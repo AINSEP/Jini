@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { FetchQueryProvider, useFetchQuery } from "@jini-ai/ui/fetch-query";
 import { FileTree, useCodeWrap, useFileTree } from "@jini-ai/ui";
 import { PreviewModalShell } from "@jini-ai/ui/renderers";
+import { useNativeDialog } from "@jini-ai/ui-kit/react/native";
 import type { AgentPluginFiles } from "../../../agent-plugins/models.js";
 import { useAgentPluginFileTree } from "../../../agent-plugins/react/hooks/AgentPluginInspector.hooks.js";
 import { AdminKitProvider, type AdminKit } from "../../../react/kit.js";
@@ -115,6 +116,28 @@ it("asks before closing a viewer that holds unsaved text", async () => {
   await user.keyboard("{Escape}");
   await user.click(screen.getByRole("button", { name: "Discard changes" }));
   expect(close).toHaveBeenCalledTimes(1);
+});
+
+it("opens and closes without the host's dialog hooks when nothing can be unsaved", async () => {
+  const close = vi.fn();
+  const { useConfirmController: _confirm, useNativeDialog: _dialog, ...hooks } = kit.hooks;
+  const bare = { ...kit, hooks: hooks as AdminKit["hooks"] };
+  render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file" files={[]} selectedFile={null}
+    onClose={close} onSelectFile={vi.fn()} status={null} />, { wrapper: ({ children }) => <AdminKitProvider kit={bare}><FetchQueryProvider>{children}</FetchQueryProvider></AdminKitProvider> });
+  await userEvent.setup().click(screen.getByRole("button", { name: "Close" }));
+  expect(close).toHaveBeenCalledExactlyOnceWith();
+});
+
+it("returns focus to the window after Keep editing", async () => {
+  const nativeKit = { ...kit, hooks: { ...kit.hooks, useNativeDialog } };
+  render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file" files={[]} selectedFile={null}
+    unsavedChanges onClose={vi.fn()} onSelectFile={vi.fn()} status={null} />, { wrapper: ({ children }) => <AdminKitProvider kit={nativeKit}><FetchQueryProvider>{children}</FetchQueryProvider></AdminKitProvider> });
+  const user = userEvent.setup();
+  const closeButton = screen.getByRole("button", { name: "Close" });
+  await user.click(closeButton);
+  expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
+  await user.click(screen.getByRole("button", { name: "Keep editing" }));
+  expect(closeButton).toHaveFocus();
 });
 
 it("rejects a selected file that does not belong to the package listing", () => {
