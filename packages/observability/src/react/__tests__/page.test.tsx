@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createObservabilityClient } from '../../client/index.js';
 import { ObservabilityPage } from '../page.js';
@@ -66,6 +66,28 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('req-1')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps the focus on Retry while reading, and inside the panel once the read works', async () => {
+    let settle = { fail: () => {}, work: () => {} };
+    const readCrashes = vi.fn(() => new Promise<{ rows: never[]; truncated: false }>((resolve, reject) => {
+      settle = { fail: () => reject(new Error('Down.')), work: () => resolve({ rows: [], truncated: false }) };
+    }));
+    render(<ObservabilityPage data={{ readCrashes }} />);
+    await act(async () => settle.fail());
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(document.activeElement).toBe(retry);
+    expect(retry.textContent).toBe('Reading…');
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => settle.fail());
+    expect(document.activeElement).toBe(retry);
+    expect(retry.textContent).toBe('Retry');
+    fireEvent.click(retry);
+    await act(async () => settle.work());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('tabpanel').contains(document.activeElement)).toBe(true);
   });
 
   it('asks every failed block again after one Retry', async () => {

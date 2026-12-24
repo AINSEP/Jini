@@ -18,6 +18,12 @@ export interface ReadHooked {
  * after one Retry. */
 export const ReadAllAgain = createContext<(() => void) | undefined>(undefined);
 
+/** What is shown while asking again. A failure stays, so that its Retry button stays where it is. */
+function asAgain<T>({ value, error }: Omit<ReadState<T>, 'retry'>): Omit<ReadState<T>, 'retry'> {
+  if (error !== undefined) return { error: { ...error, reading: true }, loading: true };
+  return value === undefined ? { loading: true } : { value, loading: true };
+}
+
 /** `key` says what is asked. The read itself is not watched, so a host that builds `data` on every
  * render does not start a request loop.
  * `filter` is what the panel itself narrows by, so that it reads again while `key` still does.
@@ -34,7 +40,7 @@ export function useRead<T>(read: () => Promise<T>, key: unknown, filter = ''): R
   useEffect(() => {
     // An answer that arrives after the question changed is dropped.
     let current = true;
-    setState(previous => (previous.value === undefined ? { loading: true } : { value: previous.value, loading: true }));
+    setState(asAgain);
     latest.current().then(
       value => { if (current) { answered.current = asking; setState({ value, loading: false }); } },
       (error: unknown) => { if (current) { answered.current = asking; setState({ error: failureOf(error), loading: false }); } },

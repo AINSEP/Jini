@@ -44,6 +44,8 @@
   background: var(--jini-surface, transparent);
 }
 
+.jini-obs-button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
+
 .jini-obs-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* Fades the edge, to show there are more tabs than fit. */
 .jini-obs-bar-row > .jini-obs-tabs {

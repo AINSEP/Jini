@@ -1,5 +1,5 @@
 /** @file What the module's own panels share: one read shown as a table, and its failure. */
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ObservabilityPanelContext, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import type { ColumnContext } from './columns.js';
 import { firstSort, nextSort, tableView, type ColumnSpec, type ReadFailure, type Sort } from './model.js';
@@ -7,15 +7,37 @@ import type { ReadState } from './use-read.js';
 
 export type Context = ObservabilityPanelContext<ReactNode>;
 
+/** When the block goes while its Retry has the focus, the focus moves to what stays around it, or it
+ * would drop to the top of the page. */
+function useFocusLeftBehind() {
+  const block = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const failure = block.current!;
+    const pressed = button.current!;
+    // Runs while the block is still in the page.
+    return () => {
+      const stays = (failure.closest('.jini-obs-card-failed') ?? failure).parentElement;
+      if (stays === null || pressed.ownerDocument.activeElement !== pressed) return;
+      if (!stays.hasAttribute('tabindex')) stays.tabIndex = -1;
+      stays.focus();
+    };
+  }, []);
+  return { block, button };
+}
+
 export function Failure({ failure, retry, translate }: { failure: ReadFailure; retry: () => void; translate: (key: string) => string }) {
+  const { block, button } = useFocusLeftBehind();
   return (
-    <div role="alert" className="jini-obs-failure">
+    <div ref={block} role="alert" className="jini-obs-failure">
       <p>{failure.message}</p>
       <dl>
         <dt>{translate('Error code')}</dt><dd>{failure.code}</dd>
         {failure.errorId === undefined || failure.message.includes(failure.errorId) ? null : <><dt>{translate('Error id')}</dt><dd>{failure.errorId}</dd></>}
       </dl>
-      <button type="button" className="jini-obs-button" onClick={retry}>{translate('Retry')}</button>
+      {/* Not `disabled`, which would take the focus away. */}
+      <button ref={button} type="button" className="jini-obs-button" aria-disabled={failure.reading}
+        onClick={() => { if (!failure.reading) retry(); }}>{translate(failure.reading ? 'Reading…' : 'Retry')}</button>
     </div>
   );
 }

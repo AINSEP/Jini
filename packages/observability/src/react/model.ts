@@ -260,6 +260,8 @@ export interface ReadFailure {
   readonly message: string;
   readonly code: string;
   readonly errorId?: string;
+  /** Set while the read that failed is running again. */
+  readonly reading?: boolean;
 }
 
 /** A failure in its own words, with the code and id a report needs. `uncoded` is the code of one without its own. */
