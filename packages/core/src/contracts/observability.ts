@@ -271,8 +271,6 @@ export interface TraceTimingFilter extends TraceLaunchFilter {
  limit?: number;
 }
 export interface TraceTimingsQuery extends TraceTimingFilter { sort?: TraceTimingSort; }
-/** One kind and name. Percentiles are nearest-rank: the smallest recorded duration that at least
- * that share of the rows does not exceed. */
 /** One thing a failure said went wrong. */
 export interface FailureReason {
   /** The stored error text, masked when it was saved. */
@@ -294,6 +292,8 @@ export interface FailureFacts {
   readonly reasons: readonly FailureReason[];
 }
 
+/** One kind and name. Percentiles are nearest-rank: the smallest recorded duration that at least
+ * that share of the rows does not exceed. */
 export interface TraceTimingRow {
  kind: string;
  name: string;
