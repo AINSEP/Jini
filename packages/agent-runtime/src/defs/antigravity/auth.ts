@@ -42,6 +42,7 @@ export function isAntigravityAuthFailureText({ text }: { text: string }): boolea
   return (
     /authentication required.*please visit/i.test(value) ||
     /authentication timed out/i.test(value) ||
+    /authentication expired\. please log back in/i.test(value) ||
     /json-rpc id \d+: authentication required\b/i.test(value) ||
     /not logged into antigravity/i.test(value) ||
     /accounts\.google\.com\/o\/oauth2\/auth.*antigravity/i.test(value)
