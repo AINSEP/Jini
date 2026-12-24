@@ -286,19 +286,36 @@ const commands = {
   },
 };
 
+// A press that belongs to the one that asked a delete question cannot answer it: the second click of a
+// double click lands on whatever was drawn under the pointer. Keys and assistive activation carry no
+// click count, and a held key is already ignored. A browser may restart the count when the element
+// under the pointer changes, so the time since the last such press is checked too.
+const doubleClickTime = 500;
+
+function sameGesture({ detail, timeStamp }, askedAt) {
+  return detail > 0 && (detail > 1 || timeStamp - askedAt < doubleClickTime);
+}
+
 // The resize handle lies over part of its card, so a click on it is a click on the card.
 const cardOf = (element) => element.closest('[data-resize]')?.previousElementSibling ?? element;
 
-function activate(context, element) {
+function activate(context, event) {
   const { root, state } = context;
-  const button = activeButton(root, cardOf(element), state.mode);
+  const button = activeButton(root, cardOf(event.target), state.mode);
   if (!button) return;
   const { action } = button.dataset;
+  if (action === 'confirm-delete' && sameGesture(event, state.askedAt)) {
+    // A run of quick clicks stays one gesture until it pauses.
+    state.askedAt = event.timeStamp;
+    return;
+  }
   if (action === 'day') state.view = 'day';
   const destination = action === 'day' ? { date: button.dataset.date } : navigationTarget(state, action);
   if (destination) return navigate(context, destination.date);
   const command = Object.hasOwn(commands, action) ? commands[action] : changePanel;
-  return command(context, button);
+  const asked = state.mode === 'delete';
+  command(context, button);
+  if (!asked && state.mode === 'delete') state.askedAt = event.timeStamp;
 }
 
 // An item with something to show opens in the panel; the others go straight to the host.
@@ -340,7 +357,7 @@ function submit(context, form) {
 
 export function bindActions(context) {
   const { listen, state } = context;
-  listen('click', (event) => activate(context, event.target));
+  listen('click', (event) => activate(context, event));
   listen('click', (event) => openHost(context, event.target.closest('button[data-host]')));
   listen('keydown', (event) => {
     if (event.key === 'Escape' && state.mode) {

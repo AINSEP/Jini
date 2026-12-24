@@ -458,6 +458,50 @@ test('delete needs an explicit confirmation and carries the selection revision',
   assert.deepEqual(calls[1], { name: 'calendar_delete_event', input: { eventId: item.id, etag: item.etag, currentTitle: item.title, currentStart: item.start } });
 });
 
+// A click as a mouse or a finger sends it, with its click count and time.
+function clickAt(window, target, timeStamp, detail = 1) {
+  const event = new window.MouseEvent('click', { bubbles: true, cancelable: true, detail });
+  Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+  target.dispatchEvent(event);
+}
+
+const deleteQuestions = [
+  ['a single event', item, ['delete']],
+  ['one occurrence', { ...item, originalStart: item.start }, ['delete', 'occurrence']],
+  ['a whole series', { ...item, originalStart: item.start }, ['delete', 'series']],
+];
+
+for (const [name, event, steps] of deleteQuestions) {
+  test(`a double click never confirms the delete of ${name}, and a later click does`, async (t) => {
+    const { action, calls, window } = await mount(t, () => ({ events: [event] }));
+    action('select').click();
+    for (const step of steps) clickAt(window, action(step), 1000);
+    // The second click of a double click, counted by the browser.
+    clickAt(window, action('confirm-delete'), 1100, 2);
+    // And where the browser restarts the count on a new element: a run of quick single clicks.
+    clickAt(window, action('confirm-delete'), 1400);
+    clickAt(window, action('confirm-delete'), 1700);
+    // A count above one is refused even when the time between the clicks is long.
+    clickAt(window, action('confirm-delete'), 2500, 2);
+    assert.equal(calls.length, 1);
+    clickAt(window, action('confirm-delete'), 3100);
+    assert.equal(calls[1].name, 'calendar_delete_event');
+  });
+}
+
+test('a held Enter does not confirm a delete, and a new press does', async (t) => {
+  const { action, calls, window } = await mount(t);
+  const enter = (target, repeat = false) => target.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+  action('select').click();
+  enter(action('delete'));
+  action('confirm-delete').focus();
+  enter(action('confirm-delete'), true);
+  assert.equal(calls.length, 1);
+  enter(action('confirm-delete'));
+  assert.equal(calls[1].name, 'calendar_delete_event');
+});
+
 test('slower range responses cannot replace the newest result', async (t) => {
   const earlier = Promise.withResolvers();
   const { action, find } = await mount(t, (_, { range }) =>
