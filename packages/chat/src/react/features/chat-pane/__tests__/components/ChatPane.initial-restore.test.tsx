@@ -11,8 +11,8 @@ import { ChatPane } from '../../components/ChatPane.js';
 // jsdom cannot create trusted input events. Use the same typing branch as the browser.
 vi.mock('../../../../util/person-event.js', () => ({ isPersonEvent: () => true }));
 
-it.each([true, false])('hydrates the opening transcript without replacing the composer (typed: %s)', async (typed) => {
-  const id = typed ? 'reopen-edited' : 'reopen-untouched';
+it.each([true, false, 'cleared'] as const)('hydrates the opening transcript without replacing the composer (typed: %s)', async (typed) => {
+  const id = `reopen-${typed}`;
   const other = 'another-conversation';
   const { port } = createFakePort({ conversations: [conv(id), conv(other)], messages: { [other]: [userTurn('other', 'Another transcript')] } });
   const saved = deferred<ChatMessage[]>();
@@ -39,20 +39,23 @@ it.each([true, false])('hydrates the opening transcript without replacing the co
     const user = userEvent.setup();
     await waitFor(() => expect(port.loadMessages).toHaveBeenCalledWith({ conversationId: id }, {}));
     const composer = screen.getByRole<HTMLTextAreaElement>('textbox');
-    if (typed) {
+    if (typed === true) {
       await user.upload(screen.getByLabelText('Attach files', { selector: 'input' }), new File(['contents'], 'staged.txt'));
       await user.type(composer, 'Typing during load');
       composer.setSelectionRange(2, 7);
       expect(screen.getByText('staged.txt')).toBeVisible();
+    } else if (typed === 'cleared') {
+      await user.type(composer, 'Temporary text');
+      await user.clear(composer);
     } else composer.focus();
 
     await act(async () => saved.resolve([userTurn('saved', 'Saved transcript')]));
     expect(await screen.findByText('Saved transcript')).toBeVisible();
     expect(screen.getByRole('textbox')).toBe(composer);
     expect(composer).toHaveFocus();
-    expect(composer).toHaveValue(typed ? 'Typing during load' : 'Saved draft');
+    expect(composer).toHaveValue(typed === true ? 'Typing during load' : 'Saved draft');
     expect(readCachedFolders({ conversationId: id })).toEqual(['saved-folder']);
-    if (typed) {
+    if (typed === true) {
       expect([composer.selectionStart, composer.selectionEnd]).toEqual([2, 7]);
       expect(screen.getByText('staged.txt')).toBeVisible();
     }
