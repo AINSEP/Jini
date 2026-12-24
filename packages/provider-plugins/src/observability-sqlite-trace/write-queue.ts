@@ -224,6 +224,30 @@ async function useConnection<T>(db: SqliteTraceDatabase, work: (db: SqliteTraceD
   return result;
 }
 
+function takeWriteBatch(pending: QueuedWrite[], size: number): QueuedWrite[] {
+  // A prepared write keeps its queue position but commits its preparation in separate slices.
+  const prepared = pending.slice(0, size).findIndex(write => write.prepare !== undefined);
+  return pending.splice(0, prepared === -1 ? size : Math.max(1, prepared));
+}
+
+async function commitReadyBatch(options: WriterOptions, { db, batch, losses, budgetMs, keepGoing }: {
+  db: SqliteTraceDatabase; batch: readonly QueuedWrite[]; losses: LossCounter; budgetMs: number; keepGoing: () => boolean;
+}) {
+  const preparation = batch[0]?.prepare;
+  if (preparation) {
+    const ready = await preparation(db, {
+      transaction: work => options.serialize(() => serializeTraceAccess(db, async () => db.transaction({ work }))),
+      keepGoing,
+    });
+    if (!ready) return null;
+  }
+  return options.serialize(() => {
+    // A close can arrive while the publish step waits for a different connection's turn.
+    if (preparation && !keepGoing()) return Promise.resolve(null);
+    return commitQueued(db, batch, losses, budgetMs);
+  });
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: QueuedWrite[] = [];
   const barrier = createFlushBarrier();
@@ -239,40 +263,16 @@ export function createWriteQueue(options: WriterOptions) {
     if (db) using = Promise.allSettled([using, checkpoint(options, db)]).then(() => {});
   });
 
-  function nextBatch() {
-    const size = barrier.batchSize();
-    // A prepared write keeps its queue position but commits its preparation in separate slices.
-    const prepared = pending.slice(0, size).findIndex(write => write.prepare !== undefined);
-    return pending.splice(0, prepared === -1 ? size : Math.max(1, prepared));
-  }
-
-  function prepare(db: SqliteTraceDatabase, write: NonNullable<QueuedWrite['prepare']>) {
-    return write(db, {
-      transaction: work => options.serialize(() => serializeTraceAccess(db, async () => db.transaction({ work }))),
-      keepGoing: () => closing === undefined,
-    });
-  }
-
-  async function commitReadyBatch(db: SqliteTraceDatabase, batch: readonly QueuedWrite[], budgetMs: number) {
-    const preparation = batch[0]?.prepare;
-    if (preparation && !await prepare(db, preparation)) return null;
-    return options.serialize(() => {
-      // A close can arrive while the publish step waits for a different connection's turn.
-      if (preparation && closing) return Promise.resolve(null);
-      return commitQueued(db, batch, losses, budgetMs);
-    });
-  }
-
   async function writeBatch() {
     // Measured before the batch leaves the queue.
     const budgetMs = sliceMs(pending.length);
-    const batch = nextBatch();
+    const batch = takeWriteBatch(pending, barrier.batchSize());
     const preparation = batch[0]?.prepare;
     inFlight = batch.length;
     let committed = false;
     try {
       const opened = link.current() ?? await link.open();
-      const written = await commitReadyBatch(opened, batch, budgetMs);
+      const written = await commitReadyBatch(options, { db: opened, batch, losses, budgetMs, keepGoing: () => !closing });
       if (written === null) {
         losses.dropped += 1;
         return;
