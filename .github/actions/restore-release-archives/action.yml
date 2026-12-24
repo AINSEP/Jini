@@ -1,0 +1,23 @@
+name: Restore release archives
+description: Verify and extract the release archives from this run
+inputs:
+  checksum:
+    description: SHA-256 from the prepare job
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: release-${{ github.sha }}
+        path: ${{ runner.temp }}
+    - shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        CHECKSUM: ${{ inputs.checksum }}
+      run: |
+        [[ "$CHECKSUM" =~ ^[0-9a-f]{64}$ ]]
+        printf '%s  release.tar\n' "$CHECKSUM" | sha256sum --check --strict
+        # Extract into a fresh destination so only files covered by this checksum are usable.
+        [[ ! -e archives && ! -L archives ]]
+        tar -xf release.tar

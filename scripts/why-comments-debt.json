@@ -3224,6 +3224,14 @@
     {
       "id": "14af336bcfbd",
       "reason": "Rewritten in place: a pie may now omit a blank share when its column has an explicit policy."
+    },
+    {
+      "id": "3f7dce8845e5",
+      "reason": "Rewritten in place: the closure may already be built, so the step now says it ensures the build and still names the shared core."
+    },
+    {
+      "id": "9c2ea48efc49",
+      "reason": "Obsolete measurement: the shards were rebalanced from newer package timings, which the current comment describes."
     }
   ]
 }

@@ -28,3 +28,18 @@ it('requires a successful candidate for the selected commit without re-running n
   expect(green.status).toBe(0);
   expect(green.stdout).toContain('https://github.com/test/jini/actions/runs/12');
 });
+
+it('runs the final gate even after a skipped dependency and accepts only success', () => {
+  const candidate = readFileSync(new URL('../../.github/workflows/release-candidate.yml', import.meta.url), 'utf8');
+  const final = candidate.split('\n  release-candidate:\n')[1]!;
+  expect(final).toContain('if: ${{ always() }}');
+  expect(final).toContain('NEEDS: ${{ toJSON(needs) }}');
+  const jobs = ['build', 'full-suites', 'contracts', 'packed-install', 'candidate-import'];
+  expect(final).toContain(`needs: [${jobs.join(', ')}]`);
+  const script = final.split('        run: |\n')[1]!.replace(/^ {10}/gm, '');
+  for (const result of ['success', 'skipped', 'cancelled', 'failure']) {
+    const needs = Object.fromEntries(jobs.map(name => [name, { result: name === 'contracts' ? result : 'success' }]));
+    const run = spawnSync('bash', ['-ec', script], { env: { ...process.env, NEEDS: JSON.stringify(needs) } });
+    expect(run.status).toBe(result === 'success' ? 0 : 1);
+  }
+});

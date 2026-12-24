@@ -60,6 +60,13 @@ export function tarballFileName({ name, version }: { name: string; version: stri
   return `${name.replace(/^@/, '').replace(/\//g, '-')}-${version}.tgz`;
 }
 
+/** Guards also inspect packages outside the release selection. Only the root archives can be uploaded. */
+export function stagedCheckArchive(directory: string, identity: { name: string; version: string }): string {
+  const filename = tarballFileName(identity);
+  const pending = join(directory, filename);
+  return existsSync(pending) ? pending : join(directory, 'check-only', filename);
+}
+
 /**
  * The `packages:` globs of `pnpm-workspace.yaml`, the one list of what is a workspace package.
  * Only the two shapes the file uses are supported — `dir/*` (one level) and a literal path — and
@@ -148,6 +155,19 @@ export function computeClosure({ registry, rootNames }: { registry: Map<string, 
   return order;
 }
 
+export function catalogPublicationDependencies(name: string): readonly string[] {
+  // Catalog consumers need the payload versions it lists to be available when the catalog appears.
+  return name === '@jini-ai/plugin-catalog' ? ['@jini-ai/agent-plugins', '@jini-ai/provider-plugins'] : [];
+}
+
+export function publicationDependencies(registry: ReadonlyMap<string, JiniPackageEntry>, name: string): string[] {
+  const { pkg } = registry.get(name)!;
+  const peers = pkg.peerDependencies as Record<string, string> | undefined;
+  const optional = pkg.optionalDependencies as Record<string, string> | undefined;
+  const dependencies = Object.keys({ ...pkg.dependencies, ...optional, ...peers }).filter(dep => registry.has(dep));
+  return [...new Set([...dependencies, ...catalogPublicationDependencies(name)])];
+}
+
 /**
  * Dependency-first over `dependencies` AND `peerDependencies`. `computeClosure` follows only
  * `dependencies` (all a build needs), which put admin ahead of the ui/cms versions it peers on and
@@ -160,10 +180,7 @@ export function publishOrder({ registry, names }: { registry: ReadonlyMap<string
   const visit = (name: string, chain: readonly string[]): void => {
     if (visited.has(name)) return;
     if (chain.includes(name)) throw new Error(`publish order: cyclic @jini-ai/* dependency/peer: ${[...chain, name].join(' -> ')}`);
-    const { pkg } = registry.get(name)!;
-    const peers = pkg.peerDependencies as Record<string, string> | undefined;
-    const siblings = Object.keys({ ...pkg.dependencies, ...peers }).filter((dep) => registry.has(dep));
-    for (const dep of siblings) visit(dep, [...chain, name]);
+    for (const dep of publicationDependencies(registry, name)) visit(dep, [...chain, name]);
     visited.add(name);
     order.push(name);
   };
@@ -247,6 +264,23 @@ export function packAndRewrite(
   return tarballPath;
 }
 
+function ensureClosureBuilt(
+  repoRoot: string, registry: ReadonlyMap<string, JiniPackageEntry>, closure: readonly string[], builtSha?: string,
+): void {
+  // The hosted boot test already has this exact build. Keep local builds and every
+  // prepack hook, isolated install and boot assertion on their normal paths.
+  if (builtSha !== undefined && builtSha !== execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()) {
+    throw new Error('Workspace build commit mismatch');
+  }
+  // Build each package's TypeScript project, producing the dist/ its own "files" field packs.
+  for (const name of closure) {
+    const entry = registry.get(name)!;
+    if (!entry.pkg.scripts?.build) continue;
+    if (builtSha === undefined) execFileSync('pnpm', ['--filter', name, 'run', 'build'], { cwd: repoRoot, stdio: 'inherit' });
+    else if (!existsSync(join(entry.dir, 'dist'))) throw new Error(`Missing workspace build for ${name}`);
+  }
+}
+
 /**
  * Builds and packs every package in `rootNames`'s transitive `@jini-ai/*` closure into `destDir`,
  * each tarball's own dependencies rewritten to `file:` sibling paths. Returns the closure (in
@@ -255,16 +289,13 @@ export function packAndRewrite(
  * for external consumption, as `pack-for-external-use.ts` does).
  */
 export function buildAndPackClosure(
-  { repoRoot, rootNames, destDir }: { repoRoot: string; rootNames: readonly string[]; destDir: string }, _optional: Record<string, never> = {},
+  { repoRoot, rootNames, destDir }: { repoRoot: string; rootNames: readonly string[]; destDir: string },
+  { builtSha }: { builtSha?: string | undefined } = {},
 ): { readonly closure: readonly string[]; readonly tarballPathByName: ReadonlyMap<string, string> } {
   const registry = discoverJiniPackages({ workspaceRoot: repoRoot });
   const closure = computeClosure({ registry, rootNames });
 
-  // Build each package's TypeScript project, producing the dist/ its own "files" field packs.
-  for (const name of closure) {
-    if (!registry.get(name)!.pkg.scripts?.build) continue;
-    execFileSync('pnpm', ['--filter', name, 'run', 'build'], { cwd: repoRoot, stdio: 'inherit' });
-  }
+  ensureClosureBuilt(repoRoot, registry, closure, builtSha);
 
   // computeClosure validated every name against this private registry; these synchronous
   // build/pack loops never mutate the map, so both lookups below must succeed.
