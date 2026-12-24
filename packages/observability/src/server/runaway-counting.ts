@@ -91,15 +91,18 @@ function tallyFinished(tallies: Tallies, operation: FinishedOperation): void {
   else if (kind === 'operation') tallies.named('operation', name, calls);
 }
 
-/** The tracker as it was, counting after its own `end`. */
+/** The tracker as it was, counting after its own `end`. Ended again, it counts nothing more. */
 function counting<T extends { end(outcome: never): void }>(
   tracker: T, { safely }: RunawayCounterDependencies, tally: (outcome: Parameters<T['end']>[0]) => void,
 ): T {
   const end = tracker.end as (outcome: Parameters<T['end']>[0]) => void;
+  let ended = false;
   return {
     ...tracker,
     end: (outcome: Parameters<T['end']>[0]) => {
       end.call(tracker, outcome);
+      if (ended) return;
+      ended = true;
       safely(() => tally(outcome));
     },
   };

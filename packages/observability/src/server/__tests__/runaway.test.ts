@@ -103,6 +103,18 @@ describe('createObservabilityServer warnings', () => {
     expect(recordFinished).toHaveBeenCalledTimes(60);
   });
 
+  it('counts a call ended twice once, and passes both ends on', () => {
+    const { store, end } = seenStore();
+    const { server, shown, minute } = watched({ store });
+    times(30, () => {
+      const tracker = server.recorder.observability.trackOperation({ name: 'load' });
+      times(2, () => tracker.end({ outcome: 'success', failed: false }));
+    });
+    minute();
+    expect(shown).toEqual([]);
+    expect(end).toHaveBeenCalledTimes(60);
+  });
+
   it('counts freezes when the store has nowhere to save them', () => {
     const store = { observability: {}, aiTraceSink: { record: () => {} }, close: async () => {} } as unknown as ObservabilityStore;
     const { works, state, shown, minute } = watched({ store }, { settings: { freezesPerHour: 1 } });
@@ -130,9 +142,9 @@ describe('createObservabilityServer warnings', () => {
     times(60, () => observability.trackOperation({ name: 'load' }).end({ outcome: 'success', failed: false }));
     expect(minute).not.toThrow();
     expect(show).toHaveBeenCalledTimes(1);
-    const tracker = observability.trackRequest(request);
+    const trackers = [observability.trackRequest(request), observability.trackRequest(request)];
     state.broken = true;
-    times(2, () => expect(() => tracker.end({ statusCode: 200, routePattern: '/a' })).not.toThrow());
+    for (const tracker of trackers) expect(() => tracker.end({ statusCode: 200, routePattern: '/a' })).not.toThrow();
     expect(onFailure).toHaveBeenCalledTimes(1);
   });
 
