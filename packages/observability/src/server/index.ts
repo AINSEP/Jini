@@ -19,6 +19,7 @@ import { createOffReader } from './off-reader.js';
 import {
   createProcessWatch, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatch, type ProcessWatchHost,
 } from './process-watch.js';
+import { combineObservabilityPorts } from '../fanout.js';
 import { runObservabilitySelfTest } from './self-test.js';
 import type { ObservabilitySelfTestResult } from '../self-test-result.js';
 
@@ -128,13 +129,25 @@ async function writtenLosses(store: ObservabilityStore | undefined): Promise<Pic
 function recorderOver(
   { store, watch, sending }: { store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined },
   { countLost }: Required<Pick<ObservabilityRecorder, 'countLost'>>,
+  onFailure: ObservabilityStoreOptions['onFailure'],
 ): ObservabilityRecorder {
-  const observability = store?.observability ?? createNoopObservabilityPort({});
+  const failed = (error: unknown): void => {
+    countLost({ count: 1 });
+    void new Promise(resolve => resolve(onFailure?.({ error: error instanceof Error ? error : new Error('Observability recording failed', { cause: error }) })))
+      .catch(() => {});
+  };
+  const port = store?.observability ?? createNoopObservabilityPort({});
+  const guarded = combineObservabilityPorts({ ports: [port] }, {
+    onFailure: () => failed(new Error('Observability port could not record')),
+  });
+  const observability = port.crashUpload === undefined ? guarded : { ...guarded, crashUpload: port.crashUpload.bind(port) };
   const aiTraceSink = store?.aiTraceSink ?? noopAiTraceSink;
   return {
     observability: sending?.port(observability) ?? observability,
     aiTraceSink: sending?.aiTraceSink(aiTraceSink) ?? aiTraceSink,
-    record: signal => { store?.signals?.record(signal); },
+    record: signal => {
+      try { store?.signals?.record(signal); } catch (error) { failed(error); }
+    },
     countLost,
     measure: input => watch.measure(input),
   };
@@ -253,7 +266,7 @@ export function createObservabilityServer(
   const recording = openNow(store);
   return {
     get recording() { return recording(); },
-    recorder: recorderOver({ store, watch, sending }, losses),
+    recorder: recorderOver({ store, watch, sending }, losses, optional.store?.onFailure),
     readLosses: losses.readLosses,
     ...storeAccess(store),
     ...exportAccess(sending),

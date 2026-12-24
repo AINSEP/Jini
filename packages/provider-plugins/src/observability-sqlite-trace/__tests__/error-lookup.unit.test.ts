@@ -44,7 +44,7 @@ it('shows the code of a reported error, and counts one that cannot be read as lo
   const port = createSqliteTraceObservabilityPort({ store });
   port.reportError({ error: Object.assign(new TypeError('bad input'), { code: 'E_BAD' }), context: { operation: 'dispatch', incidentId: 'coded' } });
   const unreadable = Object.defineProperty(new Error(), 'message', { get: () => { throw new Error('No message.'); } });
-  expect(() => port.reportError({ error: unreadable, context: { operation: 'dispatch' } })).toThrow('No message.');
+  expect(await port.reportError({ error: unreadable, context: { operation: 'dispatch' } })).toBe(false);
   expect(store.droppedWrites({})).toBe(1);
   await store.close({});
 

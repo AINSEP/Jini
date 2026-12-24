@@ -52,7 +52,7 @@ export interface SqliteTraceStore {
   recordTurnPayload(required: AiTracePayloadSizes): void;
   droppedWrites(required: Record<string, never>): number;
   /** Counts one record lost before it could be offered to the store. */
-  countLost(required: Record<string, never>): void;
+  countLost(required: { error?: unknown }): void;
   /** The losses written in the file, so those of earlier runs are included. */
   storedLosses(required: Record<string, never>): Promise<number>;
   flush(required: Record<string, never>): Promise<void>;
@@ -378,7 +378,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     flush: queue.flush,
     clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report })),
     droppedWrites: queue.droppedWrites,
-    countLost: queue.countLost,
+    countLost: ({ error }) => {
+      queue.countLost();
+      if (error !== undefined) orFallbackSync({ work: () => report({ error }), fallback: undefined, step: 'sqlite-trace.record' });
+    },
     storedLosses: () => queue.use(readStoredLosses),
     open: () => queue.use(async () => {}),
     opened: queue.opened,

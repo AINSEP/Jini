@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
 import {
-  leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent,
+  createNoopObservabilityPort, leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent,
   type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type RequestSpanAttributes,
   type RequestTrackingOutcome, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
@@ -296,10 +296,10 @@ function errorReporter({ store, now, mint, scope }: {
   store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>;
 }): ObservabilityPort['reportError'] {
   return ({ error, context }: ErrorReport) => {
-    // A self-test's error happened in nobody's trace, so it joins no timeline.
-    const trace = context.selfTest ? undefined : context.trace ?? scope.getStore();
     // A thrown value can refuse to be read; the report that fails on it still counts as lost.
     try {
+      // A self-test has no timeline.
+      const trace = context.selfTest ? undefined : context.trace ?? scope.getStore();
       return store.recordError({
         errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
         synthetic: context.synthetic,
@@ -315,8 +315,8 @@ function errorReporter({ store, now, mint, scope }: {
         thrown: error,
       });
     } catch (failure) {
-      store.countLost({});
-      throw failure;
+      store.countLost({ error: failure });
+      return false;
     }
   };
 }
@@ -358,6 +358,26 @@ function guardRecording({ store, now, mint, scope }: {
   };
 }
 
+/** Keep recorder bookkeeping separate from the host's work and settle each lifecycle once. */
+function safeTracker<Args extends unknown[], Tracker extends { end(outcome: never): void }>(
+  start: (...args: Args) => Tracker, fallback: (...args: Args) => Tracker, store: SqliteTraceStore,
+): (...args: Args) => Tracker {
+  return (...args) => {
+    try {
+      const tracker = start(...args);
+      let ended = false;
+      return { ...tracker, end: (outcome: never) => {
+        if (ended) return;
+        ended = true;
+        try { tracker.end(outcome); } catch (error) { store.countLost({ error }); }
+      } };
+    } catch (error) {
+      store.countLost({ error });
+      return fallback(...args);
+    }
+  };
+}
+
 /**
  * One port for a process: spans share one trace id and nest through async context (a db query
  * inside an operation is its child), each finish updating its own row. Every signal has its own
@@ -373,18 +393,21 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const slowerThanMs = slowQueryThreshold({ recordDbQueries });
   const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context, slowerThanMs });
   const totals = new AsyncLocalStorage<QueryTotals>();
+  const noop = createNoopObservabilityPort({});
+  const finished = finishedRecording({ store, mint, keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs });
   return {
     activeTraceIds: () => context.getStore(),
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},
-    trackRequest: requestTracking({ span, totals }),
-    trackDbQuery: databaseTracking({ span: dbSpan, totals, now }),
-    trackOutboundCall: outboundTracking({ span }),
-    trackAgentRun: runTracking({ span }),
-    trackOperation: operationTracking({ span }),
-    recordFinished: finishedRecording({ store, mint,
-      keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs }),
+    trackRequest: safeTracker(requestTracking({ span, totals }), noop.trackRequest, store),
+    trackDbQuery: safeTracker(databaseTracking({ span: dbSpan, totals, now }), noop.trackDbQuery, store),
+    trackOutboundCall: safeTracker(outboundTracking({ span }), noop.trackOutboundCall, store),
+    trackAgentRun: safeTracker(runTracking({ span }), noop.trackAgentRun, store),
+    trackOperation: safeTracker(operationTracking({ span }), noop.trackOperation, store),
+    recordFinished: operation => {
+      try { finished(operation); } catch (error) { store.countLost({ error }); }
+    },
     reportError: errorReporter({ store, now, mint, scope: context }),
     recordBudget: budgetRecording({ span }),
     recordGuardIncident: guardRecording({ store, now, mint, scope: context }),

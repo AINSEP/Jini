@@ -164,6 +164,7 @@ export interface ExportingPortDependencies {
   readonly port: ObservabilityPort;
   readonly sink: ExportSink;
   readonly text: ExportErrorText;
+  readonly onRecordingFailure?: (error: unknown) => void;
 }
 
 export function createExportingPort(required: ExportingPortDependencies): ObservabilityPort {
@@ -189,7 +190,16 @@ export function createExportingPort(required: ExportingPortDependencies): Observ
     },
     reportError: (report) => {
       safely(() => offerError(required, report));
-      return port.reportError(report);
+      const failed = (error: unknown): false => {
+        safely(() => required.onRecordingFailure?.(error));
+        return false;
+      };
+      try {
+        const result = port.reportError(report);
+        return result === undefined || typeof result === 'boolean' ? result : Promise.resolve(result).catch(failed);
+      } catch (error) {
+        return failed(error);
+      }
     },
   };
 }

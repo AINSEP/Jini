@@ -113,3 +113,16 @@ describe('createObservabilityServer', () => {
     await server.close();
   });
 });
+
+it('counts and reports a store signal failure without throwing into the caller', async () => {
+  const error = new Error('recording unavailable');
+  const onFailure = vi.fn();
+  const { store } = fakeStore({ signals: { record: () => { throw error; } } });
+  const server = createObservabilityServer({ ...app, openStore: () => store },
+    { sampling: false, freezes: false, store: { onFailure } });
+  expect(() => server.recorder.record({ kind: 'freeze', at: 100, role: 'main', durationMs: 10, operation: 'event_loop' }))
+    .not.toThrow();
+  expect(onFailure).toHaveBeenCalledWith({ error });
+  await expect(server.readLosses()).resolves.toMatchObject({ notSaved: 1 });
+  await server.close();
+});
