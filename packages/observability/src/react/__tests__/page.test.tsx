@@ -68,6 +68,19 @@ describe('ObservabilityPage', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   });
 
+  it('asks every failed block again after one Retry', async () => {
+    let up = false;
+    const read = async () => {
+      if (!up) throw new Error('Down.');
+      return { rows: [], truncated: false };
+    };
+    render(<ObservabilityPage data={{ readErrorGroups: read, readAiTotals: read }} />);
+    await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(1));
+    up = true;
+    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]!);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('orders models by the slow first reply until another column is picked', async () => {
     const rows = [totals('quick', 30), { ...totals('slow', 30), firstReplyP95Ms: 900 }];
     const { container } = render(<ObservabilityPage data={{ readAiTotals: answer(rows) }} />);

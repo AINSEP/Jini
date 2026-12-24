@@ -8,6 +8,7 @@ import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
 import { moduleTabs } from './panels.js';
 import { TabRow } from './tabs.js';
+import { ReadAllAgain } from './use-read.js';
 import { useVersions, VersionFailure, VersionSelect } from './version-filter.js';
 
 export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, 'slots'> & {
@@ -77,6 +78,7 @@ export function ObservabilityPage(props: ObservabilityPageProps & {
     <TranslateContext.Provider value={translate}>
       <LocaleContext.Provider value={locale}>
       <ExportSettingsContext.Provider value={settings}>
+      <ReadAllAgain.Provider value={time.refresh}>
       <div className="jini-obs">
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
@@ -86,12 +88,13 @@ export function ObservabilityPage(props: ObservabilityPageProps & {
           <TabRow second items={tab.panels.map(entry => ({ id: entry.id, label: entry.title ?? entry.id }))} selected={panel.id}
             label={tab.label} idPrefix={`${ids}-part`} panelId={panelId} onSelect={id => openTab(`${tab.id}/${id}`)} />
         ) : null}
-        <VersionFailure versions={time.versions} translate={translate} />
+        <VersionFailure versions={{ ...time.versions, retry: time.refresh }} translate={translate} />
         <div role="tabpanel" id={panelId} aria-labelledby={split ? `${ids}-part-${panel.id}` : `${ids}-tab-${tab.id}`} className="jini-obs-panel">
           {shown.map(entry => <entry.Panel key={`${tab.id}/${entry.id}`} {...context} />)}
         </div>
         <ClearRecorded data={data} slots={slots} onCleared={time.refresh} />
       </div>
+      </ReadAllAgain.Provider>
       </ExportSettingsContext.Provider>
       </LocaleContext.Provider>
     </TranslateContext.Provider>

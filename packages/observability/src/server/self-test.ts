@@ -32,7 +32,9 @@ async function save({ reportError }: ObservabilitySelfTestDependencies, errorId:
 
 async function lookUp({ readError }: ObservabilitySelfTestDependencies, errorId: string): Promise<ErrorOccurrenceRow | null> {
   try {
-    return (await readError({ errorId })).row;
+    const { row } = await readError({ errorId });
+    // A store that answers with another error's row has not read this one back.
+    return row?.errorId === errorId ? row : null;
   } catch {
     // A store that wrote nothing has no file to read yet.
     return null;

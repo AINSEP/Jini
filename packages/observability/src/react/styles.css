@@ -15,6 +15,9 @@
 
 .jini-obs button,
 .jini-obs select { font: inherit; color: inherit; }
+.jini-obs input { color: inherit; }
+/* A browser's own grey is too faint to read. */
+.jini-obs input::placeholder { color: var(--jini-observability-muted); opacity: 1; }
 .jini-obs button { cursor: pointer; }
 .jini-obs :focus-visible { outline: 2px solid var(--jini-primary, Highlight); outline-offset: -2px; }
 
@@ -192,7 +195,9 @@
 @container (max-width: 600px) {
   .jini-obs-controls { flex-basis: 100%; justify-content: flex-end; }
   .jini-obs-table .jini-obs-extra { display: none; }
-  .jini-obs-table thead th { white-space: normal; }
+  /* Number columns too, or one long heading pushes the table off the screen. */
+  .jini-obs-table thead th,
+  .jini-obs-table thead .jini-obs-num { white-space: normal; }
   .jini-obs .jini-obs-more { display: inline-block; }
   .jini-obs-detail { display: table-row; }
   .jini-obs-detail .jini-obs-phone-item { display: block; }

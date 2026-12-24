@@ -140,7 +140,7 @@ function occurrenceRow(context: ReadContext, row: SqliteTraceRow): ErrorOccurren
   return {
     errorId: String(row.error_id), at: Number(row.occurred_at), operation: String(row.operation),
     message: textOf(row.message), traceId: textOf(row.trace_id), appVersion: textOf(row.app_version),
-    code: textOf(row.code), ...evidenceOf(context, row),
+    code: textOf(row.code) ?? textOf(row.fact_code), ...evidenceOf(context, row),
   };
 }
 

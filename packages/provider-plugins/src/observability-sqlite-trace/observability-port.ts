@@ -293,20 +293,26 @@ function errorReporter({ store, now, mint, scope }: {
   return ({ error, context }: ErrorReport) => {
     // A self-test's error happened in nobody's trace, so it joins no timeline.
     const trace = context.selfTest ? undefined : context.trace ?? scope.getStore();
-    return store.recordError({
-      errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
-      synthetic: context.synthetic,
-      keepExisting: context.keepExisting,
-      selfTest: context.selfTest,
-      operation: context.operation, label: context.label, level: context.level,
-      traceId: trace?.traceId, spanId: trace?.spanId,
-      ...errorEvidence({ error, keepMessage: store.errorText === 'redacted' }),
-      attributes: context.attributes,
-      exactSecrets: context.exactSecrets,
-      occurredAt: now(),
-      origin: context.origin,
-      thrown: error,
-    });
+    // A thrown value can refuse to be read; the report that fails on it still counts as lost.
+    try {
+      return store.recordError({
+        errorId: context.incidentId ?? `local-${mintHex({ bytes: SPAN_ID_BYTES, mint })}`,
+        synthetic: context.synthetic,
+        keepExisting: context.keepExisting,
+        selfTest: context.selfTest,
+        operation: context.operation, label: context.label, level: context.level,
+        traceId: trace?.traceId, spanId: trace?.spanId,
+        ...errorEvidence({ error, keepMessage: store.errorText === 'redacted' }),
+        attributes: context.attributes,
+        exactSecrets: context.exactSecrets,
+        occurredAt: now(),
+        origin: context.origin,
+        thrown: error,
+      });
+    } catch (failure) {
+      store.countLost({});
+      throw failure;
+    }
   };
 }
 

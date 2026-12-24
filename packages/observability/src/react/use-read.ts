@@ -1,5 +1,5 @@
 /** @file Runs one read, and again when what was asked changes or the person presses Retry. */
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { failureOf, type ReadFailure } from './model.js';
 
 export interface ReadState<T> {
@@ -14,6 +14,10 @@ export interface ReadHooked {
   readonly useReadHook?: typeof useRead | undefined;
 }
 
+/** Given by the page: asks every block again, so a server that answers again is seen by all of them
+ * after one Retry. */
+export const ReadAllAgain = createContext<(() => void) | undefined>(undefined);
+
 /** `key` says what is asked. The read itself is not watched, so a host that builds `data` on every
  * render does not start a request loop.
  * `filter` is what the panel itself narrows by, so that it reads again while `key` still does.
@@ -24,6 +28,7 @@ export function useRead<T>(read: () => Promise<T>, key: unknown, filter = ''): R
   latest.current = read;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Omit<ReadState<T>, 'retry'>>({ loading: true });
+  const readAll = useContext(ReadAllAgain);
   const asking = [key, filter, attempt] as const;
   const answered = useRef<readonly unknown[]>(asking);
   useEffect(() => {
@@ -37,5 +42,5 @@ export function useRead<T>(read: () => Promise<T>, key: unknown, filter = ''): R
     return () => { current = false; };
   }, [key, filter, attempt]);
   const stale = asking.some((part, index) => !Object.is(part, answered.current[index]));
-  return { ...state, loading: state.loading || stale, retry: () => setAttempt(count => count + 1) };
+  return { ...state, loading: state.loading || stale, retry: () => { setAttempt(count => count + 1); readAll?.(); } };
 }

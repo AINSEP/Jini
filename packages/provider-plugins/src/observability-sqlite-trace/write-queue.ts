@@ -243,14 +243,10 @@ export function createWriteQueue(options: WriterOptions) {
   }
 
   function enqueue(create: CreateStatements, incident = false): boolean {
-    // A record offered after shutdown started is as lost as one refused under load.
-    if (closing) {
-      dropped += 1;
-      return false;
-    }
     const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
+    // A record offered after shutdown started is as lost as one refused under load.
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
-    if (pending.length + inFlight >= limit) {
+    if (closing || pending.length + inFlight >= limit) {
       dropped += 1;
       return false;
     }
@@ -275,6 +271,7 @@ export function createWriteQueue(options: WriterOptions) {
     write: (create: () => Statement, incident = false) => enqueue(() => [create()], incident),
     writeGroup: enqueue,
     droppedWrites: () => dropped,
+    countLost: () => { dropped += 1; },
     opened: link.opened,
     flush: barrier.flush,
     close: () => {
