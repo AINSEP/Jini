@@ -17,6 +17,8 @@ export const toolMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
   observability_clear_trace: {
+    title: "Clear the recorded history",
+    summary: "This deletes the recorded history, and it cannot be brought back.",
     search: { keywords: "clear delete reset trace history timings performance data" },
     // The registration itself sets `requiresConfirmation`, so no host wrapper is needed. A host
     // whose `applyApprovalPolicy` asks for deletes shows its own card in place of that gate.

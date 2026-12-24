@@ -61,6 +61,7 @@ export const toolMetadata = {
   },
   "collections_content_type_tombstone": {
     title: "Permanently close a collection type",
+    summary: "This permanently closes the retired collection type and removes its field indexes, and it cannot be reopened.",
     search: {
       keywords: "content type permanently remove close tombstone shut down indexes irreversible retired collection delete destroy get rid of",
       queries: [
