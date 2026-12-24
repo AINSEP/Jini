@@ -274,6 +274,15 @@ test('a press on a half pixel counts exactly 15 minutes and exactly half way as 
   }
 });
 
+test('a week listed without hours marks the days a resize would cover, and draws no block', async (t) => {
+  const { find, root, fire } = await mount(t, { events: [meeting], layout: { hour: 0, row: 0 } });
+  fire(find('[data-resize]'), 'dragstart', 0);
+  fire(find('[data-day="2026-03-04"] .jini-calendar__timed'), 'dragover', 0);
+  assert.deepEqual([...root.querySelectorAll('.jini-calendar__day[data-picked]')].map((cell) => cell.dataset.day),
+    ['2026-03-03', '2026-03-04']);
+  assert.equal(root.querySelectorAll('.jini-calendar__draft').length, 0);
+});
+
 test('the date row is no drop target for a timed end, and a drop there saves nothing', async (t) => {
   const { find, root, calls, fire } = await mount(t, { events: [meeting] });
   const boxes = () => root.querySelectorAll('.jini-calendar__draft').length;

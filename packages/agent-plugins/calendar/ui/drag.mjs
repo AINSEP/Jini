@@ -132,7 +132,8 @@ function resizePreview({ root, text, wall }) {
       const start = item.allDay ? item.start : wall(item.start);
       const end = draggedEnd({ ...source, ...cell }, wall);
       if (end === undefined || end <= start) return show();
-      const scaled = item.allDay || root.querySelector('.jini-calendar__timed');
+      // The compact week list has day columns but no hours to draw a block over.
+      const scaled = item.allDay || hourHeight(root.querySelector('.jini-calendar__timed')) > 0;
       show(scaled ? { allDay: item.allDay, start, end } : covered(start, end), handle.dataset.resize);
     },
   };
