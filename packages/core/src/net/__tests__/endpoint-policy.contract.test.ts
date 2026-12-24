@@ -34,6 +34,9 @@ const HOSTS = [
   [' localhost ', false, false], ['\u00a010.0.0.1\u00a0', false, false],
 ] as const;
 
+// The module an import, a re-export, `import()` or `require()` names.
+const IMPORTED = /(?:^\s*(?:import|export)\s(?:[^'";]*?\sfrom\s*)?|^\s*import|\b(?:import|require)\s*\(\s*)['"]([^'"]+)['"]/gm;
+
 describe('literal endpoint hostname contract', () => {
   it('publishes the pure policy as a universal entry without Node imports', () => {
     const manifest = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
@@ -43,9 +46,16 @@ describe('literal endpoint hostname contract', () => {
       import: './dist/net/index.js',
       default: './dist/net/index.js',
     });
-    for (const file of ['endpoint-policy.ts', 'loopback.ts', 'fetch-timeouts.ts']) {
-      const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-      expect(source.match(/^\s*(?:import\b|export\s+[^\n]*\bfrom\b)/gm)).toBeNull();
+    const files = ['endpoint-policy.ts', 'loopback.ts', 'fetch-timeouts.ts'].map(file => new URL(`../${file}`, import.meta.url));
+    const read = new Set<string>();
+    // Relative imports are followed, so the list grows while it is walked; any other import is refused.
+    for (const file of files) {
+      if (read.has(file.href)) continue;
+      read.add(file.href);
+      for (const [, specifier = ''] of readFileSync(file, 'utf8').matchAll(IMPORTED)) {
+        expect(specifier, file.pathname).toMatch(/^\.\.?\//);
+        files.push(new URL(specifier.replace(/\.js$/, '.ts'), file));
+      }
     }
   });
 
