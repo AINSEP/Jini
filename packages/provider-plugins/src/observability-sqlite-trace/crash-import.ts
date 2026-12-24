@@ -9,6 +9,9 @@ import { hasCrashFiles, readWaitingCrashes, removeCrashFile, type WaitingCrash }
 import type { CrashRecord } from './crash-record.js';
 import { errorFactStatements, errorGroup } from './error-facts.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
+import { combineRules, createEvidenceMasking, traceOf, writeEvidence } from './withheld-evidence.js';
+import { maskColumn, type EvidenceRule } from './evidence-masking.js';
+import { rewriteError } from './stored-evidence.js';
 
 const CREATE_CRASHES = `CREATE TABLE IF NOT EXISTS crashes (
   app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, crash_id TEXT NOT NULL,
@@ -54,19 +57,24 @@ function errorStatement(record: CrashRecord, stamped: boolean): Statement {
   } });
 }
 
-async function addError(db: SqliteTraceDatabase, record: CrashRecord, stamped: boolean): Promise<void> {
+type CrashRule = (traceId: string | null | undefined) => Promise<EvidenceRule>;
+
+async function addError(db: SqliteTraceDatabase, record: CrashRecord, stamped: boolean, ruleFor: CrashRule): Promise<void> {
   const key = [record.tags.app, record.tags.scenario, record.tags.commit, record.crashId];
-  const queued = await db.query({ sql: `SELECT 1 FROM errors WHERE ${ERROR_ROW}`, params: key });
-  await db.run(errorStatement(record, stamped));
+  const [queued] = await db.query({ sql: `SELECT rowid, * FROM errors WHERE ${ERROR_ROW}`, params: key });
+  const source = traceOf(queued);
+  const rule = combineRules(await ruleFor(record.traceId), source === record.traceId ? undefined : await ruleFor(source));
+  if (queued?.synthetic === 1 && source !== record.traceId && rule !== undefined) await rewriteError(db, queued, rule);
+  await writeEvidence(db, [errorStatement(record, stamped)], rule);
   // The row stamps would otherwise give an unknown launch the one doing the importing.
-  if (queued.length === 0 && stamped && record.launchId === null) {
+  if (queued === undefined && stamped && record.launchId === null) {
     await db.run({ sql: `UPDATE errors SET launch_id = NULL WHERE ${ERROR_ROW}`, params: key });
   }
-  for (const statement of errorFactStatements({
+  await writeEvidence(db, errorFactStatements({
     errorId: record.crashId, origin: null, synthetic: false, occurredAt: record.at, tags: record.tags,
     launchId: record.launchId,
     facts: { type: record.errorType, code: record.errorCode, operation: 'process.crash', locations: record.locations },
-  })) await db.run(statement);
+  }), rule);
 }
 
 async function isStored(db: SqliteTraceDatabase, { tags, crashId }: CrashRecord): Promise<boolean> {
@@ -85,21 +93,39 @@ export async function hasLaunchCrash(
   if (table.length === 0) return false;
   const rows = await db.query(role === null
     ? { sql: 'SELECT 1 FROM crashes WHERE launch_id = ?', params: [launchId] }
-    : { sql: 'SELECT 1 FROM crashes WHERE launch_id = ? AND role = ?', params: [launchId, role] });
+    : { sql: "SELECT 1 FROM crashes WHERE launch_id = ? AND (role = ? OR role = '')", params: [launchId, role] });
   return rows.length > 0;
 }
 
+function safeNotification(record: CrashRecord, rule: EvidenceRule): CrashRecord {
+  if (rule === undefined) return record;
+  const text = (value: string | null) => value === null ? null : maskColumn('message', value, rule);
+  return {
+    ...record, role: text(record.role) ?? '', appVersion: text(record.appVersion), reason: text(record.reason),
+    lastOperation: text(record.lastOperation), errorType: text(record.errorType), errorCode: text(record.errorCode),
+    stack: text(record.stack), message: text(record.message),
+    locations: rule === null ? [] : record.locations.map(location => ({
+      ...location, file: text(location.file) ?? '', functionName: text(location.functionName),
+    })),
+  };
+}
+
 /** Runs inside the caller's transaction. Returns the crashes that were not stored before. */
-export async function writeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[]): Promise<CrashRecord[]> {
+export async function writeCrashes(db: SqliteTraceDatabase, records: readonly CrashRecord[], sharedRule?: CrashRule): Promise<CrashRecord[]> {
   await db.exec({ sql: CREATE_CRASHES });
   await db.exec({ sql: 'CREATE INDEX IF NOT EXISTS crashes_by_occurred_at ON crashes (occurred_at)' });
+  await db.exec({ sql: 'CREATE INDEX IF NOT EXISTS crashes_by_trace ON crashes (app, scenario, "commit", trace_id)' });
   const columns = await db.query({ sql: 'PRAGMA table_info(errors)' });
   const stamped = columns.some(column => column.name === 'launch_id');
   const added: CrashRecord[] = [];
   for (const record of records) {
-    if (!await isStored(db, record)) added.push(record);
-    await db.run(crashStatement(record));
-    await addError(db, record, stamped);
+    const cache = new Map();
+    const evidence = sharedRule === undefined ? createEvidenceMasking(record.tags) : undefined;
+    const ruleFor: CrashRule = sharedRule ?? (id => evidence!.rule(db, cache, id));
+    const rule = await ruleFor(record.traceId);
+    if (!await isStored(db, record)) added.push(safeNotification(record, rule));
+    await writeEvidence(db, [crashStatement(record)], rule);
+    await addError(db, record, stamped, ruleFor);
   }
   return added;
 }

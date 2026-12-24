@@ -73,6 +73,9 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
   using database = openTestTraceDatabase();
   const { db } = database;
   await migrate({ db });
+  const [schema] = await db.query({
+    sql: 'SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()',
+  });
   await db.run({ sql: `WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 250)
     INSERT INTO errors (app, scenario, "commit", error_id, operation, message, occurred_at)
     SELECT 'test', 'retention', 'one', CAST(n AS TEXT), 'dispatch', hex(zeroblob(8192)), ? + n FROM rows`,
@@ -80,8 +83,8 @@ it('continues after a bounded maintenance pass when the file still exceeds its b
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   // A frozen clock keeps the pass's time budget from depending on the speed of this machine.
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-  // The last 20 KiB are five empty pages: the run and evidence indexes and the error facts table with its two indexes.
-  const maxBytes = (192 + 20) * 1024;
+  // Keep the original 60 KiB above the empty schema for error rows and their lazy indexes.
+  const maxBytes = Number(schema?.bytes) + 60 * 1024;
   const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags,
     retention: { maxAgeMs: 60_000, maxBytes } });
   try {

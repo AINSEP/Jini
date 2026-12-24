@@ -1,4 +1,5 @@
 import type { SqliteTraceDatabase } from './contract.js';
+import { ensureWithheldIndexes, ensureWithheldSchema } from './withheld-schema.js';
 
 const SCHEMA_VERSION = 5;
 const TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 'resource_samples'] as const;
@@ -177,8 +178,8 @@ const RETENTION_INDEXES = [
   'CREATE INDEX IF NOT EXISTS runs_by_started ON runs (started_at)',
 ];
 
-export async function ensureLookupIndex(db: SqliteTraceDatabase, name: string, table: string, columns: string): Promise<void> {
-  const sql = `CREATE INDEX IF NOT EXISTS ${name} ON ${table} (${columns})`;
+export async function ensureLookupIndex(db: SqliteTraceDatabase, name: string, table: string, columns: string, where?: string): Promise<void> {
+  const sql = `CREATE INDEX IF NOT EXISTS ${name} ON ${table} (${columns})${where === undefined ? '' : ' WHERE ' + where}`;
   const existing = await db.query({ sql: "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?", params: [name] });
   if (existing.length > 0) return;
   if (db.buildIndex !== undefined && (await db.query({ sql: `SELECT 1 FROM ${table} LIMIT 1` })).length > 0) {
@@ -243,7 +244,7 @@ async function ensureDiagnosticColumns(db: SqliteTraceDatabase): Promise<void> {
 }
 
 /** Runs the versioned migrations once per file, inside one transaction. */
-export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void> {
+export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; retentionAge?: number | undefined }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
   await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
   if ((await storedVersion({ db })) < SCHEMA_VERSION) await db.transaction({ work: async () => {
@@ -266,4 +267,6 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
   await ensureLookupIndex(db, 'spans_by_trace_id', 'spans', 'trace_id');
   // Evidence picks at most one error within the owner's time range, directly from the index.
   await ensureLookupIndex(db, 'errors_by_owned_trace', 'errors', 'app, scenario, "commit", trace_id, occurred_at');
+  await ensureWithheldSchema(db, retentionAge);
+  await ensureWithheldIndexes(db, ensureLookupIndex);
 }

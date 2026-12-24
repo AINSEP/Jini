@@ -69,6 +69,7 @@ export function fillRunModel({ event, settings }: { event: AiTraceModelTurn; set
     sql: `UPDATE runs SET model = ? WHERE app = ? AND scenario = ? AND "commit" = ?
       AND trace_id = ? AND (model IS NULL OR trim(model) = '')`,
     params: [reportedModel({ event, settings }), app, scenario, commit, event.traceId],
+    bound: { table: 'runs', columns: ['model'] },
   };
 }
 

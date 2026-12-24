@@ -1,4 +1,4 @@
-import { protectEvidenceReader } from './pending-evidence-reads.js';
+import { protectEvidenceReader } from './withheld-evidence-reads.js';
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
 import { sessionLookupIds } from './identifiers.js';
@@ -144,7 +144,7 @@ function traceChain(traceId: string, tags: readonly SqlValue[]): TraceScopeQuery
 const LINKED = `r.trace_id IN (SELECT trace_id FROM linked)
   AND (r.app, r.scenario, r."commit") IN (SELECT * FROM partition)`;
 
-function asEvent({ diagnostic_message: _diagnostic, ...row }: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
+function asEvent({ diagnostic_message: _diagnostic, run_failure: _runLink, ...row }: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
   return kind === 'span' ? { ...row, span_kind: row.kind, kind } : { ...row, kind };
 }
 

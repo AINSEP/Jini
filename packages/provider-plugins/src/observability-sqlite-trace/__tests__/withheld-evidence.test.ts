@@ -1,0 +1,258 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it, vi } from 'vitest';
+import { createTraceObservabilityReader } from '../observability-reader.js';
+import { createSqliteTraceStore } from '../store.js';
+import { openTestTraceDatabase } from './trace-database.js';
+
+const tags = { app: 'test', scenario: 'withholding', commit: 'one' };
+const secret = 'TOPAZ';
+const target = 'linked';
+type Store = ReturnType<typeof createSqliteTraceStore>;
+
+function report(store: Store, traceId = target, errorId = traceId, exactSecret = secret) {
+  expect(store.recordError({
+    errorId, traceId, operation: 'test', message: exactSecret, occurredAt: 2, exactSecrets: [exactSecret],
+  })).toBe(true);
+}
+
+function span(store: Store, spanId = 'span', traceId = target, text = secret) {
+  store.recordSpan({ traceId, spanId, parentSpanId: null, kind: 'operation', name: text, startedAt: 1 });
+}
+
+function inFile(work: (path: string) => Promise<void>) {
+  return async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'trace-withholding-'));
+    try { await work(join(folder, 'trace.sqlite')); }
+    finally { rmSync(folder, { recursive: true, force: true }); }
+  };
+}
+
+function writer(path: string) {
+  const connection = openTestTraceDatabase(path);
+  const store = createSqliteTraceStore({ open: () => connection.db, path, tags });
+  return { ...connection, store };
+}
+
+async function seedSpans(db: ReturnType<typeof writer>['db'], count: number, text = secret) {
+  await db.run({
+    sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < ?)
+      INSERT INTO spans(app,scenario,"commit",span_id,trace_id,kind,name,started_at,ended_at)
+      SELECT ?,?,?,CAST(i AS TEXT),?,'operation',?,1,2 FROM ids`,
+    params: [count, tags.app, tags.scenario, tags.commit, target, text],
+  });
+}
+
+it('keeps a second store from writing queued secret text after the report commits', inFile(async path => {
+  using first = writer(path);
+  using second = writer(path);
+  await first.store.open();
+  await second.store.open();
+  const transact = second.db.transaction;
+  let entered!: () => void;
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { entered = resolve; });
+  const resume = new Promise<void>(resolve => { release = resolve; });
+  vi.spyOn(second.db, 'transaction').mockImplementationOnce(async ({ work }) => {
+    entered();
+    await resume;
+    return transact({ work });
+  });
+  span(second.store);
+  const flushed = second.store.flush({});
+  await waiting;
+  try {
+    report(first.store);
+    await first.store.flush({});
+  } finally {
+    release();
+    await flushed;
+  }
+  expect(await first.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: '' }]);
+  await first.store.close({});
+  await second.store.close({});
+}));
+
+it('can open a second store while the first has a report queued', inFile(async path => {
+  using first = writer(path);
+  using second = writer(path);
+  await first.store.open();
+  span(first.store, 'early');
+  await first.store.flush({});
+  report(first.store);
+  await second.store.open();
+  await first.store.flush({});
+  span(second.store, 'later');
+  await second.store.flush({});
+  expect(await second.db.query({ sql: 'SELECT span_id, name FROM spans ORDER BY span_id' }))
+    .toEqual([{ span_id: 'early', name: expect.any(String) }, { span_id: 'later', name: '' }]);
+  expect(JSON.stringify(await second.db.query({ sql: 'SELECT name FROM spans' }))).not.toContain(secret);
+  await first.store.close({});
+  await second.store.close({});
+}));
+
+it('blanks subsequent writes when a rule has left memory', inFile(async path => {
+  using trace = writer(path);
+  report(trace.store);
+  await trace.store.flush({});
+  for (let i = 0; i < 129; i++) report(trace.store, 'other-' + i);
+  span(trace.store);
+  await trace.store.flush({});
+  expect(await trace.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: '' }]);
+  await trace.store.close({});
+}));
+
+it('drains several accepted reports on immediate close', inFile(async path => {
+  using trace = writer(path);
+  span(trace.store);
+  await trace.store.flush({});
+  for (const id of ['one', 'two', 'three']) report(trace.store, target, id);
+  await trace.store.close({});
+  using reader = openTestTraceDatabase(path);
+  const rows = await reader.db.query({ sql: 'SELECT error_id, message FROM errors ORDER BY error_id' });
+  expect(rows.map(row => row.error_id)).toEqual(['one', 'three', 'two']);
+  expect(JSON.stringify([rows, await reader.db.query({ sql: 'SELECT name FROM spans' })])).not.toContain(secret);
+}));
+
+it('applies both secrets from successive reports on a trace', inFile(async path => {
+  using trace = writer(path);
+  const other = 'AMETHYST';
+  span(trace.store, 'early', target, secret + ' and ' + other);
+  report(trace.store);
+  await trace.store.flush({});
+  report(trace.store, target, 'next', other);
+  span(trace.store, 'later', target, secret + ' and ' + other);
+  await trace.store.flush({});
+  const rows = JSON.stringify(await trace.db.query({ sql: 'SELECT name FROM spans' }));
+  expect(rows).not.toContain(secret);
+  expect(rows).not.toContain(other);
+  expect(rows).toContain(' and ');
+  await trace.store.close({});
+}));
+
+it('blanks subsequent writes after restarting the owner', inFile(async path => {
+  using first = writer(path);
+  report(first.store);
+  await first.store.close({});
+  using second = writer(path);
+  span(second.store);
+  await second.store.flush({});
+  expect(await second.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: '' }]);
+  await second.store.close({});
+}));
+
+it('keeps large traces out of reads without rewriting them at report time', inFile(async path => {
+  using trace = writer(path);
+  await trace.store.open();
+  await seedSpans(trace.db, 100_000);
+  const run = vi.spyOn(trace.db, 'run');
+  const query = vi.spyOn(trace.db, 'query');
+  report(trace.store);
+  await trace.store.flush({});
+  expect(run.mock.calls.length + query.mock.calls.length).toBeLessThan(32);
+  expect(await trace.db.query({ sql: 'SELECT message FROM errors' })).toHaveLength(1);
+  expect(await trace.db.query({ sql: 'SELECT name FROM spans LIMIT 1' })).toEqual([{ name: secret }]);
+  const view = await createTraceObservabilityReader({ path }).readTraceSpans({ traceId: target });
+  expect(view.spans.length).toBeGreaterThan(0);
+  expect(JSON.stringify(view)).not.toContain(secret);
+  await trace.store.close({});
+}));
+
+it('withholds linked text even if its lookup index is missing', inFile(async path => {
+  using trace = writer(path);
+  const exec = trace.db.exec;
+  vi.spyOn(trace.db, 'exec').mockImplementation(statement => {
+    if (statement.sql.startsWith('CREATE INDEX IF NOT EXISTS errors_by_trace')) throw new Error('Index unavailable');
+    return exec(statement);
+  });
+  await trace.store.open();
+  await seedSpans(trace.db, 1);
+  await trace.db.exec({ sql: 'DROP INDEX spans_by_trace' });
+  report(trace.store);
+  await trace.store.flush({});
+  expect(await trace.db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([{ error_id: target }]);
+  const view = await createTraceObservabilityReader({ path }).readTraceSpans({ traceId: target });
+  expect(view.spans.length).toBeGreaterThan(0);
+  expect(JSON.stringify(view)).not.toContain(secret);
+  await trace.store.close({});
+}));
+
+it('withholds a trace whose text exceeds the byte budget even below the row limit', inFile(async path => {
+  using trace = writer(path);
+  await trace.store.open();
+  await seedSpans(trace.db, 2, (secret + 'π').repeat(80_000));
+  report(trace.store);
+  await trace.store.flush({});
+  expect(await trace.db.query({ sql: 'SELECT owner_token FROM withheld_traces' })).toEqual([{ owner_token: null }]);
+  expect(await trace.db.query({ sql: 'SELECT length(name) AS size FROM spans LIMIT 1' })).toEqual([{ size: 480_000 }]);
+  const view = await createTraceObservabilityReader({ path }).readTraceSpans({ traceId: target });
+  expect(JSON.stringify(view)).not.toContain(secret);
+  await trace.store.close({});
+}));
+
+it('resumes bounded blanking on a second connection and retains its marker until the trace is gone', inFile(async path => {
+  using trace = writer(path);
+  await trace.store.open();
+  await seedSpans(trace.db, 270);
+  report(trace.store);
+  await trace.store.flush({});
+  const { createWithheldMaintenance } = await import('../withheld-maintenance.js');
+  const maintain = createWithheldMaintenance();
+  await maintain(trace.db, { before: 0, keepGoing: () => false });
+  const remaining = async () => Number((await trace.db.query({
+    sql: 'SELECT count(*) AS count FROM spans WHERE name = ?', params: [secret],
+  }))[0]?.count);
+  expect(await remaining()).toBeGreaterThan(0);
+  expect(await remaining()).toBeLessThan(270);
+
+  using next = openTestTraceDatabase(path);
+  const resume = createWithheldMaintenance();
+  for (let pass = 0; pass < 10; pass++) {
+    if (!await resume(next.db, { before: Date.now() + 1, keepGoing: () => true })) break;
+  }
+  expect(await remaining()).toBe(0);
+  expect(await next.db.query({ sql: 'SELECT trace_id FROM withheld_traces' })).toEqual([{ trace_id: target }]);
+  await trace.store.clear({ before: 2 });
+  expect(await next.db.query({ sql: 'SELECT trace_id FROM withheld_traces' })).toEqual([{ trace_id: target }]);
+  await trace.store.clear({});
+  expect(await next.db.query({ sql: 'SELECT trace_id FROM withheld_traces' })).toEqual([]);
+  await trace.store.close({});
+}));
+
+it('protects crash text written by a second store on a withheld trace', inFile(async path => {
+  using first = writer(path);
+  using second = writer(path);
+  report(first.store);
+  await first.store.flush({});
+  second.store.signals.record({
+    kind: 'process_crash', crashId: 'crash', traceId: target, role: 'main', launchId: null, exitCode: null,
+    reason: secret, lastOperation: secret, appVersion: secret, at: 3,
+  });
+  await second.store.flush({});
+  const [crash] = await first.db.query({ sql: 'SELECT * FROM crashes' });
+  expect(crash).toMatchObject({ crash_id: 'crash', role: '', reason: '', last_operation: '', app_version: '', occurred_at: 3 });
+  expect(JSON.stringify(await first.db.query({ sql: "SELECT message FROM errors WHERE error_id = 'crash'" }))).not.toContain(secret);
+  await first.store.close({});
+  await second.store.close({});
+}));
+
+it('carries forward the privacy of a legacy marker without scanning its rows at open', inFile(async path => {
+  using first = writer(path);
+  await first.store.open();
+  await seedSpans(first.db, 1);
+  await first.db.exec({
+    sql: `DROP TABLE withheld_traces;
+      CREATE TABLE trace_pending_masks (id TEXT, app TEXT, scenario TEXT, "commit" TEXT, trace_id TEXT);
+      INSERT INTO trace_pending_masks VALUES ('old', 'test', 'withholding', 'one', 'linked');`,
+  });
+  await first.store.close({});
+  using second = writer(path);
+  await second.store.open();
+  expect(await second.db.query({ sql: 'SELECT owner_token FROM withheld_traces' })).toEqual([{ owner_token: null }]);
+  expect(await second.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: secret }]);
+  const evidence = await createTraceObservabilityReader({ path }).readTraceSpans({ traceId: target });
+  expect(evidence.spans.length).toBeGreaterThan(0);
+  expect(JSON.stringify(evidence)).not.toContain(secret);
+  await second.store.close({});
+}));

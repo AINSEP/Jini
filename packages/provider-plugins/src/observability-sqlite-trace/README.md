@@ -230,6 +230,22 @@ message unless `errorText` is `'type'`. At most 20 wait at a time; a further one
 `errorCode: 'sqlite_trace_crash_limit'`. `clear` removes waiting records too, except one
 still being written, which counts as after the clear.
 
+### Exact secrets in linked evidence
+
+An accepted error report with exact secrets and a trace ID protects the evidence already saved for
+that trace in the same transaction as the report. Up to 256 linked rows and 1 MiB of text can be
+masked exactly, including error facts. A report that exceeds that limit or cannot continue an earlier
+masking rule withholds its trace's evidence text from reads and exports. IDs, timings, fixed states,
+and measurements stay available. Use opaque IDs that carry no evidence text.
+
+The file keeps a record of the trace and, for exact masking, a random ownership token. The secrets
+stay in memory. Later writes check that record in their write transaction. Writers without the
+matching in-memory rule blank the evidence text they save, including after a restart. All processes
+sharing the file need this write policy. Regular maintenance clears withheld text in small batches. It retains the protection while linked rows
+remain and until the longest known retention age has passed.
+
+Closing drains accepted reports through the ordinary write queue.
+
 ### Clearing the trace
 
 ```ts
@@ -239,10 +255,11 @@ await trace.clear({ before });         // only what is from before this time (ep
 
 Returns `{ removed }` and makes deleted pages reusable. Files configured for incremental
 reclamation can also release pages to the filesystem. It is safe while the app is writing: it
-runs on the writer's own connection, after what is already queued. The current launch, and any
-other still running, stays recorded. A trace that is off removes nothing; it rejects when the
-file cannot be written. Deleting a large file's rows takes a moment, during which this process
-and other writers of the file wait.
+runs on the writer's own connection after draining the queue. It includes everything saved up to
+the start of deletion, including rows saved by another process during the drain. Later writes
+survive. Trace protection is removed when all of its linked rows are gone. The current launch and
+other running launches stay recorded. A trace that is off removes nothing. If the file cannot be
+written, the clear rejects. Deletion releases the write lock between batches.
 
 The assistant tool `observability_clear_trace` (in
 `@jini-ai/observability/tool-registrations`) does the same when the host passes

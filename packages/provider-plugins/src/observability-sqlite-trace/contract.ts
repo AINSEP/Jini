@@ -22,7 +22,8 @@ export interface SqliteTraceDatabase {
   run(required: { readonly sql: string; readonly params?: readonly SqlValue[] }): number | Promise<number>;
   /** One statement; resolves its rows as plain objects. */
   query(required: { readonly sql: string; readonly params?: readonly SqlValue[] }): readonly SqliteTraceRow[] | Promise<readonly SqliteTraceRow[]>;
-  /** Runs `work` atomically; a rejection rolls it back. */
+  /** Runs `work` atomically; a rejection rolls it back.
+   * Take the write lock before starting the work. */
   transaction<T>(required: { readonly work: () => T | Promise<T> }): T | Promise<T>;
   /** Releases this connection. Idempotent. */
   close(required: Record<string, never>): void | Promise<void>;

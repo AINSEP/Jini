@@ -10,6 +10,8 @@ import { EXPIRED_MARKS } from './expired-errors.js';
 import { SqliteTraceFailure } from './failures.js';
 import { currentLaunchId, RUNNING_WITHIN_MS } from './launch.js';
 import { reclaim } from './retention.js';
+import { noLinkedRows } from './stored-evidence.js';
+import { WITHHELD, WITHHELD_AGE } from './withheld-schema.js';
 import { SIGNAL_TIMES, tableNames } from './signal-tables.js';
 
 const SLICE_ROWS = 100;
@@ -49,7 +51,7 @@ function targets(before: number | undefined): Target[] {
   }));
   // The dropped-write counter belongs to the history as a whole, so only a full clear resets it.
   const counters = { table: 'trace_counters', counted: false,
-    where: before === undefined ? '1' : `${EXPIRED_MARKS} AND value < ?`, params: before === undefined ? [] : [before] };
+    where: before === undefined ? `name <> '${WITHHELD_AGE}'` : `${EXPIRED_MARKS} AND value < ?`, params: before === undefined ? [] : [before] };
   return [...data, counters, launchTarget(before)];
 }
 
@@ -58,7 +60,9 @@ async function snapshot(db: SqliteTraceDatabase, before: number | undefined): Pr
   await db.transaction({ work: async () => {
     const generation = await advanceClearGeneration(db);
     const present = await tableNames(db);
-    for (const target of targets(before)) {
+    // The fence includes writes from other processes that committed while this store drained its queue.
+    const withheld = { table: WITHHELD, where: noLinkedRows(present, WITHHELD), params: [], counted: false };
+    for (const target of [...targets(before), withheld]) {
       if (!present.has(target.table)) continue;
       await installClearGeneration(db, target.table);
       const [row] = await db.query({ sql: `SELECT max(rowid) AS last FROM ${target.table}` });

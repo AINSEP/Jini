@@ -1,6 +1,7 @@
 import { serializeTraceAccess, type SqliteTraceDatabase, type SqliteTraceTags } from './contract.js';
 import { pruneHeld } from './retention-pruning.js';
 import { SqliteTraceFailure } from './failures.js';
+import { createWithheldMaintenance } from './withheld-maintenance.js';
 
 export interface TraceRetention {
   readonly maxAgeMs: number;
@@ -73,6 +74,7 @@ const BACKOFF_FACTOR = 10;
 export function createRetentionMaintenance({ tags, retention, serialize, report, alsoPrune }: MaintenanceOptions) {
   let timer: NodeJS.Timeout | undefined;
   let active: Promise<void> | undefined;
+  const maintainWithheld = createWithheldMaintenance();
   let started = false;
   let stopped = false;
 
@@ -90,7 +92,8 @@ export function createRetentionMaintenance({ tags, retention, serialize, report,
       const result = await pruneHeld({ db, tags, ...retention, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
         includeStandalone: true, everyTag: true, keepGoing });
       const extra = await alsoPrune?.(db, { before: Date.now() - retention.maxAgeMs, keepGoing }) ?? 0;
-      const shouldResume = result.pending || !keepGoing() || (result.overBudget && result.removed > 0);
+      const withholding = await maintainWithheld(db, { before: Date.now() - retention.maxAgeMs, keepGoing });
+      const shouldResume = withholding || result.pending || !keepGoing() || (result.overBudget && result.removed > 0);
       if (result.removed + extra > 0) await reclaim(db);
       return shouldResume;
     }));

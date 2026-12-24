@@ -1,24 +1,20 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { expect, it, vi } from 'vitest';
-import { createTraceObservabilityReader } from '../observability-reader.js';
-import { readTraceTimeline } from '../reader.js';
+import { expect, it } from 'vitest';
 import { createSignalTable } from '../signal-tables.js';
 import { createSqliteTraceStore } from '../store.js';
+import { protectEvidenceReader } from '../withheld-evidence-reads.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
 const tags = { app: 'test', scenario: 'evidence', commit: 'one' };
 const traceId = 'linked';
 const secret = 'TOPAZ';
 const secrets = [secret, 'execution', 'invalid_envelope'] as const;
-const json: ReadonlySet<string> = new Set(['attributes', 'details', 'tags']);
+const json: ReadonlySet<string> = new Set(['attributes', 'details', 'locations', 'tags']);
 
 const fixtures = [
   { table: 'spans', identity: { span_id: 'span', kind: 'operation', started_at: 1 },
     text: ['kind', 'name', 'outcome', 'attributes', 'error_type', 'error_message'] },
   { table: 'errors', identity: { error_id: 'earlier', occurred_at: 1 },
-    text: ['operation', 'label', 'code', 'message', 'stack', 'details', 'attributes', 'diagnostic_message'] },
+    text: ['operation', 'label', 'level', 'code', 'message', 'stack', 'details', 'attributes', 'diagnostic_message'] },
   { table: 'runs', identity: { run_id: 'run', started_at: 1 },
     text: ['agent_id', 'provider', 'model', 'input_text', 'error_message', 'diagnostic_message', 'error_code', 'tags'] },
   { table: 'turns', identity: { turn_id: 'turn' },
@@ -28,6 +24,8 @@ const fixtures = [
   { table: 'job_runs', identity: { job_id: 'job', attempt: 1, state: 'failed', at: 1 },
     text: ['name', 'queue', 'error_code'] },
   { table: 'run_retries', identity: { run_id: 'run', attempt: 1, at: 1 }, text: ['error_code'] },
+  { table: 'crashes', identity: { crash_id: 'earlier', occurred_at: 1 },
+    text: ['role', 'app_version', 'reason', 'last_operation', 'error_type', 'error_code', 'locations'] },
   { table: 'error_facts', identity: { error_id: 'earlier', group_id: 'old-group', grouped_by: 'location',
     line: 1, synthetic: 0, occurred_at: 1 }, text: ['origin', 'type', 'code', 'file', 'function_name'] },
 ] as const;
@@ -51,107 +49,115 @@ function recordLaterEvidence(store: ReturnType<typeof createSqliteTraceStore>) {
   store.signals.record({ kind: 'job_run', traceId, jobId: 'later-job', name: secret, queue: secret, attempt: 1,
     state: 'failed', maxAttempts: null, at: 4, enqueuedAt: 2, startedAt: 3, endedAt: 4, errorCode: secret });
   store.signals.record({ kind: 'ai_run_retry', traceId, runId: 'run', attempt: 2, at: 3, errorCode: secret, delayMs: null });
-  store.recordError({ errorId: 'later-error', traceId, operation: secret, label: secret, code: secret, message: secret, stack: secret,
+  store.signals.record({ kind: 'process_crash', at: 4, crashId: 'later-crash', traceId, role: 'main',
+    launchId: null, reason: secret, exitCode: null, appVersion: secret, lastOperation: secret });
+  store.recordError({ errorId: 'later-error', traceId, operation: secret, label: secret, level: secret, code: secret, message: secret, stack: secret,
     attributes: { category: secret }, details: secret, thrown: Object.assign(new Error(secret), { code: secret }), occurredAt: 4 });
 }
 
-it('masks each stored linked evidence column and regroups the masked error facts', async () => {
+async function seedEvidence(store: ReturnType<typeof createSqliteTraceStore>, db: ReturnType<typeof openTestTraceDatabase>['db']) {
+  store.signals.record({ kind: 'process_crash', at: 1, crashId: 'schema', traceId: null, role: 'main',
+    launchId: null, reason: null, exitCode: null, appVersion: null });
+  await store.flush({});
+  for (const table of ['job_runs', 'run_retries', 'error_facts'] as const) {
+    for (const statement of createSignalTable(table)) await db.run(statement);
+  }
+  for (const { table, identity, text } of fixtures) {
+    const row = { ...tags, ...(table === 'error_facts' ? {} : { trace_id: traceId }), ...identity,
+      ...Object.fromEntries(text.map(field => [field, json.has(field) ? JSON.stringify({ value: secret }) : secret])),
+    };
+    const columns = Object.keys(row);
+    await db.run({ sql: `INSERT INTO ${table} (${columns.map(field => '"' + field + '"').join(',')})
+      VALUES (${columns.map(() => '?').join(',')})`, params: Object.values(row) });
+  }
+}
+
+async function expectProtected(db: Pick<ReturnType<typeof openTestTraceDatabase>['db'], 'query'>) {
+  for (const { table, text } of fixtures) {
+    const rows = await db.query({ sql: `SELECT ${text.join(',')} FROM ${table}` });
+    expect(rows.length, table).toBeGreaterThan(0);
+    const evidence = JSON.stringify(rows);
+    for (const value of secrets) expect(evidence, table).not.toContain(value);
+  }
+}
+
+it.each([{ size: 'small', oversized: false }, { size: 'large', oversized: true }])(
+  'protects each evidence column on a $size trace before and after a report', async ({ oversized }) => {
+    using trace = openTestTraceDatabase();
+    const store = createSqliteTraceStore({ open: () => trace.db, path: ':memory:', tags });
+    await store.open();
+    try {
+      await seedEvidence(store, trace.db);
+      if (oversized) await trace.db.run({
+        sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM ids WHERE i < 260)
+          INSERT INTO spans (app, scenario, "commit", span_id, trace_id, kind, name, started_at)
+          SELECT ?, ?, ?, CAST(i AS TEXT), ?, 'operation', ?, 1 FROM ids`,
+        params: [tags.app, tags.scenario, tags.commit, traceId, secret],
+      });
+      store.recordError({ errorId: 'incident', traceId, operation: 'record', occurredAt: 2, message: secret, exactSecrets: secrets });
+      await store.flush({});
+      const reader = oversized ? await protectEvidenceReader(trace.db) : trace.db;
+      await expectProtected(reader);
+      const groups = await reader.query({ sql: 'SELECT group_id FROM error_facts WHERE error_id = ?',
+        params: ['earlier'] });
+      expect(groups).not.toEqual([{ group_id: 'old-group' }]);
+
+      recordLaterEvidence(store);
+      await store.flush({});
+      await expectProtected(reader);
+    } finally {
+      await store.close({});
+    }
+  },
+);
+
+const safeText: Readonly<Record<string, string>> = {
+  app: 'Scope chosen by the host, shared by all tables.',
+  scenario: 'Scope chosen by the host, shared by all tables.',
+  commit: 'Scope chosen by the host, shared by all tables.',
+  trace_id: 'Protected trace join key.',
+  parent_trace_id: 'Protected trace join key.',
+  span_id: 'Protected span join key.',
+  parent_span_id: 'Protected span join key.',
+  run_id: 'Protected run join key.',
+  turn_id: 'Protected turn join key.',
+  session_id: 'Protected session join key.',
+  tool_call_id: 'Protected tool join key.',
+  job_id: 'Protected job join key.',
+  error_id: 'Protected incident join key.',
+  crash_id: 'Protected incident join key shared by the crash and error rows.',
+  launch_id: 'Provider-generated launch join key.',
+  'runs.outcome': 'Closed set of AI run states.',
+  'job_runs.state': 'Validated set of job states.',
+  'resource_samples.role': 'Closed set of process roles on resource samples.',
+  'withheld_traces.owner_token': 'Random provider-generated token, never supplied by a report.',
+};
+
+it('classifies every real schema text column on a trace-linked table', async () => {
   using trace = openTestTraceDatabase();
   const store = createSqliteTraceStore({ open: () => trace.db, path: ':memory:', tags });
   await store.open();
-  try {
-    for (const table of ['job_runs', 'run_retries', 'error_facts'] as const) {
-      for (const statement of createSignalTable(table)) await trace.db.run(statement);
-    }
-    for (const { table, identity, text } of fixtures) {
-      const row = { app: tags.app, scenario: tags.scenario, commit: tags.commit,
-        ...(table === 'error_facts' ? {} : { trace_id: traceId }), ...identity,
-        ...Object.fromEntries(text.map(field => [field, json.has(field) ? JSON.stringify({ value: secret }) : secret])),
-      };
-      const columns = Object.keys(row);
-      await trace.db.run({ sql: `INSERT INTO ${table} (${columns.map(field => '"' + field + '"').join(',')})
-        VALUES (${columns.map(() => '?').join(',')})`, params: Object.values(row) });
-    }
-    store.recordError({ errorId: 'incident', traceId, operation: 'record', occurredAt: 2, message: secret, exactSecrets: secrets });
-    await store.flush({});
-    for (const { table, text } of fixtures) {
-      const rows = await trace.db.query({ sql: `SELECT ${text.join(',')} FROM ${table}` });
-      expect(rows.length, table).toBeGreaterThan(0);
-      for (const field of text) expect(JSON.stringify(rows.map(row => row[field])), `${table}.${field}`).not.toContain(secret);
-    }
-    expect(await trace.db.query({ sql: 'SELECT group_id FROM error_facts' })).not.toEqual([{ group_id: 'old-group' }]);
-
-    recordLaterEvidence(store);
-    await store.flush({});
-    for (const { table, text } of fixtures) {
-      const rows = await trace.db.query({ sql: `SELECT ${text.join(',')} FROM ${table}` });
-      expect(rows.length, table).toBeGreaterThanOrEqual(table === 'runs' ? 1 : 2);
-      const evidence = JSON.stringify(rows);
-      for (const value of secrets) expect(evidence, table).not.toContain(value);
-    }
-  } finally {
-    await store.close({});
+  for (const table of ['job_runs', 'run_timings', 'run_retries', 'error_facts'] as const) {
+    for (const statement of createSignalTable(table)) await trace.db.run(statement);
   }
-});
-
-
-it('publishes no report after closing between masking batches and clears pending evidence on reopen', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'evidence-batches-'));
-  const path = join(folder, 'trace.sqlite');
-  try {
-    using writer = openTestTraceDatabase(path);
-    let now = 0;
-    const store = createSqliteTraceStore({ open: () => writer.db, path, tags }, { maskingClock: () => now });
-    await store.open();
-    await writer.db.run({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 180)
-      INSERT INTO spans(app,scenario,"commit",span_id,trace_id,kind,name,started_at,ended_at)
-      SELECT ?,?,?,CAST(i AS TEXT),?,'operation',?,1,2 FROM ids`, params: [tags.app, tags.scenario, tags.commit, traceId, secret] });
-    const reader = createTraceObservabilityReader({ path });
-    const transaction = writer.db.transaction;
-    const run = writer.db.run;
-    const sizes: number[] = [];
-    let changed = 0;
-    let visible = '';
-    let closing: Promise<void> | undefined;
-    vi.spyOn(writer.db, 'run').mockImplementation(statement => {
-      if (statement.sql.startsWith('UPDATE spans SET')) changed++;
-      return run(statement);
-    });
-    vi.spyOn(writer.db, 'transaction').mockImplementation(async request => {
-      changed = 0;
-      const result = await transaction(request);
-      if (changed > 0) {
-        sizes.push(changed);
-        if (!closing) {
-          const spans = await reader.readTraceSpans({ traceId });
-          using connection = openTestTraceDatabase(path);
-          const timeline = await readTraceTimeline({ db: connection.db, by: { traceId } }, tags);
-          expect(spans.spans).toHaveLength(180);
-          expect(timeline.events).toHaveLength(100);
-          visible = JSON.stringify([spans, timeline]);
-          closing = store.close({});
-          now = 2_000;
-        }
-      }
-      return result;
-    });
-
-    store.recordError({ errorId: 'pending-report', traceId, operation: 'read', occurredAt: 3, message: secret, exactSecrets: [secret] });
-    await store.flush({});
-    await closing;
-    expect(sizes).toEqual([64]);
-    expect(visible).not.toContain(secret);
-    using next = openTestTraceDatabase(path);
-    expect(await next.db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([]);
-    expect(await next.db.query({ sql: 'SELECT trace_id FROM trace_pending_masks' })).toEqual([{ trace_id: traceId }]);
-    const before = await next.db.query({ sql: 'SELECT count(*) AS count FROM spans WHERE name = ?', params: [secret] });
-    expect(before).toEqual([{ count: 116 }]);
-
-    const reopened = createSqliteTraceStore({ open: () => next.db, path, tags });
-    await reopened.open();
-    expect(await next.db.query({ sql: "SELECT count(*) AS count FROM spans WHERE name <> ''" })).toEqual([{ count: 0 }]);
-    await reopened.close({});
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
+  store.signals.record({ kind: 'process_crash', at: 1, crashId: 'schema', traceId, role: 'main',
+    launchId: null, reason: null, exitCode: null, appVersion: null });
+  await store.flush({});
+  const fields = await trace.db.query({
+    sql: `SELECT tbl.name AS table_name, col.name AS column_name
+      FROM sqlite_schema tbl CROSS JOIN pragma_table_info(tbl.name) col
+      WHERE tbl.type = 'table' AND col.type = 'TEXT'
+        AND EXISTS (SELECT 1 FROM pragma_table_info(tbl.name) WHERE name = 'trace_id')`,
+  });
+  const evidence = await import('../evidence-masking.js');
+  const unclassified = fields.filter(field => {
+    const table = String(field.table_name);
+    const name = String(field.column_name);
+    return !evidence.TEXT_COLUMNS[table]?.includes(name) && !(safeText[table + '.' + name] ?? safeText[name]);
+  });
+  expect(unclassified).toEqual([]);
+  expect(fields.some(field => field.table_name === 'run_retries')).toBe(true);
+  expect(fields.some(field => field.table_name === 'crashes')).toBe(true);
+  expect(fields.some(field => field.table_name === 'withheld_traces')).toBe(true);
+  await store.close({});
 });

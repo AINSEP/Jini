@@ -73,6 +73,11 @@ export const SIGNAL_TIMES: Readonly<Record<string, string>> = Object.fromEntries
   Object.entries(TABLES).map(([name, { time }]) => [name, time]),
 );
 
+function traceLookup(name: SignalTableName): Statement[] {
+  if (name !== 'job_runs' && name !== 'run_retries' && name !== 'run_timings') return [];
+  return [{ sql: `CREATE INDEX IF NOT EXISTS ${name}_by_trace ON ${name} (app, scenario, "commit", trace_id)`, params: [] }];
+}
+
 /** What has to run before the first row of a table; each statement does nothing the second time. */
 export function createSignalTable(name: SignalTableName): readonly Statement[] {
   const { time, columns, key, indexes = [] }: SignalTable = TABLES[name];
@@ -81,6 +86,7 @@ export function createSignalTable(name: SignalTableName): readonly Statement[] {
     { sql: `CREATE TABLE IF NOT EXISTS ${name} (
       app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, launch_id TEXT, ${columns}${primary}
     ) STRICT`, params: [] },
+    ...traceLookup(name),
     ...[time, ...indexes].map(column => ({
       sql: `CREATE INDEX IF NOT EXISTS ${name}_by_${column} ON ${name} (${column})`, params: [],
     })),

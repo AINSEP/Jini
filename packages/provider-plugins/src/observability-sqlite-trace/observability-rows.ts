@@ -63,20 +63,20 @@ export const REPLACEABLE_ERROR = '(errors.synthetic = 1 AND excluded.synthetic =
 // keeps that trace, with its own (a request's, say) beside it in the attributes.
 const RUN_TRACE_KEPT = {
   trace_id: `CASE WHEN errors.provisional = 1 THEN excluded.trace_id
-    WHEN errors.operation = 'run.failure' AND errors.trace_id IS NOT NULL THEN errors.trace_id
+    WHEN (errors.run_failure = 1 OR errors.operation = 'run.failure') AND errors.trace_id IS NOT NULL THEN errors.trace_id
     ELSE COALESCE(excluded.trace_id, errors.trace_id) END`,
   attributes: `CASE WHEN errors.provisional = 1 THEN excluded.attributes
-    WHEN errors.operation = 'run.failure' AND excluded.trace_id <> errors.trace_id
+    WHEN (errors.run_failure = 1 OR errors.operation = 'run.failure') AND excluded.trace_id <> errors.trace_id
     THEN json_set(excluded.attributes, '$."incident.trace_id"', excluded.trace_id) ELSE excluded.attributes END`,
 };
 
-export function errorStatement({ input, settings }: { input: TraceErrorRecord; settings: RowSettings }): Statement {
+export function errorStatement({ input, settings, blank }: { input: TraceErrorRecord; settings: RowSettings; blank?: boolean }): Statement {
   const secrets = [...settings.secrets, ...(input.exactSecrets ?? [])];
   // Every text of a saved error is masked alike; `operation` can be a route, which the folder rule would cut.
   const masked: Masked = text => maskErrorText({ text, secrets, homeDir: settings.homeDir });
   // Retry reports share an ID. Only an actual cause can upgrade a placeholder.
   return upsert({ table: 'errors', conflictOn: ERROR_KEY,
-    updateWhere: input.keepExisting ? '0' : REPLACEABLE_ERROR, assign: RUN_TRACE_KEPT, row: {
+    updateWhere: input.keepExisting ? '0' : REPLACEABLE_ERROR, assign: blank ? { ...RUN_TRACE_KEPT, attributes: 'excluded.attributes' } : RUN_TRACE_KEPT, row: {
     provisional: input.keepExisting ? 1 : null,
     synthetic: input.synthetic ? 1 : 0,
     self_test: input.selfTest ? 1 : 0,
@@ -86,7 +86,7 @@ export function errorStatement({ input, settings }: { input: TraceErrorRecord; s
     code: optionalText(input.code, masked),
     trace_id: input.traceId ?? null, span_id: input.spanId ?? null,
     message: masked(input.message).slice(0, 8_192),
-    stack: optionalText(input.stack, masked)?.slice(0, 32_768) ?? null,
+    stack: optionalText(input.stack, text => masked(text).slice(0, 32_768)),
     details: errorDetails({ details: input.details, masked }),
     attributes: attributeJson({ value: input.attributes, masked }), occurred_at: input.occurredAt,
   } });

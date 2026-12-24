@@ -83,7 +83,7 @@ describe('versioned schema migration', () => {
     expect(await db.query({ sql: 'PRAGMA user_version' })).toEqual([{ user_version: 5 }]);
     expect((await db.query({ sql: 'PRAGMA table_list' })).filter(row => row.schema === 'main' && row.name !== 'sqlite_schema')
       .map(row => [row.name, row.strict]).sort()).toEqual([
-        ['errors', 1], ['resource_samples', 1], ['runs', 1], ['spans', 1], ['tool_calls', 1], ['trace_counters', 1], ['turns', 1],
+        ['errors', 1], ['resource_samples', 1], ['runs', 1], ['spans', 1], ['tool_calls', 1], ['trace_counters', 1], ['turns', 1], ['withheld_traces', 1],
       ]);
     expect(() => db.run({ sql: "UPDATE turns SET raw_bytes = 'invalid'" })).toThrow('cannot store TEXT value');
     expect(await db.query({ sql: 'SELECT output_text FROM turns' })).toEqual([{ output_text: 'kept' }]);

@@ -2,18 +2,18 @@
  * @file The row of facts kept beside an error: what it is grouped by. The rule itself is core's, which
  * export uses too.
  */
-import { randomUUID } from 'node:crypto';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
 import { errorGroupFacts, type GroupFacts } from '@jini-ai/core/errors/group';
 import type { SqliteTraceTags, TraceErrorRecord } from './contract.js';
 import { errorGroup } from './error-group.js';
-import { maskLinkedEvidence, type createEvidenceMasking } from './evidence-masking.js';
 import { label } from './launch.js';
 import { errorStatement } from './observability-rows.js';
 import { maskErrorText } from './redaction.js';
 import { createSignalTable } from './signal-tables.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
-import { markPendingEvidence, removePendingEvidence } from './pending-evidence.js';
+import { combineRules, traceOf, writeEvidence, type createEvidenceMasking, type EvidenceOwner, type TraceOwners } from './withheld-evidence.js';
+import { SAME_TAGS, scopeValues } from './scope.js';
+import type { SqliteTraceDatabase } from './contract.js';
 import type { createWriteQueue, QueuedWrite } from './write-queue.js';
 
 export interface ErrorFactSettings {
@@ -46,7 +46,7 @@ export function errorFactStatements({ errorId, facts, origin, synthetic, occurre
   tags: SqliteTraceTags; launchId: string | null; keepExisting?: boolean | undefined;
 }): readonly Statement[] {
   const group = errorGroup(facts);
-  return [...createSignalTable('error_facts'), upsert({
+  const statement = upsert({
     table: 'error_facts', conflictOn: ERROR_KEY,
     unless: keepExisting ? { table: 'errors', where: { ...tags, error_id: errorId } } : undefined,
     updateWhere: 'error_facts.synthetic = 1 AND excluded.synthetic = 0', row: {
@@ -54,7 +54,8 @@ export function errorFactStatements({ errorId, facts, origin, synthetic, occurre
       type: group.type, code: group.code, file: group.location?.file ?? null, line: group.location?.line ?? null,
       function_name: group.location?.functionName ?? null, synthetic: synthetic ? 1 : 0, occurred_at: occurredAt,
     },
-  })];
+  });
+  return [...createSignalTable('error_facts'), { ...statement, bound: { ...statement.bound!, operation: facts.operation } }];
 }
 
 /**
@@ -77,6 +78,33 @@ export function reportedErrorFacts(input: TraceErrorRecord, settings: ErrorFactS
   });
 }
 
+interface ReportScope {
+  db: SqliteTraceDatabase;
+  cache: TraceOwners;
+  evidence: ReturnType<typeof createEvidenceMasking>;
+  tags: SqliteTraceTags;
+  input: TraceErrorRecord;
+  owner: EvidenceOwner | undefined;
+}
+
+async function reportRule({ db, cache, evidence, tags, input, owner }: ReportScope) {
+  const [old] = await db.query({
+    sql: `SELECT trace_id, provisional FROM errors WHERE ${SAME_TAGS} AND error_id = ?`,
+    params: [...scopeValues(tags), input.errorId],
+  });
+  const existing = old?.provisional === 1 && !input.keepExisting ? undefined : traceOf(old);
+  const trace = input.traceId;
+  if (owner !== undefined && trace != null) {
+    await evidence.withhold(db, cache, trace, owner);
+    if (existing !== undefined && existing !== trace) {
+      const linked = evidence.remember(existing, owner.secrets);
+      await evidence.withhold(db, cache, existing, linked);
+    }
+  }
+  return combineRules(await evidence.rule(db, cache, trace),
+    existing === trace ? undefined : await evidence.rule(db, cache, existing));
+}
+
 /** Queues one reported error: its row, its facts and the masking of evidence already saved for its trace. */
 export function errorRecorder({ queue, settings, factSettings, evidence }: {
   queue: Pick<ReturnType<typeof createWriteQueue>, 'writeRecord'>;
@@ -85,31 +113,21 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
   evidence: ReturnType<typeof createEvidenceMasking>;
 }) {
   return (input: TraceErrorRecord) => {
-    const secrets = [...(input.exactSecrets ?? [])];
-    evidence.remember(input.traceId, secrets.length === 0 ? undefined : secrets);
+    const secrets = [...(input.exactSecrets ?? [])].filter(Boolean);
     // Read before queueing: the thrown value may change by the time the batch is written.
     // A self-test's row is never grouped, so it stores no facts.
-    const facts = input.selfTest ? [] : reportedErrorFacts(input, evidence.settings(input.traceId, factSettings));
-    const traceId = input.traceId;
-    const marker = traceId != null && secrets.length > 0 ? randomUUID() : undefined;
-    const write: QueuedWrite = async db => {
-      const scoped = evidence.settings(traceId, settings);
-      const row = errorStatement({ input, settings: scoped });
+    const facts = input.selfTest ? [] : reportedErrorFacts(input, factSettings);
+    const superseded = input.keepExisting ? [] : supersededFactStatements({ errorId: input.errorId, tags: settings.tags });
+    let owner: EvidenceOwner | undefined;
+    const write: QueuedWrite = async (db, cache) => {
+      const rule = await reportRule({ db, cache, evidence, tags: settings.tags, input, owner });
+      const row = errorStatement({ input, settings, blank: rule === null });
       // The facts of a report that must not replace a row look for that row, so they run first.
-      const statements = input.keepExisting ? [...facts, row]
-        : [...supersededFactStatements({ errorId: input.errorId, tags: settings.tags }), row, ...facts];
-      if (marker !== undefined) await removePendingEvidence(db, marker);
-      for (const statement of statements) await db.run(statement);
+      const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
+      await writeEvidence(db, statements, rule);
     };
-    if (marker === undefined || traceId == null) return queue.writeRecord(write, true);
-    const prepare: NonNullable<QueuedWrite['prepare']> = async (db, preparation) => {
-      // Every admitted report must leave its marker even if the close budget is already spent.
-      await preparation.transaction(() => markPendingEvidence(db, marker, settings.tags, traceId));
-      if (!preparation.keepGoing()) return false;
-      const { tags, secrets: scoped } = evidence.settings(traceId, settings);
-      // The queued report still owns its rule if newer reports filled the trace cache before commit.
-      return maskLinkedEvidence(db, { traceId, tags, secrets: [...scoped, ...secrets] }, preparation);
-    };
-    return queue.writeRecord(Object.assign(write, { prepare }), true);
+    const accepted = queue.writeRecord(write, true);
+    if (accepted && input.traceId != null && secrets.length > 0) owner = evidence.remember(input.traceId, secrets);
+    return accepted;
   };
 }

@@ -10,7 +10,7 @@ export function openTestTraceDatabase(path = ':memory:') {
     run: ({ sql, params = [] }) => Number(sqlite.prepare(sql).run(...params).changes),
     query: ({ sql, params = [] }) => sqlite.prepare(sql).all(...params),
     async transaction({ work }) {
-      sqlite.exec('BEGIN');
+      sqlite.exec('BEGIN IMMEDIATE');
       try {
         const result = await work();
         sqlite.exec('COMMIT');

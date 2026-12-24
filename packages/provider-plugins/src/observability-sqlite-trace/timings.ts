@@ -8,7 +8,7 @@
  * Two libraries do not share their lock bookkeeping, so one closing the file drops the other's
  * locks and the file can be corrupted.
  */
-import { protectEvidenceSnapshot } from './pending-evidence-reads.js';
+import { protectEvidenceSnapshot } from './withheld-evidence-reads.js';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import {

@@ -1,6 +1,11 @@
 import type { SqlValue } from './contract.js';
 
-export interface Statement { readonly sql: string; readonly params: readonly SqlValue[] }
+export interface Statement {
+  readonly sql: string;
+  readonly params: readonly SqlValue[];
+  /** Which bound parameters carry row fields, followed by any predicates' parameters. */
+  readonly bound?: { table: string; columns: readonly string[]; operation?: string };
+}
 
 const TAG_COLUMNS = ['app', 'scenario', 'commit'] as const;
 export const RUN_KEY = [...TAG_COLUMNS, 'trace_id'] as const;
@@ -42,6 +47,7 @@ export function upsert<Row extends Readonly<Record<string, unknown>>>({ table, c
     sql: `INSERT INTO ${quote({ name: table })} (${names}) ${source.sql}`
       + (updates.length === 0 ? ' ON CONFLICT DO NOTHING' : ` ON CONFLICT${conflict} DO UPDATE SET ${assignment}${condition}`),
     params: [...columns.map(column => row[column] as SqlValue), ...source.params],
+    bound: { table, columns },
   };
 }
 
@@ -53,6 +59,7 @@ export function update<Row extends Readonly<Record<string, unknown>>>({ table, r
     sql: `UPDATE ${quote({ name: table })} SET ${assignments.map(([column]) => `${quote({ name: column })} = ?`).join(', ')}`
       + ` WHERE ${conditions.map(([column]) => `${quote({ name: column })} = ?`).join(' AND ')}`,
     params: [...assignments.map(([, value]) => value), ...conditions.map(([, value]) => value)],
+    bound: { table, columns: assignments.map(([name]) => name) },
   };
 }
 
