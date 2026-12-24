@@ -364,6 +364,34 @@ test('closing a panel opened from a date leaves the hours where they are', async
   assert.deepEqual(focused.at(-1), ['new', true]);
 });
 
+// A browser scrolls the grid to where a focused control sits unless it is told not to; jsdom never does.
+function withFocusScrolling(window) {
+  const { focus } = window.HTMLElement.prototype;
+  window.HTMLElement.prototype.focus = function (options) {
+    const grid = !options?.preventScroll && this.closest('.jini-calendar__grid');
+    if (grid) grid.scrollTop = 0;
+    focus.call(this, options);
+  };
+}
+
+test('moving a card of the all-day row from the keyboard leaves the hours where they are', async (t) => {
+  let event = { ...item, start: '2026-03-03', end: '2026-03-04', allDay: true };
+  const { action, find, window } = await mount(t, (name, input) => {
+    if (name !== 'calendar_update_event') return { events: [event] };
+    event = { ...event, start: input.start, end: '2026-03-05' };
+    return { event };
+  });
+  withHourHeights(window);
+  withFocusScrolling(window);
+  const grid = () => find('.jini-calendar__grid');
+  grid().scrollTop = 300;
+  action('select').dispatchEvent(new window.KeyboardEvent('keydown',
+    { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true }));
+  await setImmediate();
+  assert.equal(window.document.activeElement, find('[data-day="2026-03-04"] [data-action="select"]'));
+  assert.equal(grid().scrollTop, 300);
+});
+
 test('a held key stays one press on an end button while its save waits', async (t) => {
   const { action, window, updates, answer } = await slowStore(t);
   action('end-later').click();

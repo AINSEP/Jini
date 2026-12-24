@@ -1,4 +1,4 @@
-import { isForm, openDraft, selected, target } from './actions.mjs';
+import { focusKeepingHours, isForm, openDraft, selected, target } from './actions.mjs';
 import { instantOf, keepZone, shiftDate, wallClock } from './pickers.mjs';
 import { hourHeight } from './timeline.mjs';
 
@@ -274,6 +274,26 @@ function bindMove(context) {
     if (repeated && Object.hasOwn(endSteps, event.target.dataset.action ?? '')) event.preventDefault();
   }, { whileSaving: true });
 
+  // What the move keys ask of a card, or nothing where that step would change nothing.
+  function nudgedMove(card, step, longer) {
+    const hosted = card.dataset.host !== undefined;
+    // Only an event of the calendar's own has an end to move here.
+    if (longer && hosted) return;
+    const item = cardItem(card.dataset);
+    const edge = longer ? 'end' : 'start';
+    const value = local(item, item[edge]);
+    const next = nudged(value, step, item.allDay);
+    if (next !== value) return { target: { item, hosted }, patch: { [edge]: next } };
+  }
+
+  // A refused move leaves the card as it was; a saved one is drawn again.
+  function focusMoved(card) {
+    const { host } = card.dataset;
+    const moved = card.isConnected ? card
+      : root.querySelector(host === undefined ? '.jini-calendar__event[aria-pressed="true"]' : `[data-host="${host}"]`);
+    focusKeepingHours(moved);
+  }
+
   // The same moves from the keyboard. The card keeps focus, so the keys can be repeated.
   listen('keydown', async (event) => {
     // A browser ends a drag itself on Escape; this also covers one that only sends the key.
@@ -282,19 +302,10 @@ function bindMove(context) {
     const card = step && event.target.closest('button[draggable="true"]');
     if (!card || isForm(state.mode)) return;
     event.preventDefault();
-    const { host } = card.dataset;
-    const item = cardItem(card.dataset);
-    const hosted = host !== undefined;
-    if (event.shiftKey && hosted) return;
-    const edge = event.shiftKey ? 'end' : 'start';
-    const value = local(item, item[edge]);
-    const next = nudged(value, step, item.allDay);
-    if (next === value) return;
-    await apply({ item, hosted }, { [edge]: next });
-    // A refused move leaves the card as it was; a saved one is drawn again.
-    const moved = card.isConnected ? card
-      : root.querySelector(hosted ? `[data-host="${host}"]` : '.jini-calendar__event[aria-pressed="true"]');
-    moved?.focus();
+    const move = nudgedMove(card, step, event.shiftKey);
+    if (!move) return;
+    await apply(move.target, move.patch);
+    focusMoved(card);
   });
 }
 
@@ -427,26 +438,38 @@ function bindPick({ root, listen, state, render, text }) {
     open(pickedSpan(from, to));
   });
 
-  listen('keydown', (event) => {
-    const column = event.target.matches('.jini-calendar__timed');
-    if (!column && !event.target.matches('button[data-action="new"][data-date]')) return;
-    if (event.altKey || isForm(state.mode)) return;
-    if (event.key === 'Escape') return clear();
-    const day = event.target.closest('[data-day]').dataset.day;
-    const own = cursor?.element === event.target ? cursor : undefined;
-    if (event.key === 'Enter') {
-      const span = chosen(own, column, day);
-      if (!span) return;
-      event.preventDefault();
-      return open(span);
-    }
+  // The day's hours or date a key is pressed on, with what was chosen there so far.
+  function keyedPlace(element) {
+    const column = element.matches('.jini-calendar__timed');
+    if (!column && !element.matches('button[data-action="new"][data-date]')) return;
+    const { day } = element.closest('[data-day]').dataset;
+    return { element, column, day, own: cursor?.element === element ? cursor : undefined };
+  }
+
+  function openKeyed(event, { own, column, day }) {
+    const span = chosen(own, column, day);
+    if (!span) return;
+    event.preventDefault();
+    open(span);
+  }
+
+  function stepKeyed(event, { element, own, column, day }) {
     const next = (column ? columnStep : dateStep)(own, day, event);
     if (!next) return;
     event.preventDefault();
-    cursor = { element: event.target, ...next };
+    cursor = { element, ...next };
     const span = pickedSpan(next.from, next.to);
     markPicked(root, span, { text });
     announce(span);
+  }
+
+  listen('keydown', (event) => {
+    if (event.altKey || isForm(state.mode)) return;
+    const place = keyedPlace(event.target);
+    if (!place) return;
+    if (event.key === 'Escape') return clear();
+    if (event.key === 'Enter') return openKeyed(event, place);
+    stepKeyed(event, place);
   });
 }
 

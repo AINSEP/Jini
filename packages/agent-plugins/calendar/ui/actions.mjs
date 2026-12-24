@@ -241,7 +241,7 @@ function cardOpener(root, state, { selected: id, originalStart, hostSelected, op
 
 // The date and all-day rows of the hour views stay on top of the hours. Focusing one of their
 // controls must not scroll the hours to where it would sit if it did not stay there.
-function focusKeepingHours(element) {
+export function focusKeepingHours(element) {
   const column = element?.closest('.jini-calendar__allday, .jini-calendar__day > button')?.closest('[data-day]');
   element?.focus({ preventScroll: hourHeight(column?.querySelector('.jini-calendar__timed')) > 0 });
 }
