@@ -117,8 +117,22 @@ export function createRuntimeState<TEvent, TOptions>(
   };
 }
 
+export class ProviderLoadTimeout extends Error {
+  readonly code = "PLUGIN_PROVIDER_LOAD_TIMEOUT";
+}
+
+function pluginFailureTimestamp(nowMs: () => number): string {
+  try {
+    return new Date(nowMs()).toISOString();
+  } catch {
+    // A host clock failure must not leave the previous attempt's reason visible.
+    return new Date().toISOString();
+  }
+}
+
 function pluginStartError({ error, fallback }: { error: unknown; fallback?: { reason: string; code: string } }): Omit<NonNullable<AdminPluginDto["startFailure"]>, "at"> {
   if (error instanceof PluginDiscoveryFault) return { reason: error.message, ...(error.code ? { code: error.code } : {}) };
+  if (error instanceof ProviderLoadTimeout) return { reason: error.message, code: error.code };
   if (error instanceof PluginLoadError) return { reason: error.message, code: error.reason };
   if (error instanceof PluginConflictError) return { reason: error.message, code: "PLUGIN_CONFLICT" };
   if (error instanceof PluginInvalidError) return { reason: error.message, code: "PLUGIN_INVALID" };
@@ -131,7 +145,7 @@ export function recordPluginStartFailure<E, O>({ state, pluginId, error, fallbac
   state: RuntimeState<E, O>; pluginId: string; error: unknown; fallback?: { reason: string; code: string };
 }): void {
   try {
-    state.startFailures.set(pluginId, { at: new Date(state.required.clock.nowMs()).toISOString(),
+    state.startFailures.set(pluginId, { at: pluginFailureTimestamp(() => state.required.clock.nowMs()),
       ...pluginStartError({ error, ...(fallback && { fallback }) }) });
   } catch { /* Failure reporting must never replace the original rejection. */ }
 }
