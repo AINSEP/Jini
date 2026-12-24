@@ -50,4 +50,15 @@ describe('ContinueNotices', () => {
     const { container } = render(<ContinueNotices messages={[reply(10)]} onContinueRun={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('shows both actions as named icon buttons with tooltips', () => {
+    render(<ContinueNotices messages={[reply(200_000)]} onFork={vi.fn()} />);
+    for (const name of [/Continue in new chat/, 'Dismiss']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveClass('jini-message-action-btn');
+      expect(button).toHaveTextContent('');
+      expect(button.querySelector('svg')).not.toBeNull();
+      expect(button).toHaveAttribute('title', button.getAttribute('aria-label'));
+    }
+  });
 });

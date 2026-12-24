@@ -8,6 +8,7 @@ import { contextContinueLevel, latestInputTokens, toolTurnCapMessageId } from '.
 import type { ChatMessage } from '../../core/index.js';
 import { useT } from '../hooks/context.js';
 import type { ForkMessageHandler } from './ForkMessageButton.js';
+import { Icon } from './Icon.js';
 
 export interface ContinueNoticesProps {
   messages: readonly ChatMessage[];
@@ -29,6 +30,8 @@ export function ContinueNotices({ messages, onContinueRun, onFork, useTHook = us
   const showContinue = onContinueRun !== undefined && toolTurnCapMessageId({ messages }) !== null;
   if (!showNewChat && !showContinue) return null;
   const why = t('Long chats get slower, cost more and are less accurate. A new chat starts fresh.');
+  // Icons only, so the row fits a narrow dock: the tooltip and accessible name carry the words.
+  const newChat = `${t('Continue in new chat')}. ${why}`;
   return (
     <div className="jini-chat-pane__notice jini-continue-notices" role="status">
       {showContinue ? (
@@ -37,9 +40,10 @@ export function ContinueNotices({ messages, onContinueRun, onFork, useTHook = us
       {showNewChat ? (
         <>
           <span>{t('This chat is getting long.')}</span>
-          <button type="button" className="jini-continue-notices__btn" title={why} aria-label={`${t('Continue in new chat')}. ${why}`}
-            onClick={() => onFork({ messageId: lastMessageId })}>{t('Continue in new chat')}</button>
-          <button type="button" className="jini-continue-notices__btn" onClick={() => setDismissedLevel(level)}>{t('Dismiss')}</button>
+          <button type="button" className="jini-message-action-btn" title={newChat} aria-label={newChat}
+            onClick={() => onFork({ messageId: lastMessageId })}><Icon name="split" /></button>
+          <button type="button" className="jini-message-action-btn" title={t('Dismiss')} aria-label={t('Dismiss')}
+            onClick={() => setDismissedLevel(level)}><Icon name="close" /></button>
         </>
       ) : null}
     </div>
