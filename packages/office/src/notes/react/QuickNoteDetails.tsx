@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { Note, NoteLink, NotesOperations } from '../wire.js';
 import { Backlinks } from './Backlinks.js';
+import { mergeNoteList } from './merge-note-list.js';
 import { NoteLinks } from './NoteLinks.js';
 import type { NotesUi } from './ports.js';
 
@@ -29,26 +30,30 @@ function NoteDetails({ notes, id, ui }: { notes: NotesOperations; id: string; ui
 }
 
 /**
- * What the person typed in one field. It stands until a save has stored it and the note shown here has
- * reached that revision; the field then follows the note again, without showing the older value first.
+ * What the person typed in one field, and the note's list they started from. It stands until a save has
+ * stored it and the note shown here has reached that revision; the field then follows the note again,
+ * without showing the older value first.
  */
-function useFieldEdit<T>(revision: number) {
-  const [edit, setEdit] = useState<{ value: T; savedIn?: number }>();
-  const typed = edit && revision < (edit.savedIn ?? Infinity) ? edit : undefined;
+function useFieldEdit<T, E>(revision: number, current: E[]) {
+  const [edit, setEdit] = useState<{ value: T; base: E[]; savedIn?: number }>();
+  const standing = (candidate: typeof edit) => candidate && revision < (candidate.savedIn ?? Infinity) ? candidate : undefined;
+  const typed = standing(edit);
   return {
     value: typed?.value,
-    type: (value: T) => setEdit({ value }),
-    // Marks only the edit that the save sent: one typed while it ran is a newer object and stays.
-    saved: (savedIn: number) => setEdit((current) => (current && current === typed ? { ...current, savedIn } : current)),
+    base: typed?.base ?? current,
+    type: (value: T) => setEdit((previous) => ({ value, base: standing(previous)?.base ?? current })),
+    // After a save the person has started from what they sent, so removing it later removes it. Only the
+    // edit that the save sent is marked stored: one typed while it ran is a newer object and stays.
+    saved: (savedIn: number, sent: E[]) => setEdit((latest) => latest && { ...latest, base: sent, ...(latest === typed ? { savedIn } : {}) }),
   };
 }
 
-function NoteMetadata({ notes, note, ui }: { notes: NotesOperations; note: Note; ui: NotesUi }) {
+function NoteMetadata({ notes, note, ui, useFieldEditHook = useFieldEdit }: { notes: NotesOperations; note: Note; ui: NotesUi; useFieldEditHook?: typeof useFieldEdit }) {
   const { useT, notesError } = ui;
   const t = useT();
   // A field the person has not changed keeps following the note.
-  const tagsEdit = useFieldEdit<string>(note.revision);
-  const linksEdit = useFieldEdit<NoteLink[]>(note.revision);
+  const tagsEdit = useFieldEditHook<string, string>(note.revision, note.tags);
+  const linksEdit = useFieldEditHook<NoteLink[], NoteLink>(note.revision, note.links);
   const tags = tagsEdit.value ?? note.tags.join(', ');
   const links = linksEdit.value ?? note.links;
   const [message, report] = useState('');
@@ -60,8 +65,14 @@ function NoteMetadata({ notes, note, ui }: { notes: NotesOperations; note: Note;
     setBusy(true);
     try {
       const { updatedAt: _updated, ...draft } = note;
-      const stored = await ui.mutateNote({ ...draft, operation: 'update', links, tags: tags.split(',').map((tag) => tag.trim()).filter(Boolean) });
-      if (stored) { tagsEdit.saved(stored.revision); linksEdit.saved(stored.revision); }
+      const typedTags = tags.split(',').map((tag) => tag.trim()).filter(Boolean);
+      // The note may have gained or lost tags and links since the person started typing.
+      const stored = await ui.mutateNote({
+        ...draft, operation: 'update',
+        links: mergeNoteList({ base: linksEdit.base, typed: links, latest: note.links }, (link) => `${link.kind}:${link.id}`),
+        tags: mergeNoteList({ base: tagsEdit.base, typed: typedTags, latest: note.tags }, (tag) => tag),
+      });
+      if (stored) { tagsEdit.saved(stored.revision, typedTags); linksEdit.saved(stored.revision, links); }
       report('Note details saved.');
     } catch (error) { report(notesError({ error })); }
     saving.current = false;

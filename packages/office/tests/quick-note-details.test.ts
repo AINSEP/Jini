@@ -3,6 +3,7 @@ import { act, createElement, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { QuickNoteDetails, type NotesOperations, type NotesUi } from '../src/notes/react/index.js';
+import { mergeNoteList } from '../src/notes/react/merge-note-list.js';
 import type { Note, NotesMutation } from '../src/notes/wire.js';
 
 const { window } = await vi.hoisted(async () => {
@@ -57,5 +58,23 @@ it('keeps typed tags until they are saved, saves once for two presses, then foll
   note = { ...note, tags: ['draft', 'added'], revision: 6 };
   await show();
   expect(tags().value).toBe('draft, added');
+  // A tag added elsewhere while this one is being typed is saved along with it.
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(tags(), 'draft, mine');
+    tags().dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  note = { ...note, tags: ['draft', 'added', 'theirs'], revision: 7 };
+  await show();
+  await act(async () => press());
+  expect(sent.at(-1)).toMatchObject({ revision: 7, tags: ['draft', 'mine', 'theirs'] });
+  await act(async () => finish({ ...note, tags: ['draft', 'mine', 'theirs'], revision: 8 }));
   await act(async () => root.unmount());
+});
+
+it('merges the typed list with what the note gained and lost since the person started', () => {
+  const merge = (base: string[], typed: string[], latest: string[]) => mergeNoteList({ base, typed, latest }, (tag) => tag);
+  expect(merge(['a', 'b'], ['a', 'b', 'mine'], ['a', 'b', 'theirs'])).toEqual(['a', 'b', 'mine', 'theirs']);
+  // Removed elsewhere stays removed, and so does what the person removed.
+  expect(merge(['a', 'b'], ['a', 'b'], ['a'])).toEqual(['a']);
+  expect(merge(['a', 'b'], ['a'], ['a', 'b'])).toEqual(['a']);
 });
