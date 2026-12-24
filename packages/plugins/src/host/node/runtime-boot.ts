@@ -159,7 +159,7 @@ async function attachBootPlugin<E, O>({ state, pluginId, discovery }: RuntimeArg
 }
 
 /** Import + setup of one selected provider plugin, bounded: boot never waits on a stalled plugin. On the
- *  deadline the caller revokes the selection (`onPluginDisabled`), so a late setup cannot publish. That
+ *  deadline the caller detaches the selected generation, so a late setup cannot publish. That
  *  caller is the one that started the load, and it revokes on any failure unless a newer load, enable or
  *  disable has already retired it. A caller that overlaps a still-current load of the same version joins
  *  it, waits no longer than its own deadline and revokes nothing. */

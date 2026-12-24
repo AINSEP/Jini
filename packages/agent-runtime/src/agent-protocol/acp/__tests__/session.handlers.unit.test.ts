@@ -108,7 +108,7 @@ describe('handleRpcError', () => {
     handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr: 'unknown model' });
     expect(state.setModelRequestId).toBeNull();
     expect(effects.sendPrompt).toHaveBeenCalledOnce();
-    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'warning',
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
       detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
     expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model', model: 'session-default' } });
     expect(effects.fail).not.toHaveBeenCalled();
@@ -638,7 +638,7 @@ describe('triggerSetModelIfNeeded', () => {
     state.sessionId = 'sess-1';
     const effects = fakeEffects({ model: 'gpt-5' });
     expect(triggerSetModelIfNeeded({ state, effects })).toBe(false);
-    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'warning',
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
       detail: 'This agent does not support changing models. Using its default model.' } });
     expect(effects.writeRpc).not.toHaveBeenCalled();
     expect(state.setModelRequestId).toBeNull();

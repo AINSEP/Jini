@@ -16,9 +16,9 @@ const created: EmailTemplateDetail = { id: "draft/1?#", name: "Nieuw bericht", s
 const renamed: EmailTemplateDetail = { ...welcome, name: "Introduction", version: 5, updatedAt: "2026-10-22", html: "<p>Hello</p>", undeclaredFields: [] };
 const renamedSummary = { ...welcome, name: "Introduction", version: 5, updatedAt: "2026-10-22" };
 
-function mount(newName?: string) {
+function mount(newName?: string, firstPage: Awaited<ReturnType<EmailApi["listTemplates"]>> = { templates: [receipt, welcome] }) {
   const api = {
-    listTemplates: vi.fn<EmailApi["listTemplates"]>().mockResolvedValue({ templates: [receipt, welcome] }),
+    listTemplates: vi.fn<EmailApi["listTemplates"]>().mockResolvedValue(firstPage),
     createTemplate: vi.fn<EmailApi["createTemplate"]>().mockRejectedValue(new Error("Unexpected create")),
     renameTemplate: vi.fn<EmailApi["renameTemplate"]>().mockRejectedValue(new Error("Unexpected rename")),
     trashTemplate: vi.fn<EmailApi["trashTemplate"]>().mockRejectedValue(new Error("Unexpected trash")),
@@ -183,10 +183,8 @@ it("allows writes from a retained selection without treating a failed list as lo
 
 
 it("uses the returned cursor and retains templates from the first page", async () => {
-  const { api, result } = mount();
-  api.listTemplates
-    .mockResolvedValueOnce({ templates: [receipt], nextCursor: "continued" })
-    .mockResolvedValueOnce({ templates: [receipt, welcome] });
+  const { api, result } = mount(undefined, { templates: [receipt], nextCursor: "continued" });
+  api.listTemplates.mockResolvedValueOnce({ templates: [receipt, welcome] });
   await load();
   expect(result.current.view.kind).toBe("loaded");
   await act(async () => result.current.loadMore?.());

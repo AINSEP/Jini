@@ -1,13 +1,22 @@
 import { sql } from "kysely";
 import { expect, it, vi } from "vitest";
-import type { PgPool, PgPoolClient } from "../../core/pg-types.js";
+import type { PgCursor, PgPool, PgPoolClient, PgQueryResult } from "../../core/pg-types.js";
 import { nodePostgresKernel } from "../postgres/node-kernel.js";
 
+function query<Row>(sql: string, parameters: ReadonlyArray<unknown>): Promise<PgQueryResult<Row>>;
+function query<Row>(cursor: PgCursor<Row>): PgCursor<Row>;
+function query<Row>(input: string | PgCursor<Row>): Promise<PgQueryResult<Row>> | PgCursor<Row> {
+  if (typeof input !== "string") return input;
+  return Promise.resolve({ command: "SELECT", rowCount: 0, rows: [] });
+}
+
 it.each([false, true])("waits for the injected pool once when close is called twice (queried: %s)", async (queried) => {
-  const { promise: ended, resolve: finish } = Promise.withResolvers<void>();
-  const { promise: ending, resolve: start } = Promise.withResolvers<void>();
+  let finish!: () => void;
+  let start!: () => void;
+  const ended = new Promise<void>((resolve) => { finish = resolve; });
+  const ending = new Promise<void>((resolve) => { start = resolve; });
   const end = vi.fn(() => { start(); return ended; });
-  const client = { query: async () => ({ command: "SELECT", rowCount: 0, rows: [] }), release() {} } as PgPoolClient;
+  const client: PgPoolClient = { query, release() {} };
   const pool: PgPool = { options: {}, end, connect: async () => client, on() {} };
   const kernel = nodePostgresKernel({ pool, transport: "node-postgres", oneConnection: false });
   if (queried) await kernel.execute(sql`select 1`);

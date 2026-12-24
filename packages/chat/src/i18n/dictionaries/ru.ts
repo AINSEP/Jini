@@ -4,6 +4,7 @@ export const RU: ChatDictionary = {
   "Approve: {target}": "Одобрить: {target}",
   "Deny: {target}": "Отклонить: {target}",
   "Could not send your decision for {target}.": "Не удалось отправить ваше решение по запросу {target}.",
+  "The agent continued with its current model because the chosen model could not be applied.": "Агент продолжил работу с текущей моделью, так как не удалось применить выбранную.",
   "Reply length limit reached": "Достигнут предел длины ответа",
   "Use memory": "Использовать память",
   "Applies to the next message in this chat.": "Применяется со следующего сообщения в этом чате.",

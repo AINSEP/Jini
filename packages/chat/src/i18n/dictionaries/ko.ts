@@ -4,6 +4,7 @@ export const KO: ChatDictionary = {
   "Approve: {target}": "승인: {target}",
   "Deny: {target}": "거부: {target}",
   "Could not send your decision for {target}.": "{target}에 대한 결정을 보낼 수 없습니다.",
+  "The agent continued with its current model because the chosen model could not be applied.": "선택한 모델을 적용할 수 없어 에이전트가 현재 모델로 계속 진행했습니다.",
   "Reply length limit reached": "답변이 길이 제한에 도달했습니다",
   "Use memory": "메모리 사용",
   "Applies to the next message in this chat.": "이 채팅의 다음 메시지부터 적용됩니다.",

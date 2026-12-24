@@ -1,6 +1,7 @@
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import { PluginInvalidError } from "../activation.js";
 import { PluginConflictError } from "../plugin-claims.js";
+import { PluginInstallError } from "../plugin-tool-errors.js";
 import { PluginLoadError } from "./loader.js";
 import { pluginFailureStep } from "../boot-failure.js";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -120,6 +121,7 @@ function pluginStartError({ error }: { error: unknown }): Omit<NonNullable<Admin
   if (error instanceof PluginLoadError) return { reason: error.message, code: error.reason };
   if (error instanceof PluginConflictError) return { reason: error.message, code: "PLUGIN_CONFLICT" };
   if (error instanceof PluginInvalidError) return { reason: error.message, code: "PLUGIN_INVALID" };
+  if (error instanceof PluginInstallError && error.code === "PLUGIN_INSTALL_BUSY") return { reason: error.message, code: error.code };
   return { reason: "The plugin was installed but could not be activated. Review the activation error before enabling it again." };
 }
 
@@ -134,7 +136,10 @@ export async function trackPluginStart<E, O>(
     if (state.startAttempts.get(pluginId) === attempt) state.startFailures.delete(pluginId);
   } catch (error) {
     if (state.startAttempts.get(pluginId) === attempt) {
-      state.startFailures.set(pluginId, { at: new Date(state.required.clock.nowMs()).toISOString(), ...pluginStartError({ error }) });
+      // Failure reporting must never replace the original rejection.
+      try {
+        state.startFailures.set(pluginId, { at: new Date(state.required.clock.nowMs()).toISOString(), ...pluginStartError({ error }) });
+      } catch { /* A failing host clock leaves the original start outcome intact. */ }
     }
     throw error;
   } finally {

@@ -477,8 +477,8 @@ function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRe
    * Declared after `select` because it calls it — moved here from beside `refresh` for that
    * reason only; the read itself is unchanged.
    *
-   * The restore is skipped if the operator has already acted (switched, created, or started typing
-   * into the empty pane, which adopts a conversation) before the list arrived: their own action is
+   * The restore is skipped if the operator has already acted (switched, created, or sent a message
+   * from the empty pane, which adopts a conversation) before the list arrived: their own action is
    * newer intent than a memory from the previous page load. `switchSeqRef` covers select/create,
    * `activeIdRef`/`adoptingRef` cover lazy adoption. Under StrictMode's double mount the first
    * restore's `select` bumps `switchSeqRef`, so the second one stands down rather than loading twice.

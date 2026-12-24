@@ -10,7 +10,7 @@ import { type AcpSessionState, type AcpSessionEffects } from './session-types.js
 
 function warnUnsupportedModel({ state, effects }: { state: AcpSessionState; effects: AcpSessionEffects }): void {
   if (state.durableSessionId && effects.shouldWarnUnsupportedModel?.(state.durableSessionId) === false) return;
-  effects.send({ event: 'agent', payload: { type: 'status', label: 'warning', detail: 'This agent does not support changing models. Using its default model.' } });
+  effects.send({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied', detail: 'This agent does not support changing models. Using its default model.' } });
 }
 
 /** `typeof value === 'string' ? value : null` as a named predicate — too trivial to export on its own. */
@@ -45,7 +45,7 @@ export function handleRpcError({
     if (error?.code === -32601 || state.modelConfigId === null) {
       state.setModelRequestId = null;
       if (error?.code === -32601) warnUnsupportedModel({ state, effects });
-      else effects.send({ event: 'agent', payload: { type: 'status', label: 'warning',
+      else effects.send({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
         detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
       if (state.activeModel) effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
       sendEffortOrPrompt({ state, effects });
@@ -148,6 +148,7 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
   const mcpServers = compatibleMcpServers({ state, effects });
   const params = buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, { mcpServers, envFormat: effects.envFormat });
   const method = state.resumeSessionId && restoreMethod ? restoreMethod : 'session/new';
+  // Carry the upstream session ID only when the handshake approved reopening it.
   state.expectedId = state.nextId;
   effects.writeRpc(state.nextId, method, method === 'session/new' ? params : { ...params, sessionId: state.resumeSessionId }, method);
   state.nextId += 1;

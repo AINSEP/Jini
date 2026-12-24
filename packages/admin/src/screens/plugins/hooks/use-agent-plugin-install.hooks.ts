@@ -38,7 +38,7 @@ function errorKeys(productName: string): Readonly<Record<string, string>> {
   AGENT_PLUGIN_FILE_TOO_LARGE: UNPACKED_TOO_LARGE,
   AGENT_PLUGIN_DECOMPRESSION_BOMB: UNPACKED_TOO_LARGE,
   AGENT_PLUGIN_TOTAL_SIZE_EXCEEDED: UNPACKED_TOO_LARGE,
-  AGENT_PLUGIN_ACTIVATIONS_BUSY: RETRY,
+  FORBIDDEN: "You don't have permission to install plugins.",
   AGENT_PLUGIN_UNSAFE_ENTRY_PATH: ARCHIVE_CONTENTS,
   AGENT_PLUGIN_SYMLINK_ENTRY_REJECTED: ARCHIVE_CONTENTS,
   AGENT_PLUGIN_UNSUPPORTED_ENTRY_KIND: ARCHIVE_CONTENTS,
@@ -55,11 +55,11 @@ function errorKeys(productName: string): Readonly<Record<string, string>> {
   };
 }
 
-// These responses carry safe, specific copy, including the validation detail or incident reference.
-const SERVER_COPY_CODES: ReadonlySet<string> = new Set([
-  "VALIDATION_ERROR", "AGENT_PLUGIN_IDENTITY_UNVERIFIABLE", "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE",
-  "AGENT_PLUGIN_PUBLISH_FAILED", "PLUGIN_UPDATE_NOT_RUN", "PLUGIN_UPDATE_PATH_UNSAFE",
-]);
+// These route codes already carry caller-facing text, so they use the same path as a new code:
+// VALIDATION_ERROR, AGENT_PLUGIN_IDENTITY_UNVERIFIABLE, AGENT_PLUGIN_ACTIVATIONS_UNREADABLE,
+// AGENT_PLUGIN_ACTIVATIONS_BUSY, AGENT_PLUGIN_PUBLISH_FAILED, PLUGIN_ACTIVATION_UNKNOWN,
+// PLUGIN_UPDATE_NOT_RUN, PLUGIN_UPDATE_PATH_UNSAFE, UPDATE_JOURNAL_INVALID,
+// PLUGIN_ROLLBACK_INCOMPLETE, PLUGIN_ROLLBACK_MISSING, UNAUTHENTICATED, NOT_FOUND, INTERNAL_ERROR.
 
 /** Render only caller-facing API messages. Other failures can include private diagnostic text. */
 function installErrorText(
@@ -69,7 +69,7 @@ function installErrorText(
   const keys = errorKeys(host.productName);
   const known = error.code && Object.hasOwn(keys, error.code) ? keys[error.code] : undefined;
   if (known) return t(known);
-  if (error.status === 400 || SERVER_COPY_CODES.has(error.code ?? "")) {
+  if (error.status === 400 || error.code) {
     const message = t(error.message?.trim() ? error.message : INSTALL_REFUSED);
     return error.code ? `${message} (${error.code})` : message;
   }

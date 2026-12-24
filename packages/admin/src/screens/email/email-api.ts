@@ -39,7 +39,7 @@ function createEmailTemplateCalls({ TEMPLATES, workspaceId, get, send, enc }: {
   send: <T>(required: { method: string; path: string }, options?: { body?: unknown }) => Promise<T>;
 }) {
   return {
-    listTemplates: ({ cursor } = {}) => get<{ templates: EmailTemplateSummary[]; nextCursor?: string }>({
+    listTemplates: ({ cursor }: { cursor?: string } = {}) => get<{ templates: EmailTemplateSummary[]; nextCursor?: string }>({
       path: `${TEMPLATES}?limit=100${cursor ? "&cursor=" + encodeURIComponent(cursor) : ""}`,
     }),
     createTemplate: ({ name }: { name: string }) => send<EmailTemplateDetail>({ method: "POST", path: TEMPLATES }, { body: { name } }),

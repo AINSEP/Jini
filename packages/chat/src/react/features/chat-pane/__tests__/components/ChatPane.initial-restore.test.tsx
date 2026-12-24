@@ -1,12 +1,15 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../../../core/messages.js';
 import { renderWithChatSurfaces } from '../../../../__tests__/fake-chat-surfaces.js';
 import { conv, createFakePort, deferred, makeClient, memoryStore, userTurn } from '../../../../hooks/__tests__/assistant-chats.fixtures.js';
 import { clearCachedDraft, writeCachedDraft } from '../../../../hooks/composer-draft-cache.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { ChatPane } from '../../components/ChatPane.js';
+
+// jsdom cannot create trusted input events. Use the same typing branch as the browser.
+vi.mock('../../../../util/person-event.js', () => ({ isPersonEvent: () => true }));
 
 it.each([true, false])('hydrates the opening transcript without replacing the composer (typed: %s)', async (typed) => {
   const id = typed ? 'reopen-edited' : 'reopen-untouched';

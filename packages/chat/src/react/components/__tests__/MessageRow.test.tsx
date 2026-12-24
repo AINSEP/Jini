@@ -17,6 +17,16 @@ import { registerMidRunUserMessageRenderer } from '../MidRunUserMessage.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 describe('MessageRow', () => {
+  it('shows a translated notice when model selection falls back and the reply succeeds', () => {
+    const status = translateRunAgentPayload({ payload: { type: 'status', label: 'model_selection_unapplied' } });
+    if (!status) throw new Error('Missing model selection notice');
+    render(<I18nContext.Provider value={{ t: key => `translated: ${key}`, locale: 'test' }}>
+      <MessageRow message={{ id: 'reply', role: 'assistant', content: 'Result', runStatus: 'succeeded', events: [status] }} />
+    </I18nContext.Provider>);
+    expect(screen.getByRole('status')).toHaveTextContent('translated: The agent continued with its current model because the chosen model could not be applied.');
+    expect(screen.getByText('Result')).toBeVisible();
+  });
+
   it('shows one translated access note at the top of its run, including after replay', () => {
     const note = 'Gemini (Antigravity) always runs with full access to this computer, like running it in your own terminal. Pick Claude or Codex if you want the tool limits.';
     const message: ChatMessage = { id: 'agy-access', role: 'assistant', content: 'Result', runStatus: 'succeeded', events: [

@@ -74,7 +74,7 @@ describe('ACP over real subprocess pipes', () => {
       expect(notices).toEqual([
         ...(resumeSessionId ? [{ event: 'agent', payload: { type: 'status', label: 'warning',
           detail: 'This agent cannot reopen the saved session. Starting a new session.' } }] : []),
-        { event: 'agent', payload: { type: 'status', label: 'warning',
+        { event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
           detail: 'This agent does not support changing models. Using its default model.' } },
       ]);
       expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'old' } });
@@ -101,7 +101,7 @@ describe('ACP over real subprocess pipes', () => {
     ]);
     expect(peer.controller.completedSuccessfully()).toBe(true);
     expect(peer.events.filter(event => event.event === 'error')).toEqual([]);
-    expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'warning',
+    expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
       detail: 'This agent does not support changing models. Using its default model.' } });
     expect(peer.events).toContainEqual({ event: 'agent', payload: { type: 'status', label: 'model', model: 'old' } });
   }, 15_000);

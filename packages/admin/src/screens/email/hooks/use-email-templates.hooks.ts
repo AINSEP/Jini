@@ -48,6 +48,9 @@ export function useEmailTemplates(
   const { api, ApiError, open } = required;
   const newName = optional.newName ?? "Untitled email";
   const { view, reload, setData } = useLoad({ ApiError, load: useCallback(() => api.listTemplates(), [api]) });
+  // Keep newly loaded pages if a rename or trash request finishes after pagination.
+  const currentView = useRef(view);
+  currentView.current = view;
   const [error, setError] = useState<string | null>(null);
   const { loadingMore, loadMore } = useMoreTemplates({ api, ApiError, view, setData, setError });
   const [creating, setCreating] = useState(false);
@@ -84,14 +87,15 @@ export function useEmailTemplates(
     setRenaming({ ...renaming, pending: true });
     try {
       const updated = await api.renameTemplate({ id: renaming.template.id, name, expectedVersion: renaming.template.version });
-      if (view.kind === "loaded") setData({ ...view.data, templates: view.data.templates.map((row) => (row.id === updated.id ? { ...row, name: updated.name, version: updated.version, updatedAt: updated.updatedAt } : row)) });
+      const latest = currentView.current;
+      if (latest.kind === "loaded") setData({ ...latest.data, templates: latest.data.templates.map((row) => (row.id === updated.id ? { ...row, name: updated.name, version: updated.version, updatedAt: updated.updatedAt } : row)) });
       setRenaming(null);
     } catch (failure) {
       setError(errorMessage({ error: failure, ApiError }));
       setRenaming(null);
       reload();
     }
-  }, [api, renaming, view, setData, reload]);
+  }, [api, renaming, setData, reload]);
 
   const confirmTrash = useCallback(async () => {
     if (!pendingTrash) return;
@@ -99,20 +103,20 @@ export function useEmailTemplates(
     setError(null);
     try {
       await api.trashTemplate({ id: pendingTrash.id });
-      if (view.kind === "loaded") setData({ ...view.data, templates: view.data.templates.filter((row) => row.id !== pendingTrash.id) });
+      const latest = currentView.current;
+      if (latest.kind === "loaded") setData({ ...latest.data, templates: latest.data.templates.filter((row) => row.id !== pendingTrash.id) });
     } catch (failure) {
       setError(errorMessage({ error: failure, ApiError }));
     } finally {
       setTrashing(false);
       setPendingTrash(null);
     }
-  }, [api, pendingTrash, view, setData]);
+  }, [api, pendingTrash, setData]);
 
   return useMemo(() => ({
     view, reload, loadingMore, loadMore, error, creating, create, renaming, startRename, setRenameName, confirmRename, pendingTrash, setPendingTrash, trashing, confirmTrash,
   }), [view, reload, loadingMore, loadMore, error, creating, create, renaming, startRename, setRenameName, confirmRename, pendingTrash, trashing, confirmTrash]);
 }
-
 
 function useMoreTemplates({ api, ApiError, view, setData, setError }: {
   api: Pick<EmailApi, "listTemplates">; ApiError: EmailLoadApiError; view: LoadView<TemplatePage>;

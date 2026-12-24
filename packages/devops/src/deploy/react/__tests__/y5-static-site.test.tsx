@@ -377,7 +377,7 @@ test("export view copies the shown command, forwards overwrite and explains comp
   expect(screen.getByText("Finished with failures").textContent).toBe("Finished with failures");
   expect(screen.getByText("3 succeeded, 1 failed").textContent?.trim()).toBe("3 succeeded, 1 failed");
   expect(screen.getByText("8 succeeded, 2 failed").textContent?.trim()).toBe("8 succeeded, 2 failed");
-  expect(screen.getByText("Showing 200 of 245 dropped references.")).toBeVisible();
+  expect(screen.getByText("Showing 200 of 245 dropped references.").textContent).toBe("Showing 200 of 245 dropped references.");
   expect(screen.getByText("/exports/docs").tagName).toBe("CODE");
   expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(expect.arrayContaining(["/old — HTTP 503", "/banner.png — file missing"]));
   const checkbox = screen.getByRole("checkbox", { name: "Overwrite existing files in the output folder" }) as HTMLInputElement;

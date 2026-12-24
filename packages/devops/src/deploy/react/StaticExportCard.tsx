@@ -1,5 +1,5 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
-import { fillTemplate, type Translate } from "@jini-ai/core/text";
+import type { Translate } from "@jini-ai/core/text";
 import type { ExportRunSnapshot as AdminExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run";
 import type { StaticExportController } from "./hooks/use-static-export.hooks.js";
 import { exportRunStatusLabelKey, runStatusTone } from "./rules.js";
@@ -117,8 +117,20 @@ function DroppedReferenceNotice({ run, t }: { run: AdminExportRunSnapshot; t: Tr
   const shown = run.droppedReferences?.length ?? 0;
   const total = run.droppedReferenceCount ?? shown;
   if (shown >= total) return null;
-  const text = fillTemplate({ template: t("Showing {shown} of {total} dropped references."), values: { shown: String(shown), total: String(total) } });
-  return <p className="save-warning">{text}</p>;
+  const text = t("Showing {shown} of {total} dropped references.")
+    .replace("{shown}", String(shown)).replace("{total}", String(total));
+  return (
+    <details className="deployment-failure-list">
+      <summary>{text}</summary>
+      <ul>
+        {run.droppedReferences?.map(reference => (
+          <li key={JSON.stringify([reference.page, reference.url, reference.attribute])}>
+            <code translate="no">{reference.page}</code> → <code translate="no">{reference.url}</code> ({reference.attribute})
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 }
 
 /** One export run's completed/errored detail — counts, failures, and where it landed. Only rendered
