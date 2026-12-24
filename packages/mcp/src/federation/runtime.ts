@@ -116,14 +116,18 @@ export function selectAwaitingGrantConnectionIds({ connections, reports }: { con
     .map(entry => entry.connectionId);
 }
 
-function buildRuntimeReloadCoordinator({ required }: Bound, { connections, mergedReports }: { connections: readonly ResolvedFederatedConnection[]; mergedReports: RuntimeReports }): FederationRuntimeReloader {
+function buildRuntimeReloadCoordinator({ required }: Bound, { connections, mergedReports, onRoster }: { connections: readonly ResolvedFederatedConnection[]; mergedReports: RuntimeReports; onRoster: (ids: ReadonlySet<string>) => void }): FederationRuntimeReloader {
   return required.createReloadCoordinator({
     // Presets can arrive after a failed desktop listener bind. The existing coordinator
     // retries only unadmitted identities and still freezes every successfully admitted tool.
-    resolveConnections: async () => [
-      ...required.resolvePresetConnections({ logger: required.logger }).map(connection => withPresetOrigin({ connection })),
-      ...await required.resolveConnections(),
-    ],
+    resolveConnections: async () => {
+      const roster = [
+        ...required.resolvePresetConnections({ logger: required.logger }).map(connection => withPresetOrigin({ connection })),
+        ...await required.resolveConnections(),
+      ];
+      onRoster(new Set(roster.map(connection => connection.config.connectionId)));
+      return roster;
+    },
     logger: required.logger,
     initiallyAdmitted: mergedReports.map((entry) => entry.connectionId),
     initiallyAwaitingGrants: selectAwaitingGrantConnectionIds({ connections, reports: mergedReports }),
@@ -134,13 +138,30 @@ function buildRuntimeReloadCoordinator({ required }: Bound, { connections, merge
  * admitted — a reload that only ever fails a connection must still make that failure visible. Every
  * connection this pass attempted (admitted or failed) first drops its older entry: a now-admitted
  * one must leave the list (the admissions wire documents `connections`/`configFailures` as
- * disjoint), and a repeat failure replaces rather than piling up one entry per reload.
+ * disjoint), and a repeat failure replaces rather than piling up one entry per reload. When
+ * `wantedIds` (the roster this pass read) is given, a failure of any other server is dropped: a boot
+ * failure the coordinator never retried has no other way out.
  * @complexity O(f + a) in prior failures and this pass's attempts.
  */
-export function mergeReloadConnectFailures({ previous, result }: { previous: RuntimeConnectFailures; result: FederationReloadResult }, _optional = {}): RuntimeConnectFailures {
+export function mergeReloadConnectFailures({ previous, result }: { previous: RuntimeConnectFailures; result: FederationReloadResult },
+  { wantedIds }: { wantedIds?: ReadonlySet<string> | undefined } = {}): RuntimeConnectFailures {
   const attemptedIds = new Set([...result.newlyAdmittedConnectionIds, ...result.connectFailures.map((entry) => entry.connectionId), ...(result.removedConnectionIds ?? [])]);
-  if (attemptedIds.size === 0) return previous;
-  return [...previous.filter((entry) => !attemptedIds.has(entry.connectionId)), ...result.connectFailures];
+  const kept = previous.filter((entry) => !attemptedIds.has(entry.connectionId) && (wantedIds?.has(entry.connectionId) ?? true));
+  if (attemptedIds.size === 0 && kept.length === previous.length) return previous;
+  return [...kept, ...result.connectFailures];
+}
+
+/** A pass's admissions merged over the earlier ones. A failed connect also ends the earlier admission:
+ * the coordinator only reconnects a source whose old tools are already gone (or that had none).
+ * `changed` says whether anything left or joined the list.
+ * @complexity O(r + a) in prior reports and this pass's attempts.
+ */
+function mergeReloadReports({ previous, result }: { previous: RuntimeReports; result: FederationReloadResult }, _optional = {}): { reports: RuntimeReports; changed: boolean } {
+  const endedIds = new Set([...result.connectFailures.map((entry) => entry.connectionId), ...(result.removedConnectionIds ?? [])]);
+  const changedIds = new Set([...endedIds, ...result.reports.map((entry) => entry.connectionId)]);
+  const changed = result.newlyAdmittedConnectionIds.length > 0 || (result.removedConnectionIds?.length ?? 0) > 0
+    || previous.some((entry) => endedIds.has(entry.connectionId));
+  return { reports: [...previous.filter((entry) => !changedIds.has(entry.connectionId)), ...result.reports], changed };
 }
 
 function createFederationAccounting(bound: Bound, getStartPromise: () => Promise<void> | undefined) {
@@ -150,6 +171,8 @@ function createFederationAccounting(bound: Bound, getStartPromise: () => Promise
   let startedFlag = false;
   let coordinator: FederationRuntimeReloader | undefined;
   let configuredConnectionIds: readonly string[] | undefined;
+  /** The roster the latest reload pass read, presets included. */
+  let wantedIds: ReadonlySet<string> | undefined;
 
   function recomputePrefix(): void {
     cachedPrefix = buildFederatedRefusalPrefix({ snapshot: mergedReports, messages: bound.required.messages });
@@ -166,12 +189,11 @@ function createFederationAccounting(bound: Bound, getStartPromise: () => Promise
       : { newlyAdmittedConnectionIds: [], reports: [], connectFailures: [] };
     // Does not touch `cachedPrefix`: `buildFederatedRefusalPrefix` is a pure function of
     // `mergedReports` alone, and a connect failure never produces a report entry to feed it.
-    mergedConnectFailures = mergeReloadConnectFailures({ previous: mergedConnectFailures, result });
-    const removedConnectionIds = result.removedConnectionIds ?? [];
-    if (result.newlyAdmittedConnectionIds.length === 0 && removedConnectionIds.length === 0 && !installedChanged) return result;
+    mergedConnectFailures = mergeReloadConnectFailures({ previous: mergedConnectFailures, result }, { wantedIds });
+    const merged = mergeReloadReports({ previous: mergedReports, result });
+    if (!merged.changed && !installedChanged) return result;
 
-    const changedIds = new Set([...result.reports.map(entry => entry.connectionId), ...removedConnectionIds]);
-    mergedReports = [...mergedReports.filter(entry => !changedIds.has(entry.connectionId)), ...result.reports];
+    mergedReports = merged.reports;
     recomputePrefix();
     bound.options.onAdmitted?.(result);
     return result;
@@ -180,7 +202,7 @@ function createFederationAccounting(bound: Bound, getStartPromise: () => Promise
     mergedReports = attached.reports;
     mergedConnectFailures = attached.connectFailures;
     recomputePrefix();
-    coordinator = buildRuntimeReloadCoordinator(bound, { connections, mergedReports });
+    coordinator = buildRuntimeReloadCoordinator(bound, { connections, mergedReports, onRoster: (ids) => { wantedIds = ids; } });
   }
   return { reload, seed, configure: (ids: readonly string[]) => { configuredConnectionIds = ids; }, complete: () => { startedFlag = true; },
     reports: () => mergedReports, connectFailures: () => mergedConnectFailures, refusalPrefix: () => cachedPrefix,

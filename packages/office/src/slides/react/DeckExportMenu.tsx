@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { menuShift, visibleBox, watchVisibleBox } from '../../core/menu-fit.js';
 import { deckActions, knownActions, type DeckActionId } from './deck-actions.js';
 import { useDeckEditor, useDeckInternals } from './useDeckEditor.js';
 
@@ -23,21 +24,27 @@ function useActionMenu() {
   };
   // A wrapped toolbar can put the button at the start of a line, where a list that ends at it is cut off.
   useLayoutEffect(() => {
-    const list = root.current?.querySelector('[role="menu"]');
+    const list = root.current?.querySelector<HTMLElement>('[role="menu"]');
     const editor = root.current?.closest('.jini-office-slides-editor');
     if (!list || !editor) return;
     const align = () => {
       // A panel resize can move the trigger to another line while the menu is open.
       list.removeAttribute('data-align-start');
-      const { left, right } = list.getBoundingClientRect();
+      list.style.translate = '';
+      // The list must be inside the editor and inside whatever cuts the editor off.
+      const seen = visibleBox(list);
       const bounds = editor.getBoundingClientRect();
-      list.toggleAttribute('data-align-start', left < bounds.left || right > bounds.right);
+      const min = Math.max(seen.min, bounds.left);
+      const max = Math.min(seen.max, bounds.right);
+      const { left, right } = list.getBoundingClientRect();
+      list.toggleAttribute('data-align-start', left < min || right > max);
+      // Neither side of the button may have room.
+      const placed = list.getBoundingClientRect();
+      const shift = menuShift({ left: placed.left, right: placed.right, min, max, gap: 0 });
+      if (shift) list.style.translate = `${shift}px`;
     };
     align();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(align);
-    observer.observe(editor);
-    return () => observer.disconnect();
+    return watchVisibleBox(list, align, [editor]);
   }, [open]);
   useEffect(() => {
     if (!open) return;
