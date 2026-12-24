@@ -350,6 +350,20 @@ test('editing a whole series moves the focus into the form, and back to the choi
   assert.equal(document.activeElement, find('form input'));
 });
 
+test('closing a panel opened from a date leaves the hours where they are', async (t) => {
+  const { find, window } = await mount(t);
+  withHourHeights(window);
+  const focused = [];
+  const { focus } = window.HTMLElement.prototype;
+  window.HTMLElement.prototype.focus = function (options) {
+    focused.push([this.dataset.action, options?.preventScroll]);
+    focus.call(this, options);
+  };
+  find('[data-day="2026-03-04"] button[data-action="new"]').click();
+  find('[data-action="cancel"]').click();
+  assert.deepEqual(focused.at(-1), ['new', true]);
+});
+
 test('a held key stays one press on an end button while its save waits', async (t) => {
   const { action, window, updates, answer } = await slowStore(t);
   action('end-later').click();

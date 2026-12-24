@@ -1,5 +1,6 @@
 import { calendarSources } from './fragment.mjs';
 import { keepZone, readDraft, shiftDate, toggleAllDay } from './pickers.mjs';
+import { hourHeight } from './timeline.mjs';
 
 export function target({ event }) {
   return { eventId: event.id, etag: event.etag, currentTitle: event.title, currentStart: event.start };
@@ -238,6 +239,13 @@ function cardOpener(root, state, { selected: id, originalStart, hostSelected, op
   return root.querySelector(`[data-day="${openedDay}"] ${card}`) ?? root.querySelector(card);
 }
 
+// The date and all-day rows of the hour views stay on top of the hours. Focusing one of their
+// controls must not scroll the hours to where it would sit if it did not stay there.
+function focusKeepingHours(element) {
+  const column = element?.closest('.jini-calendar__allday, .jini-calendar__day > button')?.closest('[data-day]');
+  element?.focus({ preventScroll: hourHeight(column?.querySelector('.jini-calendar__timed')) > 0 });
+}
+
 const unfocused = ({ ownerDocument: { activeElement, body } }) => !activeElement || activeElement === body;
 
 // Holding the page makes it inert, which takes the focus. Returns the function that puts it back in
@@ -261,7 +269,7 @@ function focusReturn(root, state) {
       ? root.querySelector(draftOpener(from.draft))
       : cardOpener(root, state, from);
     // Without it, as after a delete, the view list is safe: Enter there changes nothing.
-    (opener ?? root.querySelector('.jini-calendar__toolbar select'))?.focus();
+    focusKeepingHours(opener ?? root.querySelector('.jini-calendar__toolbar select'));
   };
 }
 
@@ -275,7 +283,7 @@ function closePanel({ root, state, render }) {
   const restore = focusReturn(root, state);
   reset(state);
   render();
-  if (place >= 0) controls(root)[place]?.focus();
+  if (place >= 0) focusKeepingHours(controls(root)[place]);
   else restore();
 }
 
