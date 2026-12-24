@@ -34,6 +34,7 @@ interface Target {
 
 interface Fence extends Target { readonly last: SqlValue }
 
+/** Removes finished launches, keeping this process's own and any other that is still running. */
 function launchTarget(before: number | undefined): Target {
   const older = before === undefined ? '' : ' AND coalesce(stopped_at, last_seen_at) < ?';
   return { table: 'launches', counted: false,
@@ -45,7 +46,7 @@ function targets(before: number | undefined): Target[] {
   const data = Object.entries(ROW_TIMES).map(([table, time]) => ({
     table, where: before === undefined ? '1' : `${time} < ?`, params: before === undefined ? [] : [before], counted: true,
   }));
-  // Only a full clear resets the dropped-write total; a partial clear removes expired-error marks.
+  // The dropped-write counter belongs to the history as a whole, so only a full clear resets it.
   const counters = { table: 'trace_counters', counted: false,
     where: before === undefined ? '1' : `${EXPIRED_MARKS} AND value < ?`, params: before === undefined ? [] : [before] };
   return [...data, counters, launchTarget(before)];
