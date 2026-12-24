@@ -866,4 +866,7 @@ it('offers an advertised MCP transport and leaves an unsupported transport out o
     cwd: effects.effectiveCwd,
     mcpServers: [{ type: 'stdio', name: 'local', command: 'tool', args: [], env: [] }, http],
   }, 'session/new');
+  // The server it left out is named, without its URL.
+  expect(effects.send).toHaveBeenCalledExactlyOnceWith({ event: 'agent', payload: { type: 'status', label: 'mcp_server_unavailable',
+    detail: 'This agent cannot connect to these tool servers, so their tools are not available in this chat: "events".' } });
 });

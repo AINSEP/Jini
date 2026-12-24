@@ -60,7 +60,7 @@ describe('AgentExecutor — ACP subprocess integration', () => {
       await lifecycle.stream({ runId: run.id, onEvent: event => {
         if (event.kind !== 'agent') return;
         const payload = event.payload as RunAgentPayload;
-        if (payload.type === 'status' && payload.label === 'warning' && payload.detail) notices.push(payload.detail);
+        if (payload.type === 'status' && payload.label === 'model_selection_unapplied' && payload.detail) notices.push(payload.detail);
       } });
       return notices;
     };

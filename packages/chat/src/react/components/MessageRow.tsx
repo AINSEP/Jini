@@ -217,6 +217,13 @@ function flatToolGroups(
 }
 
 /** The model's reasoning, folded under a "Thinking" summary so it never crowds the answer. */
+/** A tool server the run had to do without. The host's own sentence names it, so it is shown as sent. */
+function UnavailableServerNotices({ events, t }: { events: readonly AgentEvent[]; t: ReturnType<typeof useT> }) {
+  return <>{events.map((event, index) => event.kind === 'status' && event.label === 'mcp_server_unavailable' && event.detail
+    ? <div key={index} className="jini-chat-pane__notice" role="status">{t(event.detail)}</div>
+    : null)}</>;
+}
+
 /** A host status belongs to the run that emitted it, regardless of the current picker selection. */
 function RunContextNotices({ showAccess, events, useTHook = useT }: { showAccess: boolean; events: readonly AgentEvent[] | undefined } & { useTHook?: typeof useT }) {
   const t = useTHook();
@@ -225,6 +232,7 @@ function RunContextNotices({ showAccess, events, useTHook = useT }: { showAccess
   return <>
     {showAccess && access?.kind === 'status' && access.detail ? <div className="jini-chat-pane__notice" role="status">{t(access.detail)}</div> : null}
     {modelNotApplied ? <div className="jini-chat-pane__notice" role="status">{t('The agent continued with its current model because the chosen model could not be applied.')}</div> : null}
+    <UnavailableServerNotices events={events ?? []} t={t} />
   </>;
 }
 

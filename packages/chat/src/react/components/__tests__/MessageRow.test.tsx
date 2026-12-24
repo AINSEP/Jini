@@ -17,6 +17,14 @@ import { registerMidRunUserMessageRenderer } from '../MidRunUserMessage.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 describe('MessageRow', () => {
+  it('names a tool server the run had to do without', () => {
+    const detail = 'This agent cannot connect to these tool servers, so their tools are not available in this chat: "remote".';
+    const status = translateRunAgentPayload({ payload: { type: 'status', label: 'mcp_server_unavailable', detail } });
+    if (!status) throw new Error('Missing tool server notice');
+    render(<MessageRow message={{ id: 'reply', role: 'assistant', content: 'Result', runStatus: 'succeeded', events: [status] }} />);
+    expect(screen.getByRole('status')).toHaveTextContent(detail);
+  });
+
   it('shows a translated notice when model selection falls back and the reply succeeds', () => {
     const status = translateRunAgentPayload({ payload: { type: 'status', label: 'model_selection_unapplied' } });
     if (!status) throw new Error('Missing model selection notice');
