@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
@@ -72,4 +75,46 @@ it('clears a large table in separate transactions without rewriting the database
   expect(transaction.mock.calls.length).toBeGreaterThan(1);
   expect(exec.mock.calls.some(([statement]) => /^VACUUM\b/i.test(statement.sql))).toBe(false);
   await store.close({});
+});
+
+
+it('preserves a span inserted through another connection with a reused rowid', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'trace-clear-'));
+  const path = join(folder, 'trace.sqlite');
+  try {
+    using writer = openTestTraceDatabase(path);
+    using other = openTestTraceDatabase(path);
+    const store = createSqliteTraceStore({ tags, path, open: () => writer.db });
+    await store.open();
+    await writer.db.exec({ sql: `WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 102)
+      INSERT INTO spans(app,scenario,"commit",span_id,kind,name,started_at)
+      SELECT 'test','unit','abc',printf('%d',i),'operation','work',1 FROM ids` });
+    let afterFirstDelete = false;
+    let replaced = false;
+    const run = writer.db.run;
+    const transaction = writer.db.transaction;
+    vi.spyOn(writer.db, 'run').mockImplementation(statement => {
+      if (statement.sql.startsWith('DELETE FROM spans')) afterFirstDelete = true;
+      return run(statement);
+    });
+    vi.spyOn(writer.db, 'transaction').mockImplementation(async request => {
+      const result = await transaction(request);
+      if (afterFirstDelete && !replaced) {
+        replaced = true;
+        await other.db.exec({ sql: `DELETE FROM spans WHERE rowid = 102;
+          INSERT INTO spans(app,scenario,"commit",span_id,kind,name,started_at)
+          VALUES ('test','unit','abc','fresh','operation','work',1)` });
+        expect(await other.db.query({ sql: "SELECT rowid FROM spans WHERE span_id = 'fresh'" })).toEqual([{ rowid: 102 }]);
+      }
+      return result;
+    });
+    try {
+      await expect(store.clear({})).resolves.toEqual({ removed: 101 });
+      expect(await other.db.query({ sql: 'SELECT span_id FROM spans' })).toEqual([{ span_id: 'fresh' }]);
+    } finally {
+      await store.close({});
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

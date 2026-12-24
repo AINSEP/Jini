@@ -5,6 +5,7 @@
 import { setImmediate } from 'node:timers/promises';
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import { serializeTraceAccess, type SqliteTraceDatabase, type SqlValue } from './contract.js';
+import { advanceClearGeneration, installClearGeneration } from './clear-generation.js';
 import { EXPIRED_MARKS } from './expired-errors.js';
 import { SqliteTraceFailure } from './failures.js';
 import { currentLaunchId, RUNNING_WITHIN_MS } from './launch.js';
@@ -32,7 +33,7 @@ interface Target {
   readonly counted: boolean;
 }
 
-interface Fence extends Target { readonly last: SqlValue }
+interface Fence extends Target { readonly last: SqlValue; readonly generation: number | bigint }
 
 /** Removes finished launches, keeping this process's own and any other that is still running. */
 function launchTarget(before: number | undefined): Target {
@@ -55,11 +56,13 @@ function targets(before: number | undefined): Target[] {
 async function snapshot(db: SqliteTraceDatabase, before: number | undefined): Promise<Fence[]> {
   const found: Fence[] = [];
   await db.transaction({ work: async () => {
+    const generation = await advanceClearGeneration(db);
     const present = await tableNames(db);
     for (const target of targets(before)) {
       if (!present.has(target.table)) continue;
+      await installClearGeneration(db, target.table);
       const [row] = await db.query({ sql: `SELECT max(rowid) AS last FROM ${target.table}` });
-      if (typeof row?.last === 'number' || typeof row?.last === 'bigint') found.push({ ...target, last: row.last });
+      if (typeof row?.last === 'number' || typeof row?.last === 'bigint') found.push({ ...target, last: row.last, generation });
     }
   } });
   return found;
@@ -74,8 +77,8 @@ async function removeSlice(db: SqliteTraceDatabase, target: Fence, after: SqlVal
     params: [...params, SLICE_ROWS] });
   const ids = rows.map(row => row.rowid as number | bigint);
   const removed = ids.length === 0 ? 0 : await db.run({
-    sql: `DELETE FROM ${target.table} WHERE rowid IN (${ids.map(() => '?').join(',')}) AND (${target.where})`,
-    params: [...ids, ...target.params],
+    sql: `DELETE FROM ${target.table} WHERE rowid IN (${ids.map(() => '?').join(',')}) AND clear_generation < ? AND (${target.where})`,
+    params: [...ids, target.generation, ...target.params],
   });
   return { removed, next: ids.length === SLICE_ROWS ? ids.at(-1) : undefined };
 }
