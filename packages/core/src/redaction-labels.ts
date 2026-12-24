@@ -1,5 +1,5 @@
 import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, CHAINED_ENDING_RE, URL_SECRET_PARAM_RE, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
-import { isCodeValue, isOrdinaryValue, isPlainTokenName, secretNamePosition, type SecretNamePosition } from './redaction-label-names.js';
+import { isCodeValue, isLiteralOrDeclaredCall, isOrdinaryValue, isPlainTokenName, secretNamePosition, startsSentence, type SecretNamePosition } from './redaction-label-names.js';
 import type { Span, SpanPass } from './redaction-spans.js';
 
 /** Label values (`password=...`): only the value is masked, so the label stays readable
@@ -99,6 +99,7 @@ function shouldMaskLabel({ match, position, text, start, value, trimClosers }: {
 }): boolean {
   const label = match[2] ?? '';
   const generic = label.toLowerCase() === 'key';
+  if (value.open === 0 && isLiteralOrDeclaredCall({ text, labelStart: match.index, start })) return false;
   if (position === 'whole' && !generic) return true;
   const end = value.closingQuote === -1 ? value.end : value.closingQuote;
   const from = start + value.open;
@@ -121,7 +122,7 @@ function isOrdinaryEnding({ text, match, start, open, value }: {
   text: string; match: RegExpExecArray; start: number; open: number; value: string;
 }): boolean {
   const label = match[2] ?? '';
-  if (open === 0 && isCodeValue({ text, start })) return true;
+  if (open === 0 && (isCodeValue({ text, start }) || startsSentence({ text, start }))) return true;
   if (label.toLowerCase() === 'token' && isPlainTokenName({ text, labelEnd: match.index + label.length })) return true;
   return isOrdinaryValue({ label, value });
 }

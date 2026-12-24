@@ -123,9 +123,13 @@ const assignmentRules = (keep: { readonly bare: string; readonly quoted: string 
     assignmentRule(keep.bare), ...quotedAssignmentRules(keep.quoted, WHOLE_NAME),
     ...camelBareRules(keep.bare), ...quotedAssignmentRules(keep.quoted, { start: CAMEL_CLOSED, flags: "g" }),
   ];
-const ASSIGNMENT_RULES = assignmentRules({ bare: "", quoted: "" });
+// An unquoted `true`, `false`, `null` or `undefined` is no credential, and neither is the call that
+// a declared variable is set from (`const token = getToken(x)`).
+const PLAIN_CODE = String.raw`(?!(?:true|false|null|undefined)[)\].,;}]*(?![^\s"'&])|={1,2}\s)` +
+  String.raw`(?!(?<=\b(?:const|let|var)\s{1,4}[\w$]{0,64}\s{0,4}=\s{0,4})(?:await\s{1,4})?[A-Za-z_$]{1,64}(?:\.[A-Za-z_$]{1,64}){0,8}\([\w$ .,]{0,64}\)(?![^\s;,)\]}]))`;
+const ASSIGNMENT_RULES = assignmentRules({ bare: PLAIN_CODE, quoted: "" });
 const PLACEHOLDER_KEEPING_RULES = assignmentRules({
-  bare: String.raw`(?!\{[A-Za-z_]+\}[.,;!)\]}"']*(?:[\s&]|$))`,
+  bare: PLAIN_CODE + String.raw`(?!\{[A-Za-z_]+\}[.,;!)\]}"']*(?:[\s&]|$))`,
   quoted: String.raw`(?!\{[A-Za-z_]+\}\3)`,
 });
 
