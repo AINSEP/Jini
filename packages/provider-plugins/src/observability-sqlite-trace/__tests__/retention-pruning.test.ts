@@ -193,3 +193,29 @@ test('counts a partial removal of a run and trims expired markers within that ba
   const [markers] = await db.query({ sql: "SELECT count(*) AS count FROM trace_counters WHERE name LIKE 'expired:%'" });
   expect(markers?.count).toBe(10_000);
 });
+
+
+test('bounds eligibility checks and resumes past an entirely ineligible candidate window', async () => {
+  using trace = openTestTraceDatabase();
+  const handle = trace.db;
+  await migrate({ db: handle });
+  await handle.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, started_at)
+    VALUES ('test', 'pruning', 'one', 'open-run', 0);
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i < 1000)
+    INSERT INTO spans(app,scenario,"commit",span_id,trace_id,kind,name,started_at,ended_at)
+    SELECT 'test','pruning','one',CAST(i AS TEXT),
+      CASE WHEN i = 101 THEN 'detached' ELSE 'open-run' END,'operation','work',1,2 FROM ids` });
+  let examined = 0;
+  trace.sqlite.function('observe_candidate', () => { examined++; return 1; });
+  const query = handle.query;
+  handle.query = statement => query(statement.sql.includes('ORDER BY') && statement.sql.includes('FROM spans local')
+    ? { ...statement, sql: statement.sql.replace('NOT EXISTS (SELECT 1 FROM runs owner', 'observe_candidate() AND NOT EXISTS (SELECT 1 FROM runs owner') }
+    : statement);
+  const options = { ...retention(), db: handle, keepGoing: () => false };
+  const first = await pruneHeld(options);
+  expect(examined).toBe(100);
+  expect(first).toMatchObject({ removed: 0, pending: true });
+  examined = 0;
+  expect(await pruneHeld(options)).toMatchObject({ removed: 1 });
+  expect(examined).toBe(100);
+});

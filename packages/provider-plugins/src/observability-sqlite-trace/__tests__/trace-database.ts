@@ -22,7 +22,7 @@ export function openTestTraceDatabase(path = ':memory:') {
     },
     close: () => { if (sqlite.isOpen) sqlite.close(); },
   };
-  return { db, [Symbol.dispose]: () => { db.close({}); } };
+  return { db, sqlite, [Symbol.dispose]: () => { db.close({}); } };
 }
 
 /** The v1 on-disk format, pinned so a migration test cannot silently test the new schema against itself. */
