@@ -262,6 +262,30 @@ test("a conversation switch remounts the pane while adopting an id keeps its tra
   expect(unmounts).toHaveBeenCalledTimes(1);
 });
 
+test("an open header menu and its focus outlive the pane rebuild that loads a saved chat", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const mounts = vi.fn();
+  function Pane({ header }: ComponentProps<typeof result.current.ChatPaneView>) {
+    useEffect(() => { mounts(); }, []);
+    return <section>{header}</section>;
+  }
+  function Header() {
+    const [open, setOpen] = useState(false);
+    return <button aria-expanded={open} onClick={() => setOpen(true)}>Chat settings</button>;
+  }
+  const dock = { ...result.current, ChatPaneView: Pane };
+  const PaneView = bindDockChatPane({ ...paneInput, kit: { ...paneInput.kit, DockCleanupHeader: Header } });
+  const view = render(<PaneView dock={dock} />);
+  const trigger = screen.getByRole("button", { name: "Chat settings" });
+  act(() => { trigger.focus(); trigger.click(); });
+  view.rerender(<PaneView dock={{ ...dock, chats: { ...dock.chats, activeId: "saved", paneKey: "saved" } }} />);
+  expect(mounts).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("button", { name: "Chat settings" })).toBe(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(trigger.closest("section")).not.toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});
+
 test("execution binding forwards persisted mode changes with host failure copy and override ports and hooks", () => {
   const initialConfig = input.hooks.useExecutionConfig({}).executionConfig;
   const next = { ...initialConfig, mode: "local-cli" as const };
