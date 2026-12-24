@@ -96,7 +96,6 @@ export class ObservabilityErrorTextMismatch extends Error {
 
 function requireErrorText(store: ObservabilityStore, asked: StoredErrorText | undefined): void {
   if (asked === undefined || store.errorText === asked) return;
-  void Promise.resolve(store.close()).catch(() => {});
   const applied = store.errorText === undefined ? 'does not say what it keeps' : `keeps "${store.errorText}"`;
   throw new ObservabilityErrorTextMismatch(
     `The observability store was asked to keep error text as "${asked}" but ${applied}. Update the store's package, or ask for what it keeps.`,
@@ -247,35 +246,14 @@ function openNow(store: ObservabilityStore | undefined): () => boolean {
   return () => store.opened?.() ?? true;
 }
 
-/**
- * Opens the store and starts watching the process.
- * @throws {ObservabilityErrorTextMismatch} The store does not apply the `errorText` that was asked for.
- * @throws {InvalidObservabilityInterval} A sampling or freeze setting is not a usable delay.
- */
-export function createObservabilityServer(
-  required: ObservabilityServerDependencies,
-  optional: ObservabilityServerOptions = {},
-): ObservabilityServer {
-  const { appName, dataDir, openStore } = required;
-  let opened: ObservabilityStore | undefined;
-  const sending = exportFor(optional, () => savesErrorText(opened, optional.store));
-  const store = openStore({ appName, dataDir }, storeOptions(optional, sending));
-  opened = store;
-  if (store !== undefined) requireErrorText(store, optional.store?.errorText);
-  let watch: ProcessWatch;
-  try {
-    watch = watchFor(store, optional);
-  } catch (error) {
-    // A refused setting must not leave the store open behind it.
-    void Promise.resolve(store?.close()).catch(() => {});
-    void sending?.pipeline.close();
-    throw error;
-  }
+function liveServer({ store, watch, sending }: {
+  store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined;
+}, onFailure: ObservabilityStoreOptions['onFailure']): ObservabilityServer {
   const losses = countLosses(store);
   const recording = openNow(store);
   return {
     get recording() { return recording(); },
-    recorder: recorderOver({ store, watch, sending }, losses, optional.store?.onFailure),
+    recorder: recorderOver({ store, watch, sending }, losses, onFailure),
     readLosses: losses.readLosses,
     ...storeAccess(store),
     ...exportAccess(sending),
@@ -286,4 +264,35 @@ export function createObservabilityServer(
       await store?.close();
     },
   };
+}
+
+/** Run each startup cleanup even when another one throws or rejects. */
+function releaseStartup(close: () => unknown): void {
+  void new Promise(resolve => resolve(close())).catch(() => {});
+}
+
+/**
+ * Opens the store and starts watching the process.
+ * @throws {ObservabilityErrorTextMismatch} The store does not apply the `errorText` that was asked for.
+ * @throws {InvalidObservabilityInterval} A sampling or freeze setting is not a usable delay.
+ */
+export function createObservabilityServer(
+  required: ObservabilityServerDependencies,
+  optional: ObservabilityServerOptions = {},
+): ObservabilityServer {
+  const { appName, dataDir, openStore } = required;
+  let store: ObservabilityStore | undefined;
+  let watch: ProcessWatch | undefined;
+  const sending = exportFor(optional, () => savesErrorText(store, optional.store));
+  try {
+    store = openStore({ appName, dataDir }, storeOptions(optional, sending));
+    if (store !== undefined) requireErrorText(store, optional.store?.errorText);
+    watch = watchFor(store, optional);
+    return liveServer({ store, watch, sending }, optional.store?.onFailure);
+  } catch (error) {
+    releaseStartup(() => watch?.stop());
+    releaseStartup(() => sending?.pipeline.close());
+    releaseStartup(() => store?.close());
+    throw error;
+  }
 }

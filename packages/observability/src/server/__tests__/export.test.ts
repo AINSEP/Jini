@@ -344,3 +344,25 @@ it('exports an imported crash with its saved stack intact', async () => {
   await subject.server.close();
   expect(sent).toEqual([expect.objectContaining({ type: 'TypeError', message: 'Write failed', stack })]);
 });
+
+it.each(['opener', 'policy', 'open'] as const)('retires an exporter when startup fails at %s', async failure => {
+  const shutdown = vi.fn(async () => {});
+  const close = vi.fn(async () => {});
+  const start = () => createObservabilityServer({
+    appName: 'app', dataDir: '',
+    openStore: () => {
+      if (failure === 'opener') throw new Error('Opening failed');
+      return {
+        observability: createNoopObservabilityPort({}), aiTraceSink: { record() {} }, close,
+        errorText: failure === 'policy' ? 'type' : 'redacted',
+        ...(failure === 'open' ? { open: () => { throw new Error('Opening failed'); } } : {}),
+      };
+    },
+  }, {
+    sampling: false, freezes: false, store: { errorText: 'redacted' }, exportSettings: on(),
+    exporter: () => ({ providerId: 'test', export: async () => {}, shutdown }),
+  });
+  expect(start).toThrow();
+  await vi.waitFor(() => expect(shutdown).toHaveBeenCalledTimes(1));
+  expect(close).toHaveBeenCalledTimes(failure === 'opener' ? 0 : 1);
+});
