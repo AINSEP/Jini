@@ -320,11 +320,14 @@ it('masks linked evidence already stored and written later using the report secr
     message: `Unavailable: ${marker}`, occurredAt: 1_001, exactSecrets: [marker] });
   writeSpan('later');
   writeSpan('unrelated', 'other');
+  await store.flush({});
+  using database = openTestTraceDatabase(path);
+  await database.db.run({ sql: `INSERT INTO spans(app,scenario,"commit",span_id,trace_id,kind,name,started_at)
+    VALUES (?,?,'another-release','other-span','trace','operation',?,1000)`, params: [tags.app, tags.scenario, marker] });
   const report = await reader.readError({ errorId: 'incident' });
   expect(report.steps?.spans).toHaveLength(2);
   expect(JSON.stringify(report)).not.toContain(marker);
-  using database = openTestTraceDatabase(path);
-  const rows = await database.db.query({ sql: 'SELECT trace_id, name, attributes, error_message FROM spans' });
+  const rows = await database.db.query({ sql: 'SELECT trace_id, name, attributes, error_message FROM spans WHERE "commit" = ?', params: [tags.commit] });
   expect(JSON.stringify(rows.filter(row => row.trace_id === 'trace'))).not.toContain(marker);
   expect(JSON.stringify(rows.filter(row => row.trace_id === 'other'))).toContain(marker);
 });

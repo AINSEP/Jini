@@ -17,9 +17,10 @@ import {
   type TraceTimingExample, type TraceTimingExampleQuery, type TraceTimingFilter, type TraceTimingRow,
   type TraceTimingSort, type TraceTimingsQuery, type TraceTimingsReader, type TraceTimingsReport,
 } from '@jini-ai/core/contracts/observability';
-import type { SqliteTraceRow, SqlValue } from './contract.js';
+import type { SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
 import { aiSettlement, failureKey, readFailureFacts, SETTLED_WORK } from './failure-facts.js';
 import { launchStatus, probeProcess, type ProcessProbe } from './launch-status.js';
+import { SAME_TAGS } from './scope.js';
 import { checkTraceSchema } from './node-database.js';
 
 const DEFAULT_GROUPS = 50;
@@ -390,15 +391,21 @@ export async function readTraceTimingExamples(
   });
 }
 
+export function traceSpansInSnapshot(run: Query, query: TraceSpansQuery, tags?: SqliteTraceTags): TraceSpans {
+  const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_TRACE_SPANS, max: MAX_TRACE_SPANS });
+  const scope = tags === undefined ? '' : ` AND ${SAME_TAGS}`;
+  const params = tags === undefined ? [] : [tags.app, tags.scenario, tags.commit];
+  const rows = run(`SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ?${scope} ORDER BY started_at, span_id LIMIT ?`,
+    [query.traceId, ...params, limit + 1]);
+  return { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
+}
+
 /**
  * The spans of one trace, oldest first. A trace id is exact, so no time window applies.
  * @complexity O(k log k) for the trace's k spans, by the trace-id index.
  */
 export async function readTraceSpans(source: TraceTimingSource, query: TraceSpansQuery): Promise<TraceSpans> {
-  const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_TRACE_SPANS, max: MAX_TRACE_SPANS });
-  const rows = await withTraceFile(source, run => run(
-    `SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ? ORDER BY started_at, span_id LIMIT ?`, [query.traceId, limit + 1]));
-  return { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
+  return withTraceFile(source, run => traceSpansInSnapshot(run, query));
 }
 
 const text = (value: unknown) => (value === null ? null : String(value));

@@ -9,6 +9,7 @@ import type {
 import type { SqliteTraceRow } from './contract.js';
 import { errorMessageSql } from './diagnostic-sql.js';
 import { errorGroup } from './error-facts.js';
+import { traceSpansInSnapshot } from './timings.js';
 import { wasExpired } from './expired-errors.js';
 import {
   all, limitOf, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
@@ -155,7 +156,13 @@ function missing({ tables, query }: ReadContext, errorId: string): ErrorLookup {
 /** One saved error by its id, a self-test's included. */
 export function readError(context: ReadContext, { errorId }: ErrorLookupQuery): ErrorLookup {
   const [row] = selectErrors(context, { sql: 'e.error_id = ?', params: [errorId] }, 1);
-  return row === undefined ? missing(context, errorId) : { row: occurrenceRow(context, row), outcome: 'found' };
+  if (row === undefined) return missing(context, errorId);
+  const occurrence = occurrenceRow(context, row);
+  // Read the same snapshot and ownership tuple as the incident; a trace id can occur in several releases.
+  const tags = { app: String(row.app), scenario: String(row.scenario), commit: String(row.commit) };
+  const { traceId } = occurrence;
+  const steps = traceId === null ? {} : { steps: traceSpansInSnapshot(context.query, { traceId }, tags) };
+  return { row: occurrence, outcome: 'found', ...steps };
 }
 
 /** The newest errors of one group. A group is worked out from each row, so this filters after reading. */

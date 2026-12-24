@@ -25,11 +25,7 @@ export function createTraceObservabilityReader(source: TraceObservabilitySource)
     readAiTotals: reading(readAiTotals),
     readErrorGroups: reading(readErrorGroups),
     readErrorOccurrences: reading(readErrorOccurrences),
-    readError: async query => {
-      const found = await read(source, context => readError(context, query));
-      const traceId = found.row?.traceId;
-      return traceId ? { ...found, steps: await timings.readTraceSpans({ traceId }) } : found;
-    },
+    readError: reading(readError),
     readCrashes: reading(readCrashes),
     readResourceSamples: reading(readResourceSamples),
     readResourceSeries: query => read(source, context => readResourceSeries(context, query)),

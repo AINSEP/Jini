@@ -384,7 +384,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     const facts = input.selfTest ? [] : reportedErrorFacts(input, evidence.settings(input.traceId, factSettings));
     return queue.writeRecord(async db => {
       const scoped = evidence.settings(input.traceId, settings);
-      if (input.traceId != null && input.exactSecrets?.length) await maskLinkedEvidence(db, input.traceId, scoped);
+      if (input.traceId != null && input.exactSecrets?.length) {
+        // The queued report still owns its rule if newer reports filled the trace cache before commit.
+        await maskLinkedEvidence(db, input.traceId, { ...scoped, secrets: [...scoped.secrets, ...input.exactSecrets] });
+      }
       const row = errorStatement({ input, settings: scoped });
       // The facts of a report that must not replace a row look for that row, so they run first.
       const statements = input.keepExisting ? [...facts, row]

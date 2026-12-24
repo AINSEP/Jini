@@ -61,7 +61,7 @@ async function updateRow(db: SqliteTraceDatabase, table: string, columns: readon
     params.push(masked);
   }
   if (changed.length > 0) await db.run({
-    sql: `UPDATE ${table} SET ${changed.join(', ')} WHERE rowid = ?`, params: [...params, row.rowid!],
+    sql: `UPDATE ${table} SET ${changed.join(', ')} WHERE rowid = ?`, params: [...params, row.rowid as number | bigint],
   });
 }
 
@@ -76,7 +76,7 @@ async function maskTable(db: SqliteTraceDatabase, table: string, columns: readon
       params: [...scope, cursor, BATCH_SIZE] });
     for (const row of rows) await updateRow(db, table, columns, row, secrets);
     if (rows.length < BATCH_SIZE) return;
-    cursor = rows.at(-1)!.rowid!;
+    cursor = rows.at(-1)!.rowid as number | bigint;
     await setImmediate();
   }
 }
