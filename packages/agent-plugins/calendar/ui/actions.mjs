@@ -276,11 +276,7 @@ const commands = {
     focusPanel(context.root, context.state.mode);
   },
   cancel: closePanel,
-  'confirm-delete'({ root, state, save }) {
-    const restore = focusReturn(root, state);
-    // A refused delete can leave the question open, with its focus to be left alone.
-    return save('calendar_delete_event', writeTarget(state), () => { if (!state.mode) restore(); });
-  },
+  'confirm-delete': (context) => saveAndClose(context, 'calendar_delete_event', writeTarget(context.state)),
   'host-open': ({ state, host }) => host.openHostEvent?.(state.hostSelected),
   source({ root, state, render }, button) {
     const id = button.dataset.source;
@@ -316,10 +312,18 @@ function openHost({ root, state, host, render }, button) {
   root.querySelector('.jini-calendar__panel')?.focus();
 }
 
-function submit({ state, save, notify }, form) {
+// A saved change closes the panel, so the focus goes back to what opened it. A refused one can leave
+// the panel open, with its focus to be left alone.
+function saveAndClose({ root, state, save }, name, input) {
+  const restore = focusReturn(root, state);
+  return save(name, input, () => { if (!state.mode) restore(); });
+}
+
+function submit(context, form) {
+  const { state, notify } = context;
   const draft = readDraft({ form, timeZone: state.timeZone });
   if (draft.error) return notify(draft.error);
-  if (state.mode === 'new') return save('calendar_create_event', draft);
+  if (state.mode === 'new') return saveAndClose(context, 'calendar_create_event', draft);
   if (state.mode !== 'edit') return;
   const { item, ref } = state.editing;
   // Preserve offsets, fractions and zone metadata on a text-only edit.
@@ -331,7 +335,7 @@ function submit({ state, save, notify }, form) {
   }
   const changes = keepZone({ patch: draft, own: item.timeZone, timeZone: state.timeZone });
   if (changes.error) return notify(changes.error);
-  save('calendar_update_event', { ...ref, ...changes });
+  saveAndClose(context, 'calendar_update_event', { ...ref, ...changes });
 }
 
 export function bindActions(context) {

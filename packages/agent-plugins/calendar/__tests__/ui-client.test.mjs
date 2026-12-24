@@ -703,3 +703,39 @@ test('after a delete the focus goes to the view list, not to nowhere and not fro
   }
 });
 
+test('a saved form returns the focus to what opened it, and a refused one leaves it alone', async (t) => {
+  let refusal;
+  const { action, find, fire, window } = await mount(t, (name) => {
+    if (name === 'calendar_list_events') return { events: [item] };
+    return refusal ? { error: refusal } : { event: item };
+  });
+  const focused = () => window.document.activeElement;
+  const save = async () => {
+    fire(find('form'), 'submit');
+    await setImmediate();
+  };
+  const date = '[data-day="2026-03-04"] > button[data-action="new"]';
+  find(date).click();
+  find('form').elements.title.value = 'Planning';
+  await save();
+  assert.equal(focused(), find(date));
+
+  action('select').click();
+  action('edit').click();
+  refusal = 'CONFLICT';
+  const title = focused();
+  await save();
+  assert.equal(focused(), title);
+  refusal = undefined;
+  await save();
+  assert.equal(focused(), action('select'));
+
+  action('select').click();
+  action('edit').click();
+  const outside = window.document.body.appendChild(window.document.createElement('button'));
+  fire(find('form'), 'submit');
+  outside.focus();
+  await setImmediate();
+  assert.equal(focused(), outside);
+});
+
