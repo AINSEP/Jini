@@ -143,7 +143,7 @@ function traceChain(traceId: string, tags: readonly SqlValue[]): TraceScopeQuery
 const LINKED = `r.trace_id IN (SELECT trace_id FROM linked)
   AND (r.app, r.scenario, r."commit") IN (SELECT * FROM partition)`;
 
-function asEvent(row: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
+function asEvent({ diagnostic_message: _diagnostic, ...row }: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
   return kind === 'span' ? { ...row, span_kind: row.kind, kind } : { ...row, kind };
 }
 
@@ -199,7 +199,7 @@ const RUN_EVIDENCE = `
   EXISTS (SELECT 1 FROM tool_calls e WHERE ${FROM_SAME_TRACE} AND e.is_error = 1) AS _evidence_tool_error`;
 
 /** Also covers older trace files and in-progress runs with no terminal totals yet. */
-function projectRun({ _evidence_model, _evidence_tool_error, ...row }: SqliteTraceRow): SqliteTraceRow {
+function projectRun({ _evidence_model, _evidence_tool_error, diagnostic_message: _diagnostic, ...row }: SqliteTraceRow): SqliteTraceRow {
   return summarizeRun(row, { model: _evidence_model as string, toolError: _evidence_tool_error === 1 });
 }
 
