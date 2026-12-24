@@ -415,6 +415,7 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
   const [boundOpeningId, setBoundOpeningId] = useState<string | null>(null);
   const [load, setLoad] = useState<{ seq: number; detail?: string; retry?: () => void } | null>(null);
   const loadSeq = useRef<number | null>(null);
+  const failedPane = useRef<string | null>(null);
   const loadBlocksSend = useCallback(() => loadSeq.current !== null && loadSeq.current === switchSeqRef.current, [switchSeqRef]);
   /**
    * Publishes `activeId` and `initialMessages` in one commit, and only once the transcript is in
@@ -445,6 +446,14 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
       const seq = switchSeqRef.current;
       loadSeq.current = seq;
       setLoad({ seq });
+      const publish = (messages: ChatMessage[], paneKey?: string) => {
+        writtenRef.current.set(id, new Set(messages.map(message => messageWriteKey({ message }, {}))));
+        resetAdoption();
+        setInitialMessages(messages);
+        commitActiveId(id);
+        if (paneKey !== undefined) setPaneKey(paneKey);
+      };
+      const retryingFailedPane = failedPane.current === id;
       const commit = (messages: ChatMessage[]) => {
         // A slower load for a conversation the user has since navigated away from must not land.
         if (switchSeqRef.current !== seq) return;
@@ -452,20 +461,24 @@ function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, wri
         setLoad(null);
         // A submitted turn owns the pane even if the remembered transcript is still loading.
         if (restoreInPlace && (activeIdRef.current !== null || adoptingRef.current !== null)) return;
-        writtenRef.current.set(id, new Set(messages.map(message => messageWriteKey({ message }, {}))));
-        resetAdoption();
-        setInitialMessages(messages);
-        commitActiveId(id);
+        failedPane.current = null;
+        // A user-initiated switch is exactly when remounting the pane IS the intent.
+        const key = retryingFailedPane ? JSON.stringify([id, seq]) : id;
+        publish(messages, restoreInPlace ? undefined : key);
         const bindsOpening = openingTarget.current === id;
         setBoundOpeningId(bindsOpening ? id : null);
         if (bindsOpening) openingTarget.current = null;
-        // A user-initiated switch is exactly when remounting the pane IS the intent.
-        if (!restoreInPlace) setPaneKey(id);
       };
       void loadSelectedTranscript(portRef.current, id).then(commit)
         .catch(error => {
           // A failed transcript never owns the pane or the saved draft, even if it was the newest selection.
           if (switchSeqRef.current !== seq) return;
+          // Keep the person's selection visible with an empty transcript. The load token still blocks sending.
+          if (!restoreInPlace) {
+            failedPane.current = id;
+            setBoundOpeningId(null);
+            publish([], activeIdRef.current === id ? JSON.stringify([id, seq]) : id);
+          }
           const detail = describeOpeningLoadFailure(error);
           setLoad({ seq, detail, retry: () => selectConversation(id, { restoreInPlace }) });
         });
