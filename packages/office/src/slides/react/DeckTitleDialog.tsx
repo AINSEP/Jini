@@ -5,15 +5,15 @@ import { SlideModal } from './SlideModal.js';
 import { slideError } from './live-decks.js';
 import { useSidePanel } from './useSidePanel.js';
 
-export function DeckTitleDialog({ ui, title, onSave, onClose }: {
+export function DeckTitleDialog({ ui, useSidePanelHook = useSidePanel, title, onSave, onClose }: {
   title?: string; onSave: (title: string) => Promise<void>; onClose: () => void;
-} & { ui: DocumentsUi }) {
+} & { ui: DocumentsUi; useSidePanelHook?: typeof useSidePanel }) {
   const { useT } = ui;
   const t = useT();
   const [value, setValue] = useState(title ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const panel = useSidePanel(onClose, busy);
+  const panel = useSidePanelHook(onClose, busy);
   const heading = title === undefined ? 'New deck' : 'Rename deck';
   const save = async () => {
     if (busy) return;

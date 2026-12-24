@@ -12,15 +12,15 @@ import { SlideCodeField } from './SlideCodeField.js';
 type Write = (request: DeckEditRequest) => Promise<SlideDeck>;
 
 /** Edits the deck style guide and the header/footer HTML; saving restyles every HTML slide. */
-export function DeckStyleForm({ ui, useSaveHook = useSave, deck, write, onClose }: {
-  deck: SlideDeck; write: Write; onClose: () => void; ui: DocumentsUi; useSaveHook?: typeof useSave;
+export function DeckStyleForm({ ui, useSaveHook = useSave, useSidePanelHook = useSidePanel, deck, write, onClose }: {
+  deck: SlideDeck; write: Write; onClose: () => void; ui: DocumentsUi; useSaveHook?: typeof useSave; useSidePanelHook?: typeof useSidePanel;
 }) {
   const { useT } = ui;
   const t = useT();
   const [draft, setDraft] = useState<DeckStyle>(deck.style ?? defaultDeckStyle);
   const [revision] = useState(deck.revision);
   const save = useSaveHook(onClose);
-  const panel = useSidePanel(onClose, save.busy);
+  const panel = useSidePanelHook(onClose, save.busy);
   const update = (patch: Partial<DeckStyle>) => setDraft((previous) => ({ ...previous, ...patch }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
