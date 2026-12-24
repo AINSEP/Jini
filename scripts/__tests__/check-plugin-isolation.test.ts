@@ -225,6 +225,15 @@ describe('plugin package installation isolation', () => {
         .toThrow('unexpected packed file dist/observability-opentelemetry/contract.js');
     });
 
+    it('accepts the reviewed shared module that published provider libraries import', () => {
+      expect(pack(['package/dist/export-attributes.js', 'package/dist/export-attributes.d.ts'])).not.toThrow();
+    });
+
+    it.each(['dist/telemetry-reporter.js', 'dist/export-attributes.js.map', 'dist/export-attributes/index.js'])(
+      'refuses any other file beside the provider library folders: %s', path => {
+        expect(pack([`package/${path}`])).toThrow(`@jini-ai/provider-plugins: unexpected packed file ${path}`);
+      });
+
     it('refuses an unreviewed provider library even with a port export', () => {
       expect(() => assertPluginPackageIsolation({
         manifest: { ...distribution, exports: { './future-plugin/port': './dist/future-plugin/x.js' } },
