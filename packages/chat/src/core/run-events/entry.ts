@@ -86,9 +86,10 @@ export function asString({ value }: { value: unknown }, _options: Record<string,
 
 
 /** What the token counts cover, and how full the context was at the reply's last model call. */
-function tokenCountScope({ payload }: { payload: RunAgentPayload }): Pick<Extract<AgentEvent, { kind: 'usage' }>, 'includesEarlierTurns' | 'lastCallInputTokens'> {
+function tokenCountScope({ payload }: { payload: RunAgentPayload }): Pick<Extract<AgentEvent, { kind: 'usage' }>, 'includesEarlierTurns' | 'inputSumsModelCalls' | 'lastCallInputTokens'> {
   return {
     ...(payload.includesEarlierTurns === true ? { includesEarlierTurns: true } : {}),
+    ...(payload.inputSumsModelCalls === true ? { inputSumsModelCalls: true } : {}),
     ...(typeof payload.lastCallInputTokens === "number" ? { lastCallInputTokens: payload.lastCallInputTokens } : {}),
   };
 }

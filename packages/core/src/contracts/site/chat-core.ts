@@ -91,6 +91,8 @@ export type AgentEvent =
       stopReason?: string;
       /** The token counts can cover earlier replies too: show them labelled, don't add them up across replies. */
       includesEarlierTurns?: boolean;
+      /** `inputTokens` adds up several model calls, so it is not the context size. */
+      inputSumsModelCalls?: boolean;
       /** Input tokens of the reply's last model call, when reported: how full the context is. */
       lastCallInputTokens?: number;
     }

@@ -52,6 +52,8 @@ interface StreamCtx {
   // Claude Code still repeats them in the final assistant wrapper, often with
   // empty `{}` inputs, so we suppress that duplicate emission.
   streamedToolUseIds: Set<string>;
+  // The frame in hand belongs to a subagent, whose context is separate from this one.
+  subagentFrame: boolean;
   // Most recent assistant message id so content_block_* events without an id
   // can be attributed correctly.
   currentMessageId: string | null;
@@ -111,6 +113,7 @@ function createStreamCtx({ onEvent, options }: {
     blocks: new Map<string, BlockState>(),
     streamedToolUseIds: new Set<string>(),
     currentMessageId: null,
+    subagentFrame: false,
     textStreamed: new Set<string>(),
     thinkingStreamed: new Set<string>(),
     currentMessageStreamedText: false,
@@ -375,7 +378,7 @@ function handleAssistantMessage(s: StreamCtx, { obj }: { obj: Record<string, unk
   if (!isRecord(message) || !Array.isArray(message.content)) return;
   if (typeof message.model === 'string') s.onEvent({ type: 'status', label: 'model', model: message.model });
   const ctx = resolveAssistantMessageIds(s, { message });
-  s.segmentUsage.observe({ messageId: usageMessageKey(s), usage: message.usage });
+  observeUsage(s, { usage: message.usage });
   // Per-turn `stop_reason` is emitted as `turn_end` AFTER the content
   // blocks have been processed (see below). When `--include-partial-
   // messages` is unsupported, tool_use events surface only from the
@@ -460,6 +463,7 @@ function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknow
 function handleObject(s: StreamCtx, { obj }: { obj: unknown }) {
   if (!isRecord(obj)) return;
   s.segmentUsage.setSession({ id: obj.session_id });
+  s.subagentFrame = typeof obj.parent_tool_use_id === 'string';
   switch (obj.type) {
     case 'system':
       handleSystemMessage({ obj, onEvent: s.onEvent });
@@ -491,7 +495,7 @@ function handleMessageStart(s: StreamCtx, { ev }: { ev: Record<string, unknown> 
   s.currentMessageId = isRecord(ev.message) && typeof ev.message.id === 'string' ? ev.message.id : null;
   // New message boundary — see `anonymousMessageEpoch`'s declaration.
   if (s.currentMessageId === null) s.anonymousMessageEpoch += 1;
-  s.segmentUsage.observe({ messageId: usageMessageKey(s), usage: isRecord(ev.message) ? ev.message.usage : undefined });
+  observeUsage(s, { usage: isRecord(ev.message) ? ev.message.usage : undefined });
   s.currentMessageStreamedText = false;
   s.currentMessageStreamedThinking = false;
   if (typeof ev.ttft_ms === 'number') {
@@ -555,6 +559,10 @@ function handleContentBlockStop(s: StreamCtx, { ev }: { ev: Record<string, unkno
   s.blocks.delete(key);
 }
 
+function observeUsage(s: StreamCtx, { usage }: { usage: unknown }): void {
+  s.segmentUsage.observe({ messageId: usageMessageKey(s), usage }, { subagent: s.subagentFrame });
+}
+
 // Usage is keyed per message; an id-less message is keyed by its epoch.
 function usageMessageKey(s: StreamCtx): string {
   return s.currentMessageId ?? `anon${s.anonymousMessageEpoch}`;
@@ -562,7 +570,7 @@ function usageMessageKey(s: StreamCtx): string {
 
 function handleMessageDeltaStreamEvent(s: StreamCtx, { ev }: { ev: Record<string, unknown> }): void {
   const delta = isRecord(ev.delta) ? ev.delta : undefined;
-  s.segmentUsage.observe({ messageId: usageMessageKey(s), usage: ev.usage ?? delta?.usage });
+  observeUsage(s, { usage: ev.usage ?? delta?.usage });
   const stopReason = typeof delta?.stop_reason === 'string' ? delta.stop_reason : null;
   if (stopReason) emitTurnEnd(s, { stopReason });
 }

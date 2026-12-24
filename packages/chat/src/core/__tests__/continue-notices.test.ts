@@ -46,3 +46,8 @@ it('reads the context size from the last model call of a reply, not the sum of i
   const event = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 260_000 }, lastCallInputTokens: 140_000 } });
   expect(latestInputTokens({ messages: [{ id: 'a', role: 'assistant', content: '', events: [event] }] })).toBe(140_000);
 });
+
+it('takes no context size from a count that adds up several model calls', () => {
+  const event = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 260_000 }, inputSumsModelCalls: true } });
+  expect(latestInputTokens({ messages: [{ id: 'a', role: 'assistant', content: '', events: [event] }] })).toBe(0);
+});

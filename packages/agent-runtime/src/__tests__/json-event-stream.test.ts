@@ -114,7 +114,7 @@ describe('createJsonEventStreamHandler (codex)', () => {
     expect(events).toEqual([
       { type: 'text_delta', delta: 'Done.' },
       { type: 'status', label: helperFailure },
-      { type: 'usage', usage },
+      { type: 'usage', inputSumsModelCalls: true, usage },
     ]);
     const failed = feed('codex', [{ type: 'error', message: helperFailure }, { type: 'turn.failed', error: { message: 'later' } }]);
     expect(failed).toEqual([{ type: 'error', message: helperFailure }]);
@@ -596,7 +596,7 @@ describe('createJsonEventStreamHandler (codex)', () => {
     const events = feed('codex', [
       { type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5, reasoning_output_tokens: 3 } },
     ]);
-    expect(events[0]).toEqual({ type: 'usage', usage: { input_tokens: 10, output_tokens: 5, thought_tokens: 3 } });
+    expect(events[0]).toEqual({ type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 10, output_tokens: 5, thought_tokens: 3 } });
   });
 
   it('falls through to raw for turn.completed without a usage object', () => {
@@ -1239,7 +1239,7 @@ describe('createJsonEventStreamHandler (cursor-agent)', () => {
     ]);
     expect(events).toEqual([
       {
-        type: 'usage',
+        type: 'usage', inputSumsModelCalls: true,
         usage: { input_tokens: 10, output_tokens: 5, cached_read_tokens: 2, cached_write_tokens: 1 },
         durationMs: 300,
       },
@@ -1688,7 +1688,7 @@ describe('remaining narrow branch closures across handlers', () => {
     const events = feed('legacy-google-stream-json', [
       { type: 'result', status: 'ok', stats: { input_tokens: 1 } },
     ]);
-    expect(events[0]).toEqual({ type: 'usage', usage: { input_tokens: 1 }, durationMs: undefined });
+    expect(events[0]).toEqual({ type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 1 }, durationMs: undefined });
   });
 
   it('treats a non-record top-level JSON value as unhandled for kimi and falls back to raw', () => {
@@ -1766,7 +1766,7 @@ describe('remaining narrow branch closures across handlers', () => {
 
   it('omits durationMs on a cursor usage result when there is no duration_ms', () => {
     const events = feed('cursor-agent', [{ type: 'result', usage: { inputTokens: 1 } }]);
-    expect(events[0]).toEqual({ type: 'usage', usage: { input_tokens: 1 }, durationMs: undefined });
+    expect(events[0]).toEqual({ type: 'usage', inputSumsModelCalls: true, usage: { input_tokens: 1 }, durationMs: undefined });
   });
 
   it('treats a non-record top-level JSON value as unhandled for codex and falls back to raw', () => {

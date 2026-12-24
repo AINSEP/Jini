@@ -17,6 +17,12 @@ function sumObserved({ messages }: { messages: Map<string, Counters> }): Counter
   return observed;
 }
 
+/** Input of one model call, cache reads and writes included: how full the context was. */
+function contextSize({ counters }: { counters: Counters | undefined }): number | undefined {
+  if (counters?.input_tokens === undefined) return undefined;
+  return counters.input_tokens + (counters.cache_read_input_tokens ?? 0) + (counters.cache_creation_input_tokens ?? 0);
+}
+
 /** Overlay observed totals onto the reported usage, keeping the larger finite counter. */
 function mergeUsage({ reported, observed }: { reported: unknown; observed: Counters }): unknown {
   const usage: Record<string, unknown> = { ...(isRecord(reported) ? reported : {}) };
@@ -55,6 +61,7 @@ export function createClaudeSegmentUsage(_required: Record<string, never>, { now
   const messages = new Map<string, Counters>();
   let startedAt = nowMs();
   let sessionId: string | undefined;
+  let lastMainMessageId: string | undefined;
 
   /** Capture the CLI's identity so durable chat usage can reconcile resumed runs. */
   function setSession({ id }: { id: unknown }, _optional = {}): void {
@@ -63,8 +70,10 @@ export function createClaudeSegmentUsage(_required: Record<string, never>, { now
 
   /** Merge cumulative counters for one message; wrappers repeat the same streamed usage.
    * O(k) per snapshot in k reported counters; retained state is O(m·k) for m messages in a segment. */
-  function observe({ messageId, usage }: { messageId: string; usage: unknown }, _optional = {}): void {
+  function observe({ messageId, usage }: { messageId: string; usage: unknown }, { subagent = false }: { subagent?: boolean } = {}): void {
     if (!isRecord(usage)) return;
+    // A subagent has its own context; its calls say nothing about how full this one is.
+    if (!subagent) lastMainMessageId = messageId;
     const previous = messages.get(messageId) ?? {};
     for (const [key, value] of Object.entries(usage)) {
       if (isFiniteNumber(value) && value >= 0) previous[key] = Math.max(previous[key] ?? 0, value);
@@ -87,10 +96,14 @@ export function createClaudeSegmentUsage(_required: Record<string, never>, { now
     const costUsd = resolveCostUsd({ result });
     const endedAt = nowMs();
     const durationMs = resolveDurationMs({ duration: result.duration_ms, active: messages.size > 0 || interrupted, elapsedMs: endedAt - startedAt });
+    const lastCallInputTokens = contextSize({ counters: messages.get(lastMainMessageId ?? '') });
     messages.clear();
+    lastMainMessageId = undefined;
     startedAt = endedAt;
     const cumulativeCostUsd = cumulativeCostOf({ costUsd, interrupted, result });
-    return { usage,
+    // The counters add up every model call of the segment.
+    return { usage, inputSumsModelCalls: true,
+      ...(lastCallInputTokens === undefined ? {} : { lastCallInputTokens }),
       costUsd: cumulativeCostUsd === undefined ? costUsd : null, durationMs,
       ...(costBasis === 'session' && sessionId !== undefined ? { costSessionId: sessionId } : {}),
       ...(cumulativeCostUsd === undefined ? {} : { cumulativeCostUsd }),

@@ -15,3 +15,10 @@ it('ignores malformed metadata and leaves existing per-run cost intact', () => {
     kind: 'agent', payload: { type: 'usage', costUsd: 0.25 },
   });
 });
+
+it('carries the mark that an input count adds up several model calls', () => {
+  expect(translateAgentRuntimeEvent({ rawEvent: { type: 'usage', inputSumsModelCalls: true,
+    lastCallInputTokens: 40 } })).toEqual({
+    kind: 'agent', payload: { type: 'usage', inputSumsModelCalls: true, lastCallInputTokens: 40 },
+  });
+});

@@ -438,7 +438,7 @@ describe('createClaudeStreamHandler', () => {
       expect(events).toEqual([
         { type: 'turn_end', stopReason: 'end_turn' },
         {
-          type: 'usage',
+          type: 'usage', inputSumsModelCalls: true,
           usage: null,
           costUsd: null,
           durationMs: null,
@@ -457,7 +457,7 @@ describe('createClaudeStreamHandler', () => {
       const events = run([{ type: 'result', subtype: 'error_max_turns' }]);
       expect(events).toEqual([
         { type: 'turn_end', stopReason: 'max_tool_turns' },
-        { type: 'usage', usage: null, costUsd: null, durationMs: null, stopReason: 'max_tool_turns' },
+        { type: 'usage', inputSumsModelCalls: true, usage: null, costUsd: null, durationMs: null, stopReason: 'max_tool_turns' },
         { type: 'end', reason: 'max_tool_turns' },
       ]);
     });
@@ -527,7 +527,7 @@ describe('createClaudeStreamHandler', () => {
     it('defaults stopReason/usage/cost/duration to null when the result carries none', () => {
       const events = run([{ type: 'result' }]);
       expect(events[0]).toEqual({
-        type: 'usage',
+        type: 'usage', inputSumsModelCalls: true,
         usage: null,
         costUsd: null,
         durationMs: null,
@@ -1961,4 +1961,16 @@ describe('failed results and limit reset time', () => {
     ]);
     expect(errorsOf(events)).toEqual([]);
   });
+});
+
+it('leaves a subagent call out of the reply\'s context size', () => {
+  const events: unknown[] = [];
+  const handler = createClaudeStreamHandler({ onEvent: (event) => events.push(event) });
+  const call = (id: string, input: number, parent: string | null) => handler.feed({ chunk: `${JSON.stringify({
+    type: 'assistant', parent_tool_use_id: parent, message: { id, content: [], usage: { input_tokens: input } },
+  })}\n` });
+  call('main', 50, null);
+  call('sub', 900, 'toolu_1');
+  handler.feed({ chunk: `${JSON.stringify({ type: 'result', stop_reason: 'end_turn' })}\n` });
+  expect(events).toContainEqual(expect.objectContaining({ type: 'usage', lastCallInputTokens: 50 }));
 });

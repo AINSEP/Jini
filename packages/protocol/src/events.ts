@@ -167,6 +167,11 @@ export type RunAgentPayload =
        */
       includesEarlierTurns?: boolean;
       /**
+       * `usage.input_tokens` adds up several model calls, so it is not the context size.
+       * Absent: it counts one call, or the runtime does not say.
+       */
+      inputSumsModelCalls?: boolean;
+      /**
        * Input tokens of the reply's last model call: how full the context is. `usage.input_tokens`
        * can be a sum over several calls. Absent when the runtime does not report it.
        */
