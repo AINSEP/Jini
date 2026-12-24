@@ -100,8 +100,20 @@ test("several custom domains: shortest name first, then alphabetical, whatever o
   for (const order of [names, [...names].reverse()]) {
     assert.equal(await publicUrlOf(vercelWith({ domains: order.map(name => domain(name)), config })), "https://example.com");
   }
-  const tied = [domain("b.example.org"), domain("a.example.org")];
-  assert.equal(await publicUrlOf(vercelWith({ domains: tied, config: { "a.example.org": false, "b.example.org": false } })), "https://a.example.org");
+});
+
+test("two custom domains of equal length: the alphabetical one wins in either API order", async () => {
+  const config = { "a.example.org": false, "b.example.org": false };
+  for (const names of [["a.example.org", "b.example.org"], ["b.example.org", "a.example.org"]]) {
+    assert.equal(await publicUrlOf(vercelWith({ domains: names.map(name => domain(name)), config })), "https://a.example.org");
+  }
+});
+
+test("two custom domains where only the later-sorted one is live: it wins in either API order", async () => {
+  const config = { "example.com": true, "www.example.com": false };
+  for (const names of [["example.com", "www.example.com"], ["www.example.com", "example.com"]]) {
+    assert.equal(await publicUrlOf(vercelWith({ domains: names.map(name => domain(name)), config })), "https://www.example.com");
+  }
 });
 
 test("a custom domain whose DNS is not set up is skipped for the next one, and the first confirmed one ends the checks", async () => {
