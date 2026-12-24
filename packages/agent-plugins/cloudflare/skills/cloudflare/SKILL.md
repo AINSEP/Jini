@@ -72,6 +72,18 @@ For Pages-only publishing, request Cloudflare Pages: Edit. Add domain permission
 Offer to help enable workers.dev when the chosen deployment needs it. If the account has no
 subdomain, guide the person through Workers & Pages setup; never invent one or enable it silently.
 
+## The site's public address
+
+Before a site is rendered, its own address (canonical link, `og:url`, sitemap) is chosen read-only. It is a
+custom domain attached to THIS Pages project or Worker that Cloudflare reports live (a Pages domain whose
+status is `active`; a Worker domain that is an enabled production binding to this Worker with an active
+certificate). The requested `customDomain` is used when it is live, otherwise the shortest live name, then
+alphabetical. Otherwise the site keeps `<project>.pages.dev` or `<project>.<account>.workers.dev`. A domain
+attached by this very publish is not live yet, so the next publish picks it up: tell the person to publish
+again once the domain is active. A lookup that Cloudflare cannot answer is retried once, never fails a
+publish, and falls back the same way. When a custom domain was passed over, the publish result carries the
+reason in `providerMetadata.publicAddressNotes`; relay it in plain words.
+
 Hosting accepted plus unfinished requested domains is `ok:"partial"` (tools: `published:true`,
 `reachable:false`). Report every hostname's state and next step. Never say the requested site is live
 until both hostnames have active validation/certificates and serve the deployed content over HTTPS.

@@ -4,6 +4,7 @@ import { prepareAssets } from './assets.mjs';
 import { previewDomains, assertDomainApproval, applyDomains } from './domains.mjs';
 import { normalizeDomain } from './zones.mjs';
 import { pagesAddress } from './pages-upload.mjs';
+import { resolvePublicAddress } from './public-address.mjs';
 import { databaseName, findDatabase, formPageRoutes, formsWorkerParts, normalizeForms, previewForms, provisionForms } from './forms.mjs';
 
 const WORKERS_TARGET_ID = 'cloudflare-workers';
@@ -65,12 +66,17 @@ export async function workersAddress({ api, kit, resourceName }, _options = {}) 
  * Consent/stale checks precede ALL remote writes, including provisioning and upload sessions. */
 export function createTarget({ credential, config, kit, targetId, upload }, _options = {}) {
   const api = createApi({ credential, kit });
-  return {
+  let addressNotes = [];
+  const target = {
     id: targetId,
-    /** Read-only address resolution, sharing each variant's existing address owner. */
-    resolvePublicUrl: ({ projectName }, _options = {}) => {
+    /** Read-only address resolution: a custom domain of this project that Cloudflare reports live, else the
+     * variant's own platform address. Why a custom domain was passed over is kept for this publish's result. */
+    resolvePublicUrl: async ({ projectName }, _options = {}) => {
       const name = resourceName({ projectName, config, kit });
-      return targetId === WORKERS_TARGET_ID ? workersAddress({ api, kit, resourceName: name }) : Promise.resolve(pagesAddress({ resourceName: name }));
+      const fallbackUrl = () => targetId === WORKERS_TARGET_ID ? workersAddress({ api, kit, resourceName: name }) : pagesAddress({ resourceName: name });
+      const address = await resolvePublicAddress({ api, kit, targetId, resourceName: name, customDomain: config.customDomain, fallbackUrl });
+      addressNotes = address.notes;
+      return address.url;
     },
     async publish(input, options = {}) {
       const merged = { ...input, ...options };
@@ -87,6 +93,19 @@ export function createTarget({ credential, config, kit, targetId, upload }, _opt
     },
     checkReachability: url => kit.checkDeploymentUrl(url),
   };
+  return withAddressNotes({ target, takeNotes: () => addressNotes.splice(0) });
+}
+
+/** The same target, whose publish result also carries the notes `resolvePublicUrl` left for this publish
+ * (`providerMetadata.publicAddressNotes`), so the assistant can tell the person why a custom domain was passed over.
+ * The wrapped `publish` is unchanged and its failures pass through; notes are used once.
+ * @complexity O(notes). */
+function withAddressNotes({ target, takeNotes }, _options = {}) {
+  return { ...target, publish: async (input, options = {}) => {
+    const result = await target.publish(input, options);
+    const publicAddressNotes = takeNotes();
+    return publicAddressNotes.length ? { ...result, providerMetadata: { ...result.providerMetadata, publicAddressNotes } } : result;
+  } };
 }
 
 /** The publish outcome: hosting status, unfinished custom domains, and safe provider metadata (never a key). */
