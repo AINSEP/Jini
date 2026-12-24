@@ -56,7 +56,8 @@ function nameOf(error: unknown): unknown {
  * reporter's label, else the error's own `name`, else its class. A label and a name can be assigned
  * any text, so each is taken only when it is a safe name. `Error` is what every error inherits, so
  * as a label or a name it says nothing and the next source is asked; the class also names a
- * registered subclass. Never throws.
+ * registered subclass. A label that only repeats the built-in class says less than the own name of a
+ * subclass, so it waits for that name. Never throws.
  */
 export function reportedErrorType({ error }: { readonly error: unknown }, { label, exactSecrets }: {
   readonly label?: unknown;
@@ -66,7 +67,8 @@ export function reportedErrorType({ error }: { readonly error: unknown }, { labe
     const name = exportSafeName(value, { exactSecrets });
     return name === 'Error' ? undefined : name;
   };
-  return telling(label) ?? telling(nameOf(error)) ?? exportSafeName(describeErrorParts({ err: error }).label) ?? 'Error';
+  const byClass = describeErrorParts({ err: error }).label;
+  return (label === byClass ? undefined : telling(label)) ?? telling(nameOf(error)) ?? exportSafeName(byClass) ?? 'Error';
 }
 
 /** `sha256Hex` is the caller's, so that this package needs no platform of its own. */
