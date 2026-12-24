@@ -13,6 +13,10 @@ import { dirname, extname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import type { Violation } from './check-engine-boundaries.js';
 import { parseSource, sourcePackages, type PackageManifest, type SourcePackage } from './lib/package-sources.js';
+import {
+  allowsMissingPackedPeer, isPackedBrowserAsset, isPackedElectronAsset, isPackedNativeAsset, isPackedPayloadAsset,
+  type PackedInstallManifest,
+} from './lib/packed-install-policy.js';
 import { extractImports, listSourceFiles, REPO_ROOT, type ImportRef } from './lib/walk-imports.js';
 
 import { optionalPeerContractProblems } from '../packages/devops/src/packaging/electron/optional-peers.js';
@@ -213,6 +217,46 @@ function forbiddenImports(pkg: Package, entry: Entry): string[] | undefined {
   return restrictions?.[entry.subpath] ?? restrictions?.[pkg.manifest.jini?.entries?.[entry.subpath] ?? ''];
 }
 
+/** Visits each reachable file once; `expand` queues what a source file leads to. */
+function walkSources(start: readonly string[], expand: (file: string, pending: string[]) => void): Set<string> {
+  const visited = new Set<string>();
+  const pending = [...start];
+  while (pending.length) {
+    const file = pending.pop()!;
+    if (visited.has(file)) continue;
+    visited.add(file);
+    if (/\.(?:[cm]?tsx?|[cm]?js|jsx)$/.test(file)) expand(file, pending);
+  }
+  return visited;
+}
+
+/** True when importing the module loads the reference too: not a type, not `import()`, not inside a function. */
+function loadsOnImport(ref: ImportRef): boolean {
+  return !ref.typeOnly && !ref.deferred && ref.syntax !== 'dynamic';
+}
+
+/** Packed-install only checks these as files, so importing them loads nothing. */
+function neverImported(manifest: PackedInstallManifest, subpath: string): boolean {
+  const target = { manifest, subpath };
+  return isPackedPayloadAsset(target) || isPackedBrowserAsset(target)
+    || isPackedElectronAsset(target) || isPackedNativeAsset(target);
+}
+
+/** A sibling's own dependency or required peer is installed with it, so its imports of that peer resolve. */
+function installedWith(sibling: Manifest, peer: string): boolean {
+  if (sibling.dependencies?.[peer]) return true;
+  const { peerDependencies, peerDependenciesMeta } = sibling as PackedInstallManifest;
+  return Boolean(peerDependencies?.[peer]) && peerDependenciesMeta?.[peer]?.optional !== true;
+}
+
+/** The peers the manifest treats as per-entry opt-ins that this public entry has not opted into. */
+function undeclaredEntryPeers(manifest: Manifest, subpath: string): Set<string> {
+  const published = manifest as PackedInstallManifest;
+  if (manifest.private || subpath === '.' || neverImported(published, subpath)) return new Set();
+  return new Set(Object.keys(published.jini?.optionalPeerEntries ?? {}).filter(peer =>
+    !published.dependencies?.[peer] && !allowsMissingPackedPeer({ manifest: published, subpath, peer })));
+}
+
 /** Top-level mutation or I/O requires review even when package.json claims side-effect freedom.
  * Function/class bodies do not run on import; CLI main guards are deliberately explicit.
  * Module-local allocations (contexts, tokens, frozen catalogs) have no external effect.
@@ -362,16 +406,8 @@ export function auditSubpathIsolation(
   function auditEntry(pkg: Package, entry: Entry): SubpathClosure {
     if (!entry.files.length) add(pkg, entry.subpath, 'resolution', join(pkg.directory, 'package.json'),
       `${entry.subpath}: no source file for ${entry.target}`);
-    const visited = new Set<string>();
     const dependencies = new Set<string>();
-    const pending = [...entry.files];
-    while (pending.length) {
-      const file = pending.pop()!;
-      if (visited.has(file)) continue;
-      visited.add(file);
-      if (!/\.(?:[cm]?tsx?|[cm]?js|jsx)$/.test(file)) continue;
-      auditFile(pkg, entry, file, dependencies, pending);
-    }
+    const visited = walkSources(entry.files, (file, pending) => auditFile(pkg, entry, file, dependencies, pending));
     const closure = {
       package: pkg.manifest.name, subpath: entry.subpath, domain: entry.domain,
       files: [...visited].map(repoFile).sort(),
@@ -379,7 +415,27 @@ export function auditSubpathIsolation(
     };
     closures.push(closure);
     checkAggregate(pkg, entry, visited);
+    checkEntryPeers(pkg, entry);
     return closure;
+  }
+
+  /** A packed install imports every public entry without its optional peers, so an entry that loads one
+   * on import must be listed for it. Narrows the full closure, whose parsed imports are already cached.
+   * One finding per entry and peer. */
+  function checkEntryPeers(pkg: Package, entry: Entry): void {
+    const peers = undeclaredEntryPeers(pkg.manifest, entry.subpath);
+    if (!peers.size) return;
+    walkSources(entry.files, (file, pending) => {
+      const importer = ownerPackageOf(file);
+      for (const ref of imports.get(file)!.filter(loadsOnImport)) {
+        const name = packageName(ref.specifier);
+        const fromSibling = importer && importer !== pkg && installedWith(importer.manifest, name);
+        if (!fromSibling && peers.delete(name)) add(pkg, entry.subpath, 'optional-peer', file,
+          `${pkg.manifest.name}${entry.subpath.slice(1)} loads optional peer ${name} on import; `
+          + `list "${entry.subpath}" in jini.optionalPeerEntries["${name}"]`);
+        pending.push(...resolveRuntimeImport(pkg, entry, file, ref, new Set()));
+      }
+    });
   }
 
   /** Subset-only installation is not a correctness failure. Required dependencies stay required.
@@ -389,12 +445,15 @@ export function auditSubpathIsolation(
     for (const reason of optionalPeerContractProblems({ manifest: pkg.manifest }))
       add(pkg, '(all)', 'optional-peer', join(pkg.directory, 'package.json'), reason);
   }
+  function ownerPackageOf(file: string): Package | undefined {
+    if (!fileOwners.has(file)) fileOwners.set(file, owners.find(candidate => inside(file, candidate.directory)));
+    return fileOwners.get(file);
+  }
   /** The public subpath is the opt-in boundary. Deferred default loads still need installation.
    * Owner lookup is cached per file: O(1) after the first O(packages) lookup, O(files) space. */
   function checkDefaultLoad(pkg: Package, entry: Entry, file: string, ref: ImportRef): void {
     if (entry.subpath !== '.') return;
-    if (!fileOwners.has(file)) fileOwners.set(file, owners.find(candidate => inside(file, candidate.directory)));
-    const ownerPackage = fileOwners.get(file);
+    const ownerPackage = ownerPackageOf(file);
     if (!ownerPackage) return;
     const name = packageName(ref.specifier);
     if (ownerPackage.manifest.peerDependenciesMeta?.[name]?.optional !== true) return;
@@ -413,7 +472,8 @@ export function auditSubpathIsolation(
   return { closures, findings };
 }
 
-/** Fails cross-domain loading, invalid optional-peer contracts, default optional loads and unresolved edges. */
+/** Fails cross-domain loading, invalid optional-peer contracts, default optional loads and unresolved edges.
+ * Also fails an entry that loads an optional peer it does not declare. */
 export function checkSubpathIsolation(
   required: { repoRoot: string } = { repoRoot: REPO_ROOT },
   optional: Record<string, never> = {},
