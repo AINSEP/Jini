@@ -20,10 +20,10 @@ function peak(rows: readonly ResourceSeriesRow[], value: Value): number | null {
 }
 
 /** Weighted by how many readings each point holds, so a quiet point does not count like a busy one. */
-function average(rows: readonly ResourceSeriesRow[], value: Value): number | null {
+function average(rows: readonly ResourceSeriesRow[], value: Value, count = (row: ResourceSeriesRow) => row.samples): number | null {
   const known = rows.filter(row => value(row) !== null);
-  const samples = known.reduce((sum, row) => sum + row.samples, 0);
-  return samples === 0 ? null : known.reduce((sum, row) => sum + value(row)! * row.samples, 0) / samples;
+  const samples = known.reduce((sum, row) => sum + count(row), 0);
+  return samples === 0 ? null : known.reduce((sum, row) => sum + value(row)! * count(row), 0) / samples;
 }
 
 const percent = (cores: number | null) => (cores === null ? null : cores * 100);
@@ -36,7 +36,7 @@ export function memoryByRole(rows: readonly ResourceSeriesRow[]): readonly Memor
       rssAverage: average(own, row => row.rssAverage),
       rssPeak: peak(own, row => row.rssMax),
       heapPeak: peak(own, row => row.heapUsedMax),
-      cpuAverage: percent(average(own, row => row.cpuCoresAverage)),
+      cpuAverage: percent(average(own, row => row.cpuCoresAverage, row => row.cpuSamples ?? 0)),
       cpuPeak: percent(peak(own, row => row.cpuCoresMax)),
     };
   });

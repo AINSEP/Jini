@@ -97,7 +97,7 @@ describe('observability records', () => {
     expect((await reader.readStartupSteps({ since: 0 })).rows).toMatchObject([{ name: 'api', outcome: 'ready' }]);
     expect((await reader.readPagePaints({ since: 0 })).rows).toMatchObject([{ page: '/runs', largestContentMs: null }]);
     expect((await reader.readResourceSamples({ since: 0 })).rows).toMatchObject([{ rss: 100, cpuCores: null }]);
-    expect((await reader.readResourceSeries({ since: 0, bucketMs: 1_000 })).rows).toMatchObject([{ samples: 1, rssMax: 100 }]);
+    expect((await reader.readResourceSeries({ since: 0, bucketMs: 1_000 })).rows).toMatchObject([{ samples: 1, cpuSamples: 0, rssMax: 100 }]);
 
     await store.clear({});
     expect((await reader.readJobs({ since: 0 })).rows).toEqual([]);
@@ -165,7 +165,7 @@ describe('observability records', () => {
     expect((await reader.readAiRuns({ since: 0 })).rows).toMatchObject([
       { agentId: 'unknown', usage: null, waitedMs: null, retries: null, outcome: null },
     ]);
-    expect((await reader.readAiTotals({ since: 0 })).rows).toMatchObject([{ runs: 1, retries: null, waitedP50Ms: null }]);
+    expect((await reader.readAiTotals({ since: 0 })).rows).toMatchObject([{ runs: 1, retries: null, firstReplySamples: 0, waitedSamples: 0, waitedP50Ms: null }]);
     expect(failures).toEqual([]);
   });
 

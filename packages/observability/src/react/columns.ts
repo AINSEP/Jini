@@ -41,10 +41,10 @@ export function aiModelColumns({ translate }: ColumnContext): readonly ColumnSpe
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failedRuns },
     { label: 'First text, typical', unit: 'ms', hint: 'P50', measure: 'first-reply', value: row => row.firstReplyP50Ms },
     { label: 'First text, slow', unit: 'ms', hint: 'P95', measure: 'first-reply', emphasis: 'slow', primary: true, sortFirst: true,
-      ...slowEnd({ samples: runs, figure: row => row.firstReplyP95Ms }, translate) },
+      ...slowEnd({ samples: (row: AiTotalsRow) => row.firstReplySamples ?? 0, figure: row => row.firstReplyP95Ms }, translate) },
     { label: 'Wait, typical', unit: 'ms', hint: 'P50', measure: 'wait', dropOrder: 3, value: row => row.waitedP50Ms },
     { label: 'Wait, slow', unit: 'ms', hint: 'P95', measure: 'wait', emphasis: 'slow', dropOrder: 4,
-      ...slowEnd({ samples: runs, figure: row => row.waitedP95Ms }, translate) },
+      ...slowEnd({ samples: (row: AiTotalsRow) => row.waitedSamples ?? 0, figure: row => row.waitedP95Ms }, translate) },
     { label: 'Retries', unit: 'count', dropOrder: 1, value: row => row.retries },
   ];
 }

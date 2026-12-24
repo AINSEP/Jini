@@ -48,6 +48,10 @@ export interface AiTotalsRow extends AiIdentity {
   readonly failedRuns: number;
   readonly usage: AiTokenUsage;
   readonly retries: number | null;
+  /** Runs with a first-text measurement. Absent on older readers. */
+  readonly firstReplySamples?: number;
+  /** Runs with a wait measurement. Absent on older readers. */
+  readonly waitedSamples?: number;
   readonly firstReplyP50Ms: number | null;
   readonly firstReplyP95Ms: number | null;
   readonly waitedP50Ms: number | null;
@@ -151,6 +155,8 @@ export interface ResourceSeriesRow {
   readonly rssMax: number | null;
   readonly heapUsedAverage: number | null;
   readonly heapUsedMax: number | null;
+  /** Readings that included processor use. Absent on older readers. */
+  readonly cpuSamples?: number;
   readonly cpuCoresAverage: number | null;
   readonly cpuCoresMax: number | null;
 }

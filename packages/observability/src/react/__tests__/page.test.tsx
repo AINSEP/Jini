@@ -10,6 +10,7 @@ const answer = <Row,>(rows: readonly Row[]) => async () => ({ rows, truncated: f
 const usage = { inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null };
 const totals = (model: string, runs: number) => ({
   agentId: 'agent', provider: null, model, runs, failedRuns: 0, usage, retries: null,
+  firstReplySamples: runs, waitedSamples: runs,
   firstReplyP50Ms: 100, firstReplyP95Ms: 200, waitedP50Ms: 300, waitedP95Ms: 400,
 });
 const names = (container: HTMLElement) => [...container.querySelectorAll('.jini-obs-name > span')].map(node => node.textContent);
