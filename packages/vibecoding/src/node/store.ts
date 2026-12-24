@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { ProjectFilesystemPort } from '../core/project-filesystem.js';
 import { ProjectError, type ProjectLimits, type RevisionToken, type SkippedProjectFile } from '../core/project.js';
+import { checkRevisionPins, PIN_METADATA_BYTES } from './revision-pins.js';
 import { assertCandidatePaths, portablePathKey, splitWritablePaths, type ProjectPaths } from './paths.js';
 
 export interface ManifestFile { readonly path: string; readonly hash: string; readonly size: number }
@@ -30,6 +31,7 @@ export interface Current {
   readonly generation: number;
   /** Previously selected revisions, newest first. Legacy v1 pointers omit this field. */
   readonly priorRevisions?: readonly string[];
+  readonly revisionPins?: Readonly<Record<string, string>> | undefined;
   readonly pending: { readonly from: string | null } | null;
   readonly observed: Readonly<Record<string, Fingerprint>>;
 }
@@ -148,6 +150,7 @@ function checkCurrent({ value, root }: { value: unknown; root: string }): Curren
   if (!Number.isSafeInteger(current.generation) || current.generation < 1) corrupt('invalid generation');
   checkPending(current.pending);
   checkObserved(current.observed);
+  checkRevisionPins(current.revisionPins);
   const { prior, priorRevisions: canonical, ...journal } = current;
   // Jenzi wrote durable restore points as `prior` in version 1 journals.
   const priorRevisions = canonical === undefined ? prior : canonical;
@@ -207,6 +210,7 @@ export function createProjectStore({ root, stateDir, paths, limits, filesystem }
   const retainLimit = Math.min(options.historyLimit ?? 50, MAX_RETAINED_REVISIONS);
   const context: StoreContext = { root, stateDir, paths, limits, filesystem, currentPath, objectPath, manifestPath, checkpoint, metadataLimit, retainLimit };
   return {
+    writeCurrent: (current: Current) => filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: current }),
     readCurrent: () => readCurrent(context), manifest: (input: { revisionId: string }) => manifest(context, input),
     object: (input: { file: ManifestFile }) => object(context, input),
     prepare: (input: { files: ReadonlyMap<string, Uint8Array>; verified?: ReadonlySet<string> }) => prepare(context, input),
@@ -222,7 +226,7 @@ export function createProjectStore({ root, stateDir, paths, limits, filesystem }
 }
 async function readCurrent(context: StoreContext): Promise<Current | null> {
   const { root, currentPath, metadataLimit } = context;
-  const value = await readJson({ path: currentPath, maxBytes: metadataLimit + RETAINED_METADATA_BYTES }).catch(error => {
+  const value = await readJson({ path: currentPath, maxBytes: metadataLimit + RETAINED_METADATA_BYTES + PIN_METADATA_BYTES }).catch(error => {
     if (missing(error)) return undefined;
     throw error;
   });
@@ -308,19 +312,19 @@ async function scan(context: StoreContext, { current }: { current: Current | nul
   let total = 0;
   const observed: Record<string, Fingerprint> = Object.create(null);
   // Objects already read and digest-checked here; prepare need not read them again.
-  const verified = new Set<string>();
+  const verified = new Map<string, Uint8Array>();
   for (const path of names) {
-    const scanned = await scanFile(context, { path, previous: previous.get(path), observed: current?.observed[path] });
+    const scanned = await scanFile(context, { path, previous: previous.get(path), observed: current?.observed[path], verified });
     total += scanned.bytes.byteLength;
     if (total > limits.maxTreeBytes || files.size >= limits.maxFiles) throw new ProjectError({ code: 'LIMIT', message: 'tree exceeds project limits' });
     files.set(path, scanned.bytes);
     observed[path] = scanned.observed;
-    if (scanned.fromStore) verified.add(scanned.fromStore);
+    if (scanned.fromStore) verified.set(scanned.fromStore, scanned.bytes);
   }
-  return { files, observed, verified, skipped };
+  return { files, observed, verified: new Set(verified.keys()), skipped };
 }
-async function scanFile(context: StoreContext, { path, previous, observed }: {
-  path: string; previous: ManifestFile | undefined; observed: Fingerprint | undefined;
+async function scanFile(context: StoreContext, { path, previous, observed, verified }: {
+  path: string; previous: ManifestFile | undefined; observed: Fingerprint | undefined; verified: ReadonlyMap<string, Uint8Array>;
 }): Promise<{ bytes: Uint8Array; observed: Fingerprint; fromStore: string | undefined }> {
   const { paths, limits } = context;
   paths.check({ relativePath: path });
@@ -328,8 +332,9 @@ async function scanFile(context: StoreContext, { path, previous, observed }: {
   const info = await fs.stat(absolute);
   const stored = previous && observed && sameFingerprint(info, observed) ? previous : undefined;
   const bytes = stored
-    ? await object(context, { file: stored })
+    ? verified.get(stored.hash) ?? await object(context, { file: stored })
     : await paths.reader.readBytes({ relativePath: path, maxBytes: limits.maxFileBytes });
+  if (stored && bytes.byteLength !== stored.size) corrupt('object digest/size mismatch');
   const after = await fs.stat(absolute);
   if (!sameFingerprint(info, after)) throw new ProjectError({ code: 'CONFLICT', message: `file changed while capturing: ${path}` });
   return { bytes, observed: fingerprint(info), fromStore: stored?.hash };
@@ -476,15 +481,18 @@ async function recover(context: StoreContext): Promise<Current | null> {
 async function select(context: StoreContext, { current, revisionId, captured }: {
   current: Current | null; revisionId: string; captured?: Readonly<Record<string, Fingerprint>> | undefined;
 }): Promise<Current> {
-  const { root, filesystem, currentPath, checkpoint } = context;
+  const { filesystem, currentPath, checkpoint } = context;
   await manifest(context, { revisionId });
-  if (current?.generation === Number.MAX_SAFE_INTEGER) throw new ProjectError({ code: 'LIMIT', message: 'generation exhausted' });
-  const next: Current = { version: 1, root, revision: revisionId, generation: (current?.generation ?? 0) + 1,
-    priorRevisions: retainedRevisions(current, revisionId, context.retainLimit),
-    pending: captured ? null : { from: current?.revision ?? null }, observed: captured ?? {} };
+  const next = selectionJournal(context, current, revisionId, captured);
   await filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: next });
   await checkpoint('journal');
   return captured ? next : materialize(context, { current: next });
+}
+function selectionJournal({ root, retainLimit }: StoreContext, current: Current | null, revisionId: string, captured: Current['observed'] | undefined): Current {
+  if (current?.generation === Number.MAX_SAFE_INTEGER) throw new ProjectError({ code: 'LIMIT', message: 'generation exhausted' });
+  return { version: 1, root, revision: revisionId, generation: (current?.generation ?? 0) + 1,
+    priorRevisions: retainedRevisions(current, revisionId, retainLimit), revisionPins: current?.revisionPins,
+    pending: captured ? null : { from: current?.revision ?? null }, observed: captured ?? {} };
 }
 /** Keep distinct previous selections, most recent first, without pinning the current ID twice. */
 function retainedRevisions(current: Current | null, revisionId: string, limit: number): string[] {
@@ -511,6 +519,7 @@ function reachableRevisions(current: Current | null, history: ReadonlySet<string
   // Before the first selection there is no durable root, even if preparation left orphans.
   if (!current) return revisions;
   revisions.add(current.revision);
+  for (const revisionId of Object.values(current.revisionPins ?? {})) revisions.add(revisionId);
   for (const revisionId of current.priorRevisions ?? []) revisions.add(revisionId);
   const from = current.pending?.from;
   // An unfinished journal still needs its source manifest to finish removals and writes.

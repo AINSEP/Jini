@@ -10,6 +10,10 @@
  * multi-process races and are deliberately avoided. Atomic file replacement independently prevents
  * torn content. Proven live owners are never age-evicted; staleMs: Infinity also disables age
  * recovery for owners whose liveness is unknown.
+ * The one exception is a zero-byte file, which a process killed between the create and the owner write
+ * leaves behind: it names no owner to probe, so after 60 s it is reclaimed whatever staleMs is. A
+ * creator slower than that may lose its still empty file, so it checks that the path is still its own
+ * after writing and otherwise goes back to waiting.
  */
 import { fromEarlierBoot, fromThisBoot, readBootIdentity } from "./boot-identity.js";
 import { FileLockLostError, FileLockTimeoutError, type BootIdentity, type FileLockHolder, type FileLockPortOptions, type HeldFileLock, type HeldFileLockSync } from "@jini-ai/core/contracts/runtime";
@@ -27,6 +31,7 @@ import { errorCodeOf, fallbackIf } from "./errno.js";
 export { readBootIdentity } from "./boot-identity.js";
 export const DEFAULT_LOCK_TIMEOUT_MS = 15_000;
 export const DEFAULT_LOCK_STALE_AFTER_MS = 10_000;
+const EMPTY_LOCK_STALE_AFTER_MS = 60_000;
 export type FileLockSyncFilesystem = Pick<typeof fs, "mkdirSync" | "openSync" | "writeSync" | "fstatSync" | "readFileSync" | "statSync" | "closeSync" | "rmSync">;
 export type FileLockAsyncFilesystem = Pick<typeof asyncFs, "mkdir" | "open" | "stat" | "rm">;
 export interface FileLockOptions extends Omit<FileLockPortOptions, "filesystem"> {
@@ -147,7 +152,8 @@ function stale(observed: LockSnapshot, current: LockSnapshot, s: Settings): bool
   if (!unchanged(observed, current)) return false;
   const alive = ownerAlive(current, s);
   if (current.holder !== undefined && alive !== false) return false;
-  return isLockStale({ nowMs: s.clock.nowMs(), mtimeMs: observed.mtimeMs, staleMs: s.staleMs, ownerAlive: alive, observedInode: observed.ino, currentInode: current.ino, observedDevice: observed.dev, currentDevice: current.dev });
+  const staleMs = current.raw === "" ? Math.min(s.staleMs, EMPTY_LOCK_STALE_AFTER_MS) : s.staleMs;
+  return isLockStale({ nowMs: s.clock.nowMs(), mtimeMs: observed.mtimeMs, staleMs, ownerAlive: alive, observedInode: observed.ino, currentInode: current.ino, observedDevice: observed.dev, currentDevice: current.dev });
 }
 function messagesOption(options: FileLockOptions): { messages?: PlatformMessages } { return options.messages ? { messages: options.messages } : {}; }
 function checkTimeout(lockPath: string, holder: FileLockHolder | undefined, start: number, s: Settings, options: FileLockOptions): void {
@@ -189,23 +195,33 @@ function writeOwnershipSync({ raw, filesystem, options }: LockContext<FileLockSy
     offset += written;
   }
 }
-/** Exclusive create; undefined means another owner holds the path. */
+// Remove the lock we created only while the path is still that file, never a replacement owner's.
+// A stat, not a read: it answers even while the content is briefly unreadable.
+function removeCreatedSync({ lockPath, filesystem }: LockContext<FileLockSyncFilesystem>, descriptor: number): void {
+  try { if (sameFile(filesystem.fstatSync(descriptor), filesystem.statSync(lockPath))) filesystem.rmSync(lockPath, { force: true }); } catch { /* preserve creation failure */ }
+}
+/** Exclusive create; undefined means another owner holds the path or took it before the write ended,
+ * or the new file could not be read back; it is then removed rather than left to block everyone. */
 function tryCreateSync(ctx: LockContext<FileLockSyncFilesystem>): FileIdentity | undefined {
-  const { lockPath, filesystem } = ctx;
+  const { lockPath, filesystem, raw } = ctx;
   let descriptor: number;
   try { descriptor = filesystem.openSync(lockPath, "wx", 0o600); }
   catch (error) { return fallbackIf({ error, matches: isContended, fallback: undefined }); }
   let identity: FileIdentity;
+  let owned: boolean;
   try {
     identity = filesystem.fstatSync(descriptor);
     // An unidentifiable lock would wedge writers until stale timeout; clean a failed creation
     // only while its inode still matches, rather than deleting a replacement owner.
     writeOwnershipSync(ctx, descriptor);
+    owned = ownsSnapshot(inspectSync(lockPath, filesystem), raw, identity);
+    // Our own live record would otherwise never be reclaimed. The open descriptor pins the inode.
+    if (!owned) removeCreatedSync(ctx, descriptor);
   } catch (error) {
-    try { if (sameFile(filesystem.fstatSync(descriptor), filesystem.statSync(lockPath))) filesystem.rmSync(lockPath, { force: true }); } catch { /* preserve creation failure */ }
+    removeCreatedSync(ctx, descriptor);
     throw error;
   } finally { filesystem.closeSync(descriptor); }
-  return identity;
+  return owned ? identity : undefined;
 }
 function removeIfStaleSync(observed: LockSnapshot, { lockPath, filesystem, s, options }: LockContext<FileLockSyncFilesystem>): void {
   const current = inspectSync(lockPath, filesystem);
@@ -249,22 +265,26 @@ export function withFileLockSync<T>(
   return runHeldSync(ctx, identity, run);
 }
 type AsyncHandle = Awaited<ReturnType<FileLockAsyncFilesystem["open"]>>;
-async function removeFailedCreationAsync({ lockPath, filesystem }: LockContext<FileLockAsyncFilesystem>, handle: AsyncHandle): Promise<void> {
+async function removeCreatedAsync({ lockPath, filesystem }: LockContext<FileLockAsyncFilesystem>, handle: AsyncHandle): Promise<void> {
   try {
-    const created = await handle.stat(), current = await inspectAsync(lockPath, filesystem);
-    if (current && sameFile(created, current)) await filesystem.rm(lockPath, { force: true });
+    if (sameFile(await handle.stat(), await filesystem.stat(lockPath))) await filesystem.rm(lockPath, { force: true });
   } catch { /* preserve creation failure */ }
 }
-/** Exclusive create; undefined means another owner holds the path. */
+/** The async form of tryCreateSync, with the same meaning of undefined. */
 async function tryCreateAsync(ctx: LockContext<FileLockAsyncFilesystem>): Promise<FileIdentity | undefined> {
   let handle: AsyncHandle;
   try { handle = await ctx.filesystem.open(ctx.lockPath, "wx", 0o600); }
   catch (error) { return fallbackIf({ error, matches: isContended, fallback: undefined }); }
   let identity: FileIdentity;
-  try { identity = await handle.stat(); await handle.writeFile(ctx.raw, "utf8"); }
-  catch (error) { await removeFailedCreationAsync(ctx, handle); throw error; }
+  let owned: boolean;
+  try {
+    identity = await handle.stat(); await handle.writeFile(ctx.raw, "utf8");
+    owned = ownsSnapshot(await inspectAsync(ctx.lockPath, ctx.filesystem), ctx.raw, identity);
+    if (!owned) await removeCreatedAsync(ctx, handle);
+  }
+  catch (error) { await removeCreatedAsync(ctx, handle); throw error; }
   finally { await handle.close(); }
-  return identity;
+  return owned ? identity : undefined;
 }
 async function removeIfStaleAsync(observed: LockSnapshot, { lockPath, filesystem, s, options }: LockContext<FileLockAsyncFilesystem>): Promise<void> {
   const current = await inspectAsync(lockPath, filesystem);

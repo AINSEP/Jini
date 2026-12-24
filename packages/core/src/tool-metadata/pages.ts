@@ -54,7 +54,7 @@ export const toolMetadata = {
     guidanceCapabilities: ["theme-authoring", "ui-design"],
     title: "Edit one page section",
     search: {
-      keywords: "section region block hero headline banner call to action pricing footer copy edit update revise focused replace sections regions part parts piece chunk area one single just the only heading title cta faq testimonial text editing change changing updating tweak adjust reword swap fix amend without rewriting not whole page leave rest keep surgical targeted in place handle data-agent-element",
+      keywords: "section region block hero headline banner call to action pricing footer edit update revise focused replace sections regions part parts piece chunk area one single just the only heading title cta faq testimonial text editing change changing updating tweak adjust reword swap fix amend without rewriting not whole page leave rest keep surgical targeted in place handle data-agent-element",
       queries: [
         "Just change the headline on our landing page, leave the rest alone.",
         "Update the pricing section of this page without touching anything else.",

@@ -9,7 +9,7 @@ import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePers
 import { assertRoutineSpend } from '../spending.js';
 import { createSqliteRoutineSpendLedger } from './spend-ledger.js';
 import { decodeJobFields, decodeRoutineContext, encodeJobFields, encodeRoutineContext, mergeJobFields, type StoredJobFields } from './job-columns.js';
-import { prepareRoutineErase } from './erase.js';
+import { prepareListDeletedRoutines, prepareRoutineErase } from './erase.js';
 import { prepareHistoryRetention, type RoutineHistoryRetention } from './history-retention.js';
 import { nextRunAtForSchedule } from '../schedule.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
@@ -454,8 +454,10 @@ export function createSqliteRoutineStore(
   const recordSkipped = prepareSkipRecord({ db, scope, statements });
   const update = prepareRoutineUpdate({ db, scope, list: readers.list, now });
   const erase = prepareRoutineErase({ db, scope });
+  const listDeleted = prepareListDeletedRoutines({ db, scope });
   const store: RoutineStore = {
     async erase(required) { return erase(required); },
+    async listDeleted() { return listDeleted(); },
     async list(filter = {}, _optional = {}) { return readers.list().filter((row) => matchesRoutineFilter(row, filter)); },
     async get({ id }, _optional = {}) { return readers.list().find((r) => r.id === id) ?? null; },
     ...createRoutineMutationMethods({ db, scope, list: readers.list, now, newId, update }),

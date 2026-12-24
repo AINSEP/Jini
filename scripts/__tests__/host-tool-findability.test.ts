@@ -1,4 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
+import { buildAgentPluginToolRegistrations } from '../../packages/agent-plugins/src/lifecycle/host-tools/skill-tool.js';
+import { PAGE_CAPABILITIES, NAVIGATION_CAPABILITIES } from '../../packages/agentic/src/core/page-capabilities.js';
+import { mailProviderAgentToolCatalog } from '../../packages/user-management/src/mail/status/provider-agent-tools.js';
+import { mailStatusAgentToolCatalog } from '../../packages/user-management/src/mail/status/agent-tools.js';
+import { mailDeliveryAgentToolCatalog } from '../../packages/user-management/src/mail/status/delivery-agent-tools.js';
 import { beforeAll, expect, test } from 'vitest';
 import { createRenderUiToolRegistrations } from '../../packages/agentic/src/core/render-surface.js';
 import { createSavedCharts, createSavedChartToolRegistrations } from '../../packages/agentic/src/core/saved-charts.js';
@@ -339,4 +345,71 @@ test.each([
 test('restored vocabulary ranks "is my database healthy" first', () => {
   // The shortened vocabulary left health behind database migration in this catalog.
   expect(searchCatalog.search({ query: 'is my database healthy' }, { limit: 1 })[0]?.id).toBe('database_get_health');
+});
+
+async function shippedSearchDescriptors(): Promise<ToolDescriptor[]> {
+  // Some registrations are assembled by the host. Their shared metadata still competes in
+  // search, even when the reference fixture has no browser session or credential provider.
+  const metadataDir = new URL('../../packages/core/src/tool-metadata/', import.meta.url);
+  const files = (await readdir(metadataDir)).filter(name => name.endsWith('.ts'));
+  const metadata = new Map<string, ToolDescriptor>();
+  for (const file of files.sort()) {
+    const { toolMetadata = {} } = await import(new URL(file, metadataDir).pathname) as { toolMetadata?: ToolMetadataById };
+    for (const [id, entry] of Object.entries(toolMetadata)) metadata.set(id, { id, description: '', metadata: entry });
+  }
+  const shipped = [
+    ...descriptors, ...databaseDescriptors(),
+    ...PAGE_CAPABILITIES, ...NAVIGATION_CAPABILITIES,
+    ...descriptorsFrom([...mailProviderAgentToolCatalog, ...mailStatusAgentToolCatalog, ...mailDeliveryAgentToolCatalog]),
+  ];
+  for (const descriptor of shipped) {
+    const { metadata: copy = {} } = metadata.get(descriptor.id) ?? {};
+    metadata.set(descriptor.id, { ...descriptor, metadata: { ...copy, ...descriptor.metadata } });
+  }
+  return [...metadata.values()];
+}
+
+function guidanceDescriptors(): ToolDescriptor[] {
+  const pluginId = 'review-guide';
+  return buildAgentPluginToolRegistrations({
+    sources: [{
+      id: 'agent_plugin_review_guide',
+      pluginId,
+      archiveDigest: 'fixture',
+      description: 'Read review guidance.',
+      searchSummary: 'Audit accessibility and read a file for review.',
+      skills: [{ name: 'checklist', summary: '', markdown: '' }],
+      defaultSkillName: 'checklist',
+    }],
+    gate: { isCallable: async () => true },
+    withExtensionApprovalPolicy: ({ registration }) => registration,
+    ports: { permissions: { use: 'plugin.use', enable: 'plugin.enable' } },
+  }).map(({ descriptor }) => descriptor);
+}
+
+test('everyday requests rank the matching tool first', async () => {
+  const [guidance] = guidanceDescriptors();
+  const catalog = buildToolCatalogQuery(catalogInputs([...await shippedSearchDescriptors(), guidance!]));
+  const idsFor = (query: string, limit: number) => catalog.search({ query }, { limit }).map(({ id }) => id);
+  const requests = [
+    ['what permissions exist', 'identity_policy_list_permissions'],
+    ['save this API key', 'credential_save'],
+    ['save this credential', 'credential_save'],
+    ['what can this site do', 'site_describe_capabilities'],
+    ['open the home page', 'page.navigate'],
+    ['open a page by name', 'page.navigate'],
+    ['copy this page', 'content_duplicate'],
+    ['read this file', 'fs_read_file'],
+    ['set up spam checking for comments', 'comments_set_provider'],
+    ['set up outgoing mail', 'mail_configure_provider'],
+  ] as const;
+  for (const [query, expected] of requests) {
+    expect.soft(catalog.search({ query }, { limit: 1 })[0]?.id, query).toBe(expected);
+  }
+  expect(idsFor('what changes are waiting to be published', 2)).toContain('admin.publish_content');
+  expect(idsFor('audit accessibility', 10)).toContain(guidance!.id);
+  expect(idsFor('access', 1000)).not.toContain(guidance!.id);
+  const fileHits = idsFor('read file', 1000);
+  expect(fileHits).toContain(guidance!.id);
+  expect(fileHits.indexOf('fs_read_file')).toBeLessThan(fileHits.indexOf(guidance!.id));
 });

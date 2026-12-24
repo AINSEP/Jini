@@ -74,6 +74,8 @@ export interface RoutineListFilter {
 
 export interface RoutineStore {
   list(required?: RoutineListFilter, optional?: Record<string, never>): Promise<readonly Routine[]>;
+  /** Host-only inventory for stores that keep deleted schedules for erasure. */
+  listDeleted?(): Promise<readonly (Pick<Routine, 'id' | 'name' | 'prompt' | 'job' | 'delivery'> & { readonly deletedAt: number })[]>;
   /** Returns `null` when no routine with `id` exists — never throws for a missing id. */
   get(args: { readonly id: string }, optional?: Record<string, never>): Promise<Routine | null>;
   /** Assigns and returns the new routine's `id` — never supplied by the caller, matching `EventLog.append`'s cursor-assignment precedent. */

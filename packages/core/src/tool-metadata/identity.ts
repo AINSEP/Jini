@@ -67,6 +67,8 @@ export const toolMetadata = {
     search: {
       keywords: "policy permissions permission rows grants resource constraints role access privileges what can role do inspect list read",
       queries: [
+        "What permissions exist?",
+        "Which permissions exist for this policy?",
         "What access does this policy grant?",
         "Show the permission rows and resource constraints for this policy.",
         "What can this role do after its policies are attached?",

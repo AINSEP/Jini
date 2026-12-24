@@ -31,7 +31,7 @@ import { recordedToolIncident, ReportedToolError } from '../core/tool-incident.j
 
 
 import type { DelegatedToolsInternalErrorContext } from "../http/delegated-tools.js";
-import type { Principal, RunRef } from "@jini-ai/core";
+import { ToolInputError, type Principal, type RunRef } from "@jini-ai/core";
 import type { ToolExecutionResult, ToolExecutor } from "../tool-executor-types.js";
 import { decorateToolExecutor } from "./decorate-executor.js";
 import { ToolExecutionFailure, type ToolFailureReporter } from "./observability.js";
@@ -159,6 +159,16 @@ export interface RedactedToolFailuresDeps {
   readonly redactSecretShapes: (required: { text: string }) => { text: string; redactions: number };
 }
 
+function redactRefusal(result: ToolExecutionResult, { redactSecretShapes }: RedactedToolFailuresDeps): ToolExecutionResult {
+  const { error, recordIds, ...rest } = result;
+  if (error === undefined && recordIds === undefined) return result;
+  // The host may recognize additional secret formats beyond the transport's built-in rules.
+  const vetted = result.errorKind === "validation" ? ToolInputError.validateRecordIds(recordIds) : undefined;
+  const ids = vetted?.filter(id => redactSecretShapes({ text: id }).text === id);
+  return { ...rest, ...(error === undefined ? {} : { error: redactSecretShapes({ text: error }).text }),
+    ...(ids?.length ? { recordIds: ids } : {}) };
+}
+
 /**
  * Redacts one `failed` result per this file's Behavior table — the only place this file makes a
  * decision; `withRedactedToolFailures` itself is pure plumbing around this.
@@ -174,10 +184,7 @@ export interface RedactedToolFailuresDeps {
  */
 export function redactFailedResult({ result, toolId, deps }: { result: ToolExecutionResult; toolId: string; deps: RedactedToolFailuresDeps }, _optional: Record<string, never> = {}): ToolExecutionResult {
   if (recordedToolIncident({ result }) !== undefined) return result;
-  if (result.errorKind === "validation" || result.errorKind === "forbidden") {
-    if (result.error === undefined) return result;
-    return { ...result, error: deps.redactSecretShapes({ text: result.error }).text };
-  }
+  if (result.errorKind === "validation" || result.errorKind === "forbidden") return redactRefusal(result, deps);
 
   const { text } = deps.redactSecretShapes({ text: result.error ?? `tool "${toolId}" failed` });
   // The one mint for this failure: the model's words, the audit row and the host record all reuse it.

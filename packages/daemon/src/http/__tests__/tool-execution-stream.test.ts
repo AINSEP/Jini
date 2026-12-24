@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CommandInputRecovery, Principal, RunRef } from '@jini-ai/core';
+import { ToolInputError, type CommandInputRecovery, type Principal, type RunRef } from '@jini-ai/core';
 import type { LineStream } from '../line-stream.js';
 import { writeToolExecution } from '../tool-execution-stream.js';
 import { ToolRpcError, type ToolExecutionWireRequest } from '../../remote-tool-executor.js';
@@ -88,6 +88,18 @@ describe('writeToolExecution terminal line', () => {
     ]);
     expect(stream.endCount).toBe(1);
     expect(reportFailure).not.toHaveBeenCalled();
+  });
+
+  it('sends vetted record identifiers beside masked throw text and drops unsafe values', async () => {
+    const stream = new FakeLineStream();
+    const id = 'record-6ccb17ba-0690-44f6-8308-0b46a9a0c2f7';
+    const secret = 'ghp_' + 'x'.repeat(36);
+    const error = new ToolInputError({ message: `Check the record after using ${secret}.`, recordIds: [id, secret, 'bad id'] });
+    await writeToolExecution({ stream, call, executor: executorThatRejects(error) });
+    expect(stream.lines).toEqual([{ type: 'throw', error: {
+      name: 'ToolInputError', message: expect.stringContaining('[REDACTED:'), recordIds: [id],
+    } }]);
+    expect(JSON.stringify(stream.lines)).not.toContain(secret);
   });
 
   it('keeps validation details, scrubs bearer tokens, and omits unrelated result fields', async () => {

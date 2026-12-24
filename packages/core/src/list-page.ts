@@ -127,24 +127,31 @@ function readRawCursor({ cursor }: { cursor: unknown }, _optional = {}): string 
 }
 
 /** Also cuts a page by output size. */
-export interface ListPageByteBudget {
+export interface ListPageByteBudget<T = unknown> {
   /**
    * Most UTF-8 bytes of serialised (JSON) rows in one page; separators and the envelope are not
    * counted. Only whole rows are returned. A single row larger than this is returned alone rather
    * than refused, so a scan always moves on.
    */
   readonly maxBytes?: number | undefined;
+  /** Measure an individual row in the output format. Defaults to UTF-8 bytes of JSON. */
+  readonly measureRow?: ((row: T) => number) | undefined;
   /** Stable identifier for the list that issues and reads this cursor. */
   readonly list?: string;
 }
 
 /** How many of the rows fit the budget; at least one when there is one. */
-function rowsWithinBytes({ rows, maxBytes }: { rows: readonly unknown[]; maxBytes: number }, _options = {}): number {
+function rowsWithinBytes<T>({ rows, maxBytes, measureRow }: {
+  rows: readonly T[]; maxBytes: number; measureRow: ListPageByteBudget<T>['measureRow'];
+}): number {
   const encoder = new TextEncoder();
+  const sizeOf = measureRow ?? ((row: T) => encoder.encode(JSON.stringify(row)).length);
   let used = 0;
   let count = 0;
   for (const row of rows) {
-    used += encoder.encode(JSON.stringify(row)).length;
+    const size = sizeOf(row);
+    if (!Number.isFinite(size) || size < 0) throw new RangeError('List row size must be finite and nonnegative');
+    used += size;
     if (count > 0 && used > maxBytes) break;
     count += 1;
   }
@@ -159,11 +166,11 @@ function rowsWithinBytes({ rows, maxBytes }: { rows: readonly unknown[]; maxByte
  */
 export function pageFromOverfetch<T>(
   required: { rows: readonly T[]; limit: number; positionOf: (row: T) => ListPosition },
-  optional: ListPageByteBudget = {},
+  optional: ListPageByteBudget<T> = {},
 ): ListPage<T> {
-  const { maxBytes } = optional;
+  const { maxBytes, measureRow } = optional;
   const counted = required.rows.slice(0, required.limit);
-  const items = maxBytes === undefined ? counted : counted.slice(0, rowsWithinBytes({ rows: counted, maxBytes }));
+  const items = maxBytes === undefined ? counted : counted.slice(0, rowsWithinBytes({ rows: counted, maxBytes, measureRow }));
   const last = items[items.length - 1];
   const hasMore = required.rows.length > items.length;
   return { items, nextCursor: hasMore && last !== undefined ? encodeListCursor({ position: required.positionOf(last) }, optional) : null };
@@ -194,7 +201,7 @@ function compareUnequal(a: ListPosition[number] | undefined, b: ListPosition[num
  */
 export function pageFromArray<T>(
   required: { rows: readonly T[]; limit: number; cursor: string | null; positionOf: (row: T) => ListPosition; shape: ListPositionShape },
-  optional: ListPageByteBudget = {},
+  optional: ListPageByteBudget<T> = {},
 ): ListPage<T> {
   // The shape comes from the caller, never from a row, so an empty list still validates the cursor.
   const marker = required.cursor === null ? null : decodeListCursor({ cursor: required.cursor, shape: required.shape }, optional);

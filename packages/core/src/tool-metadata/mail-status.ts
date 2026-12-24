@@ -45,7 +45,7 @@ export const toolMetadata = {
   "mail_configure_provider": {
     search: {
       keywords: "email mail provider configure set up save key api key replace rotate smtp password without switching",
-      queries: ["Set up a mail provider without switching to it yet.", "Replace my email provider's API key.", "Save the SMTP password for my site's email."],
+      queries: ["Set up outgoing mail.", "Set up a mail provider without switching to it yet.", "Replace my email provider's API key.", "Save the SMTP password for my site's email."],
     },
     approval: { class: 'read', confirmation: 'direct' },
   },

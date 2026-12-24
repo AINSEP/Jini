@@ -103,6 +103,24 @@ test("probes at once when the tab becomes visible, and stops listening once onli
   expect(unwatch).toHaveBeenCalledTimes(1);
 });
 
+test.each(["focus", "online"])("probes when the window fires %s and removes the listener after recovery", async (event) => {
+  const browser = new EventTarget();
+  vi.stubGlobal("window", browser);
+  try {
+    const { reconnect, probe, sleep } = downServer();
+    probe.mockRejectedValueOnce(new Error("Connection lost"));
+    await expect(reconnect.waitUntilReachable()).resolves.toBe(false);
+    expect(reconnect.getStatus()).toBe("unreachable");
+    probe.mockResolvedValueOnce(true);
+    browser.dispatchEvent(new Event(event));
+    await flush();
+    expect(reconnect.getStatus()).toBe("online");
+    expect(sleep).toHaveBeenCalledTimes(1);
+    browser.dispatchEvent(new Event(event));
+    expect(probe).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 test.each([
   { code: "other", method: "GET", upstreamRefused: true, retryWrites: true, retry: false },
   { code: undefined, method: "GET", upstreamRefused: false, retryWrites: false, retry: false },

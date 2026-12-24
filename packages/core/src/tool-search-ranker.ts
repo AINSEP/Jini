@@ -110,6 +110,8 @@ const MIN_STEM_LENGTH = 3;
 export function stemSearchWord({ word }: { word: string }, _optional: Record<string, never> = {}): string {
   const lower = word.toLowerCase();
   if (lower.length <= 3 || !/^[a-z]+$/.test(lower)) return lower;
+  // Accessibility guidance is about usability. Porter otherwise merges it with access control.
+  if (/^accessib(?:le|ly|ilit(?:y|ies))$/.test(lower)) return 'accessibility';
   const stem = stemmer(lower);
   return stem.length < MIN_STEM_LENGTH ? lower : stem;
 }
@@ -236,6 +238,20 @@ function proximityBoost(document: readonly AnalyzedField[], terms: readonly stri
   return Math.max(...document.map(field => fieldProximity(field, terms)));
 }
 
+/** A plugin guide gives way only to the best full-coverage tools; weaker ones must not bury it. */
+const GUIDANCE_YIELDS_TO = 3;
+
+function deferPluginGuidance(hits: ToolSearchHit[], guidance: ReadonlySet<number>): ToolSearchHit[] {
+  const tools = hits.flatMap((hit, rank) => hit.matchedTermCoverage === 1 && !guidance.has(hit.index) ? [rank] : []);
+  const lastTool = tools.slice(0, GUIDANCE_YIELDS_TO).at(-1) ?? -1;
+  if (lastTool < 1) return hits;
+  const preceding = hits.slice(0, lastTool + 1);
+  const deferred = preceding.filter(hit => guidance.has(hit.index));
+  return deferred.length === 0 ? hits : [
+    ...preceding.filter(hit => !guidance.has(hit.index)), ...deferred, ...hits.slice(lastTool + 1),
+  ];
+}
+
 function rankHits(
   engineIndex: ToolSearchEngineIndex, documents: readonly (readonly AnalyzedField[])[], query: string, weights: readonly number[],
 ): ToolSearchHit[] {
@@ -296,6 +312,9 @@ export function createToolSearchIndex(
   const documents = rows.map(row => fields.map(field => analyzeField(fieldText(row, field), field)));
   const weights = rows.map(provenanceWeight);
   const phrases = indexSearchPhrases(rows);
+  // Guidance has a designated id namespace. Plugin-contributed action tools are real tools.
+  const guidance = new Set(rows.flatMap((row, index) =>
+    fieldText(row, { key: 'id', weight: 0 }).startsWith('agent_plugin_') ? [index] : []));
   const engineIndex = engine.build({
     fields: fields.map(({ key, weight }) => ({ name: key, weight })),
     documents: documents.map((document, id) => ({ id, fields: document.map(field => field.terms) })),
@@ -305,7 +324,8 @@ export function createToolSearchIndex(
     engine: engine.name,
     search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}) {
       const matches = phrases.get(searchPhraseKey(query));
-      const lexical = rankHits(engineIndex, documents, query, weights);
+      const ranked = rankHits(engineIndex, documents, query, weights);
+      const lexical = guidance.size === 0 ? ranked : deferPluginGuidance(ranked, guidance);
       const hits = matches === undefined ? lexical : prioritizeSearchPhrases(lexical, matches, weights);
       return limit === undefined ? hits : hits.slice(0, limit);
     },
