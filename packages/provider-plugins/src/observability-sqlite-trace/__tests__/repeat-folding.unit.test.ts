@@ -8,6 +8,14 @@ import { createSqliteTraceStore } from '../store.js';
 import { openTestTraceDatabase } from './trace-database.js';
 
 const tags = { app: 'test', scenario: 'unit', commit: 'abc' };
+type Span = { id: string; trace: string; parent: string | null; name: string; outcome: string | null; took: number | null; calls: number };
+
+/** The rows directly under a span, and the calls they stand for. */
+function under(spans: readonly Span[], parent: Span | undefined) {
+  const children = spans.filter(span => span.parent === parent?.id);
+  expect(children.every(child => child.trace === parent?.trace)).toBe(true);
+  return { rows: children.length, calls: children.reduce((sum, child) => sum + child.calls, 0) };
+}
 
 // Only the timers are faked, so the write queue still runs on its own.
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
@@ -16,15 +24,33 @@ afterEach(() => { vi.useRealTimers(); });
 async function trace() {
   const directory = await mkdtemp(join(tmpdir(), 'trace-repeats-'));
   const path = join(directory, 'trace.sqlite');
-  const store = createSqliteTraceStore({ path, tags, open: () => openTestTraceDatabase(path).db });
+  const open = () => openTestTraceDatabase(path).db;
+  const store = createSqliteTraceStore({ path, tags, open });
   let time = 1_000;
   const port = createSqliteTraceObservabilityPort({ store }, { now: () => time });
   const begin = () => port.trackRequest({ method: 'GET', path: 'unmatched' });
-  const request = ({ took = 1, statusCode = 200, routePattern = '/poll', quietWhenFast = false } = {}) => {
+  const request = ({ took = 1, statusCode = 200, routePattern = '/poll', quietWhenFast = false, work = () => {} } = {}) => {
     const tracker = begin();
+    tracker.run(work);
     time += took;
     tracker.end({ statusCode, routePattern, ...(quietWhenFast ? { quietWhenFast } : {}) });
   };
+  const query = (table = 'settings') => {
+    const tracked = port.trackDbQuery({ system: 'sqlite' });
+    time += 1;
+    tracked.end({ operation: 'select', table });
+  };
+  const queries = (count: number, table?: string) => () => { for (let i = 0; i < count; i++) query(table); };
+  const select = async <Row>(sql: string): Promise<Row[]> => {
+    await store.flush({});
+    const reader = openTestTraceDatabase(path);
+    const found = await reader.db.query({ sql });
+    reader.db.close({});
+    return found as Row[];
+  };
+  /** Every span with the number of calls it stands for. */
+  const spans = () => select<Span>(`SELECT span_id AS id, trace_id AS trace, parent_span_id AS parent, name, outcome,
+    ended_at - started_at AS took, coalesce(json_extract(attributes, '$."repeat.count"'), 1) AS calls FROM spans`);
   const rows = async () => {
     await store.flush({});
     const reader = openTestTraceDatabase(path);
@@ -35,7 +61,7 @@ async function trace() {
     return found as { name: string; outcome: string | null; took: number | null; count: number | null; total: number | null; max: number | null }[];
   };
   return {
-    path, store, port, request, begin, rows,
+    path, open, store, port, request, begin, rows, query, queries, select, spans,
     now: () => time,
     pass: (milliseconds: number) => { time += milliseconds; },
     async dispose() {
@@ -160,3 +186,161 @@ it('never folds AI runs or tool calls', async () => {
     await t.dispose();
   }
 });
+
+it.each([
+  { kind: 'slow', took: 200, statusCode: 200, outcome: '200' },
+  { kind: 'failed', took: 1, statusCode: 500, outcome: '500' },
+])('keeps every child of a $kind request during a flood', async ({ took, statusCode, outcome }) => {
+  const t = await trace();
+  try {
+    for (let i = 0; i < 100; i++) t.request({ work: t.queries(3) });
+    t.request({ took, statusCode, routePattern: '/poll', work: t.queries(12) });
+    const spans = await t.spans();
+    const kept = spans.filter(span => span.outcome === outcome && span.parent === null && span.took === took + 12 && span.calls === 1);
+    expect(kept).toHaveLength(1);
+    // 10 queries of their own and one row for the other 2, all under this request.
+    expect(under(spans, kept[0])).toEqual({ rows: 11, calls: 12 });
+  } finally {
+    await t.dispose();
+  }
+});
+
+it('never gives one request the queries of another with the same name', async () => {
+  const t = await trace();
+  try {
+    for (let i = 0; i < 20; i++) t.request();
+    const [first, second, third] = [t.begin(), t.begin(), t.begin()];
+    for (let i = 0; i < 8; i++) for (const tracker of [first, second, third]) tracker.run(() => t.query());
+    first.end({ statusCode: 500, routePattern: '/first' });
+    second.end({ statusCode: 500, routePattern: '/second' });
+    third.end({ statusCode: 200, routePattern: '/poll' });
+    const spans = await t.spans();
+    for (const name of ['GET /first', 'GET /second']) {
+      expect(under(spans, spans.find(span => span.name === name))).toEqual({ rows: 8, calls: 8 });
+    }
+    expect(spans.filter(span => span.name === 'db')).toHaveLength(16);
+  } finally {
+    await t.dispose();
+  }
+});
+
+it('saves the whole trace of a quick request that records an error or a tool call', async () => {
+  const t = await trace();
+  try {
+    for (let i = 0; i < 20; i++) t.request();
+    t.request({ routePattern: '/poll', work: () => {
+      t.query();
+      t.port.trackOperation({ name: 'load' }).run(() => {
+        t.query();
+        t.port.reportError({ error: new Error('boom'), context: { operation: 'load' } });
+      });
+      t.query();
+    } });
+    t.request({ routePattern: '/poll', work: () => {
+      t.query();
+      t.port.trackOperation({ name: 'tool.call' }).end({ outcome: 'ok', failed: false });
+    } });
+    vi.advanceTimersByTime(60_000);
+    const spans = await t.spans();
+    const [failing] = await t.select<{ id: string }>('SELECT span_id AS id FROM errors');
+    const load = spans.find(span => span.id === failing?.id);
+    expect(load?.name).toBe('load');
+    const request = spans.find(span => span.id === load?.parent);
+    expect(under(spans, request)).toEqual({ rows: 3, calls: 3 });
+    expect(under(spans, load)).toEqual({ rows: 1, calls: 1 });
+    const tool = spans.find(span => span.name === 'tool.call');
+    expect(under(spans, spans.find(span => span.id === tool?.parent))).toEqual({ rows: 2, calls: 2 });
+  } finally {
+    await t.dispose();
+  }
+});
+
+it('keeps the parent of an AI run recorded through a second store of the same file', async () => {
+  const t = await trace();
+  const ai = createSqliteTraceStore({ path: t.path, tags, open: t.open });
+  try {
+    for (let i = 0; i < 20; i++) t.request();
+    let parent: { traceId: string; spanId: string } | undefined;
+    t.request({ work: () => {
+      parent = t.port.activeTraceIds?.({});
+      ai.recordAiTrace({ event: { kind: 'run_started', traceId: 'a'.repeat(32), runId: 'run', at: t.now(), agentId: 'agent',
+        provider: null, model: null, sessionId: null, input: null, tags: [], parentTrace: parent! } });
+    } });
+    await ai.flush({});
+    expect((await t.spans()).filter(span => span.id === parent?.spanId)).toHaveLength(1);
+  } finally {
+    await ai.close({});
+    await t.dispose();
+  }
+});
+
+it('shows 10 rows and a count for 500 identical queries in one request', async () => {
+  const t = await trace();
+  try {
+    t.request({ routePattern: '/saved', work: t.queries(500) });
+    for (let i = 0; i < 20; i++) t.request();
+    t.request({ routePattern: '/held', statusCode: 500, work: t.queries(500) });
+    const spans = await t.spans();
+    for (const name of ['GET /saved', 'GET /held']) {
+      const request = spans.find(span => span.name === name);
+      expect(under(spans, request)).toEqual({ rows: 11, calls: 500 });
+      expect(spans.filter(span => span.parent === request?.id && span.calls === 490)).toHaveLength(1);
+    }
+  } finally {
+    await t.dispose();
+  }
+});
+
+it('folds under a long parent once a minute', async () => {
+  const t = await trace();
+  try {
+    const job = t.port.trackOperation({ name: 'job' });
+    for (let minute = 0; minute < 3; minute++) {
+      job.run(t.queries(100));
+      vi.advanceTimersByTime(60_000);
+      const spans = await t.spans();
+      expect(under(spans, spans.find(span => span.name === 'job'))).toEqual({ rows: 11 * (minute + 1), calls: 100 * (minute + 1) });
+    }
+    job.end({ outcome: 'ok', failed: false });
+    expect(await t.spans()).toHaveLength(34);
+  } finally {
+    await t.dispose();
+  }
+});
+
+it('counts the queries of folded requests into rows of their own trace', async () => {
+  const t = await trace();
+  try {
+    for (let i = 0; i < 30; i++) t.request({ work: t.queries(2) });
+    vi.advanceTimersByTime(60_000);
+    const spans = await t.spans();
+    const folded = spans.filter(span => span.calls > 1);
+    expect(folded.map(span => [span.name, span.calls, span.parent]).sort()).toEqual([['GET /poll', 20, null], ['db', 40, null]]);
+    const others = new Set(spans.filter(span => span.calls === 1).map(span => span.trace));
+    expect(folded.filter(span => others.has(span.trace))).toEqual([]);
+    expect(new Set(folded.map(span => span.trace)).size).toBe(2);
+    const { rows } = await readTraceTimings({ path: t.path, now: t.now }, { minCount: 1 });
+    expect(rows.map(row => [row.name, row.count]).sort()).toEqual([['GET /poll', 30], ['select settings', 60]]);
+  } finally {
+    await t.dispose();
+  }
+});
+
+it('keeps folding after spans that never end', async () => {
+  const t = await trace();
+  try {
+    // More than the held calls have room for, so the oldest are written to make room.
+    for (let i = 0; i < 10_020; i++) t.port.trackOperation({ name: 'hang' });
+    expect((await t.spans()).filter(span => span.name === 'hang')).toHaveLength(20);
+    // The rest are saved as open work. Let that drain before the minute ends.
+    vi.advanceTimersByTime(50);
+    await t.store.flush({});
+    for (let i = 0; i < 30; i++) t.request();
+    vi.advanceTimersByTime(60_000);
+    const spans = await t.spans();
+    expect(spans.filter(span => span.name === 'GET /poll').map(span => span.calls).sort((a, b) => b - a)).toEqual([20, ...Array<number>(10).fill(1)]);
+  } finally {
+    await t.dispose();
+  }
+  // Thousands of fake timers make this one slow.
+}, 30_000);

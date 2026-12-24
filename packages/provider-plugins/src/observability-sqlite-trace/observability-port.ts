@@ -9,7 +9,7 @@ import {
 import { exportSafeName, exportSafeRoute } from '@jini-ai/core/redaction';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
-import { foldRepeatedSpans, type SpanWriter } from './repeat-folding.js';
+import { foldRepeatedSpans, type FoldingWriter, type SpanWriter } from './repeat-folding.js';
 import type { SqliteTraceStore } from './store.js';
 import { errorEvidence } from '@jini-ai/core/errors/group';
 
@@ -293,12 +293,14 @@ function finishedRecording({ store, mint, keepDbQuery }: {
   };
 }
 
-function errorReporter({ store, now, mint, scope }: {
-  store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>;
+function errorReporter({ store, now, mint, scope, spans }: {
+  store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>; spans: FoldingWriter;
 }): ObservabilityPort['reportError'] {
   return ({ error, context }: ErrorReport) => {
     // A thrown value can refuse to be read; the report that fails on it still counts as lost.
     try {
+      // The request it happened in is kept, even when the report names another trace.
+      if (!context.selfTest) spans.keep(scope.getStore() ?? {});
       // A self-test has no timeline.
       const trace = context.selfTest ? undefined : context.trace ?? scope.getStore();
       return store.recordError({
@@ -323,9 +325,13 @@ function errorReporter({ store, now, mint, scope }: {
 }
 
 /** A cut is recorded as a span, so it lines up with the work it cut and is never invisible. */
-function budgetRecording({ span }: { span: StartSpan }): SqliteTraceObservabilityPort['recordBudget'] {
+function budgetRecording({ span, scope, spans }: {
+  span: StartSpan; scope: AsyncLocalStorage<TraceIds>; spans: FoldingWriter;
+}): SqliteTraceObservabilityPort['recordBudget'] {
   return ({ budget, runId, originalBytes, keptBytes, attributes }) => {
     assertBudget({ budget, originalBytes, keptBytes });
+    // A cut with its own owner starts a trace of its own, yet the one it happened in is kept too.
+    spans.keep(scope.getStore() ?? {});
     const global = budget === 'event_log.total';
     const counts = { 'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes };
     // Keep measured counts authoritative while preserving their established serialization order.
@@ -390,7 +396,8 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const now = options.now ?? Date.now;
   const mint = options.mintId ?? platformMint;
   const context = new AsyncLocalStorage<TraceIds>();
-  const spans = foldRepeatedSpans({ store });
+  const spans = foldRepeatedSpans({ store,
+    mintIds: () => ({ traceId: mintHex({ bytes: TRACE_ID_BYTES, mint }), spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }) }) });
   const span = createSpanStarter({ store: spans, now, mint, context });
   const recordDbQueries = options.recordDbQueries ?? 'all';
   const slowerThanMs = slowQueryThreshold({ recordDbQueries });
@@ -411,8 +418,8 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     recordFinished: operation => {
       try { finished(operation); } catch (error) { store.countLost({ error }); }
     },
-    reportError: errorReporter({ store, now, mint, scope: context }),
-    recordBudget: budgetRecording({ span }),
+    reportError: errorReporter({ store, now, mint, scope: context, spans }),
+    recordBudget: budgetRecording({ span, scope: context, spans }),
     recordGuardIncident: guardRecording({ store, now, mint, scope: context }),
   };
 }

@@ -578,16 +578,26 @@ read is an export.
 
 ## Repeated work
 
-A loop or a polling page can make the same call hundreds of times a minute. For requests, database
-queries, outbound calls and operations, the observability port saves the first 10 quick successes of
-each kind, name and outcome in a minute one by one. The later ones are counted, and when the minute ends
-one span carries `repeat.count`, `repeat.total_ms` and `repeat.max_ms`. That span keeps the route or
-the operation and table, not the attributes of any single call.
+A loop or a polling page can make the same call hundreds of times a minute. The observability port folds
+a flood of identical quick successes, and keeps one rule: **a trace that is kept is complete, and a trace
+is folded only as a whole.** It folds requests, database queries, outbound calls and operations.
 
-- Never folded: AI runs, tool calls, errors, budget cuts, failed work, and work slower than 50 ms.
+- A request, or work with no parent, is counted across the process. The first 10 quick successes of a
+  name and outcome in a minute are saved one by one. A later one is folded together with everything it
+  ran.
+- Anything that runs inside a request or operation stays with it: when the outer one is saved, so are
+  they. A repeat is never counted across parents. Under one parent, the first 10 of a name and outcome are
+  saved and the rest become one span under that same parent, written when it ends or the minute does.
+- **A span with `repeat.count` stands for that many calls**, with `repeat.total_ms` and `repeat.max_ms`.
+  Anyone querying the file directly must count it that way. It keeps the route or the operation and
+  table, not the attributes of any single call. When it has no parent, its trace id is its own.
+- Never folded: AI runs, tool calls, errors, budget cuts, failed work, and work slower than 50 ms. Any of
+  these saves the whole trace it happens in.
 - A call that is still open after 50 ms is saved, so work that hangs leaves a row.
 - `close` and `clear` first write what is still held in memory. Until then a reader sees folded calls
   only once their minute is over, and a process that dies loses at most that minute's counts.
+- Errors and AI runs find held work through the `open` function, so stores that share one trace file
+  must be given the same function.
 - Timing reports add `repeat.count` and `repeat.total_ms` to their counts and totals. For percentiles,
   the folded calls all count at their mean duration, so a percentile among them is an estimate.
 

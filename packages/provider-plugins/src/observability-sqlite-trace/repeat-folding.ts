@@ -1,87 +1,91 @@
 /**
- * @file Folds a flood of identical quick successes into one row. Per kind, name and outcome the first
- * few calls of a minute are saved one by one; later ones are only counted, and the minute ends with one
- * span carrying `repeat.count`, `repeat.total_ms` and `repeat.max_ms`. Nothing is written and then
- * removed: a call that may be folded stays in memory until it ends, fails, or is open too long to lose.
- * AI runs, tool calls, budget cuts, errors, and failed or slow work are never folded.
+ * @file Folds a flood of identical quick successes into one row without breaking a trace: a kept trace
+ * is complete, and a trace is folded only as a whole.
+ *
+ * - A local root (a request, or a span with no parent) is counted by name across the process. The first
+ *   10 quick successes of a minute are saved one by one; later ones are counted, with all they ran.
+ * - Under a saved or unknown parent, the first 10 quick successes of each key are saved and the rest
+ *   become one row under that same parent, when it ends or the minute does.
+ * - A folded row has `repeat.count`, `repeat.total_ms` and `repeat.max_ms`, and stands for that many calls.
+ * - Failed or slow work, AI runs, tool calls, budget cuts and errors are never folded, and they save
+ *   the whole trace they happen in.
  */
-import { SLOW_WORK_MS, type OperationAttributes } from '@jini-ai/core/contracts/observability';
-import type { SpanEnd, SpanStart } from './contract.js';
+import { SLOW_WORK_MS, type TraceIds } from '@jini-ai/core/contracts/observability';
+import type { OpenSqliteTraceDatabase, SpanEnd, SpanStart } from './contract.js';
+import { allEnded, createHeldTraces, type HeldSpan } from './held-traces.js';
+import { createTallies, outcomeKey, startKey, type SpanWriter, type Tallies } from './repeat-tallies.js';
 import type { SqliteTraceStore } from './store.js';
 
-export type SpanWriter = Pick<SqliteTraceStore, 'recordSpan' | 'finishSpan' | 'discardSpan'>;
+export type { SpanWriter } from './repeat-tallies.js';
+/** The ids a saved row names, when it names any. */
+type SpanRef = { readonly traceId?: string | undefined; readonly spanId?: string | undefined };
+/** `keep` saves the held trace that the given ids belong to. */
+export type FoldingWriter = SpanWriter & { keep(required: SpanRef): void };
 
 const SAVED_PER_MINUTE = 10;
-const MINUTE_MS = 60_000;
-/** Past these, work is written as it arrives, so names that never repeat cannot grow memory. */
-const MAX_KEYS = 2_000;
-const MAX_OPEN = 10_000;
+/** How many saved starts and lost span ids are remembered; the oldest go first. */
+const MAX_REMEMBERED = 10_000;
 const FOLDED_KINDS: ReadonlySet<string> = new Set(['http.request', 'db.query', 'http.outbound', 'operation']);
-/** What timing reads group by. Attributes that belong to one call are not kept on a folded row. */
-const GROUP_ATTRIBUTES = ['http.method', 'http.route', 'http.status_code', 'db.system', 'db.operation', 'db.table'] as const;
 
-/** A span that has not ended. `timer` is set while its start is only in memory. */
-interface OpenSpan { start: SpanStart; timer?: NodeJS.Timeout | undefined }
+/** One folding writer: the port that writes through the store with this `close`. */
+interface Holder {
+  readonly close: SqliteTraceStore['close'];
+  /** Writes the starts and counts still in memory. */
+  writeAll(): void;
+  /** Saves the held trace these ids belong to. True when the span itself will never have a row. */
+  link(ids: SpanRef): boolean;
+}
+/** By database opener: the stores of one host share one, so an AI sink with its own store still finds
+ * the port's held traces. */
+const holders = new WeakMap<OpenSqliteTraceDatabase, Set<Holder>>();
+/** The opener of each store, by its `close`, so a copy of the store object still finds it. */
+const openers = new WeakMap<SqliteTraceStore['close'], OpenSqliteTraceDatabase>();
 
-/** The calls folded under one key this minute. `start` and `end` are the latest one's. */
-interface Folded { start: SpanStart; end: SpanEnd; count: number; totalMs: number; maxMs: number }
+function holdersOf(close: SqliteTraceStore['close']): Iterable<Holder> {
+  const open = openers.get(close);
+  return (open === undefined ? undefined : holders.get(open)) ?? [];
+}
 
-/** Writers holding rows back, by the store's `close`, so a copy of the store object still finds them. */
-const holders = new WeakMap<SqliteTraceStore['close'], Set<() => void>>();
+function addHolder(holder: Holder): void {
+  const open = openers.get(holder.close);
+  if (open !== undefined) holders.set(open, (holders.get(open) ?? new Set()).add(holder));
+}
 
-/** Writes the starts and counts still in memory. The store calls it before it closes or clears. */
+/** The store calls it before it closes or clears. */
 export function writeHeldSpans({ close }: Pick<SqliteTraceStore, 'close'>): void {
-  for (const write of holders.get(close) ?? []) write();
+  for (const holder of holdersOf(close)) if (holder.close === close) holder.writeAll();
 }
 
-function groupAttributes(end: SpanEnd): OperationAttributes {
-  const attributes = end.attributes ?? {};
-  return Object.fromEntries(GROUP_ATTRIBUTES.flatMap(key => attributes[key] === undefined ? [] : [[key, attributes[key]]]));
-}
-
-function writeFolded(writer: SpanWriter, { start, end, count, totalMs, maxMs }: Folded): void {
-  const attributes = groupAttributes(end);
-  const name = end.name ?? start.name;
-  // It stands for many calls, so it hangs under none of their parents.
-  writer.recordSpan({ ...start, parentSpanId: null, name, attributes });
-  writer.finishSpan({
-    spanId: start.spanId, name, outcome: end.outcome, failed: false, endedAt: start.startedAt + maxMs,
-    attributes: { ...attributes, 'repeat.count': count, 'repeat.total_ms': totalMs, 'repeat.max_ms': maxMs },
-  });
-}
-
-/** One minute's counts, started by its first call and written out when it is over. */
-function createMinute(writer: SpanWriter) {
-  const counts = new Map<string, number>();
-  const folded = new Map<string, Folded>();
-  let timer: NodeJS.Timeout | undefined;
-  function close(): void {
-    clearTimeout(timer);
-    timer = undefined;
-    const groups = [...folded.values()];
-    counts.clear();
-    folded.clear();
-    for (const group of groups) writeFolded(writer, group);
-  }
+/** A store whose saved errors and AI runs never point at a span that folding holds back or dropped. */
+export function linkingHeldTraces<Store extends SqliteTraceStore>(
+  { store, open }: { readonly store: Store; readonly open: OpenSqliteTraceDatabase },
+): Store {
+  openers.set(store.close, open);
+  const lost = (ids: SpanRef): boolean => {
+    let gone = false;
+    // Every holder must be asked, since asking is what saves its trace.
+    for (const holder of holdersOf(store.close)) gone = holder.link(ids) || gone;
+    return gone;
+  };
   return {
-    close,
-    /** How many times this key came up this minute, or 0 when there are too many keys to add it. */
-    count(key: string): number {
-      const next = (counts.get(key) ?? 0) + 1;
-      if (next === 1 && counts.size >= MAX_KEYS) return 0;
-      counts.set(key, next);
-      if (timer === undefined) {
-        timer = setTimeout(close, MINUTE_MS);
-        timer.unref();
-      }
-      return next;
-    },
-    fold(key: string, start: SpanStart, end: SpanEnd): void {
-      const duration = end.endedAt - start.startedAt;
-      const prior = folded.get(key) ?? { count: 0, totalMs: 0, maxMs: 0 };
-      folded.set(key, { start, end, count: prior.count + 1, totalMs: prior.totalMs + duration, maxMs: Math.max(prior.maxMs, duration) });
+    ...store,
+    recordError: input => store.recordError(lost(input) ? { ...input, spanId: undefined } : input),
+    recordAiTrace: ({ event }) => {
+      if (event.kind !== 'run_started' || event.parentTrace === undefined || !lost(event.parentTrace)) return store.recordAiTrace({ event });
+      const { parentTrace: _lost, ...unlinked } = event;
+      return store.recordAiTrace({ event: unlinked });
     },
   };
+}
+
+function isLocalRoot({ kind, parentSpanId }: SpanStart): boolean {
+  return kind === 'http.request' || parentSpanId === null;
+}
+
+/** Where a call is counted: under the held call it runs in, else across the process for a local root,
+ * else under its parent only. */
+function scopeOf(start: SpanStart, held?: HeldSpan): string {
+  return held?.start.spanId ?? (isLocalRoot(start) ? '' : start.parentSpanId ?? '');
 }
 
 function isQuickSuccess(start: SpanStart, end: SpanEnd): boolean {
@@ -89,70 +93,89 @@ function isQuickSuccess(start: SpanStart, end: SpanEnd): boolean {
     && end.endedAt - start.startedAt <= SLOW_WORK_MS;
 }
 
-/** The name is not enough for a query, which is told apart by its operation and table. */
-function outcomeKey(start: SpanStart, end: SpanEnd): string {
-  return JSON.stringify(['end', start.kind, end.name ?? start.name, end.outcome, groupAttributes(end)]);
-}
-
 function isFoldable({ kind, name }: SpanStart): boolean {
   // Tool calls are part of an AI run's record.
   return FOLDED_KINDS.has(kind) && !(kind === 'operation' && name === 'tool.call');
 }
 
+function forgetOldest(entries: { readonly size: number; keys(): IterableIterator<string>; delete(key: string): boolean }): void {
+  const oldest = entries.size > MAX_REMEMBERED ? entries.keys().next().value : undefined;
+  if (oldest !== undefined) entries.delete(oldest);
+}
+
+/** A held call has ended: the unit is saved, or counted, or this part of it waits for the rest. */
+function settle(traces: ReturnType<typeof createHeldTraces>, tallies: Tallies, span: HeldSpan, end: SpanEnd): void {
+  span.end = end;
+  if (!isQuickSuccess(span.start, end)) return traces.write(span);
+  const scopeId = scopeOf(span.start, span.parent);
+  const repeat = tallies.count(scopeId, outcomeKey(span.start, end));
+  if (repeat > SAVED_PER_MINUTE && allEnded(span)) return traces.fold(span, scopeId);
+  // A call inside a held one is saved or counted with it.
+  if (span.parent === undefined) traces.write(span);
+}
+
 /**
  * The store's span writes with repeats folded. A process that dies loses at most the counts of the
  * running minute and calls younger than `SLOW_WORK_MS`.
- * @complexity O(1) per call; memory is one entry per open span and per key seen this minute.
+ * @complexity O(1) per call, plus the size of a held trace once. Memory is bounded by the caps.
  */
-export function foldRepeatedSpans({ store }: { readonly store: SqliteTraceStore }): SpanWriter {
-  const open = new Map<string, OpenSpan>();
-  const minute = createMinute(store);
+export function foldRepeatedSpans({ store, mintIds }: { readonly store: SqliteTraceStore; readonly mintIds: () => TraceIds }): FoldingWriter {
+  /** Saved at their start and not ended: their outcome still has to be counted. */
+  const saved = new Map<string, SpanStart>();
+  /** Spans with no row, so later work does not name them. */
+  const lost = new Set<string>();
+  const markLost = (spanId: string): void => { lost.add(spanId); forgetOldest(lost); };
+  const tallies = createTallies({ writer: store, mintIds, isHeld: spanId => traces.get(spanId) !== undefined });
+  const traces = createHeldTraces({ writer: store, tallies, markLost });
 
-  function writeStart(entry: OpenSpan): void {
-    clearTimeout(entry.timer);
-    entry.timer = undefined;
-    store.recordSpan(entry.start);
+  function keep({ traceId, spanId }: SpanRef): void {
+    const span = spanId === undefined ? undefined : traces.get(spanId);
+    if (span !== undefined) return traces.write(span);
+    // The named span may be folded already, inside a call that is still held.
+    if (traceId !== undefined) traces.writeWhere(start => start.traceId === traceId);
   }
-
-  function writeAll(): void {
-    for (const entry of open.values()) if (entry.timer !== undefined) writeStart(entry);
-    minute.close();
-  }
-
-  if (typeof store.close === 'function') holders.set(store.close, (holders.get(store.close) ?? new Set()).add(writeAll));
+  addHolder({
+    close: store.close,
+    writeAll: () => { traces.writeWhere(() => true); tallies.endMinute(); },
+    link: ids => { keep(ids); return ids.spanId !== undefined && lost.has(ids.spanId); },
+  });
 
   return {
-    recordSpan(start): void {
-      if (!isFoldable(start) || open.size >= MAX_OPEN) return store.recordSpan(start);
-      const entry: OpenSpan = { start };
-      open.set(start.spanId, entry);
-      // Only the start's name is known yet; the end decides whether this call is folded.
-      if (minute.count(JSON.stringify(['start', start.kind, start.name])) <= SAVED_PER_MINUTE) return store.recordSpan(start);
-      entry.timer = setTimeout(() => writeStart(entry), SLOW_WORK_MS);
-      entry.timer.unref();
+    keep,
+    recordSpan(given): void {
+      const orphaned = given.parentSpanId !== null && lost.has(given.parentSpanId);
+      const start = orphaned ? { ...given, parentSpanId: null } : given;
+      const parent = start.parentSpanId === null ? undefined : traces.get(start.parentSpanId);
+      const scopeId = scopeOf(start, parent);
+      if (!isFoldable(start)) {
+        if (parent !== undefined) traces.write(parent);
+        return store.recordSpan(start);
+      }
+      const seen = tallies.count(scopeId, startKey(start));
+      // Inside a held call everything waits for it; otherwise only a repeat is held back.
+      if (parent !== undefined || seen > SAVED_PER_MINUTE) return traces.hold(start, parent);
+      saved.set(start.spanId, start);
+      forgetOldest(saved);
+      store.recordSpan(start);
     },
     finishSpan(end): void {
-      const entry = open.get(end.spanId);
-      if (entry === undefined) return store.finishSpan(end);
-      open.delete(end.spanId);
-      const quick = isQuickSuccess(entry.start, end);
-      const key = quick ? outcomeKey(entry.start, end) : undefined;
-      const repeat = key === undefined ? 0 : minute.count(key);
-      if (entry.timer !== undefined) {
-        if (key !== undefined && repeat > SAVED_PER_MINUTE) {
-          clearTimeout(entry.timer);
-          return minute.fold(key, entry.start, end);
-        }
-        writeStart(entry);
-      }
+      const span = traces.get(end.spanId);
+      if (span !== undefined) return settle(traces, tallies, span, end);
+      const start = saved.get(end.spanId);
+      saved.delete(end.spanId);
+      if (start !== undefined && isQuickSuccess(start, end)) tallies.count(scopeOf(start), outcomeKey(start, end));
       store.finishSpan(end);
+      // Calls folded under it are written with it.
+      tallies.write(end.spanId);
     },
     discardSpan(required): void {
-      const entry = open.get(required.spanId);
-      open.delete(required.spanId);
-      // A start still in memory has no row to remove.
-      if (entry?.timer !== undefined) clearTimeout(entry.timer);
-      else store.discardSpan(required);
+      const span = traces.get(required.spanId);
+      // A held start has no row to remove.
+      if (span !== undefined) return traces.drop(span);
+      saved.delete(required.spanId);
+      markLost(required.spanId);
+      tallies.merge(required.spanId, '');
+      store.discardSpan(required);
     },
   };
 }

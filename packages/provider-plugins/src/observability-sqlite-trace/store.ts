@@ -29,7 +29,7 @@ import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
 import { assertTraceFile, migrate } from './schema.js';
 import { createWriteQueue, readStoredLosses } from './write-queue.js';
-import { writeHeldSpans } from './repeat-folding.js';
+import { linkingHeldTraces, writeHeldSpans } from './repeat-folding.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
 import { createFailureDiagnostics, SqliteTraceFailure, type SqliteTraceDiagnostic, type SqliteTraceFailureObservability } from './failures.js';
@@ -462,7 +462,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     queue, settings: signalSettings, normalize: ids.signal, evidence, report, imported: optional.onCrashImported,
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
-  return {
+  const local: LocalTraceStore = {
     ...(fatal === undefined ? {} : { fatal }),
     signals,
     ...(sampler === undefined ? {} : { samplesResources: true as const }),
@@ -481,4 +481,5 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     opened: queue.opened,
     ...endingPorts({ queue, sampler, launch, path: required.path, report }),
   };
+  return linkingHeldTraces({ store: local, open: required.open });
 }
