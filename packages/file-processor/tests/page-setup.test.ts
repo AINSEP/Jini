@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { resolveLimits } from '../src/base/limits.js';
 import { pdfExtractor } from '../src/read/pdf.js';
 import { docxExporter } from '../src/write/docx.js';
@@ -61,6 +61,30 @@ it('keeps the text inside columns and a table of contents, and drops a script in
     expect(output).toContain('Left column');
     expect(output).toContain('Right column');
     expect(output).not.toContain('hidden()');
+  }
+});
+
+it('prints checklist boxes, ticked and open, with a font that has them', async () => {
+  const { bytes } = await pdfHtmlExporter.write({ document: { html: '<ul><li>\u2612 Packed</li><li>\u2610 Shipped</li></ul>' }, limits: {} });
+  expect(Buffer.from(bytes).toString('latin1')).toContain('DejaVuSans');
+  const extracted = JSON.stringify(await pdfExtractor.extract({ bytes, name: 'boxes.pdf', limits: resolveLimits({}) }));
+  for (const text of ['\u2612', '\u2610', 'Packed', 'Shipped']) expect(extracted).toContain(text);
+});
+
+it('writes the boxes out when the box font is not installed', async () => {
+  vi.resetModules();
+  vi.doMock('../src/write/dejavu-font.js', () => ({
+    readDejaVuFont: () => { throw Object.assign(new Error('absent'), { code: 'MISSING_OPTIONAL_PEER:dejavu-fonts-ttf' }); },
+  }));
+  try {
+    const { pdfHtmlExporter: withoutFont } = await import('../src/write/pdf-html.js');
+    const { bytes } = await withoutFont.write({ document: { html: '<p>\u2612 Packed</p><p>\u2610 Shipped</p>' }, limits: {} });
+    const extracted = JSON.stringify(await pdfExtractor.extract({ bytes, name: 'boxes.pdf', limits: resolveLimits({}) }));
+    expect(extracted).toContain('[x] Packed');
+    expect(extracted).toContain('[ ] Shipped');
+  } finally {
+    vi.doUnmock('../src/write/dejavu-font.js');
+    vi.resetModules();
   }
 });
 

@@ -6,6 +6,7 @@ import type { Content, TFontDictionary, TDocumentDefinitions } from 'pdfmake/int
 import { FileProcessingError, type FileExporter, type FileOperationOptions } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { writeBounded, writeBudget } from './limits.js';
+import { readDejaVuFont } from './dejavu-font.js';
 import { preparePagedHtml, type RichPageSetup } from './page-setup.js';
 
 export type { RichPageSetup } from './page-setup.js';
@@ -18,6 +19,9 @@ export interface PdfHtmlDocument {
 
 const mime = 'application/pdf';
 const require = createRequire(import.meta.url);
+// Roboto and the standard PDF fonts have no box characters, so a checklist would print with blank ticks.
+const boxFontName = 'Checkbox';
+const boxCharacters = /([\u2610-\u2612])/u;
 
 function loadFonts(): TFontDictionary {
   const assets = require('pdfmake/build/vfs_fonts.js') as Record<string, string>;
@@ -26,6 +30,34 @@ function loadFonts(): TFontDictionary {
   const serif = { normal: 'Times-Roman', bold: 'Times-Bold', italics: 'Times-Italic', bolditalics: 'Times-BoldItalic' };
   const mono = { normal: 'Courier', bold: 'Courier-Bold', italics: 'Courier-Oblique', bolditalics: 'Courier-BoldOblique' };
   return { Roboto: sans, Arial: sans, Verdana: sans, Georgia: serif, 'Times New Roman': serif, 'Courier New': mono, Courier: mono };
+}
+
+/** DejaVu draws the boxes. It is an optional peer: without it they are written out as [ ] and [x]. */
+async function readBoxFont(): Promise<Buffer | undefined> {
+  try {
+    return await readDejaVuFont();
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'MISSING_OPTIONAL_PEER:dejavu-fonts-ttf') return undefined;
+    throw error;
+  }
+}
+
+function showBoxes(document: Document, fonts: TFontDictionary): void {
+  const walker = document.createTreeWalker(document.body, 4 /* text nodes */);
+  const texts: Text[] = [];
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  const box = (character: string): Node | string => {
+    if (!Object.hasOwn(fonts, boxFontName)) return character === '\u2610' ? '[ ]' : '[x]';
+    const span = document.createElement('span');
+    span.style.fontFamily = boxFontName;
+    span.textContent = character;
+    return span;
+  };
+  for (const text of texts) {
+    const parts = text.data.split(boxCharacters);
+    // The split keeps each box at an odd position between the surrounding text.
+    if (parts.length > 1) text.replaceWith(...parts.map((part, index) => index % 2 ? box(part) : part));
+  }
 }
 
 function prepareImages(document: Document, fit: [number, number]): void {
@@ -53,6 +85,7 @@ function toPdfContent(html: string, fonts: TFontDictionary, fit: [number, number
       // Only bundled font names can reach the layout engine.
       if (font && !Object.hasOwn(fonts, font)) element.style.fontFamily = 'Roboto';
     }
+    showBoxes(document, fonts);
     prepareImages(document, fit);
     return htmlToPdfmake(document.body.innerHTML, { window: { DOMParser: window.DOMParser } }) as Content;
   } finally {
@@ -97,6 +130,8 @@ async function encodeHtmlPdf(
     loadEngine(() => import('pdfmake'), 'pdfmake'),
   ]);
   const fonts = loadFonts();
+  const boxFont = boxCharacters.test(page.body) ? await readBoxFont() : undefined;
+  if (boxFont) fonts[boxFontName] = { normal: boxFont, bold: boxFont, italics: boxFont, bolditalics: boxFont };
   signal?.throwIfAborted();
   // Ask the renderer for one extra page to detect overflow without silently truncating the document.
   const layout = { ...definition({ page, title: document.title, fonts, converter: { JSDOM, htmlToPdfmake } }), maxPagesNumber: budget.maxPages + 1 };
