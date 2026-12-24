@@ -334,3 +334,13 @@ describe('export', () => {
     expect(JSON.stringify(status)).not.toContain('telemetry.example.test');
   });
 });
+
+it('exports an imported crash with its saved stack intact', async () => {
+  const sent: ExportedRecord[] = [];
+  const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'redacted' });
+  const stack = 'TypeError\n    at save (save.js:3:7)\nCaused by: RangeError\n    at load (load.js:4:8)';
+  subject.crash()?.({ at: 1, role: 'main', appVersion: null, errorType: 'TypeError', errorCode: null,
+    traceId: null, message: 'Write failed', stack });
+  await subject.server.close();
+  expect(sent).toEqual([expect.objectContaining({ type: 'TypeError', message: 'Write failed', stack })]);
+});
