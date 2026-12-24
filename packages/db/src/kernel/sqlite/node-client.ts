@@ -47,7 +47,10 @@ interface NodeSqliteFunctionOptions { readonly deterministic?: boolean; readonly
 
 // Newer than the oldest supported Node, so each is checked before use.
 type Handle = DatabaseSync & { serialize?(name?: string): Uint8Array; deserialize?(data: Uint8Array): void };
-type Statement = StatementSync & { setReturnArrays?(enabled: boolean): void };
+type Statement = StatementSync & {
+  setReturnArrays?(enabled: boolean): void;
+  setAllowUnknownNamedParameters?(enabled: boolean): void;
+};
 
 // SQLite's primary result codes, by number.
 const PRIMARY = ["OK", "ERROR", "INTERNAL", "PERM", "ABORT", "BUSY", "LOCKED", "NOMEM", "READONLY", "INTERRUPT", "IOERR",
@@ -88,6 +91,8 @@ function shapeRow(row: unknown, mode: RowMode): unknown {
 }
 
 function clientStatement(statement: Statement): NodeSqliteClientStatement {
+  // better-sqlite3 ignores extra keys. A misspelt one still fails: the real parameter is missing.
+  if (statement.setAllowUnknownNamedParameters !== undefined) statement.setAllowUnknownNamedParameters(true);
   let mode: RowMode = "object";
   const setMode = (next: RowMode) => {
     if (statement.setReturnArrays === undefined) {

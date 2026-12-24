@@ -29,7 +29,7 @@ export function statementParameters(sql: string): StatementParameters {
 /** A statement was run without one of its values. The message never holds a value. */
 export class SqliteMissingParameterError extends RangeError {
   readonly code = "NODE_SQLITE_MISSING_PARAMETER";
-  /** The name without its prefix, or the 1-based position of a plain `?`. */
+  /** The name without its prefix, or the 1-based position of a `?` or `?N`. */
   readonly parameter: string | number;
 
   constructor(parameter: string | number, message: string) {
@@ -46,7 +46,9 @@ function hasName(values: object | undefined, name: string): boolean {
 
 /**
  * Check `values` as `node:sqlite` will read them: an optional leading object of named values, then
- * one value for each plain `?` in order.
+ * positional values for the `?` and `?N` parameters in order. Newer Node versions give a `?N` the
+ * next positional value even when the object also has its key; one with no positional value left
+ * needs the key.
  *
  * @throws {SqliteMissingParameterError} for the first parameter left without a value.
  */
@@ -56,12 +58,13 @@ export function assertParametersBound(parameters: StatementParameters, values: r
   let next = named === undefined ? 0 : 1;
   for (let index = 0; index < parameters.length; index += 1) {
     const name = parameters[index];
-    if (name === undefined) {
-      if (next >= values.length) {
+    if (name === undefined || name.startsWith("?")) {
+      if (next < values.length) {
+        next += 1;
+      } else if (name === undefined || !hasName(named, name)) {
         throw new SqliteMissingParameterError(index + 1,
           `Too few parameter values were provided: parameter ${index + 1} of ${parameters.length} has no value`);
       }
-      next += 1;
     } else if (!hasName(named, name)) {
       throw new SqliteMissingParameterError(name.slice(1), `Missing named parameter "${name.slice(1)}"`);
     }

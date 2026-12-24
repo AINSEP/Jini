@@ -127,7 +127,7 @@ change from better-sqlite3's file-backed defaults.
 `openNodeSqliteClient` refuses a statement run without one of its named or positional parameters,
 as `better-sqlite3` does: it throws `SqliteMissingParameterError` (a `RangeError`), which names the
 parameter and never a value. `node:sqlite` on its own would bind SQL `NULL`, and `openNodeSqlite`
-(the plain handle) still does.
+(the plain handle) still does. Extra keys in the named object are ignored, as in `better-sqlite3`.
 
 ## Host wiring and names
 
