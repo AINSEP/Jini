@@ -109,7 +109,16 @@ const UNCOUNTED = 'Records still waiting to be written when a process was killed
 function countLosses(store: ObservabilityStore | undefined) {
   let skipped = 0;
   return {
-    countLost: ({ count }: { count: number }) => { skipped += count; },
+    countLost: ({ count }: { count: number }) => {
+      if (!Number.isSafeInteger(count) || count <= 0) return;
+      try {
+        if (store?.signals?.countLost !== undefined) {
+          store.signals.countLost({ count });
+          if (store.droppedWrites !== undefined) return;
+        }
+      } catch { /* An unavailable store can still be counted in this process. */ }
+      skipped += count;
+    },
     readLosses: async (): Promise<ObservabilityLosses> => ({
       notSaved: (store?.droppedWrites?.() ?? 0) + skipped, ...await writtenLosses(store),
     }),

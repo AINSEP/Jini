@@ -19,3 +19,16 @@ it('records one launch, stamps the rows written during it and records the clean 
   const spans = await db.query({ sql: 'SELECT launch_id FROM spans' });
   expect(spans).toEqual([{ launch_id: launches[0]!.launch_id }]);
 });
+
+it('does not count a repeated stop or a late model lookup as a dropped record', async () => {
+  using database = openTestTraceDatabase();
+  const model = Promise.withResolvers<string>();
+  const store = createSqliteTraceStore({ tags, path: ':memory:', open: () => database.db },
+    { launch: { readComputerModel: () => model.promise } });
+  await store.flush({});
+  await store.close({});
+  await store.close({});
+  model.resolve('Example model');
+  await model.promise;
+  expect(store.droppedWrites({})).toBe(0);
+});

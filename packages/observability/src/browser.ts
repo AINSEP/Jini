@@ -33,7 +33,7 @@ export type BrowserObservabilityEvent =
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
 /** The next batch of at most `maxBytes`, removed from the queue; undefined when nothing fits. */
-function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservabilityBatchBytes): string | undefined {
+function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservabilityBatchBytes): { body: string; count: number } | undefined {
   let count = 0;
   let bytes = 2;
   for (const event of queue) {
@@ -43,7 +43,7 @@ function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservability
     count++;
     bytes = next;
   }
-  return count === 0 ? undefined : '[' + queue.splice(0, count).map(event => event.json).join(',') + ']';
+  return count === 0 ? undefined : { body: '[' + queue.splice(0, count).map(event => event.json).join(',') + ']', count };
 }
 
 function createBrowserDelivery(path: string, send: typeof fetch) {
@@ -52,10 +52,12 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> | undefined;
   let dropped = 0;
-  async function post(body: string, extra: Pick<RequestInit, 'keepalive'> = {}): Promise<void> {
+  async function post({ body, count }: { body: string; count: number }, extra: Pick<RequestInit, 'keepalive'> = {}): Promise<void> {
     try {
-      await send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
+      const response = await send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
+      if (!response.ok) dropped += count;
     } catch {
+      dropped += count;
       // Diagnostics are best effort. Retrying could duplicate events after a lost reply.
     }
   }
@@ -82,7 +84,7 @@ function createBrowserDelivery(path: string, send: typeof fetch) {
     // bodies share one 64 KiB allowance, so what does not fit stays queued.
     let budget = browserObservabilityBatchBytes;
     for (let body = takeBatch(queue, budget); body !== undefined; body = takeBatch(queue, budget)) {
-      budget -= encoder.encode(body).byteLength;
+      budget -= encoder.encode(body.body).byteLength;
       void post(body, { keepalive: true });
     }
     schedule();

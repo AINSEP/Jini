@@ -157,12 +157,16 @@ function slowQueue() {
   let open: number[] = [];
   const state = {
     saved: [] as number[], transactions: [] as number[], execs: [] as string[],
-    refused: -1, next: 0, onCommit: () => {},
+    refused: -1, next: 0, losses: 0, onCommit: () => {},
   };
   const db: SqliteTraceDatabase = {
     exec: ({ sql }) => { state.execs.push(sql); },
-    run: ({ params = [] }) => {
+    run: ({ sql, params = [] }) => {
       now += 1;
+      if (sql.includes('trace_counters')) {
+        state.losses += Number(params[0]);
+        return 1;
+      }
       if (params[0] === state.refused) throw new TypeError('refused');
       open.push(params[0] as number);
       return 1;
@@ -226,6 +230,7 @@ it('retries a refused record alone, out of a whole batch, and keeps the order', 
   add(600);
   await queue.flush();
   expect(state.saved).toEqual(upTo(600).filter(value => value !== 5));
+  expect(state.losses).toBe(1);
   expect(queue.droppedWrites()).toBe(1);
   expect(report).toHaveBeenCalledTimes(1);
   await queue.close();

@@ -177,6 +177,7 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
   const id = row.launch_id;
   let timer: NodeJS.Timeout | undefined;
   let attached = false;
+  let stopped = false;
   const set = (column: 'last_seen_at' | 'computer_model', value: number | string): Statement => (
     { sql: `UPDATE launches SET ${column} = ? WHERE launch_id = ?`, params: [value, id] });
   return {
@@ -208,10 +209,12 @@ export function createLaunchRecorder({ tags }: { tags: SqliteTraceTags }, option
       timer.unref();
       void (options.readComputerModel ?? (() => readComputerModel(options)))().then(model => {
         const name = label(model);
-        if (name !== null) write(() => set('computer_model', name));
+        if (!stopped && name !== null) write(() => set('computer_model', name));
       }).catch(() => {});
     },
     stop(write: Write): void {
+      if (stopped) return;
+      stopped = true;
       clearInterval(timer);
       // Admitted from the incident reserve, so a full queue does not turn a clean stop into a lost one.
       // The AI and observability stores can close independently while sharing this launch.

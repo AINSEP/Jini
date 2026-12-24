@@ -126,3 +126,15 @@ it('counts and reports a store signal failure without throwing into the caller',
   await expect(server.readLosses()).resolves.toMatchObject({ notSaved: 1 });
   await server.close();
 });
+
+it('hands losses to the store and reads them only once', async () => {
+  let lost = 0;
+  const { store } = fakeStore({
+    droppedWrites: () => lost, storedLosses: async () => lost,
+    signals: { record: () => {}, countLost: ({ count }) => { lost += count; } },
+  });
+  const server = createObservabilityServer({ ...app, openStore: () => store }, { sampling: false, freezes: false });
+  server.recorder.countLost?.({ count: 2 });
+  await expect(server.readLosses()).resolves.toMatchObject({ notSaved: 2, inStore: 2 });
+  await server.close();
+});

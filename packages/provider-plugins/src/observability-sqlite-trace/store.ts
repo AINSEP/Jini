@@ -361,7 +361,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     ...settings, path: required.path, appRoot: required.appRoot, launch: crashLaunch(optional.launch),
   });
   const signals = createSignalSink({
-    queue, settings: signalSettings, normalize: ids.signal, report,
+    queue, settings: signalSettings, normalize: ids.signal, report, imported: optional.onCrashImported,
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
   return {
@@ -376,7 +376,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, input => queue.write(() => resourceSampleStatement({ input, settings }))),
     flush: queue.flush,
-    clear: request => queue.use(db => clearEverything(db, { request, path: required.path, report })),
+    clear: request => {
+      const clear = (db: SqliteTraceDatabase) => clearEverything(db, { request, path: required.path, report });
+      return request.before === undefined ? queue.clearHistory(clear) : queue.use(clear);
+    },
     droppedWrites: queue.droppedWrites,
     countLost: ({ error }) => {
       queue.countLost();

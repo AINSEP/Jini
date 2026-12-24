@@ -58,3 +58,13 @@ it('sends agent run timing without a conversation identifier', async () => {
   expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject([{ options: { agentName: 'writer' } }]);
   expect(String(send.mock.calls[0]?.[1]?.body)).not.toContain('conversation-1');
 });
+
+it.each(['network', 'response'])('counts every event in a failed %s batch', async mode => {
+  const send = vi.fn<typeof fetch>();
+  if (mode === 'network') send.mockRejectedValue(new Error('offline'));
+  else send.mockResolvedValue(new Response(null, { status: 503 }));
+  const browser = createBrowserObservabilityPort({ path: '/telemetry' }, { fetch: send });
+  for (let value = 0; value < 3; value++) browser.metric({ name: 'local.measurement', value });
+  await browser.flush();
+  expect(browser.droppedCount()).toBe(3);
+});
