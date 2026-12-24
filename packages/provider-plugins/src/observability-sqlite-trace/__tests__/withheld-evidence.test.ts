@@ -107,8 +107,15 @@ it('drains several accepted reports on immediate close', inFile(async path => {
   using trace = writer(path);
   span(trace.store);
   await trace.store.flush({});
-  for (const id of ['one', 'two', 'three']) report(trace.store, target, id);
-  await trace.store.close({});
+  const transaction = vi.spyOn(trace.db, 'transaction');
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    for (const id of ['one', 'two', 'three']) report(trace.store, target, id);
+    await trace.store.close({});
+  } finally {
+    clock.mockRestore();
+  }
+  expect(transaction).toHaveBeenCalledTimes(3);
   using reader = openTestTraceDatabase(path);
   const rows = await reader.db.query({ sql: 'SELECT error_id, message FROM errors ORDER BY error_id' });
   expect(rows.map(row => row.error_id)).toEqual(['one', 'three', 'two']);

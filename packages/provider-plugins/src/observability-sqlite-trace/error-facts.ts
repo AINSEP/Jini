@@ -12,6 +12,7 @@ import { maskErrorText } from './redaction.js';
 import { createSignalTable } from './signal-tables.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
 import { combineRules, traceOf, writeEvidence, type createEvidenceMasking, type EvidenceOwner, type TraceOwners } from './withheld-evidence.js';
+import { evidenceBudget } from './stored-evidence.js';
 import { SAME_TAGS, scopeValues } from './scope.js';
 import type { SqliteTraceDatabase } from './contract.js';
 import type { createWriteQueue, QueuedWrite } from './write-queue.js';
@@ -95,10 +96,11 @@ async function reportRule({ db, cache, evidence, tags, input, owner }: ReportSco
   const existing = old?.provisional === 1 && !input.keepExisting ? undefined : traceOf(old);
   const trace = input.traceId;
   if (owner !== undefined && trace != null) {
-    await evidence.withhold(db, cache, trace, owner);
+    const budget = evidenceBudget();
+    await evidence.withhold(db, cache, trace, owner, budget);
     if (existing !== undefined && existing !== trace) {
       const linked = evidence.remember(existing, owner.secrets);
-      await evidence.withhold(db, cache, existing, linked);
+      await evidence.withhold(db, cache, existing, linked, budget);
     }
   }
   return combineRules(await evidence.rule(db, cache, trace),
@@ -126,8 +128,9 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
       const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
       await writeEvidence(db, statements, rule);
     };
-    const accepted = queue.writeRecord(write, true);
-    if (accepted && input.traceId != null && secrets.length > 0) owner = evidence.remember(input.traceId, secrets);
+    if (input.traceId == null || secrets.length === 0) return queue.writeRecord(write, true);
+    const accepted = queue.writeRecord(Object.assign(write, { isolated: true as const }), true);
+    if (accepted) owner = evidence.remember(input.traceId, secrets);
     return accepted;
   };
 }

@@ -5,6 +5,12 @@ import { tableNames } from './signal-tables.js';
 
 const ROW_LIMIT = 256;
 const TEXT_LIMIT = 1024 * 1024;
+
+interface EvidenceBudget { rows: number; bytes: number }
+
+export function evidenceBudget(): EvidenceBudget {
+  return { rows: ROW_LIMIT, bytes: TEXT_LIMIT };
+}
 const marks = (rows: readonly unknown[]) => rows.map(() => '?').join(', ');
 const bytesOf = (alias: string, columns: readonly string[], octets: boolean) =>
   columns.map(name => {
@@ -45,20 +51,26 @@ async function measureWindow(db: SqliteTraceDatabase, scope: Scope, table: strin
   });
 }
 
-async function planRewrite(db: SqliteTraceDatabase, scope: Scope): Promise<Window[] | undefined> {
-  let rowsLeft = ROW_LIMIT;
-  let bytesLeft = TEXT_LIMIT;
+function exhausted(budget: EvidenceBudget): boolean {
+  return budget.rows < 0 || budget.bytes < 0;
+}
+
+async function planRewrite(db: SqliteTraceDatabase, scope: Scope, budget: EvidenceBudget): Promise<Window[] | undefined> {
+  if (exhausted(budget)) return undefined;
   const plan: Window[] = [];
   const present = await tableNames(db);
   // Modern SQLite reads this length from the record header without loading the text.
   const octets = (await db.query({ sql: "SELECT 1 FROM pragma_function_list WHERE name = 'octet_length'" })).length > 0;
   for (const table of Object.keys(TEXT_COLUMNS)) {
     if (!present.has(table)) continue;
-    if (!await hasTraceLookup(db, table)) return undefined;
-    const rows = await measureWindow(db, scope, table, rowsLeft + 1, { octets, withFacts: table === 'errors' && present.has('error_facts') });
-    rowsLeft -= rows.reduce((size, row) => size + Number(row.records), 0);
-    bytesLeft -= rows.reduce((size, row) => size + Number(row.bytes), 0);
-    if (rowsLeft < 0 || bytesLeft < 0) return undefined;
+    if (!await hasTraceLookup(db, table)) {
+      budget.rows = -1;
+      return undefined;
+    }
+    const rows = await measureWindow(db, scope, table, budget.rows + 1, { octets, withFacts: table === 'errors' && present.has('error_facts') });
+    budget.rows -= rows.reduce((size, row) => size + Number(row.records), 0);
+    budget.bytes -= rows.reduce((size, row) => size + Number(row.bytes), 0);
+    if (exhausted(budget)) return undefined;
     if (rows.length) plan.push({ table, ids: rows.map(row => row.id as SqlValue) });
   }
   return plan;
@@ -107,8 +119,8 @@ async function rewriteWindow(db: SqliteTraceDatabase, { table, ids }: Window, se
 }
 
 /** Measure before loading any text. If the whole trace cannot fit, leave its evidence for maintenance. */
-export async function maskStoredTrace(db: SqliteTraceDatabase, tags: SqliteTraceTags, traceId: string, secrets: readonly string[]) {
-  const plan = await planRewrite(db, { tags, traceId });
+export async function maskStoredTrace(db: SqliteTraceDatabase, tags: SqliteTraceTags, traceId: string, secrets: readonly string[], budget: EvidenceBudget) {
+  const plan = await planRewrite(db, { tags, traceId }, budget);
   if (plan === undefined) return false;
   for (const window of plan) await rewriteWindow(db, window, secrets);
   return true;

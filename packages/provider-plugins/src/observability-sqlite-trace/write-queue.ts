@@ -19,7 +19,9 @@ const CHECKPOINT_AFTER = BATCH_SIZE;
 const QUIET_MS = 100;
 
 type CreateStatements = () => readonly Statement[];
-export type QueuedWrite = (db: SqliteTraceDatabase, owners: TraceOwners) => Promise<(() => void) | void>;
+export type QueuedWrite = ((db: SqliteTraceDatabase, owners: TraceOwners) => Promise<(() => void) | void>) & {
+  readonly isolated?: true;
+};
 
 function statements(create: CreateStatements): QueuedWrite {
   return async db => { for (const statement of create()) await db.run(statement); };
@@ -220,6 +222,12 @@ async function useConnection<T>(db: SqliteTraceDatabase, work: (db: SqliteTraceD
   return result;
 }
 
+function takeBatch(pending: QueuedWrite[], size: number): QueuedWrite[] {
+  // Each privacy rewrite has its own fixed work limit, even when the ordinary queue is busy.
+  const boundary = pending.slice(0, size).findIndex(write => write.isolated);
+  return pending.splice(0, boundary < 0 ? size : Math.max(1, boundary));
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: QueuedWrite[] = [];
   const barrier = createFlushBarrier();
@@ -238,7 +246,7 @@ export function createWriteQueue(options: WriterOptions) {
   async function writeBatch() {
     // Measured before the batch leaves the queue.
     const budgetMs = sliceMs(pending.length);
-    const batch = pending.splice(0, barrier.batchSize());
+    const batch = takeBatch(pending, barrier.batchSize());
     inFlight = batch.length;
     let committed = false;
     try {
