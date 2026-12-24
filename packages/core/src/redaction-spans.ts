@@ -33,19 +33,25 @@ export function mergeSpans(spans: readonly Span[], { keepAdjacent = false } = {}
   if (spans.length === 0) return merged;
   for (const rank of orderedSpanRanks({ spans })) {
     const span = spans[rank]!;
-    const length = span.end - span.start;
     const last = merged.at(-1);
     if (!last || startsSeparateSpan({ start: span.start, end: last.end, keepAdjacent })) {
-      merged.push({ start: span.start, end: span.end, category: span.category, suffix: span.suffix, rank, categoryLength: length });
+      merged.push({ start: span.start, end: span.end, category: span.category, suffix: span.suffix, rank, categoryLength: span.end - span.start });
       continue;
     }
-    if (span.end >= last.end) last.suffix = span.suffix;
-    last.end = Math.max(last.end, span.end);
-    if (length > last.categoryLength || (length === last.categoryLength && rank < last.rank)) {
-      Object.assign(last, { category: span.category, rank, categoryLength: length });
-    }
+    absorbSpan(last, span, rank);
   }
   return merged;
+}
+
+/** Folds an overlapping span into the run before it. The longer of the two names the run, or on a tie
+ * the earlier rule. Positional arguments: an object per span would add to the churn the sort avoids. */
+function absorbSpan(run: MergedSpan, span: Span, rank: number): void {
+  const length = span.end - span.start;
+  if (span.end >= run.end) run.suffix = span.suffix;
+  run.end = Math.max(run.end, span.end);
+  if (length > run.categoryLength || (length === run.categoryLength && rank < run.rank)) {
+    Object.assign(run, { category: span.category, rank, categoryLength: length });
+  }
 }
 
 /** Literal-only replacements preserve adjacent occurrences as distinct markers and counts. */
