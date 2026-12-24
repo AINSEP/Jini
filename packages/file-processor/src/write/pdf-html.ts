@@ -9,6 +9,7 @@ import { requireWithin } from '../base/limits.js';
 import { writeBounded, writeBudget } from './limits.js';
 import { readDejaVuFont } from './dejavu-font.js';
 import { preparePagedHtml, type RichPageSetup } from './page-setup.js';
+import { pdfFontKey, pdfFonts } from './font-names.js';
 
 export type { RichPageSetup } from './page-setup.js';
 
@@ -37,7 +38,8 @@ function loadFonts(): TFontDictionary {
   const sans = { normal: font('Regular'), bold: font('Medium'), italics: font('Italic'), bolditalics: font('MediumItalic') };
   const serif = { normal: 'Times-Roman', bold: 'Times-Bold', italics: 'Times-Italic', bolditalics: 'Times-BoldItalic' };
   const mono = { normal: 'Courier', bold: 'Courier-Bold', italics: 'Courier-Oblique', bolditalics: 'Courier-BoldOblique' };
-  return { Roboto: sans, Arial: sans, Verdana: sans, Georgia: serif, 'Times New Roman': serif, 'Courier New': mono, Courier: mono };
+  const faces = { sans, serif, mono };
+  return Object.fromEntries(Object.entries(pdfFonts).map(([name, face]) => [pdfFontKey(name), faces[face]]));
 }
 
 /** DejaVu draws the boxes. It is an optional peer: without it they are written out as [ ] and [x]. */
@@ -87,12 +89,8 @@ function toPdfContent(html: string, fonts: TFontDictionary, fit: [number, number
   const { window } = new JSDOM();
   try {
     const { document } = window;
+    // Only bundled font names can reach the layout engine. preparePagedHtml has already written one in every style.
     document.body.innerHTML = html;
-    for (const element of document.querySelectorAll<HTMLElement>('[style]')) {
-      const font = element.style.fontFamily.replace(/['"]/gu, '');
-      // Only bundled font names can reach the layout engine.
-      if (font && !Object.hasOwn(fonts, font)) element.style.fontFamily = 'Roboto';
-    }
     showBoxes(document, fonts);
     prepareImages(document, fit);
     return htmlToPdfmake(document.body.innerHTML, { window: { DOMParser: window.DOMParser } }) as Content;
