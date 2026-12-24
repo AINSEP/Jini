@@ -186,6 +186,7 @@ export const SETTINGS_DIALOG_HU: TranslationDict = {
   'Type': 'Típus',
   'Uninstall': 'Eltávolítás',
   'Unsaved': 'Nincs mentve',
+  'Use a code-agent CLI': 'Kódügynök CLI használata',
   'Use default, safe tool permissions': 'Alapértelmezett, biztonságos eszközjogosultságok használata',
   'Use detected path': 'Felismert útvonal használata',
   'Use your own API credentials': 'Saját API-hitelesítő adatok használata',

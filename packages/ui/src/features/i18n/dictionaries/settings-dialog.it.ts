@@ -196,6 +196,7 @@ export const SETTINGS_DIALOG_IT: TranslationDict = {
   'Type': 'Tipo',
   'Uninstall': 'Disinstalla',
   'Unsaved': 'Non salvato',
+  'Use a code-agent CLI': 'Usa una CLI di agente di codice',
   'Use default, safe tool permissions': 'Usa i permessi predefiniti e sicuri per gli strumenti',
   'Use detected path': 'Usa il percorso rilevato',
   'Use your own API credentials': 'Usa le tue credenziali API',

@@ -197,6 +197,7 @@ export const SETTINGS_DIALOG_ZH_CN: TranslationDict = {
   'Type': '类型',
   'Uninstall': '卸载',
   'Unsaved': '未保存',
+  'Use a code-agent CLI': '使用代码智能体 CLI',
   'Use default, safe tool permissions': '使用默认的安全工具权限',
   'Use detected path': '使用检测到的路径',
   'Use your own API credentials': '使用你自己的 API 凭据',

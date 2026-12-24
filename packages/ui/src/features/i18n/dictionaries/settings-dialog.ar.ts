@@ -186,6 +186,7 @@ export const SETTINGS_DIALOG_AR: TranslationDict = {
   'Type': 'النوع',
   'Uninstall': 'إلغاء التثبيت',
   'Unsaved': 'غير محفوظ',
+  'Use a code-agent CLI': 'استخدم واجهة سطر أوامر لوكيل برمجي',
   'Use default, safe tool permissions': 'استخدام أذونات أدوات آمنة وافتراضية',
   'Use detected path': 'استخدام المسار المكتشَف',
   'Use your own API credentials': 'استخدم بيانات اعتماد API الخاصة بك',

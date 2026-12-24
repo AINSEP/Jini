@@ -186,6 +186,7 @@ export const SETTINGS_DIALOG_KO: TranslationDict = {
   'Type': '유형',
   'Uninstall': '제거',
   'Unsaved': '저장 안 됨',
+  'Use a code-agent CLI': '코드 에이전트 CLI 사용',
   'Use default, safe tool permissions': '안전한 기본 도구 권한 사용',
   'Use detected path': '감지된 경로 사용',
   'Use your own API credentials': '자신의 API 자격 증명 사용',

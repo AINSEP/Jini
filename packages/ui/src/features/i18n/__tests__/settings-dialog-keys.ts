@@ -177,6 +177,7 @@ export const SETTINGS_DIALOG_KEYS = [
   "Type",
   "Uninstall",
   "Unsaved",
+  "Use a code-agent CLI",
   "Use default, safe tool permissions",
   "Use detected path",
   "Use your own API credentials",
