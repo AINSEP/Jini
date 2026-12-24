@@ -296,7 +296,7 @@ function useComposerFolders({ conversationId, openingDraft }: Pick<UseComposerOp
       return next;
     });
   }, [remember]);
-  return { folders, setFolders, addFolders, removeFolder };
+  return { folders, setFolders, addFolders, removeFolder, rememberFolders: remember };
 }
 
 /** The draft to open with. Only text this composer cached as typed by the person keeps `'composer'`. */
@@ -636,7 +636,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
   const [draft, setDraftState] = useState<string>(opening.draft);
   const originRef = useRef(opening.origin);
   const typedRef = useRef(opening.typed);
-  const { folders, setFolders, addFolders, removeFolder } = useComposerFolders({ conversationId, ...(openingDraft ? { openingDraft } : {}) });
+  const { folders, setFolders, addFolders, removeFolder, rememberFolders } = useComposerFolders({ conversationId, ...(openingDraft ? { openingDraft } : {}) });
   const { attachments, attachmentsRef, setAttachments } = useOpeningAttachments({ conversationId, openingDraft });
   const [agent, setAgent] = useState<AgentSelection | undefined>(options.initialAgent);
   const [mention, setMention] = useState<MentionPopoverState>(EMPTY_MENTION);
@@ -678,10 +678,10 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
   const reset = useCallback(() => {
     setDraft('');
     setFolders([]);
-    writeCachedFolders({ conversationId, folders: [] });
+    rememberFolders([]);
     clearAttachments();
     closeMention();
-  }, [clearAttachments, closeMention, setDraft, conversationId]);
+  }, [clearAttachments, closeMention, setDraft, rememberFolders]);
 
   const canSubmit = draft.trim().length > 0 || attachments.length > 0 || folders.length > 0;
 
