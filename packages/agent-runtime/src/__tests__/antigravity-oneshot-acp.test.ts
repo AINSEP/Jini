@@ -85,12 +85,12 @@ describe('agy version floor', () => {
   it('names the installed version, the needed one and the update command', async () => {
     const message = await antigravityVersionRefusal({ launchPath: 'agy', env }, { probe: probing('1.5.30\n') });
     expect(message).toContain('1.5.30');
-    expect(message).toContain('1.6.0');
+    expect(message).toContain('1.6.2');
     expect(message).toContain('`agy update`');
   });
 
   it('checks a remembered old version again, so an update takes effect at once', async () => {
-    await expect(antigravityVersionRefusal({ launchPath: 'agy', env, cliVersion: '1.5.0' }, { probe: probing('1.6.0\n') }))
+    await expect(antigravityVersionRefusal({ launchPath: 'agy', env, cliVersion: '1.5.0' }, { probe: probing('1.6.2\n') }))
       .resolves.toBeNull();
   });
 
