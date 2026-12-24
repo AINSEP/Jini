@@ -43,16 +43,18 @@ export type McpUiHostHooks = typeof defaultMcpUiHostHooks;
  * @param props - See {@link McpUiHostProps}.
  */
 export function McpUiHost({
-  hooks = defaultMcpUiHostHooks, useMcpUiRendererHook = useMcpUiRenderer, useTHook = useT, ...props
+  hooks = defaultMcpUiHostHooks, useMcpUiRendererHook = useMcpUiRenderer, useTHook = useT,
+  useRendererFailureReportHook = useRendererFailureReport, ...props
 }: McpUiHostProps & {
   hooks?: McpUiHostHooks | undefined;
   useMcpUiRendererHook?: typeof useMcpUiRenderer;
   useTHook?: typeof useT;
+  useRendererFailureReportHook?: typeof useRendererFailureReport;
 }) {
   const { title, className } = props;
   const t = useTHook();
   const { state: renderer, retry } = useMcpUiRendererHook(undefined, { timeoutMs: props.initializedTimeoutMs });
-  useRendererFailureReport(renderer, props.onEvent);
+  useRendererFailureReportHook(renderer, props.onEvent);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const hostTokens = hooks.useHostSurfaceTokens(wrapperRef);
   const { html, sessionKey } = resolveThemedViewSession({ html: props.html, sessionKey: props.sessionKey, hostTokens });
