@@ -166,11 +166,15 @@ async function kernelBackup<DB>({ rt, destPath }: { rt: KernelRuntime<DB>; destP
   await takingTurn(lock, "exclusive", () => driver.backup!(destPath));
 }
 
-export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, { drainBeforeClose = false }: { drainBeforeClose?: boolean } = {}): KyselyKernel<DB> {
+function kernelDriverLifetime<DB>(driver: KernelDriver<DB>, { drainBeforeClose = false }: { drainBeforeClose?: boolean }) {
+  const close = () => driver.close();
+  return drainBeforeClose ? createKernelLifetime({ close }) : { admit: <T>(work: () => Promise<T>) => work(), close };
+}
+
+export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, optional: { drainBeforeClose?: boolean } = {}): KyselyKernel<DB> {
   const lock = driver.oneConnection ? (driver.turnLock ?? new TurnLock()) : undefined;
   const rt: KernelRuntime<DB> = { driver, scope: new AsyncLocalStorage<Scope<DB>>(), lock, own: { transactions: 0 } };
-  const lifetime = drainBeforeClose ? createKernelLifetime({ close: () => driver.close() }) : undefined;
-  const admit = lifetime?.admit ?? (<T>(work: () => Promise<T>) => work());
+  const { admit, close } = kernelDriverLifetime(driver, optional);
   const require = (capability: keyof StorageCapabilities): void => requireCapability({ rt, capability });
   const run = <T>(fn: (db: Kysely<DB>) => T | Promise<T>): Promise<T> => admit(() => kernelRun({ rt, fn }));
   const transaction = <T>(fn: () => Promise<T>, owned?: OwnedTurn): Promise<T> => admit(() => kernelTransaction({ rt, fn, owned }));
@@ -190,7 +194,7 @@ export function buildKernel<DB>({ driver }: { driver: KernelDriver<DB> }, { drai
     inTransaction: () => rt.scope.getStore()?.kind === "transaction",
     require,
     backupTo: (destPath) => admit(() => kernelBackup({ rt, destPath })),
-    close: lifetime?.close ?? (() => driver.close()),
+    close,
   };
   registerKernelControls({ kernel: kernel as KyselyKernel<unknown>, ownedTransaction: {
     assertAvailable: () => assertOwnedAvailable({ rt }),

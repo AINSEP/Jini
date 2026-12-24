@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "a45a765129f4",
+      "reason": "A rejected transcript load now leaves the current pane selected and exposes a retry. The former reason for switching to an empty pane no longer applies."
+    },
+    {
       "id": "9ae44939ff40",
       "reason": "Rewritten in place: the model list was checked again on 2026-12-21 against Claude Code's model-config documentation, and the comment keeps the earlier picker-cache and binary checks as the reason older ids stay."
     },

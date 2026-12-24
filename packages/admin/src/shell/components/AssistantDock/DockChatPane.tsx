@@ -128,9 +128,9 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       {(headerSlot) => <AdminRecoveryBoundary key={chats.paneKey} {...conversationFailure}>
       <ChatPaneView
         // Remounts the pane on a conversation switch. `ChatPane` owns its transcript and takes
-        // `initialMessages` at mount, so re-keying is how a different conversation's history
-        // gets in. The initial reopen hydrates the same pane so its composer and any attachments
-        // queued during loading stay live.
+        // `initialMessages` only at mount for a switch, so re-keying is how a different conversation's history
+        // gets in — pushing new messages into a live pane would fight its own state.
+        // The initial reopen hydrates the unbound pane so its composer stays live.
         key={chats.paneKey}
         {...chatPaneSessionProps({ dock, kit, hooks, deps })}
         {...chrome}

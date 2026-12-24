@@ -44,7 +44,12 @@ export function handleRpcError({
   const details = rpcErrorData({ raw: obj });
   const promoted = promotedOpenCodeSessionErrorPayload({ data: details, fallbackMessage: rpcErr });
   if (promoted) { effects.failWithPayload(promoted); return; }
-  if (error?.code === ACP_AUTH_REQUIRED_ERROR_CODE) { failAuthRequired({ effects, rpcErr }); return; }
+  // Model controls use the authentication code even when the message is simply a sign-in request.
+  // Other phases also have peers that reuse that server-error number for unrelated failures.
+  if (error?.code === ACP_AUTH_REQUIRED_ERROR_CODE && (awaitingModelSelectionReply({ state, obj }) || /auth/i.test(rpcErr))) {
+    failAuthRequired({ effects, rpcErr });
+    return;
+  }
   if (isRejectedModelReply({ state, obj, effects }) && handleModelRefusal({ state, effects, error, rpcErr })) return;
   failWithRpcError({ effects, details, rpcErr });
 }
@@ -105,8 +110,8 @@ function awaitingModelSelectionReply({ state, obj }: { state: AcpSessionState; o
   return state.setModelRequestId !== null && obj.id === state.setModelRequestId && state.promptRequestId === null;
 }
 
-/** Fails the run for a real RPC error, keeping RPC `data` details and retryability.
- * Known session-specific errors are promoted before general RPC classification. */
+/** Fails the run for a real RPC error, carrying the RPC `data` details and retryability.
+ * The caller handles promoting a known session error payload when present before this fallback. */
 function failWithRpcError({
   effects,
   details,
