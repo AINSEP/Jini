@@ -48,3 +48,37 @@ it('reports nearest-rank percentiles that match a hand-worked list', async () =>
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('says why a name fails, when it last did and whether a later run succeeded', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'trace-failures-'));
+  const path = join(directory, 'trace.sqlite');
+  const store = createSqliteTraceStore({
+    path, tags: { app: 'test', scenario: 'default', commit: 'unknown' }, open: () => openTestTraceDatabase(path).db,
+  });
+  try {
+    let spans = 0;
+    const record = (name: string, startedAt: number, failed: boolean, errorMessage?: string) => {
+      const spanId = `span-${++spans}`;
+      store.recordSpan({ spanId, kind: 'job.step', name, startedAt, traceId: null, parentSpanId: null });
+      store.finishSpan({ spanId, endedAt: startedAt + 1, outcome: failed ? 'error' : 'ok', failed, errorMessage });
+    };
+    record('broken', 1_001, true, 'no route');
+    record('broken', 1_002, true, 'no route');
+    record('broken', 1_003, true);
+    record('recovered', 1_001, true);
+    record('recovered', 1_002, false);
+    record('fine', 1_001, false);
+    await store.flush({});
+
+    const { rows } = await readTraceTimings({ path }, { since: 0 });
+    const failureOf = (name: string) => rows.find(row => row.name === name)!.failure;
+    expect(failureOf('broken')).toEqual({
+      lastFailedAt: 1_003, stillFailing: true, reasons: [{ text: 'no route', count: 2, lastAt: 1_002 }],
+    });
+    expect(failureOf('recovered')).toEqual({ lastFailedAt: 1_001, stillFailing: false, reasons: [] });
+    expect(failureOf('fine')).toBeUndefined();
+  } finally {
+    await store.close({});
+    await rm(directory, { recursive: true, force: true });
+  }
+});

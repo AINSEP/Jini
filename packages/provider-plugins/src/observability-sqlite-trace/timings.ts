@@ -11,12 +11,13 @@
 import { existsSync } from 'node:fs';
 import {
   requestDatabaseWork,
-  type OperationAttributes, type SlowTrace, type TimedTraceSpan, type TraceLaunch, type TraceLaunches,
+  type FailureFacts, type OperationAttributes, type SlowTrace, type TimedTraceSpan, type TraceLaunch, type TraceLaunches,
   type TraceLaunchesQuery, type TraceLaunchFilter, type TraceSpans, type TraceSpansQuery,
   type TraceTimingExample, type TraceTimingExampleQuery, type TraceTimingFilter, type TraceTimingRow,
   type TraceTimingSort, type TraceTimingsQuery, type TraceTimingsReader, type TraceTimingsReport,
 } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
+import { failureKey, readFailureFacts } from './failure-facts.js';
 import { launchStatus, probeProcess, type ProcessProbe } from './launch-status.js';
 import { checkTraceSchema } from './node-database.js';
 
@@ -104,17 +105,22 @@ function launchFilter(filter: TraceLaunchFilter, { hasLaunches }: FileShape): { 
 
 /** Every finished, timed piece of work in the window. A budget row marks a cut, not work, so it has no
  * duration. Binds the window's two ends first, then the launch filter's values. */
-function samples({ hasAbandoned }: FileShape, launches: { cte: string; only: string }): string {
+function samples({ hasAbandoned, hasLaunches }: FileShape, launches: { cte: string; only: string }): string {
   const finished = `${IN_WINDOW} AND ended_at IS NOT NULL${launches.only}`;
-  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id) AS (
-    SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id
+  const launch = hasLaunches ? 'launch_id' : 'NULL';
+  const modelReason = `coalesce(nullif(error_message, ''), nullif(error_code, ''))`;
+  // A call whose input was not captured holds only its error message as output, never its result.
+  const toolReason = `coalesce(CASE WHEN input_text IS NULL THEN nullif(output_text, '') END, failure_stage, error_class)`;
+  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id) AS (
+    SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id,
+      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}
       FROM spans WHERE ${finished} AND kind <> 'budget'
-    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id
+    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}
       FROM tool_calls WHERE ${finished}${hasAbandoned ? ' AND abandoned = 0' : ''}
     UNION ALL SELECT 'turn', coalesce(nullif(model, ''), 'model'), started_at, max(ended_at - started_at, 0),
-      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id FROM turns WHERE ${finished}
+      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch} FROM turns WHERE ${finished}
     UNION ALL SELECT 'run', coalesce(nullif(agent_id, ''), nullif(model, ''), 'run'), started_at, max(ended_at - started_at, 0),
-      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id FROM runs WHERE ${finished}
+      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch} FROM runs WHERE ${finished}
   )`;
 }
 
@@ -201,9 +207,9 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
   }
   const where = conditions(query);
   const window = windowOf(query, now);
-  const rows = await withTraceFile(source, (run, shape) => {
+  const { found, failures } = await withTraceFile(source, (run, shape) => {
     const launches = launchFilter(query, shape);
-    return run(`WITH ${samples(shape, launches)}, recent AS (
+    const found = run(`WITH ${samples(shape, launches)}, recent AS (
       SELECT kind, name, started_at, duration, failed FROM samples ${where.sql} ORDER BY started_at DESC LIMIT ?
     ), ranked AS (
       SELECT kind, name, started_at, duration, failed,
@@ -216,8 +222,22 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
       max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
     FROM ranked GROUP BY kind, name ORDER BY ${sort} DESC, kind, name LIMIT ?`,
     [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, limit + 1]);
+    const failures = found.some(row => Number(row.failed_count) > 0) ? readFailureFacts({
+      query: run, hasLaunches: shape.hasLaunches, params: [...window, ...launches.params, ...where.params],
+      seen: `${samples(shape, launches)}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id) AS (
+        SELECT kind, name, started_at, failed, outcome, reason, trace_id, launch_id FROM samples ${where.sql})`,
+    }) : undefined;
+    return { found, failures };
   });
-  return { rows: rows.slice(0, limit).map(timingRow), truncated: rows.length > limit || Number(rows[0]?.sampled) > maxSamples };
+  return {
+    rows: found.slice(0, limit).map(row => withFailure(timingRow(row), failures)),
+    truncated: found.length > limit || Number(found[0]?.sampled) > maxSamples,
+  };
+}
+
+function withFailure(row: TraceTimingRow, failures: ReadonlyMap<string, FailureFacts> | undefined): TraceTimingRow {
+  const failure = failures?.get(failureKey(row.kind, row.name));
+  return failure === undefined ? row : { ...row, failure };
 }
 
 const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${SPAN_NAME} AS name, started_at,

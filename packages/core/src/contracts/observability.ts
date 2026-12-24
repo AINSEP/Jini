@@ -273,6 +273,27 @@ export interface TraceTimingFilter extends TraceLaunchFilter {
 export interface TraceTimingsQuery extends TraceTimingFilter { sort?: TraceTimingSort; }
 /** One kind and name. Percentiles are nearest-rank: the smallest recorded duration that at least
  * that share of the rows does not exceed. */
+/** One thing a failure said went wrong. */
+export interface FailureReason {
+  /** The stored error text, masked when it was saved. */
+  readonly text: string;
+  readonly count: number;
+  readonly lastAt: number;
+  /** Masked stack of the newest failure that gave this text, when one was recorded. */
+  readonly stack?: string;
+}
+
+/** Why the runs of one name failed, and whether they still do. */
+export interface FailureFacts {
+  readonly lastFailedAt: number;
+  /** The newest run of the name that succeeded or failed, failed. */
+  readonly stillFailing: boolean;
+  /** The app version of the newest failure, when recorded. */
+  readonly appVersion?: string;
+  /** Most frequent first; only the first few. Empty when nothing says why. */
+  readonly reasons: readonly FailureReason[];
+}
+
 export interface TraceTimingRow {
  kind: string;
  name: string;
@@ -286,6 +307,8 @@ export interface TraceTimingRow {
  totalMs: number;
  /** Start of the newest row, epoch milliseconds. */
  lastSeenAt: number;
+  /** Present when `failed` is above zero and the store can say more. */
+  readonly failure?: FailureFacts;
 }
 export interface TraceTimingsReport {
  rows: readonly TraceTimingRow[];

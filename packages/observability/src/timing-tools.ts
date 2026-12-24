@@ -20,10 +20,10 @@ export const timingToolCatalog: readonly AgentToolDefinition[] = [{
   name: "observability_read_timings",
   purpose: "Report how long requests, database queries, tool calls, turns and runs took, as percentiles per name.",
   description: `Reads this site's local trace file and returns one row per kind and name with count, failures and duration percentiles.
-Use when: The user asks what is slow, how long pages, requests, queries or tools take, or wants p50/p95/p99 figures before and after a change.
+Use when: The user asks what is slow or failing and why, how long pages, requests, queries or tools take, or wants p50/p95/p99 figures before and after a change.
 Don't use when: You want the individual slowest occurrences and what ran inside them (use observability_read_slowest) or error log lines (use system_read_server_logs).
 Arguments: All fields are optional: sinceIso and untilIso (ISO-8601 bounds on the start time; without sinceIso only the last 24 hours are read, so pass 1970-01-01T00:00:00Z for all time), kinds (for example http.request, db.query, tool_call, turn, run), nameContains (case-sensitive), limit (1-500, default 50) and sort (count, failed, p50, p90, p95, p99, max, total, lastSeen; default p95).
-Returns: { rows: [{ kind, name, count, failed, p50Ms, p90Ms, p95Ms, p99Ms, maxMs, totalMs, lastSeenAt }], truncated }. Percentiles are nearest-rank; work still running is left out; requests group by route pattern.
+Returns: { rows: [{ kind, name, count, failed, p50Ms, p90Ms, p95Ms, p99Ms, maxMs, totalMs, lastSeenAt, failure? }], truncated }. failure is on rows with failed above zero: { lastFailedAt, stillFailing (the newest run of that name failed), appVersion?, reasons: [{ text, count, lastAt, stack? }] most frequent first, empty when nothing says why }. Percentiles are nearest-rank; work still running is left out; requests group by route pattern.
 Side effects: None; read-only.
 Fails when: A filter is invalid or no local trace is configured or written yet (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: slow, performance, latency, timings, percentiles. Example requests: "what is the slowest page?", "how long do database queries take?"`,
