@@ -200,6 +200,24 @@ test("one report masks names, causes and aggregate members with the same exact s
   assert.match((error.errors[2] as Error).message, /REDACTED/);
 });
 
+test("reporters receive the same safe fields from custom errors and their linked leaves", () => {
+  class ReadFailed extends Error {
+    readonly code = "E_READ";
+    readonly privateDetail = "private fixture";
+  }
+  const { port, reports } = recording();
+  const cause = new ReadFailed("could not read");
+  const root = new ReadFailed("operation failed", { cause });
+  reportErrorOnce({ observability: port, error: root, operation: "read" });
+  const delivered = reports[0]!.error as Error & { code: string; cause: Error & { code: string } };
+  assert.equal(delivered.name, "ReadFailed");
+  assert.equal(delivered.cause.name, "ReadFailed");
+  for (const error of [delivered, delivered.cause]) {
+    assert.equal(error.code, "E_READ");
+    assert.equal("privateDetail" in error, false);
+  }
+});
+
 test("a long error chain is bounded", () => {
   let failure = new Error("tail");
   for (let i = 0; i < 500; i++) failure = new Error("failure", { cause: failure });

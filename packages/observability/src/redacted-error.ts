@@ -28,16 +28,23 @@ function mask(value: unknown, options: ErrorRedactionOptions): string | undefine
   return typeof value === "string" ? redact(value, options) : undefined;
 }
 
+/** The reporter's error shape. Custom fields are omitted on the error and every linked error. */
+interface ReporterError extends Error {
+  readonly code?: string | number;
+  readonly cause?: ReporterError;
+  readonly errors?: readonly ReporterError[];
+}
+
 interface Walk {
   readonly options: ErrorRedactionOptions;
   readonly seen: WeakSet<object>;
   left: number;
 }
 
-function membersOf(members: readonly unknown[], depth: number, walk: Walk): Error[] {
+function membersOf(members: readonly unknown[], depth: number, walk: Walk): ReporterError[] {
   const length = read(members, "length");
   if (typeof length !== "number") return [];
-  const copies: Error[] = [];
+  const copies: ReporterError[] = [];
   for (let index = 0; index < Math.min(length, MAX_MEMBERS); index++) {
     const copy = visit(read(members, index), depth, walk);
     if (copy !== undefined) copies.push(copy);
@@ -45,13 +52,29 @@ function membersOf(members: readonly unknown[], depth: number, walk: Walk): Erro
   return copies;
 }
 
-function unchanged(original: Error | undefined, links: readonly unknown[], fields: readonly unknown[], masked: readonly unknown[]): original is Error {
-  return original !== undefined && links.every(link => link === undefined)
-    && fields.every((value, index) => value === masked[index]);
+function prototypeOf(error: object): object | null {
+  try { return Reflect.getPrototypeOf(error); } catch { return null; }
 }
 
-function copyError(error: object, depth: number, walk: Walk, original?: Error): Error {
+function className(error: object): unknown {
   const name = read(error, "name");
+  if (name !== "Error") return name;
+  const prototype = prototypeOf(error);
+  const ctor = prototype === null ? undefined : read(prototype, "constructor");
+  return typeof ctor === "function" ? read(ctor, "name") : name;
+}
+
+function alreadySafe(error: object, depth: number, links: readonly unknown[], fields: readonly unknown[], masked: readonly unknown[]): boolean {
+  // Preserve the identity of a plain root Error when it already has only standard data.
+  try {
+    return depth === 0 && prototypeOf(error) === Error.prototype && links.every(link => link === undefined)
+      && Reflect.ownKeys(error).every(key => key === "stack" || key === "message")
+      && fields.every((value, index) => value === masked[index]);
+  } catch { return false; }
+}
+
+function copyError(error: object, depth: number, walk: Walk): ReporterError {
+  const name = className(error);
   const message = read(error, "message");
   const stack = read(error, "stack");
   const cause = read(error, "cause");
@@ -61,7 +84,9 @@ function copyError(error: object, depth: number, walk: Walk, original?: Error): 
   const safeMessage = mask(message, walk.options);
   const safeStack = mask(stack, walk.options);
   const safeCode = typeof code === "number" ? code : mask(code, walk.options);
-  if (unchanged(original, [cause, members], [name, message, stack, code], [safeName, safeMessage, safeStack, safeCode])) return original;
+  if (alreadySafe(error, depth, [cause, members], [name, message, stack, code], [safeName, safeMessage, safeStack, safeCode])) {
+    return error as ReporterError;
+  }
   const linked = array(members);
   const copy = linked === undefined ? new Error(safeMessage)
     : new AggregateError(membersOf(linked, depth + 1, walk), safeMessage);
@@ -74,11 +99,10 @@ function copyError(error: object, depth: number, walk: Walk, original?: Error): 
   return copy;
 }
 
-function visit(error: unknown, depth: number, walk: Walk): Error | undefined {
+function visit(error: unknown, depth: number, walk: Walk): ReporterError | undefined {
   if (error === undefined || error === UNREADABLE || depth > MAX_DEPTH || walk.left === 0) return undefined;
   walk.left--;
-  const original = isError(error) ? error : undefined;
-  if (original !== undefined) return visitObject(original, depth, walk, original);
+  if (isError(error)) return visitObject(error, depth, walk);
   if (depth !== 0 && isObject(error)) return visitObject(error, depth, walk);
   return new Error(mask(error, walk.options) ?? `non-Error thrown: ${typeof error}`);
 }
@@ -87,20 +111,20 @@ function isObject(value: unknown): value is object {
   return typeof value === 'object' && value !== null;
 }
 
-function visitObject(error: object, depth: number, walk: Walk, original?: Error): Error | undefined {
+function visitObject(error: object, depth: number, walk: Walk): ReporterError | undefined {
   if (walk.seen.has(error)) return undefined;
   walk.seen.add(error);
-  return copyError(error, depth, walk, original);
+  return copyError(error, depth, walk);
 }
 
 /**
  * A copy of `error` with its message and stack redacted, or the original when nothing needed
- * redacting (so identity survives for callers that compare). Non-Error throws become an Error.
+ * redacting on a plain Error that already has the safe shape. Non-Error throws become an Error.
  * `exactSecrets` (e.g. the credential a failing call used) are blanked even without a known shape;
  * `extraPatterns` are host-owned credential shapes (a product's own key format) Jini cannot know.
  * Causes and aggregate members are masked too, within fixed bounds; an error that links any is
- * always copied. Only the name, message, stack, code and linked errors are carried into a copy.
- * The helper preserves identity and leaves causes and custom fields as-is on the original.
+ * always copied. The name, message, stack, code and linked errors form the reporter's shape.
+ * Custom fields are left out of the root and linked errors.
  * Use `safeErrorSummary` for a bounded projection of an arbitrary thrown value.
  * @complexity O(n) in message + stack length.
  */
