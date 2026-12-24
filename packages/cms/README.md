@@ -66,7 +66,8 @@ Configuration writes only through the injected guarded settings writer; no deliv
 CMS installs `dompurify` and `@cfworker/json-schema`. If you use `@jini-ai/cms/media`
 for server-side Office XML validation or SVG sanitization, run `npm install jsdom`.
 
-The supported `jsdom` range is `^25.0.1 || ^26.0.0 || ^27.0.0`. Media uses its window,
+The supported `jsdom` range is `>=25.0.1 <30`. Use 27 or later: earlier versions bring in parse5 7,
+which has no fixed release ([GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)). Media uses its window,
 DOMParser, XMLSerializer, basic DOM queries and close APIs.
 
 ## Opt-in Kysely adapters

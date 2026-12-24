@@ -181,6 +181,9 @@ overrides:
 Reinstall to update your lockfile. Advisories: [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq),
 [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr).
 
+If you install the `jsdom` peer, use jsdom 27 or later. jsdom 26 brings in parse5 7, which has no fixed
+release ([GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)).
+
 Add an app-owned `FileExtractor` the same way, for example one that performs OCR on PDFs.
 Without an extractor, a recognized PDF, DOCX or XLSX returns `unsupported_type` with copy
 explaining that the format is not enabled. Built-in Office extractors verify ZIP expansion
