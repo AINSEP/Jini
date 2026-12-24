@@ -179,16 +179,22 @@ describe('saving a crash', () => {
     expect(existsSync(target)).toBe(true);
   });
 
-  it('removes a damaged file and still opens', async () => {
+  it('reports and counts damaged crash files and still opens', async () => {
     mkdirSync(`${path}.crashes`);
     writeFileSync(join(`${path}.crashes`, 'bad.json'), '{"version":1,');
     writeFileSync(join(`${path}.crashes`, 'shape.json'), '{"version":1}');
 
-    await open(openStore());
+    const store = openStore();
+    await open(store);
 
     expect(waiting()).toEqual([]);
     expect(await rows('SELECT span_id FROM spans')).toEqual([{ span_id: 's1' }]);
-    expect(failures).toEqual([]);
+    const diagnostic = { error: expect.objectContaining({
+      code: 'sqlite_trace_crash_damaged', message: 'A saved crash record could not be imported because its file was invalid.',
+    }) };
+    expect(failures).toEqual([diagnostic, diagnostic]);
+    expect(store.droppedWrites({})).toBe(2);
+    await expect(store.storedLosses({})).resolves.toBe(2);
   });
 
   it('keeps only so many waiting crashes, and may rewrite one of them', () => {

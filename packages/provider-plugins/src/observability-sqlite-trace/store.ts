@@ -91,13 +91,17 @@ async function attachLaunch(db: SqliteTraceDatabase, launch: LaunchRecorder, rep
 }
 
 /** A crash that cannot be imported keeps its file and leaves tracing itself working. */
-async function importWaiting(db: SqliteTraceDatabase, { path, report, imported }: {
-  path: string; report: FailureReporter; imported: CrashImported | undefined;
+async function importWaiting(db: SqliteTraceDatabase, { path, report, imported, countLost }: {
+  path: string; report: FailureReporter; imported: CrashImported | undefined; countLost: () => void;
 }): Promise<void> {
   const directory = crashDirectory(path);
   if (directory === undefined) return;
   try {
-    await importCrashes({ db, directory, imported, report: ({ error }) => report({ error: new SqliteTraceFailure('crash', error) }) });
+    await importCrashes({
+      db, directory, imported,
+      report: ({ error }) => report({ error: new SqliteTraceFailure('crash', error) }),
+      damaged: ({ error }) => { countLost(); report({ error }); },
+    });
   } catch (error) {
     report({ error: new SqliteTraceFailure('crash', error) });
   }
@@ -138,8 +142,9 @@ async function noticeEnds(db: SqliteTraceDatabase, { tags, report, imported }: {
   }
 }
 
-async function openDatabase({ options, report, launch, imported }: {
+async function openDatabase({ options, report, launch, imported, countLost }: {
   options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined; imported: CrashImported | undefined;
+  countLost: () => void;
 }): Promise<SqliteTraceDatabase> {
   const db = await connectDatabase(options);
   try {
@@ -151,7 +156,7 @@ async function openDatabase({ options, report, launch, imported }: {
       await migrate({ db });
       if (launch !== undefined) await attachLaunch(db, launch, report);
       // Before the first batch, so a crash is visible as soon as anything else is.
-      await importWaiting(db, { path: options.path, report, imported });
+      await importWaiting(db, { path: options.path, report, imported, countLost });
       // After the import, so a launch that did save its crash is not counted again.
       if (launch !== undefined) await noticeEnds(db, { tags: launch.tags, report, imported });
     });
@@ -338,7 +343,9 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     serialize: work => schedule(required.open, work), report,
   });
   const queue = createWriteQueue({
-    connect: () => schedule(required.open, () => openDatabase({ options: required, report, launch, imported: optional.onCrashImported })),
+    connect: (): Promise<SqliteTraceDatabase> => schedule(required.open, () => openDatabase({
+      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost,
+    })),
     serialize: work => schedule(required.open, work),
     afterCommit: db => maintenance?.start(db),
     close: async db => {

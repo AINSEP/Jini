@@ -21,6 +21,16 @@ class CrashLimitError extends RangeError {
   }
 }
 
+class DamagedCrashRecord extends Error {
+  readonly code = 'sqlite_trace_crash_damaged';
+
+  constructor() {
+    super('A saved crash record could not be imported because its file was invalid.');
+  }
+}
+
+type CrashDiagnostic = (input: { error: unknown }) => void;
+
 export interface WaitingCrash { readonly file: string; readonly record: CrashRecord }
 
 /** A trace held only in memory has no place beside it. */
@@ -96,11 +106,14 @@ function removeAbandoned(file: string): void {
 }
 
 /** A damaged file is removed, so it neither blocks later ones nor counts toward the limit. */
-function waitingCrash(file: string): WaitingCrash | undefined {
+function waitingCrash(file: string, damaged: CrashDiagnostic): WaitingCrash | undefined {
   if (file.endsWith('.tmp')) removeAbandoned(file);
   if (!file.endsWith('.json')) return undefined;
   const parsed = readCrashFile(file);
-  if (parsed.kind === 'damaged') rmSync(file, { force: true });
+  if (parsed.kind === 'damaged') {
+    damaged({ error: new DamagedCrashRecord() });
+    rmSync(file, { force: true });
+  }
   return parsed.kind === 'record' ? { file, record: parsed.record } : undefined;
 }
 
@@ -119,10 +132,10 @@ export function removeCrashFile(file: string, report: (input: { error: unknown }
 }
 
 /** One file that cannot be read is reported and left; the rest are still returned. */
-export function readWaitingCrashes(directory: string, report: (input: { error: unknown }) => void): WaitingCrash[] {
+export function readWaitingCrashes(directory: string, report: CrashDiagnostic, damaged: CrashDiagnostic = report): WaitingCrash[] {
   return names(directory).flatMap(name => {
     try {
-      const crash = waitingCrash(join(directory, name));
+      const crash = waitingCrash(join(directory, name), damaged);
       return crash === undefined ? [] : [crash];
     } catch (error) {
       // Another importer may have removed it since the folder was listed.

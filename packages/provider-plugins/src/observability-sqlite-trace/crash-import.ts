@@ -127,9 +127,10 @@ export function announce(records: readonly CrashRecord[], imported: CrashImporte
 }
 
 /** Each file is removed only after its rows are committed. */
-export async function importCrashes({ db, directory, report, imported }: {
+export async function importCrashes({ db, directory, report, imported, damaged }: {
   db: SqliteTraceDatabase; directory: string; report: (input: { error: unknown }) => void;
   imported?: CrashImported | undefined;
+  damaged?: ((input: { error: unknown }) => void) | undefined;
 }): Promise<void> {
   // Nothing waiting takes no write lock.
   if (!hasCrashFiles(directory)) return;
@@ -137,7 +138,7 @@ export async function importCrashes({ db, directory, report, imported }: {
   let added: CrashRecord[] = [];
   // Read under the write lock: a crash that a clear has since removed must not be brought back.
   await db.transaction({ work: async () => {
-    waiting = readWaitingCrashes(directory, report);
+    waiting = readWaitingCrashes(directory, report, damaged);
     if (waiting.length > 0) added = await writeCrashes(db, waiting.map(crash => crash.record));
   } });
   for (const { file } of waiting) removeCrashFile(file, report);
