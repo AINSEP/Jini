@@ -241,8 +241,10 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
     SELECT sampled, groups.* FROM (SELECT count(*) AS sampled FROM recent)
     LEFT JOIN groups ON 1 ORDER BY ${sort} DESC, kind, name`,
     [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
-    const failures = found.some(row => Number(row.failed_count) > 0) ? readFailureFacts({
-      query: run, hasLaunches: shape.hasLaunches, window, decisions: 'settled',
+    const selected = found.slice(0, limit).filter(row => Number(row.failed_count) > 0)
+      .map(row => [String(row.kind), String(row.name)] as const);
+    const failures = selected.length > 0 ? readFailureFacts({
+      query: run, hasLaunches: shape.hasLaunches, window, decisions: 'settled', groups: selected,
       params: [...window, ...launches.params, ...where.params, maxSamples],
       seen: `${samples(shape, launches)}, settled AS (SELECT * FROM samples ${where.sql}),
         seen AS (SELECT *, started_at AS at FROM settled ORDER BY ${SAMPLE_ORDER} LIMIT ?)`,

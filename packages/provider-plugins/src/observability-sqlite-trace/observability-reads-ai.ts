@@ -131,7 +131,9 @@ function totalsRow(identity: AiIdentity, runs: readonly AiRunRow[]): AiTotalsRow
 /** Each totals row with why its runs failed. The outcome filter is left out: whether a row still
  * fails is judged by its newest run, whatever the read was asked to list. */
 function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly AiTotalsRow[]): readonly AiTotalsRow[] {
-  if (!rows.some(row => row.failedRuns > 0)) return rows;
+  const selected = rows.filter(row => row.failedRuns > 0)
+    .map(row => ['run', JSON.stringify([row.agentId, row.provider, row.model])] as const);
+  if (selected.length === 0) return rows;
   const { outcome: _, ...unfiltered } = query;
   const where = ofRuns(context, unfiltered);
   const sample = ofRuns(context, query);
@@ -139,7 +141,7 @@ function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly A
   const diagnostic = hasDiagnostics ? "nullif(r.diagnostic_message, ''), " : '';
   const launch = context.hasLaunches ? 'r.launch_id' : 'NULL';
   const facts = readFailureFacts({
-    query: context.query, hasLaunches: context.hasLaunches, decisions: 'settled',
+    query: context.query, hasLaunches: context.hasLaunches, decisions: 'settled', groups: selected,
     params: [...sample.params, context.scanLimit, ...where.params], window: windowOf(query, () => context.now),
     seen: `sample AS (
       SELECT r.rowid AS id FROM runs r WHERE ${sample.sql} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?),

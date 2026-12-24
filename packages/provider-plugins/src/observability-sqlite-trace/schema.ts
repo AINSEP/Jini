@@ -177,12 +177,11 @@ const RETENTION_INDEXES = [
   'CREATE INDEX IF NOT EXISTS runs_by_started ON runs (started_at)',
 ];
 
-async function ensureSpanTraceIndex(db: SqliteTraceDatabase): Promise<void> {
-  // A drill-down has a trace id and no tags, which spans_by_trace cannot search.
-  const sql = 'CREATE INDEX IF NOT EXISTS spans_by_trace_id ON spans (trace_id)';
-  const existing = await db.query({ sql: "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = 'spans_by_trace_id'" });
+async function ensureLookupIndex(db: SqliteTraceDatabase, name: string, table: string, columns: string): Promise<void> {
+  const sql = `CREATE INDEX IF NOT EXISTS ${name} ON ${table} (${columns})`;
+  const existing = await db.query({ sql: "SELECT 1 FROM sqlite_schema WHERE type = 'index' AND name = ?", params: [name] });
   if (existing.length > 0) return;
-  if (db.buildIndex !== undefined && (await db.query({ sql: 'SELECT 1 FROM spans LIMIT 1' })).length > 0) {
+  if (db.buildIndex !== undefined && (await db.query({ sql: `SELECT 1 FROM ${table} LIMIT 1` })).length > 0) {
     await db.buildIndex({ sql });
   } else {
     await db.exec({ sql });
@@ -263,5 +262,8 @@ export async function migrate({ db }: { db: SqliteTraceDatabase }): Promise<void
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session
     ON runs (app, scenario, "commit", session_id, started_at DESC, trace_id)` });
   for (const sql of RETENTION_INDEXES) await db.exec({ sql });
-  await ensureSpanTraceIndex(db);
+  // A drill-down has a trace id and no tags, which spans_by_trace cannot search.
+  await ensureLookupIndex(db, 'spans_by_trace_id', 'spans', 'trace_id');
+  // Evidence picks at most one error within the owner's time range, directly from the index.
+  await ensureLookupIndex(db, 'errors_by_owned_trace', 'errors', 'app, scenario, "commit", trace_id, occurred_at');
 }

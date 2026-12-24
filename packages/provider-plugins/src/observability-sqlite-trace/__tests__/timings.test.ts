@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { readFailureFacts } from '../failure-facts.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { readSlowestTraces, readTraceSpans, readTraceTimingExamples, readTraceTimings } from '../reader.js';
 import { createSqliteTraceStore } from '../store.js';
@@ -95,6 +96,32 @@ it('says why a name fails, when it last did and whether a later run succeeded', 
     await store.close({});
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+it('returns only leading failure reasons and the latest failure from SQLite', () => {
+  const sqlite = process.getBuiltinModule('node:sqlite');
+  const connection = new sqlite.DatabaseSync(':memory:');
+  try {
+    connection.exec(`CREATE TABLE errors (
+      trace_id TEXT, app TEXT, scenario TEXT, "commit" TEXT, occurred_at INTEGER, operation TEXT, message TEXT, stack TEXT
+    )`);
+    let evidenceRows = 0;
+    const facts = readFailureFacts({
+      query: (sql, params = []) => {
+        const rows = connection.prepare(sql).all(...params);
+        if (sql.includes(' AS times')) evidenceRows = rows.length;
+        return rows;
+      },
+      params: [], window: [0, 100], hasLaunches: false,
+      seen: `numbers(at) AS (VALUES (1) UNION ALL SELECT at + 1 FROM numbers WHERE at < 20),
+        seen AS (SELECT 'operation' AS kind, 'work' AS name, at, 1 AS failed, 'failed' AS outcome,
+          'Reason ' || at AS reason, NULL AS trace_id, NULL AS launch_id, at AS settled_at,
+          'test' AS app, 'test' AS scenario, 'one' AS "commit" FROM numbers)`,
+    }).values().next().value;
+    expect(facts).toMatchObject({ lastFailedAt: 20, stillFailing: true });
+    expect(facts?.reasons).toHaveLength(3);
+    expect(evidenceRows).toBeLessThanOrEqual(4);
+  } finally { connection.close(); }
 });
 
 it('identifies missing files by base name', async () => {

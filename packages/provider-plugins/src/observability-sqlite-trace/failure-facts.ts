@@ -31,19 +31,31 @@ function evidenceJoin(query: Query, hasLaunches: boolean): string {
     ORDER BY candidate.occurred_at DESC, candidate.rowid DESC LIMIT 1)`;
 }
 
-function sql(seen: string, hasLaunches: boolean, evidence: string, decisions: 'seen' | 'settled', errorMessage: string): string {
+function sql(seen: string, hasLaunches: boolean, evidence: string, decisions: 'seen' | 'settled', errorMessage: string, limited: boolean): string {
   const version = hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = w.launch_id)' : 'NULL';
+  const scope = limited ? `AND (kind, name) IN (
+    SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))` : '';
   return `WITH ${seen},
+    failures AS (SELECT * FROM seen WHERE failed ${scope}),
     newest(kind, name, still, at) AS (
       SELECT kind, name, failed, max(settled_at) FROM ${decisions}
-      WHERE settled_at IS NOT NULL AND (failed OR coalesce(outcome, '') NOT IN ${UNSETTLED}) GROUP BY kind, name),
+      WHERE settled_at IS NOT NULL AND (failed OR coalesce(outcome, '') NOT IN ${UNSETTLED})
+        AND (kind, name) IN (SELECT kind, name FROM failures)
+      GROUP BY kind, name),
     why AS (
       SELECT s.kind, s.name, s.at, s.launch_id, substr(coalesce(s.reason, ${errorMessage}), 1, ${MAX_TEXT}) AS reason,
         substr(e.stack, 1, ${MAX_STACK}) AS stack
-      FROM seen s ${evidence} WHERE s.failed)
-    SELECT w.kind, w.name, w.reason, w.stack, count(*) AS times, max(w.at) AS last_at, ${version} AS app_version, n.still
-    FROM why w JOIN newest n ON n.kind = w.kind AND n.name = w.name
-    GROUP BY w.kind, w.name, w.reason ORDER BY times DESC, last_at DESC`;
+      FROM failures s ${evidence}),
+    counts AS (
+      SELECT w.kind, w.name, w.reason, w.stack, count(*) AS times, max(w.at) AS last_at, ${version} AS app_version, n.still
+      FROM why w JOIN newest n ON n.kind = w.kind AND n.name = w.name
+      GROUP BY w.kind, w.name, w.reason),
+    ranked AS (
+      SELECT *, row_number() OVER (PARTITION BY kind, name ORDER BY reason IS NULL, times DESC, last_at DESC, reason) AS frequency,
+        row_number() OVER (PARTITION BY kind, name ORDER BY last_at DESC, reason) AS recency
+      FROM counts)
+    SELECT kind, name, reason, stack, times, last_at, app_version, still FROM ranked
+    WHERE (reason IS NOT NULL AND frequency <= ${MAX_REASONS}) OR recency = 1 ORDER BY frequency`;
 }
 
 function reasonOf(row: SqliteTraceRow): FailureReason {
@@ -65,13 +77,18 @@ function factsOf(rows: readonly SqliteTraceRow[]): FailureFacts {
  * ends in `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit")`: every run to judge.
  * @complexity O(n log n) in SQLite over `seen`.
  */
-export function readFailureFacts({ query, seen, params, hasLaunches, window, decisions = 'seen' }: {
+export function readFailureFacts({ query, seen, params, hasLaunches, window, decisions = 'seen', groups: selected }: {
   query: Query; seen: string; params: readonly SqlValue[]; hasLaunches: boolean; window: readonly [number, number]; decisions?: 'seen' | 'settled';
+  groups?: readonly (readonly [string, string])[];
 }): ReadonlyMap<string, FailureFacts> {
   const groups = new Map<string, SqliteTraceRow[]>();
-  for (const row of query(sql(seen, hasLaunches, evidenceJoin(query, hasLaunches), decisions, errorMessageSql(query, 'e')), [...params, ...window])) {
+  const statement = sql(seen, hasLaunches, evidenceJoin(query, hasLaunches), decisions, errorMessageSql(query, 'e'), selected !== undefined);
+  const bound = selected === undefined ? params : [...params, JSON.stringify(selected)];
+  for (const row of query(statement, [...bound, ...window])) {
     const key = failureKey(String(row.kind), String(row.name));
-    groups.set(key, [...(groups.get(key) ?? []), row]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [row]);
+    else group.push(row);
   }
   return new Map([...groups].map(([key, rows]) => [key, factsOf(rows)]));
 }
