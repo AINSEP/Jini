@@ -247,6 +247,60 @@ Agent document edits apply directly by default. Set
 as suggestions and review them in the editor. Save and export use the current
 document text and report `pending` and `pendingSuggestions`, respectively.
 
+### Dependency overrides
+
+linkedom 0.18.15 brings in an affected domutils version through htmlparser2 10. This package always
+installs linkedom, so override domutils in your app until linkedom moves to htmlparser2 12.
+
+For npm, merge this into your app's root `package.json`:
+
+```json
+{
+  "overrides": {
+    "htmlparser2": { "domutils": "^4.1.0" }
+  }
+}
+```
+
+For pnpm, merge it into the root `pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  'htmlparser2>domutils': ^4.1.0
+```
+
+The override needs Node 20.19 or later, or 22.12 or later, because domutils 4 is an ES module.
+Reinstall to update your lockfile. Advisories: [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf),
+[GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr),
+[GHSA-qx47-vpjg-465w](https://github.com/advisories/GHSA-qx47-vpjg-465w),
+[GHSA-f3vc-4w2g-4762](https://github.com/advisories/GHSA-f3vc-4w2g-4762),
+[GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj),
+[GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp).
+
+pptxgenjs 4.0.1 declares an affected image-size version. If you install the PowerPoint peer,
+override image-size in your app. pptxgenjs does not load
+image-size, so the override changes no output.
+
+For npm, merge this into your app's root `package.json`:
+
+```json
+{
+  "overrides": {
+    "pptxgenjs": { "image-size": "^2.0.3" }
+  }
+}
+```
+
+For pnpm, merge it into the root `pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  'pptxgenjs>image-size': ^2.0.3
+```
+
+Reinstall to update your lockfile. Advisories: [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq),
+[GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr).
+
 ## Spreadsheets
 
 Import `@jini-ai/office/spreadsheets` for the sparse workbook model, A1 range operations,
