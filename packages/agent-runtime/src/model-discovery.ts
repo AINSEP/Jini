@@ -17,7 +17,7 @@ import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes, VerifiedModelSe
 import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
 import { readModelConfiguration } from './model-discovery-config.js';
 import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
-import { inAgentScope, withAgentTurn } from './agent-turns.js';
+import { inDiscoveryTurn, withAgentTurn } from './agent-turns.js';
 import { withCatalogPlace } from './catalog-place.js';
 import { withModelProbeTimeout } from './probe-clock.js';
 export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
@@ -350,7 +350,7 @@ export function createAgentModelDiscovery(
   const env: DiscoveryEnv = { agentId, configuration, probes };
   const port: AgentModelDiscoveryPort = {
     async discoverModels({ context }, optional = {}) {
-      return inAgentScope({ agentId, work: () => discover({
+      return inDiscoveryTurn({ agentId, work: () => discover({
         env,
         context,
         deps: optional.deps ?? suppliedDeps,
@@ -361,7 +361,7 @@ export function createAgentModelDiscovery(
       }) });
     },
     async resolveDefaultModel({ context, catalog }, { signal, deps = suppliedDeps } = {}): Promise<DefaultModelResolution> {
-      return inAgentScope({ agentId, work: () => resolveDefault(env, { context, catalog, deps, signal }) });
+      return inDiscoveryTurn({ agentId, work: () => resolveDefault(env, { context, catalog, deps, signal }) });
     },
   };
   return port;

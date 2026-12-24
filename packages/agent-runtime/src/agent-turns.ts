@@ -13,7 +13,15 @@ export interface PreferredAgents {
   signal?: AbortSignal | undefined;
 }
 
+/** The turn the current work runs in. */
+interface HeldTurn {
+  rank: AgentTurnRank;
+  signal: AbortSignal | undefined;
+  isHeld: () => boolean;
+}
+
 const UNHELD_RANK = 2;
+const turnScope = new AsyncLocalStorage<HeldTurn>();
 const agentScope = new AsyncLocalStorage<string | undefined>();
 const holds: Record<AgentTurnRank, Map<string, number>> = { launch: new Map(), preferred: new Map() };
 let waiting = new Set<() => void>();
@@ -76,12 +84,12 @@ function turnsChanged(): void {
   for (const run of wake) run();
 }
 
-function takeTurn(agentId: string, rank: AgentTurnRank): () => void {
+function takeTurn(agentId: string, rank: AgentTurnRank): { end: () => void; isHeld: () => boolean } {
   const counts = holds[rank];
   counts.set(agentId, (counts.get(agentId) ?? 0) + 1);
   turnsChanged();
   let held = true;
-  return () => {
+  const end = () => {
     if (!held) return;
     held = false;
     const left = counts.get(agentId)! - 1;
@@ -89,6 +97,7 @@ function takeTurn(agentId: string, rank: AgentTurnRank): () => void {
     else counts.delete(agentId);
     turnsChanged();
   };
+  return { end, isHeld: () => held };
 }
 
 /** Run `work` with `agentId`'s checks ahead of every other agent's. The turn ends when `work` settles,
@@ -98,10 +107,10 @@ export async function withAgentTurn<T>(
   { rank = 'launch', signal }: { rank?: AgentTurnRank; signal?: AbortSignal | undefined } = {},
 ): Promise<T> {
   if (signal?.aborted) return inAgentScope({ agentId, work });
-  const end = takeTurn(agentId, rank);
+  const { end, isHeld } = takeTurn(agentId, rank);
   signal?.addEventListener('abort', end, { once: true });
   try {
-    return await inAgentScope({ agentId, work });
+    return await turnScope.run({ rank, signal, isHeld }, () => inAgentScope({ agentId, work }));
   } finally {
     signal?.removeEventListener('abort', end);
     end();
@@ -116,4 +125,12 @@ export function inDetectionTurn<T>(
   return preferred?.agentIds.includes(agentId)
     ? withAgentTurn({ agentId, work }, { rank: 'preferred', signal: preferred.signal })
     : inAgentScope({ agentId, work });
+}
+
+/** One discovery port call. A definition can use another agent's port, and the turn its caller holds would
+ * then block that port's checks for good: inside a held turn the port's agent takes the turn too, at the
+ * same rank and under the same signal. Outside one, its checks are only tagged. */
+export function inDiscoveryTurn<T>({ agentId, work }: { agentId: string; work: () => Promise<T> }): Promise<T> {
+  const turn = turnScope.getStore();
+  return turn?.isHeld() ? withAgentTurn({ agentId, work }, turn) : inAgentScope({ agentId, work });
 }
