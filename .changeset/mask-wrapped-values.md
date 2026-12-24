@@ -5,7 +5,12 @@
 ---
 
 Secret masking now hides a whole quoted value when brackets stand between the label and the quote,
-including every string of a list. Strict observability masking also hides signed-URL signature
-parameters and long hexadecimal `key=` values; text a person typed in chat keeps those.
+including every string of a list, also in indented code. Strict observability masking also hides
+signed-URL signature parameters and long hexadecimal `key=` values; text a person typed in chat keeps
+those.
+
+Observability also masks such a value after a colon: header names, JSON keys and cookie headers,
+including `set-cookie` as a list or a single string. A validation message listed under a secret label,
+such as `{"password":["This field is required."]}`, is now masked too. Nested objects stay readable.
 
 `@jini-ai/core/redaction` additionally exports `VALUE_OPENERS` and `SIGNED_QUERY_RE`.

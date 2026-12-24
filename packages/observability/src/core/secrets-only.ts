@@ -43,10 +43,15 @@ const LABELED_SECRET_LABELS =
 // longer backtrack against each other across long whitespace.
 const AUTH_HEADER_NAMES = "(?:proxy-)?authorization|api-key|x-(?:[a-z0-9]+-)*(?:auth(?:orization)?|key|token|secret|credential)";
 const AUTH_SCHEMES = "Bearer|Basic|Token|Digest|ApiKey";
-// A quoted value inside brackets after `=` (`={"x"}`) belongs to the wrapped rules, so every rule that
+// A quoted value inside brackets (`={"x"}`, `: ["x"]`) belongs to the wrapped rules, so every rule that
 // would stop at its quote skips it.
-const NOT_WRAPPED = String.raw`(?!(?<==\s{0,16})${VALUE_OPENERS}\\?["'])`;
-const AUTH_VALUE = String.raw`${NOT_WRAPPED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))[^\s"'),;])+`;
+const NOT_WRAPPED = String.raw`(?!(?<=[:=]\s{0,64})${VALUE_OPENERS}\\?["'])`;
+// An unquoted run that ends at a quote which opens a string (`String("x")`, `value:"x"`, `b"x"`) takes
+// that string too, to its closing quote or the end of the line. A quote after anything else closes one.
+const OPENS_STRING = String.raw`(?:[\[({<:]|=\s{0,8}[bBfFrRuU@$]{1,2})`;
+const OPENED_STRING = String.raw`(?:(?<=${OPENS_STRING})(?:"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?)` +
+  String.raw`|(?<=${OPENS_STRING}\\)["'](?:(?!\\["'])[^\r\n])*(?:\\["'])?)?`;
+const AUTH_VALUE = String.raw`${NOT_WRAPPED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))[^\s"'),;])+${OPENED_STRING}`;
 const DIGEST_PARAMETER = String.raw`[\w-]+[ \t]*=[ \t]*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"',;}]+)`;
 const DIGEST_AUTH_HEADER_RE = new RegExp(
   String.raw`(?<![a-z0-9-])(${AUTH_HEADER_NAMES})(\s*(?:["']\s*)?[:=]\s*["']?)(Digest[ \t]+)${DIGEST_PARAMETER}(?:,[ \t]*${DIGEST_PARAMETER})*`, 'gi',
@@ -57,8 +62,8 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
   "gi",
 );
 
-/** Where a label starts and its separator ends: groups 1 and 2 of every assignment rule. `wrapped`
- * means the separator takes brackets, where a quoted string before `:` is an object's key. */
+/** Where a label starts and its separator ends: groups 1 and 2 of every assignment rule. A `wrapped`
+ * separator may take brackets, where a quoted string before `:` is an object's key. */
 interface NamedStart {
   readonly start: string;
   readonly flags: string;
@@ -76,21 +81,27 @@ const CAMEL_CLOSED = String.raw`(${CAMEL_NAME}(?:\\?["'])?)(\s*[:=]\s*)`;
 // `currentPwd: /srv/app` is a working directory.
 const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 
-// Quoted values inside brackets (`={"x"}`, `=["a", "b"]`), after any label or header name and `=`.
+// Quoted values inside brackets (`={"x"}`, `: ["a", "b"]`), after any label or header name. The name may
+// be a quoted key. A cookie under a key is taken from a bare quoted string too: its own rule stops there.
 const WRAPPED_NAMES = [
   { before: "(?<![A-Za-z0-9])", name: `(?:${LABELED_SECRET_LABELS}|${AUTH_HEADER_NAMES}|(?:set-)?cookie)`, flags: "gi" },
   { before: "", name: CAMEL_NAME, flags: "g" },
 ];
+const KEY_END = String.raw`(?:\\?["'])?`;
+const COOKIE_KEY_START: NamedStart = {
+  start: String.raw`(?<![a-z0-9-])((?:set-)?cookie${KEY_END})(\s*:\s*)`, flags: "gi", wrapped: true,
+};
 // Any closed quoted string, plain or escaped, as a lookbehind steps over the ones already listed.
 const LISTED_STRING = String.raw`(?:"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'` +
   String.raw`|\\"(?:\\\\(?:\\["'])?|[^\\\r\n])*\\"|\\'(?:\\\\(?:\\["'])?|[^\\\r\n])*\\')`;
 const WRAPPED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => (
-  { start: String.raw`${before}(${name})(\s*=\s*${VALUE_OPENERS})`, flags, wrapped: true }
+  { start: String.raw`${before}(${name}${KEY_END})(\s*[:=]\s*${VALUE_OPENERS})`, flags, wrapped: true }
 ));
 // The second and later strings of a list, at most 64. Groups 1 and 2 are empty so the quoted rules'
-// numbering holds. A comma is checked first, which keeps the longer lookbehind rare.
+// numbering holds. A quote, then a comma, are checked first, which keeps the longer lookbehind rare.
 const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => ({
-  start: String.raw`(?<=,\s{0,8})(?=\\?["'])(?<=${before}${name}\s*=\s*${VALUE_OPENERS}(?:${LISTED_STRING}\s{0,8},\s{0,8}){1,64})()()`,
+  start: String.raw`(?=\\?["'])(?<=,\s{0,64})` +
+    String.raw`(?<=${before}${name}${KEY_END}\s{0,64}[:=]\s{0,64}${VALUE_OPENERS}(?:${LISTED_STRING}\s{0,64},\s{0,64}){1,64})()()`,
   flags,
 }));
 
@@ -99,7 +110,7 @@ const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, 
 function assignmentRule(keep: string): BuiltInRule {
   return {
     kind: "labeled_secret",
-    pattern: new RegExp(String.raw`${WHOLE_NAME.start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)`, WHOLE_NAME.flags),
+    pattern: new RegExp(String.raw`${WHOLE_NAME.start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, WHOLE_NAME.flags),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   };
 }
@@ -129,7 +140,7 @@ function quotedAssignmentRules(keep: string, { start, flags, wrapped }: NamedSta
 function camelBareRules(keep: string): readonly BuiltInRule[] {
   const rule = (start: string, value: string): BuiltInRule => ({
     kind: "labeled_secret",
-    pattern: new RegExp(String.raw`${start}${NOT_WRAPPED}(?!\[REDACTED)${NOT_A_DIRECTORY}${value}`, "g"),
+    pattern: new RegExp(String.raw`${start}${NOT_WRAPPED}(?!\[REDACTED)${NOT_A_DIRECTORY}${value}${OPENED_STRING}`, "g"),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   });
   const word = String.raw`[^\s"'\\&,;})]`;
@@ -146,7 +157,7 @@ const assignmentRules = (keep: { readonly bare: string; readonly quoted: string 
   [
     assignmentRule(keep.bare), ...quotedAssignmentRules(keep.quoted, WHOLE_NAME),
     ...camelBareRules(keep.bare), ...quotedAssignmentRules(keep.quoted, { start: CAMEL_CLOSED, flags: "g" }),
-    ...[...WRAPPED_STARTS, ...LISTED_STARTS].flatMap(start => quotedAssignmentRules(keep.quoted, start)),
+    ...[...WRAPPED_STARTS, ...LISTED_STARTS, COOKIE_KEY_START].flatMap(start => quotedAssignmentRules(keep.quoted, start)),
   ];
 // An unquoted `true`, `false`, `null` or `undefined` is no credential, and neither is the call that
 // a declared variable is set from (`const token = getToken(x)`).
@@ -215,7 +226,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
   {
     kind: "auth_header",
     pattern: new RegExp(
-      String.raw`(?<![a-z0-9-])((?:set-)?cookie)(\s*[:=]\s*)${NOT_WRAPPED}(?!\[REDACTED)[^\s"'),;]+(?:;\s*[^\s"'),;]+)*`, "gi",
+      String.raw`(?<![a-z0-9-])((?:set-)?cookie)(\s*[:=]\s*)${NOT_WRAPPED}(?!\[REDACTED)[^\s"'),;]+(?:;\s*[^\s"'),;]+)*${OPENED_STRING}`, "gi",
     ),
     replacement: `$1$2[REDACTED:auth_header]`,
   },
@@ -274,7 +285,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // the 4-character `must`, and `token expired at ...` has no colon at all.
     // Match the whole key; multi-word labels above additionally require an opaque value.
     pattern: new RegExp(
-      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|(?!\\[REDACTED)[^\\s"',;}]{12,})`,
+      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|(?!\\[REDACTED)[^\\s"',;}]{12,}${OPENED_STRING})`,
       "gi",
     ),
     replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
@@ -284,7 +295,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // Query-string form: `?key=value` / `&token=value`.
     pattern: new RegExp(
       String.raw`([?&](?:key|api_key|api-key|token|access_token|sig|signature|(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code)=)` +
-        String.raw`${NOT_WRAPPED}(?!\[REDACTED)[^&#\s"']+`, "gi",
+        String.raw`${NOT_WRAPPED}(?!\[REDACTED)[^&#\s"']+${OPENED_STRING}`, "gi",
     ),
     replacement: `$1[REDACTED:labeled_secret]`,
   },
