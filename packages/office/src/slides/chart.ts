@@ -63,6 +63,10 @@ function assertRowLimit(rows: number, limit: number) {
   if (rows > limit) throw new OfficeError('invalid-range', `A slide chart can plot at most ${limit} rows. The range has ${rows}.`);
 }
 
+function seriesName(header: unknown): string {
+  return String(header ?? '').trim().slice(0, 80) || 'Value';
+}
+
 export function pointsFrom(sheet: SlideWorksheet, source: ChartSource,
   { maxRows = Infinity }: { maxRows?: number | undefined } = {}): ChartData {
   const range = sheetRange(sheet, source.range);
@@ -77,6 +81,5 @@ export function pointsFrom(sheet: SlideWorksheet, source: ChartSource,
     if (point) points.push(point);
   }
   if (!points.length) throw new OfficeError('invalid-range', 'The range contains no numeric values.');
-  const header = source.headers ? rows.get(start.row)?.[1] : null;
-  return { series: String(header ?? '').trim().slice(0, 80) || 'Value', points };
+  return { series: seriesName(source.headers ? rows.get(start.row)?.[1] : null), points };
 }
