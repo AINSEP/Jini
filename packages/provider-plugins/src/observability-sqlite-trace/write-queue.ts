@@ -222,15 +222,15 @@ export function createWriteQueue(options: WriterOptions) {
   const pending: QueuedWrite[] = [];
   const barrier = createFlushBarrier();
   const link = sharedConnection(options.connect);
-  let using: Promise<unknown> = Promise.resolve();
+  let using: Promise<void> = Promise.resolve();
   let active: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
   let inFlight = 0;
   const losses: LossCounter = { dropped: 0, persisted: 0 };
   const quiet = createIdleCheckpoint(() => {
     const db = link.current();
-    // Close waits for it, as for `use`.
-    if (db) using = Promise.allSettled([using, checkpoint(options, db)]);
+    // Close waits for it, as for `use`, without retaining earlier results.
+    if (db) using = Promise.allSettled([using, checkpoint(options, db)]).then(() => {});
   });
 
   async function writeBatch() {
@@ -288,8 +288,8 @@ export function createWriteQueue(options: WriterOptions) {
     if (closing) return Promise.reject(new Error('The trace is closed.'));
     const result = barrier.flush().then(link.open)
       .then(opened => options.serialize(() => useConnection(opened, work, losses, clearHistory)));
-    // Close waits for it, so the connection is never closed under it.
-    using = Promise.allSettled([using, result]);
+    // Close waits for completion; retaining the result would chain every prior read onto it.
+    using = Promise.allSettled([using, result]).then(() => {});
     return result;
   }
 

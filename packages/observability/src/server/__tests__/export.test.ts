@@ -247,6 +247,24 @@ describe('export', () => {
     expect(sent.map(record => (record.kind === 'span' ? record.errorMessage : null))).toEqual(['overloaded', 'gave up']);
   });
 
+  it('evicts old failed-turn fingerprints during a long AI run', async () => {
+    const sent: ExportedRecord[] = [];
+    const { server } = setup(async batch => { sent.push(...batch); });
+    const { aiTraceSink } = server.recorder;
+    aiTraceSink.record({ kind: 'run_started', traceId: 'trace', runId: 'run', at: 1, agentId: 'agent',
+      provider: null, model: null, sessionId: null, input: null, tags: [] });
+    for (let index = 0; index < 65; index++) aiTraceSink.record({
+      kind: 'model_turn', traceId: 'trace', turnId: String(index), index, startedAt: index + 2, endedAt: index + 3,
+      model: null, input: null, output: null, reasoning: null, usage: null, costUsd: null, costSource: null,
+      ttftMs: null, stopReason: null, error: `Failed step ${index}`,
+    });
+    aiTraceSink.record({ kind: 'run_finished', traceId: 'trace', at: 70, outcome: 'failed',
+      error: { message: 'Failed step 0', code: null },
+      totals: { turns: 65, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } });
+    await server.close();
+    expect(sent.at(-1)).toMatchObject({ name: 'ai.run', errorMessage: 'Failed step 0' });
+  });
+
   it('sends no error text for an app that saves none', async () => {
     const sent: ExportedRecord[] = [];
     const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'type' });

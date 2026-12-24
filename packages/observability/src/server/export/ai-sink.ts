@@ -1,6 +1,7 @@
 /** @file Offers AI model turns and tool calls for export. It asks for no captured text, so none
  * reaches it; only a failure's masked message does. The run itself is exported by the recording port's
  * agent run, so it is offered here only for a failure whose message no turn has already reported. */
+import { createHash } from 'node:crypto';
 import type {
   AiTraceEvent, AiTraceModelTurn, AiTraceRunFinished, AiTraceRunStarted, AiTraceSink, AiTraceToolCall,
 } from '@jini-ai/core/contracts/ai-trace';
@@ -12,12 +13,13 @@ import { aiDetails, hexTraceId, mintSpanId, spanRecord, type SpanFields } from '
 
 /** Runs that never finish must not pile up. */
 const RUN_LIMIT = 500;
+const FAILURE_HISTORY = 64;
 
 type RunStart = Pick<AiTraceRunStarted, 'at' | 'agentId' | 'parentTrace' | 'provider' | 'model'>;
 
 interface Run {
   readonly started: RunStart;
-  /** The messages of turn failures already offered, so the run's own is not sent again when it is
+  /** Fingerprints of recent turn failures already offered, so the run's own is not sent again when it is
    * one of them. A different final failure is still sent. */
   readonly reported: Set<string>;
 }
@@ -75,12 +77,22 @@ function remember(runs: Runs, event: AiTraceRunStarted): void {
   runs.set(event.traceId, { started, reported: new Set() });
 }
 
+const fingerprint = (message: string): string => createHash('sha256').update(message).digest('base64url').slice(0, 22);
+
+function rememberFailure(run: Run, message: string): void {
+  const key = fingerprint(message);
+  // Refresh a repeated failure as it can become the final outcome of a long run.
+  run.reported.delete(key);
+  run.reported.add(key);
+  if (run.reported.size > FAILURE_HISTORY) run.reported.delete(run.reported.keys().next().value!);
+}
+
 function finish(runs: Runs, { sink, text }: AiSinkDependencies, event: AiTraceRunFinished): void {
   const run = runs.get(event.traceId);
   runs.delete(event.traceId);
   if (event.outcome !== 'failed' || sink.allowed() === undefined) return;
   const message = spanErrorMessage(text, { error: event.error });
-  if (message.errorMessage === undefined || run?.reported.has(message.errorMessage) === true) return;
+  if (message.errorMessage === undefined || run?.reported.has(fingerprint(message.errorMessage)) === true) return;
   sink.offer(spanRecord(sink.base(event.at), { ...runSpan(event, run?.started), ...message }));
 }
 
@@ -96,7 +108,9 @@ function offerStep(runs: Runs, { sink, text }: AiSinkDependencies, event: AiTrac
   const run = runs.get(event.traceId);
   const fields = event.kind === 'model_turn' ? turnSpan(event, run?.started, allowed) : toolSpan(event, run?.started, allowed);
   const message = spanErrorMessage(text, { error: event.kind === 'model_turn' ? event.error : event.errorText });
-  if (event.kind === 'model_turn' && message.errorMessage !== undefined) run?.reported.add(message.errorMessage);
+  if (run !== undefined && event.kind === 'model_turn' && message.errorMessage !== undefined) {
+    rememberFailure(run, message.errorMessage);
+  }
   sink.offer(spanRecord(sink.base(event.startedAt), { ...fields, ...message }));
 }
 
