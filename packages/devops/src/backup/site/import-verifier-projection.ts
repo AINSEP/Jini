@@ -38,24 +38,37 @@ export interface ProjectionDeps {
  */
 export async function applyShareProjection(required: { files: Map<string, Buffer>; projection: ShareProjection; manifest: ProjectionManifest; deps: ProjectionDeps }, optional: { signal?: AbortSignal } = {}): Promise<void> {
   const { files, projection, deps } = required;
-  const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
-  placeArchiveMedia({ files, projection, manifest: required.manifest, deps });
+  const { signal } = optional;
+  signal?.throwIfAborted();
+  // Stage path changes so a refused or interrupted validation leaves the original archive intact.
+  const staged = new Map(files);
+  placeArchiveMedia({ files: staged, projection, manifest: required.manifest, deps }, optional);
   const referencedMedia = new Set(projection.media.map(media => "uploads/" + media.storageKey));
-  for (const file of files.keys()) if (file.startsWith("uploads/") && !referencedMedia.has(file)) refuseArchive({ message: "Unreferenced uploads are outside the portable share media policy." });
-  checkProjectedMedia({ files, projection, deps });
-  await admitProjectedDocuments({ files, documents: projection.documents ?? [], deps }, optional);
-  applyDestinationMoves({ files, media: projection.media, deps });
+  for (const file of staged.keys()) {
+    signal?.throwIfAborted();
+    if (file.startsWith("uploads/") && !referencedMedia.has(file)) {
+      deps.refuseArchive({ message: "Unreferenced uploads are outside the portable share media policy." });
+    }
+  }
+  checkProjectedMedia({ files: staged, projection, deps }, optional);
+  await admitProjectedDocuments({ files: staged, documents: projection.documents ?? [], deps }, optional);
+  applyDestinationMoves({ files: staged, media: projection.media, deps }, optional);
+  signal?.throwIfAborted();
+  files.clear();
+  for (const [path, bytes] of staged) files.set(path, bytes);
 }
 
 /** The DB already points at the one public copy; only its portable archive path changes. */
-function placeArchiveMedia(required: { files: Map<string, Buffer>; projection: ShareProjection; manifest: ProjectionManifest; deps: ProjectionDeps }): void {
+function placeArchiveMedia(required: { files: Map<string, Buffer>; projection: ShareProjection; manifest: ProjectionManifest; deps: ProjectionDeps }, { signal }: { signal?: AbortSignal } = {}): void {
   const { deps } = required;
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const byHash = new Map<string, string[]>();
   for (const media of required.projection.media) {
+    signal?.throwIfAborted();
     if (media.sha256) byHash.set(media.sha256, [...(byHash.get(media.sha256) ?? []), media.storageKey]);
   }
   for (const copy of required.manifest.media) {
+    signal?.throwIfAborted();
     const keys = byHash.get(copy.sha256);
     const bytes = required.files.get(copy.path);
     if (!keys || !bytes) refuseArchive({ message: "Archive media is not referenced by the projected database." });
@@ -67,11 +80,12 @@ function placeArchiveMedia(required: { files: Map<string, Buffer>; projection: S
   }
 }
 
-function checkProjectedMedia(required: { files: ReadonlyMap<string, Buffer>; projection: ShareProjection; deps: ProjectionDeps }): void {
+function checkProjectedMedia(required: { files: ReadonlyMap<string, Buffer>; projection: ShareProjection; deps: ProjectionDeps }, { signal }: { signal?: AbortSignal } = {}): void {
   const { deps } = required;
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const documentKeys = new Set(required.projection.documents?.map(document => document.storageKey));
   for (const media of required.projection.media) {
+    signal?.throwIfAborted();
     deps.validateSharePath({ path: "uploads/" + media.storageKey });
     const content = required.files.get("uploads/" + media.storageKey);
     if (!content || media.sha256 && deps.sha256Hex({ bytes: content }) !== media.sha256) refuseArchive({ message: documentKeys.has(media.storageKey) ? "Referenced document blob is missing or corrupt." : "Referenced media is missing or failed its hash." });
@@ -102,11 +116,12 @@ export async function admitProjectedDocuments(required: { files: ReadonlyMap<str
  * The isolated DB owner has already remapped document keys to the new workspace. Move only
  * fully verified bytes, once per source key, and refuse any conflicting destination claim.
  */
-function applyDestinationMoves(required: { files: Map<string, Buffer>; media: readonly ProjectionMedia[]; deps: ProjectionDeps }): void {
+function applyDestinationMoves(required: { files: Map<string, Buffer>; media: readonly ProjectionMedia[]; deps: ProjectionDeps }, { signal }: { signal?: AbortSignal } = {}): void {
   const { files, deps } = required;
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const moves = new Map(required.media.filter(media => media.destinationStorageKey && media.destinationStorageKey !== media.storageKey).map(media => ["uploads/" + media.storageKey, "uploads/" + media.destinationStorageKey]));
   for (const [source, destination] of moves) {
+    signal?.throwIfAborted();
     deps.validateSharePath({ path: destination });
     const bytes = files.get(source);
     if (bytes === undefined) refuseArchive({ message: "Imported document blob is missing." });

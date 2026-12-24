@@ -178,9 +178,9 @@ const PREVIEW_CSP = "sandbox allow-scripts allow-forms allow-popups";
 export interface TemplatePreviewRouteDeps<Post = unknown> {
   readonly workspaceId: string;
   /** Looks the row up by id, any status (the host's `getAdminPostByIdOrSlug`). */
-  getPost(required: { workspaceId: string; idOrSlug: string }): Promise<{ post: Post }>;
+  getPost(required: { workspaceId: string; idOrSlug: string }, optional?: { signal?: AbortSignal }): Promise<{ post: Post }>;
   /** Renders `post` through the pending template choice and pending body (the host's `renderPostPreview`); nothing is persisted. */
-  renderPreview(required: { post: Post; templateChoice: string | null; bodyJson: JsonObject | undefined; bodyHtml: string | undefined }): Promise<{ html: string }>;
+  renderPreview(required: { post: Post; templateChoice: string | null; bodyJson: JsonObject | undefined; bodyHtml: string | undefined }, optional?: { signal?: AbortSignal }): Promise<{ html: string }>;
   /** The host's render failure, with the status and plain-words message it answers; `undefined` for any other error. */
   renderFailure(required: { error: unknown }): { status: number; message: string } | undefined;
   /** Whether `error` is the host's post-not-found error (answered 404 with its own message). */
@@ -223,9 +223,12 @@ export interface AuthorizedTemplatePreviewInput<Post = unknown> {
  */
 export async function renderAuthorizedTemplatePreview<Post>(
   { deps, postId, rawTemplateChoice, body }: AuthorizedTemplatePreviewInput<Post>,
-  _optional: Record<string, never> = {},
+  { signal }: { signal?: AbortSignal | undefined } = {},
 ): Promise<{ html: string }> {
-  const { post } = await deps.getPost({ workspaceId: deps.workspaceId, idOrSlug: postId });
+  const options = signal ? { signal } : {};
+  signal?.throwIfAborted();
+  const { post } = await deps.getPost({ workspaceId: deps.workspaceId, idOrSlug: postId }, options);
+  signal?.throwIfAborted();
   // An absent choice means never chosen; an empty string is the explicit opt-out.
   const overrideTemplateChoice = rawTemplateChoice === undefined ? null : String(rawTemplateChoice);
   // Pending body override (2026-08-12) — POST-only. The body is parsed by whichever of the host's JSON parser or
@@ -237,7 +240,7 @@ export async function renderAuthorizedTemplatePreview<Post>(
   // Laid over a copy of the row for this render only, so the host's `renderPreview` needs no new input.
   const overrides = extractPendingPostFields({ body });
   const draft = Object.keys(overrides).length > 0 ? { ...post, ...overrides } : post;
-  return await deps.renderPreview({ post: draft, templateChoice: overrideTemplateChoice, bodyJson: pendingBodyJson, bodyHtml: pendingBodyHtml });
+  return await deps.renderPreview({ post: draft, templateChoice: overrideTemplateChoice, bodyJson: pendingBodyJson, bodyHtml: pendingBodyHtml }, options);
 }
 
 /**
@@ -248,11 +251,11 @@ export async function renderAuthorizedTemplatePreview<Post>(
  */
 async function handlePreviewRequest(
   { raw, deps, authorize }: TemplatePreviewHandleArgs<unknown>,
-  _optional: { readonly signal: AbortSignal },
+  { signal }: { readonly signal: AbortSignal },
 ): Promise<Response> {
   await authorize({ permission: "content.read" });
   try {
-    const { html } = await renderAuthorizedTemplatePreview({ deps, postId: String(raw.params.postId ?? ""), rawTemplateChoice: raw.query.templateChoice, body: raw.body });
+    const { html } = await renderAuthorizedTemplatePreview({ deps, postId: String(raw.params.postId ?? ""), rawTemplateChoice: raw.query.templateChoice, body: raw.body }, { signal });
     // Never cached: re-requested on every template selection, and a cached response would show
     // the operator a stale template and read as "the picker did nothing" — the exact bug this
     // route exists to fix (mirrors the theme page preview's identical no-store rule).

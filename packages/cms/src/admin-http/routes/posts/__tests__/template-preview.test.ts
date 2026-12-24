@@ -149,3 +149,16 @@ it("renders an unsaved byline and featured image over the saved row", async () =
   });
   expect(log.renders[0]?.post).toEqual({ id: "p1", author: "Sam Example", showAuthor: true, featuredMediaId: null });
 });
+
+it("passes the preview signal to the lookup and stops before rendering if the read is cancelled", async () => {
+  const controller = new AbortController();
+  const reason = new Error("preview closed");
+  const { deps, log } = makeDeps({ getPost: async (_input, options) => {
+    expect(options?.signal).toBe(controller.signal);
+    controller.abort(reason);
+    return { post: { id: "p1" } };
+  } });
+  await expect(renderAuthorizedTemplatePreview({ deps, postId: "p1", rawTemplateChoice: undefined, body: undefined },
+    { signal: controller.signal })).rejects.toBe(reason);
+  expect(log.renders).toEqual([]);
+});

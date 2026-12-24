@@ -77,3 +77,16 @@ it('keeps a rendition whose media reference has no checksum and preserves its by
   });
   expect(map).toEqual(new Map([['uploads/rendition', Buffer.from('derivative byte fixture')]]));
 });
+
+it("stops while checking the projected work and preserves the original archive paths", async () => {
+  const controller = new AbortController();
+  const reason = new Error("stopped");
+  const map = files({ "media/file": "bytes" });
+  const sha256 = sha("bytes");
+  const deps = makeDeps({ sha256Hex: () => { controller.abort(reason); return sha256; } });
+  await expect(applyShareProjection({
+    files: map, projection: { media: [{ storageKey: "file", sha256 }] },
+    manifest: { media: [{ path: "media/file", sha256 }] }, deps,
+  }, { signal: controller.signal })).rejects.toBe(reason);
+  expect(map).toEqual(files({ "media/file": "bytes" }));
+});
