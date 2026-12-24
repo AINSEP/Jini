@@ -219,7 +219,7 @@ function gridLeave({ state, target, view, save, send, close, commitCell, version
   // Opening a cell already marks the workbook dirty, and typing there reports nothing more.
   const unsaved = () => state.dirty || Boolean(state.grid?.editing());
 
-  /** Commit the open cell and take a snapshot after any prior save has acknowledged its changes. */
+  /** Commits an open cell edit, then saves the workbook after any save that is still running. */
   async function saveLatest({ grid, sending, snapshot }) {
     try {
       if (grid.editing()) await grid.finishEditing?.({});

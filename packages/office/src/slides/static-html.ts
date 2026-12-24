@@ -24,8 +24,8 @@ type Parent = DefaultTreeAdapterTypes.ParentNode;
 type Child = DefaultTreeAdapterTypes.ChildNode;
 type Element = DefaultTreeAdapterTypes.Element;
 
-// SVG and MathML parse differently, so outside the HTML namespace only an SVG link is unwrapped: the text it
-// labels stays and the link goes with its address. Custom elements have a hyphen.
+// SVG and MathML parse differently, so nothing outside the HTML namespace is unwrapped. Custom elements have a hyphen.
+// The one exception is an SVG link: the text it labels stays and the link goes with its address.
 const unwraps = ({ tagName, namespaceURI }: Element) => namespaceURI === htmlNamespace
   ? unwrappable.has(tagName) || tagName.includes('-')
   : namespaceURI === svgNamespace && tagName === 'a';

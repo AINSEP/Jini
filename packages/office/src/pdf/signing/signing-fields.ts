@@ -202,7 +202,8 @@ type Placement = NonNullable<SigningBatch['placements']>[number];
 /** `automatic` decides what may be dated unasked; `explicit` what may take a given date. */
 type Ownership = { automatic: Owned; explicit: Owned };
 
-/** The value a newly placed field starts with. A batch never writes another signer's signing date. */
+/** The value a newly placed field starts with. A batch never dates another signer's box for them:
+ * any box that may be a signing date is left to its signer. */
 function placedValue(field: PdfSigningField, initialValue: Placement['initialValue'], owned: Ownership, at: string) {
   const { caption } = field;
   if (field.kind !== 'date') return initialValue;

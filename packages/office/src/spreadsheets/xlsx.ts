@@ -152,7 +152,8 @@ export async function exportXlsx(
   sheets: ReturnType<typeof readSheets>, writeXlsx: WorkbookFileProcessor['writeXlsx'], original?: Uint8Array,
   formats?: Map<string, NumberFormat[]>, grid: Partial<IWorkbookData> = {},
 ) {
-  // The shared writer still handles blank workbooks. Use the layout writer for captured grids.
+  // The shared writer handles new workbooks. The template path retains rich cells and array metadata.
+  // A new workbook with a captured grid takes the layout writer too, to keep its layout.
   if (!original && !grid.sheetOrder) return writeNewWorkbook(sheets, writeXlsx, formats);
   const workbook = original ? await workbookFrom({ bytes: original }) : new ExcelJS.Workbook();
   const names = new Set(sheets.map(({ name }) => name));

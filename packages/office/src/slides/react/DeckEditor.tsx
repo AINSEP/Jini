@@ -62,6 +62,7 @@ function DeckForms({ ui, deck, write, controller }: Pick<SessionProps, 'ui' | 'd
   </div>;
 }
 
+/** Dialogs and the presenter live outside the layout, so every arrangement has them. */
 function DeckOverlays({ ui, deck, bridge, presentation, controller }: Pick<SessionProps, 'ui' | 'deck' | 'bridge' | 'presentation'> & {
   controller: ReturnType<typeof useDeckController>;
 }) {

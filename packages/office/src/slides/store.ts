@@ -179,7 +179,8 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     const record = read({ id: deckId });
     if (record.revision !== expectedRevision) throw staleDelete();
     const id = record.id ?? deckId;
-    // The chosen adapter must compare and move or delete atomically if another writer edits the deck.
+    // Compare and delete atomically even if another writer edits the deck after the read.
+    // The chosen adapter must do both, whether it moves the deck to the trash or deletes it.
     const deleted = trash ? trash({ deckId: id, workspaceId, expectedRevision }) : storage.delete!({ id, revision: expectedRevision });
     if (!deleted) throw staleDelete();
     changed();
