@@ -51,7 +51,7 @@ function milliseconds({ value, name }: { value: number; name: string }): number 
   throw new InvalidObservabilityInterval(`${name} must be a whole number of milliseconds from 1 to ${LONGEST_DELAY_MS}, got ${String(value)}`);
 }
 
-function nodeHost(overrides: Partial<ProcessWatchHost>): ProcessWatchHost {
+export function nodeHost(overrides: Partial<ProcessWatchHost>): ProcessWatchHost {
   return {
     pid: process.pid,
     now: Date.now,
@@ -75,8 +75,9 @@ interface WatchContext {
   readonly safely: (work: () => void) => void;
 }
 
-/** Processor use is what was spent since the previous reading, as a share of one core. */
-function createSampleReader({ role, host }: WatchContext): () => ResourceSampleSignal {
+/** Processor use since the previous call, as a share of one core; `null` when no time has passed.
+ * Each reader keeps its own previous reading. */
+export function createCpuShareReader({ host }: { host: Pick<ProcessWatchHost, 'cpuUsage' | 'monotonicNow'> }): () => number | null {
   const spent = () => {
     const { user, system } = host.cpuUsage();
     return { micros: user + system, at: host.monotonicNow() };
@@ -87,6 +88,14 @@ function createSampleReader({ role, host }: WatchContext): () => ResourceSampleS
     const elapsed = current.at - previous.at;
     const cpuCores = elapsed > 0 ? (current.micros - previous.micros) / 1_000 / elapsed : null;
     previous = current;
+    return cpuCores;
+  };
+}
+
+function createSampleReader({ role, host }: WatchContext): () => ResourceSampleSignal {
+  const cpuShare = createCpuShareReader({ host });
+  return () => {
+    const cpuCores = cpuShare();
     const { rss, heapUsed, external, arrayBuffers } = host.memoryUsage();
     return { kind: 'resource_sample', at: host.now(), role, pid: host.pid, rss, heapUsed, external, arrayBuffers, cpuCores };
   };

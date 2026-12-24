@@ -303,7 +303,8 @@ reads the page shows. Pass the server's `reader` as `traceTimings`, `clear` as `
 ## Work that does not stop
 
 `createRunawayWatch` warns about a call that keeps repeating at a steady rate, a processor that
-stays busy and a process that keeps freezing. The host reports and ticks it; it reads only the clock
+stays busy, a process that keeps freezing and, when the tick is given `rssBytes`, memory that is
+over its limit or keeps growing. The host reports and ticks it; it reads only the clock
 it is given, starts no timer and saves nothing. A warning holds names your code owns, counts and
 times, so pass names like a route pattern or an operation name, never a URL with ids in it.
 
@@ -335,6 +336,27 @@ setInterval(() => watch.tick({ cpuCores: coresUsedSinceLastTick() }), 60_000);
 - A tick more than 2 minutes after the last one (sleep, a stopped process) starts the windows again.
 - At most 500 names of each kind are tracked. Calls under further names are not tracked at all, so
   they never raise a warning.
+- A `memory` warning says in `memoryValue` whether `value` is the memory `in_use` (over
+  `memoryLimitMb`, held for 15 minutes) or the memory `added` within the hour (`memoryGrowthMb`).
+
+### In the server part
+
+Pass `warnings` to `createObservabilityServer` and it does the reporting and the ticking:
+
+```ts
+const server = createObservabilityServer(dependencies, {
+  warnings: { sink, settings: { expected: ["GET /health"] } },
+});
+server.applyWarningSettings?.({ memoryLimitMb: 4000 }); // while running; what was counted is kept
+```
+
+- It counts the finished requests, operations, outbound calls, database writes, tool calls and job
+  attempts that go through `server.recorder`, before anything folds or drops a record.
+- It reads this process's processor and memory once a minute, whether or not samples are saved, and
+  counts the freezes it watches for, so `freezes: false` also means no freeze warnings.
+- Only this process is watched, not child processes or a browser's renderer.
+- A failure to count never reaches your work and is reported once through `store.onFailure`.
+- Without `warnings` nothing is counted and no timer is started for it. `close` stops the tick.
 
 ## Local log capture
 

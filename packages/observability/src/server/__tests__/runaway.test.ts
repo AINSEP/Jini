@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from 'vitest';
+import { isNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type {
+  ObservabilityStore, RunawaySettings, RunawayWarning, RunawayWarningSink,
+} from '@jini-ai/core/contracts/observability-module';
+import { createObservabilityServer, type ObservabilityServerOptions, type ProcessWatchHost } from '../index.js';
+
+const MINUTE = 60_000;
+const app = { appName: 'app', dataDir: '/data' };
+/** One loud minute is enough to show a repeat. */
+const QUICK: Partial<RunawaySettings> = { repeatMinutes: 1, repeatPerSecond: 1, repeatTimesUsual: 0 };
+
+function fakeHost() {
+  const works: (() => void)[] = [];
+  const cancel = vi.fn();
+  const state = { at: 0, rss: 4, broken: false };
+  const host: Partial<ProcessWatchHost> = {
+    pid: 7,
+    now: () => 1_000 + state.at,
+    monotonicNow: () => {
+      if (state.broken) throw new Error('clock');
+      return state.at;
+    },
+    memoryUsage: () => ({ rss: state.rss, heapUsed: 3, external: 2, arrayBuffers: 1 }),
+    cpuUsage: () => ({ user: 0, system: 0 }),
+    every: ({ work }) => { works.push(work); return cancel; },
+  };
+  return { host, works, state, cancel };
+}
+
+/** A server with warnings on. Its first timer is the watch's tick. */
+function watched(
+  { store, sink }: { store?: ObservabilityStore; sink?: RunawayWarningSink } = {},
+  { settings = {}, options = {} }: { settings?: Partial<RunawaySettings>; options?: ObservabilityServerOptions } = {},
+) {
+  const shown: RunawayWarning[] = [];
+  const fake = fakeHost();
+  const server = createObservabilityServer({ ...app, openStore: () => store }, {
+    ...options,
+    host: fake.host,
+    warnings: {
+      sink: sink ?? { show: ({ warning }) => { shown.push(warning); }, interrupt: () => {}, end: () => {} },
+      settings: { ...QUICK, ...settings },
+    },
+  });
+  const minute = (): void => { fake.state.at += MINUTE; fake.works[0]!(); };
+  return { ...fake, server, shown, minute };
+}
+
+const request = { method: 'GET', path: '/private/path' };
+const times = (count: number, work: () => void): void => { for (let i = 0; i < count; i++) work(); };
+
+describe('createObservabilityServer warnings', () => {
+  it('counts a folded record once, as many calls as it stands for', () => {
+    const { server, shown, minute } = watched();
+    server.recorder.observability.recordFinished!({
+      kind: 'db.query', name: 'db', startedAt: 0, durationMs: 1, outcome: 'success', failed: false,
+      attributes: { 'db.operation': 'insert', 'db.table': 'runs', 'repeat.count': 120 },
+    });
+    minute();
+    expect(shown.map(warning => [warning.cause, 'name' in warning ? warning.name : '', warning.value]))
+      .toEqual([['repeat', 'insert runs', 2]]);
+  });
+
+  it('counts each kind under the saved name, and a request with no route by its method alone', () => {
+    const { server, shown, minute } = watched();
+    const { observability, aiTraceSink } = server.recorder;
+    times(60, () => {
+      observability.trackRequest(request).end({ statusCode: 404, routePattern: 'unmatched' });
+      observability.trackOutboundCall({ method: 'POST', url: 'https://api.example.com/v1/items?key=1' }).end({ statusCode: 200 });
+      observability.trackDbQuery({ system: 'sqlite' }).end({ operation: 'SELECT', table: 'runs' });
+      observability.trackOperation({ name: 'load' }).end({ outcome: 'success', failed: false });
+      aiTraceSink.record({ kind: 'tool_call', name: 'search' } as never);
+      server.recorder.record({ kind: 'job_run', name: 'rebuild', state: 'running' } as never);
+    });
+    minute();
+    expect(shown.map(warning => (warning.cause === 'repeat' ? `${warning.kind} ${warning.name}` : warning.cause)).sort())
+      .toEqual(['job_run rebuild', 'operation load', 'outbound POST api.example.com', 'request GET', 'tool_call search']);
+  });
+
+  it('counts freezes when the store has nowhere to save them', () => {
+    const store = { observability: {}, aiTraceSink: { record: () => {} }, close: async () => {} } as unknown as ObservabilityStore;
+    const { works, state, shown, minute } = watched({ store }, { settings: { freezesPerHour: 1 } });
+    state.at = 2_000;
+    works[1]!();
+    minute();
+    expect(shown.map(warning => [warning.cause, warning.value])).toEqual([['freezes', 1]]);
+  });
+
+  it('says which figure a memory warning carries, and keeps its history when a limit changes', () => {
+    const { server, state, shown, minute } = watched();
+    state.rss = 200_000_000;
+    times(16, minute);
+    expect(shown).toEqual([]);
+    server.applyWarningSettings!({ memoryLimitMb: 100 });
+    minute();
+    expect(shown).toMatchObject([{ cause: 'memory', memoryValue: 'in_use', value: 200_000_000, limit: 100_000_000 }]);
+  });
+
+  it('leaves work unchanged when the sink or the counting throws, and reports a broken counter once', () => {
+    const onFailure = vi.fn();
+    const show = vi.fn(() => { throw new Error('sink'); });
+    const { server, state, minute } = watched({ sink: { show, interrupt: () => {}, end: () => {} } }, { options: { store: { onFailure } } });
+    const { observability } = server.recorder;
+    times(60, () => observability.trackOperation({ name: 'load' }).end({ outcome: 'success', failed: false }));
+    expect(minute).not.toThrow();
+    expect(show).toHaveBeenCalledTimes(1);
+    const tracker = observability.trackRequest(request);
+    state.broken = true;
+    times(2, () => expect(() => tracker.end({ statusCode: 200, routePattern: '/a' })).not.toThrow());
+    expect(onFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts no timer and wraps nothing without the option', async () => {
+    const { host, works } = fakeHost();
+    const server = createObservabilityServer({ ...app, openStore: () => undefined }, { host });
+    expect(works).toEqual([]);
+    expect(isNoopObservabilityPort(server.recorder.observability)).toBe(true);
+    expect(server.applyWarningSettings).toBeUndefined();
+    await server.close();
+  });
+
+  it('stops the tick on close', async () => {
+    const { server, cancel } = watched();
+    await server.close();
+    // The tick and the freeze check.
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+});
