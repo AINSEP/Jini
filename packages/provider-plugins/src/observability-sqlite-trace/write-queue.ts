@@ -148,7 +148,7 @@ async function lostRecords(options: WriterOptions, { opened, batch, cause }: {
   }
   // Connection setup has already classified the failing phase and removed driver details.
   options.report({ error: cause instanceof SqliteTraceFailure ? cause : new SqliteTraceFailure('batch', cause, true) });
-  // Count the entire rolled-back batch.
+  // Count the entire rolled-back batch. Retrying automatically could spin on a broken disk.
   return batch.length;
 }
 
@@ -228,7 +228,7 @@ export function createWriteQueue(options: WriterOptions) {
 
   async function drain() {
     while (pending.length !== 0) {
-      // Yield between slices even with a synchronous host driver.
+      // Yield between batches even with a synchronous host driver.
       await setImmediate();
       await writeBatch();
     }

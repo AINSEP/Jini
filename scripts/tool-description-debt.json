@@ -66,9 +66,6 @@
     ["deployment_ops_set_secret",["missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
     ["deployment_ops_unset_secret",["missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
   ],
-  "packages/observability/src/web-evidence/agent-tools.ts": [
-    ["SITE_EVIDENCE_TOOL_ID",["missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]]
-  ],
   "packages/integrations/src/custom-credentials/agent-tools.ts": [
     ["ids.list",["missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],
     ["ids.verify",["missing opening sentence","missing or empty \"Use when\" section","missing or empty \"Don't use when\" section","missing or empty \"Arguments\" section","missing or empty \"Returns\" section","missing or empty \"Side effects\" section","missing or empty \"Fails when\" section"]],

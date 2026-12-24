@@ -184,7 +184,7 @@ export async function collectPageEvidence(
   const originBaseUrl = verifiedOriginToBaseUrl({ origin });
 
   const { accepted, skipped } = partitionRequestedPaths(deps.paths);
-  const report = (rest: Pick<SiteEvidenceResult, "browser" | "pages" | "skipped">): SiteEvidenceResult => ({
+  const resultWith = (rest: Pick<SiteEvidenceResult, "browser" | "pages" | "skipped">): SiteEvidenceResult => ({
     schemaVersion: "1",
     collectedAt: new Date(startedAt).toISOString(),
     origin: originBaseUrl,
@@ -199,7 +199,7 @@ export async function collectPageEvidence(
   const availability = await deps.openBrowser({});
   if (!availability.available) {
     const reason = deps.observationPolicy.redactMessage({ message: availability.reason });
-    return report({
+    return resultWith({
       browser: { status: "unavailable", reason },
       pages: [],
       skipped: [...skipped, ...accepted.map((path) => skip(path, "browser-unavailable", reason))],
@@ -222,7 +222,7 @@ export async function collectPageEvidence(
       .release({ close: () => availability.browser.close({}) });
   }
 
-  return report({ browser: { status: "available" }, pages, skipped: [...skipped, ...runtimeSkipped] });
+  return resultWith({ browser: { status: "available" }, pages, skipped: [...skipped, ...runtimeSkipped] });
 }
 
 /**

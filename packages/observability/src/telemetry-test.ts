@@ -81,7 +81,8 @@ function scheduleProbeDeadline({ expire }: { expire: () => void }): () => void {
 }
 
 async function sendProbe(
-  { tracker, error, userId, scope }: Parameters<TelemetryTestProbe['send']>[0] & { scope: ProbeScope },
+  // `sample` is the made-up error the caller wants sent: nothing was caught here.
+  { tracker, error: sample, userId, scope }: Parameters<TelemetryTestProbe['send']>[0] & { scope: ProbeScope },
   { scheduleDeadline = scheduleProbeDeadline }: ProbeOptions,
 ): Promise<TelemetryTestResult> {
   let cancel = (): void => {};
@@ -89,7 +90,7 @@ async function sendProbe(
   try {
     const dispatch = tracker.trace({ name: TELEMETRY_TEST_NAME, run: async () => {
       tracker.metric({ name: TELEMETRY_TEST_NAME, value: 1 }, { kind: "counter" });
-      tracker.error({ error }, { context: { operation: TELEMETRY_TEST_NAME } });
+      tracker.error({ error: sample }, { context: { operation: TELEMETRY_TEST_NAME } });
       await tracker.capture({ name: "telemetry_test", userId });
     } });
     // Only this explicit probe waits. A sleeping provider cannot delay the snapshot past the deadline.
