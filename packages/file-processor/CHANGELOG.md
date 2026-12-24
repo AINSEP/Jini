@@ -1,3 +1,13 @@
+## 0.7.50
+
+- PDF and Word exports keep `http`, `https` and `mailto` links, in the body and in headers and footers. Script links are still removed. Text and highlight colors written as `rgb()` or as a basic color name are kept as well.
+
+- Lossless metadata removal now checks the order and image data of every animated PNG frame, and refuses a file where a frame cannot be read.
+
+- Lossless metadata removal no longer lets text through in animated WebP frames, PNG colour profile names, JPEG headers, or GIF looping blocks. A JPEG header thumbnail is removed, and a header or looping block with extra bytes is refused.
+
+- Add an image metadata removal option that preserves the compressed picture, colour profile, and EXIF orientation in JPEG, PNG, WebP, and GIF.
+
 ## 0.7.48
 
 - PDF reading no longer fails when one process also reads PDFs with `pdfjs-dist` (as the `@jini-ai/office` PDF adapter does). When `pdfjs-dist` is installed, the readers built on unpdf use it instead of unpdf's bundled copy. It is a new optional peer dependency. Rendering a page works with either engine. A host that passes unpdf's own canvas factory to that `pdfjs-dist` should leave it out, since the newer renderer asks it for a method it does not have.

@@ -1,3 +1,9 @@
+## 0.7.50
+
+- `resolvePageNavigation` no longer adds the screen path's own query string (such as `?tab=`) to an entity route on a different path. It is still kept when the entity opens on the screen's own path, and when opening the screen itself. A host that relied on the old behaviour must return those values from its entity lookup's `query` (and list them in `allowedQueryParams`).
+
+- Allow chart columns to declare date, currency, percent, or plain number meanings and how missing data is drawn. These meanings format axes, tooltips, and table values consistently.
+
 ## 0.7.49
 
 - Allow the visitor assistant to set published checkboxes, radio buttons and switches with the same confirmation as a text field edit.
