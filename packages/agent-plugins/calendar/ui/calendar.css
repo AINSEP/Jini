@@ -278,8 +278,8 @@
   place-items: center;
   color: var(--jini-calendar-accent);
   cursor: ew-resize;
-  /* It lies over the end of the card, so showing it never re-wraps or squeezes out the title; the
-     clear border leaves the card's edge in view. */
+  /* It lies over the end of the card, so showing it never re-wraps or moves the title; the clear
+     border leaves the card's edge in view. */
   border: .0625rem solid transparent;
   background: var(--jini-calendar-card) padding-box;
 }
@@ -289,6 +289,10 @@
 }
 .jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize,
 .jini-calendar__entry > .jini-calendar__resize[data-dragging] { opacity: 1; }
+/* A one-line card keeps the handle's room at all times, so a long title ends in "…" before it. */
+.jini-calendar__entry:not([data-placed]) > button.jini-calendar__event:has(+ .jini-calendar__resize) {
+  padding-inline-end: calc(1.75em + .125rem);
+}
 /* An hour grid: a card's top and height are its time, its column is its share of an overlap. */
 .jini-calendar__timed > .jini-calendar__entry[data-placed] {
   position: absolute;

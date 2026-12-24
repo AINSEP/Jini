@@ -369,6 +369,13 @@ test('showing the resize handle leaves the title where it was', async () => {
   assert.match(sheet, /-webkit-line-clamp: var\(--jini-calendar-lines, none\);/);
 });
 
+test('a one-line card keeps the room of its resize handle, shown or not', async () => {
+  const sheet = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
+  const width = sheet.match(/\.jini-calendar__entry \.jini-calendar__resize \{[^}]*inline-size: 1\.75em;/);
+  assert.ok(width);
+  assert.match(sheet, /\n\.jini-calendar__entry:not\(\[data-placed\]\) > button\.jini-calendar__event:has\(\+ \.jini-calendar__resize\) \{\s*padding-inline-end: calc\(1\.75em \+ \.125rem\);/);
+});
+
 test('dragging a long event by its middle moves it by the hours dragged', async (t) => {
   const { find, calls, fire } = await mount(t, { events: [meeting] });
   // Picked up in its 10:00 hour, dropped on another card's column at 14:00.
