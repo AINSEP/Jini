@@ -14,7 +14,7 @@ import { PluginLoadError } from "./loader.js";
 import { declaresProviders } from "./runtime-load-target.js";
 import { attachPlugin, detachPlugin, onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
 import { discoverActivePlugins, discoverPlugins, listPluginConflicts } from "./runtime-conflicts.js";
-import { trackPluginStart, warnPluginRuntimeFailure, type RuntimeState } from "./runtime-state.js";
+import { recordPluginStartFailure, trackPluginStart, warnPluginRuntimeFailure, type RuntimeState } from "./runtime-state.js";
 
 type RuntimeArgs<E, O> = { state: RuntimeState<E, O> };
 
@@ -86,8 +86,25 @@ async function runBootConflictPass<E, O>(
     // plugins should run, so none is attached this boot (each would previously have failed its
     // own discovery read here anyway). Logged, not thrown — same isolation as a per-plugin failure.
     warnBootDiscovery({ state, reportedDiscovery, error, step: "Check plugin boot conflicts", message: "boot conflict check failed, no plugin attached" });
-    for (const record of enabledHere) onPluginDisabled({ state, pluginId: record.pluginId });
+    await detachAfterFailedBootCheck({ state, enabledHere, error });
     return null;
+  }
+}
+
+async function detachAfterFailedBootCheck<E, O>({ state, enabledHere, error }: RuntimeArgs<E, O> & {
+  enabledHere: readonly { pluginId: string }[]; error: unknown;
+}): Promise<void> {
+  const { activationRepo, workspaceId } = state.required;
+  for (const { pluginId } of enabledHere) {
+    // A conflict pass may already have quarantined a plugin before it failed.
+    const stillEnabled = await activationRepo.getActivation({ pluginId, workspaceId }).then(row => row?.enabled === true, () => true);
+    if (!stillEnabled) continue;
+    state.startAttempts.delete(pluginId);
+    detachPlugin({ state, pluginId });
+    recordPluginStartFailure({ state, pluginId, error, fallback: {
+      reason: "The plugin could not start because the boot conflict check failed.",
+      code: "PLUGIN_BOOT_CHECK_FAILED",
+    } });
   }
 }
 

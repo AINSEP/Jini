@@ -268,9 +268,13 @@ describe('provider plugin admission', () => {
     const spy = quietWarn();
     // Boot reads activations for its own list (call 1), then the conflict pass reads them again (call 2).
     const { reporter, reports } = recording();
-    const { runtime, importModule } = host([{ id: 'plain', provides: false, enabled: true }], { failListAllCall: 2, runtime: { reporter } });
+    const { runtime, importModule, repo } = host([{ id: 'plain', provides: false, enabled: true }], { failListAllCall: 2, runtime: { reporter } });
     await runtime.attachEnabledPluginsAtBoot();
     expect(importModule).not.toHaveBeenCalled();
+    expect(await repo.getActivation({ pluginId: 'plain', workspaceId: WS })).toMatchObject({ enabled: true });
+    expect(runtime.pluginStartFailure({ id: 'plain' })).toMatchObject({
+      code: 'PLUGIN_BOOT_CHECK_FAILED', reason: 'The plugin could not start because the boot conflict check failed.',
+    });
     expect(spy.mock.calls).toContainEqual(['[plugin-runtime] boot conflict check failed, no plugin attached (error ERR-1111-1111-1111-0001)']);
     expect(reports).toHaveLength(1);
     await runtime.dispose({}, {});

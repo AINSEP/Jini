@@ -3,7 +3,7 @@ import { PluginInvalidError } from "../activation.js";
 import { PluginConflictError } from "../plugin-claims.js";
 import { PluginInstallError } from "../plugin-tool-errors.js";
 import { PluginLoadError } from "./loader.js";
-import { pluginFailureStep } from "../boot-failure.js";
+import { PluginDiscoveryFault, pluginFailureStep } from "../boot-failure.js";
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 /**
@@ -117,12 +117,23 @@ export function createRuntimeState<TEvent, TOptions>(
   };
 }
 
-function pluginStartError({ error }: { error: unknown }): Omit<NonNullable<AdminPluginDto["startFailure"]>, "at"> {
+function pluginStartError({ error, fallback }: { error: unknown; fallback?: { reason: string; code: string } }): Omit<NonNullable<AdminPluginDto["startFailure"]>, "at"> {
+  if (error instanceof PluginDiscoveryFault) return { reason: error.message, ...(error.code ? { code: error.code } : {}) };
   if (error instanceof PluginLoadError) return { reason: error.message, code: error.reason };
   if (error instanceof PluginConflictError) return { reason: error.message, code: "PLUGIN_CONFLICT" };
   if (error instanceof PluginInvalidError) return { reason: error.message, code: "PLUGIN_INVALID" };
   if (error instanceof PluginInstallError && error.code === "PLUGIN_INSTALL_BUSY") return { reason: error.message, code: error.code };
-  return { reason: "The plugin was installed but could not be activated. Review the activation error before enabling it again." };
+  return fallback ?? { reason: "The plugin was installed but could not be activated. Review the activation error before enabling it again." };
+}
+
+/** Record a safe start reason without letting diagnostics replace the actual rejection. */
+export function recordPluginStartFailure<E, O>({ state, pluginId, error, fallback }: {
+  state: RuntimeState<E, O>; pluginId: string; error: unknown; fallback?: { reason: string; code: string };
+}): void {
+  try {
+    state.startFailures.set(pluginId, { at: new Date(state.required.clock.nowMs()).toISOString(),
+      ...pluginStartError({ error, ...(fallback && { fallback }) }) });
+  } catch { /* Failure reporting must never replace the original rejection. */ }
 }
 
 /** A disabled plugin or a newer attempt owns the result even if an older load settles later. */
@@ -136,10 +147,7 @@ export async function trackPluginStart<E, O>(
     if (state.startAttempts.get(pluginId) === attempt) state.startFailures.delete(pluginId);
   } catch (error) {
     if (state.startAttempts.get(pluginId) === attempt) {
-      // Failure reporting must never replace the original rejection.
-      try {
-        state.startFailures.set(pluginId, { at: new Date(state.required.clock.nowMs()).toISOString(), ...pluginStartError({ error }) });
-      } catch { /* A failing host clock leaves the original start outcome intact. */ }
+      recordPluginStartFailure({ state, pluginId, error });
     }
     throw error;
   } finally {
