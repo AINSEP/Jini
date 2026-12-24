@@ -1,4 +1,4 @@
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { FORM_ATTEMPT_FIELD } from "./submission-attempts.js";
 import type { FieldDescriptor } from "./types.js";
 

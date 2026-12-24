@@ -2,7 +2,7 @@ import type { SiteRenderContext } from "../../render-context.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { LISTING_BATCH_DEFAULT, renderListingMore, listingBatchPath, wrapListingItems } from "../../../../../listing/index.js";
 import { featuredImageView, formatProductMoney, type FeaturedImageView } from "../template-render-data.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { formatIsoDate } from "../../../../../widgets/date-label.js";
 import { postDisplayDateIso } from "@jini-ai/core/scheduled-publish";
 

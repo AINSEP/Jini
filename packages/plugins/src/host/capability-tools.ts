@@ -429,9 +429,9 @@ function buildFieldSources<TPost extends PluginCapabilityPost, TDraft, TFamily e
  * the "no data yet" outcome up front so a model reading only this description already knows how to
  * call it and what an empty result means.
  */
-function buildCapabilityToolDescription<TPost extends PluginCapabilityPost, TDraft, TFamily extends string>(host: PluginCapabilityToolsRequired<TPost, TDraft, TFamily>, manifest: PluginManifest, fields: readonly PluginCapabilityFieldSource[]): string {
+function buildCapabilityToolDescription<TPost extends PluginCapabilityPost, TDraft, TFamily extends string>(host: PluginCapabilityToolsRequired<TPost, TDraft, TFamily>, manifest: PluginManifest, fields: readonly PluginCapabilityFieldSource[], optional: { bundled?: boolean } = {}): string {
   const { identityNamespace, legacyIdentityNamespace, beforeSaveHook, text } = host;
-  const identity = readPluginIdentity({ manifest: manifest as unknown as Readonly<Record<string, unknown>>, name: manifest.id, namespace: identityNamespace, legacyNamespace: legacyIdentityNamespace });
+  const identity = readPluginIdentity({ manifest: manifest as unknown as Readonly<Record<string, unknown>>, name: manifest.id, namespace: identityNamespace, legacyNamespace: legacyIdentityNamespace }, optional);
   const fieldText = fields.map((field) => field.description).join(" ") + text.discovery({ terms: [identity.id, ...identity.keywords, ...identity.provides].join(" ") });
   if (runsFreshFor(manifest, beforeSaveHook)) {
     return text.freshDescription({ pluginName: manifest.name, fieldText });
@@ -463,7 +463,7 @@ async function loadEnabledPluginCapabilityToolSources<TPost extends PluginCapabi
       id: capabilityToolIdFor({ pluginId: record.id }),
       pluginId: record.id,
       pluginName: record.manifest.name,
-      description: buildCapabilityToolDescription(host, record.manifest, fields),
+      description: buildCapabilityToolDescription(host, record.manifest, fields, { bundled: record.source === "built-in" }),
       fields,
       runsFresh: runsFreshFor(record.manifest, beforeSaveHook),
     });

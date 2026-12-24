@@ -1,3 +1,4 @@
+import { themeFileHash } from "./theme-file-hash.js";
 import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -28,7 +29,7 @@ export interface ThemeFileResetRouteDeps extends ExploreThemeLookupDeps, ThemeFi
 /** The two reset outcomes: the whole generated release, or one file. */
 type ThemeFileResetResponse =
   | { scope: "release"; restoredFiles: unknown }
-  | { scope: "file"; path: string; wasModified: boolean; bytes: number; content: string | null };
+  | { scope: "file"; path: string; wasModified: boolean; bytes: number; content: string | null; hash?: string };
 
 type ResetArgs = { deps: ThemeFileResetRouteDeps; theme: ExploreTheme; path: string };
 
@@ -56,6 +57,8 @@ function resetGeneratedTree({ deps, theme }: ResetArgs, _optional: Record<string
  * file — a different, more destructive operation than a button labelled Reset should do). Reloaded
  * even when nothing was written, matching the assistant's reset tool: this process's snapshot is
  * stale whenever a different process wrote the theme. `bytes` reports 0 when nothing was written.
+ * `hash` identifies the restored `content`, as GET and PUT do, so the next save has the right
+ * `expectedHash`; it is absent when `content` is null.
  * @complexity O(s) in the file size (host side).
  */
 function resetOneFile({ deps, theme, path }: ResetArgs, _optional: Record<string, never> = {}): ThemeFileResetResponse {
@@ -66,9 +69,10 @@ function resetOneFile({ deps, theme, path }: ResetArgs, _optional: Record<string
   const reset = deps.resetFileFromOriginal({ theme, originalSource, path });
   if (!reset) rejectRoute({ status: 409, error: `'${path}' is not in this theme's original, so there is nothing to reset it to`, code: "NOT_IN_ORIGINAL" });
   deps.reloadTheme({ themeId: theme.manifest.id });
+  const content = reset.bytes > deps.maxThemeFileBytes ? null : deps.readThemeFile({ theme, path });
   return {
-    scope: "file", path, wasModified: reset.wasModified, bytes: reset.wasModified ? reset.bytes : 0,
-    content: reset.bytes > deps.maxThemeFileBytes ? null : deps.readThemeFile({ theme, path }),
+    scope: "file", path, wasModified: reset.wasModified, bytes: reset.wasModified ? reset.bytes : 0, content,
+    ...(content === null ? {} : { hash: themeFileHash({ content }) }),
   };
 }
 

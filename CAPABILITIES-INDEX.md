@@ -2802,6 +2802,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/primitives/errors` | `errorCodeOf`, `errorMessageOf`, `StorageFullError` | universal | — |
 | `@jini-ai/core/primitives/logger` | `Logger`, `LogDiagnosticRecord`, `LogDiagnosticsSink`, `describeLogMeta`, `createConsoleLogger` | universal | — |
 | `@jini-ai/core/text/line-tail` | `captureLineTail` | universal | — |
+| `@jini-ai/core/text/escape` | `escapeHtml`, `escapeXml`, `escapeRegExp`, `EscapeMarkupOptions` | universal | unscanned |
 | `@jini-ai/core/primitives/trim-chars` | `trimCharsEnd`, `trimCharsStart`, `trimChars` | universal | — |
 | `@jini-ai/core/provider-entry` | `defineProviderEntry`, `providerEntryValidator`, `selectProvider`, `createProviderIdAliases`, `invokeProvider`, `resourcePort`, `OperationPort`, `ResourcePort`, `MissingProviderPeerError`, `ProviderRejection`, `ProviderEntry`, `ProviderLoadOptions`, `SelectProviderOptions`, `ProviderIdAliases`, `ProviderHooks`, `ProviderSpan`, `resourceMethods`, `PortDescriptor`, `ResourceHandle`, `ResourceMountOptions`, `checkMethods` | universal | — |
 | `@jini-ai/core/provider-entry/testkit` | `runProviderEntryConformance`, `assertSharedRender`, `ProviderEntryConformance` | universal | — |
