@@ -19,23 +19,36 @@ export async function noteExpired(db: SqliteTraceDatabase, { where, params }: { 
   });
 }
 
-function ensureExpiredIndex(db: SqliteTraceDatabase): Promise<void> | void {
-  // Keep the bounded retention walk on an index even if other counters occupy this table.
-  return db.exec({ sql: `CREATE INDEX IF NOT EXISTS trace_expired_by_time
-    ON trace_counters (value DESC, name DESC) WHERE ${EXPIRED_MARKS}` });
+const TIME_INDEX = 'trace_expired_by_time';
+
+/** Prepare the index outside the deletion transaction. Small histories never need it. */
+export async function prepareExpiredTrim(db: SqliteTraceDatabase, limit: number): Promise<boolean> {
+  const indexed = await db.query({ sql: `SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = '${TIME_INDEX}'` });
+  if (indexed.length > 0) return true;
+  // A batch can remove a set of child errors as well as its directly selected error rows.
+  const near = await db.query({ sql: `SELECT 1 FROM trace_counters WHERE ${EXPIRED_MARKS}
+    LIMIT 1 OFFSET ${REMEMBERED - 2 * limit - 1}` });
+  if (near.length === 0) return false;
+  const sql = `CREATE INDEX IF NOT EXISTS ${TIME_INDEX}
+    ON trace_counters (value DESC, name DESC) WHERE ${EXPIRED_MARKS}`;
+  await (db.buildIndex?.({ sql }) ?? db.exec({ sql }));
+  return true;
 }
 
-export async function trimExpired(db: SqliteTraceDatabase, limit: number): Promise<number> {
-  // Use the name index for a bounded existence check. Small histories need no second index.
-  const excess = await db.query({ sql: `SELECT 1 FROM trace_counters WHERE ${EXPIRED_MARKS} LIMIT 1 OFFSET ${REMEMBERED}` });
-  if (excess.length === 0) return 0;
-  await ensureExpiredIndex(db);
-  return db.run({
+export async function trimExpired(db: SqliteTraceDatabase, limit: number, indexed: boolean): Promise<boolean> {
+  if (!indexed) {
+    // A second writer can fill the remaining space since the preparation check. In that case
+    // schedule another batch with the index, instead of sorting all its markers here.
+    const excess = await db.query({ sql: `SELECT 1 FROM trace_counters WHERE ${EXPIRED_MARKS} LIMIT 1 OFFSET ${REMEMBERED}` });
+    return excess.length > 0;
+  }
+  const removed = await db.run({
     sql: `DELETE FROM trace_counters WHERE name IN
-      (SELECT name FROM trace_counters WHERE ${EXPIRED_MARKS} ORDER BY value DESC, name DESC
-        LIMIT ? OFFSET ${REMEMBERED})`,
+      (SELECT name FROM trace_counters INDEXED BY ${TIME_INDEX} WHERE ${EXPIRED_MARKS}
+        ORDER BY value DESC, name DESC LIMIT ? OFFSET ${REMEMBERED})`,
     params: [limit],
   });
+  return removed === limit;
 }
 
 export function wasExpired(query: Query, errorId: string): boolean {

@@ -6,7 +6,7 @@
 import { setImmediate } from 'node:timers/promises';
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
-import { noteExpired, trimExpired } from './expired-errors.js';
+import { noteExpired, prepareExpiredTrim, trimExpired } from './expired-errors.js';
 import { SAME_TAGS, scopeValues, type TraceScope } from './scope.js';
 import { SIGNAL_TIMES, tableNames } from './signal-tables.js';
 
@@ -106,7 +106,7 @@ function resumeScan(db: ScanOwner, scope: readonly string[]): Scan {
   const previous = db[RETENTION_SCAN];
   const cursors = previous?.scope === key ? previous.cursors : new Map<string, Candidate>();
   // Cursor state follows the connection and is released with it. It never enters the trace file.
-  if (Object.isExtensible(db)) db[RETENTION_SCAN] = { scope: key, cursors };
+  if (Object.isExtensible(db)) Object.defineProperty(db, RETENTION_SCAN, { value: { scope: key, cursors }, configurable: true });
   return { cursors, finished: new Set<string>(), more: false };
 }
 
@@ -148,7 +148,8 @@ function candidate(table: string, row: SqliteTraceRow): Candidate {
   return { source: table, id: row.id as number | bigint, key: row.sort_key as Candidate['key'], at: Number(row.at) };
 }
 
-/** The next indexed candidate window, with eligibility checked only for those rows. */
+/** The oldest eligible rows of one table, read in the order of its time index. */
+// Only the rows in the current candidate window are checked for eligibility.
 async function oldestOf(input: Batch, table: string, newest: number): Promise<Candidate[]> {
   const { scan } = input;
   if (scan.finished.has(table)) return [];
@@ -279,15 +280,15 @@ async function deleteOwned(input: Batch, runs: readonly SqliteTraceRow[]) {
   return { pending, childrenRemoved: BATCH_SIZE - remaining };
 }
 
-async function deleteSelected(input: Batch, selected: readonly Candidate[]) {
+async function deleteSelected(input: Batch, selected: readonly Candidate[], expiredIndex: boolean) {
   const runs = await deleteRuns(input, selected);
   let removed = runs.removed;
   for (const table of detachedTables(input)) {
     const rows = await stillEligible(input, table, selected);
     if (rows.length) removed += await deleteRows(input, table, rows);
   }
-  const trimmed = input.counted ? await trimExpired(input.db, BATCH_SIZE) : 0;
-  return { removed, childrenRemoved: runs.childrenRemoved, pending: runs.pending || trimmed === BATCH_SIZE };
+  const markersPending = input.counted && await trimExpired(input.db, BATCH_SIZE, expiredIndex);
+  return { removed, childrenRemoved: runs.childrenRemoved, pending: runs.pending || markersPending };
 }
 
 /** Rowid spans, not counts: two index probes per table instead of a scan. */
@@ -366,13 +367,14 @@ async function pruneBatch(pass: Pass, progress: Progress): Promise<boolean> {
   const batch = { ...pass, pressure: progress.bytes > progress.target, pressureBatchSize: progress.pressureBatchSize };
   const { selected, pressure } = await planBatch(batch);
   if (!selected.length && !batch.counted) return !batch.scan.more;
-  const deleted = await pass.db.transaction({ work: () => deleteSelected(batch, selected) });
+  const expiredIndex = batch.counted && await prepareExpiredTrim(pass.db, BATCH_SIZE);
+  const deleted = await pass.db.transaction({ work: () => deleteSelected(batch, selected, expiredIndex) });
+  if (selected.length === 0) return !deleted.pending && !batch.scan.more;
   const removed = deleted.removed + deleted.childrenRemoved;
   progress.removed += removed;
   progress.removedRoots += deleted.removed;
   progress.bytes = checkedNumber(await pass.usedBytes(), 0);
   if (pressure && removed > 0) tighten(pass, progress);
-  if (selected.length === 0) return !deleted.pending && !batch.scan.more;
   return !deleted.pending && !batch.scan.more && passIsDone({ bytes: progress.bytes, target: progress.target, pressure, selected: selected.length });
 }
 
