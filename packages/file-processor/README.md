@@ -157,6 +157,30 @@ Reinstall to update your lockfile. Advisories: [GHSA-42h4-gpjh-8xhf](https://git
 [GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj),
 [GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp).
 
+pptxgenjs 4.0.1 declares an affected image-size version. If you install the PowerPoint peer,
+override image-size in your app. pptxgenjs does not load
+image-size, so the override changes no output.
+
+For npm, merge this into your app's root `package.json`:
+
+```json
+{
+  "overrides": {
+    "pptxgenjs": { "image-size": "^2.0.3" }
+  }
+}
+```
+
+For pnpm, merge it into the root `pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  'pptxgenjs>image-size': ^2.0.3
+```
+
+Reinstall to update your lockfile. Advisories: [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq),
+[GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr).
+
 Add an app-owned `FileExtractor` the same way, for example one that performs OCR on PDFs.
 Without an extractor, a recognized PDF, DOCX or XLSX returns `unsupported_type` with copy
 explaining that the format is not enabled. Built-in Office extractors verify ZIP expansion
