@@ -128,6 +128,8 @@ keeps its rule tables (denied and confirmation-required settings) and tool metad
 to `@jini-ai/core/settings`'s `buildSettingsRegistrations` itself.
 
 **Provides**: `settingsConfirmWrite(args)` → a `SettingsConfirmWriteFn` for `SettingsToolDeps.confirmWrite`.
+It resolves `false` only for a decline. A run that ended, an expired card, or a plugin or chat
+selection that changed while the card was open rejects with a `ToolInputError` that says which.
 
 ```ts
 import { settingsConfirmWrite } from "@jini-ai/cms/settings/site/settings-confirm-write";

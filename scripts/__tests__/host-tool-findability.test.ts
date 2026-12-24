@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { buildAgentPluginToolRegistrations } from '../../packages/agent-plugins/src/lifecycle/host-tools/skill-tool.js';
+import { createAgentPluginGuidanceCatalog } from '../../packages/agent-plugins/src/site/tool-catalog.js';
 import { PAGE_CAPABILITIES, NAVIGATION_CAPABILITIES } from '../../packages/agentic/src/core/page-capabilities.js';
 import { mailProviderAgentToolCatalog } from '../../packages/user-management/src/mail/status/provider-agent-tools.js';
 import { mailStatusAgentToolCatalog } from '../../packages/user-management/src/mail/status/agent-tools.js';
@@ -360,6 +361,7 @@ async function shippedSearchDescriptors(): Promise<ToolDescriptor[]> {
   const shipped = [
     ...descriptors, ...databaseDescriptors(),
     ...PAGE_CAPABILITIES, ...NAVIGATION_CAPABILITIES,
+    ...descriptorsFrom(createAgentPluginGuidanceCatalog({ permission: 'plugin.use', description: 'Load plugin guidance.' })),
     ...descriptorsFrom([...mailProviderAgentToolCatalog, ...mailStatusAgentToolCatalog, ...mailDeliveryAgentToolCatalog]),
   ];
   for (const descriptor of shipped) {
@@ -398,6 +400,10 @@ test('everyday requests rank the matching tool first', async () => {
     ['what can this site do', 'site_describe_capabilities'],
     ['open the home page', 'page.navigate'],
     ['open a page by name', 'page.navigate'],
+    ['open the plugin screen', 'page.navigate'],
+    ['bring up the plugin screen', 'page.navigate'],
+    ['show me the plugin screen', 'page.navigate'],
+    ['take me to the plugin screen', 'page.navigate'],
     ['copy this page', 'content_duplicate'],
     ['read this file', 'fs_read_file'],
     ['set up spam checking for comments', 'comments_set_provider'],

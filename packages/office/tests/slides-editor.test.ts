@@ -3,7 +3,7 @@ import type { JSDOM } from 'jsdom';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { blankSlide, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
+import { blankSlide, defaultDeckStyle, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
 import {
   createDocumentsUi, DeckEditor, DeckExportMenu, DeckFilmstrip, DeckInspector, DeckStatus, DeckToolbar, SlidesPage,
   useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
@@ -12,12 +12,12 @@ import { SlideCodeField } from '../src/slides/react/SlideCodeField.js';
 
 const { window } = await vi.hoisted(async () => {
   const { JSDOM: Dom } = await import('jsdom');
-  const dom = new Dom('<!doctype html><body></body>', { url: 'https://example.test/' });
+  const dom = new Dom('<!doctype html><body></body>', { url: 'https://example.test/', pretendToBeVisual: true });
   // React reads the DOM globals when it is first imported.
   for (const name of ['window', 'document', 'navigator', 'location', 'HTMLElement', 'HTMLButtonElement', 'Node', 'Element', 'MutationObserver'] as const) {
     Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true, writable: true });
   }
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window) });
   dom.window.HTMLCanvasElement.prototype.getContext = () => null;
   // jsdom has no modal dialogs.
   dom.window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -65,13 +65,16 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
 
 let host: HTMLElement;
 let root: Root;
-beforeEach(() => {
+beforeEach(async () => {
+  window.history.replaceState(null, '', '/');
   host = document.body.appendChild(document.createElement('main'));
   root = createRoot(host);
+  await settle();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -324,14 +327,49 @@ it('presents with one exit, named controls and the slide focused', async () => {
   expect(document.activeElement).toBe(button('Present'));
 });
 
-it('closes a pop-up from its named X button', async () => {
-  await render(editor(fakeHost()));
-  await press(button('Rename'));
+it('closes the New deck pop-up from its named X button', async () => {
+  await render(slidesPage(fakeHost()));
+  await press(button('New deck'));
   const close = host.querySelector('dialog')!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
   expect(close.textContent).toBe('');
   expect(close.querySelector('svg')).not.toBeNull();
   await press(close);
   expect(host.querySelector('dialog')).toBeNull();
+});
+
+it('opens rename beside the editor without a modal', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Rename'));
+  const form = host.querySelector('aside[aria-label="Rename deck"] form');
+  expect(form?.querySelector('input')?.value).toBe('Deck 1');
+  expect(host.querySelector('dialog')).toBeNull();
+});
+
+it('closes the rename panel on Escape and returns focus to its button', async () => {
+  await render(editor(fakeHost()));
+  await press(button('Rename'));
+  expect(document.activeElement).toBe(host.querySelector('aside input'));
+  await key('Escape');
+  expect(host.querySelector('aside[aria-label="Rename deck"]')).toBeNull();
+  expect(document.activeElement).toBe(button('Rename'));
+});
+
+it('keeps one side panel open at a time', async () => {
+  // An HTML deck measures its slides, and jsdom has neither observer.
+  const observer = class { observe() {} unobserve() {} disconnect() {} };
+  vi.stubGlobal('ResizeObserver', observer);
+  vi.stubGlobal('IntersectionObserver', observer);
+  const fake = fakeHost();
+  // Only an HTML deck has a style guide button.
+  fake.decks.set(uuid(1), { ...fake.decks.get(uuid(1))!, style: defaultDeckStyle });
+  await render(editor(fake));
+  await press(button('Rename'));
+  await press(button('Style guide'));
+  expect(host.querySelectorAll('aside.jini-office-slide-side-form')).toHaveLength(1);
+  expect(host.querySelector('aside[aria-label="Deck style guide"]')).not.toBeNull();
+  await press(button('Rename'));
+  expect(host.querySelectorAll('aside.jini-office-slide-side-form')).toHaveLength(1);
+  expect(host.querySelector('aside[aria-label="Rename deck"]')).not.toBeNull();
 });
 
 /** Stands in for a drag: one button per drop of an item at a position. */
@@ -707,8 +745,28 @@ it('counts dialog padding in its width, so the full-window presenter fits', asyn
   const style = document.head.appendChild(document.createElement('style'));
   style.textContent = await readFile(new URL('../src/slides/styles.css', import.meta.url), 'utf8');
   try {
-    await render(editor(fakeHost()));
-    await press(button('Rename'));
+    const fake = fakeHost();
+    await render(createElement(DeckEditor, { ...fake, id: uuid(1), presentation: { mode: 'presenter', slideId: uuid(100) } }));
     expect(window.getComputedStyle(host.querySelector('dialog')!).boxSizing).toBe('border-box');
   } finally { style.remove(); }
+});
+
+it('says so when a host connects no assistant, instead of dropping the request', () => {
+  const fake = fakeHost();
+  const ui = createDocumentsUi({ decks: fake.bridge.decks, invoke: fake.ui.invoke as never });
+  expect(() => ui.composeForAssistant('Revise slide 1')).toThrow('no assistant is connected');
+});
+
+it('runs a chosen file import with the controls a host gets by default, and reports the result', async () => {
+  const { ui, bridge } = fakeHost();
+  const importPresentation = vi.fn(async (_file: File): Promise<never> => {
+    throw Object.assign(new Error('The file is damaged.'), { code: 'bad-format' });
+  });
+  await render(createElement(SlidesPage, { ui, bridge: { ...bridge, importPresentation } }));
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'bad.pptx')], configurable: true });
+  await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });
+  await settle();
+  expect(importPresentation).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('bad.pptx: The file is damaged. [bad-format]');
 });

@@ -179,8 +179,8 @@ function validatePackage(files: Map<string, Buffer>, deps: PluginInstallDeps): P
 type IdentityScan = Pick<typeof import('node:fs/promises'), 'lstat' | 'readdir' | 'readFile'>;
 type InstalledIdentity = ReturnType<typeof readPluginIdentity> & { readonly publisher?: string };
 
-function identityOf(manifest: PluginManifest, deps: PluginInstallDeps, name = manifest.id): InstalledIdentity {
-  return readPluginIdentity({ manifest: manifest as unknown as Readonly<Record<string, unknown>>, name, namespace: deps.identityNamespace, legacyNamespace: deps.legacyIdentityNamespace });
+function identityOf(manifest: PluginManifest, deps: PluginInstallDeps, optional: { bundled?: boolean } = {}): InstalledIdentity {
+  return readPluginIdentity({ manifest: manifest as unknown as Readonly<Record<string, unknown>>, name: manifest.id, namespace: deps.identityNamespace, legacyNamespace: deps.legacyIdentityNamespace }, optional);
 }
 
 function assertIdentityFree(candidate: InstalledIdentity & { family: string; localId: string }, installed: Parameters<typeof assertPluginIdentityAvailable>[0]['installed']): void {
@@ -293,7 +293,7 @@ async function checkDestination(manifest: PluginManifest, input: PluginInstallIn
   });
   const candidate = { ...identityOf(manifest, deps), family: "site-runtime", localId: manifest.id };
   assertIdentityFree(candidate, (deps.builtInManifests ?? []).map(builtIn => ({
-    ...identityOf(builtIn, deps), family: "site-runtime", localId: builtIn.id, version: builtIn.version, enabled: false,
+    ...identityOf(builtIn, deps, { bundled: true }), family: "site-runtime", localId: builtIn.id, version: builtIn.version, enabled: false,
   })));
   for (const localId of entries) await assertSlotIdentityFree({ scan, root, localId, candidate, deps });
   await assertSlotAvailable({ manifest, entries, root, deps });

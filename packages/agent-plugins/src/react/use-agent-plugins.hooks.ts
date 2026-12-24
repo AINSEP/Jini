@@ -223,6 +223,8 @@ export function useAgentPlugins({ port, locale, t, useFetchQuery, useFetchMutati
       const known = isApiError(e) && e.code ? toggleRefusalKeys[e.code] : undefined;
       setToggleError(known ? translatePlugins({ locale, key: known })
         : describeApiError({ e, fallback: translatePlugins({ locale: locale, key: "failed to update agent plugin" }) }));
+      // The server can save the switch and then fail a follow-up step: show what it holds now.
+      await reload();
     } finally {
       setTogglingIds((ids) => withId({ ids, pluginId: plugin.pluginId, present: false }));
     }

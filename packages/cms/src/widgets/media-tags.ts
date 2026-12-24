@@ -1,6 +1,6 @@
 import type { MarkerAttribute } from "./markers/marker.js";
 import { NO_MARKER_ATTRIBUTES, mediaAltAttrValue, mediaDimensionAttr, resolveEmbedHtmlAttributes, mergeMediaClassAttr, attributeValueHtml, mergeMediaExtraAttributes } from "./media-attributes.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 import { readCaptionTrackInput, renderCaptionTrack } from "./caption-track.js";
 
 /** Names {@link renderImageTag} renders itself at a fixed position — kept out of

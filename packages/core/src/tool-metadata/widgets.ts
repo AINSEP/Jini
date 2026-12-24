@@ -148,6 +148,7 @@ export const toolMetadata = {
   },
   "widgets_trash_instance": {
     title: "Move a widget to Trash",
+    summary: "This moves the selected widget to the Trash, where it can be restored.",
     search: {
       keywords: "widget delete remove trash soft recover instance library placeholder take off footer sidebar header",
       queries: [

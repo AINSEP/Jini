@@ -88,7 +88,10 @@ function formatBody(parent: Ast.ParentNode, format: 'docx' | 'pdf'): void {
 
 function region({ input, node, budget }: { input: string | undefined; node: Ast.Element | undefined; budget: WriteBudget }): string {
   if (input !== undefined) return cleanDocxHtml({ source: input, maxBlocks: budget.maxBlocks, externalLinks: true });
-  return node ? serialize(node) : '';
+  if (!node) return '';
+  const inline = serialize(node);
+  // The editor's region is inline text with breaks. Outside a paragraph the Word writer makes each break a blank line.
+  return node.childNodes.some(child => child.nodeName === 'br') ? `<p>${inline}</p>` : inline;
 }
 
 function pageGeometry(page: RichPageSetup, embedded: ReturnType<typeof readSetup>) {

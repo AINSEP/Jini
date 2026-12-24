@@ -1,6 +1,7 @@
 import type { DocumentsUi } from '../ports.js';
 import { useState, type CSSProperties } from 'react';
 import { pdfSignatureFonts, type PdfSignatureAppearance, type PdfSignatureFont, type PdfSignatureImage, type PdfSigningKind } from '@jini-ai/office/pdf';
+import { pdfErrorText } from './pdf-errors.js';
 import { SigningDialog } from './signing-dialog.js';
 import { typedInitialsImage, pngUrl, SigningPad, SigningUpload } from './signing-images.js';
 
@@ -144,7 +145,7 @@ export function SignatureDialog({ ui, useAdoptionHook = useAdoption, signer, cur
         : <SignatureImages ui={ui} key={method} method={method} images={adoption.images} change={adoption.changeImage} pending={adoption.pending} fieldKind={fieldKind} />}
       {!createOnce && <label className="jini-office-sign-check"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.currentTarget.checked)} />
         {t('Save signature for reuse')}</label>}
-      {error && <p role="alert">{t(error)}</p>}
+      {error && <p role="alert">{pdfErrorText(error, t)}</p>}
       <div className="jini-office-pdf-controls">
         <button type="button" className="jini-office-button" disabled={busy} onClick={close}>{t('Cancel')}</button>
         <button className="jini-office-button is-primary" disabled={!enabled}>{t(signatureAction(createOnce, fieldKind))}</button>

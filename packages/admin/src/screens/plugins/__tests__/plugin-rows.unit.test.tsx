@@ -54,6 +54,12 @@ it("expands owner-facing details, preserves separate inspect and state controls,
   expect(row.getByRole("button", { name: "Manage connections" })).toBeVisible();
   expect(row.getByText("Built in")).toBeVisible();
   expect(row.queryByRole("button", { name: /Uninstall/ })).toBeNull();
+  // The label sits outside the actions column, and the uninstall column stays filled, so Inspect lines up across rows.
+  const inspectButton = row.getByRole("button", { name: "Inspect package files — Data Check" });
+  expect(row.getByText("Built in")).toHaveClass("jini-agent-plugin-row-builtin");
+  expect(inspectButton.parentElement).not.toContainElement(row.getByText("Built in"));
+  expect(inspectButton.nextElementSibling).not.toBeVisible();
+  expect(inspectButton.nextElementSibling).toBeDisabled();
   expect(row.getByRole("button", { name: "Inspect package files — Data Check" }).getAttribute("title")).toBe("Inspect package files");
   await user.click(row.getByRole("button", { name: "Inspect package files — Data Check" }));
   expect(inspect).toHaveBeenCalledTimes(1);

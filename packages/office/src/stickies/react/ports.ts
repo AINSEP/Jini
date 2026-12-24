@@ -20,6 +20,8 @@ export type StickyEditorUi = {
   useT: () => Translate;
   IconButton: ComponentType<ComponentPropsWithRef<'button'> & { label: string; icon: string }>;
   describeFailure: (error: unknown) => string;
+  /** Most characters the text box takes, to match the store's limit. No limit by default. */
+  maxTextLength?: number | undefined;
   draftControl?: (control: 'text' | 'discard', note: StickyNote, label: string) => Record<string, string | boolean>;
 };
 export type StickyReadUi = {
@@ -34,6 +36,8 @@ export type StickyBoardUi = StickyEditorUi & StickySearchUi & {
   navigate: (hash: string) => void;
   /** `false` hides the To-do conversion for hosts without tasks. */
   tasksAvailable?: boolean | undefined;
+  /** Host classes added to the board's two styled buttons: "New sticky" and the drag handle. */
+  buttonClassNames?: { create?: string | undefined; handle?: string | undefined } | undefined;
   EmptyState: ComponentType<{ title: string; hint?: string }>;
   WorkspaceConfirmation: ComponentType<{ title: string; body: ReactNode; confirmLabel: string;
     onCancel: () => void; onConfirm: () => Promise<void> }>;

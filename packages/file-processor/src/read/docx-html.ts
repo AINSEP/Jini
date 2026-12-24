@@ -5,6 +5,15 @@ import { requireWithin } from '../base/limits.js';
 const tags: readonly string[] = ['p', 'div', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'b', 'em', 'i', 's',
   'strike', 'del', 'u', 'code', 'pre', 'blockquote', 'sub', 'sup', 'mark', 'ul', 'ol', 'li', 'br', 'hr', 'a', 'img',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'];
+// Plain HTML wrappers can hold what a person wrote, such as columns or a table of contents. Each becomes a `div`.
+// So does every other element a browser shows on its own line, which keeps its words apart from their neighbors.
+const wrapperTags: readonly string[] = ['section', 'nav', 'article', 'aside', 'main', 'header', 'footer', 'figure', 'figcaption',
+  'address', 'caption', 'center', 'details', 'dialog', 'dir', 'dl', 'dt', 'dd', 'fieldset', 'form', 'hgroup', 'legend', 'search', 'summary'];
+// These hold code, fallback text or a list of choices rather than what a person wrote, so they go with their contents.
+// Any other unknown element is unwrapped: the element goes and its contents stay in its place.
+const nonContentTags: ReadonlySet<string> = new Set(['script', 'style', 'template', 'noscript', 'iframe', 'noembed', 'noframes',
+  'xmp', 'plaintext', 'title', 'textarea', 'select', 'optgroup', 'option', 'datalist', 'object', 'embed', 'applet', 'audio',
+  'video', 'canvas', 'frame', 'frameset']);
 const blockTags: readonly string[] = ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'li', 'hr', 'img', 'tr'];
 const rasterTypes: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 // Editors rewrite hex colors as rgb() once a document is reloaded. Both converters read these forms.
@@ -125,19 +134,48 @@ function countElement(node: Ast.Element, state: Context): void {
   }
 }
 
-function keepNode({ node, depth, state }: { node: Ast.ChildNode; depth: number; state: Context }): boolean {
+function wrapperAsDiv(node: Ast.Element): void {
+  // A menu is a list, and its items need one around them.
+  const name = node.tagName === 'menu' ? 'ul' : wrapperTags.includes(node.tagName) ? 'div' : undefined;
+  if (!name) return;
+  node.tagName = node.nodeName = name;
+  // Only formatting survives, so a wrapper can never turn into page setup.
+  node.attrs = node.attrs.filter(attr => attr.name === 'style');
+}
+
+/** Takes a table's captions out, to stand ahead of it: loose inside a table, the writers lose or misplace their words. */
+function takeCaptions(node: Ast.Element): Ast.ChildNode[] {
+  if (node.tagName !== 'table') return [];
+  const captions = node.childNodes.filter(child => child.nodeName === 'caption');
+  node.childNodes = node.childNodes.filter(child => child.nodeName !== 'caption');
+  return captions;
+}
+
+/** The nodes that stay in the place of `node`. The depth limit also counts unwrapped elements. */
+function cleanNode({ node, depth, state }: { node: Ast.ChildNode; depth: number; state: Context }): Ast.ChildNode[] {
   state.nodes++;
   requireWithin({ count: state.nodes, max: state.maxNodes, message: 'The Word HTML contains too many nodes.' });
   requireWithin({ count: depth, max: 64, message: 'The Word HTML is nested too deeply.' });
-  if (!defaultTreeAdapter.isElementNode(node)) return defaultTreeAdapter.isTextNode(node);
+  if (!defaultTreeAdapter.isElementNode(node)) return defaultTreeAdapter.isTextNode(node) ? [node] : [];
   // Drop whole foreign and active subtrees, including SVG, MathML and templates.
-  if (node.namespaceURI !== html.NS.HTML || !tags.includes(node.tagName)) return false;
+  if (node.namespaceURI !== html.NS.HTML || nonContentTags.has(node.tagName)) return [];
+  const before = takeCaptions(node).flatMap(caption => cleanNode({ node: caption, depth, state }));
+  wrapperAsDiv(node);
+  if (!tags.includes(node.tagName)) {
+    cleanChildren({ parent: node, depth: depth + 1, state });
+    return node.childNodes;
+  }
   cleanAttributes(node, state);
   // An image whose source was rejected cannot appear as a broken placeholder with attacker-controlled attributes.
-  if (node.tagName === 'img' && !node.attrs.some(attr => attr.name === 'src')) return false;
+  if (node.tagName === 'img' && !node.attrs.some(attr => attr.name === 'src')) return [];
   countElement(node, state);
-  node.childNodes = node.childNodes.filter(child => keepNode({ node: child, depth: depth + 1, state }));
-  return true;
+  cleanChildren({ parent: node, depth: depth + 1, state });
+  return [...before, node];
+}
+
+function cleanChildren({ parent, depth, state }: { parent: Ast.ParentNode; depth: number; state: Context }): void {
+  parent.childNodes = parent.childNodes.flatMap(node => cleanNode({ node, depth, state }));
+  for (const node of parent.childNodes) node.parentNode = parent;
 }
 
 function boundedTree(maxSiblings: number): typeof defaultTreeAdapter {
@@ -168,6 +206,6 @@ export function cleanDocxHtml({
   const { maxNodes = 50_000, maxSiblings = 4096, maxTableCells = 10_000 } = structure;
   const fragment = parseFragment(source, { treeAdapter: boundedTree(maxSiblings) });
   const state = { paged, nodes: 0, blocks: 0, cells: 0, maxBlocks, externalLinks, generatedStyles, rasterValidation, maxNodes, maxTableCells };
-  fragment.childNodes = fragment.childNodes.filter(node => keepNode({ node, depth: 1, state }));
+  cleanChildren({ parent: fragment, depth: 1, state });
   return serialize(fragment);
 }

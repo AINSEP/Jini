@@ -190,6 +190,7 @@ export const SETTINGS_DIALOG_HI: TranslationDict = {
   'Type': 'प्रकार',
   'Uninstall': 'अनइंस्टॉल करें',
   'Unsaved': 'सहेजा नहीं गया',
+  'Use a code-agent CLI': 'कोड-एजेंट CLI का उपयोग करें',
   'Use default, safe tool permissions': 'डिफ़ॉल्ट, सुरक्षित टूल अनुमतियों का उपयोग करें',
   'Use detected path': 'पहचाना गया पाथ उपयोग करें',
   'Use your own API credentials': 'अपने खुद के API क्रेडेंशियल का उपयोग करें',

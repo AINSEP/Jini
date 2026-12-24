@@ -52,6 +52,7 @@
       "./fetch": "universal",
       "./text": "universal",
       "./text/line-tail": "universal",
+      "./text/escape": "universal",
       "./agent-handles": "universal",
       "./sortable": "universal",
       "./settings": "universal",
@@ -633,6 +634,11 @@
       "types": "./dist/text/index.d.ts",
       "import": "./dist/text/index.js",
       "default": "./dist/text/index.js"
+    },
+    "./text/escape": {
+      "types": "./dist/text/escape.d.ts",
+      "import": "./dist/text/escape.js",
+      "default": "./dist/text/escape.js"
     },
     "./text/line-tail": {
       "types": "./dist/text/line-tail.d.ts",

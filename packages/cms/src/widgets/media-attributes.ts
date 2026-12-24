@@ -1,6 +1,6 @@
 import { parseEmbedHtmlAttributes } from "./markers/html-attributes.js";
 import type { MarkerAttribute } from "./markers/marker.js";
-import { escapeHtml } from "@jini-ai/core/text";
+import { escapeHtml } from "@jini-ai/core/text/escape";
 
 /**
  * Builds a real `<img>` tag from an already-resolved, already-validated media reference — the ONE

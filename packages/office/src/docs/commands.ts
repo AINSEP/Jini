@@ -1,15 +1,28 @@
+import { defineTool, type ToolPolicy, type ToolRegistry } from '@jini-ai/core';
+import { z } from 'zod';
 import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import { updateLiveDocument, type LiveDocRequest, type LiveDocSnapshot } from './live.js';
+import { checkDocumentImage } from './asset-ref.js';
 import { readDocument } from './patches.js';
 import type { DocExport, DocPort, DocSelection, DocSnapshot, DocumentPatch, EditorTarget } from './types.js';
 
-type WireTarget = { id?: string; officeId?: string; node?: string; revision?: number };
+type WireTarget = { id?: string | undefined; officeId?: string | undefined; node?: string | undefined; revision?: number };
 type WireFile = { libraryId: string; name: string; reference: string; path: string };
+const insertImageInput = z.strictObject({
+  source: z.string().trim().min(1).max(512),
+  revision: z.number().int().positive(),
+  id: z.string().min(1).optional(), officeId: z.string().min(1).optional(), node: z.string().min(1).optional(),
+  afterSection: z.union([z.string().trim().min(1).max(300), z.number().int().positive()]).optional(),
+  alt: z.string().max(500).optional(),
+});
+type ImageInput = z.input<typeof insertImageInput>;
 type EditId = 'doc.insert' | 'doc.replace_section' | 'doc.rewrite_selection' | 'doc.replace_text' | 'doc.format';
 
 export interface DocCommandHost {
   docs: DocPort;
+  /** Resolve a picture already granted to this caller. The host owns access checks and byte retrieval. */
+  readImage?(input: { source: string; target: EditorTarget; signal: AbortSignal }): Promise<Uint8Array>;
   suggestAgentEdits?: boolean;
   resolve(input: WireTarget): EditorTarget | Promise<EditorTarget>;
   live?(target: EditorTarget): LiveDocRequest | undefined;
@@ -86,10 +99,8 @@ export function createDocCommands(host: DocCommandHost) {
       ...suggestionStatus(snapshot.pending), ...readDocument(snapshot, selection) };
   }
 
-  async function edit(id: EditId, input: WireTarget & Record<string, unknown> & { revision: number }, signal: AbortSignal) {
-    const { id: _id, officeId: _officeId, node: _node, revision, ...fields } = input;
-    const patch = { ...fields, op: id } as DocumentPatch;
-    const snapshot = await open(input);
+  async function applyPatch(snapshot: DocSnapshot, revision: number, patch: DocumentPatch, signal: AbortSignal) {
+    signal.throwIfAborted();
     const target = snapshot.target;
     const active = await liveSnapshot(host, snapshot, signal);
     if (active) {
@@ -101,6 +112,24 @@ export function createDocCommands(host: DocCommandHost) {
     // The command registry inverse is separate from the editor's undo control.
     if (next.revision !== revision) host.recordInverse?.(() => host.docs.undo({ ...target, expectedRevision: next.revision }));
     return editResult(next);
+  }
+
+  async function edit(id: EditId, input: WireTarget & Record<string, unknown> & { revision: number }, signal: AbortSignal) {
+    const { id: _id, officeId: _officeId, node: _node, revision, ...fields } = input;
+    return applyPatch(await open(input), revision, { ...fields, op: id } as DocumentPatch, signal);
+  }
+
+  async function insertImage(input: ImageInput, signal: AbortSignal) {
+    const parsed = insertImageInput.safeParse(input);
+    if (!parsed.success) throw new OfficeError('invalid-data', 'Choose an image source and the current document revision.');
+    const { source, revision, alt, afterSection } = parsed.data;
+    const snapshot = await open(input);
+    signal.throwIfAborted();
+    const bytes = await host.readImage!({ source, target: snapshot.target, signal });
+    checkDocumentImage(bytes);
+    const patch = { op: 'doc.insert_image' as const, bytes, ...(alt === undefined ? {} : { alt }),
+      ...(afterSection === undefined ? {} : { afterSection }) };
+    return applyPatch(snapshot, revision, patch, signal);
   }
 
   async function undo(input: WireTarget & { revision: number }) {
@@ -137,5 +166,28 @@ export function createDocCommands(host: DocCommandHost) {
     return { revision: expectedRevision, files, pendingSuggestions: snapshot.pending };
   }
 
-  return { read, edit, undo, save, export: exportDocument };
+  return { read, edit, undo, save, export: exportDocument, ...(host.readImage && { insertImage }) };
+}
+
+/** Install the optional image command without adding it to hosts that cannot open picture references. */
+export function registerDocImageCommand({ host, registry, policy }: { host: DocCommandHost; registry: ToolRegistry; policy: ToolPolicy }) {
+  const { insertImage } = createDocCommands(host);
+  if (!insertImage) return;
+  const inputSchema = z.toJSONSchema(insertImageInput);
+  registry.register({
+    policy,
+    descriptor: defineTool({
+      id: 'doc.insert_image', purpose: 'Insert an image into a document.',
+      description: `Insert a granted PNG, JPEG, GIF, or WebP image after a section of a document or at its end.
+Use when: a picture the user shared or the host granted belongs in a Word-style document.
+Don't use when: you are adding or changing text; use doc.insert or doc.replace_section.
+Arguments: source is the granted picture reference; revision is the number from doc.read; id, officeId or node choose the document; afterSection is a section number or unique heading text, omitted for the end; alt is the alternate text.
+Returns: the document address and new revision, with unsaved while it is open in the editor, or the number of pending suggestions and whether it can be undone.
+Side effects: changes the document, or records a suggestion for review when the host asks for that; an open editor holds the change as an unsaved draft.
+Fails when: the source cannot be read, the file is not one of those image types or is larger than 10 MB, the section is missing or ambiguous, or the revision is out of date.`,
+      inputSchema, readOnly: false,
+    }),
+    invocationSchema: inputSchema,
+    handler: ({ input, signal }) => insertImage(insertImageInput.parse(input), signal),
+  });
 }

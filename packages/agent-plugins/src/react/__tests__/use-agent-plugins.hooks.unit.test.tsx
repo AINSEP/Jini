@@ -179,3 +179,15 @@ it("publishes localized load and toggle errors without inventing a confirmed act
     [{ pluginId: "alpha", input: { enabled: true } }], [{ pluginId: "alpha", input: { enabled: true } }],
   ]);
 });
+
+it("a toggle the server saved and then refused shows the saved switch and the error", async () => {
+  const listAgentPlugins = vi.fn().mockResolvedValueOnce({ agentPlugins: [firstRow] })
+    .mockResolvedValue({ agentPlugins: [{ ...firstRow, enabled: true }] });
+  const view = renderPlugins({ listAgentPlugins,
+    setAgentPluginEnabled: async () => { throw new Error("follow-up step failed"); }, getAgentPluginFiles: vi.fn() });
+  await waitFor(() => expect(view.result.current.agentPlugins).toEqual([firstRow]));
+  await act(async () => { await view.result.current.onToggleEnabled(firstRow); });
+  await waitFor(() => expect(view.result.current.agentPlugins?.[0]?.enabled).toBe(true));
+  expect(view.result.current.toggleError).toBe("fallback:fr:failed to update agent plugin");
+  view.unmount();
+});

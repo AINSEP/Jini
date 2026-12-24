@@ -5,6 +5,8 @@ import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
 import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
+import { applyGridChanges, capturedCharts } from './grid-changes.js';
+import { deleteSpan } from './delete-span.js';
 
 export function emptyWorksheet(name: string): Worksheet {
   return { name, rows: 0, columns: 0, cells: [] };
@@ -181,7 +183,8 @@ function formatCells(content: WorkbookContent, patch: FormatPatch) {
 
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
   const next = structuredClone(content);
-  if (patch.op === 'sheet.capture') return captureNative(next, patch.grid);
+  if (patch.op === 'sheet.grid') return applyGridChanges(next, patch);
+  if (patch.op === 'sheet.capture') return captureNative(next, patch);
   if (patch.op === 'sheet.format') return formatCells(next, patch);
   if (patch.op === 'sheet.manage_sheet') return manageSheet(next, patch);
   applyPatch(next, patch);
@@ -191,22 +194,22 @@ export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch,
   return next;
 }
 
-function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' }>) {
+function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' | 'sheet.grid' }>) {
   switch (patch.op) {
     case 'sheet.edit':
     case 'sheet.set_range':
     case 'sheet.add_rows': applyCells(next, patch); break;
     case 'sheet.add_sheet': addSheet(next, patch.name, emptyWorksheet); break;
     case 'sheet.add_chart': addChart(next, patch); break;
+    case 'sheet.delete_rows':
+    case 'sheet.delete_columns': deleteSpan(next, patch); break;
     case 'sheet.recalc': break;
   }
 }
 
-function captureNative(next: WorkbookContent, grid: string) {
+function captureNative(next: WorkbookContent, { grid, spans }: Extract<SheetPatch, { op: 'sheet.capture' }>) {
   const previous = next.workbook;
   next.workbook = captureWorkbook(grid, previous.format);
-  const oldTabs = new Set(previous.worksheets.map(({ name }) => name));
-  const currentTabs = new Set(next.workbook.worksheets.map(({ name }) => name));
-  next.charts = next.charts.filter(({ sheet }) => !sheet || !oldTabs.has(sheet) || currentTabs.has(sheet));
+  next.charts = capturedCharts(next.charts, spans ?? [], previous, next.workbook);
   return next;
 }

@@ -12,6 +12,7 @@ export const spreadsheetFragment = `<section class="jini-office-spreadsheets" ar
     </div>
   </header>
   <p class="jini-office-spreadsheets__message" role="status"></p>
+  <p class="jini-office-spreadsheets__notice" data-layout-notice role="note" hidden></p>
   <div class="jini-office-spreadsheets__review" data-review hidden>
     <span data-pending></span>
     <button type="button" data-action="accept">Accept suggestions</button>

@@ -13,6 +13,9 @@
   --jini-calendar-accent: var(--jini-accent, var(--jini-primary, LinkText));
   --jini-calendar-on-accent: var(--jini-on-accent, var(--jini-primary-ink, HighlightText));
   --jini-calendar-soft: color-mix(in srgb, var(--jini-calendar-accent) 9%, var(--jini-calendar-base));
+  /* Stronger than today's column, so a card's box stays visible there. */
+  --jini-calendar-card: color-mix(in srgb, var(--jini-calendar-accent) 18%, var(--jini-calendar-base));
+  --jini-calendar-hour: calc(3 * var(--jini-space-4, 1rem));
   container-type: inline-size;
   color: var(--jini-calendar-ink);
   background: var(--jini-calendar-base);
@@ -42,7 +45,7 @@
   letter-spacing: inherit;
   text-transform: none;
 }
-.jini-calendar :is(button, select) { cursor: pointer; }
+.jini-calendar :is(button, select) { cursor: pointer; min-block-size: 1.5rem; }
 .jini-calendar button:hover { border-color: var(--jini-calendar-accent); }
 .jini-calendar :focus-visible { outline: .125em solid var(--jini-calendar-accent); outline-offset: .125em; }
 .jini-calendar__toolbar, .jini-calendar__layout {
@@ -133,17 +136,18 @@
   margin-top: var(--jini-space-1, .25rem);
 }
 .jini-calendar__grid:is([data-view="day"], [data-view="week"]) {
-  grid-auto-rows: auto;
+  /* Content-sized rows: an all-day row that can scroll must not collapse when the hours overflow. */
+  grid-auto-rows: max-content;
   align-content: start;
   max-block-size: calc(40 * var(--jini-space-4, 1rem));
   overflow: auto;
 }
-.jini-calendar__grid[data-view="day"] { grid-template-columns: auto minmax(0, 1fr); }
-.jini-calendar__grid[data-view="week"] { grid-template-columns: auto repeat(7, minmax(0, 1fr)); }
+.jini-calendar__grid[data-view="day"] { grid-template-columns: auto var(--jini-calendar-tracks, minmax(0, 1fr)); }
+.jini-calendar__grid[data-view="week"] { grid-template-columns: auto var(--jini-calendar-tracks, repeat(7, minmax(0, 1fr))); }
 .jini-calendar__grid[data-view="week"] .jini-calendar__weekdays {
   position: sticky;
   inset-block-start: 0;
-  z-index: 1;
+  z-index: 3;
   background: var(--jini-calendar-base);
 }
 .jini-calendar__grid[data-view="week"] .jini-calendar__weekdays > :first-child { grid-column-start: 2; }
@@ -151,7 +155,7 @@
 .jini-calendar__axis,
 .jini-calendar__grid:is([data-view="day"], [data-view="week"]) .jini-calendar__day {
   display: grid;
-  grid-row: span 26;
+  grid-row: span 3;
   grid-template-rows: subgrid;
   row-gap: 0;
 }
@@ -162,9 +166,10 @@
   text-align: end;
   white-space: nowrap;
 }
-.jini-calendar__tick { padding-inline: var(--jini-space-2, .5rem); }
+.jini-calendar__tick { display: block; padding-inline: var(--jini-space-2, .5rem); }
 .jini-calendar__tick, .jini-calendar__hour {
-  min-block-size: calc(2 * var(--jini-space-4, 1rem));
+  box-sizing: border-box;
+  block-size: var(--jini-calendar-hour);
   border-block-start: thin solid var(--jini-calendar-line);
 }
 .jini-calendar__day {
@@ -200,13 +205,39 @@
 }
 .jini-calendar__day[data-today="true"]:not([data-outside="true"]) { background: var(--jini-calendar-soft); }
 .jini-calendar__day[data-today="true"]:not([data-outside="true"]) > button { color: var(--jini-calendar-ink); }
+.jini-calendar__timed { position: relative; isolation: isolate; }
+.jini-calendar__timed:focus-visible { outline: .125rem solid var(--jini-calendar-accent); outline-offset: -.125rem; }
+/* The range being chosen for a new event. */
+.jini-calendar__day { user-select: none; }
+.jini-calendar__day[data-picked] { background: var(--jini-calendar-soft); }
+.jini-calendar__draft {
+  position: absolute;
+  box-sizing: border-box;
+  inset-inline-start: calc(var(--jini-calendar-column, 0) / var(--jini-calendar-columns, 1) * 100%);
+  inline-size: calc(var(--jini-calendar-width, 1) / var(--jini-calendar-columns, 1) * 100%);
+  inset-block-start: calc(var(--jini-calendar-start, 0) / 60 * var(--jini-calendar-hour));
+  block-size: calc((var(--jini-calendar-end, 0) - var(--jini-calendar-start, 0)) / 60 * var(--jini-calendar-hour));
+  background: color-mix(in srgb, var(--jini-calendar-accent) 25%, transparent);
+  border-radius: var(--jini-radius-sm, .25rem);
+  pointer-events: none;
+  /* Above the cards' titles; its time range sits at the end being chosen. */
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding-inline: var(--jini-space-1, .25rem);
+  color: var(--jini-calendar-ink);
+  font-size: var(--jini-font-size-xs, .75rem);
+  line-height: 1.2;
+}
 .jini-calendar__entry {
   position: relative;
   display: flex;
   margin-top: var(--jini-space-1, .25rem);
 }
 .jini-calendar button.jini-calendar__event {
-  background: var(--jini-calendar-soft);
+  background: var(--jini-calendar-card);
   color: var(--jini-calendar-accent);
   text-align: start;
   flex: 1;
@@ -218,10 +249,33 @@
   border-inline-start: .2em solid;
   padding: var(--jini-space-1, .25rem);
 }
+/* The fill alone is too faint to show where a card ends, above all on today's column, so it has an
+   edge in the full accent or its source's colour. A host's card has its own dashed border. */
+.jini-calendar button.jini-calendar__event:not(.jini-calendar__host) {
+  box-shadow: inset 0 0 0 1px var(--jini-calendar-source, var(--jini-calendar-accent));
+}
 .jini-calendar .jini-calendar__primary,
 .jini-calendar button.jini-calendar__event[aria-pressed="true"] {
   color: var(--jini-calendar-on-accent);
   background: var(--jini-calendar-accent);
+}
+/* A focused card's ring is its own, in the text colour: outside the card it would double the edge
+   and the all-day row would cut it off. It is drawn over the resize handle, which would hide its end.
+   The clear outline still shows where forced colours are used. */
+.jini-calendar button.jini-calendar__event:focus-visible { outline: .125rem solid transparent; outline-offset: -.125rem; }
+.jini-calendar__entry:has(> .jini-calendar__event:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: .125rem solid var(--jini-calendar-ink);
+  border-radius: var(--jini-radius-sm, .25rem);
+  pointer-events: none;
+  z-index: 3;
+}
+/* A selected card is filled with the accent, so its ring sits inside the fill. */
+.jini-calendar__entry:has(> .jini-calendar__event[aria-pressed="true"]:focus-visible)::after {
+  inset: .125rem;
+  border-color: var(--jini-calendar-on-accent);
 }
 .jini-calendar button.jini-calendar__host {
   background: transparent;
@@ -235,16 +289,140 @@
   inset-block: 0;
   inset-inline-end: 0;
   inline-size: 1.75em;
-  display: none;
+  /* Unseen until wanted, but always there to take the pointer: a handle that is removed when the
+     pointer leaves the card makes the browser drag the card instead, which moves the event. */
+  display: grid;
+  opacity: 0;
   place-items: center;
   color: var(--jini-calendar-accent);
   cursor: ew-resize;
+  /* It lies over the end of the card, so showing it never re-wraps or moves the title; the clear
+     border leaves the card's edge in view. */
+  border: .0625rem solid transparent;
+  background: var(--jini-calendar-card) padding-box;
 }
-.jini-calendar__entry .jini-calendar__event[aria-pressed="true"] + .jini-calendar__resize { color: var(--jini-calendar-on-accent); }
-/* Reserve space for the resize handle only while it is visible inside the painted button. */
-.jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize { display: grid; }
-.jini-calendar__entry:is(:hover, :focus-within) > button.jini-calendar__event:has(+ .jini-calendar__resize) {
-  padding-inline-end: 1.75em;
+.jini-calendar__entry .jini-calendar__event[aria-pressed="true"] + .jini-calendar__resize {
+  color: var(--jini-calendar-on-accent);
+  background: var(--jini-calendar-accent) padding-box;
+}
+.jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize,
+.jini-calendar__entry > .jini-calendar__resize[data-dragging] { opacity: 1; }
+/* A one-line card keeps the handle's room at all times, so a long title ends in "…" before it. */
+.jini-calendar__entry:not([data-placed]) > button.jini-calendar__event:has(+ .jini-calendar__resize) {
+  padding-inline-end: calc(1.75em + .125rem);
+}
+/* An hour grid: a card's top and height are its time, its column is its share of an overlap. */
+.jini-calendar__timed > .jini-calendar__entry[data-placed] {
+  position: absolute;
+  inset-block-start: calc(var(--jini-calendar-start, 0) / 60 * var(--jini-calendar-hour));
+  block-size: calc((var(--jini-calendar-end, 0) - var(--jini-calendar-start, 0)) / 60 * var(--jini-calendar-hour));
+  inset-inline-start: calc(var(--jini-calendar-column, 0) / var(--jini-calendar-columns, 1) * 100%);
+  inline-size: calc(var(--jini-calendar-width, 1) / var(--jini-calendar-columns, 1) * 100% - .0625rem);
+  margin: 0;
+  /* Cards lie over the current-time line, which shows between them and never through their text. */
+  z-index: 1;
+}
+.jini-calendar__timed > .jini-calendar__entry > button.jini-calendar__event {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow-wrap: break-word;
+  font-size: var(--jini-font-size-xs, .75rem);
+  line-height: 1.2;
+  padding-block: 0;
+  border-block-end: thin solid var(--jini-calendar-base);
+}
+.jini-calendar__timed > .jini-calendar__entry:not([data-short]) > button.jini-calendar__event { padding-block-start: .125rem; }
+/* A short card has little height, so its one line is set close and a little smaller. */
+.jini-calendar__timed > .jini-calendar__entry[data-short] > button.jini-calendar__event {
+  justify-content: center;
+  font-size: calc(var(--jini-font-size-xs, .75rem) * .9);
+  line-height: 1;
+}
+.jini-calendar__timed > .jini-calendar__entry[data-short] .jini-calendar__label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* On a time scale the end is dragged from the bottom of the card. */
+.jini-calendar__timed > .jini-calendar__entry[data-placed] > .jini-calendar__resize {
+  inset: auto 0 0;
+  inline-size: auto;
+  /* A short card keeps most of its height for itself. */
+  block-size: min(.5rem, 33%);
+  overflow: hidden;
+  /* A bar stands in for the arrow, which points sideways. */
+  font-size: 0;
+  line-height: 0;
+  place-content: end center;
+  cursor: ns-resize;
+  border: 0;
+  background: none;
+}
+.jini-calendar__timed > .jini-calendar__entry[data-placed] > .jini-calendar__resize::after {
+  content: '';
+  inline-size: 1.5rem;
+  block-size: .125rem;
+  margin-block-end: .0625rem;
+  background: currentColor;
+}
+/* The title stops above the handle's bar, and in whole lines: the script counts how many fit. */
+.jini-calendar__timed > .jini-calendar__entry:not([data-short]) > button.jini-calendar__event:has(+ .jini-calendar__resize) {
+  padding-block-end: var(--jini-space-1, .25rem);
+}
+.jini-calendar__timed > .jini-calendar__entry:not([data-short]) .jini-calendar__label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--jini-calendar-lines, none);
+  overflow: hidden;
+}
+/* A short card has no height to spare below its line, so the bar takes the corner beside it. */
+.jini-calendar__timed > .jini-calendar__entry[data-short] > button.jini-calendar__event:has(+ .jini-calendar__resize) {
+  padding-inline-end: var(--jini-space-4, 1rem);
+}
+.jini-calendar__timed > .jini-calendar__entry[data-short] > .jini-calendar__resize { justify-content: end; }
+.jini-calendar__timed > .jini-calendar__entry[data-short] > .jini-calendar__resize::after { inline-size: .75rem; }
+.jini-calendar__timed > .jini-calendar__entry > button.jini-calendar__host:not([aria-pressed="true"]) { background: var(--jini-calendar-base); }
+.jini-calendar__now {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(var(--jini-calendar-start, 0) / 60 * var(--jini-calendar-hour));
+  border-block-start: .125rem solid var(--jini-danger, #d93025);
+  margin-block-start: -.0625rem;
+  pointer-events: none;
+}
+/* The dot stays above the cards, on the edge by the hours, clear of their text. */
+.jini-calendar__now::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: -.25rem;
+  inset-block-start: -.3125rem;
+  inline-size: .5rem;
+  block-size: .5rem;
+  border-radius: 50%;
+  background: var(--jini-danger, #d93025);
+}
+/* The date, all-day events and the axis edge stay in place while the hours scroll under them. */
+.jini-calendar__grid:is([data-view="day"], [data-view="week"]) .jini-calendar__day { padding-block: 0; padding-inline: var(--jini-space-1, .25rem); }
+.jini-calendar__grid:is([data-view="day"], [data-view="week"]) :is(.jini-calendar__day > :is(button, .jini-calendar__allday), .jini-calendar__axis > span) {
+  position: sticky;
+  inset-block-start: var(--jini-calendar-head, 0);
+  z-index: 2;
+  background: inherit;
+}
+.jini-calendar__grid:is([data-view="day"], [data-view="week"]) .jini-calendar__day > button { padding-block: var(--jini-space-2, .5rem); border-radius: 0; }
+.jini-calendar__grid:is([data-view="day"], [data-view="week"]) .jini-calendar__day > .jini-calendar__allday,
+.jini-calendar__grid:is([data-view="day"], [data-view="week"]) .jini-calendar__axis > span:nth-child(2) {
+  inset-block-start: calc(var(--jini-calendar-head, 0px) + var(--jini-calendar-date, 0px));
+}
+.jini-calendar__allday { max-block-size: calc(8 * var(--jini-space-4, 1rem)); overflow: auto; }
+.jini-calendar__grid:is([data-view="day"], [data-view="week"]) .jini-calendar__axis {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
 }
 .jini-calendar__panel {
   display: grid;
@@ -257,12 +435,19 @@
   padding: var(--jini-space-4, 1rem);
 }
 .jini-calendar__panel h3 { margin: 0; }
+.jini-calendar__panel label { min-block-size: 1.5rem; }
 .jini-calendar__panel :is(input:not([type="checkbox"]), textarea) {
   display: block;
   box-sizing: border-box;
   width: 100%;
 }
+.jini-calendar__sources { display: flex; flex-wrap: wrap; gap: var(--jini-space-1, .25rem); }
+.jini-calendar__sources button::before { content: '● '; color: var(--jini-calendar-source, var(--jini-calendar-accent)); }
+.jini-calendar__sources button[aria-pressed="false"] { opacity: .55; }
+.jini-calendar__sources button[aria-pressed="false"]::before { content: '○ '; }
+.jini-calendar__entry > button[data-colored] { border-inline-start: .1875rem solid var(--jini-calendar-source); }
 .jini-calendar__notes { white-space: pre-wrap; }
+.jini-calendar__note { color: var(--jini-calendar-muted); }
 @container (max-width: 54rem) {
   .jini-calendar__panel { order: -1; flex-basis: 100%; }
 }
@@ -288,8 +473,18 @@
   .jini-calendar__grid:not([data-view="day"]) { grid-template-columns: 1fr; }
   .jini-calendar__weekdays, .jini-calendar__grid[data-view="week"] .jini-calendar__axis { display: none; }
   .jini-calendar__grid[data-view="week"] .jini-calendar__day { display: block; }
-  .jini-calendar__grid[data-view="week"] .jini-calendar__hour:empty { display: none; }
-  .jini-calendar__grid[data-view="week"] .jini-calendar__hour { min-block-size: 0; border: 0; }
+  /* No room for a time scale: the week reads as a list of each day's events. */
+  .jini-calendar__grid[data-view="week"] :is(.jini-calendar__hour, .jini-calendar__now) { display: none; }
+  .jini-calendar__grid[data-view="week"] .jini-calendar__timed > .jini-calendar__entry {
+    position: relative;
+    inset: auto;
+    inline-size: auto;
+    block-size: auto;
+    margin-top: var(--jini-space-1, .25rem);
+  }
+  .jini-calendar__grid[data-view="week"] .jini-calendar__timed > .jini-calendar__entry > button.jini-calendar__event { padding-block: var(--jini-space-1, .25rem); }
+  .jini-calendar__grid[data-view="week"] .jini-calendar__timed > .jini-calendar__entry .jini-calendar__label { -webkit-line-clamp: none; }
+  .jini-calendar__grid[data-view="week"] :is(.jini-calendar__day > button, .jini-calendar__allday) { position: static; max-block-size: none; }
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__day {
     min-block-size: calc(2 * var(--jini-space-4, 1rem));
     block-size: auto;

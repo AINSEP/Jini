@@ -48,6 +48,7 @@ export const notesEs = Object.freeze({
   'Confirm deletion': 'Confirmar eliminación',
   'Keep note': 'Conservar nota',
   'Note saved.': 'Nota guardada.',
+  'Note details saved.': 'Detalles de la nota guardados.',
   'Your last note changes were not saved.': 'No se guardaron los últimos cambios de la nota.',
   'Saving took too long, so your last changes may be missing.': 'El guardado tardó demasiado, por lo que pueden faltar los últimos cambios.',
   'Open unsaved draft': 'Abrir borrador sin guardar',
@@ -61,6 +62,8 @@ export const notesEs = Object.freeze({
   'Loading note…': 'Cargando nota…',
   'Loading editor…': 'Cargando el editor…',
   'No notes found': 'No se encontraron notas',
+  'Choose New note to write your first one.': 'Elige «Nueva nota» para escribir la primera.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Notas mostradas: {count}. Busca con palabras más concretas para encontrar las demás.',
   'Showing the first 50 matches. Refine your search to see other notes.':
     'Se muestran los primeros 50 resultados. Acota la búsqueda para ver otras notas.',
   'Open Office on desktop to manage notes': 'Abre Office en Electron para gestionar las notas.',

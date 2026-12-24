@@ -24,6 +24,17 @@ function fixture() {
   return { store, ports, registry, register, hostTools, registerAgentTools };
 }
 
+it('leaves out whole-deck deletion when the host turns it off', () => {
+  const { ports, registry, register } = fixture();
+  registerSlidesTools({
+    ...ports, deckDelete: false, registry: { ...registry, register },
+    policy: { authorize: () => 'allow' }, caller: () => ({ actor: 'agent' }),
+  });
+  const ids = register.mock.calls.map(([entry]) => entry.descriptor.id);
+  expect(ids).toContain('deck.create');
+  expect(ids).not.toContain('deck.delete');
+});
+
 it('registers whole-deck deletion for confirmation and checks the revision at execution', async () => {
   const { store, register, hostTools, registerAgentTools } = fixture();
   expect(hostTools.has('deck.delete')).toBe(true);
@@ -82,6 +93,20 @@ it('refuses a Library reference the caller may not add and keeps one already in 
   ] as const) await expect(run(id, input)).rejects.toThrow('Not shared with this chat.');
   expect(store.get(deck).revision).toBe(revision);
   expect(store.list()).toHaveLength(1);
+});
+
+it('asks again about a reference the slide already had when its layout changes', async () => {
+  const { store, ports, register, registerAgentTools } = fixture();
+  const authorize = vi.fn(() => { throw new Error('Not shared with this chat.'); });
+  Object.assign(ports.assets, { authorize });
+  registerAgentTools();
+  const image = { reference: libraryId(1), alt: '' };
+  const deck = store.create({ title: 'Deck', slides: [{ layout: 'image', title: 'Photo', notes: '', image }] });
+  await expect(agentRunner(register)('deck.update_slide', {
+    id: deck.id, revision: deck.revision, slideId: deck.slides[0]!.id,
+    patch: { layout: 'html', html: `<img src="${libraryId(1)}">`, section: '', footnote: '', chrome: true },
+  })).rejects.toThrow('Not shared with this chat.');
+  expect(store.get(deck).revision).toBe(deck.revision);
 });
 
 it('keeps chart data and slide previews to the screen', async () => {

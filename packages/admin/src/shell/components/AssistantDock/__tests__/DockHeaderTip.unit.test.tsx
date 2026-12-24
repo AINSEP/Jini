@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render as rtlRender, screen } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AdminKitProvider } from "../../../../react/kit.js";
 import { fakeAdminKit } from "../../../../react/testing-kit.js";
@@ -43,10 +43,22 @@ describe("DockHeaderTip", () => {
     render(<DockHeaderTip label="Settings"><button type="button" aria-label="Settings">S</button></DockHeaderTip>);
     const button = screen.getByRole("button", { name: "Settings" });
 
-    fireEvent.focus(button);
+    act(() => button.focus());
     expect(bubble()).toHaveTextContent("Settings");
 
     fireEvent.click(button);
+    expect(bubble()).toBeNull();
+  });
+
+  it("stays closed when focus arrives without a visible focus ring, as after a pointer action", () => {
+    render(<DockHeaderTip label="Chats"><button type="button" aria-label="Chats">C</button></DockHeaderTip>);
+    const button = screen.getByRole("button", { name: "Chats" });
+    // jsdom counts every focused element as focus-visible; a browser does not after a pointer action.
+    const matches = button.matches.bind(button);
+    vi.spyOn(button, "matches").mockImplementation((selector: string) => selector !== ":focus-visible" && matches(selector));
+
+    act(() => button.focus());
+    expect(document.activeElement).toBe(button);
     expect(bubble()).toBeNull();
   });
 

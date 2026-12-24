@@ -24,6 +24,11 @@ function added(next: Reference[], previous: Reference[]) {
   return next.filter((item) => !known.has(key(item)));
 }
 
+/** What the slide already held. A layout change places every reference anew, so none carries over. */
+function held(content: SlideContent, previous: SlideContent | undefined) {
+  return previous?.layout === content.layout ? slideReferences(previous) : [];
+}
+
 function check(assets: SlideAssets, { reference, kind }: Reference, caller: CommandCaller) {
   const result: unknown = assets.authorize?.(reference, kind, caller);
   if (typeof (result as PromiseLike<unknown> | undefined)?.then !== 'function') return;
@@ -37,7 +42,7 @@ export function authorizeReferences(assets: SlideAssets, caller: CommandCaller, 
   if (caller.actor === 'user') return;
   const before = new Map(previous?.slides.map((slide) => [slide.id, slide.content]));
   const references = [
-    ...next.slides.flatMap((slide) => added(slideReferences(slide.content), slideReferences(before.get(slide.id)))),
+    ...next.slides.flatMap((slide) => added(slideReferences(slide.content), held(slide.content, before.get(slide.id)))),
     ...added(styleReferences(next.style), styleReferences(previous?.style)),
   ];
   for (const item of references) check(assets, item, caller);

@@ -12,6 +12,8 @@ export const toolMetadata = {
   },
 
   "members_delete": {
+    title: "Delete a member",
+    summary: "This moves the selected member to the Trash and signs them out, and the member can be restored.",
     search: { keywords: "member delete remove trash revoke sessions restore" },
     approval: { class: "trash", confirmation: "policy" },
   },

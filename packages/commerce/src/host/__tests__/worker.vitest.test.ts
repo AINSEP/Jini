@@ -94,6 +94,32 @@ describe("commerce host worker", () => {
     expect(warnings).toEqual([]);
   });
 
+  test("the pass runs inside its trace, which ends only after the work", async () => {
+    const order: string[] = [];
+    let inside = false;
+    const trackOperation = vi.fn(() => {
+      order.push("trace start");
+      return {
+        run: <T>(work: () => T): T => {
+          inside = true;
+          const result = work();
+          inside = false;
+          return result;
+        },
+        end: () => { order.push("trace end"); },
+      };
+    });
+    const run: CommerceHostWorkerRequired["run"] = async () => {
+      order.push(inside ? "work start inside trace" : "work start outside trace");
+      await tick();
+      order.push("work end");
+    };
+    const { worker } = start({ run }, { observability: { trackOperation } });
+    await worker.kick();
+    await worker.close();
+    expect(order).toEqual(["trace start", "work start inside trace", "work end", "trace end"]);
+  });
+
   test("a supplied ownership replaces the lock file", async () => {
     const ownership = vi.fn(async () => ({ acquired: false }));
     const { worker, warnings, lockFile } = start({}, { ownership });

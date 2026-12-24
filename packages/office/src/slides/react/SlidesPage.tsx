@@ -1,11 +1,12 @@
 import type { DocumentsUi, OfficeBridge } from './ports.js';
-import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import type { LibraryBridge } from './ports.js';
 import type { DeckSummary } from '../../slides.js';
 import { libraryFileHref } from './ports.js';
 import type { DeckDeleteControls } from './deck-delete.js';
 import { DeckEditor } from './DeckEditor.js';
 import { DeckTitleDialog } from './DeckTitleDialog.js';
+import { importFiles } from './import-files.js';
 import { leaveSaveText, useDeckList } from './live-decks.js';
 import { deckIdFromHash, presentationFromHash, slidesHash } from '../../slides.js';
 import { themes } from './slide-design.js';
@@ -36,17 +37,23 @@ function ImportedPresentations({ ui, library }: { library: LibraryBridge } & { u
   </section>;
 }
 
-function usePresentationDrop(ui: DocumentsUi, library?: LibraryBridge) {
+function usePresentationDrop(ui: DocumentsUi, library?: LibraryBridge, open?: OfficeBridge['importPresentation'], refresh?: () => void) {
   const { useFormats, useLibraryAction, useFileDrop, importMessage, dropLibraryFiles } = ui;
   const { t, locale } = useFormats();
   const action = useLibraryAction();
-  const drop = useFileDrop((files) => void action.run({ work: async () => {
+  const receive = (files: File[]) => void action.run({ work: async () => {
+    if (open) {
+      const summary = await importFiles(files, open, t);
+      refresh?.();
+      return summary;
+    }
     const accepted = files.filter(({ name }) => /\.pptx$/iu.test(name));
     if (!accepted.length) throw new Error('Drop PowerPoint (.pptx) files');
     const summary = importMessage(await dropLibraryFiles(library!, accepted), t, locale);
     return [summary, accepted.length !== files.length ? t('Skipped unsupported files.') : ''].filter(Boolean).join(' ');
-  } }), !library || action.busy);
-  return { ...drop, ...action };
+  } });
+  const drop = useFileDrop(receive, !(library || open) || action.busy);
+  return { ...drop, ...action, receive };
 }
 
 function PresentationDropStatus({ ui, drop }: { drop: ReturnType<typeof usePresentationDrop> } & { ui: DocumentsUi }) {
@@ -66,25 +73,45 @@ function DeckImportArea({ ui, drop }: { ui: DocumentsUi; drop: ReturnType<typeof
   </div>;
 }
 
-function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook = usePresentationDrop, bridge }: { bridge: OfficeBridge } & { ui: DocumentsUi; useDeckListHook?: typeof useDeckList; usePresentationDropHook?: typeof usePresentationDrop }) {
-  const { useT, PageHeading, Glyph, EmptyState } = ui;
+function ImportButton({ ui, disabled, receive }: { ui: DocumentsUi; disabled: boolean; receive(files: File[]): void }) {
+  const { useT } = ui;
   const t = useT();
-  const { value: decks, error } = useDeckListHook(bridge.decks);
-  const { library } = bridge;
-  const drop = usePresentationDropHook(ui, library);
+  const input = useRef<HTMLInputElement>(null);
+  return <>
+    <input ref={input} hidden type="file" accept=".pptx,.potx" multiple onChange={event => {
+      const files = [...event.currentTarget.files ?? []];
+      event.currentTarget.value = '';
+      if (files.length) receive(files);
+    }} />
+    <button type="button" className="jini-office-button" disabled={disabled} onClick={() => input.current?.click()}>{t('Import')}</button>
+  </>;
+}
+
+function DeckListResults({ ui, decks, error }: { ui: DocumentsUi; decks: DeckSummary[] | undefined; error: string }) {
+  const { useT, EmptyState } = ui;
+  const t = useT();
+  if (!decks) return error ? null : <p role="status">{t('Loading decks…')}</p>;
+  if (!decks.length) return <EmptyState title={t('No decks yet')} hint={t('Create a deck or ask the assistant to outline one.')} />;
+  return <ul>{decks.map(deck => <DeckTile ui={ui} key={deck.id} deck={deck} />)}</ul>;
+}
+
+function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook = usePresentationDrop, bridge }: { bridge: OfficeBridge } & { ui: DocumentsUi; useDeckListHook?: typeof useDeckList; usePresentationDropHook?: typeof usePresentationDrop }) {
+  const { useT, PageHeading, IconButton } = ui;
+  const t = useT();
+  const { value: decks, error, refresh } = useDeckListHook(bridge.decks);
+  const { library, importPresentation } = bridge;
+  const drop = usePresentationDropHook(ui, library, importPresentation, refresh);
   const [creating, setCreating] = useState(false);
   return <section className="jini-office-deck-list" {...drop.handlers}>
-    <PageHeading title={t('Slides')} actions={
-      <button type="button" className="jini-office-button is-primary jini-office-new-deck" onClick={() => setCreating(true)}>
-        <Glyph name="add-line" />{t('New deck')}
-      </button>
-    } />
-    {library && <DeckImportArea ui={ui} drop={drop} />}
-    {error && <p role="alert">{t(error)}</p>}
+    <PageHeading title={t('Slides')} actions={<>
+      {importPresentation && <ImportButton ui={ui} disabled={drop.busy} receive={drop.receive} />}
+      <IconButton className="jini-office-new-deck" label={t('New deck')} icon="add-line" onClick={() => setCreating(true)} />
+    </>} />
+    {(library || importPresentation) && drop.over && <DeckImportArea ui={ui} drop={drop} />}
+    {error && <div><p role="alert">{t(error)}</p><button className="jini-office-button" type="button" onClick={refresh}>{t('Retry')}</button></div>}
     <PresentationDropStatus ui={ui} drop={drop} />
     {library && <ImportedPresentations ui={ui} library={library} />}
-    {decks ? (decks.length ? <ul>{decks.map((deck) => <DeckTile ui={ui} key={deck.id} deck={deck} />)}</ul>
-      : <EmptyState title={t('No decks yet')} hint={t('Create a deck or ask the assistant to outline one.')} />) : !error && <p role="status">{t('Loading decks…')}</p>}
+    <DeckListResults ui={ui} decks={decks} error={error} />
     {creating && <DeckTitleDialog ui={ui} onClose={() => setCreating(false)} onSave={async (title) => {
       const { id, slug } = await ui.createDeck(title);
       location.hash = slidesHash(slug ?? id);

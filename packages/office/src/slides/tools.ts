@@ -2,6 +2,7 @@ import { resolveSlideIds, type SlideIds } from './compatibility.js';
 import { officeExportFile, type FileExporter, type WorkspaceContext } from './tool-contract.js';
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
 import { OfficeError } from '../core/errors.js';
+import { withinExportLimit } from './export-limit.js';
 import { randomUUID } from 'node:crypto';
 import { defineTool, type SurfaceEmitter } from '@jini-ai/core';
 import { A2UI_DISPLAY_ONLY_PROPERTY, createLabCatalog, parseAgentToRendererMessage } from '@jini-ai/protocol/a2ui';
@@ -15,6 +16,7 @@ import {
 } from '../slides.js';
 import type { SlideAssets } from './slide-ports.js';
 import { authorizeReferences } from './reference-access.js';
+import { importPresentation, type DeckImportPort } from './import-presentation.js';
 import type { DeckStore } from './store.js';
 import { designedDeckGuidance } from './guidance.js';
 import type { SlideDocuments } from './slide-ports.js';
@@ -30,7 +32,11 @@ export const deckGuidance = designedDeckGuidance + ' For structured outline deck
 
 type Ports = { ids?: SlideIds; store: DeckStore; assets: SlideAssets; documents: SlideDocuments;
   exportFile: FileExporter; renderer: SlideRenderer; navigate: (page: string) => void; report?: DocumentFailure;
-  setWorkspace: (caller: CommandCaller, workspace: WorkspaceContext) => void; };
+  setWorkspace: (caller: CommandCaller, workspace: WorkspaceContext) => void;
+  /** False leaves out `deck.delete`, for a host that removes decks its own way. */
+  deckDelete?: boolean | undefined;
+  maxExportBytes?: number;
+  deckImport?: DeckImportPort<CommandCaller>; };
 
 
 function outline(deck: SlideDeck) {
@@ -115,7 +121,7 @@ function registerDeckNavigation({ registry, store, navigate, setWorkspace }: Por
     } }));
 }
 
-function registerDeckExport({ registry, store, exportFile, documents, renderer }: Ports & { registry: SlideToolRegistry }) {
+function registerDeckExport({ registry, store, exportFile, documents, renderer, maxExportBytes }: Ports & { registry: SlideToolRegistry }) {
   const slideCount = z.number().int().nonnegative().optional();
   const exportedFile = officeExportFile.extend({ revision: z.number().int().positive(),
     editableSlides: slideCount, pictureSlides: slideCount });
@@ -134,6 +140,7 @@ function registerDeckExport({ registry, store, exportFile, documents, renderer }
       const onPptxSummary = (counts: PptxSummary) => { summary = counts; };
       const bytes = designed ? await renderer.render(deck, documents, format, index, caller.signal, { onPptxSummary })
         : await renderStructuredDeck(deck, format, slideId, caller);
+      withinExportLimit(bytes, format, maxExportBytes);
       if (caller.actor === 'user') return { name, bytes };
       // Rendering may take long enough for another writer to supersede the selected revision.
       savedDeck(store, { id: deck.id, revision: deck.revision }, caller);
@@ -233,7 +240,7 @@ function registerDesignedDeckWrites({ registry, store, assets }: Ports & { regis
   registry.register(command({ id: 'deck.move_to', description: 'Move an existing slide directly to a 1-based position in the deck.\nUse when: Reordering a slide to a specific slot number (e.g., making it slide 1 or the last slide) without changing its ID.\nDon\'t use when: Shifting a slide just one step up or down — use deck.move_slide instead.\nArguments: id (required deck UUID), revision (required latest positive integer revision), slideId (required slide UUID from deck.get), position (required 1-based integer within the current slide count).\nReturns: Updated deck outline with reordered slides and incremented revision (full SlideDeck for user callers).\nSide effects: Moves the slide in storage and records an undo snapshot. Does not change slide IDs or content.\nFails when: Throws CommandRefusal with code INPUT if deck or slideId is unavailable or position exceeds the deck’s slide count; Error on stale revision; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: move slide to position, jump slide order, place slide first. Examples: "Move the conclusion slide to position 2"; "Put this slide at the very beginning of the deck".',
     input: deckMoveTo, output: editReply, risk: 'local-reversible',
     apply: (data, caller) => editResult(store.edit({ type: 'move_to', ...data }), caller) }));
-  registry.register(command({ id: 'deck.set_style', description: 'Patch the shared style of an HTML slide deck, including colors, fonts, spacing, header, and footer HTML.\nUse when: Updating global design tokens or shared header/footer chrome across a designed HTML presentation.\nDon\'t use when: Applying a preset theme to a structured non-HTML deck — use deck.apply_theme instead; editing one slide’s HTML or content — use deck.update_slide instead.\nArguments: id (required deck UUID), revision (required latest positive integer revision), style (required deckStylePatch object; read current values first via deck.get).\nReturns: Updated deck outline with incremented revision (full SlideDeck for user callers).\nSide effects: Merges and saves the sanitized shared style and records an undo snapshot. Does not modify individual slide bodies.\nFails when: Throws CommandRefusal with code INPUT if deck is unavailable, style fields are invalid,; Error on stale revision; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: edit deck style, presentation colors fonts, slide header footer. Examples: "Change the deck’s accent color to navy"; "Update the shared footer across my presentation".',
+  registry.register(command({ id: 'deck.set_style', description: 'Patch the shared style of an HTML slide deck, including colors, fonts, spacing, header, and footer HTML.\nUse when: Updating global design tokens or shared header/footer chrome across a designed HTML presentation.\nDon\'t use when: Applying a preset theme to a structured non-HTML deck — use deck.apply_theme instead; editing one slide’s HTML or content — use deck.update_slide instead.\nArguments: id (required deck UUID), revision (required latest positive integer revision), style (required deckStylePatch object; read current values first via deck.get).\nReturns: Updated deck outline with incremented revision (full SlideDeck for user callers).\nSide effects: Merges and saves the sanitized shared style and records an undo snapshot. Does not modify individual slide bodies.\nFails when: Throws CommandRefusal with code INPUT if deck is unavailable, style fields are invalid; Error on stale revision; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: edit deck style, presentation colors fonts, slide header footer. Examples: "Change the deck’s accent color to navy"; "Update the shared footer across my presentation".',
     input: deckSetStyle, output: editReply, risk: 'local-reversible', guidanceCapabilities: ['slide-design'],
     apply: (data, caller) => editResult(store.edit({ type: 'set_style', ...data },
       (next, previous) => authorizeReferences(assets, caller, next, previous)), caller) }));
@@ -259,12 +266,30 @@ function registerDeckDelete({ registry, store }: { registry: SlideToolRegistry; 
   }));
 }
 
+function registerDeckImport({ registry, store, deckImport }: Ports & { registry: SlideToolRegistry }) {
+  if (!deckImport) return;
+  const count = z.number().int().nonnegative();
+  registry.register(command({
+    id: 'deck.import',
+    description: 'Import a PowerPoint file as a new editable slide deck. Pass a source reference granted by the host. Returns the saved deck address and the counts of charts, drawings, and pictures left out. hiddenSlides counts slides hidden in the file that the deck shows. tables counts tables imported as plain paragraphs.',
+    input: z.strictObject({ source: z.string().trim().min(1).max(512) }),
+    output: z.strictObject({ id: z.uuid(), slug: z.string().optional(), title: z.string(),
+      omitted: z.strictObject({ charts: count, drawings: count, pictures: count, hiddenSlides: count.optional(), tables: count.optional() }) }),
+    risk: 'local-reversible',
+    apply: async ({ source }, caller) => {
+      const file = await deckImport.open(source, caller);
+      return importPresentation({ ...file, store, port: deckImport, context: caller, signal: caller.signal });
+    },
+  }));
+}
+
 export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistry }) {
   registerDeckReads(ports);
+  registerDeckImport(ports);
   registerDeckNavigation(ports);
   registerDeckExport(ports);
   registerDeckWrites(ports);
-  registerDeckDelete(ports);
+  if (ports.deckDelete !== false) registerDeckDelete(ports);
   registerDesignedDeckWrites(ports);
 }
 

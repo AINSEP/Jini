@@ -1,6 +1,7 @@
 import { parseHTML } from 'linkedom/worker';
 import { OfficeError } from '../core/errors.js';
 import type { DocSelection, DocumentContent, DocumentPatch, DocumentRead } from './types.js';
+import { documentImageData } from './asset-ref.js';
 import { cleanDocument, fromMarkdown, legalStyle } from './transforms.js';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';
@@ -51,6 +52,22 @@ function insert(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.inse
   if (content.firstElementChild?.matches(headingSelector)) heading!.replaceWith(content);
   else heading!.after(content);
   for (const block of blocks) block.remove();
+}
+
+function namedSection(root: HTMLElement, name: string) {
+  const sections = readDocument({ kind: 'Document', html: root.innerHTML }).sections;
+  const matches = sections.filter(section => section.heading.trim() === name.trim());
+  if (matches.length !== 1) throw new OfficeError('invalid-range', 'Choose a unique document section heading or use its section number.');
+  return matches[0]!.section;
+}
+
+function insertImage(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.insert_image' }>) {
+  const image = root.ownerDocument.createElement('img');
+  image.setAttribute('src', documentImageData(patch.bytes));
+  image.setAttribute('alt', patch.alt ?? '');
+  const section = patch.afterSection;
+  if (section === undefined) root.append(image);
+  else sectionBlocks(root, typeof section === 'number' ? section : namedSection(root, section)).at(-1)?.after(image);
 }
 
 function locateText(block: Element, expected: string) {
@@ -276,6 +293,7 @@ export function patchDocument(content: DocumentContent, patch: DocumentPatch, se
   if (patch.op === 'doc.edit') return { ...content, html: cleanDocument(patch.html) };
   const root = htmlRoot(content.html);
   switch (patch.op) {
+    case 'doc.insert_image': insertImage(root, patch); break;
     case 'doc.insert':
     case 'doc.replace_section': insert(root, patch); break;
     case 'doc.rewrite_selection': rewrite(root, patch.expected, patch.markdown, selection); break;

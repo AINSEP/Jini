@@ -9,11 +9,13 @@ export interface SheetLimits {
   queryRows?: number;
   saveRows?: number;
   sqlChars?: number;
+  gridBytes?: number;
 }
 
 export const sheetLimits = {
   rows: 1_048_576,
   columns: 16_384,
+  gridBytes: 6_000_000,
 } as const satisfies SheetLimits;
 
 export function checkLimit(limits: SheetLimits, key: keyof SheetLimits, actual: number) {

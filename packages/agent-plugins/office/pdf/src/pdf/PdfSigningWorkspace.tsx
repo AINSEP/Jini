@@ -1,7 +1,7 @@
 import { PdfLink } from './PdfLink.js';
 import type { DocumentsUi } from '../ports.js';
 import type { Translate } from '../ports.js';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { pdfSigningLabels, type PdfSignatureAppearance, type PdfSigningField, type PdfSigningKind, type PdfSigningRect, type PdfSigningSuggestion, type PdfValue } from '@jini-ai/office/pdf';
 import type { PdfBridge } from '@jini-ai/office/pdf';
 import type { PdfView } from './view-state.js';
@@ -9,9 +9,10 @@ import { selectedPdfSigner, type PdfSigningChange } from '@jini-ai/office/pdf';
 import { PdfSigningPage, boundsFor } from './PdfSigningPage.js';
 import type { PdfViewerNavigation } from './PdfViewer.js';
 import { SignatureDialog } from './SignatureDialog.js';
-import { ApplySigningField, EditSigningField, fieldInput } from './SigningFieldDialogs.js';
+import { ApplySigningField, EditSigningField, fieldInput, type FieldSettingsDraft } from './SigningFieldDialogs.js';
 import { SigningPalette, SigningReview } from './SigningControls.js';
 import { SigningDialog } from './signing-dialog.js';
+import { pdfErrorText } from './pdf-errors.js';
 import { pendingForSigner, signingError, useSigningState } from './signing-state.js';
 
 type Popup = { kind: 'edit' | 'apply'; fieldId: string } | { kind: 'adopt'; fieldId?: string | undefined } | { kind: 'finish' | 'forget' };
@@ -24,7 +25,7 @@ function FinishSigning({ ui, close, busy, error, confirm, includesFormEdits, inc
     <p>{t('A new PDF with flattened fields will be saved to your Library. The original PDF will be kept.')}</p>
     {includeCertificate && <p>{t('The signed copy will include a signing certificate page.')}</p>}
     {includesFormEdits && <p>{t('The signed copy will include your current AcroForm edits.')}</p>}
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <p role="alert">{pdfErrorText(error, t)}</p>}
     <div className="jini-office-pdf-controls">
       <button type="button" className="jini-office-button" disabled={busy} onClick={close}>{t('Cancel')}</button>
       <button type="button" className="jini-office-button is-primary" disabled={busy} onClick={confirm}>{t('Save signed copy')}</button>
@@ -37,7 +38,7 @@ function ForgetAppearance({ ui, close, busy, error, confirm }: Omit<ModalProps, 
   const t = useT();
   return <SigningDialog ui={ui} title={t('Forget saved signature')} close={close} busy={busy}>
     <p>{t('Remove the reusable signature and initials from this profile?')}</p>
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <p role="alert">{pdfErrorText(error, t)}</p>}
     <div className="jini-office-pdf-controls">
       <button type="button" className="jini-office-button" disabled={busy} onClick={close}>{t('Cancel')}</button>
       <button type="button" className="jini-office-button is-primary" disabled={busy} onClick={confirm}>{t('Forget signature')}</button>
@@ -91,7 +92,19 @@ type WorkspaceProps = {
   children: (navigation: PdfViewerNavigation, tools: SigningSheetContent) => ReactNode;
 };
 
+function useSettingsDrafts() {
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, FieldSettingsDraft>>(new Map());
+  const save = (id: string, draft: FieldSettingsDraft) => setDrafts(current => new Map(current).set(id, draft));
+  const clear = (id: string) => setDrafts(current => {
+    const next = new Map(current);
+    next.delete(id);
+    return next;
+  });
+  return { drafts, save, clear };
+}
+
 function useSigningWorkspace(ui: DocumentsUi, { bridge, id, values, view }: Omit<WorkspaceProps, 'children' | 'form'>) {
+  const settings = useSettingsDrafts();
   const [popup, setPopup] = useState<Popup>();
   const [notice, setNotice] = useState('');
   const [removedId, setRemovedId] = useState<string>();
@@ -106,7 +119,11 @@ function useSigningWorkspace(ui: DocumentsUi, { bridge, id, values, view }: Omit
   const placement = usePlacement({ update: signing.update, page, signer });
   const review = useReview();
   const { busy, clearError } = signing;
-  const open = (dialog?: Popup) => { clearError(); setPopup(dialog); };
+  const open = (dialog?: Popup) => {
+    clearError();
+    if (dialog?.kind === 'edit') changeView({ focusedFieldId: dialog.fieldId });
+    setPopup(dialog);
+  };
   const pending = pendingForSigner(fields, signer);
   const firstId = pending[0]?.id;
   useEffect(() => {
@@ -119,13 +136,14 @@ function useSigningWorkspace(ui: DocumentsUi, { bridge, id, values, view }: Omit
   const canFinish = fields.every((field) => !field.required || field.value) && fields.some(({ value }) => value?.kind === 'mark');
   const setSigner = (name: string) => signing.update({ action: 'signer', signer: name.trim() || null });
   return {
-    page, setPage, signer, signers, setSigner, guided, popup, open, notice, setNotice, active,
+    page, setPage, signer, signers, setSigner, guided, popup, open, settings, notice, setNotice, active,
     id, signing, draft, fields, placement, review, busy, next, canFinish, pending, view,
     removedId,
     remove: async (fieldId: string) => {
-      if (!await signing.update({ action: 'remove', fieldId })) return;
+      if (!await signing.update({ action: 'remove', fieldId })) return false;
       open();
       setRemovedId(fieldId);
+      return true;
     },
     undoRemove: async () => {
       if (removedId && await signing.restore(removedId)) setRemovedId(undefined);
@@ -233,7 +251,7 @@ function WorkspaceDialogs({ ui, workspace, appearances, includesFormEdits }: Dia
   const { useT } = ui;
   const t = useT();
   const { popup, open, fields, signing, finish } = workspace;
-  if (!popup) return null;
+  if (!popup || popup.kind === 'edit') return null;
   const base = dialogBase(workspace);
   if (popup.kind === 'finish') return <FinishSigning ui={ui} {...base} includesFormEdits={includesFormEdits} includeCertificate={Boolean(workspace.view.state.includeCertificate)} confirm={() => void finish()} />;
   if (popup.kind === 'forget') return <ForgetAppearance ui={ui} {...base} confirm={() => {
@@ -250,9 +268,24 @@ function WorkspaceDialogs({ ui, workspace, appearances, includesFormEdits }: Dia
   };
   const appearance = appearances.get(field.signer);
   if (popup.kind === 'apply' && needsAppearance(field, appearance)) return <AdoptAppearance ui={ui} workspace={workspace} appearances={appearances} field={field} />;
-  return popup.kind === 'edit' ? <EditSigningField ui={ui} {...base} field={field} change={(edit) => void change(edit)} />
-    : <ApplySigningField ui={ui} {...base} field={field} appearance={appearance}
+  return <ApplySigningField key={field.id} ui={ui} {...base} field={field} appearance={appearance}
       apply={(edit) => void change(edit)} adopt={() => open({ kind: 'adopt', fieldId: field.id })} />;
+}
+
+function SigningSettings({ ui, workspace, field }: { ui: DocumentsUi; workspace: Workspace; field: PdfSigningField }) {
+  const { settings, signing, open } = workspace;
+  const close = () => { settings.clear(field.id); open(); };
+  const change = async (edit: PdfSigningChange) => {
+    // Removing goes the same way as from the page, so it can be undone.
+    if (edit.action === 'remove') {
+      if (await workspace.remove(edit.fieldId)) settings.clear(field.id);
+      return;
+    }
+    if (await signing.update(edit)) close();
+  };
+  const draft = settings.drafts.get(field.id) ?? fieldInput(field);
+  return <EditSigningField key={field.id} ui={ui} busy={signing.busy} error={signing.error} field={field} close={close}
+    draft={draft} update={value => settings.save(field.id, value)} change={edit => void change(edit)} />;
 }
 
 function ProposalReview({ ui, workspace }: { workspace: Workspace } & { ui: DocumentsUi }) {
@@ -381,10 +414,16 @@ type SigningSheetContent = { summary?: ReactNode | undefined; content: ReactNode
 
 function SigningSummary({ ui, workspace }: { ui: DocumentsUi; workspace: Workspace }) {
   const { t, number } = ui.useFormats();
-  const { fields, pending, busy, canFinish, open } = workspace;
+  const { fields, pending, busy, canFinish, open, removedId } = workspace;
+  const undo = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The removed field took the focused control with it.
+    const button = undo.current;
+    if (button && button.ownerDocument.activeElement === button.ownerDocument.body) button.focus();
+  }, [removedId]);
   return <>
     <button className="jini-office-button" type="button" disabled={busy || !pending.length} onClick={workspace.next}>{t('Next field')}</button>
-    {workspace.removedId && <button className="jini-office-button" type="button" disabled={busy} onClick={() => void workspace.undoRemove()}>{t('Undo field removal')}</button>}
+    {removedId && <button ref={undo} className="jini-office-button" type="button" disabled={busy} onClick={() => void workspace.undoRemove()}>{t('Undo field removal')}</button>}
     <span className="jini-office-sign-badge" role="status">{t('{complete} of {total} done', {
       complete: number(fields.filter(({ value }) => value).length), total: number(fields.length),
     })}</span>
@@ -401,7 +440,7 @@ function SigningPanelContent({ ui, workspace, appearances, form }: Omit<DialogPr
     <PanelContent ui={ui} workspace={workspace} appearances={appearances} form={form} />
     {draft && !draft.signedCopy && !guided && pending.length > 0 && view.state.panel === 'sign' &&
       <button type="button" className="jini-office-button" onClick={start} disabled={busy}>{t('Start signing')}</button>}
-    {!popup && signing.error && <p className="jini-office-sign-message" role="alert">{t(signing.error)}</p>}
+    {!popup && signing.error && <p className="jini-office-sign-message" role="alert">{pdfErrorText(signing.error, t)}</p>}
     {notice && <p className="jini-office-sign-message" role="status">{t(notice)}</p>}
   </div>;
 }
@@ -424,11 +463,16 @@ function CreateRequestedSignature({ ui, id, request }: { ui: DocumentsUi; id: st
 }
 
 function signingSummary(ui: DocumentsUi, workspace: Workspace) {
-  return workspace.fields.length > 0 && !workspace.draft?.signedCopy ? <SigningSummary ui={ui} workspace={workspace} /> : undefined;
+  return (workspace.fields.length > 0 || workspace.removedId) && !workspace.draft?.signedCopy ? <SigningSummary ui={ui} workspace={workspace} /> : undefined;
 }
 
 function showSigningError({ view: { state: { panelOpen, panel } }, popup, signing }: Workspace) {
   return (!panelOpen || !['fields', 'signers', 'sign'].includes(panel)) && !popup && Boolean(signing.error);
+}
+
+function activeSettings({ popup, fields }: Workspace) {
+  const id = popup?.kind === 'edit' ? popup.fieldId : undefined;
+  return fields.find(field => field.id === id);
 }
 
 export function PdfSigningWorkspace({ ui, useSigningWorkspaceHook = useSigningWorkspace, useAppearancesHook = useAppearances, children, form, ...props }: WorkspaceProps & { ui: DocumentsUi; useSigningWorkspaceHook?: typeof useSigningWorkspace | undefined; useAppearancesHook?: typeof useAppearances | undefined }) {
@@ -442,13 +486,15 @@ export function PdfSigningWorkspace({ ui, useSigningWorkspaceHook = useSigningWo
   useEffect(() => { if (!placing) { setPlacement(undefined); setDragging(false); } }, [placing, setPlacement, setDragging]);
   const summary = signingSummary(ui, workspace);
   const showError = showSigningError(workspace);
-  return <div className="jini-office-sign-workspace">
-    {children(previewPage(ui, workspace, t), {
+  const field = activeSettings(workspace);
+  return <div className="jini-office-sign-workspace" data-settings={Boolean(field) || undefined}>
+    <div>{children(previewPage(ui, workspace, t), {
       summary, content: <SigningPanelContent ui={ui} workspace={workspace} appearances={appearances} form={form} />,
-    })}
+    })}</div>
+    {field && <SigningSettings ui={ui} workspace={workspace} field={field} />}
     {signatureRequest ? <CreateRequestedSignature ui={ui} id={props.id} key={signatureRequest.requestId} request={signatureRequest} />
       : workspace.popup && <WorkspaceDialogs ui={ui} key={workspace.popup.kind} workspace={workspace} appearances={appearances}
         includesFormEdits={Object.keys(props.values).length > 0} />}
-    {showError && <p className="jini-office-sign-message" role="alert">{t(workspace.signing.error)}</p>}
+    {showError && <p className="jini-office-sign-message" role="alert">{pdfErrorText(workspace.signing.error, t)}</p>}
   </div>;
 }

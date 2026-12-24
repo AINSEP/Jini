@@ -142,8 +142,12 @@ export type CalendarSourceEvent = {
 export type CalendarEventInput = Pick<CalendarEventFields, 'title' | 'start'> &
   Partial<Omit<CalendarEventFields, 'title' | 'start'>> &
   Pick<CalendarEvent, 'recurrence' | 'exceptions'>;
-export type CalendarEventPatch = Partial<Omit<CalendarEventInput, 'recurrence'>> & {
+/** In an update, null removes the saved value. */
+export type CalendarEventPatch = Partial<Omit<CalendarEventInput, 'recurrence' | 'timeZone' | 'location' | 'notes'>> & {
   recurrence?: CalendarRecurrence | null;
+  timeZone?: string | null;
+  location?: string | null;
+  notes?: string | null;
 };
 export type CalendarSpan = Pick<CalendarEventFields, 'start' | 'end'>;
 export type CalendarBounds = CalendarSpan & { timeZone?: string };
@@ -158,12 +162,37 @@ export interface CalendarDisplayOptions {
   weekStart?: CalendarWeekStart;
   /** Names in the view picker. Defaults to the locale's words for day, week and month, and "list". */
   viewLabels?: Partial<Record<CalendarView, string>>;
+  /**
+   * Replacements for any text on the page, by the keys of `ui/copy.mjs`. English and Spanish are built
+   * in and picked by the language of `locale`. Keys that take a value are functions.
+   */
+  messages?: Readonly<Record<string, string | ((value: never) => string)>>;
+  /** Starting view. Defaults to the root element's `data-view`, then "month". */
+  view?: CalendarView;
+  /** Starting date (YYYY-MM-DD). Defaults to today. */
+  date?: string;
+  /** Selected once the first range has loaded, so a link can open an event. */
+  selection?: CalendarSelection;
+  /** Called when the view, date, visible range or selection changes, so a host can keep the place. */
+  onChange?: (state: CalendarPageState) => void;
+  /** Extra attributes for a control or card. Asked for each of them at every draw. */
+  attributes?: (part: CalendarPagePart) => Record<string, string> | undefined;
+  /** Kinds of event a person can show or hide. "workspace" names the calendar's own events. */
+  sources?: CalendarSource[];
+  /** Ids of the sources that start hidden; `onChange` reports the current ones to save. */
+  hiddenSources?: string[];
   /** Read-only events the host owns, for the visible range. Asked again on every navigation and refresh. */
   hostEvents?: (range: CalendarBounds) => CalendarHostEvent[] | Promise<CalendarHostEvent[]>;
   /** How long to wait for hostEvents before drawing without them. Defaults to 10000. */
   hostEventsTimeoutMs?: number;
-  /** Called with the host event's id when a person opens it. */
+  /** Called with the host event's id when a person opens it, or presses its action in the panel. */
   openHostEvent?: (id: string) => void;
+  /**
+   * Called when a movable host event is dragged. `start` is in the form of the event's own start. The
+   * event stays in place until the returned promise settles, then `hostEvents` is asked again. Reject
+   * with an error to say why it was not moved.
+   */
+  moveHostEvent?: (id: string, change: { start: string }) => void | Promise<void>;
 }
 export interface CalendarHostEvent {
   id: string;
@@ -173,6 +202,54 @@ export interface CalendarHostEvent {
   /** Exclusive end. Left out, the event stays on its start day. */
   end?: string;
   allDay?: boolean;
+  /** Can be dragged, when `moveHostEvent` is set. Give `openHostEvent` too, as the way to move it by keyboard. */
+  movable?: boolean;
+  /** Text shown in the panel. An item with `details`, `note` or `actionLabel` opens there first. */
+  details?: string;
+  /** A short remark shown above the details, such as "Runs every hour". */
+  note?: string;
+  /** Label of the panel button that calls `openHostEvent`. Defaults to "Open". */
+  actionLabel?: string;
+  /** The id of this item's entry in `sources`. */
+  source?: string;
+}
+export type CalendarSelection = { eventId: string; originalStart?: string } | { hostId: string };
+export interface CalendarSource {
+  id: string;
+  name: string;
+  /** A CSS colour. */
+  color?: string;
+}
+export interface CalendarPageState {
+  hiddenSources: string[];
+  view: CalendarView;
+  date: string;
+  range: CalendarBounds;
+  selection?: CalendarSelection;
+}
+export interface CalendarPagePart {
+  /** The control's action, such as "prev", "today", "new", "select" or "host"; "view" for the picker. */
+  control: string;
+  /** The day, on a control that stands for one. */
+  date?: string;
+  /** The event's id, on a card. */
+  id?: string;
+  selected: boolean;
+}
+/** Returned by `mountCalendar`. Requests resolve to true once drawn, or false if not taken. */
+export interface CalendarPageController {
+  ready: Promise<unknown>;
+  refresh(): Promise<unknown>;
+  destroy(): void;
+  state(): CalendarPageState;
+  setView(view: CalendarView): Promise<boolean>;
+  goTo(date: string): Promise<boolean>;
+  previous(): Promise<boolean>;
+  next(): Promise<boolean>;
+  today(): Promise<boolean>;
+  setSourceVisible(id: string, visible: boolean): Promise<boolean>;
+  /** Selects a shown event, or clears the selection when called with nothing. */
+  select(selection?: CalendarSelection): Promise<boolean>;
 }
 export type CalendarVisibleRange = CalendarBounds & { view: CalendarView };
 export type CalendarPanelTab = 'details' | 'sources';

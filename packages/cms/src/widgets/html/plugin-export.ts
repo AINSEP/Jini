@@ -1,5 +1,5 @@
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
-import { escapeHtml } from '@jini-ai/core/text';
+import { escapeHtml } from '@jini-ai/core/text/escape';
 import { CONSENT_CATEGORIES, type ConsentCategory } from '../../contracts/consent-category.js';
 import type { PageHtmlEmbedRef } from './html-embeds.js';
 import type { WidgetRenderIR } from '../types.js';
