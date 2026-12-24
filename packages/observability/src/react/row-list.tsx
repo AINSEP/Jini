@@ -26,8 +26,10 @@ function useFocusLeftBehind() {
   return { block, button };
 }
 
-export function Failure({ failure, retry, translate }: { failure: ReadFailure; retry: () => void; translate: (key: string) => string }) {
-  const { block, button } = useFocusLeftBehind();
+export function Failure({ failure, retry, translate, useFocusLeftBehindHook = useFocusLeftBehind }: {
+  failure: ReadFailure; retry: () => void; translate: (key: string) => string; useFocusLeftBehindHook?: typeof useFocusLeftBehind | undefined;
+}) {
+  const { block, button } = useFocusLeftBehindHook();
   return (
     <div ref={block} role="alert" className="jini-obs-failure">
       <p>{failure.message}</p>

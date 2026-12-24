@@ -60,14 +60,20 @@ function settingsControl(control: ObservabilityPageProps['exportSettings'], tran
   return control === undefined ? undefined : { ...control, translate };
 }
 
+/** A panel is given `locale` only when the host set one. */
+function withLocale<T extends object>(context: T, locale: string | undefined) {
+  return { ...context, ...(locale === undefined ? {} : { locale }) };
+}
+
 export function ObservabilityPage(props: ObservabilityPageProps) {
-  return <ObservabilityPageInner {...props} useAddressHook={useAddress} useScopeHook={useScope} />;
+  return <ObservabilityPageInner {...props} useAddressHook={useAddress} useScopeHook={useScope} useRowRequestHook={useRowRequest} />;
 }
 
 export function ObservabilityPageInner(props: ObservabilityPageProps & {
   useAddressHook?: typeof useAddress | undefined; useScopeHook?: typeof useScope | undefined;
+  useRowRequestHook?: typeof useRowRequest | undefined;
 }) {
-  const { useAddressHook = useAddress, useScopeHook = useScope } = props;
+  const { useAddressHook = useAddress, useScopeHook = useScope, useRowRequestHook = useRowRequest } = props;
   const { data, locale } = props;
   const slots = pageSlots(props.slots);
   const { translate } = slots;
@@ -75,10 +81,10 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
   const [address, openTab] = useAddressHook(props);
   const time = useScopeHook(props);
   const ids = useId();
-  const rowRequest = useRowRequest();
+  const rowRequest = useRowRequestHook();
   const { tab, panel } = openTarget(tabs, address);
   if (tab === undefined || panel === undefined) return <p className="jini-obs jini-obs-empty">{translate('Nothing is recorded here to show.')}</p>;
-  const context = { scope: time.scope, data, slots, openTab, ...(locale === undefined ? {} : { locale }) };
+  const context = withLocale({ scope: time.scope, data, slots, openTab }, locale);
   const panelId = `${ids}-panel`;
   const split = tab.split === true && tab.panels.length > 1;
   const shown = tab.split === true ? [panel] : tab.panels;

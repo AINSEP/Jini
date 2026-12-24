@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useWantedRow, type Findable } from './open-row.js';
 
-export function Drill<Row>({ list, detail, find }: {
+export function Drill<Row>({ list, detail, find, useWantedRowHook = useWantedRow }: {
   list: (open: (row: Row) => void) => ReactNode;
   detail: (row: Row, close: () => void) => ReactNode;
   /** Given, another block can ask for one of the rows to be opened. */
   find?: Findable<Row>;
+  useWantedRowHook?: typeof useWantedRow | undefined;
 }) {
   const [opened, setOpened] = useState<{ readonly row: Row }>();
   // The table stays mounted while hidden, so it keeps its order, and focus goes back where it was.
@@ -16,7 +17,7 @@ export function Drill<Row>({ list, detail, find }: {
     returnTo.current = document.activeElement as HTMLElement | null;
     setOpened({ row });
   };
-  useWantedRow(find, open);
+  useWantedRowHook(find, open);
   return (
     <>
       <div hidden={opened !== undefined}>{list(open)}</div>
