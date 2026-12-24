@@ -47,6 +47,25 @@ it('lays out selectable rich PDF text on landscape pages with repeating regions'
   });
 });
 
+it('moves the body so that every header and footer line prints, and marks a header too tall for the page', async () => {
+  const lines = (name: string, count: number) => Array.from({ length: count }, (_, index) => `${name} line ${index + 1}.`);
+  const print = async (header: string[], footer: string[]) => {
+    const page = { margins: 28, headerHtml: `<p>${header.join('<br>')}</p>`, footerHtml: `<p>${footer.join('<br>')}</p>` };
+    const { bytes } = await pdfHtmlExporter.write({ document: { html: '<p>Body text</p>', page }, limits: {} });
+    return JSON.stringify(await pdfExtractor.extract({ bytes, name: 'regions.pdf', limits: resolveLimits({}) }));
+  };
+  const all = [...lines('Header', 12), ...lines('Footer', 12)];
+  const tall = await print(all.slice(0, 12), all.slice(12));
+  for (const line of ['Body text', ...all]) expect(tall).toContain(line);
+  expect(tall).not.toContain('fits on the page');
+
+  const cut = await print(lines('Header', 200), ['Footer line 1.']);
+  for (const text of ['Body text', 'Header line 1.', 'Footer line 1.', 'Not all of this header fits on the page.']) {
+    expect(cut).toContain(text);
+  }
+  expect(cut).not.toContain('Header line 200.');
+});
+
 it('keeps the text inside columns and a table of contents, and drops a script inside them', async () => {
   const html = [
     '<nav data-document-contents="true" aria-label="Table of contents"><p>Contents entry</p></nav>',

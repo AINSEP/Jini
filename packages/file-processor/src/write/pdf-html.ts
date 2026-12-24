@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import type htmlToPdfmake from 'html-to-pdfmake';
+import type PdfPrinter from 'pdfmake';
 import type { JSDOM } from 'jsdom';
 import { loadEngine } from '../base/optional-engine.js';
 import type { Content, TFontDictionary, TDocumentDefinitions } from 'pdfmake/interfaces.js';
@@ -22,6 +23,13 @@ const require = createRequire(import.meta.url);
 // Roboto and the standard PDF fonts have no box characters, so a checklist would print with blank ticks.
 const boxFontName = 'Checkbox';
 const boxCharacters = /([\u2610-\u2612])/u;
+// The space above a header or footer inside its page margin.
+const regionOffset = 10;
+// Margins stop growing for a header or footer here, so every page keeps a few lines of body.
+const minimumBody = 72;
+
+type Margins = ReturnType<typeof preparePagedHtml>['margins'];
+type RegionHeight = (text: string) => number;
 
 function loadFonts(): TFontDictionary {
   const assets = require('pdfmake/build/vfs_fonts.js') as Record<string, string>;
@@ -104,19 +112,77 @@ function regionText(html: string, JSDOM: HtmlConverter['JSDOM']): string {
   }
 }
 
+function regionContent(text: string, [left, , right]: Margins): Content {
+  return { text, fontSize: 8, margin: [left, regionOffset, right, 0] };
+}
+
+/** The distance from the top of the margin box to the end of a header or footer, wrapped as the layout engine wraps it. */
+function measureRegion(printer: PdfPrinter, { content, width }: { content: Content; width: number }): number {
+  // Whatever follows the region starts where it ends.
+  const next: Content & { positions?: { top: number }[] } = { text: ' ' };
+  printer.createPdfKitDocument({ content: [content, next], pageSize: { width, height: 'auto' }, pageMargins: 0 });
+  return next.positions![0]!.top;
+}
+
+/** Keeps the words that fit in the room left and says that the rest did not. */
+function cutRegion({ text, name, room }: { text: string; name: 'header' | 'footer'; room: number }, heightOf: RegionHeight): string {
+  if (heightOf(text) <= room) return text;
+  const words = text.match(/\S*\s*/gu)!;
+  const shorten = (count: number) => [words.slice(0, count).join('').trimEnd(), `[Not all of this ${name} fits on the page.]`]
+    .filter(Boolean).join('\n');
+  let fits = 0;
+  let over = words.length;
+  while (over - fits > 1) {
+    const middle = Math.floor((fits + over) / 2);
+    if (heightOf(shorten(middle)) <= room) fits = middle;
+    else over = middle;
+  }
+  return shorten(fits);
+}
+
+/**
+ * The layout engine draws a header or footer in a box as tall as its margin and silently drops the lines that
+ * do not fit. As a word processor does, start the body lower or end it higher until both fit.
+ */
+function fitRegions(
+  { header, footer, margins: [left, top, right, bottom], height }: { header: string; footer: string; margins: Margins; height: number },
+  heightOf: RegionHeight,
+): { margins: Margins; header: string; footer: string } {
+  const extra = (text: string, margin: number) => {
+    const used = text.trim() ? heightOf(text) : 0;
+    return used > margin ? used + regionOffset - margin : 0;
+  };
+  const wantTop = extra(header, top);
+  const wantBottom = extra(footer, bottom);
+  const spare = Math.max(0, height - minimumBody - top - bottom);
+  // Each edge may take half of what is spare, and more when the other edge does not need its half.
+  const addTop = Math.min(wantTop, Math.max(spare / 2, spare - wantBottom));
+  const addBottom = Math.min(wantBottom, spare - addTop);
+  return {
+    margins: [left, top + addTop, right, bottom + addBottom],
+    header: addTop < wantTop ? cutRegion({ text: header, name: 'header', room: top + addTop }, heightOf) : header,
+    footer: addBottom < wantBottom ? cutRegion({ text: footer, name: 'footer', room: bottom + addBottom }, heightOf) : footer,
+  };
+}
+
 function definition(
-  { page, title, fonts, converter }: { page: ReturnType<typeof preparePagedHtml>; title: string | undefined; fonts: TFontDictionary; converter: HtmlConverter },
+  { page, title, fonts, converter, printer }: {
+    page: ReturnType<typeof preparePagedHtml>; title: string | undefined; fonts: TFontDictionary; converter: HtmlConverter; printer: PdfPrinter;
+  },
 ): TDocumentDefinitions {
-  const [left, top, right, bottom] = page.margins;
   const landscape = page.orientation === 'landscape';
   const width = landscape ? page.height : page.width;
   const height = landscape ? page.width : page.height;
+  const regions = fitRegions(
+    { header: regionText(page.header, converter.JSDOM), footer: regionText(page.footer, converter.JSDOM), margins: page.margins, height },
+    text => measureRegion(printer, { content: regionContent(text, page.margins), width }),
+  );
+  const [left, top, right, bottom] = regions.margins;
   const fit: [number, number] = [Math.min(480, width - left - right), Math.min(500, height - top - bottom)];
-  const region = (html: string): Content => ({ text: regionText(html, converter.JSDOM), fontSize: 8, margin: [left, 10, right, 0] });
   return {
     content: toPdfContent(page.body || '<p>&nbsp;</p>', fonts, fit, converter), ...(title === undefined ? {} : { info: { title } }),
-    pageSize: { width: page.width, height: page.height }, pageOrientation: page.orientation, pageMargins: page.margins,
-    header: region(page.header), footer: region(page.footer),
+    pageSize: { width: page.width, height: page.height }, pageOrientation: page.orientation, pageMargins: regions.margins,
+    header: regionContent(regions.header, regions.margins), footer: regionContent(regions.footer, regions.margins),
   };
 }
 
@@ -124,7 +190,7 @@ async function encodeHtmlPdf(
   { document, budget, signal }: { document: PdfHtmlDocument; budget: ReturnType<typeof writeBudget>; signal?: AbortSignal | undefined },
 ): Promise<Uint8Array> {
   const page = preparePagedHtml({ document, budget, format: 'pdf' });
-  const [{ default: htmlToPdfmake }, { JSDOM }, { default: PdfPrinter }] = await Promise.all([
+  const [{ default: htmlToPdfmake }, { JSDOM }, { default: Printer }] = await Promise.all([
     loadEngine(() => import('html-to-pdfmake'), 'html-to-pdfmake'),
     loadEngine(() => import('jsdom'), 'jsdom'),
     loadEngine(() => import('pdfmake'), 'pdfmake'),
@@ -133,9 +199,10 @@ async function encodeHtmlPdf(
   const boxFont = boxCharacters.test(page.body) ? await readBoxFont() : undefined;
   if (boxFont) fonts[boxFontName] = { normal: boxFont, bold: boxFont, italics: boxFont, bolditalics: boxFont };
   signal?.throwIfAborted();
+  const printer = new Printer(fonts);
   // Ask the renderer for one extra page to detect overflow without silently truncating the document.
-  const layout = { ...definition({ page, title: document.title, fonts, converter: { JSDOM, htmlToPdfmake } }), maxPagesNumber: budget.maxPages + 1 };
-  const pdf = new PdfPrinter(fonts).createPdfKitDocument(layout, { bufferPages: true });
+  const layout = { ...definition({ page, title: document.title, fonts, converter: { JSDOM, htmlToPdfmake }, printer }), maxPagesNumber: budget.maxPages + 1 };
+  const pdf = printer.createPdfKitDocument(layout, { bufferPages: true });
   const stop = () => pdf.destroy(new FileProcessingError({ code: 'denied', message: 'PDF writing was cancelled.' }));
   signal?.addEventListener('abort', stop, { once: true });
   try {
