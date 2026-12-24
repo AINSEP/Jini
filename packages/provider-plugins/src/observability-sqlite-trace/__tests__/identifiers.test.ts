@@ -106,3 +106,21 @@ it.each(['', 'bad\nvalue', 'x'.repeat(4097)])('reports an invalid resource ident
     .toEqual([{ ts: 20, trace_id: 'valid-before' }, { ts: 22, trace_id: 'valid-after' }]);
   await store.close({});
 });
+
+const invalidId = 'bad id';
+const writesWithInvalidIds: Readonly<Record<string, (store: ReturnType<typeof createSqliteTraceStore>) => void>> = {
+  error: store => { store.recordError({ errorId: invalidId, operation: 'work', message: 'Failed', occurredAt: 10 }); },
+  span: store => store.recordSpan({ spanId: invalidId, traceId: 'trace', parentSpanId: null, kind: 'operation', name: 'work', startedAt: 10 }),
+  'AI event': store => store.recordAiTrace({ event: { kind: 'run_started', traceId: invalidId, runId: 'run', at: 10,
+    agentId: 'agent', sessionId: null, provider: null, model: null, input: null, tags: [] } }),
+};
+
+it.each(Object.entries(writesWithInvalidIds))('counts a rejected %s identifier as one lost write', async (_kind, record) => {
+  using database = openTestTraceDatabase();
+  const onFailure = vi.fn();
+  const store = createSqliteTraceStore({ tags, open: () => database.db, path: ':memory:' }, { onFailure });
+  record(store);
+  expect(store.droppedWrites({})).toBe(1);
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith({ error: expect.objectContaining({ code: 'sqlite_trace_invalid_identifier' }) });
+  await store.close({});
+});

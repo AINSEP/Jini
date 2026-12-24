@@ -205,12 +205,12 @@ function ownErrorId(input: TraceErrorRecord): TraceErrorRecord {
   return { ...input, errorId: mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) };
 }
 
-function admitIdentifiers(report: FailureReporter) {
+function admitIdentifiers(report: FailureReporter, countLost: () => void) {
   return <Input, Result>(normalize: (input: Input) => Input, write: (input: Input) => Result) => (input: Input) => {
     // Validate before batching so an invalid identity cannot roll back unrelated records.
     const normalized = orFallbackSync({
       work: () => normalize(input), fallback: undefined, step: 'sqlite-trace.identifiers',
-    }, { observe: ({ error }) => report({ error }) });
+    }, { observe: ({ error }) => { countLost(); report({ error }); } });
     if (normalized !== undefined) return write(normalized);
   };
 }
@@ -331,7 +331,6 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
-  const admit = admitIdentifiers(report);
   const launch = optional.launch === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, optional.launch);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
     tags: settings.tags, retention: required.retention,
@@ -349,6 +348,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     report,
     shutdown,
   });
+  const admit = admitIdentifiers(report, queue.countLost);
   const sampler = openSampler(optional.resourceSampling, {
     record: sample => queue.write(() => resourceSampleStatement({ input: sample, settings })), onFailure: optional.onFailure,
   });
