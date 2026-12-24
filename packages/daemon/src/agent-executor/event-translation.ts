@@ -48,6 +48,14 @@ export function extractUsageTokens({ rawUsage }: { readonly rawUsage: Record<str
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null));
 }
 
+function usageTokenScope(rawEvent: Record<string, unknown>) {
+  return {
+    ...(rawEvent.includesEarlierTurns === true ? { includesEarlierTurns: true } : {}),
+    ...(typeof rawEvent.inputSumsModelCalls === 'boolean' ? { inputSumsModelCalls: rawEvent.inputSumsModelCalls } : {}),
+    ...(typeof rawEvent.lastCallInputTokens === 'number' ? { lastCallInputTokens: rawEvent.lastCallInputTokens } : {}),
+  };
+}
+
 /**
  * Narrows one parsed `usage` event's loosely-typed fields into
  * `RunAgentPayload`'s `usage` variant. The 4 source parsers attach extra
@@ -77,9 +85,7 @@ function translateUsagePayload({ rawEvent }: { rawEvent: Record<string, unknown>
     ...(costSessionId !== undefined ? { costSessionId } : {}),
     ...(durationMs !== undefined ? { durationMs } : {}),
     ...(stopReason !== undefined ? { stopReason } : {}),
-    ...(rawEvent.includesEarlierTurns === true ? { includesEarlierTurns: true } : {}),
-    ...(rawEvent.inputSumsModelCalls === true ? { inputSumsModelCalls: true } : {}),
-    ...(typeof rawEvent.lastCallInputTokens === 'number' ? { lastCallInputTokens: rawEvent.lastCallInputTokens } : {}),
+    ...usageTokenScope(rawEvent),
   };
 }
 

@@ -5,7 +5,7 @@ import type { ChatMessage } from '../../../core/index.js';
 import { ContinueNotices } from '../ContinueNotices.js';
 
 const reply = (inputTokens: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
-  id: 'a1', role: 'assistant', content: 'done', runStatus: 'succeeded', events: [{ kind: 'usage', inputTokens }], ...extra,
+  id: 'a1', role: 'assistant', content: 'done', runStatus: 'succeeded', events: [{ kind: 'usage', inputSumsModelCalls: false, inputTokens }], ...extra,
 });
 
 describe('ContinueNotices', () => {

@@ -111,7 +111,7 @@ describe('buildTranscript', () => {
 
   it('prepends a compact-turn warning when a prior run reported a very high input-token count', () => {
     const history: ChatMessage[] = [
-      { id: '1', role: 'assistant', content: 'done', events: [{ kind: 'usage', inputTokens: 250_000 }] },
+      { id: '1', role: 'assistant', content: 'done', events: [{ kind: 'usage', inputSumsModelCalls: false, inputTokens: 250_000 }] },
     ];
     const transcript = buildTranscript({ history: history }, { highInputTokenWarningThreshold: 200_000 });
     expect(transcript.startsWith('## context warning')).toBe(true);

@@ -3,7 +3,7 @@ import { contextContinueLevel, latestInputTokens, toolTurnCapMessageId } from '.
 import { parseUsageEvent } from '../run-events/entry.js';
 import type { ChatMessage } from '../messages.js';
 
-const usage = (inputTokens: number) => ({ kind: 'usage' as const, inputTokens });
+const usage = (inputTokens: number) => ({ kind: 'usage' as const, inputTokens, inputSumsModelCalls: false });
 
 describe('contextContinueLevel', () => {
   it.each([
@@ -50,4 +50,14 @@ it('reads the context size from the last model call of a reply, not the sum of i
 it('takes no context size from a count that adds up several model calls', () => {
   const event = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 260_000 }, inputSumsModelCalls: true } });
   expect(latestInputTokens({ messages: [{ id: 'a', role: 'assistant', content: '', events: [event] }] })).toBe(0);
+});
+
+it('ignores older unmarked counts even when the newest usage also sums multiple calls', () => {
+  const aggregate = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 270_000 }, inputSumsModelCalls: true } });
+  const saved: ChatMessage = { id: 'a', role: 'assistant', content: '', events: [
+    { kind: 'usage', inputTokens: 260_000 }, aggregate,
+  ] };
+  expect(latestInputTokens({ messages: [saved] })).toBe(0);
+  const singleCall = parseUsageEvent({ payload: { type: 'usage', usage: { input_tokens: 210_000 }, inputSumsModelCalls: false } });
+  expect(latestInputTokens({ messages: [{ ...saved, events: [singleCall] }] })).toBe(210_000);
 });

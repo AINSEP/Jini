@@ -89,7 +89,7 @@ export function asString({ value }: { value: unknown }, _options: Record<string,
 function tokenCountScope({ payload }: { payload: RunAgentPayload }): Pick<Extract<AgentEvent, { kind: 'usage' }>, 'includesEarlierTurns' | 'inputSumsModelCalls' | 'lastCallInputTokens'> {
   return {
     ...(payload.includesEarlierTurns === true ? { includesEarlierTurns: true } : {}),
-    ...(payload.inputSumsModelCalls === true ? { inputSumsModelCalls: true } : {}),
+    ...(typeof payload.inputSumsModelCalls === "boolean" ? { inputSumsModelCalls: payload.inputSumsModelCalls } : {}),
     ...(typeof payload.lastCallInputTokens === "number" ? { lastCallInputTokens: payload.lastCallInputTokens } : {}),
   };
 }
