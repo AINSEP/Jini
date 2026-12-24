@@ -136,6 +136,8 @@
 .jini-obs-report { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem; }
 .jini-obs-report pre { flex-basis: 100%; overflow: auto; user-select: all; }
 a.jini-obs-button { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.jini-obs-failing ul { list-style: none; margin: 0; padding: 0 0.75rem; }
+.jini-obs-failing li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding-block: 0.25rem; }
 .jini-obs-occurrences { padding-block: 0.75rem; }
 .jini-obs-occurrences > .jini-obs-button { margin-inline: 0.75rem; }
 .jini-obs-occurrences .jini-obs-heading { overflow-wrap: anywhere; }

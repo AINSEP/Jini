@@ -71,7 +71,7 @@ function figure(shape: Shape, value: TableCell, column: number): ReactNode {
 const toneClass = (tone: string | undefined) => tone !== undefined && `jini-obs-${tone}`;
 
 /** A number that says something went wrong carries an icon too, so that colour is not the only sign. */
-function Flag({ value, tone, translate }: { value: unknown; tone: string | undefined; translate: (key: string) => string }) {
+export function Flag({ value, tone, translate }: { value: unknown; tone: string | undefined; translate: (key: string) => string }) {
   if (tone !== 'problem' || typeof value !== 'number') return null;
   return <span role="img" aria-label={translate('Needs attention')} className="jini-obs-flag">{'\u26A0\uFE0E'}</span>;
 }

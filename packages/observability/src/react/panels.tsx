@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import type { ObservabilityPageData, ObservabilityPanel } from '@jini-ai/core/contracts/observability-module';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
 import { AiRuns } from './ai-run-panels.js';
+import { FailingNowList } from './failing-now.js';
 import { NOTHING_MATCHES } from './filters.js';
 import { ServerLogs, ToolGaps } from './log-panels.js';
 import { AiTotals } from './ai-totals.js';
@@ -81,6 +82,7 @@ export function moduleTabs({ data, translate, settings = false }: {
   const areas = OVERVIEW_READS.filter(read => data[read] !== undefined);
   // An overview of one area would only repeat that area's tab, except that only it shows lost records.
   const overview = areas.length < 2 && data.readLosses === undefined ? [] : [
+    panel('failing', 'Failing now', areas[0] ?? 'readLosses', FailingNowList),
     panel('counts', 'Counts', areas[0] ?? 'readLosses', OverviewCounts),
     panel('slowest', 'Slowest operations', 'readTimings', Slowest),
     panel('errors', 'Latest errors', 'readErrorGroups', LatestErrors),
