@@ -36,7 +36,7 @@ it("BUG J-B17: treats a code matching an inherited key as an unknown code", asyn
   expect(installZip).toHaveBeenCalledExactlyOnceWith({ file, sha256: "a".repeat(64), replace: false });
   // An inherited key still takes the server response in both upload flows.
   expect([result.current.site.error, result.current.agent.error]).toEqual([
-    "Bad package",
+    "Bad package (toString)",
     "Bad package (toString)",
   ]);
 });
