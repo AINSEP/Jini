@@ -244,6 +244,12 @@ describe('why something failed', () => {
     run('r2', 5_000, 'succeeded');
     expect((await reader.readAiTotals({ since: 0 })).rows[0]?.failure).toEqual(
       { lastFailedAt: 4_000, stillFailing: false, reasons: [{ text: 'agent stopped', count: 1, lastAt: 4_000 }] });
+    run('older-failed', 3_500, 'failed');
+    await store.flush({});
+    const limited = createTraceObservabilityReader({ path, maxSamples: 1, now: () => NOW });
+    expect((await limited.readAiTotals({ since: 0, outcome: 'failed' })).rows).toMatchObject([{
+      runs: 1, failedRuns: 1, sampled: true, failure: { stillFailing: false, reasons: [{ text: 'agent stopped', count: 1 }] },
+    }]);
     expect(failures).toEqual([]);
   });
 });

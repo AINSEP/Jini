@@ -308,6 +308,8 @@ export interface TraceTimingRow {
  name: string;
  count: number;
  failed: number;
+  /** Counts, percentiles and reasons are from the newest sample when this is true. */
+  readonly sampled?: true;
  p50Ms: number;
  p90Ms: number;
  p95Ms: number;

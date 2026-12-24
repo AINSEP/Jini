@@ -33,6 +33,8 @@ function firstActivitySql({ query }: ReadContext): string {
   return added ? sinceStart('t.first_event_ms') : 'NULL';
 }
 
+const RUN_SAMPLE_ORDER = 'r.started_at DESC, r.rowid DESC';
+
 function runSql(context: ReadContext, where: string): string {
   const timing = timingSql(context);
   const retries = context.tables.has('run_retries') ? `(SELECT count(*) FROM run_retries x WHERE ${sameRun('x')})` : '0';
@@ -49,7 +51,7 @@ function runSql(context: ReadContext, where: string): string {
       ${timing.columns}, ${retries} AS retry_count,
       ${firstActivitySql(context)} AS first_activity_ms,
       ${sinceStart('t.ttft_ms', ' AND t.output_chars > 0')} AS first_text_ms
-    FROM runs r ${timing.join} WHERE ${where} ORDER BY r.started_at DESC LIMIT ?`;
+    FROM runs r ${timing.join} WHERE ${where} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?`;
 }
 
 function usageOf(row: SqliteTraceRow): AiTokenUsage | null {
@@ -132,14 +134,19 @@ function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly A
   if (!rows.some(row => row.failedRuns > 0)) return rows;
   const { outcome: _, ...unfiltered } = query;
   const where = ofRuns(context, unfiltered);
+  const sample = ofRuns(context, query);
   const launch = context.hasLaunches ? 'r.launch_id' : 'NULL';
   const facts = readFailureFacts({
-    query: context.query, hasLaunches: context.hasLaunches, params: where.params, window: windowOf(query, () => context.now),
-    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
+    query: context.query, hasLaunches: context.hasLaunches, decisions: 'settled',
+    params: [...sample.params, context.scanLimit, ...where.params], window: windowOf(query, () => context.now),
+    seen: `sample AS (
+      SELECT r.rowid AS id FROM runs r WHERE ${sample.sql} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?),
+      settled(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit", id) AS (
       SELECT 'run', json_array(coalesce(r.agent_id, 'unknown'), r.provider, r.model), r.started_at,
         coalesce(r.outcome = 'failed', 0), r.outcome, coalesce(nullif(r.error_message, ''), nullif(r.error_code, '')),
-        r.trace_id, ${launch}, ${aiSettlement}, r.app, r.scenario, r."commit"
-      FROM runs r WHERE ${where.sql})`,
+        r.trace_id, ${launch}, ${aiSettlement}, r.app, r.scenario, r."commit", r.rowid
+      FROM runs r WHERE ${where.sql}),
+      seen AS (SELECT * FROM settled WHERE id IN (SELECT id FROM sample))`,
   });
   return rows.map(row => {
     const failure = row.failedRuns > 0 ? facts.get(failureKey('run', JSON.stringify([row.agentId, row.provider, row.model]))) : undefined;
@@ -158,8 +165,10 @@ export function readAiTotals(context: ReadContext, query: AiRunsQuery): Observab
     group.runs.push(run);
     groups.set(key, group);
   }
+  const sampled = runs.length > context.scanLimit;
   const rows = [...groups.values()].map(group => totalsRow(group.identity, group.runs))
     .sort((left, right) => right.runs - left.runs);
   const result = page(rows, limit);
-  return { rows: withFailures(context, query, result.rows), truncated: result.truncated || runs.length > context.scanLimit };
+  const visible = sampled ? result.rows.map(row => ({ ...row, sampled: true as const })) : result.rows;
+  return { rows: withFailures(context, query, visible), truncated: result.truncated || sampled };
 }

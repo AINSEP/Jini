@@ -86,6 +86,11 @@ it('says why a name fails, when it last did and whether a later run succeeded', 
     });
     expect(failureOf('recovered')).toEqual({ lastFailedAt: 1_001, stillFailing: false, reasons: [] });
     expect(failureOf('fine')).toBeUndefined();
+
+    const limited = await readTraceTimings({ path, maxSamples: 2 }, { since: 0, nameContains: 'broken' });
+    expect(limited.rows).toMatchObject([{ count: 2, failed: 2, sampled: true, failure: {
+      reasons: [{ text: 'no route', count: 1 }],
+    } }]);
   } finally {
     await store.close({});
     await rm(directory, { recursive: true, force: true });

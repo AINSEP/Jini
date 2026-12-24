@@ -112,16 +112,16 @@ function samples({ hasAbandoned, hasLaunches }: FileShape, launches: { cte: stri
   const modelReason = `coalesce(nullif(error_message, ''), nullif(error_code, ''))`;
   // A call whose input was not captured holds only its error message as output, never its result.
   const toolReason = `coalesce(CASE WHEN input_text IS NULL THEN nullif(output_text, '') END, failure_stage, error_class)`;
-  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit") AS (
+  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id) AS (
     SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id,
-      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit"
+      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id
       FROM spans WHERE ${finished} AND kind <> 'budget'
-    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at, app, scenario, "commit"
+    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at, app, scenario, "commit", 'tool_calls:' || tool_call_id
       FROM tool_calls WHERE ${finished}${hasAbandoned ? ' AND abandoned = 0' : ''}
     UNION ALL SELECT 'turn', coalesce(nullif(model, ''), 'model'), started_at, max(ended_at - started_at, 0),
-      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch}, started_at, app, scenario, "commit" FROM turns WHERE ${finished}
+      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch}, started_at, app, scenario, "commit", 'turns:' || turn_id FROM turns WHERE ${finished}
     UNION ALL SELECT 'run', coalesce(nullif(agent_id, ''), nullif(model, ''), 'run'), started_at, max(ended_at - started_at, 0),
-      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch}, ${aiSettlement}, app, scenario, "commit" FROM runs WHERE ${finished}
+      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch}, ${aiSettlement}, app, scenario, "commit", 'runs:' || trace_id FROM runs WHERE ${finished}
   )`;
 }
 
@@ -185,9 +185,12 @@ export async function withTraceFile<T>(
 
 const percentile = (share: number) => `min(CASE WHEN position * 100 >= total * ${share} THEN duration END)`;
 
-function timingRow(row: SqliteTraceRow): TraceTimingRow {
+// Keep the same newest rows in the counts, percentiles and failure reasons, including tied starts.
+const SAMPLE_ORDER = 'started_at DESC, app, scenario, "commit", trace_id, sample_id';
+
+function timingRow(row: SqliteTraceRow, sampled: boolean): TraceTimingRow {
   return {
-    kind: String(row.kind), name: String(row.name), count: Number(row.total_count), failed: Number(row.failed_count),
+    kind: String(row.kind), name: String(row.name), ...(sampled ? { sampled: true } : {}), count: Number(row.total_count), failed: Number(row.failed_count),
     p50Ms: Number(row.p50), p90Ms: Number(row.p90), p95Ms: Number(row.p95), p99Ms: Number(row.p99),
     maxMs: Number(row.max_ms), totalMs: Number(row.total_ms), lastSeenAt: Number(row.last_seen),
   };
@@ -223,12 +226,12 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
   const { found, failures } = await withTraceFile(source, (run, shape) => {
     const launches = launchFilter(query, shape);
     const found = run(`WITH ${samples(shape, launches)}, recent AS (
-      SELECT kind, name, started_at, duration, failed FROM samples ${where.sql} ORDER BY started_at DESC LIMIT ?
+      SELECT * FROM samples ${where.sql} ORDER BY ${SAMPLE_ORDER} LIMIT ?
     ), ranked AS (
       SELECT kind, name, started_at, duration, failed,
         row_number() OVER (PARTITION BY kind, name ORDER BY duration) AS position,
         count(*) OVER (PARTITION BY kind, name) AS total
-      FROM (SELECT * FROM recent ORDER BY started_at DESC LIMIT ?)
+      FROM (SELECT * FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
     ), groups AS (
       SELECT kind, name, count(*) AS total_count, sum(failed) AS failed_count,
         ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
@@ -239,16 +242,18 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
     LEFT JOIN groups ON 1 ORDER BY ${sort} DESC, kind, name`,
     [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
     const failures = found.some(row => Number(row.failed_count) > 0) ? readFailureFacts({
-      query: run, hasLaunches: shape.hasLaunches, window, params: [...window, ...launches.params, ...where.params],
-      seen: `${samples(shape, launches)}, seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
-        SELECT kind, name, started_at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit" FROM samples ${where.sql})`,
+      query: run, hasLaunches: shape.hasLaunches, window, decisions: 'settled',
+      params: [...window, ...launches.params, ...where.params, maxSamples],
+      seen: `${samples(shape, launches)}, settled AS (SELECT * FROM samples ${where.sql}),
+        seen AS (SELECT *, started_at AS at FROM settled ORDER BY ${SAMPLE_ORDER} LIMIT ?)`,
     }) : undefined;
     return { found, failures };
   });
+  const sampled = Number(found[0]?.sampled) > maxSamples;
   return {
     // A window with no group still answers one row, which carries only the sample count.
-    rows: found.filter(row => row.kind !== null).slice(0, limit).map(row => withFailure(timingRow(row), failures)),
-    truncated: found.length > limit || Number(found[0]?.sampled) > maxSamples,
+    rows: found.filter(row => row.kind !== null).slice(0, limit).map(row => withFailure(timingRow(row, sampled), failures)),
+    truncated: found.length > limit || sampled,
   };
 }
 

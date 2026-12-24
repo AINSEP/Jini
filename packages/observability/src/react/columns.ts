@@ -32,11 +32,16 @@ export function moment<Row>(at: (row: Row) => number, locale: string | undefined
   };
 }
 
+function sampleColumn<Row extends { readonly sampled?: true }>(translate: Translate): ColumnSpec<Row> {
+  return { label: 'Coverage', underName: true, value: row => row.sampled ? translate('Based on the newest sample') : null };
+}
+
 export function aiModelColumns({ translate }: ColumnContext): readonly ColumnSpec<AiTotalsRow>[] {
   const runs = (row: AiTotalsRow) => row.runs;
   return [
     { label: 'Model', primary: true, value: modelName },
     { label: 'Agent', underName: true, dropOrder: 2, value: row => row.agentId },
+    sampleColumn(translate),
     { label: 'Runs', unit: 'count', value: runs },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failedRuns },
     { label: 'First text, typical', unit: 'ms', hint: 'P50', measure: 'first-reply', value: row => row.firstReplyP50Ms },
@@ -59,6 +64,7 @@ export function timingColumns({ translate }: ColumnContext, words: TimingWords):
   const calls = (row: TraceTimingRow) => row.count;
   return [
     { label: words.name, primary: true, value: row => row.name },
+    sampleColumn(translate),
     { label: words.count, unit: 'count', value: calls },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failed },
     { label: 'Typical', unit: 'ms', hint: 'P50', measure: 'call', dropOrder: 2, value: row => row.p50Ms },
@@ -79,6 +85,7 @@ export function slowestColumns({ translate }: ColumnContext): readonly ColumnSpe
   return [
     { label: 'Name', primary: true, value: row => row.name },
     { label: 'Kind', underName: true, value: row => translate(KIND_WORDS.get(row.kind) ?? row.kind) },
+    sampleColumn(translate),
     { label: 'Calls', unit: 'count', value: calls },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failed },
     { label: 'Typical', unit: 'ms', hint: 'P50', measure: 'call', value: row => row.p50Ms },

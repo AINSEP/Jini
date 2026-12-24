@@ -46,6 +46,8 @@ export interface AiRunRow extends AiIdentity {
 export interface AiTotalsRow extends AiIdentity {
   readonly runs: number;
   readonly failedRuns: number;
+  /** Counts, percentiles and reasons are from the newest sample when this is true. */
+  readonly sampled?: true;
   readonly usage: AiTokenUsage;
   readonly retries: number | null;
   /** Runs with a first-text measurement. Absent on older readers. */
