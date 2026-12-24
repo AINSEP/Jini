@@ -2,7 +2,6 @@
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { AdminRecoveryProvider } from '../../../../core/react/bind-react.js';
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { useChatPaneNewTabLinks } from "@jini-ai/chat/react";
 import { StrictMode, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { bindAssistantDock } from "../AssistantDock.js";
@@ -144,7 +143,7 @@ const paneInput: Parameters<typeof bindDockChatPane>[0] = {
     kit: { FailureSurfaceProvider: FailureSurfaceContext.Provider, DockLeadingAccessory, FolderPathButton, JiniChatProvider: ({ children }) => <>{children}</>, ChatSettingsDialog: () => null, ConversationTitle: () => null,
       DockCleanupHeader: () => null, ChatCleanupPanel: () => null, ChatCleanupSelectionActions: () => null, SkillInstallConfirmation: () => null, ConfirmDialog: () => null,
       PushToTalkMicButton: () => null, chat: { useT: () => key => key } },
-    hooks: { useDockChatCleanup: vi.fn(), useWiredAssistantSubagentsSettings: vi.fn(), useChatPaneNewTabLinks },
+    hooks: { useDockChatCleanup: vi.fn(), useWiredAssistantSubagentsSettings: vi.fn() },
     deps: { dockSettingsMenuSections, toolCallOptions: CHAT_TOOL_CALL_OPTIONS, replyLengthOptions: REPLY_LENGTH_OPTIONS, chatPaneDisplayProps, createAdminTypedAnswerPoster: () => Object.assign(async () => "not-pending" as const, { toolName: "ask" }),
       createMidRunMessagePoster: () => async () => "not-running", fetch, baseUrl: "", onSecretRedacted: vi.fn(), subscribeToAdminPageSurfaces: () => () => {},
       translateAiAssistant: ({ key }) => key, skillInstallConfirmationHost: { hooks: { useSkillInstallConfirmation: () => ({ dialogRef: { current: null }, onDialogClick: vi.fn(), source: "files", onConfirm: vi.fn() }) }, failureHost: { ApiError: Error, describeApiError: ({ fallback }) => fallback, redactionOptions: {} }, classNames: { dialogBackdrop: "backdrop", dialog: "dialog", noticeError: "error", editorActions: "actions", buttonPrimary: "primary", buttonSecondary: "secondary", buttonDanger: "danger" } },
@@ -285,20 +284,6 @@ test("an open header menu and its focus outlive the pane rebuild that loads a sa
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   expect(trigger.closest("section")).not.toBeNull();
   expect(document.activeElement).toBe(trigger);
-});
-
-test("a link to another website in the kept header opens in a new tab", () => {
-  const { result } = renderHook(() => useAssistantDockState(input));
-  const openInNewTab = vi.fn();
-  const dock = { ...result.current, ChatPaneView: ({ header }: ComponentProps<typeof result.current.ChatPaneView>) => <section>{header}</section> };
-  const PaneView = bindDockChatPane({ ...paneInput,
-    hooks: { ...paneInput.hooks, useChatPaneNewTabLinks: () => useChatPaneNewTabLinks({}, { openInNewTab }) },
-    kit: { ...paneInput.kit, DockCleanupHeader: () => <a href="https://elsewhere.example/docs">Docs</a> },
-  });
-  render(<PaneView dock={dock} />);
-  // `false` means the click's default (leaving this tab) was cancelled.
-  expect(fireEvent.click(screen.getByRole("link", { name: "Docs" }))).toBe(false);
-  expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("https://elsewhere.example/docs");
 });
 
 test("StrictMode moves the kept header once per rebuild, so a half-typed rename is not saved", () => {

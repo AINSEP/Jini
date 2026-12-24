@@ -71,7 +71,6 @@ export {
   useChatPaneAgentControl,
   type UseChatPaneAgentControlOptions,
 } from './hooks/useChatPaneAgentControl.hooks.js';
-export { useChatPaneNewTabLinks } from './hooks/useChatPaneNewTabLinks.hooks.js';
 export {
   useChatPaneWorkingDirectory,
   type UseChatPaneWorkingDirectoryOptions,

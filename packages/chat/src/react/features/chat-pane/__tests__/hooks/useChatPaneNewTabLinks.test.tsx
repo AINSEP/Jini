@@ -1,5 +1,11 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import { StrictMode, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { describe, expect, it, vi } from 'vitest';
+
+import { renderWithChatSurfaces } from '../../../../__tests__/fake-chat-surfaces.js';
+import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
+import { ChatPane } from '../../components/ChatPane.js';
 
 import { newTabLinkHref, useChatPaneNewTabLinks } from '../../hooks/useChatPaneNewTabLinks.hooks.js';
 
@@ -131,6 +137,81 @@ describe('useChatPaneNewTabLinks', () => {
     fireEvent.click(screen.getByText('default opener'));
     expect(windowOpen).toHaveBeenCalledWith('https://example.com/default', '_blank', 'noopener,noreferrer');
     windowOpen.mockRestore();
+  });
+});
+
+/** Puts `content` inside `slot` on the page while React renders it from outside the pane. */
+function useKeptContent(content: React.ReactNode) {
+  const [host] = useState(() => document.createElement('div'));
+  return { slot: <div ref={(slot) => { slot?.appendChild(host); }} />, kept: createPortal(content, host) };
+}
+
+function PaneWithKeptLinks({ open }: { open: (url: string) => void }) {
+  const rootRef = useRef<HTMLElement>(null);
+  const onClickCapture = useChatPaneNewTabLinks({ rootRef }, { openInNewTab: open });
+  const { slot, kept } = useKeptContent(<>
+    <a href="https://example.com/kept">kept</a>
+    <a href="/admin/pages/x" onClick={(event) => event.preventDefault()}>own</a>
+  </>);
+  return <>
+    <section data-testid="pane" ref={rootRef} onClickCapture={onClickCapture}>
+      {slot}
+      <a href="https://example.com/message">message</a>
+    </section>
+    {kept}
+  </>;
+}
+
+describe('links inside the pane that React renders from outside it', () => {
+  it('opens one in a new tab and cancels the in-tab navigation', () => {
+    const open = vi.fn();
+    render(<PaneWithKeptLinks open={open} />);
+    expect(fireEvent.click(screen.getByText('kept'))).toBe(false);
+    expect(open).toHaveBeenCalledExactlyOnceWith('https://example.com/kept');
+  });
+
+  it('still opens a link in a message once, although both guards see it', () => {
+    const open = vi.fn();
+    render(<PaneWithKeptLinks open={open} />);
+    expect(fireEvent.click(screen.getByText('message'))).toBe(false);
+    expect(open).toHaveBeenCalledExactlyOnceWith('https://example.com/message');
+  });
+
+  it('leaves a link to the own site alone', () => {
+    const open = vi.fn();
+    render(<PaneWithKeptLinks open={open} />);
+    fireEvent.click(screen.getByText('own'));
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps one listener under StrictMode and removes it on unmount', () => {
+    const added = vi.spyOn(EventTarget.prototype, 'addEventListener');
+    const removed = vi.spyOn(EventTarget.prototype, 'removeEventListener');
+    const open = vi.fn();
+    const view = render(<StrictMode><PaneWithKeptLinks open={open} /></StrictMode>);
+    const pane = screen.getByTestId('pane');
+    const clicksOnPane = (spy: typeof added | typeof removed) =>
+      spy.mock.calls.filter(([type], call) => type === 'click' && spy.mock.contexts[call] === pane).length;
+    expect(clicksOnPane(added) - clicksOnPane(removed)).toBe(1);
+    view.unmount();
+    expect(clicksOnPane(added) - clicksOnPane(removed)).toBe(0);
+    added.mockRestore();
+    removed.mockRestore();
+  });
+
+  it('is covered by ChatPane itself, as in a header the host keeps across panes', () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    function Host() {
+      const { slot, kept } = useKeptContent(<a href="https://example.com/header">header link</a>);
+      return <>
+        <ChatPane transport={createFakeChatTransport()} agents={[{ id: 'codex', name: 'Codex', available: true }]} header={slot} />
+        {kept}
+      </>;
+    }
+    renderWithChatSurfaces(<Host />);
+    expect(fireEvent.click(screen.getByText('header link'))).toBe(false);
+    expect(open).toHaveBeenCalledExactlyOnceWith('https://example.com/header', '_blank', 'noopener,noreferrer');
+    open.mockRestore();
   });
 });
 

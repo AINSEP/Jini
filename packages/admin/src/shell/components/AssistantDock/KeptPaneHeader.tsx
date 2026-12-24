@@ -5,7 +5,7 @@
  * element that outlives the pane. Each new pane only adopts that element, so the header still sits
  * where the pane's layout and styles expect it.
  */
-import { useState, type MouseEventHandler, type ReactElement, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /** Moving an element resets its scroll. Call while still in the page; the result puts the positions back. */
@@ -47,18 +47,12 @@ export function useKeptHeaderElement(_required = {}, _optional = {}) {
   return kept;
 }
 
-export function KeptPaneHeader({ header, children, useNewTabLinks, useKeptHeader = useKeptHeaderElement }: {
+export function KeptPaneHeader({ header, children, useKeptHeader = useKeptHeaderElement }: {
   header: ReactNode;
-  /** The pane's link guard. The portal's React parent is outside `ChatPane`, so the pane's own never sees the header. */
-  useNewTabLinks: () => MouseEventHandler<HTMLElement>;
   /** Renders the keyed pane, which takes `slot` as its `header`. */
   children: (slot: ReactElement) => ReactNode;
   useKeptHeader?: typeof useKeptHeaderElement;
 }) {
   const { host, adopt } = useKeptHeader();
-  const openLinkInNewTab = useNewTabLinks();
-  return <>
-    {children(<div ref={adopt} style={{ display: "contents" }} />)}
-    {createPortal(<div style={{ display: "contents" }} onClickCapture={openLinkInNewTab}>{header}</div>, host)}
-  </>;
+  return <>{children(<div ref={adopt} style={{ display: "contents" }} />)}{createPortal(header, host)}</>;
 }

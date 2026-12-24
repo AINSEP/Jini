@@ -115,7 +115,6 @@ export {
   resolveChatPaneReadiness,
   useChatPane,
   useChatPaneAgentControl,
-  useChatPaneNewTabLinks,
   useChatPaneRuntimeInventory,
   useChatPaneWorkingDirectory,
 } from './features/chat-pane/index.js';

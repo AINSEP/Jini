@@ -1,6 +1,6 @@
 import { LoadFailure } from "../../../react/components/LoadFailure.js";
 import { AdminRecoveryBoundary } from '../../../core/react/bind-react.js';
-import type { ComponentProps, ComponentType, MouseEventHandler, ReactElement } from "react";
+import type { ComponentProps, ComponentType, ReactElement } from "react";
 import type { KitChatPaneProps, KitChatSettingsDialogProps, KitJiniChatProviderProps } from "../../../react/kit.js";
 import type { ConfirmDialog } from "../../../react/index.js";
 import type { SkillInstallConfirmation } from "../../../screens/skills/SkillInstallConfirmation.js";
@@ -36,12 +36,7 @@ type PaneProps = DockHeaderSlots & {
     PushToTalkMicButton: ComponentType<{ onTranscript: (text: string) => void }>;
     chat: { useT: () => (key: string) => string };
   };
-  hooks: {
-    useDockChatCleanup: UseDockChatCleanup<DockChatCleanup>;
-    useWiredAssistantSubagentsSettings: DockCleanupHeaderProps<DockChatCleanup>["useSubagentsSettingsHook"];
-    /** Pass `useChatPaneNewTabLinks` from `@jini-ai/chat/react`: links in the header need the pane's guard. */
-    useChatPaneNewTabLinks: () => MouseEventHandler<HTMLElement>;
-  };
+  hooks: { useDockChatCleanup: UseDockChatCleanup<DockChatCleanup>; useWiredAssistantSubagentsSettings: DockCleanupHeaderProps<DockChatCleanup>["useSubagentsSettingsHook"] };
   deps: {
     dockSettingsMenuSections: typeof dockSettingsMenuSections;
     toolCallOptions: typeof CHAT_TOOL_CALL_OPTIONS;
@@ -125,7 +120,7 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       {/* ChatPane takes `transport` directly as well as via the provider — the package's
           components read their dependencies from props, not implicitly from context. */}
       <div className="admin-chat-dock-drop" data-testid="admin-chat-driver-root" {...{ [deps.localCliDataAttribute]: executionPolicy.visibility }} data-conversation-id={chats.activeId ?? ""} ref={discoveryDraft.rootRef} style={{ display: "contents" }} onClickCapture={captureComposerClick} onChangeCapture={discoveryDraft.captureDraft} onDropCapture={folderDrop.handleDropCapture}>
-      <KeptPaneHeader useNewTabLinks={hooks.useChatPaneNewTabLinks} header={<AdminRecoveryBoundary {...conversationFailure}>{header}</AdminRecoveryBoundary>}>
+      <KeptPaneHeader header={<AdminRecoveryBoundary {...conversationFailure}>{header}</AdminRecoveryBoundary>}>
       {(headerSlot) => <AdminRecoveryBoundary key={chats.paneKey} {...conversationFailure}>
       <ChatPaneView
         // Remounts the pane on a conversation switch. `ChatPane` owns its transcript and takes
