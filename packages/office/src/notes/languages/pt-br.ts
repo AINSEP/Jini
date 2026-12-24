@@ -65,6 +65,8 @@ export const notesPtBr: NotesCopy = Object.freeze({
   'Loading note…': 'Carregando nota…',
   'Loading editor…': 'Carregando editor…',
   'No notes found': 'Nenhuma nota encontrada',
+  'Choose New note to write your first one.': 'Escolha Nova nota para escrever a primeira.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Notas exibidas: {count}. Pesquise com palavras mais específicas para encontrar as outras.',
   'Showing the first 50 matches. Refine your search to see other notes.': 'Mostrando os 50 primeiros resultados. Refine a pesquisa para ver outras notas.',
   'Open Office on desktop to manage notes': 'Abra o Office no computador para gerenciar notas',
   'Linked records': 'Itens vinculados',

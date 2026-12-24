@@ -65,6 +65,8 @@ export const notesUk: NotesCopy = Object.freeze({
   'Loading note…': 'Завантаження нотатки…',
   'Loading editor…': 'Завантаження редактора…',
   'No notes found': 'Нотаток не знайдено',
+  'Choose New note to write your first one.': 'Натисніть «Нова нотатка», щоб написати першу.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Показано нотаток: {count}. Уточніть пошуковий запит, щоб знайти решту.',
   'Showing the first 50 matches. Refine your search to see other notes.': 'Показано перші 50 збігів. Уточніть запит, щоб побачити інші нотатки.',
   'Open Office on desktop to manage notes': 'Відкрийте Office на комп’ютері, щоб керувати нотатками',
   'Linked records': 'Пов’язані записи',

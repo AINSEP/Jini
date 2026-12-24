@@ -65,6 +65,8 @@ export const notesHu: NotesCopy = Object.freeze({
   'Loading note…': 'Jegyzet betöltése…',
   'Loading editor…': 'Szerkesztő betöltése…',
   'No notes found': 'Nem található jegyzet',
+  'Choose New note to write your first one.': 'Az első megírásához válassza az Új jegyzet lehetőséget.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Megjelenített jegyzetek: {count}. A többi megtalálásához keressen pontosabb szavakkal.',
   'Showing the first 50 matches. Refine your search to see other notes.': 'Az első 50 találat látható. Szűkítsd a keresést a többi jegyzet megtekintéséhez.',
   'Open Office on desktop to manage notes': 'A jegyzetek kezeléséhez nyisd meg az Office-t asztali gépen',
   'Linked records': 'Kapcsolt elemek',

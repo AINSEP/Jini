@@ -65,6 +65,8 @@ export const notesBn: NotesCopy = Object.freeze({
   'Loading note…': 'নোট লোড হচ্ছে…',
   'Loading editor…': 'সম্পাদক লোড হচ্ছে…',
   'No notes found': 'কোনো নোট পাওয়া যায়নি',
+  'Choose New note to write your first one.': 'প্রথম নোটটি লিখতে নতুন নোট বেছে নিন।',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'দেখানো নোট: {count}টি। বাকিগুলো খুঁজে পেতে আরও নির্দিষ্ট শব্দ দিয়ে খুঁজুন।',
   'Showing the first 50 matches. Refine your search to see other notes.': 'প্রথম ৫০টি ফলাফল দেখানো হচ্ছে। অন্য নোট দেখতে অনুসন্ধান আরও নির্দিষ্ট করুন।',
   'Open Office on desktop to manage notes': 'নোট পরিচালনা করতে ডেস্কটপে Office খুলুন',
   'Linked records': 'লিংক করা রেকর্ড',

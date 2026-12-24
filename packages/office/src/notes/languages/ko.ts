@@ -65,6 +65,8 @@ export const notesKo: NotesCopy = Object.freeze({
   'Loading note…': '노트 불러오는 중…',
   'Loading editor…': '편집기 불러오는 중…',
   'No notes found': '노트가 없습니다',
+  'Choose New note to write your first one.': '새 노트를 선택해 첫 노트를 작성하세요.',
+  'Notes shown: {count}. Search with more specific words to find the others.': '표시된 노트: {count}개. 나머지를 찾으려면 더 구체적인 단어로 검색하세요.',
   'Showing the first 50 matches. Refine your search to see other notes.': '처음 50개 결과를 표시합니다. 다른 노트를 보려면 검색어를 좁히세요.',
   'Open Office on desktop to manage notes': '노트를 관리하려면 데스크톱에서 Office를 여세요',
   'Linked records': '연결된 항목',

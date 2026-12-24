@@ -9,6 +9,7 @@ import {
 import { Toolbar, ToolbarGroup } from './tiptap-ui/toolbar.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { imageReference, type EditorImage } from './images.js';
+import { imageSizeVars, imageTooLarge, maxDocumentImageBytes, wrongImageType } from '../asset-ref.js';
 import { EditorCopy, english } from './copy.js';
 import { MenuAction, ToolButton, ToolMenu } from './tool-primitives.js';
 import { CharacterMenu, CommentMenu, PaintFormat, StructureMenu, ToolbarOverflow } from './word-tools.js';
@@ -168,19 +169,16 @@ function ColorTools({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   </ToolMenu>;
 }
 
-const maxImageBytes = 10 * 1024 * 1024;
-const imageTooLarge = 'The image is larger than 10 MB. Choose a smaller one.';
-const wrongImageType = 'Choose a PNG, JPEG, GIF, or WebP image.';
 const rasterType = /^image\/(?:png|jpeg|gif|webp)$/u;
 
 /** Stops at the limit instead of downloading everything first. */
-async function readBounded(response: Response, type: string) {
+async function readBounded(response: Response, type: string, limit: number) {
   const reader = response.body?.getReader();
   const chunks: BlobPart[] = [];
   let size = 0;
   for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
     size += part.value.byteLength;
-    if (size > maxImageBytes) {
+    if (size > limit) {
       await reader?.cancel();
       throw new Error(imageTooLarge);
     }
@@ -189,30 +187,30 @@ async function readBounded(response: Response, type: string) {
   return new Blob(chunks, { type });
 }
 
-async function readPublicImage(source: string, fetchImage: typeof globalThis.fetch) {
+async function readPublicImage(source: string, fetchImage: typeof globalThis.fetch, limit: number) {
   const url = new URL(source);
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Choose a public HTTPS image URL.');
   const response = await fetchImage(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) });
   const type = response.headers.get('content-type')?.split(';')[0] ?? '';
   // Only raster media belongs in the serialized image node.
   if (!response.ok || !rasterType.test(type)) throw new Error(wrongImageType);
-  return readBounded(response, type);
+  return readBounded(response, type, limit);
 }
 
 /** The same limits hold for what a host returns. */
-function insertable(blob: Blob) {
+function insertable(blob: Blob, limit: number) {
   if (!rasterType.test(blob.type)) throw new Error(wrongImageType);
-  if (blob.size > maxImageBytes) throw new Error(imageTooLarge);
+  if (blob.size > limit) throw new Error(imageTooLarge);
   return blob;
 }
 
 type ReadImage = (url: string) => Promise<Blob>;
 
-function linkReader(readLink: ReadImage | undefined, fetchImage: typeof globalThis.fetch | undefined): ReadImage | undefined {
-  return readLink ?? (fetchImage && ((url) => readPublicImage(url, fetchImage)));
+function linkReader(readLink: ReadImage | undefined, fetchImage: typeof globalThis.fetch | undefined, limit: number): ReadImage | undefined {
+  return readLink ?? (fetchImage && ((url) => readPublicImage(url, fetchImage, limit)));
 }
 
-function ImageUrl({ editor, toolbar, read }: { editor: Editor; toolbar: RefObject<HTMLDivElement | null>; read: ReadImage }) {
+function ImageUrl({ editor, toolbar, read, maxBytes }: { editor: Editor; toolbar: RefObject<HTMLDivElement | null>; read: ReadImage; maxBytes: number }) {
   const t = useContext(EditorCopy);
   const [url, setUrl] = useState('');
   const [status, setStatus] = useState('');
@@ -221,7 +219,7 @@ function ImageUrl({ editor, toolbar, read }: { editor: Editor; toolbar: RefObjec
   const insert = async () => {
     setStatus('Reading image…');
     try {
-      const blob = insertable(await read(url));
+      const blob = insertable(await read(url), maxBytes);
       if (!isCurrent()) return;
       const reader = new FileReader();
       reader.onerror = () => { if (isCurrent()) setStatus('Could not read the image.'); };
@@ -237,7 +235,7 @@ function ImageUrl({ editor, toolbar, read }: { editor: Editor; toolbar: RefObjec
   };
   return <form className="jini-office-docs-simple-fields" onSubmit={(event) => { event.preventDefault(); void insert(); }}>
     <label>{t('Image URL')} <input type="url" value={url} onChange={(event) => setUrl(event.target.value)} /></label>
-    <button type="submit">{t('Fetch and insert image')}</button>{status && <span role="status">{t(status)}</span>}
+    <button type="submit">{t('Fetch and insert image')}</button>{status && <span role="status">{t(status, imageSizeVars(maxBytes))}</span>}
   </form>;
 }
 
@@ -262,8 +260,8 @@ function ClearFormatting({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon 
         .updateAttributes('paragraph', { align: null, spacing: null, indent: 0, paragraphStyle: null }).run()} />;
 }
 
-export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImage, readLink, useEditorStateHook = useEditorState, useCompactToolbarHook = useCompactToolbar }: {
-  editor: Editor; images: readonly EditorImage[]; upload: () => void; Glyph: EditorIcon; extras: ReactNode; fetchImage?: typeof globalThis.fetch | undefined; readLink?: ReadImage | undefined;
+export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImage, readLink, maxImageBytes = maxDocumentImageBytes, useEditorStateHook = useEditorState, useCompactToolbarHook = useCompactToolbar }: {
+  editor: Editor; images: readonly EditorImage[]; upload: () => void; Glyph: EditorIcon; extras: ReactNode; fetchImage?: typeof globalThis.fetch | undefined; readLink?: ReadImage | undefined; maxImageBytes?: number;
   useEditorStateHook?: typeof useEditorState;
   useCompactToolbarHook?: typeof useCompactToolbar;
 }) {
@@ -271,12 +269,12 @@ export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImag
   const actions = blockActions(editor);
   const { ref, compact, narrow } = useCompactToolbarHook();
   const t = useContext(EditorCopy);
-  const read = linkReader(readLink, fetchImage);
+  const read = linkReader(readLink, fetchImage, maxImageBytes);
   const insert = <ToolbarGroup aria-label={t('Insert')}>
     <ToolMenu label="Link" icon={<LinkIcon />}><LinkFields editor={editor} /></ToolMenu>
     <ToolMenu label="Image" icon={<ImagePlusIcon />}>
       <MenuAction name="Upload image" run={upload} />
-      {read && <ImageUrl editor={editor} toolbar={ref} read={read} />}
+      {read && <ImageUrl editor={editor} toolbar={ref} read={read} maxBytes={maxImageBytes} />}
       {images.map((image) => <MenuAction key={image.id} name={image.label} run={() => editor.chain().focus()
         .setImage({ src: imageReference(image), alt: image.label }).run()} />)}
     </ToolMenu>

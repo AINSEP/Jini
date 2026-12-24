@@ -65,6 +65,8 @@ export const notesDe: NotesCopy = Object.freeze({
   'Loading note…': 'Notiz wird geladen…',
   'Loading editor…': 'Editor wird geladen…',
   'No notes found': 'Keine Notizen gefunden',
+  'Choose New note to write your first one.': 'Wählen Sie „Neue Notiz“, um die erste zu schreiben.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Angezeigte Notizen: {count}. Suchen Sie mit genaueren Wörtern, um die übrigen zu finden.',
   'Showing the first 50 matches. Refine your search to see other notes.': 'Die ersten 50 Treffer werden angezeigt. Verfeinere die Suche, um weitere Notizen zu sehen.',
   'Open Office on desktop to manage notes': 'Öffne Office auf dem Desktop, um Notizen zu verwalten',
   'Linked records': 'Verknüpfte Einträge',

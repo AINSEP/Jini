@@ -65,6 +65,8 @@ export const notesTr: NotesCopy = Object.freeze({
   'Loading note…': 'Not yükleniyor…',
   'Loading editor…': 'Düzenleyici yükleniyor…',
   'No notes found': 'Not bulunamadı',
+  'Choose New note to write your first one.': 'İlk notunuzu yazmak için Yeni not seçeneğini kullanın.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Gösterilen not sayısı: {count}. Diğerlerini bulmak için daha belirli sözcüklerle arayın.',
   'Showing the first 50 matches. Refine your search to see other notes.': 'İlk 50 eşleşme gösteriliyor. Diğer notları görmek için aramanızı daraltın.',
   'Open Office on desktop to manage notes': 'Notları yönetmek için Office\'i masaüstünde açın',
   'Linked records': 'Bağlı kayıtlar',

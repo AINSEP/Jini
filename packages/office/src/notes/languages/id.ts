@@ -65,6 +65,8 @@ export const notesId: NotesCopy = Object.freeze({
   'Loading note…': 'Memuat catatan…',
   'Loading editor…': 'Memuat editor…',
   'No notes found': 'Catatan tidak ditemukan',
+  'Choose New note to write your first one.': 'Pilih Catatan baru untuk menulis yang pertama.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Catatan yang ditampilkan: {count}. Cari dengan kata yang lebih spesifik untuk menemukan yang lain.',
   'Showing the first 50 matches. Refine your search to see other notes.': 'Menampilkan 50 hasil pertama. Persempit pencarian untuk melihat catatan lain.',
   'Open Office on desktop to manage notes': 'Buka Office di desktop untuk mengelola catatan',
   'Linked records': 'Item tertaut',

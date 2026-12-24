@@ -62,6 +62,8 @@ export const notesEs = Object.freeze({
   'Loading note…': 'Cargando nota…',
   'Loading editor…': 'Cargando el editor…',
   'No notes found': 'No se encontraron notas',
+  'Choose New note to write your first one.': 'Elige «Nueva nota» para escribir la primera.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Notas mostradas: {count}. Busca con palabras más concretas para encontrar las demás.',
   'Showing the first 50 matches. Refine your search to see other notes.':
     'Se muestran los primeros 50 resultados. Acota la búsqueda para ver otras notas.',
   'Open Office on desktop to manage notes': 'Abre Office en Electron para gestionar las notas.',

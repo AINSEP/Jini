@@ -65,6 +65,8 @@ export const notesTh: NotesCopy = Object.freeze({
   'Loading note…': 'กำลังโหลดบันทึก…',
   'Loading editor…': 'กำลังโหลดตัวแก้ไข…',
   'No notes found': 'ไม่พบบันทึก',
+  'Choose New note to write your first one.': 'เลือก บันทึกใหม่ เพื่อเขียนบันทึกแรกของคุณ',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'บันทึกที่แสดง: {count} รายการ ค้นหาด้วยคำที่เจาะจงกว่านี้เพื่อดูรายการอื่น',
   'Showing the first 50 matches. Refine your search to see other notes.': 'แสดงผลลัพธ์ 50 รายการแรก ปรับคำค้นหาให้แคบลงเพื่อดูบันทึกอื่น',
   'Open Office on desktop to manage notes': 'เปิด Office บนเดสก์ท็อปเพื่อจัดการบันทึก',
   'Linked records': 'รายการที่ลิงก์',

@@ -1,7 +1,8 @@
 import { OfficeError } from '../core/errors.js';
 
 export const maxDocumentImageBytes = 10 * 1024 * 1024;
-export const imageTooLarge = 'The image is larger than 10 MB. Choose a smaller one.';
+export const imageTooLarge = 'The image is larger than {size} MB. Choose a smaller one.';
+export const imageSizeVars = (limit: number) => ({ size: Number((limit / 1024 / 1024).toFixed(2)) });
 export const wrongImageType = 'Choose a PNG, JPEG, GIF, or WebP image.';
 
 function hasBytes(bytes: Uint8Array, magic: readonly number[], offset = 0) {
@@ -16,17 +17,17 @@ function rasterType(bytes: Uint8Array) {
   throw new OfficeError('bad-format', wrongImageType);
 }
 
-export function checkDocumentImageSize(size: number) {
-  if (size > maxDocumentImageBytes) throw new OfficeError('invalid-data', imageTooLarge);
+export function checkDocumentImageSize(size: number, limit = maxDocumentImageBytes) {
+  if (size > limit) throw new OfficeError('invalid-data', imageTooLarge.replace('{size}', String(imageSizeVars(limit).size)));
 }
 
-export function checkDocumentImage(bytes: Uint8Array) {
-  checkDocumentImageSize(bytes.byteLength);
+export function checkDocumentImage(bytes: Uint8Array, limit?: number) {
+  checkDocumentImageSize(bytes.byteLength, limit);
   return rasterType(bytes);
 }
 
-export function documentImageData(bytes: Uint8Array) {
-  const type = checkDocumentImage(bytes);
+export function documentImageData(bytes: Uint8Array, limit?: number) {
+  const type = checkDocumentImage(bytes, limit);
   // Encode in multiples of three so only the final chunk can add Base64 padding.
   const chunks: string[] = [];
   const size = 24 * 1024;

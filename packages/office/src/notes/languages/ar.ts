@@ -65,6 +65,8 @@ export const notesAr: NotesCopy = Object.freeze({
   'Loading note…': 'جارٍ تحميل الملاحظة…',
   'Loading editor…': 'جارٍ تحميل المحرر…',
   'No notes found': 'لم يتم العثور على ملاحظات',
+  'Choose New note to write your first one.': 'اختر «ملاحظة جديدة» لكتابة أول ملاحظة.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'الملاحظات المعروضة: {count}. ابحث بكلمات أكثر تحديدًا للعثور على الباقي.',
   'Showing the first 50 matches. Refine your search to see other notes.': 'تظهر أول 50 نتيجة. ضيّق البحث لرؤية ملاحظات أخرى.',
   'Open Office on desktop to manage notes': 'افتح Office على سطح المكتب لإدارة الملاحظات',
   'Linked records': 'السجلات المرتبطة',

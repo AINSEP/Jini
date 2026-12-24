@@ -65,6 +65,8 @@ export const notesFa: NotesCopy = Object.freeze({
   'Loading note…': 'در حال بارگیری یادداشت…',
   'Loading editor…': 'در حال بارگیری ویرایشگر…',
   'No notes found': 'یادداشتی پیدا نشد',
+  'Choose New note to write your first one.': 'برای نوشتن اولین یادداشت، «یادداشت جدید» را انتخاب کنید.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'یادداشت‌های نمایش‌داده‌شده: {count}. برای یافتن بقیه، با واژه‌های دقیق‌تر جستجو کنید.',
   'Showing the first 50 matches. Refine your search to see other notes.': '۵۰ نتیجه اول نشان داده شده است. برای دیدن یادداشت‌های دیگر جستجو را دقیق‌تر کنید.',
   'Open Office on desktop to manage notes': 'برای مدیریت یادداشت‌ها Office را روی رایانه باز کنید',
   'Linked records': 'موارد پیوندشده',

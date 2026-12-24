@@ -16,9 +16,9 @@ export type EditorImageSource = {
   resolve(input: { id: string }): Promise<string | undefined>;
 };
 
-export async function embeddedImage(file: Blob) {
-  checkDocumentImageSize(file.size);
-  return documentImageData(new Uint8Array(await file.arrayBuffer()));
+export async function embeddedImage(file: Blob, limit?: number) {
+  checkDocumentImageSize(file.size, limit);
+  return documentImageData(new Uint8Array(await file.arrayBuffer()), limit);
 }
 
 const scheme = 'library-image:';

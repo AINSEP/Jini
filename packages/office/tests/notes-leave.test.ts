@@ -134,3 +134,16 @@ it('lets the host save a changed note for a closing window', async () => {
   await act(async () => { await guard.save(); });
   expect(fake.sent).toMatchObject([{ operation: 'create', title: 'Kept' }]);
 });
+
+it('hints at the first note in an empty library, and says when the list was cut', async () => {
+  const fake = host();
+  const ui: NotesUi = { ...fake.ui,
+    useI18n: () => ({ locale: 'en', t: (text, vars) => text.replace('{count}', String(vars?.['count'])) }),
+    EmptyState: ({ title, hint }) => createElement('p', null, title, ' ', hint),
+  };
+  await show({ ...fake, ui });
+  await vi.waitFor(() => expect(container.textContent).toContain('No notes found Choose New note to write your first one.'));
+  await show({ ...fake, ui, bridge: { ...fake.bridge, search: async () => ({ notes: [stored], truncated: true }) } });
+  await vi.waitFor(() => expect(container.querySelector('[role="status"]')?.textContent)
+    .toBe('Notes shown: 1. Search with more specific words to find the others.'));
+});

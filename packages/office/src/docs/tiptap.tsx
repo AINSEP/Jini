@@ -18,11 +18,13 @@ type MountEditor = {
   translate?: EditorTranslate;
   Glyph?: EditorIcon;
   imageSource?: EditorImageSource;
+  /** The largest image a person can add from a file or a link. The default is 10 MB. */
+  maxImageBytes?: number;
   onChange: (html: string) => void;
   onSelection: (selection: DocSelection | null) => void;
 };
 
-export function mountEditor({ root, html, label, readOnly: initialReadOnly, translate, Glyph = DefaultGlyph, imageSource, onChange, onSelection }: MountEditor) {
+export function mountEditor({ root, html, label, readOnly: initialReadOnly, translate, Glyph = DefaultGlyph, imageSource, maxImageBytes, onChange, onSelection }: MountEditor) {
   const view = createRoot(root);
   let handle: WordProcessorHandle | null = null;
   const ref = (value: WordProcessorHandle | null) => { handle = value; };
@@ -30,7 +32,7 @@ export function mountEditor({ root, html, label, readOnly: initialReadOnly, tran
   const render = (content: string, readOnly = false) => {
     currentContent = content;
     flushSync(() => view.render(<WordProcessor html={content} label={label} readOnly={readOnly}
-      {...translate && { translate }} Glyph={Glyph} handle={ref} imageSource={imageSource} onChange={onChange} onSelection={onSelection} />));
+      {...translate && { translate }} Glyph={Glyph} handle={ref} imageSource={imageSource} maxImageBytes={maxImageBytes} onChange={onChange} onSelection={onSelection} />));
   };
   render(html, initialReadOnly);
   return {

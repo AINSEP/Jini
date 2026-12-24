@@ -65,6 +65,8 @@ export const notesZhTw: NotesCopy = Object.freeze({
   'Loading note…': '正在載入筆記…',
   'Loading editor…': '正在載入編輯器…',
   'No notes found': '找不到筆記',
+  'Choose New note to write your first one.': '選擇「新增筆記」即可寫下第一則。',
+  'Notes shown: {count}. Search with more specific words to find the others.': '已顯示的筆記：{count}。請用更具體的詞語搜尋以找到其餘筆記。',
   'Showing the first 50 matches. Refine your search to see other notes.': '僅顯示前 50 筆相符結果。請縮小搜尋範圍以查看其他筆記。',
   'Open Office on desktop to manage notes': '請在桌面版開啟 Office 管理筆記',
   'Linked records': '連結的記錄',

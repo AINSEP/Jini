@@ -65,6 +65,8 @@ export const notesUr: NotesCopy = Object.freeze({
   'Loading note…': 'نوٹ لوڈ ہو رہا ہے…',
   'Loading editor…': 'ایڈیٹر لوڈ ہو رہا ہے…',
   'No notes found': 'کوئی نوٹ نہیں ملا',
+  'Choose New note to write your first one.': 'پہلا نوٹ لکھنے کے لیے نیا نوٹ منتخب کریں۔',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'دکھائے گئے نوٹ: {count}۔ باقی نوٹ تلاش کرنے کے لیے زیادہ واضح الفاظ سے تلاش کریں۔',
   'Showing the first 50 matches. Refine your search to see other notes.': 'پہلے 50 نتائج دکھائے جا رہے ہیں۔ دوسرے نوٹس دیکھنے کے لیے تلاش محدود کریں۔',
   'Open Office on desktop to manage notes': 'نوٹس کے انتظام کے لیے ڈیسک ٹاپ پر Office کھولیں',
   'Linked records': 'منسلک اندراجات',

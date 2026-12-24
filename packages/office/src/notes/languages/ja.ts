@@ -65,6 +65,8 @@ export const notesJa: NotesCopy = Object.freeze({
   'Loading note…': 'メモを読み込んでいます…',
   'Loading editor…': 'エディターを読み込んでいます…',
   'No notes found': 'メモが見つかりません',
+  'Choose New note to write your first one.': '「新しいメモ」を選んで最初のメモを書きましょう。',
+  'Notes shown: {count}. Search with more specific words to find the others.': '表示中のメモ: {count} 件。ほかのメモは、より具体的な言葉で検索してください。',
   'Showing the first 50 matches. Refine your search to see other notes.': '最初の 50 件を表示しています。ほかのメモを見るには検索を絞り込んでください。',
   'Open Office on desktop to manage notes': 'メモを管理するにはデスクトップで Office を開いてください',
   'Linked records': 'リンクした項目',

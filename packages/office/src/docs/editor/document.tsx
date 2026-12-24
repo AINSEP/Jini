@@ -6,6 +6,7 @@ import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/r
 import { TableKit } from '@tiptap/extension-table';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import StarterKit from '@tiptap/starter-kit';
+import { imageSizeVars, imageTooLarge, maxDocumentImageBytes } from '../asset-ref.js';
 import { embeddedImage, libraryImage, type EditorImageSource } from './images.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { SimpleMenus, SimpleToolbar } from './simple-controls.js';
@@ -41,6 +42,8 @@ type Selection = { from: number; to: number; text: string };
 type Props = {
   html: string; readOnly?: boolean; label: string; imageSource?: EditorImageSource | undefined; Glyph: EditorIcon;
   handle?: Ref<WordProcessorHandle | null>;
+  /** The largest image a person can add from a file or a link. */
+  maxImageBytes?: number | undefined;
   translate?: EditorTranslate;
   useWordEditorHook?: typeof useWordEditor;
   useDocumentHandleHook?: typeof useDocumentHandle;
@@ -99,14 +102,15 @@ function FindReplace({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   </ToolMenu>;
 }
 
-function ImageUpload({ editor, input, t }: { editor: Editor; t: EditorTranslate; input: React.RefObject<HTMLInputElement | null> }) {
+function ImageUpload({ editor, input, t, maxBytes }: { editor: Editor; t: EditorTranslate; maxBytes: number; input: React.RefObject<HTMLInputElement | null> }) {
   const [issue, showIssue] = useState('');
   const insert = async (image?: File) => {
     if (!image) return;
+    if (image.size > maxBytes) return showIssue(imageTooLarge);
     const field = input.current;
     const isCurrent = () => field !== null && input.current === field && !editor.isDestroyed;
     try {
-      const src = await embeddedImage(image);
+      const src = await embeddedImage(image, maxBytes);
       if (!isCurrent()) return;
       editor.chain().focus().setImage({ src, alt: image.name }).run();
       showIssue('');
@@ -119,7 +123,7 @@ function ImageUpload({ editor, input, t }: { editor: Editor; t: EditorTranslate;
   return <>
     <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label={t('Choose image')}
       onChange={(event) => { void insert(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />
-    {issue && <span role="alert">{t(issue)}</span>}
+    {issue && <span role="alert">{t(issue, imageSizeVars(maxBytes))}</span>}
   </>;
 }
 
@@ -170,7 +174,7 @@ function toolbarImageProps(source: Props['imageSource']) {
 
 export function WordProcessor({
   html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection,
-  translate = english, useWordEditorHook = useWordEditor,
+  translate = english, maxImageBytes = maxDocumentImageBytes, useWordEditorHook = useWordEditor,
   useDocumentHandleHook = useDocumentHandle, useEditorStateHook = useEditorState,
 }: Props) {
   const [paged, setPaged] = useState(true);
@@ -204,12 +208,12 @@ export function WordProcessor({
     data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin}
     style={{ '--jini-office-docs-page-break-label': JSON.stringify(translate('Page break')) } as React.CSSProperties}>
     {editor && !readOnly && <>
-      <SimpleToolbar editor={editor} {...toolbarImageProps(imageSource)} upload={() => upload.current?.click()} Glyph={Glyph}
+      <SimpleToolbar editor={editor} {...toolbarImageProps(imageSource)} upload={() => upload.current?.click()} Glyph={Glyph} maxImageBytes={maxImageBytes}
         extras={<><FindReplace editor={editor} Glyph={Glyph} />
           <PageTools editor={editor} Glyph={Glyph} zoom={zoom} setZoom={setZoom} spellcheck={spellcheck} setSpellcheck={setSpellcheck} />
         </>} />
       <SimpleMenus editor={editor} />
-      <ImageUpload editor={editor} input={upload} t={translate} />
+      <ImageUpload editor={editor} input={upload} t={translate} maxBytes={maxImageBytes} />
     </>}
     <div className="jini-office-docs-word-canvas"><div className="jini-office-docs-word-zoom" style={{ "--jini-office-docs-zoom": zoom / 100 } as React.CSSProperties}><EditorContent className="jini-office-docs-editable" editor={editor} /></div></div>
     <footer className="jini-office-docs-word-status">

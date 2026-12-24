@@ -65,6 +65,8 @@ export const notesRu: NotesCopy = Object.freeze({
   'Loading note…': 'Загрузка заметки…',
   'Loading editor…': 'Загрузка редактора…',
   'No notes found': 'Заметки не найдены',
+  'Choose New note to write your first one.': 'Нажмите «Новая заметка», чтобы написать первую.',
+  'Notes shown: {count}. Search with more specific words to find the others.': 'Показано заметок: {count}. Уточните поисковый запрос, чтобы найти остальные.',
   'Showing the first 50 matches. Refine your search to see other notes.': 'Показаны первые 50 совпадений. Уточните запрос, чтобы увидеть другие заметки.',
   'Open Office on desktop to manage notes': 'Откройте Office на компьютере, чтобы управлять заметками',
   'Linked records': 'Связанные записи',
