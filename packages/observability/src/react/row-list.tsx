@@ -59,6 +59,17 @@ function statusOf({ recording, truncated }: { recording?: boolean | undefined; t
   return notes.join(' ');
 }
 
+function isSampled(row: unknown): boolean {
+  return typeof row === 'object' && row !== null && 'sampled' in row && row.sampled === true;
+}
+
+/** Only readers that cut the sample add coverage text to their rows. */
+function withCoverage<Row>(rows: readonly Row[], specs: readonly ColumnSpec<Row>[], translate: (key: string) => string): readonly ColumnSpec<Row>[] {
+  if (!rows.some(isSampled)) return specs;
+  return [...specs, { label: 'Coverage', underName: true,
+    value: row => isSampled(row) ? translate('Based on the newest sample') : '' }];
+}
+
 export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }: {
   state: ReadState<ObservabilityRows<Row>>;
   specs: readonly ColumnSpec<Row>[];
@@ -73,7 +84,7 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
   const { value, error, loading, retry } = state;
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
-  const view = tableView({ rows: value.rows, specs, translate, truncated: value.truncated }, { sort, rowKey });
+  const view = tableView({ rows: value.rows, specs: withCoverage(value.rows, specs, translate), translate, truncated: value.truncated }, { sort, rowKey });
   const status = statusOf(value, translate);
   return (
     <div aria-busy={loading}>
