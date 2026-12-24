@@ -57,6 +57,8 @@ export interface SpanStart {
   readonly attributes?: OperationAttributes | undefined;
 }
 export interface SpanEnd {
+  /** Final name when routing became known during the span. */
+  readonly name?: string;
   readonly spanId: string;
   readonly endedAt: number;
   readonly outcome: string;

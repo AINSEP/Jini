@@ -36,3 +36,24 @@ it('leaves no row for a fast, successful request that asked to be quiet, and kee
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('names a request from its method until a safe route pattern is available', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ path: ':memory:', tags, open: () => db });
+  const port = createSqliteTraceObservabilityPort({ store });
+  const request = port.trackRequest({ method: 'GET', path: '/projects/individual?view=detail' });
+  const rows = () => db.query({ sql: 'SELECT name, attributes FROM spans ORDER BY name' });
+
+  await store.flush({});
+  expect(await rows()).toEqual([{ name: 'GET', attributes: '{"http.method":"GET"}' }]);
+
+  request.end({ statusCode: 200, routePattern: '/projects/:id?view=detail#section' });
+  port.trackRequest({ method: 'GET', path: '/projects/elsewhere' }).end({ statusCode: 404, routePattern: '/projects/1234567890' });
+  await store.flush({});
+  const [unmatched, matched] = await rows();
+  expect(unmatched?.name).toBe('GET');
+  expect(JSON.parse(String(unmatched?.attributes))).not.toHaveProperty(['http.route']);
+  expect(matched?.name).toBe('GET /projects/:id');
+  expect(JSON.parse(String(matched?.attributes))).toHaveProperty(['http.route'], '/projects/:id');
+});

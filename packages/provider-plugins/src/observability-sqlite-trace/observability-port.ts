@@ -6,7 +6,7 @@ import {
   type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type RequestSpanAttributes,
   type RequestTrackingOutcome, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
-import { exportSafeName } from '@jini-ai/core/redaction';
+import { exportSafeName, exportSafeRoute } from '@jini-ai/core/redaction';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
 import type { SqliteTraceStore } from './store.js';
@@ -158,9 +158,9 @@ function measuredByHost(attributes: RequestSpanAttributes | undefined): Operatio
 }
 
 function requestTracking({ span, totals }: { span: StartSpan; totals: RequestScope }): ObservabilityPort['trackRequest'] {
-  return ({ method, path }, { requestId, traceparent } = {}) => {
-    const tracked = span({ kind: 'http.request', traceparent, name: `${method} ${path}`, attributes: definedAttributes({ entries: {
-      'http.method': method, 'http.target': path, 'http.request_id': requestId,
+  return ({ method }, { requestId, traceparent } = {}) => {
+    const tracked = span({ kind: 'http.request', traceparent, name: method, attributes: definedAttributes({ entries: {
+      'http.method': method, 'http.request_id': requestId,
     } }) });
     const queries: QueryTotals = { count: 0, ms: 0 };
     return {
@@ -170,8 +170,11 @@ function requestTracking({ span, totals }: { span: StartSpan; totals: RequestSco
       end: request => {
         if (tracked.discardIfQuiet(request)) return;
         const { statusCode, routePattern, attributes } = request;
+        const route = exportSafeRoute(routePattern.split(/[?#]/, 1)[0]);
         tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
-          attributes: { 'http.status_code': statusCode, 'http.route': routePattern,
+          ...(route === undefined ? {} : { name: `${method} ${route}` }),
+          attributes: { 'http.status_code': statusCode,
+            ...(route === undefined ? {} : { 'http.route': route }),
             'db.query_count': queries.count, 'db.query_time_ms': queries.ms, ...measuredByHost(attributes) } });
       },
     };

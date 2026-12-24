@@ -30,6 +30,7 @@ export function spanEndStatement({ input, settings }: { input: SpanEnd; settings
   const { tags, secrets, homeDir } = settings;
   const masked: Masked = text => mask({ text, secrets });
   return update({ table: 'spans', where: { ...tags, span_id: input.spanId }, row: {
+    ...(input.name === undefined ? {} : { name: masked(input.name) }),
     ended_at: input.endedAt, outcome: masked(input.outcome), failed: input.failed ? 1 : 0,
     ...(input.attributes === undefined ? {} : { attributes: attributeJson({ value: input.attributes, masked }) }),
     error_type: optionalText(input.errorType, masked),

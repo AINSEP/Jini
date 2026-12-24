@@ -160,7 +160,7 @@ describe('sqlite trace observability port', () => {
     await store.flush({});
     const spans = fake.writes().filter(entry => entry.sql.startsWith('INSERT INTO "spans"'));
     expect(spans).toHaveLength(3);
-    expect(spans[0]?.params).toEqual(expect.arrayContaining(['http.request', 'GET /api/thing']));
+    expect(spans[0]?.params).toEqual(expect.arrayContaining(['http.request', 'GET']));
     expect(spans[1]?.params).toEqual(expect.arrayContaining(['db.query']));
     const errors = fake.writes().filter(entry => entry.sql.startsWith('INSERT INTO "errors"'));
     expect(errors[0]?.params).toEqual(expect.arrayContaining(['tool.call', 'boom']));

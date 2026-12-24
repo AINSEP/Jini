@@ -285,8 +285,7 @@ tables above it also get a `launch_id` column.
 
 Span attributes, by kind of work:
 
-- request: method, path as the caller passed it (`http.target`; the Express middleware
-  passes `unmatched`), route pattern, status, request id, query count and query time
+- request: method, validated route pattern at completion, status, request id, query count and query time
 - database query: system, operation, table, SQLite result codes
 - outbound call: method, scheme, host, port, status
 - agent run: run id, agent name, a local conversation alias, status, token counts
