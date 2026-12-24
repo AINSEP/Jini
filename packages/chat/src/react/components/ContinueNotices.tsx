@@ -21,6 +21,10 @@ export interface ContinueNoticesProps {
   useTHook?: typeof useT;
 }
 
+function cappedRunContinuation({ messages, onContinueRun }: Pick<ContinueNoticesProps, 'messages' | 'onContinueRun'>) {
+  return onContinueRun && toolTurnCapMessageId({ messages }) !== null ? onContinueRun : undefined;
+}
+
 /** Renders nothing when neither prompt applies. */
 export function ContinueNotices({ messages, conversationId, onContinueRun, onFork, useTHook = useT,
   useDismissalHook = useContinueNoticeDismissal }: ContinueNoticesProps) {
@@ -30,7 +34,7 @@ export function ContinueNotices({ messages, conversationId, onContinueRun, onFor
   const level = contextContinueLevel({ inputTokens: latestInputTokens({ messages }) });
   const lastMessageId = messages[messages.length - 1]?.id;
   const showNewChat = onFork !== undefined && lastMessageId !== undefined && level > dismissedLevel;
-  const continueRun = toolTurnCapMessageId({ messages }) === null ? undefined : onContinueRun;
+  const continueRun = cappedRunContinuation({ messages, onContinueRun });
   if (!showNewChat && !continueRun) return null;
   const why = t('Long chats get slower, cost more and are less accurate. A new chat starts fresh.');
   // Icons only, so the row fits a narrow dock: the tooltip and accessible name carry the words.
