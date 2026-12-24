@@ -68,6 +68,16 @@ An app that exits without `close()`, including one restarted by killing it, gets
 
 The oldest rows are dropped first. Pass `retention` to change either number.
 
+### Cost and loss
+
+Measured figures for the SQLite store; they depend on the machine.
+
+- Recording a request takes about 0.7 ms of the app's thread.
+- At a steady 500 to 800 requests a second, the slowest single requests waited 30 to 54 ms; 99 in
+  100 were done within 12 ms.
+- Records are written in batches. A process that is killed loses the ones still waiting, up to about
+  220, and they are not counted.
+
 ### Failed background jobs
 
 A job record carries a short error code. Give it a real one, and report the error itself under the same
