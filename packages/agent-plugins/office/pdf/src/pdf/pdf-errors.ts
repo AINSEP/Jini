@@ -1,6 +1,6 @@
 import type { Translate } from '../ports.js';
 
-const messages = new Map([
+const messages: ReadonlyMap<string, string> = new Map([
   ['INPUT', 'Check the PDF or the values you entered.'],
   ['CHANGED', 'The PDF changed. Open the latest version and try again.'],
   ['BUSY', 'Wait for the current PDF action to finish, then try again.'],
@@ -10,7 +10,7 @@ const messages = new Map([
   ['APPROVAL_CANCELLED', 'The PDF action was cancelled.'],
   ['APPROVAL_EXPIRED', 'The approval expired. Try the PDF action again.'],
 ]);
-const plainMessages = new Set([
+const plainMessages: ReadonlySet<string> = new Set([
   'Enter a valid calendar date, such as 2026-12-09, 12/09/2026, or Dec 9, 2026.',
   'The PDF is larger than the allowed file size.',
   'The signing draft is still loading.',
