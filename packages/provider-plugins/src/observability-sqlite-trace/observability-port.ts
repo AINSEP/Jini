@@ -6,6 +6,7 @@ import {
   type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type RequestSpanAttributes,
   type RequestTrackingOutcome, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
+import { exportSafeName } from '@jini-ai/core/redaction';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
 import type { SqliteTraceStore } from './store.js';
@@ -63,7 +64,8 @@ function mintHex({ bytes, mint }: { readonly bytes: number; readonly mint: MintI
 
 function errorTypeOf({ error }: { readonly error: unknown }): string | undefined {
   if (error === undefined) return undefined;
-  return error instanceof Error ? error.name : typeof error;
+  // A name can be assigned any text, so only one that reads as a fixed label is stored.
+  return error instanceof Error ? exportSafeName(error.name) : typeof error;
 }
 
 /** Scheme and authority only: paths carry tokens and signed keys. */
