@@ -342,7 +342,7 @@ describe('saving rows and columns changed in the grid', () => {
 
   it('saves a renamed tab with inserted rows and keeps its chart', async () => {
     const { port, before } = await opened(column([1, 2, 3]));
-    const charted = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.add_chart', type: 'bar', range: 'A1:B3' } });
+    const charted = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.add_chart', style: 'bar', title: 'Values', range: 'A1:B3' } });
     const after = structuredClone(before);
     const tab = after.sheets!['sheet-0']!;
     tab.name = 'Renamed';
