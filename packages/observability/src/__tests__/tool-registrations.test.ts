@@ -70,6 +70,17 @@ test("the timing tools pass parsed filters to the reader and need system.read", 
   await assert.rejects(() => tool.handler(context({ sinceIso: "yesterday" })), /observability_invalid_timing_filter/);
 });
 
+test("the timings tool passes minCount to the reader and refuses anything below one", async () => {
+  const queries: unknown[] = [];
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async () => ({ allowed: true, reason: "matched" }),
+    traceTimings: { readTimings: async query => { queries.push(query); return { rows: [], truncated: false }; }, readSlowest: async () => [], readExamples: async () => [] } });
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_timings")!;
+  await tool.handler(context({ minCount: 20 }));
+  for (const minCount of [0, 1.5, "20"]) await assert.rejects(() => tool.handler(context({ minCount })), /observability_invalid_timing_filter/);
+  assert.deepEqual(queries, [{ minCount: 20 }]);
+});
+
 test("clearing the trace asks first, needs system.write and never widens a mistyped bound", async () => {
   const cleared: unknown[] = [];
   const permissions: unknown[] = [];
