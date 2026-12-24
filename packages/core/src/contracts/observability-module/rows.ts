@@ -153,6 +153,8 @@ export interface JobTotals {
   readonly truncated: boolean;
   /** Which names `failed` is made of, most failures first. Absent when none failed. */
   readonly failures?: readonly JobFailuresRow[];
+  /** True when the store cut the failure list short. */
+  readonly failuresTruncated?: boolean;
   /** As in `ObservabilityRows`. */
   readonly recording?: boolean;
 }

@@ -23,6 +23,8 @@ export interface ObservabilityQuery {
 }
 
 export interface AiRunsQuery extends ObservabilityQuery {
+  /** For totals, return only groups whose latest settled run failed. */
+  readonly activeFailures?: boolean;
   readonly agentId?: string;
   readonly model?: string;
   /** Only runs that ended this way. A run with no result recorded matches none. */
@@ -51,7 +53,10 @@ export interface JobsQuery extends ObservabilityQuery {
   readonly stuckAfterMs?: number;
 }
 /** A total has no row limit, and always covers every state. */
-export type JobTotalsQuery = Omit<JobsQuery, 'limit' | 'states'>;
+export type JobTotalsQuery = Omit<JobsQuery, 'limit' | 'states'> & {
+  /** Limit the failure list to names whose latest settled job failed. */
+  readonly activeFailures?: boolean;
+};
 export interface ResourceSeriesQuery extends ProcessQuery {
   /** The width of one point. A reader that would pass its row limit uses wider ones; it never drops
    * part of the range. */

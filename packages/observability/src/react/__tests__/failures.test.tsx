@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FailureFacts } from '@jini-ai/core/contracts/observability';
 import { ObservabilityPage } from '../page.js';
 
@@ -50,6 +50,24 @@ describe('a failure on the page', () => {
     }), readErrorGroups: answer([]) }} />);
     fireEvent.click(await screen.findByRole('button', { name: '/save' }));
     expect(await screen.findByText('disk full')).toBeDefined();
+  });
+
+  it('asks directly for active failures and offers a retry for a failed or cut read', async () => {
+    let blocked = true;
+    const readTimings = vi.fn(async (query?: { activeFailures?: boolean; kinds?: readonly string[] }) => {
+      if (!query?.activeFailures || query.kinds?.[0] !== 'http.request') return { rows: [], truncated: false };
+      if (blocked) throw Object.assign(new Error('Timing reads are busy.'), { code: 'sqlite_trace_busy' });
+      return { rows: [route(why)], truncated: true };
+    });
+    render(<ObservabilityPage data={{ readTimings, readErrorGroups: answer([]) }} />);
+    expect(await screen.findByText('Timing reads are busy.')).toBeDefined();
+    expect(screen.getByText('sqlite_trace_busy')).toBeDefined();
+    expect(readTimings).toHaveBeenCalledWith(expect.objectContaining({ activeFailures: true, kinds: ['http.request'] }));
+    blocked = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: '/save' })).toBeDefined();
+    expect(screen.getByText('The active failure list is incomplete.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
   });
 });
 

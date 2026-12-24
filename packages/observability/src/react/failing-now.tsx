@@ -1,14 +1,13 @@
 /** @file On the first tab, the names whose latest run failed, each leading to its row on the tab that
- * says why. Nothing shows when nothing is failing. A read that fails adds nothing here: the count
- * cards of the same reads already say so. */
+ * says why. Incomplete and failed reads are visible even when they supplied no rows. */
 import { useContext } from 'react';
 import type { FailureFacts } from '@jini-ai/core/contracts/observability';
 import { aiTotalsKey, aiTotalsName } from './ai-totals.js';
 import { jobFailureKey } from './job-failures.js';
 import { Flag } from './kit.js';
-import { formatTime } from './model.js';
+import { failureOf, formatTime, type ReadFailure } from './model.js';
 import { RowRequestContext } from './open-row.js';
-import { timeQuery, type Context } from './row-list.js';
+import { Failure, timeQuery, type Context } from './row-list.js';
 import { timingKey } from './timing-examples.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
@@ -34,38 +33,66 @@ const TIMED = [
   { kind: 'tool_call', list: 'ai/tools', area: 'Tool calls' },
 ];
 
-function timed({ data, scope }: Context): Promise<FailingNow[]>[] {
+interface ActiveRead { readonly rows: readonly FailingNow[]; readonly truncated: boolean }
+const EMPTY: ActiveRead = { rows: [], truncated: false };
+
+function timed({ data, scope }: Context): Promise<ActiveRead>[] {
   const read = data.readTimings;
   if (read === undefined) return [];
   return TIMED.map(async ({ kind, list, area }) => {
-    const { rows } = await read({ ...timeQuery(scope), kinds: [kind] });
-    return stillFailing(rows, row => ({ list, area, key: timingKey(row), name: row.name }));
+    const { rows, truncated } = await read({ ...timeQuery(scope), kinds: [kind], activeFailures: true });
+    return { rows: stillFailing(rows, row => ({ list, area, key: timingKey(row), name: row.name })), truncated };
   });
 }
 
-async function models({ data, scope }: Context): Promise<FailingNow[]> {
-  const rows = (await data.readAiTotals?.(timeQuery(scope)))?.rows ?? [];
-  return stillFailing(rows, row => ({ list: 'ai/models', area: 'AI models', key: aiTotalsKey(row), name: aiTotalsName(row) }));
+async function models({ data, scope }: Context): Promise<ActiveRead> {
+  const read = await data.readAiTotals?.({ ...timeQuery(scope), activeFailures: true });
+  if (read === undefined) return EMPTY;
+  return { rows: stillFailing(read.rows, row => ({
+    list: 'ai/models', area: 'AI models', key: aiTotalsKey(row), name: aiTotalsName(row),
+  })), truncated: read.truncated };
 }
 
-async function jobs({ data, scope }: Context): Promise<FailingNow[]> {
+async function jobs({ data, scope }: Context): Promise<ActiveRead> {
   const { limit: _, ...query } = timeQuery(scope);
-  const rows = (await data.readJobTotals?.(query))?.failures ?? [];
-  return stillFailing(rows, row => ({ list: 'jobs/counts', area: 'Background jobs', key: jobFailureKey(row), name: row.name }));
+  const read = await data.readJobTotals?.({ ...query, activeFailures: true });
+  if (read === undefined) return EMPTY;
+  return { rows: stillFailing(read.failures ?? [], row => ({
+    list: 'jobs/counts', area: 'Background jobs', key: jobFailureKey(row), name: row.name,
+  })), truncated: read.failuresTruncated === true };
 }
 
-/** The newest failure first. An area that cannot be read is left out. */
-async function failingNow(context: Context): Promise<readonly FailingNow[]> {
+/** Reads are independent: one area can display its failure while the others still show their rows. */
+async function failingNow(context: Context): Promise<ActiveRead & { readonly errors: readonly ReadFailure[] }> {
   const answers = await Promise.allSettled([...timed(context), models(context), jobs(context)]);
-  return answers.flatMap(answer => (answer.status === 'fulfilled' ? answer.value : []))
-    .sort((one, other) => other.lastFailedAt - one.lastFailedAt);
+  const successes = answers.flatMap(answer => answer.status === 'fulfilled' ? [answer.value] : []);
+  const rows = successes.flatMap(answer => answer.rows).sort((one, other) => other.lastFailedAt - one.lastFailedAt);
+  return { rows, truncated: successes.some(answer => answer.truncated),
+    errors: answers.flatMap(answer => answer.status === 'rejected' ? [failureOf(answer.reason)] : []) };
+}
+
+function ActiveReadStatus({ errors, truncated, retry, loading, translate }: {
+  errors: readonly ReadFailure[]; truncated: boolean; retry: () => void; loading: boolean; translate: (key: string) => string;
+}) {
+  return (
+    <>
+      {errors.map((failure, index) => <Failure key={index} failure={{ ...failure, reading: loading }} retry={retry}
+        retryLabel="Try again" translate={translate} />)}
+      {truncated ? <p role="status" className="jini-obs-note">{translate('The active failure list is incomplete.')}</p> : null}
+      {truncated && errors.length === 0 ? (
+        <button className="jini-obs-button" type="button" disabled={loading} onClick={retry}>{translate('Try again')}</button>
+      ) : null}
+    </>
+  );
 }
 
 export function FailingNowList({ useReadHook = useRead, ...context }: Context & ReadHooked) {
-  const { value } = useReadHook(() => failingNow(context), context.scope);
+  const { value, retry, loading } = useReadHook(() => failingNow(context), context.scope);
   const { want } = useContext(RowRequestContext);
   const { translate } = context.slots;
-  if (value === undefined || value.length === 0) return null;
+  if (value === undefined) return null;
+  const { rows, truncated, errors } = value;
+  if (rows.length === 0 && errors.length === 0 && !truncated) return null;
   const open = ({ list, key }: FailingNow) => {
     want({ list, key });
     context.openTab(list);
@@ -73,8 +100,9 @@ export function FailingNowList({ useReadHook = useRead, ...context }: Context & 
   return (
     <section className="jini-obs-failing">
       <h3 className="jini-obs-heading">{translate('Failing now')}</h3>
+      <ActiveReadStatus errors={errors} truncated={truncated} retry={retry} loading={loading} translate={translate} />
       <ul>
-        {value.slice(0, LISTED).map(entry => (
+        {rows.slice(0, LISTED).map(entry => (
           <li key={`${entry.list}/${entry.key}`}>
             <Flag value={1} tone="problem" translate={translate} />
             <button type="button" className="jini-obs-button" onClick={() => open(entry)}>{entry.name}</button>
@@ -84,7 +112,7 @@ export function FailingNowList({ useReadHook = useRead, ...context }: Context & 
           </li>
         ))}
       </ul>
-      {value.length > LISTED ? <p className="jini-obs-note">{`${translate('More are failing')}: ${value.length - LISTED}`}</p> : null}
+      {rows.length > LISTED ? <p className="jini-obs-note">{`${translate('More are failing')}: ${rows.length - LISTED}`}</p> : null}
     </section>
   );
 }

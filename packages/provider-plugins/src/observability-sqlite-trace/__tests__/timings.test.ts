@@ -88,6 +88,13 @@ it('says why a name fails, when it last did and whether a later run succeeded', 
     expect(failureOf('recovered')).toEqual({ lastFailedAt: 1_001, stillFailing: false, reasons: [] });
     expect(failureOf('fine')).toBeUndefined();
 
+    // A slower successful group must not occupy the only active-failure row.
+    store.recordSpan({ spanId: 'slow', traceId: null, parentSpanId: null, kind: 'job.step', name: 'slow', startedAt: 1_000 });
+    store.finishSpan({ spanId: 'slow', endedAt: 2_000, outcome: 'ok', failed: false });
+    await store.flush({});
+    const active = await readTraceTimings({ path }, { since: 0, activeFailures: true, limit: 1 });
+    expect(active.rows).toMatchObject([{ name: 'broken', failure: { stillFailing: true } }]);
+
     const limited = await readTraceTimings({ path, maxSamples: 2 }, { since: 0, nameContains: 'broken' });
     expect(limited.rows).toMatchObject([{ count: 2, failed: 2, sampled: true, failure: {
       reasons: [{ text: 'no route', count: 1 }],

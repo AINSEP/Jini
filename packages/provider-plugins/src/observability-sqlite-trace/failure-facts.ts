@@ -9,7 +9,8 @@ const MAX_REASONS = 3;
 const MAX_TEXT = 1_000;
 const MAX_STACK = 2_000;
 /** Outcomes that say neither that a name works nor that it fails. */
-const UNSETTLED = `('cancelled', 'canceled', 'interrupted')`;
+const UNSETTLED = "('cancelled', 'canceled', 'interrupted')";
+export const SETTLED_WORK = `settled_at IS NOT NULL AND (failed OR coalesce(outcome, '') NOT IN ${UNSETTLED})`;
 /** Kinds whose trace is the failed work itself, so an error recorded in it says why it failed. */
 const OWN_TRACE = `('http.request', 'run', 'job')`;
 
@@ -39,7 +40,7 @@ function sql(seen: string, hasLaunches: boolean, evidence: string, decisions: 's
     failures AS (SELECT * FROM seen WHERE failed ${scope}),
     newest(kind, name, still, at) AS (
       SELECT kind, name, failed, max(settled_at) FROM ${decisions}
-      WHERE settled_at IS NOT NULL AND (failed OR coalesce(outcome, '') NOT IN ${UNSETTLED})
+      WHERE ${SETTLED_WORK}
         AND (kind, name) IN (SELECT kind, name FROM failures)
       GROUP BY kind, name),
     why AS (

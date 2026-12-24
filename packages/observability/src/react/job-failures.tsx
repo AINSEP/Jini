@@ -19,13 +19,13 @@ function failureColumns({ translate, locale }: ColumnContext): readonly ColumnSp
   ];
 }
 
-export function JobFailures({ context, rows, retry, loading }: { context: Context; rows: readonly JobFailuresRow[]; retry: () => void; loading: boolean }) {
+export function JobFailures({ context, rows, retry, loading, truncated }: { context: Context; rows: readonly JobFailuresRow[]; retry: () => void; loading: boolean; truncated?: boolean }) {
   return (
     <Drill<JobFailuresRow>
       scope={context.scope}
       find={{ list: 'jobs/counts', rows: loading ? undefined : rows, keyOf: jobFailureKey }}
       list={open => (rows.length === 0 ? null :
-        <RowList<JobFailuresRow> state={{ value: { rows, truncated: false }, loading, retry }} context={context}
+        <RowList<JobFailuresRow> state={{ value: { rows, truncated: truncated ?? false }, loading, retry }} context={context}
           specs={failureColumns(columnContext(context))} rowKey={jobFailureKey} onOpenRow={open}
           text={{ caption: 'Failures by job', empty: 'No jobs failed in this time range.' }} />
       )}

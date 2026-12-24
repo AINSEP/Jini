@@ -48,7 +48,7 @@ export function JobCounts(context: Context & ReadHooked) {
     <>
       <div className="jini-obs-cards">{cardsOf(value, context).map(card => <Card key={card.title} {...card} />)}</div>
       {status === '' ? null : <p className="jini-obs-status">{status}</p>}
-      <JobFailures context={context} rows={value.failures ?? []} retry={retry} loading={loading} />
+      <JobFailures context={context} rows={value.failures ?? []} retry={retry} loading={loading} truncated={value.failuresTruncated === true} />
     </>
   );
 }

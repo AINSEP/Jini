@@ -18,7 +18,7 @@ import {
   type TraceTimingSort, type TraceTimingsQuery, type TraceTimingsReader, type TraceTimingsReport,
 } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
-import { aiSettlement, failureKey, readFailureFacts } from './failure-facts.js';
+import { aiSettlement, failureKey, readFailureFacts, SETTLED_WORK } from './failure-facts.js';
 import { launchStatus, probeProcess, type ProcessProbe } from './launch-status.js';
 import { checkTraceSchema } from './node-database.js';
 
@@ -210,6 +210,17 @@ function sortColumn(query: TraceTimingsQuery): string {
   throw invalidQuery(`Trace timing sort must be one of ${[...SORT_COLUMNS.keys()].join(', ')}.`);
 }
 
+function timingGroups(active: boolean, sort: string) {
+  if (!active) return { newest: '', join: '', order: `${sort} DESC, kind, name`, age: '' };
+  return {
+    newest: `newest AS (SELECT kind, name, failed, max(settled_at) AS settled
+      FROM eligible WHERE ${SETTLED_WORK} GROUP BY kind, name),`,
+    join: 'JOIN newest USING (kind, name) WHERE newest.failed = 1',
+    order: 'active_at DESC, kind, name',
+    age: ', newest.settled AS active_at',
+  };
+}
+
 /**
  * Count, failures and nearest-rank percentiles per kind and name, largest first by `sort`
  * (default `p95`). Rows still running are left out. `truncated` is set when `limit` cut groups off
@@ -220,26 +231,29 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
   const { now, maxSamples = MAX_SAMPLES } = source;
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_GROUPS, max: MAX_GROUPS });
   const minCount = minimumCount(query);
-  const sort = sortColumn(query);
+  const groups = timingGroups(query.activeFailures === true, sortColumn(query));
   const where = conditions(query);
   const window = windowOf(query, now);
   const { found, failures } = await withTraceFile(source, (run, shape) => {
     const launches = launchFilter(query, shape);
-    const found = run(`WITH ${samples(shape, launches)}, recent AS (
-      SELECT * FROM samples ${where.sql} ORDER BY ${SAMPLE_ORDER} LIMIT ?
+    const found = run(`WITH ${samples(shape, launches)}, eligible AS (SELECT * FROM samples ${where.sql}),
+    ${groups.newest} recent AS (
+      SELECT * FROM eligible ORDER BY ${SAMPLE_ORDER} LIMIT ?
     ), ranked AS (
       SELECT kind, name, started_at, duration, failed,
         row_number() OVER (PARTITION BY kind, name ORDER BY duration) AS position,
         count(*) OVER (PARTITION BY kind, name) AS total
       FROM (SELECT * FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
-    ), groups AS (
+    ), grouped AS (
       SELECT kind, name, count(*) AS total_count, sum(failed) AS failed_count,
         ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
         max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
-      FROM ranked GROUP BY kind, name HAVING count(*) >= ? ORDER BY ${sort} DESC, kind, name LIMIT ?
+      FROM ranked GROUP BY kind, name HAVING count(*) >= ?
+    ), groups AS (
+      SELECT grouped.*${groups.age} FROM grouped ${groups.join} ORDER BY ${groups.order} LIMIT ?
     )
     SELECT sampled, groups.* FROM (SELECT count(*) AS sampled FROM recent)
-    LEFT JOIN groups ON 1 ORDER BY ${sort} DESC, kind, name`,
+    LEFT JOIN groups ON 1 ORDER BY ${groups.order}`,
     [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
     const selected = found.slice(0, limit).filter(row => Number(row.failed_count) > 0)
       .map(row => [String(row.kind), String(row.name)] as const);

@@ -103,22 +103,34 @@ function backlog(context: ReadContext, query: JobTotalsQuery, limits: JobStuckLi
   };
 }
 
-function failuresByName(context: ReadContext, where: Condition, query: JobTotalsQuery): readonly JobFailuresRow[] {
+function activeNames(where: Condition): Condition {
+  return {
+    sql: `j.name IN (SELECT name FROM (
+      SELECT j.name, j.state, max(coalesce(j.ended_at, j.at)) AS settled
+      FROM job_runs j WHERE ${where.sql} AND j.state IN ('succeeded', 'failed')
+      GROUP BY j.name) WHERE state = 'failed')`,
+    params: where.params,
+  };
+}
+
+function failuresByName(context: ReadContext, scope: Condition, query: JobTotalsQuery) {
+  const where = all([scope, query.activeFailures ? activeNames(scope) : undefined]);
   const names = context.query(`SELECT j.name, count(*) AS runs, sum(j.state = 'failed') AS failed FROM job_runs j
     WHERE ${where.sql} GROUP BY j.name HAVING sum(j.state = 'failed') > 0 ORDER BY failed DESC, j.name LIMIT ?`,
-  [...where.params, MAX_FAILING_NAMES]);
-  if (names.length === 0) return [];
+  [...where.params, MAX_FAILING_NAMES + 1]);
+  if (names.length === 0) return { rows: [], truncated: false };
   const facts = readFailureFacts({
     query: context.query, hasLaunches: context.hasLaunches, params: where.params,
-    groups: names.map(row => ['job', String(row.name)]), window: windowOf(query, () => context.now),
+    groups: names.slice(0, MAX_FAILING_NAMES).map(row => ['job', String(row.name)]), window: windowOf(query, () => context.now),
     seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
       SELECT 'job', j.name, coalesce(j.ended_at, j.at), j.state = 'failed', j.state, nullif(j.error_code, ''), j.trace_id, j.launch_id, coalesce(j.ended_at, j.at), j.app, j.scenario, j."commit"
       FROM job_runs j WHERE ${where.sql})`,
   });
-  return names.map(row => ({
+  const rows: JobFailuresRow[] = names.slice(0, MAX_FAILING_NAMES).map(row => ({
     name: String(row.name), runs: Number(row.runs), failed: Number(row.failed),
     failure: facts.get(failureKey('job', String(row.name)))!,
   }));
+  return { rows, truncated: names.length > MAX_FAILING_NAMES };
 }
 
 /** By the latest attempt of each job, so a retried failure that then succeeded counts once. */
@@ -134,10 +146,11 @@ function ended(context: ReadContext, query: JobTotalsQuery) {
     `SELECT j.state, count(*) AS jobs FROM job_runs j WHERE ${where.sql} GROUP BY j.state`, where.params,
   ).map(row => [String(row.state), Number(row.jobs)]));
   const count = (state: JobRunState) => counts.get(state) ?? 0;
-  const failures = count('failed') > 0 ? failuresByName(context, where, query) : [];
+  const failures = count('failed') > 0 ? failuresByName(context, where, query) : undefined;
   return {
     succeeded: count('succeeded'), failed: count('failed'), canceled: count('canceled'), interrupted: count('interrupted'),
-    ...(failures.length === 0 ? {} : { failures }),
+    ...(failures === undefined || failures.rows.length === 0 ? {} : { failures: failures.rows }),
+    ...(failures?.truncated ? { failuresTruncated: true } : {}),
   };
 }
 

@@ -94,8 +94,22 @@ function ofRuns(context: ReadContext, query: AiRunsQuery): Condition {
   ]);
 }
 
-function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number): AiRunRow[] {
+const AI_NAME = "json_array(coalesce(r.agent_id, 'unknown'), r.provider, r.model)";
+
+/** Select active identities ahead of the list limit so fast failures are not hidden by healthy groups. */
+function activeRuns(context: ReadContext, { outcome: _, ...query }: AiRunsQuery): Condition {
   const where = ofRuns(context, query);
+  return {
+    sql: `${AI_NAME} IN (SELECT name FROM (
+      SELECT ${AI_NAME} AS name, r.outcome, max(r.ended_at) AS ended
+      FROM runs r WHERE ${where.sql} AND r.outcome IN ('succeeded', 'failed') AND r.ended_at IS NOT NULL
+      GROUP BY name) WHERE outcome = 'failed')`,
+    params: where.params,
+  };
+}
+
+function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number): AiRunRow[] {
+  const where = all([ofRuns(context, query), query.activeFailures ? activeRuns(context, query) : undefined]);
   return context.query(runSql(context, where.sql), [...where.params, rows]).map(runRow);
 }
 
@@ -136,7 +150,7 @@ function withFailures(context: ReadContext, query: AiRunsQuery, rows: readonly A
   if (selected.length === 0) return rows;
   const { outcome: _, ...unfiltered } = query;
   const where = ofRuns(context, unfiltered);
-  const sample = ofRuns(context, query);
+  const sample = all([ofRuns(context, query), query.activeFailures ? activeRuns(context, query) : undefined]);
   const hasDiagnostics = context.query("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'diagnostic_message'").length > 0;
   const diagnostic = hasDiagnostics ? "nullif(r.diagnostic_message, ''), " : '';
   const launch = context.hasLaunches ? 'r.launch_id' : 'NULL';
@@ -172,7 +186,9 @@ export function readAiTotals(context: ReadContext, query: AiRunsQuery): Observab
   const sampled = runs.length > context.scanLimit;
   const rows = [...groups.values()].map(group => totalsRow(group.identity, group.runs))
     .sort((left, right) => right.runs - left.runs);
-  const result = page(rows, limit);
+  const active = query.activeFailures ? withFailures(context, query, rows).filter(row => row.failure?.stillFailing)
+    .sort((left, right) => right.failure!.lastFailedAt - left.failure!.lastFailedAt) : rows;
+  const result = page(active, limit);
   const visible = sampled ? result.rows.map(row => ({ ...row, sampled: true as const })) : result.rows;
-  return { rows: withFailures(context, query, visible), truncated: result.truncated || sampled };
+  return { rows: query.activeFailures ? visible : withFailures(context, query, visible), truncated: result.truncated || sampled };
 }

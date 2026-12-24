@@ -279,6 +279,8 @@ export interface TraceTimingFilter extends TraceLaunchFilter {
 }
 export interface TraceTimingsQuery extends TraceTimingFilter {
  sort?: TraceTimingSort;
+ /** Limit the result to names whose latest settled operation failed. */
+ activeFailures?: boolean;
  /** Minimum recorded samples per group, applied before the limit. */
  minCount?: number;
 }

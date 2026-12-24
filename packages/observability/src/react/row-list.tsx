@@ -26,8 +26,8 @@ function useFocusLeftBehind() {
   return { block, button };
 }
 
-export function Failure({ failure, retry, translate, useFocusLeftBehindHook = useFocusLeftBehind }: {
-  failure: ReadFailure; retry: () => void; translate: (key: string) => string; useFocusLeftBehindHook?: typeof useFocusLeftBehind | undefined;
+export function Failure({ failure, retry, translate, retryLabel = 'Retry', useFocusLeftBehindHook = useFocusLeftBehind }: {
+  failure: ReadFailure; retry: () => void; translate: (key: string) => string; retryLabel?: string; useFocusLeftBehindHook?: typeof useFocusLeftBehind | undefined;
 }) {
   const { block, button } = useFocusLeftBehindHook();
   return (
@@ -39,7 +39,7 @@ export function Failure({ failure, retry, translate, useFocusLeftBehindHook = us
       </dl>
       {/* Not `disabled`, which would take the focus away. */}
       <button ref={button} type="button" className="jini-obs-button" aria-disabled={failure.reading}
-        onClick={() => { if (!failure.reading) retry(); }}>{translate(failure.reading ? 'Reading…' : 'Retry')}</button>
+        onClick={() => { if (!failure.reading) retry(); }}>{translate(failure.reading ? 'Reading…' : retryLabel)}</button>
     </div>
   );
 }
