@@ -1,3 +1,9 @@
+## 0.7.50
+
+- `openBrowser()` no longer lets a command-line program exit before the result arrives. The bounded confirmation timer now keeps the process running until the launcher settles or the wait expires.
+
+- Add a Node-only helper for opening HTTP and HTTPS URLs in the default browser on Linux, macOS, and Windows.
+
 ## 0.7.49
 
 - Export the settings type of the SMTP mail transport from `@jini-ai/platform/mail/smtp`.

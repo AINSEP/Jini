@@ -1,3 +1,9 @@
+## 0.7.50
+
+- The frontend-session owner gate now tells the host's error sink which check refused a resolved owner (no bind token, wrong token, or wrong owner). A request with no owner is not reported. The HTTP response is unchanged, and a refused request still never settles a waiting call. `FrontendSessionRegistry` gains an optional `sessionRefusal` diagnostic.
+
+- A read-only run's tool catalog keeps the unaudited start-up lookup, filtered like `describe`, so publishing its start-up tools no longer adds describe calls to the tool-call history. `describeForStartup` now accepts the same optional inputs as `describe`. The audited tool catalog (`withToolCatalogAudit`) now passes `describe`'s options to its source and keeps the source's start-up lookup. A run's tool catalog narrows a namespace overview to the caller's visible tools, so a read-only run sees the overview with its allowed tools instead of losing it.
+
 ## 0.7.49
 
 - Show each approval card of a batched call with its own outcome, also after the chat is reloaded. A card from an older chat that cannot be matched to an item reads "Cancelled" only when that is certain, and "Done" otherwise.

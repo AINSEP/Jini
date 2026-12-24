@@ -1,3 +1,33 @@
+## 0.7.50
+
+- Report declined batch items separately from succeeded and failed items.
+
+- Allow chart columns to declare date, currency, percent, or plain number meanings and how missing data is drawn. These meanings format axes, tooltips, and table values consistently.
+
+- Percent series declared on different scales now share one plot scale in the ECharts and Recharts providers, so 0.5 and 50 are both drawn as 50%. New `chartPlotSpec` does the rescaling.
+
+- A saved connector that is signed out keeps its sign-in button after a reload. Only a connector with a catalog name is looked up in the catalog; a connection id is never sent. To keep that name in the hosted store, add a nullable `catalog_listing_id` text column to the external MCP servers table and pass `keepsListingId: true`; without it, the button is built from the saved address.
+
+- A tool call the person declined now shows as cancelled instead of done, and an older batch item that recorded a refusal as successful is no longer counted as completed.
+
+- A refused turn is headlined with the server's own sentence; the error code and HTTP status follow in the details. `failureReason` now puts that sentence on the first line, and keeps the code line first when there is no sentence.
+
+- Live key masking no longer holds back the last letter of an ordinary word (such as the "e" in "guide") when no key can start after the character before it. Keys split across chunks are masked as before.
+
+- The menu editor no longer builds trees deeper than the server saves: drags and "+ child" stop at the nesting limit (5 by default, `maxDepth` on `useMenuEditor` when the server's limit differs). Menu items can now be moved under another item, or to the top level, from the keyboard. An empty `children` list no longer counts as a level in the menu depth check.
+
+- Carry attribution from trusted write channels into post and taxonomy history, member removal, and content events. Older writes with no attribution stay unknown.
+
+- Secret redaction now also masks the value when a secret label is the last part of a longer name (after `_` or `-`, or a camel-case step), recognizes secret access key names, masks every pair of a cookie header under such a name, treats `PGPASSWORD` as a label, and masks the whole of a value wrapped in escaped quotes. Ordinary names and values are left as written.
+
+- Check a settings group reset against the same keys the reset clears. `@jini-ai/core/settings` exports `listNamespaceResetKeys`, and a reset at a scope a dedicated setting does not have is no longer refused.
+
+- `isSameOriginBrowserWrite` takes an optional `expectedScheme`, so a host that knows the scheme the browser used can refuse the other one. Without it the check behaves as before.
+
+- Return a cancellation result when someone declines a protected settings change so its card can show Cancelled in saved chats.
+
+- Clearing the trace history asks once. `observability_clear_trace` now declares `confirmation: 'policy'`, and `applyApprovalPolicy` leaves `requiresConfirmation` off a `'policy'` tool when the host asks for its declared class, so its card replaces the executor's gate.
+
 ## 0.7.49
 
 - Show each approval card of a batched call with its own outcome, also after the chat is reloaded. A card from an older chat that cannot be matched to an item reads "Cancelled" only when that is certain, and "Done" otherwise.

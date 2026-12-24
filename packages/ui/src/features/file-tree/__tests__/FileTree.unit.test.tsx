@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { FileTree, useFileTree } from '../index.js';
 
@@ -66,6 +67,47 @@ describe('FileTree', () => {
     press('Home', 'README.md');
     press(' ', 'README.md');
     expect(onOpen.mock.calls).toEqual([[{ path: 'src/utils/a.ts' }], [{ path: 'README.md' }]]);
+  });
+
+  it('moves focus for a key pressed while an earlier parent render still has a pending effect', () => {
+    // A layout effect runs after the refresh has committed and before that commit's passive effects.
+    function Host({ list, onCommit }: { list: string[]; onCommit?: () => void }) {
+      useLayoutEffect(() => { onCommit?.(); });
+      return <FileTree {...options} paths={list} />;
+    }
+    const { rerender } = render(<Host list={['a.md', 'b.md']} />);
+    act(() => item('a.md').focus());
+    rerender(<Host list={['a.md', 'b.md', 'c.md']} onCommit={() => {
+      item('a.md').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    }} />);
+    expect(item('b.md')).toHaveAttribute('tabindex', '0');
+    expect(item('b.md')).toHaveFocus();
+  });
+
+  it('drops the focus request when its row vanishes, so the row cannot take focus on its return', () => {
+    const all = ['a.md', 'b.md', 'c.md'];
+    const { rerender } = render(<FileTree {...options} paths={all} />);
+    act(() => item('a.md').focus());
+    act(() => {
+      fireEvent.keyDown(item('a.md'), { key: 'ArrowDown' });
+      rerender(<FileTree {...options} paths={['a.md', 'c.md']} />);
+    });
+    expect(item('a.md')).toHaveFocus();
+    rerender(<FileTree {...options} paths={all} />);
+    expect(item('b.md')).toHaveAttribute('tabindex', '0');
+    expect(item('a.md')).toHaveFocus();
+  });
+
+  it('does not take focus back when it has left the tree before the key is rendered', () => {
+    render(<><FileTree {...options} paths={['a.md', 'b.md']} /><button type="button">Outside</button></>);
+    const outside = screen.getByRole('button', { name: 'Outside' });
+    act(() => item('a.md').focus());
+    act(() => {
+      fireEvent.keyDown(item('a.md'), { key: 'ArrowDown' });
+      outside.focus();
+    });
+    expect(item('b.md')).toHaveAttribute('tabindex', '0');
+    expect(outside).toHaveFocus();
   });
 
   it('keeps a file and folder named alike distinct for keyboard navigation', () => {

@@ -1,3 +1,9 @@
+## 0.7.50
+
+- Allow chart columns to declare date, currency, percent, or plain number meanings and how missing data is drawn. These meanings format axes, tooltips, and table values consistently.
+
+- Percent series declared on different scales now share one plot scale in the ECharts and Recharts providers, so 0.5 and 50 are both drawn as 50%. New `chartPlotSpec` does the rescaling.
+
 ## 0.7.49
 
 - Format fractional chart values as percentages on axes, labels, and tooltips with an optional percent style.
