@@ -16,8 +16,14 @@ describe('antigravityAgentDef shape', () => {
     expect(antigravityAgentDef.id).toBe('antigravity');
     expect(antigravityAgentDef.bin).toBe('agy');
     expect(antigravityAgentDef.supportsCustomModel).toBe(false);
-    // agy has no stdin prompt path under its default `--input-format text`.
-    // A one-shot run is agy's ACP server: the prompt travels on the session,
+    // What held in print mode, for anyone who goes back to it:
+    //
+    // agy has no stdin prompt path under its default `--input-format text`;
+    // the prompt rides argv as `-p`'s value, so this def must stay
+    // argv-budgeted. If `promptViaStdin` ever comes back, the driver stops
+    // putting the prompt where the CLI actually reads it.
+
+    // A one-shot run is now agy's ACP server: the prompt travels on the session,
     // so there is no argv byte budget. `promptViaStdin` stays absent: the
     // driver would write a bare prompt into a stream that carries ACP.
     expect('promptViaStdin' in antigravityAgentDef).toBe(false);
@@ -237,13 +243,15 @@ describe('antigravityAgentDef.listModels.parse', () => {
 describe('antigravityAgentDef.buildArgs', () => {
   const ACP_ARGV = ['acp', '--process-per-session'];
 
-  // The regression this whole describe block began with: `-p` is a Go
-  // flag-package flag whose VALUE is the prompt. The argv was once
+  // The regression this whole describe block exists for: `-p` is a Go
+  // flag-package flag whose VALUE is the prompt. The previous argv was
   // `['-p', '-']` — a literal one-character prompt of `-` — which agy ran
   // happily (exit 0) while never reading the real prompt, so every turn came
   // back as a generic "How can I assist you today?" greeting sourced from
-  // agy's own project memory instead of an answer. The prompt now goes on the
-  // ACP session, so argv must carry neither it nor a stand-in for it.
+  // agy's own project memory instead of an answer. Asserting the prompt is
+  // present in argv is what makes that failure visible from a unit test.
+
+  // Over ACP the prompt goes on the session, so argv must carry neither it nor a stand-in for it.
   it('starts the ACP server and leaves the prompt to the session', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'Reply with PONG', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} });
     expect(args).toEqual(ACP_ARGV);
@@ -264,7 +272,12 @@ describe('antigravityAgentDef.buildArgs', () => {
     expect(args).toEqual(ACP_ARGV);
   });
 
-  // The model is chosen on the ACP session (`session/set_model`), so no argv flag may name one.
+  // The regression this describe block gained when the settings.json/lock mechanism was retired:
+  // a concrete model must reach agy as the value of a real `--model` flag, not as a side-effect
+  // file write. `--model` is a Go flag whose value is the immediately-following argv token — the
+  // same shape as `-p` and `--log-file` above — so it must precede `-p` (always last).
+
+  // Over ACP the model is chosen on the session (`session/set_model`), so no argv flag may name one.
   it('leaves a concrete model to the ACP session', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'gemini-3.1-pro-high' }, runtimeContext: {} });
     expect(args).toEqual(ACP_ARGV);
@@ -280,6 +293,9 @@ describe('antigravityAgentDef.buildArgs', () => {
     expect(args).toEqual(ACP_ARGV);
   });
 
+  // Order matters for real: everything after `-p` is consumed as its value,
+  // so `--log-file` has to come first or the log path becomes part of the
+  // prompt and the diagnostic log is never written.
   it('appends --log-file <path> when agentLogFilePath is set', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: { agentLogFilePath: '/tmp/agy.log' } });
     expect(args).toEqual([...ACP_ARGV, '--log-file', '/tmp/agy.log']);
@@ -290,6 +306,9 @@ describe('antigravityAgentDef.buildArgs', () => {
     expect(args).toEqual(ACP_ARGV);
   });
 
+  // Both extra flags precede -p together, in the order buildArgs itself pushes them
+  // (--model, then --log-file) — pinned so a future edit that reorders the pushes has to
+  // consciously re-decide this, not silently flip it.
   it('passes only the log file on argv when a model and a log path are both present', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'claude-opus-4-6-thinking' }, runtimeContext: {
       agentLogFilePath: '/tmp/agy.log',
