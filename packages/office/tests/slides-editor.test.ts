@@ -74,6 +74,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -354,6 +355,10 @@ it('closes the rename panel on Escape and returns focus to its button', async ()
 });
 
 it('keeps one side panel open at a time', async () => {
+  // An HTML deck measures its slides, and jsdom has neither observer.
+  const observer = class { observe() {} unobserve() {} disconnect() {} };
+  vi.stubGlobal('ResizeObserver', observer);
+  vi.stubGlobal('IntersectionObserver', observer);
   const fake = fakeHost();
   // Only an HTML deck has a style guide button.
   fake.decks.set(uuid(1), { ...fake.decks.get(uuid(1))!, style: defaultDeckStyle });
