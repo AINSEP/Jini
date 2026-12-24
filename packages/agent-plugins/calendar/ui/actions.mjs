@@ -204,10 +204,13 @@ function activeButton(root, element, mode) {
   return button;
 }
 
+// An event opens with the focus on its panel: on a button there, a second Enter would act on the
+// event. A question or a form starts on its first control.
 function changePanel({ root, state, render }, button) {
   if (!openPanel(state, button.dataset)) return;
   render();
-  root.querySelector('.jini-calendar__panel :is(input, button)')?.focus();
+  const panel = root.querySelector('.jini-calendar__panel');
+  (state.mode === 'details' ? panel : panel?.querySelector('input, button'))?.focus();
 }
 
 // The actions that do more than change the panel.
@@ -250,7 +253,7 @@ function openHost({ root, state, host, render }, button) {
   reset(state);
   Object.assign(state, { mode: 'host', hostSelected: item.id });
   render();
-  root.querySelector('.jini-calendar__panel button')?.focus();
+  root.querySelector('.jini-calendar__panel')?.focus();
 }
 
 function submit({ state, save, notify }, form) {

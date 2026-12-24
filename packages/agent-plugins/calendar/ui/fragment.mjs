@@ -58,7 +58,7 @@ function lengthControls({ text, event }) {
 
 function details({ text, event, mode, scope, locale, timeZone }) {
   const deleting = mode === 'delete';
-  return `<aside class="jini-calendar__panel">
+  return `<aside class="jini-calendar__panel" tabindex="-1" aria-label="${escape(event.title)}">
     <h3>${escape(event.title)}</h3>
     <div>${escape(detailDates(event, locale, timeZone))}</div>
     <strong>${escape(event.location)}</strong>
@@ -73,7 +73,7 @@ function details({ text, event, mode, scope, locale, timeZone }) {
 
 function hostDetails({ text, item, canOpen, locale, timeZone }) {
   if (!item) return '';
-  return `<aside class="jini-calendar__panel">
+  return `<aside class="jini-calendar__panel" tabindex="-1" aria-label="${escape(item.title)}">
     <h3>${escape(item.title)}</h3>
     <div>${escape(detailDates(item, locale, timeZone))}</div>
     <div class="jini-calendar__note">${escape(item.note)}</div>

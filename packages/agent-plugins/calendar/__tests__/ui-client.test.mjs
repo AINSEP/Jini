@@ -91,7 +91,7 @@ test('a movable host item is moved by the host and shows its details', async (t)
   const moved = [];
   const opened = [];
   let start = '2026-03-03T11:00:00.000Z';
-  const { find, action, calls, fire } = await mount(t, undefined, 'UTC', {
+  const { find, action, calls, fire, window } = await mount(t, undefined, 'UTC', {
     hostEvents: () => [{ id: 'job', title: 'Job', start, movable: true, note: 'Runs every hour', actionLabel: 'Change' }],
     openHostEvent: (id) => opened.push(id),
     async moveHostEvent(id, change) {
@@ -107,6 +107,7 @@ test('a movable host item is moved by the host and shows its details', async (t)
   find('[data-host]').click();
   assert.equal(find('.jini-calendar__note').textContent, 'Runs every hour');
   assert.equal(action('host-open').textContent, 'Change');
+  assert.equal(window.document.activeElement, find('aside'));
   action('host-open').click();
   assert.deepEqual(opened, ['job']);
   assert.deepEqual(calls.map((call) => call.name), ['calendar_list_events', 'calendar_list_events']);
@@ -201,6 +202,21 @@ test('a click on the resize handle opens the event, as a click on the card does'
   assert.equal(find('aside h3').textContent, item.title);
   assert.equal(find('[data-action="select"]').getAttribute('aria-pressed'), 'true');
   assert.equal(calls.length, 1);
+});
+
+test('opening an event focuses its panel, so that pressing Enter again changes nothing', async (t) => {
+  const { find, window, calls } = await mount(t);
+  const enter = (target) => target.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  enter(find('[data-action="select"]'));
+  const panel = window.document.activeElement;
+  assert.equal(panel, find('aside.jini-calendar__panel'));
+  assert.equal(panel.getAttribute('aria-label'), item.title);
+  assert.equal(panel.tabIndex, -1);
+  enter(panel);
+  await setImmediate();
+  assert.equal(calls.length, 1);
+  assert.equal(window.document.activeElement, panel);
 });
 
 test('the new end is drawn with its times while resizing, and cleared however the drag ends', async (t) => {
