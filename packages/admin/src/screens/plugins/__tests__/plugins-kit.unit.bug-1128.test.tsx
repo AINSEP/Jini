@@ -12,7 +12,7 @@ class ApiError extends Error {
   readonly code = "toString";
 }
 
-it("BUG J-B17: uses status-based refusal copy when a code matches an inherited key", async () => {
+it("BUG J-B17: treats a code matching an inherited key as an unknown code", async () => {
   const unexpected = async () => { throw new Error("unexpected operation"); };
   const refuse = async () => { throw new ApiError("Bad package"); };
   const folderZip: FolderZipPort = {
@@ -34,8 +34,9 @@ it("BUG J-B17: uses status-based refusal copy when a code matches an inherited k
   await act(async () => { await result.current.site.review(); result.current.agent.install(); });
   expect(preview).toHaveBeenCalledExactlyOnceWith({ source: { kind: "folder", path: "/demo" }, replace: false });
   expect(installZip).toHaveBeenCalledExactlyOnceWith({ file, sha256: "a".repeat(64), replace: false });
+  // An unknown code shows the server's own words for a site plugin, and the status copy for an agent plugin.
   expect([result.current.site.error, result.current.agent.error]).toEqual([
-    "Invalid plugin package. Check its manifest, integrity and folder.",
+    "Bad package",
     "This .zip contains files or links that plugins may not include.",
   ]);
 });

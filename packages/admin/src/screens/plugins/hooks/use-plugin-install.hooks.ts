@@ -26,15 +26,21 @@ const ERROR_STATUS_KEYS: Readonly<Record<number, string>> = {
   400: "Invalid plugin package. Check its manifest, integrity and folder.",
 };
 
-/** The slice of the host's API error class this hook reads: the server's refusal code and the HTTP status. */
-interface InstallApiError { readonly code?: string | undefined; readonly status: number }
+/** The slice of the host's API error class this hook reads: the server's refusal code, its own words and the HTTP status. */
+interface InstallApiError { readonly code?: string | undefined; readonly status: number; readonly message?: string | undefined }
 
 /** The host's own error-class test (an `instanceof` over its request layer's error), injected because this package never imports the host's request layer. */
 export type IsInstallApiError = (error: unknown) => error is InstallApiError;
 
-function errorKey({ error, fallback, isApiError }: { error: unknown; fallback: string; isApiError: IsInstallApiError }, _optional = {}): string {
-  if (!isApiError(error)) return fallback;
-  return (error.code && Object.hasOwn(ERROR_CODE_KEYS, error.code) ? ERROR_CODE_KEYS[error.code] : undefined) ?? ERROR_STATUS_KEYS[error.status] ?? fallback;
+/** The line to show for a failed run: our translation of a known code; else, for any other server
+ *  code, the server's own reason (a status-wide line would hide what to do next). Only an API error
+ *  is quoted: any other exception may carry private values and keeps the fallback. */
+function errorText({ error, fallback, isApiError, t }: { error: unknown; fallback: string; isApiError: IsInstallApiError; t: Translate }, _optional = {}): string {
+  if (!isApiError(error)) return t(fallback);
+  const { code, message, status } = error;
+  if (code && Object.hasOwn(ERROR_CODE_KEYS, code)) return t(ERROR_CODE_KEYS[code]!);
+  if (code && message) return message;
+  return t(ERROR_STATUS_KEYS[status] ?? fallback);
 }
 
 /**
@@ -80,7 +86,7 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
       // A failure of a superseded run is dropped; the current run clears its preview and says why.
       if (generation !== sequence.current) return;
       const fallback = install ? "Failed to install plugin." : "Failed to preview plugin.";
-      setPreview(null); setError(required.t(errorKey({ error: e, fallback, isApiError: required.isApiError })));
+      setPreview(null); setError(errorText({ error: e, fallback, isApiError: required.isApiError, t: required.t }));
     } finally { locked.current = false; setBusy(false); }
   }
   async function reviewSource({ source, generation }: { source: PluginInstallSource; generation: number }, _optional = {}) {

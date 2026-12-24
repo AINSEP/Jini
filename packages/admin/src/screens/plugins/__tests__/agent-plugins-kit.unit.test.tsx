@@ -251,6 +251,8 @@ it.each([false, true])("confirms an uninstall and refetches the list (delete mem
   const dialog = within(screen.getByRole("dialog", { name: "Uninstall Example" }));
   expect(dialog.getByText("The plugin’s files are permanently removed. Saved keys and connections are kept.")).toBeVisible();
   expect(uninstallAgentPlugin).not.toHaveBeenCalled();
+  expect(dialog.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
+  expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
   await user.click(dialog.getByRole("button", { name: deleteMemory ? "Uninstall and delete memory" : "Uninstall · keep memory" }));
   expect(uninstallAgentPlugin).toHaveBeenCalledExactlyOnceWith({ pluginId: "example", input: { deleteMemory } });
   await waitFor(() => expect(listAgentPlugins).toHaveBeenCalledOnce());
