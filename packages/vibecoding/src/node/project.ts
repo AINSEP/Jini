@@ -355,8 +355,9 @@ async function readRevisionBytes(context: ProjectContext, { revisionId, relative
     const file = files.find(({ path }) => path === relativePath);
     if (!file) fail('INVALID_PATH', `file not in revision ${revisionId}: ${relativePath}`);
     const bytes = await store.object({ file });
-    // The object read owns a fresh buffer, so the caller gets a plain byte view without a second copy.
-    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // Copy: the bounded object read allocates a spare byte to detect growth, and a caller that hands
+    // on `.buffer` must get exactly the file.
+    return new Uint8Array(bytes);
   }));
 }
 

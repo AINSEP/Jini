@@ -54,6 +54,13 @@ test('reading a saved revision after another writer commits keeps this session\'
   expect(project.history.entries()).toHaveLength(1);
 });
 
+test('readBytes returns a buffer holding exactly the file', async () => {
+  const { project, revisionId } = await fixture();
+  const bytes = await project.readBytes({ revisionId, relativePath: 'assets/photo.jpg' });
+  expect(bytes.byteOffset).toBe(0);
+  expect(bytes.buffer.byteLength).toBe(IMAGE.byteLength);
+});
+
 test('readBytes refuses a path that is not in that revision', async () => {
   const { project, revisionId } = await fixture();
   for (const relativePath of ['assets/missing.jpg', '../app/index.ts']) {
