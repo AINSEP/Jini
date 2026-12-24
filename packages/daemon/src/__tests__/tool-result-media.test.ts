@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { extractResultMedia, projectToolResultEvent, resultContent } from '../tool-result-media.js';
 
 describe('projectToolResultEvent', () => {
-  it('stores interleaved text and multiple images once without mutating model output', () => {
+  it('stores interleaved text and multiple images once without mutating model output', async () => {
     const output = { content: [{ type: 'image', mimeType: 'image/png', data: 'PIXELS_ONE' }, { type: 'text', text: 'middle' }, { type: 'image', mimeType: 'image/jpeg', data: 'PIXELS_TWO' }], caption: 'kept' };
     const result = { executionId: 'e', status: 'completed' as const, output };
-    const event = projectToolResultEvent({ result });
+    const event = await projectToolResultEvent({ result });
     expect(JSON.parse(event.content)).toEqual({ content: [{ type: 'text', text: 'middle' }], caption: 'kept' });
     expect(event.media).toEqual([output.content[0], output.content[2]]);
     expect(JSON.stringify(event).split('PIXELS_ONE')).toHaveLength(2);
@@ -13,18 +13,18 @@ describe('projectToolResultEvent', () => {
     expect(resultContent({ result })).toBe(JSON.stringify(output));
   });
 
-  it.each(['denied', 'confirmation-denied', 'timed-out', 'cancelled', 'failed'] as const)('preserves the existing %s status mapping', status => {
+  it.each(['denied', 'confirmation-denied', 'timed-out', 'cancelled', 'failed'] as const)('preserves the existing %s status mapping', async status => {
     const result = { executionId: 'e', status };
-    expect(projectToolResultEvent({ result })).toEqual({ content: resultContent({ result }), isError: true });
+    expect(await projectToolResultEvent({ result })).toEqual({ content: resultContent({ result }), isError: true });
   });
 
-  it('preserves explicit MCP errors without changing the envelope', () => {
-    expect(projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { content: [{ type: 'text', text: 'failure' }], isError: true } } })).toEqual({ content: '{"content":[{"type":"text","text":"failure"}],"isError":true}', isError: true });
+  it('preserves explicit MCP errors without changing the envelope', async () => {
+    expect(await projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { content: [{ type: 'text', text: 'failure' }], isError: true } } })).toEqual({ content: '{"content":[{"type":"text","text":"failure"}],"isError":true}', isError: true });
   });
 
-  it('preserves the canonical failure stage on pre-handler command validation errors', () => {
+  it('preserves the canonical failure stage on pre-handler command validation errors', async () => {
     const result = { executionId: 'e', status: 'failed', errorKind: 'validation', error: 'change page', failureStage: 'invalid_command_arguments' } as const;
-    expect(projectToolResultEvent({ result })).toEqual({ content: 'change page', isError: true, errorMessage: 'change page', failureStage: 'invalid_command_arguments' });
+    expect(await projectToolResultEvent({ result })).toEqual({ content: 'change page', isError: true, errorMessage: 'change page', failureStage: 'invalid_command_arguments' });
   });
 });
 
@@ -121,14 +121,14 @@ describe('extractResultMedia', () => {
 });
 
 describe('projectToolResultEvent credential masking', () => {
-  it('records a large ordinary result unchanged and masks only credentials', () => {
+  it('records a large ordinary result unchanged and masks only credentials', async () => {
     const rows = Array.from({ length: 2000 }, (_, index) => ({
       id: `row-${index}`, email: `person${index}@example.com`, updatedAt: 1_700_000_000_000 + index, nextPageToken: 'page-2',
     }));
-    const ordinary = projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { rows } } });
+    const ordinary = await projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { rows } } });
     expect(ordinary.content).toBe(JSON.stringify({ rows }));
 
-    const secret = projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { password: 'hunter2', name: 'ok' } } });
+    const secret = await projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output: { password: 'hunter2', name: 'ok' } } });
     expect(secret.content).not.toContain('hunter2');
     expect(secret.content).toContain('"name":"ok"');
   });

@@ -236,7 +236,7 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResult
   }
 
   // The return keeps model-visible images; only the stored event removes their duplicate.
-  const projection = projectToolResultEvent({ result });
+  const projection = await projectToolResultEvent({ result });
   await lifecycle.emit({ runId: runId, input: {
     event: 'agent',
     data: {

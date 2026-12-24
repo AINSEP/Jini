@@ -208,7 +208,7 @@ async function executeInjectedTool({ ctx, continuation, toolUse, enqueueEmit }: 
   try {
     const result = await continuation.toolExecutor.execute({ principal: continuation.principal, run: run, toolId: toolUse.name, input: toolUse.input });
     content = resultContent({ result: result });
-    const projection = projectToolResultEvent({ result });
+    const projection = await projectToolResultEvent({ result });
     eventContent = projection.content;
     isError = projection.isError === true;
     media = projection.media ?? [];

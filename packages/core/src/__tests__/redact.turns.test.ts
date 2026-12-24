@@ -3,8 +3,8 @@
  * falls against the edge of a window.
  */
 import { describe, expect, it } from 'vitest';
-import { redactSecrets } from '../redact.js';
-import { redactSecretsInTurns } from '../redaction-turns.js';
+import { redactSecrets, redactValue } from '../redact.js';
+import { redactSecretsInTurns, redactValueInTurns } from '../redaction-turns.js';
 
 // Built at run time, so no line of this file reads as a key.
 const KEY_LINE = `${'MIIEowIBAAKCAQEA'}${'q8Zr4kPwTn2LmXv7'.repeat(3)}\n`;
@@ -56,5 +56,21 @@ describe('redactSecretsInTurns', () => {
     setTimeout(() => { turned = true; }, 0);
     await redactSecretsInTurns({ input: 'word\n'.repeat(100) }, { windowChars: 50 });
     expect(turned).toBe(true);
+  });
+});
+
+describe('redactValueInTurns', () => {
+  const records = Array.from({ length: 400 }, (_, index) => ({ id: `task-${index}`, password: 'hunter2xyz', note: `mail a${index}@example.com` }));
+
+  it('gives what redactValue gives, long texts and field names included', async () => {
+    const value = { records, log: `${'ordinary words\n'.repeat(12_000)}password=hunter2xyz\n`, 'someone@example.com': 1 };
+    const turned = await redactValueInTurns({ value }, { redactPii: true });
+    expect(turned).toEqual(redactValue({ value }, { redactPii: true }));
+    expect(JSON.stringify(turned)).not.toContain('hunter2xyz');
+  });
+
+  it('gives no raw value back when the value has no JSON form', async () => {
+    const value = { toJSON: () => { throw new Error('password=hunter2xyz'); } };
+    expect(await redactValueInTurns({ value })).toBe('[Unserializable]');
   });
 });

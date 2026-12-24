@@ -7,18 +7,25 @@
  * `redactSecrets`, with one limit: a quoted value that runs over line breaks past the margin is
  * masked to the end of the last line read, not to its far closing quote.
  */
+import type { JsonValue } from './primitives/json.js';
+import { parsedForRedaction, redactJsonValue, redactSecrets } from './redact.js';
 import { collectSpans } from './redaction-collectors.js';
 import { JSON_ESCAPED_RE } from './redaction-escaped.js';
 import { mergeSpans, type Span } from './redaction-spans.js';
 import type { SecretRedactionOptions } from './redaction-patterns.js';
 
-export interface TurnedRedactionOptions extends Pick<SecretRedactionOptions, 'extraPatterns'> {
+export interface TurnedRedactionOptions extends Pick<SecretRedactionOptions, 'extraPatterns' | 'redactPii' | 'exactSecrets'> {
+  /** Leave a short exact secret alone inside a longer word, as `redactValue` does. */
+  wholeTokensOnly?: boolean | undefined;
   /** Characters each window is responsible for. Default 128 Ki. */
   windowChars?: number | undefined;
   /** Context read before and after them; doubled while a value runs past it. Default 16 Ki. */
   marginChars?: number | undefined;
 }
 
+const WINDOW_CHARS = 128 * 1024;
+// How long `redactValueInTurns` masks before it gives the event loop a turn.
+const TURN_BUDGET_MS = 20;
 // A span ending this close to where a window was cut off may have been cut short by it.
 const CUT_SLACK = 256;
 
@@ -31,16 +38,16 @@ interface Reading {
   text: string;
   margin: number;
   escaped: boolean;
-  extraPatterns: SecretRedactionOptions['extraPatterns'];
+  rules: Omit<TurnedRedactionOptions, 'windowChars' | 'marginChars'>;
 }
 
 export async function redactSecretsInTurns(
   { input }: { input: string },
-  { windowChars = 128 * 1024, marginChars = 16 * 1024, extraPatterns }: TurnedRedactionOptions = {},
+  { windowChars = WINDOW_CHARS, marginChars = 16 * 1024, ...rules }: TurnedRedactionOptions = {},
 ): Promise<string> {
   const windows = windowRanges({ text: input, size: Math.max(1, windowChars) });
   const margin = Math.max(1, marginChars);
-  const reading = { text: input, margin, extraPatterns, escaped: await hasEscapedText({ text: input, windows, margin }) };
+  const reading = { text: input, margin, rules, escaped: await hasEscapedText({ text: input, windows, margin }) };
   const output = maskedOutput(input);
   let open: Span[] = [];
   for (const window of windows) {
@@ -50,6 +57,51 @@ export async function redactSecretsInTurns(
   }
   output.settle(open, Number.POSITIVE_INFINITY);
   return output.finish();
+}
+
+/**
+ * `redactValue` for a large result, such as thousands of records: the event loop gets a turn about
+ * every 20 ms, and a long text is masked in windows. The output is that of `redactValue`.
+ */
+export async function redactValueInTurns({ value }: { value: unknown }, options: SecretRedactionOptions = {}): Promise<JsonValue> {
+  try {
+    const parsed = parsedForRedaction(value);
+    const structured = { ...options, wholeTokensOnly: true };
+    const masked = await maskedTexts(textsIn(parsed, new Set()), structured);
+    return redactJsonValue(parsed, { ...structured, masked }, false);
+  } catch {
+    // As `redactValue`: never return the raw value or the error.
+    return '[Unserializable]';
+  }
+}
+
+/** Every distinct string and field name in parsed data. */
+function textsIn(value: JsonValue, texts: Set<string>): Set<string> {
+  if (typeof value === 'string') texts.add(value);
+  else if (value !== null && typeof value === 'object') {
+    for (const [key, entry] of Object.entries(value)) {
+      if (!Array.isArray(value)) texts.add(key);
+      textsIn(entry, texts);
+    }
+  }
+  return texts;
+}
+
+async function maskedTexts(texts: ReadonlySet<string>, options: SecretRedactionOptions): Promise<Map<string, string>> {
+  const masked = new Map<string, string>();
+  // The other policies write their own markers or add rules the windowed pass does not take.
+  const windowed = options.policy === undefined || options.policy === 'conservative';
+  let since = Date.now();
+  for (const input of texts) {
+    if (Date.now() - since >= TURN_BUDGET_MS) {
+      await turn();
+      since = Date.now();
+    }
+    masked.set(input, windowed && input.length > WINDOW_CHARS
+      ? await redactSecretsInTurns({ input }, options)
+      : redactSecrets({ input }, options));
+  }
+  return masked;
 }
 
 function turn(): Promise<void> {
@@ -81,11 +133,11 @@ async function hasEscapedText({ text, windows, margin }: { text: string; windows
 }
 
 /** The spans that start in `window`, read again with a wider margin while one of them may be cut short. */
-function ownSpans({ text, margin, escaped, extraPatterns }: Reading, window: Range): Span[] {
+function ownSpans({ text, margin, escaped, rules }: Reading, window: Range): Span[] {
   for (let extra = margin; ; extra *= 2) {
     const from = Math.max(0, window.start - extra);
     const to = Math.min(text.length, window.end + extra);
-    const own = collectSpans({ text: text.slice(from, to) }, { extraPatterns: extraPatterns ?? [], escaped })
+    const own = collectSpans({ text: text.slice(from, to) }, { ...rules, extraPatterns: rules.extraPatterns ?? [], escaped } as SecretRedactionOptions)
       .map((span) => ({ ...span, start: span.start + from, end: span.end + from }))
       .filter((span) => span.start >= window.start && span.start < window.end);
     if (to === text.length || own.every((span) => span.end < to - CUT_SLACK)) return own;
