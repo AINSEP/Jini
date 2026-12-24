@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AppRenderer } from '@mcp-ui/client';
+import { hasTimerLimit } from './timer-limit.js';
 import { DEFAULT_INITIALIZED_TIMEOUT_MS } from './useMcpUiHost.js';
 
 type Renderer = typeof AppRenderer;
@@ -17,7 +18,7 @@ function initialState(loadRenderer: typeof importRenderer): RendererState {
   return Renderer ? { status: 'ready', Renderer } : { status: 'loading' };
 }
 
-/** Loads the view renderer; a load still pending after `timeoutMs` ends in `failed`. A non-finite limit sets none. */
+/** Loads the view renderer; a load still pending after `timeoutMs` ends in `failed`. A non-finite limit, or one past a timer's maximum, sets none. */
 export function useMcpUiRenderer(
   loadRenderer = importRenderer,
   { timeoutMs = DEFAULT_INITIALIZED_TIMEOUT_MS }: { timeoutMs?: number | undefined } = {},
@@ -38,8 +39,7 @@ export function useMcpUiRenderer(
       clearTimeout(timer);
       setState({ status: 'failed', error, timedOut, repeated: attempt > 0 });
     };
-    // A timer reads Infinity or NaN as no delay at all.
-    const timer = Number.isFinite(timeoutMs)
+    const timer = hasTimerLimit(timeoutMs)
       ? setTimeout(() => fail(new Error(`No response within ${timeoutMs}ms`), true), timeoutMs) : undefined;
     async function load() {
       try {
