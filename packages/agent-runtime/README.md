@@ -43,7 +43,7 @@ exclude explicitly assigned `undefined`. Model parsers accept `{ stdout }`.
 (for example the agent the user has selected). Version, help, sign-in and model
 checks for those agents run ahead of the other agents' checks, so their rows
 settle first; the other agents are still checked. A run that is launching takes
-the same priority for its own agent without any option.
+the same priority for its own agent without any option. The stock server does not pass `preferredAgentIds`, because it does not know the user's choice. Launches already get priority, and a host that knows the choice passes it.
 
 | Import | Runtime | Surface |
 | --- | --- | --- |
