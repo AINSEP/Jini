@@ -132,7 +132,11 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
  */
 async function redactToolOutput({ output }: { readonly output: unknown }): Promise<unknown> {
   // In turns: a result can hold thousands of records, and the host's event loop waits on this.
-  return output === undefined ? output : redactValueInTurns({ value: output }, { redactPii: false });
+  return output === undefined ? output : redactValueInTurns({ value: output }, { redactPii: false, turn });
+}
+
+function turn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 /** The call failed, a batch in it did not complete, or its output says it is an error. */

@@ -33,12 +33,14 @@ function textWith({ value, shift, gap }: { value: string; shift: number; gap: st
   return `${filler.repeat(4)}${'p'.repeat(shift)}${gap}${value}${gap}${filler.repeat(12)}${value}\n`;
 }
 
+const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 describe('redactSecretsInTurns', () => {
   it.each(['\n', ' '])('matches one pass with each value moved across window edges, gap %j', async (gap) => {
     for (const value of VALUES) {
       for (let shift = 0; shift < 100; shift += 7) {
         const input = textWith({ value, shift, gap });
-        const turned = await redactSecretsInTurns({ input }, { windowChars: 100, marginChars: 300 });
+        const turned = await redactSecretsInTurns({ input }, { turn, windowChars: 100, marginChars: 300 });
         expect(turned).toBe(redactSecrets({ input }));
       }
     }
@@ -46,7 +48,7 @@ describe('redactSecretsInTurns', () => {
 
   it('reads further when a value is longer than the margin', async () => {
     const input = `start\nCookie: session=${'z'.repeat(5000)}\nend ${'word '.repeat(400)}`;
-    const turned = await redactSecretsInTurns({ input }, { windowChars: 200, marginChars: 100 });
+    const turned = await redactSecretsInTurns({ input }, { turn, windowChars: 200, marginChars: 100 });
     expect(turned).toBe(redactSecrets({ input }));
     expect(turned).not.toContain('zzzz');
   });
@@ -54,7 +56,7 @@ describe('redactSecretsInTurns', () => {
   it('gives the event loop a turn between windows', async () => {
     let turned = false;
     setTimeout(() => { turned = true; }, 0);
-    await redactSecretsInTurns({ input: 'word\n'.repeat(100) }, { windowChars: 50 });
+    await redactSecretsInTurns({ input: 'word\n'.repeat(100) }, { turn, windowChars: 50 });
     expect(turned).toBe(true);
   });
 });
@@ -64,13 +66,13 @@ describe('redactValueInTurns', () => {
 
   it('gives what redactValue gives, long texts and field names included', async () => {
     const value = { records, log: `${'ordinary words\n'.repeat(12_000)}password=hunter2xyz\n`, 'someone@example.com': 1 };
-    const turned = await redactValueInTurns({ value }, { redactPii: true });
+    const turned = await redactValueInTurns({ value }, { turn, redactPii: true });
     expect(turned).toEqual(redactValue({ value }, { redactPii: true }));
     expect(JSON.stringify(turned)).not.toContain('hunter2xyz');
   });
 
   it('gives no raw value back when the value has no JSON form', async () => {
     const value = { toJSON: () => { throw new Error('password=hunter2xyz'); } };
-    expect(await redactValueInTurns({ value })).toBe('[Unserializable]');
+    expect(await redactValueInTurns({ value }, { turn })).toBe('[Unserializable]');
   });
 });

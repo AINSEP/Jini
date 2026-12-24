@@ -110,6 +110,10 @@ const RUNS_ON_RE = /(?::|\bbearer|\btoken|\bbasic)$/i;
 // Characters one turn masks.
 const BUNDLE_PIECE_CHARS = 128 * 1024;
 
+function turn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
 /** True when no rule above can match across `at`: it follows white space that no rule reads over. */
 function isSafeCut({ text, at }: { text: string; at: number }): boolean {
   if (!/\s/.test(text.charAt(at - 1))) return false;
@@ -136,10 +140,10 @@ export async function redactBundleTextInTurns(
   { text }: { text: string }, { pieceChars = BUNDLE_PIECE_CHARS, ...opts }: RedactionOptions & { pieceChars?: number } = {},
 ): Promise<string> {
   const extra = opts.extraPatterns ? { extraPatterns: opts.extraPatterns } : {};
-  const masked = await redactSecretsInTurns({ input: text }, { ...extra, windowChars: pieceChars });
+  const masked = await redactSecretsInTurns({ input: text }, { ...extra, turn, windowChars: pieceChars });
   const pieces: string[] = [];
   for (let from = 0; from < masked.length;) {
-    await new Promise((resolve) => setImmediate(resolve));
+    await turn();
     const end = pieceEnd({ text: masked, from, size: Math.max(1, pieceChars) });
     pieces.push(redactText({ text: masked.slice(from, end) }, opts));
     from = end;
