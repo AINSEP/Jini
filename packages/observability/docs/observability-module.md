@@ -73,6 +73,7 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 - A row in a timing table opens the single calls behind it (`readExamples`). A stored call, an error and an AI
   run show their trace's steps (`readTraceSpans`). The AI tab lists single runs (`readAiRuns`).
 - The AI tab shows missing tools with `readToolGaps`, and the Server tab shows logs with `readServerLogs`.
+  Hosts supplying tool gaps project the stored audit entries to `ObservabilityToolGap` and omit the chat identifier.
   The module's own routes serve neither: the host passes both reads itself.
 - Filters: agent and model on the AI runs and totals, a name search on timing tables, the process on crashes,
   memory, freezes and start-up, the state on jobs, and the level and text on server logs. A list of choices

@@ -67,7 +67,7 @@ export interface ObservabilityRecorder extends ObservabilitySignalSink {
 }
 
 export interface ObservabilityServer {
-  /** `false` until the store has really opened, and for good when it cannot. The app runs on. */
+  /** `false` until the store has opened, if it cannot open, and once closing begins. */
   readonly recording: boolean;
   readonly recorder: ObservabilityRecorder;
   readonly reader: ObservabilityReader;
@@ -251,18 +251,22 @@ function liveServer({ store, watch, sending }: {
 }, onFailure: ObservabilityStoreOptions['onFailure']): ObservabilityServer {
   const losses = countLosses(store);
   const recording = openNow(store);
+  let closing: Promise<void> | undefined;
+  const close = async () => {
+    try {
+      watch.stop();
+    } finally {
+      try { await sending?.pipeline.close(); } finally { await store?.close(); }
+    }
+  };
   return {
-    get recording() { return recording(); },
+    get recording() { return closing === undefined && recording(); },
     recorder: recorderOver({ store, watch, sending }, losses, onFailure),
     readLosses: losses.readLosses,
     ...storeAccess(store),
     ...exportAccess(sending),
     ...selfTestAccess(store),
-    close: async () => {
-      watch.stop();
-      await sending?.pipeline.close();
-      await store?.close();
-    },
+    close: () => closing ??= Promise.resolve().then(close),
   };
 }
 

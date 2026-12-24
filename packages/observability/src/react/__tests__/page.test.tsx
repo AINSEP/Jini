@@ -346,3 +346,10 @@ describe('ObservabilityPage export settings', () => {
     }]]);
   });
 });
+
+it('uses the public page hooks even if extra props are passed', () => {
+  const injected = vi.fn(() => { throw new Error('unexpected hook'); });
+  const extras = { useAddressHook: injected, useScopeHook: injected };
+  render(<ObservabilityPage data={{}} {...extras} />);
+  expect(injected).not.toHaveBeenCalled();
+});

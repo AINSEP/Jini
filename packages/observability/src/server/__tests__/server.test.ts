@@ -138,3 +138,15 @@ it('hands losses to the store and reads them only once', async () => {
   await expect(server.readLosses()).resolves.toMatchObject({ notSaved: 2, inStore: 2 });
   await server.close();
 });
+
+it('stops reporting recording as active as soon as closing begins', async () => {
+  const { store, close } = fakeStore();
+  const server = createObservabilityServer({ ...app, openStore: () => store }, { sampling: false, freezes: false });
+  expect(server.recording).toBe(true);
+  const done = server.close();
+  expect(server.recording).toBe(false);
+  await done;
+  await server.close();
+  expect(server.recording).toBe(false);
+  expect(close).toHaveBeenCalledTimes(1);
+});
