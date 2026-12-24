@@ -57,7 +57,10 @@ server log names the callback and the exception class.
   fetch metadata and per-frame credential in the callback.
   Return `true` to keep the path, a replacement pathname to remove the credential
   before routing, or `false` to fall through to the regular policy. The query
-  string is preserved. Configure CORS for admitted assets at the host.
+  string is preserved. A replacement pathname with a `.` or `..` segment, plain or
+  percent-encoded, including one set off by a backslash or an encoded slash or
+  backslash, is not used, and the request falls through to the regular policy.
+  Configure CORS for admitted assets at the host.
 - `allowUnauthenticatedPages` opens ordinary GETs on unambiguous paths outside
   `/api` and its descendants. Put protected reads under that prefix or apply
   their own guard. A request from another site still needs origin-free document

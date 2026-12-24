@@ -295,6 +295,11 @@ function isOriginPath(path: string | undefined): path is string {
   return path !== undefined && /^\/(?!\/)[A-Za-z0-9._~!$&'()*+,;=:@%/-]*(?![\s\S])/.test(path);
 }
 
+// Routers and file servers may decode these spellings and resolve the result to a different path.
+function hasDotSegment(path: string) {
+  return path.split(/\/|\\|%2f|%5c/i).some(segment => /^(?:\.|%2e){1,2}$/i.test(segment));
+}
+
 function isPublicPage(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
   if (!policy.allowUnauthenticatedPages || !isOrdinaryGet(request, headers)) {
     return false;
@@ -302,7 +307,7 @@ function isPublicPage(request: LocalAccessRequest, headers: Headers, policy: Loc
   const path = applicationPath(request);
   // Treat ambiguous targets as protected because downstream routers may normalize them.
   if (!isOriginPath(path) || /[%:;]/.test(path) || path.includes('//')) return false;
-  return !/^\/api(?:\/|$)/i.test(path) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(path);
+  return !/^\/api(?:\/|$)/i.test(path) && !hasDotSegment(path);
 }
 
 function isExternalPageNavigation(headers: Headers) {
@@ -334,7 +339,9 @@ function isAssetRequest(request: LocalAccessRequest, headers: Headers) {
 
 function assetOutcome(result: boolean | string | undefined) {
   if (result === true) return { ok: true } as const;
-  if (typeof result === 'string' && isOriginPath(result)) return { ok: true, rewritePath: result } as const;
+  if (typeof result === 'string' && isOriginPath(result) && !hasDotSegment(result)) {
+    return { ok: true, rewritePath: result } as const;
+  }
   return undefined;
 }
 

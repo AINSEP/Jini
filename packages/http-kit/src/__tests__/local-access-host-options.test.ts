@@ -181,3 +181,21 @@ it.each(['cross-site', 'same-origin', undefined])('tells the opaque asset callba
     { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset });
   expect(admitOpaqueAsset).toHaveBeenCalledExactlyOnceWith({ path: '/frame/module.js', ...(site && { fetchSite: site }) });
 });
+
+it.each([
+  '/..', '/assets/../secret', '/assets/./module.js', '/assets/%2e%2e/secret', '/assets/.%2E/secret',
+  '/assets/%2E./secret', '/assets/..%2Fsecret', '/assets%2f..', '/assets/%2e%2e%5csecret', '/assets\\..\\secret',
+])('does not rewrite to a path with dot segments (%s)', rewrite => {
+  const rawHeaders = ['Host', new URL(origin).host, 'Origin', 'null'];
+  expect(decideLocalAccess({ method: 'GET', path: '/frame/module.js', rawHeaders },
+    { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset: () => rewrite }))
+    .toMatchObject({ ok: false, code: 'ORIGIN_NULL' });
+});
+
+it.each(['/assets/module.js', '/assets/..module.js', '/assets/.../module.js', '/assets/a%2fb.js', '/assets/%2ehidden'])(
+  'still rewrites to a path without dot segments (%s)', rewrite => {
+    const rawHeaders = ['Host', new URL(origin).host, 'Origin', 'null'];
+    expect(decideLocalAccess({ method: 'GET', path: '/frame/module.js', rawHeaders },
+      { origin, secret: createLocalAccessSecretStore(), admitOpaqueAsset: () => rewrite }))
+      .toEqual({ ok: true, rewritePath: rewrite });
+  });
