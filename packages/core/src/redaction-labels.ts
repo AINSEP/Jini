@@ -7,7 +7,7 @@ const OPENERS_RE = new RegExp(`${VALUE_OPENERS}(?=\\\\?["'])`, 'y');
 // A quoted string that a colon follows is an object's key (`{"type": ...}`), not a wrapped value.
 const KEY_COLON_RE = /\s{0,8}:/y;
 // The comma between two strings of a wrapped list.
-const NEXT_STRING_RE = /\s{0,8},\s{0,8}(?=\\?["'])/y;
+const NEXT_STRING_RE = /\s{0,64},\s{0,64}(?=\\?["'])/y;
 const LINE_BREAK_RE = /[\r\n]/g;
 // A quoted string from its opening quote to before the closing one. None can fail after the quote.
 const STRING_BODIES: ReadonlyMap<string, RegExp> = new Map([

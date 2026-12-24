@@ -139,7 +139,7 @@ export const CARD_CANDIDATE = /\b(?:\d[ -]?){12,18}\d\b/g;
 export const QUOTED_SECRET_VALUE = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'`;
 /** Brackets, spaces and line breaks that may stand between a separator and a quoted value
  * (`={"x"}`, `=[ "x" ]`). Bounded, so a long run of them costs each label a fixed amount. */
-export const VALUE_OPENERS = String.raw`(?:[\[({]\s{0,16}){1,6}`;
+export const VALUE_OPENERS = String.raw`(?:[\[({]\s{0,64}){1,6}`;
 // The label rule reads a wrapped value; a rule that stops at the quote would take only a bracket.
 const WRAPPED_QUOTE = `${VALUE_OPENERS}\\\\?["']`;
 export const API_KEY_HEADER =
