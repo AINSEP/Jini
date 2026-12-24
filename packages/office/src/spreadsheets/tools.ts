@@ -46,11 +46,13 @@ const cellStyle = z.strictObject({
 const nativeIndex = z.number().int().min(0);
 const nativeRange = z.strictObject({ startRow: nativeIndex, endRow: nativeIndex, startColumn: nativeIndex, endColumn: nativeIndex });
 const nativeAxis = z.enum(['row', 'column']);
-const nativeSpan = z.strictObject({ sheet: sheetName, action: z.enum(['insert', 'delete']), axis: nativeAxis, from: nativeIndex, to: nativeIndex });
+// A grid patch names a tab the grid already holds, so the name is matched as it stands, never trimmed or cut.
+const existingTab = z.string().min(1).max(1000);
+const nativeSpan = z.strictObject({ sheet: existingTab, action: z.enum(['insert', 'delete']), axis: nativeAxis, from: nativeIndex, to: nativeIndex });
 const nativeCell = z.strictObject({ row: nativeIndex, column: nativeIndex,
   value: z.string().max(6_000_000).nullable().optional(), style: z.string().max(120_000).nullable().optional() });
 const nativeTab = z.strictObject({
-  sheet: sheetName,
+  sheet: existingTab,
   cells: z.array(nativeCell),
   axes: z.array(z.strictObject({ axis: nativeAxis, index: nativeIndex, data: z.string().max(120_000).nullable() })),
   merges: z.strictObject({ add: z.array(nativeRange), remove: z.array(nativeRange) }).optional(),

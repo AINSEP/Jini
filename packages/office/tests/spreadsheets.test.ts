@@ -367,6 +367,20 @@ describe('saving rows and columns changed in the grid', () => {
     expect(sheetPatchSchema.safeParse(unmerged).success).toBe(true);
   });
 
+  it.each(['Sales ', 'Sales / Returns and every other line of this year'])('saves an edit and a new row on the existing tab %j', async (name) => {
+    const { port, before } = await opened(column([1]));
+    const named = structuredClone(before);
+    named.sheets!['sheet-0']!.name = name;
+    const renamed = await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: JSON.stringify(named) } });
+    const after = structuredClone(named);
+    const tab = after.sheets!['sheet-0']!;
+    tab.cellData = { 1: { 0: { v: 2 } } };
+    const patch = sheetPatchSchema.parse(diffGrid(named, after, [insertAtTop(name)]));
+    const saved = await port.edit({ ref, expectedRevision: renamed.revision, patch });
+    expect(saved.workbook.worksheets[0]!.name).toBe(name);
+    expect(saved.workbook.worksheets[0]!.cells).toContainEqual(expect.objectContaining({ row: 1, column: 0, value: 2 }));
+  });
+
   it('saves a new tab with inserted rows', async () => {
     const { port, before } = await opened(column([1]));
     const after = structuredClone(before);
