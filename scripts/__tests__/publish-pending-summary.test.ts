@@ -296,6 +296,48 @@ it('confirms duplicate publications together and names all that stay hidden', as
   expect(slept().reduce((total, ms) => total + ms, 0)).toBe(10 * 60_000);
 });
 
+const npmError = (code: string) => ({ status: 1, stderr: `npm error code ${code}` });
+const spawnTimeout = () => ({ status: null, stderr: '', error: Object.assign(new Error('spawnSync npm ETIMEDOUT'), { code: 'ETIMEDOUT' }) });
+
+it('asks again after a lookup times out or the registry fails briefly', async () => {
+  const { base, consumer } = fixtureRelease();
+  const answers = [spawnTimeout(), npmError('E503'), registryVersion('1.0.1')];
+  release.registryView.mockImplementation((_cmd, [, spec]) =>
+    spec.endsWith('@latest') ? registryVersion({ versions: ['1.0.0'] }) : answers.shift());
+  const uploads: string[] = [];
+  release.upload.mockImplementation((_cmd, args) => {
+    uploads.push(readFileSync(args[1], 'utf8'));
+    return fakeUpload();
+  });
+  await main();
+  expect(uploads).toEqual([base, consumer]);
+  expect(slept()).toEqual([1_000, 2_000]);
+});
+
+it('stops at once on a registry error that asking again cannot fix', async () => {
+  fixtureRelease();
+  release.registryView.mockImplementation((_cmd, [, spec]) =>
+    spec.endsWith('@latest') ? registryVersion({ versions: ['1.0.0'] }) : npmError('E403'));
+  await expect(main()).rejects.toThrow('Could not read npm publication metadata');
+  expect(slept()).toEqual([]);
+  expect(release.upload).toHaveBeenCalledTimes(1);
+});
+
+it('names the registry error for a version whose last lookup failed, and only for that one', async () => {
+  const { base, other } = fixtureRelease({ secondDependency: true });
+  let otherReads = 0;
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    if (spec === `${other}@1.0.1` && ++otherReads > 1) return registryVersion(undefined);
+    return npmError('E503');
+  });
+  const message = await main().then(() => '', (error: Error) => error.message);
+  expect(message).toContain(`${base}@1.0.1 (last registry error: E503)`);
+  expect(message).toContain(`${other}@1.0.1`);
+  expect(message).not.toContain(`${other}@1.0.1 (last registry error`);
+  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(10 * 60_000);
+});
+
 it.each([undefined, '1.0.0'])('preflights a required dependency excluded by the filter (%s)', async version => {
   const { base, consumer } = fixtureRelease();
   process.argv.push('--only', consumer);

@@ -47,19 +47,34 @@ type PublishedPackage = {
   readonly versions: string | string[];
 };
 
+/** A lookup npm could not answer; `code` is npm's error code, or the spawn's when npm was cut off. */
+class RegistryReadError extends Error {
+  constructor(readonly code: string | undefined) {
+    super('Could not read npm publication metadata');
+  }
+}
+
+// What may well succeed if asked again: network faults, npm's own timeouts, and busy or failing registry answers.
+const temporaryRegistryCodes: ReadonlySet<string> = new Set([
+  'ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'EAI_FAIL', 'ENOTFOUND', 'ERR_SOCKET_TIMEOUT',
+  'ECONNECTIONTIMEOUT', 'EIDLETIMEOUT', 'ERESPONSETIMEOUT', 'ETRANSFERTIMEOUT',
+  'E408', 'E429', 'E500', 'E502', 'E503', 'E504',
+]);
+
 function npmView<T>(
   { specifier, fields }: { specifier: string; fields: readonly string[] },
   { fresh }: { fresh?: boolean } = {},
 ): T | undefined {
   const args = ['view', specifier, ...fields, '--json'];
   // Visibility must come from the registry, with a bound on each request as well as on retries.
-  if (fresh) args.push('--prefer-online', '--fetch-retries=0', '--fetch-timeout=5000');
+  // The spawn timeout is that bound: npm's own fetch timeout reports FETCH_ERROR, as an unreadable answer does.
+  if (fresh) args.push('--prefer-online', '--fetch-retries=0');
   const result = spawnSync('npm', args, fresh ? { encoding: 'utf8', timeout: 7_000 } : { encoding: 'utf8' });
   if (result.status === 0) return result.stdout.trim() ? JSON.parse(result.stdout) as T : undefined;
   const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]+)\s*$/m.exec(result.stderr ?? '')?.[1];
   if (code === 'E404') return undefined;
   console.error(`npm view ${specifier}: ${code ?? describeErrorForLog({ err: result.error })}`);
-  throw new Error('Could not read npm publication metadata');
+  throw new RegistryReadError((result.error as NodeJS.ErrnoException | undefined)?.code ?? code);
 }
 
 /** Where `name@version` stands on npm; a 404 on the name means never published, any other failure throws. */
@@ -260,21 +275,36 @@ const publishedWaitMs = 10 * 60_000;
 const excludedWaitMs = 31_000;
 const longestPauseMs = 30_000;
 
+type Missing<T> = { item: T; registryError: string | undefined };
+
 /** Checks every missing item in each round under one deadline, so no package waits for another's turn.
- * @returns The items still missing when time runs out. */
-async function waitForRegistry<T>(items: readonly T[], isVisible: (item: T) => boolean, timeoutMs: number): Promise<T[]> {
+ * A temporary registry error counts as not visible yet for that item in that round.
+ * @returns The items still missing when time runs out, with the code if the last lookup of one failed.
+ * @throws At once on any other lookup failure. */
+async function waitForRegistry<T>(items: readonly T[], isVisible: (item: T) => boolean, timeoutMs: number): Promise<Missing<T>[]> {
   const deadline = Date.now() + timeoutMs;
-  let missing = [...items];
+  let missing: Missing<T>[] = items.map(item => ({ item, registryError: undefined }));
   for (let pause = 1_000; ; pause = Math.min(pause * 2, longestPauseMs)) {
-    missing = missing.filter(item => !isVisible(item));
+    missing = missing.flatMap(({ item }) => {
+      try {
+        return isVisible(item) ? [] : [{ item, registryError: undefined }];
+      } catch (error) {
+        if (!(error instanceof RegistryReadError) || !temporaryRegistryCodes.has(error.code ?? '')) throw error;
+        return [{ item, registryError: error.code }];
+      }
+    });
     const remaining = deadline - Date.now();
     if (missing.length === 0 || remaining <= 0) return missing;
     await delay(Math.min(pause, remaining));
   }
 }
 
+function missingName(specifier: string, registryError: string | undefined): string {
+  return registryError === undefined ? specifier : `${specifier} (last registry error: ${registryError})`;
+}
+
 function notShownAfterPublish(specifiers: readonly string[]): Error {
-  return new Error(`npm still does not show ${specifiers.join(', ')} after ${publishedWaitMs / 60_000} minutes. `
+  return new Error(`npm did not confirm ${specifiers.join(', ')} after ${publishedWaitMs / 60_000} minutes. `
     + 'The publish itself went through, so a rerun is safe: versions already on npm are skipped.');
 }
 
@@ -293,7 +323,7 @@ async function requireRegistryVersions(
     return found;
   }, uploaded ? publishedWaitMs : excludedWaitMs);
   if (missing.length === 0) return;
-  const specifiers = missing.map(([specifier]) => specifier);
+  const specifiers = missing.map(({ item: [specifier], registryError }) => missingName(specifier, registryError));
   if (uploaded) throw notShownAfterPublish(specifiers);
   throw new Error(`${specifiers.join(', ')}: required publication is not visible in the registry; nothing was uploaded`);
 }
@@ -337,7 +367,7 @@ async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
     }
     return true;
   }, publishedWaitMs);
-  if (missing.length > 0) throw notShownAfterPublish(missing.map(({ name, version }) => `${name}@${version}`));
+  if (missing.length > 0) throw notShownAfterPublish(missing.map(({ item, registryError }) => missingName(`${item.name}@${item.version}`, registryError)));
 }
 
 async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
