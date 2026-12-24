@@ -151,6 +151,22 @@ it('runs Antigravity after explicit personal MCP consent', async () => {
   } finally { run.child.emit('close', 0, null); }
 });
 
+/** Answers agy's ACP handshake; a test writes the turn itself once the prompt has arrived. */
+function acpHandshake(child: FakeChild) {
+  let promptId: number | undefined;
+  const frame = (message: Record<string, unknown>) => `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`;
+  child.stdin.on('data', (chunk: Buffer) => {
+    for (const line of String(chunk).split('\n').filter(Boolean)) {
+      const message = JSON.parse(line) as { id?: number; method?: string };
+      if (message.method === 'session/prompt') promptId = message.id;
+      else if (message.method) setImmediate(() => child.stdout.write(frame({ id: message.id,
+        result: message.method === 'session/new' ? { sessionId: 's1' } : {} })));
+    }
+  });
+  const prompted = () => vi.waitFor(() => { expect(promptId).toBeDefined(); return promptId!; });
+  return { frame, prompted };
+}
+
 it('publishes Antigravity native shell receipts through the real executor lifecycle', async () => {
   const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, {}, { ...parityRun,
     nativeCapabilities: { ...hostDefaultCapabilities, userMcp: true } });
@@ -158,13 +174,18 @@ it('publishes Antigravity native shell receipts through the real executor lifecy
   const subscription = await run.lifecycle.stream({ runId: run.runId, onEvent: event => events.push(event) });
   expect(subscription.kind).toBe('ok');
   try {
-    expect(run.calls[0]!.args).toContain('stream-json');
-    run.child.stdout.write(JSON.stringify({ event: 'step_update', step_update: {
-      conversation_id: 'agy', step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'run_command',
-      tool_info: { name: 'run_command', parameters: { CommandLine: 'echo receipt' }, output: 'receipt' },
-    } }) + '\n');
-    // Buffered stdout is intentionally held until close to retain sign-in URL redaction.
+    expect(run.calls[0]!.args).toContain('acp');
+    const agy = acpHandshake(run.child);
+    const promptId = await agy.prompted();
+    const receipt = agy.frame({ method: 'session/update', params: { sessionId: 's1', update: {
+      sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'execute', status: 'completed',
+      rawInput: { command: 'echo receipt' }, rawOutput: 'receipt' } } });
+    run.child.stdout.write(receipt.slice(0, 90));
+    await new Promise(resolve => setImmediate(resolve));
+    // Nothing is published from a line until all of it has arrived and can be redacted.
     expect(events).not.toContainEqual(expect.objectContaining({ kind: 'agent', payload: expect.objectContaining({ type: 'tool_use' }) }));
+    run.child.stdout.write(receipt.slice(90));
+    run.child.stdout.write(agy.frame({ id: promptId, result: { stopReason: 'end_turn' } }));
     run.child.emit('close', 0, null);
     await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ kind: 'agent', payload:
       expect.objectContaining({ type: 'tool_use', name: 'Bash', input: { command: 'echo receipt' } }) })));
@@ -175,8 +196,9 @@ it('redacts buffered Antigravity JSON sign-in errors before any lifecycle event'
   const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, {}, { ...parityRun, nativeCapabilities: { userMcp: true } });
   const events: unknown[] = [];
   await run.lifecycle.stream({ runId: run.runId, onEvent: event => events.push(event) });
-  const wire = JSON.stringify({ event: 'result', result: { status: 'ERROR', error:
-    'Sign in at https://accounts.google.com/o/oauth2/auth?client_id=secret&redirect_uri=private' } }) + '\n';
+  const agy = acpHandshake(run.child);
+  const wire = agy.frame({ id: await agy.prompted(), error: { code: -32000,
+    message: 'Sign in at https://accounts.google.com/o/oauth2/auth?client_id=secret&redirect_uri=private' } });
   run.child.stdout.write(wire.slice(0, 85));
   run.child.stdout.write(wire.slice(85));
   expect(JSON.stringify(events)).not.toContain('client_id');
@@ -189,7 +211,9 @@ it('redacts buffered Antigravity JSON sign-in errors before any lifecycle event'
 
 it('fails closed when buffered structured audit output is truncated', async () => {
   const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, { bufferedStdoutMaxBytes: 100 }, { ...parityRun, nativeCapabilities: { userMcp: true } });
-  run.child.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Done' } }) + '\n');
+  const agy = acpHandshake(run.child);
+  // A reply cut off before its line ends: the turn's end is never seen.
+  run.child.stdout.write(agy.frame({ id: await agy.prompted(), result: { stopReason: 'end_turn' } }).slice(0, -5));
   run.child.stdout.write('x'.repeat(101));
   run.child.emit('close', 0, null);
   expect((await run.lifecycle.waitForTerminal({ runId: run.runId })).state).toBe('failed');

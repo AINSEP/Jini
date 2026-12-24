@@ -8,6 +8,7 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
+import { confirmArgvPromptSelection, selectUnboundPromptVariant } from './argv-prompt-variants.js';
 import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
@@ -134,6 +135,20 @@ async function oneShotRefusal({ scope, staged, warm }: { scope: ExecutorScope; s
   return rules.launchRefusal({ launchPath: launch.launchPath, env: staged.childEnv, cliVersion: launch.cliVersion });
 }
 
+/**
+ * A runtime with one-shot rules declares no argv carrier, so its prompt variant is chosen and
+ * reported here, before the prompt is sent. Returns the text that replaces the input prompt.
+ */
+async function reportUnboundPrompt({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
+  const { admitted: { input, def }, lock: { releaseStagedResources } } = staged.prepared;
+  const variants = input.argvPromptVariants;
+  if (!variants || !scope.agentRuntime.strategies.for({ def }).headlessOneShot) return undefined;
+  const { id, prompt } = selectUnboundPromptVariant({ variants, live: turn !== undefined });
+  await confirmArgvPromptSelection({ runId: input.runId, def, variants, selectedId: id, failBeforeSpawn: scope.failBeforeSpawn,
+    releaseStagedResources: async () => { await stopUndispatchedTurn({ scope, turn }); await releaseStagedResources(); } });
+  return prompt;
+}
+
 function withLivePromptInput(def: Parameters<typeof wireRunInput>[0]['def'], turn: LiveTurn | undefined) {
   // Amp retains plain stdin when its one-shot argv omits the stream input flag.
   return turn?.promptInputFormat ? { ...def, promptInputFormat: turn.promptInputFormat } : def;
@@ -187,7 +202,8 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   }
   const refusal = await oneShotRefusal({ scope, staged, warm: warm !== undefined });
   if (refusal !== null) return failUnspawnedLaunch({ scope, staged, code: 'AGENT_RUNTIME_UNSUPPORTED', message: refusal });
-  return dispatchChild({ scope, staged, warm, spawn, scratchSession });
+  const prompt = await reportUnboundPrompt({ scope, staged, turn: warm?.turn });
+  return dispatchChild({ scope, staged, warm, spawn, scratchSession, prompt });
 }
 
 async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; turn: LiveTurn | undefined }) {
@@ -229,21 +245,24 @@ async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: Exec
   await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
 }
 
-function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
+function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle, prompt }: {
   scope: ExecutorScope; staged: StagedLaunch; child: ChildProcess; turn: LiveTurn | undefined;
+  prompt: string | undefined;
   stdinHandle: ReturnType<typeof wireSpawnedInput>;
 }) {
   const { admitted: { streamFormat, input, def, modelCatalog, imageDelivery, overlay: { overlayDelivery } },
     cleanupStagedFiles, lock: { releaseStagedResources }, mcpBridge } = staged.prepared;
-  return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
+  return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat,
+    input: prompt === undefined ? input : { ...input, prompt },
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
     mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers });
 }
 
-async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
+async function dispatchChild({ scope, staged, warm, spawn, scratchSession, prompt }: {
   scope: ExecutorScope; staged: StagedLaunch;
   warm: { child: ChildProcess; turn: LiveTurn } | undefined;
   scratchSession: boolean;
+  prompt: string | undefined;
   spawn: (command: CommandInvocation) => SpawnAgentChildProcessResult;
 }): Promise<void> {
   const { prepared, invocation } = staged;
@@ -288,6 +307,6 @@ async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
   armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
   );
 
-  await dispatchStagedPrompt({ scope, staged, child, turn: liveTurn, stdinHandle });
+  await dispatchStagedPrompt({ scope, staged, child, turn: liveTurn, stdinHandle, prompt });
   scope.warm?.settlePrompt({ runId, delivered: true });
 }

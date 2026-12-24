@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { aiderAgentDef } from '../aider/index.js';
+import { antigravityAgentDef } from '../antigravity/index.js';
 import { deepseekAgentDef } from '../deepseek/index.js';
 import { AGENT_DEFS } from '../../registry.js';
 
@@ -13,6 +14,15 @@ describe('argvPromptPosition declaration', () => {
     for (const permissionMode of ['restricted', 'bypass'] as const) {
       const args = await def.buildArgs({ prompt, imagePaths: [] }, { options: { permissionMode, model: 'probe-model' } });
       expect(args.at(-1)).toBe(prompt);
+    }
+  });
+
+  it('antigravity takes its prompt over ACP, so no argv carries it', async () => {
+    expect(antigravityAgentDef.argvPromptPosition).toBeUndefined();
+    const prompt = 'probe prompt — with spaces, "quotes" and unicode ✓';
+    for (const permissionMode of ['restricted', 'bypass'] as const) {
+      const args = await antigravityAgentDef.buildArgs({ prompt, imagePaths: [] }, { options: { permissionMode, model: 'probe-model' } });
+      expect(args).not.toContain(prompt);
     }
   });
 

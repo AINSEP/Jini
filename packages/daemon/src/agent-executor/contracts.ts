@@ -164,10 +164,10 @@ export type ArgvPromptVariant = {
 };
 
 /**
- * Host-drafted prompt alternatives for an argv-bound def that declares `argvPromptPosition: 'last'`.
- * The executor tries `full`, `catalog`, `pointer`, then the unmodified base against the real argv
- * and resolved binary, then reports the one it validated through `onSelected` before spawn. A
- * rejection from `onSelected` refuses the run before any process starts. Ignored for every other def.
+ * Host-drafted prompt alternatives. For an argv-bound def (`argvPromptPosition: 'last'`) the
+ * executor tries `full`, `catalog`, `pointer`, then the base against the real argv and binary. A
+ * runtime with `headlessOneShot` rules has no such limit: a one-shot gets the first, a live turn
+ * the base. `onSelected` reports it before the prompt is sent; a rejection refuses the run.
  */
 export type ArgvPromptVariants = {
   readonly candidates: readonly ArgvPromptVariant[];

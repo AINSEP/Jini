@@ -606,6 +606,7 @@ describe('auth failure classifiers — one alternation per case', () => {
     ['Error: authentication timed out.', true], ['You are not logged into Antigravity', true],
     ['https://accounts.google.com/o/oauth2/auth?client=antigravity', true],
     ['authentication required', false], ['please visit our docs', false],
+    ['json-rpc id 2: Authentication required', true], ['json-rpc id 2: Internal error', false],
     ['https://accounts.google.com/o/oauth2/auth?client=other', false], ['accountsXgoogle.com/o/oauth2/auth antigravity', false],
   ])('antigravity: %j → %s', (text, expected) => {
     expect(isAntigravityAuthFailureText({ text })).toBe(expected);

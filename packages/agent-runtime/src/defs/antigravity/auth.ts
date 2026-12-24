@@ -11,7 +11,7 @@ import { DEFAULT_HOST_NAME } from '../../auth-common.js';
 // keyring — both `-p` and TUI invocations read from there afterward, so
 // the chat run can succeed on retry.
 export function antigravityAuthGuidance({  }: {  }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string {
-  return `Antigravity needs to sign in. The agy CLI's keyring entry has expired or been cleared, and \`-p\` print mode cannot complete OAuth on its own (it has no field to paste the auth code into).\n\nFix: open a terminal and run \`agy\` once — it will open Google sign-in in your browser, accept the redirect, and store the token in your system keyring. After you finish, return here and retry this chat. You only need to do this once; the keyring entry persists across both terminal and ${hostName} runs.`;
+  return `Antigravity needs to sign in. The agy CLI's keyring entry has expired or been cleared, and a chat run cannot complete Google sign-in on its own.\n\nFix: open a terminal and run \`agy\` once — it will open Google sign-in in your browser, accept the redirect, and store the token in your system keyring. After you finish, return here and retry this chat. You only need to do this once; the keyring entry persists across both terminal and ${hostName} runs.`;
 }
 
 // agy's account-level quota is per-model (consumer accounts get a
@@ -32,6 +32,8 @@ export function antigravityQuotaGuidance(): string {
 // The same TUI text is logged by `agy --log-file` as
 //   "You are not logged into Antigravity" and
 //   "error getting token source: You are not logged into Antigravity"
+// Over ACP (`agy acp`) a missing or expired login is instead a JSON-RPC error,
+// shown as "json-rpc id <n>: Authentication required".
 // Any of these is sufficient signal — match conservatively so the regex
 // doesn't fire on prose containing the word "authentication" by accident.
 export function isAntigravityAuthFailureText({ text }: { text: string }): boolean {
@@ -40,6 +42,7 @@ export function isAntigravityAuthFailureText({ text }: { text: string }): boolea
   return (
     /authentication required.*please visit/i.test(value) ||
     /authentication timed out/i.test(value) ||
+    /json-rpc id \d+: authentication required\b/i.test(value) ||
     /not logged into antigravity/i.test(value) ||
     /accounts\.google\.com\/o\/oauth2\/auth.*antigravity/i.test(value)
   );
