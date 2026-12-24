@@ -40,18 +40,37 @@ export function handleRpcError({
   if (isUnexpectedInternalError({ state, obj, error })) {
     return;
   }
-  if (isAuthRequiredError({ error, rpcErr })) { failAuthRequired({ effects, rpcErr }); return; }
-  if (isRejectedModelReply({ state, obj, effects })) {
-    if (error?.code === -32601 || state.modelConfigId === null) {
-      continueAfterModelRefusal({ state, effects, unsupported: error?.code === -32601 });
-      return;
-    }
-    effects.fail(`This agent did not accept the model "${effects.model}". Pick a model from its list and retry. (${rpcErr})`, {
-      details: { kind: 'model_unsupported', model: effects.model }, retryable: false,
-    });
-    return;
+  const details = rpcErrorData({ raw: obj });
+  const promoted = promotedOpenCodeSessionErrorPayload({ data: details, fallbackMessage: rpcErr });
+  if (promoted) { effects.failWithPayload(promoted); return; }
+  if (error?.code === ACP_AUTH_REQUIRED_ERROR_CODE) { failAuthRequired({ effects, rpcErr }); return; }
+  if (isRejectedModelReply({ state, obj, effects }) && handleModelRefusal({ state, effects, error, rpcErr })) return;
+  failWithRpcError({ effects, details, rpcErr });
+}
+
+function handleModelRefusal({ state, effects, error, rpcErr }: {
+  state: AcpSessionState; effects: AcpSessionEffects; error: UnknownRecord | null; rpcErr: string;
+}): boolean {
+  if (error?.code === -32601) {
+    continueAfterModelRefusal({ state, effects, unsupported: true });
+    return true;
   }
-  failWithRpcError({ effects, obj, rpcErr });
+  const refused = /\b(?:unknown|invalid|unsupported|unavailable|refused|not found|not supported|not available)\b/i.test(rpcErr);
+  if (state.modelConfigId === null) {
+    if (!refused || !namesRequestedModel(rpcErr, effects.model)) return false;
+    continueAfterModelRefusal({ state, effects, unsupported: false });
+    return true;
+  }
+  if (error?.code !== -32001 && !(refused && /\bmodel\b/i.test(rpcErr))) return false;
+  effects.fail(`This agent did not accept the model "${effects.model}". Pick a model from its list and retry. (${rpcErr})`, {
+    details: { kind: 'model_unsupported', model: effects.model }, retryable: false,
+  });
+  return true;
+}
+
+/** A legacy RPC often returns a generic error; a different model or a substring is not a refusal of this one. */
+function namesRequestedModel(message: string, model: string | undefined): boolean {
+  return !!model && message.split(/[^A-Za-z0-9_.:@/-]+/).includes(model);
 }
 
 function continueAfterModelRefusal({ state, effects, unsupported }: { state: AcpSessionState; effects: AcpSessionEffects; unsupported: boolean }): void {
@@ -67,12 +86,6 @@ function isUnexpectedInternalError({ state, obj, error }: {
   state: AcpSessionState; obj: UnknownRecord; error: UnknownRecord | null;
 }, _optional: Record<string, never> = {}): boolean {
   return error?.code === -32603 && obj.id !== state.expectedId;
-}
-
-function isAuthRequiredError({ error, rpcErr }: {
-  error: UnknownRecord | null; rpcErr: string;
-}, _optional: Record<string, never> = {}): boolean {
-  return error?.code === ACP_AUTH_REQUIRED_ERROR_CODE && /auth/i.test(rpcErr);
 }
 
 function isRejectedModelReply({ state, obj, effects }: {
@@ -91,23 +104,17 @@ function awaitingModelSelectionReply({ state, obj }: { state: AcpSessionState; o
   return state.setModelRequestId !== null && obj.id === state.setModelRequestId && state.promptRequestId === null;
 }
 
-/** Fails the run for a real RPC error, promoting a known OpenCode session error
- * payload when present and carrying the RPC `data` details and retryability. */
+/** Fails the run for a real RPC error, keeping RPC `data` details and retryability.
+ * Known session-specific errors are promoted before general RPC classification. */
 function failWithRpcError({
   effects,
-  obj,
+  details,
   rpcErr,
 }: {
   effects: AcpSessionEffects;
-  obj: UnknownRecord;
+  details: unknown;
   rpcErr: string;
 }): void {
-  const details = rpcErrorData({ raw: obj });
-  const promotedPayload = promotedOpenCodeSessionErrorPayload({ data: details, fallbackMessage: rpcErr });
-  if (promotedPayload) {
-    effects.failWithPayload(promotedPayload);
-    return;
-  }
   const retryable = rpcErrorRetryable({ data: details });
   effects.fail(rpcErr, {
     details,

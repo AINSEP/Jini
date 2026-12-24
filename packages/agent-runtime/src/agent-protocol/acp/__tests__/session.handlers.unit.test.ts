@@ -105,13 +105,38 @@ describe('handleRpcError', () => {
     state.setModelRequestId = 5;
     state.activeModel = 'session-default';
     const effects = fakeEffects({ model: 'chosen-model' });
-    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr: 'unknown model' });
+    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr: 'unknown model "chosen-model"' });
     expect(state.setModelRequestId).toBeNull();
     expect(effects.sendPrompt).toHaveBeenCalledOnce();
     expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
       detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
     expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'model', model: 'session-default' } });
     expect(effects.fail).not.toHaveBeenCalled();
+  });
+
+  it.each([[-32603, 'Internal error'], [-32602, 'Unknown model "chosen-model-other"']])(
+    'fails a legacy model RPC with its own error when the chosen model was not refused (%s)',
+    (code, rpcErr) => {
+      const state = createAcpSessionState();
+      state.expectedId = 5;
+      state.setModelRequestId = 5;
+      const effects = fakeEffects({ model: 'chosen-model' });
+      handleRpcError({ state, effects, obj: { id: 5 }, error: { code }, rpcErr });
+      expect(effects.fail).toHaveBeenCalledWith(rpcErr, { details: undefined });
+      expect(effects.sendPrompt).not.toHaveBeenCalled();
+    },
+  );
+
+  it('recognizes the sign-in code without relying on English authentication wording', () => {
+    const state = createAcpSessionState();
+    state.expectedId = 5;
+    state.setModelRequestId = 5;
+    const effects = fakeEffects({ model: 'chosen-model' });
+    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32000 }, rpcErr: 'Sign in required' });
+    expect(effects.failWithPayload).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining('Sign in required'), error: expect.objectContaining({ code: 'AUTH_REQUIRED' }),
+    }));
+    expect(effects.sendPrompt).not.toHaveBeenCalled();
   });
 
   it('reports an RPC failure for a late model-selection error once a prompt is in flight', () => {
