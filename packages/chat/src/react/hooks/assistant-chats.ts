@@ -406,7 +406,7 @@ function useAssistantChatList({ conversations, setConversations, portRef }: Pick
   return { refresh, markListMutated, pendingRenamesRef, renameVersionRef, conversationsRef };
 }
 
-function useAssistantChatSelection({ switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId }: Pick<ChatState, "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId">) {
+function useAssistantChatSelection({ activeIdRef, adoptingRef, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId }: Pick<ChatState, "activeIdRef" | "adoptingRef" | "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId">) {
   /**
    * Publishes `activeId` and `initialMessages` in one commit, and only once the transcript is in
    * hand.
@@ -430,18 +430,20 @@ function useAssistantChatSelection({ switchSeqRef, writtenRef, setInitialMessage
    * once, already knowing what it holds and what has been persisted.
    */
   const select = useCallback(
-    (id: string) => {
+    (id: string, { restoreInPlace = false }: { restoreInPlace?: boolean } = {}) => {
       switchSeqRef.current += 1;
       const seq = switchSeqRef.current;
       const commit = (messages: ChatMessage[]) => {
         // A slower load for a conversation the user has since navigated away from must not land.
         if (switchSeqRef.current !== seq) return;
+        // A submitted turn owns the pane even if the remembered transcript is still loading.
+        if (restoreInPlace && (activeIdRef.current !== null || adoptingRef.current !== null)) return;
         writtenRef.current.set(id, new Set(messages.map(message => messageWriteKey({ message }, {}))));
         resetAdoption();
         setInitialMessages(messages);
         commitActiveId(id);
         // A user-initiated switch is exactly when remounting the pane IS the intent.
-        setPaneKey(id);
+        if (!restoreInPlace) setPaneKey(id);
       };
       void portRef.current
         .loadMessages({ conversationId: id }, {})
@@ -452,7 +454,7 @@ function useAssistantChatSelection({ switchSeqRef, writtenRef, setInitialMessage
     },
     // `commitActiveId` added: it's a `useCallback([], ...)`-wrapped setter (see its own
     // declaration above), stable for the component's lifetime — no-op addition, not a suppression.
-    [resetAdoption, commitActiveId, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef],
+    [resetAdoption, commitActiveId, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, activeIdRef, adoptingRef],
   );
   return select;
 }
@@ -466,7 +468,7 @@ function chatToReopen({ decision, remembered, conversations, pick }: {
   return pick?.({ conversations }) ?? null;
 }
 
-function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select, pickConversation }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>; pickConversation: PickConversation | undefined }): void {
+function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, refresh, select, pickConversation, keepPaneOnRestore }: Pick<ChatState, "lastConversationRef" | "switchSeqRef" | "activeIdRef" | "adoptingRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>; pickConversation: PickConversation | undefined; keepPaneOnRestore: boolean }): void {
   // Captured once at mount, like the port and the store.
   const pickRef = useRef(pickConversation);
   /**
@@ -496,9 +498,9 @@ function useRestoreAssistantChat({ lastConversationRef, switchSeqRef, activeIdRe
       const untouched = switchSeqRef.current === intentAtMount && activeIdRef.current === null && adoptingRef.current === null;
       if (!untouched || failed) return;
       const target = chatToReopen({ decision, remembered, conversations, pick });
-      if (target !== null) select(target);
+      if (target !== null) select(target, { restoreInPlace: keepPaneOnRestore });
     });
-  }, [refresh, select, lastConversationRef, switchSeqRef, activeIdRef, adoptingRef]);
+  }, [refresh, select, lastConversationRef, switchSeqRef, activeIdRef, adoptingRef, keepPaneOnRestore]);
 }
 
 function useCreateAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId, setConversations, markListMutated }: Pick<ChatState, "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId" | "setConversations"> & { markListMutated: ChatList["markListMutated"] }) {
@@ -950,7 +952,7 @@ function useAssistantMessageChanges({ activeIdRef, flush, ensureConversationId, 
 
 function useAssistantChats(
   { port, ports, saveWithRetry }: { port: AssistantChatsPort; ports: AssistantChatsClientPorts; saveWithRetry: SaveWithRetry },
-  { lastConversation, pickConversation, onMessageSave, backgroundRuns }: UseAssistantChatsOptions = {},
+  { lastConversation, pickConversation, onMessageSave, backgroundRuns, keepPaneOnRestore = false }: UseAssistantChatsOptions = {},
 ): UseAssistantChats {
   const state = useAssistantChatState(port, { ...(lastConversation === undefined ? {} : { lastConversation }) });
   const { conversations, activeId, paneKey, initialMessages, activeIdRef, adoptionGenRef, disposedRef } = state;
@@ -959,7 +961,7 @@ function useAssistantChats(
   const observeBackgroundRun = useBackgroundRunFinish({ port: backgroundRuns, activeIdRef, initialMessages, activeId });
   const list = useAssistantChatList(state);
   const select = useAssistantChatSelection(state);
-  useRestoreAssistantChat({ ...state, refresh: list.refresh, select, pickConversation });
+  useRestoreAssistantChat({ ...state, refresh: list.refresh, select, pickConversation, keepPaneOnRestore });
   const create = useCreateAssistantChat({ ...state, markListMutated: list.markListMutated });
   const remove = useRemoveAssistantChat({ ...state, refresh: list.refresh, conversationsRef: list.conversationsRef, select });
   const rename = useRenameAssistantChat({ ...state, ...list });
@@ -1001,6 +1003,7 @@ function useAssistantChats(
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
   }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration, queueMemory]);
   return { conversations, activeId, paneKey, initialMessages, queueMemory, ...actions,
+    ...(keepPaneOnRestore && activeId && paneKey === "new" ? { hydrateInitialMessages: true } : {}),
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
 }
 

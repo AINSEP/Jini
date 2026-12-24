@@ -29,6 +29,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
         selection: localCliSelection,
         onSelectionChange: handleSelectionChange,
         ...(failureSurface.initialMessages === undefined ? {} : { initialMessages: failureSurface.initialMessages }),
+        ...(chats.hydrateInitialMessages ? { hydrateInitialMessages: true } : {}),
         subscribeToSurfaces: subscribeToAdminPageSurfaces,
         ...(onForkFromMessage === undefined ? {} : { onForkFromMessage }),
         // `agents`, `conversationId`, `refreshSignal` and `composerHistoryScope` are passed only

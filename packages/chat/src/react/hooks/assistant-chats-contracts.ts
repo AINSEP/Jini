@@ -64,6 +64,8 @@ export interface UseAssistantChats {
   queueMemory?: import('../features/chat-pane/hooks/queue-memory.js').ChatQueueMemory;
   /** Messages to seed the pane with. Changes identity only on a real conversation switch. */
   initialMessages: ChatMessage[];
+  /** The remembered transcript arrived in the pane that was already open. */
+  hydrateInitialMessages?: true;
   select: (required: { id: string }, optional?: Record<string, never>) => void;
   create: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
   remove: (required: { id: string }, optional?: Record<string, never>) => Promise<void>;
@@ -138,6 +140,8 @@ export interface UseAssistantChatsOptions {
       outcome: 'succeeded' | 'failed' | 'canceled';
     }) => void;
   };
+  /** Opt in when the host's pane can hydrate the remembered transcript in place. */
+  keepPaneOnRestore?: boolean;
   /** Reopens the remembered chat. */
   lastConversation?: import("./last-conversation-store.js").LastConversationStore;
   /** Chooses the chat to open when none is remembered. */

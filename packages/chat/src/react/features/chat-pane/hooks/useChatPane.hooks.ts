@@ -35,6 +35,8 @@ export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseCo
   /** `agents` is still filling in: a selected agent that has not arrived yet is kept, not replaced. */
   agentsLoading?: boolean;
   initialMessages?: ChatMessage[];
+  /** Hydrate an initially unkeyed pane when the host reopens its remembered chat. */
+  hydrateInitialMessages?: boolean;
   refreshSignal?: import('../../../hooks/useConversation.js').UseConversationOptions['refreshSignal'];
   conversationId?: string | null;
   initialSelection?: ChatPaneAgentSelection;

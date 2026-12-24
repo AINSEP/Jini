@@ -119,9 +119,8 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       <AdminRecoveryBoundary key={chats.paneKey} title={t({ key: "The assistant conversation could not open." })}
         incident={{ step: "Open assistant conversation", operation: "admin.assistant.render" }}>
       <ChatPaneView
-        // Remounts the pane on a conversation switch. `ChatPane` owns its transcript and takes
-        // `initialMessages` only at mount, so re-keying is how a different conversation's history
-        // gets in — pushing new messages into a live pane would fight its own state.
+        // Deliberate switches remount to seed a different transcript. The initial reopen hydrates
+        // the same pane so its composer and any attachments queued during loading stay live.
         key={chats.paneKey}
         {...chatPaneSessionProps({ dock, kit, hooks, deps })}
         {...chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots })}

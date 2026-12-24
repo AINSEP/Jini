@@ -59,6 +59,7 @@ export interface UseAssistantChats {
   queueMemory?: import("../../react/kit-chat-component-types.js").KitChatQueueMemory;
   /** Messages to seed the pane with. Changes identity only on a real conversation switch. */
   initialMessages: ChatMessage[];
+  hydrateInitialMessages?: true;
   select: (required: { id: string }) => void;
   create: () => Promise<void>;
   remove: (required: { id: string }) => Promise<void>;
@@ -108,6 +109,7 @@ export function useAssistantChats(
   _optional: Record<string, never> = {},
 ): UseAssistantChats {
   const chats = client.useAssistantChats({ port: sharedPort(port) }, {
+    keepPaneOnRestore: true,
     ...(lastConversation ? { lastConversation } : {}),
     ...(pickConversation ? { pickConversation } : {}),
   });

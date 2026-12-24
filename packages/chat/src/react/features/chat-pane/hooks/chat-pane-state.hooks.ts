@@ -195,6 +195,7 @@ export function usePaneControllers({ options, guard, useConversationHook, pane }
   }), [options.subscribeToSurfaces, conversation.setMessages]);
   const composer = useComposer(definedProps({ source: {
     initialDraft: options.initialDraft,
+    keepDraftOnInitialRestore: options.hydrateInitialMessages,
     historyMessages: conversation.messages,
     historyScope: options.composerHistoryScope,
     historyStorage: options.composerHistoryStorage,
@@ -358,6 +359,8 @@ function useAttachmentAndAnswerLifetime({ options, composer, state }: {
     const previousConversationId = batchConversationIdRef.current;
     if (options.conversationId === previousConversationId) return;
     batchConversationIdRef.current = options.conversationId;
+    // Files already staged in the opening pane still belong to its upload batch.
+    if (options.hydrateInitialMessages && (composer.attachments.length > 0 || state.activeUploadsRef.current.size > 0)) return;
     const restoredBatchId = readCachedAttachmentBatchId({ conversationId: options.conversationId });
     if (restoredBatchId !== null) {
       attachmentBatchIdRef.current = restoredBatchId;
@@ -448,6 +451,7 @@ function paneConversationOptions({ options, guard, selection, readiness }: {
     redactUserText: options.redactUserText,
     onSecretRedacted: guard.notifyRedaction,
     initialMessages: options.initialMessages,
+    hydrateInitialMessages: options.hydrateInitialMessages,
     refreshSignal: options.refreshSignal,
     conversationId: options.conversationId,
     // Keys off an empty string, not `undefined` — `selection.agentId` is always a string (never

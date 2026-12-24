@@ -55,6 +55,8 @@ export interface ComposerDraftPersistence {
 
 export interface UseComposerOptions {
   initialDraft?: string;
+  /** Prefer typing in the opening pane over a cached draft when its remembered ID arrives. */
+  keepDraftOnInitialRestore?: boolean;
   /** This principal's current transcript; only user-role text participates in recall. */
   historyMessages?: readonly ChatMessage[];
   /** Scopes recent prompts across conversations. Hosts with multiple users must supply an id. */
@@ -303,6 +305,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   deferredWrite: ReturnType<typeof useDeferredDraftWrite>;
 }) {
   const { persistence, conversationId } = options;
+  const editedDraft = useRef(false);
   // Also updated on each write, so two writes in one tick still see an emptied composer.
   const latestDraftRef = useRef(renderedDraft);
   latestDraftRef.current = renderedDraft;
@@ -363,6 +366,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   }, [commitDraft, history.edit, restoreDraft, originRef, typedRef]);
   const typeDraft = useCallback((next: string, { source, caret, editStart }: { source?: 'external' | 'dictation'; caret?: number | undefined; editStart?: number | undefined } = {}) => {
     history.edit({});
+    editedDraft.current = true;
     const mark = source === 'external' ? '0' : source === 'dictation' ? '2' : '1';
     const typed = editDraftProvenance({ previous: latestDraftRef.current, next, typed: typedRef.current, mark, caret, editStart });
     commitDraft(next, originRef.current, typed);
@@ -371,12 +375,14 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   const readDraftOrigin = useCallback(() => originRef.current, [originRef]);
   const markDraftProgrammatic = useCallback(() => { originRef.current = 'programmatic'; typedRef.current = ''; }, [originRef, typedRef]);
 
-  return { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic };
+  return { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft };
 }
 
 function useComposerConversationSwitch({
-  conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention,
+  conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, keepDraftOnInitialRestore,
 }: {
+  editedDraft: RefObject<boolean>;
+  keepDraftOnInitialRestore: boolean | undefined;
   originRef: RefObject<ChatMessageOrigin>;
   typedRef: RefObject<string>;
   conversationId: UseComposerOptions['conversationId'];
@@ -416,18 +422,20 @@ function useComposerConversationSwitch({
     // conversation-to-conversation switch still clears, and cannot leak one thread's half-written
     // message into another. Attachments and the mention popover are left alone here for the same
     // reason — nothing was switched away from.
-    if (previousConversationId == null && conversationId != null && restored === null && draftRef.current.trim() !== '') {
-      writeCachedDraft({ conversationId: conversationId, draft: draftRef.current }, { origin: originRef.current, typed: typedRef.current });
+    const opening = previousConversationId == null && conversationId != null;
+    const keepOpeningDraft = keepDraftOnInitialRestore ? editedDraft.current : restored === null && draftRef.current.trim() !== '';
+    if (opening && keepOpeningDraft) {
+      writeCachedDraft({ conversationId, draft: draftRef.current }, { origin: originRef.current, typed: typedRef.current });
       writeCachedFolders({ conversationId, folders });
       return;
     }
 
-    if (previousConversationId == null && conversationId != null) writeCachedFolders({ conversationId, folders });
+    if (opening) writeCachedFolders({ conversationId, folders });
     else setFolders(readCachedFolders({ conversationId }));
     originRef.current = restored === null ? 'composer' : readCachedDraftOrigin({ conversationId });
     typedRef.current = readCachedDraftProvenance({ conversationId });
     setDraftState(restored ?? '');
-    setAttachments([]);
+    if (!(opening && keepDraftOnInitialRestore)) setAttachments([]);
     setMention(EMPTY_MENTION);
   }, [conversationId, deferredWrite]);
 
@@ -628,9 +636,9 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       hydratedFor: attachmentsHydratedForRef.current });
     return textSaved && foldersSaved && filesSaved;
   });
-  const { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic } =
+  const { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft } =
     useComposerDraftActions({ options, draft, setDraftState, originRef, typedRef, deferredWrite });
-  useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention });
+  useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
   useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef });
   usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef });
   const { addAttachment, addAttachments, removeAttachment, clearAttachments } = useComposerAttachmentActions({

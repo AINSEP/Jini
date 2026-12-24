@@ -305,6 +305,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   title?: string;
   variant?: ChatPaneVariant;
   initialMessages?: ChatMessage[];
+  /** Hydrate an initially unkeyed pane when the host reopens its remembered chat. */
+  hydrateInitialMessages?: boolean;
   refreshSignal?: import('../../hooks/useConversation.js').UseConversationOptions['refreshSignal'];
   conversationId?: string | null;
   initialSelection?: ChatPaneAgentSelection;

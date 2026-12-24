@@ -38,6 +38,8 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
   resolveRetryContext?: (required: { userMessageId: string } & ChatInputProvenance, options?: {}) => RunContext | undefined;
   transport: ChatTransport;
   initialMessages?: ChatMessage[];
+  /** Hydrate an initially unkeyed pane when the host reopens its remembered chat. */
+  hydrateInitialMessages?: boolean;
   /** Optional host loader and browser ports, e.g. `{ loadMessages, visibility: document, focus: window }`; refresh stays passive. */
   refreshSignal?: { loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget };
   conversationId?: string | null;
@@ -198,6 +200,15 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   // Initial messages are read once. Hosts remount the pane on conversation switch.
   const initialMessagesRef = useRef(options.initialMessages);
   useEffect(() => { reattachConversation({ session, initialMessages: initialMessagesRef.current }); }, []);
+  const openedWithoutId = useRef(conversationId === null);
+  useEffect(() => {
+    const { hydrateInitialMessages, initialMessages, redactUserText } = options;
+    if (!hydrateInitialMessages || !openedWithoutId.current || !conversationId || initialMessages === initialMessagesRef.current) return;
+    openedWithoutId.current = false;
+    const history = redactUserHistory({ history: initialMessages ?? [] }, redactUserText ? { redactUserText } : {});
+    setMessagesState(history);
+    reattachConversation({ session, initialMessages: history });
+  }, [options.hydrateInitialMessages, options.initialMessages, conversationId]);
   useEffect(() => { reconcileConversationRun({ session }); }, [run.events, run.status, run.runId]);
   const sendMessage = useCallback<UseConversationResult['sendMessage']>((content, sendOptions = {}) =>
     sendConversationMessage({ session, content, sendOptions }), [session]);
