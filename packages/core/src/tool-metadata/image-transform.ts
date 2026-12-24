@@ -6,6 +6,7 @@ export const toolMetadata = {
   // so 'policy' (exchange-only card answers) with an 'edit' class that never adds a second card.
   "image_transform": {
     title: "Resize or convert an image",
+    summary: "This saves resized or converted copies of the chosen images.",
     search: {
       keywords: "image photo logo icon favicon resize scale crop rotate flip convert WebP PNG JPEG thumbnail social sizes picture ico avif og 1200x630 apple-touch compress optimize",
       queries: [
