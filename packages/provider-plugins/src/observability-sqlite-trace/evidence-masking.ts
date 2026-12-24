@@ -4,8 +4,9 @@ import { errorGroup } from './error-group.js';
 import type { Statement } from './statements.js';
 
 // Descriptive evidence that is linked to a trace. Run timings and resource samples add measurements
-// and join IDs only. Launches, counters, freezes, startup steps, page paints and process
-// samples lack a trace link. Fixed state labels and the protected join keys remain usable.
+// and join IDs only. Launches, counters, freezes, runaway warnings, startup steps, page
+// paints and process samples lack a trace link. Fixed state labels and the protected join keys
+// remain usable.
 export const TEXT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   spans: ['kind', 'name', 'outcome', 'attributes', 'error_type', 'error_message'],
   errors: ['operation', 'label', 'level', 'code', 'message', 'stack', 'details', 'attributes', 'diagnostic_message'],

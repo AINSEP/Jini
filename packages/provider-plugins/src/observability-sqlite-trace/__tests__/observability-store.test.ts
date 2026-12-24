@@ -126,6 +126,23 @@ describe('observability records', () => {
     expect((await reader.readWarnings({ since: 3_500 })).rows).toEqual([]);
   });
 
+  it('adds the warnings table to a file written without it', async () => {
+    // Version 0.7.51 wrote the same schema version and every table but this one.
+    const older = open();
+    older.store.signals.record(job);
+    expect((await older.reader.readWarnings({ since: 0 })).rows).toEqual([]);
+    await older.store.close({});
+    expect(await tableNames()).not.toContain('runaway_warnings');
+
+    const { store, reader } = open();
+    store.signals.record({ kind: 'runaway_warning', at: 1_000, state: 'shown', cause: 'cpu', callKind: null, name: null,
+      since: 500, value: 2, limit: 1, memoryValue: null });
+
+    expect((await reader.readWarnings({ since: 0 })).rows).toMatchObject([{ cause: 'cpu', state: 'ongoing' }]);
+    expect((await reader.readJobs({ since: 0 })).rows).toMatchObject([{ jobId: 'j1' }]);
+    expect(failures).toEqual([]);
+  });
+
   it('counts a reading stored for several runs at once as one', async () => {
     const { store, reader } = open();
     const reading = { ts: 1_000, role: 'daemon', pid: 1, rss: 100 } as const;
