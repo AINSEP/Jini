@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { redactSecrets } from "@jini-ai/core/redaction";
 import { redactOperationAttributes } from "./otel.js";
 import { redactedError, type ErrorRedactionOptions } from "./redacted-error.js";
 
@@ -12,7 +13,7 @@ import { redactedError, type ErrorRedactionOptions } from "./redacted-error.js";
  * Once: an error object is reported at most once per port in an occurrence (a publish failure reported by its
  * operation and then surfacing as the request's 500 is one incident, not two), and a request whose
  * work already reported something is not reported again as a bare 5xx (`runWithErrorReportScope`).
- * Redacted: message and stack go through Jini's `redactSecrets` before the port sees them; the port's
+ * Redacted: name, message, stack and linked error evidence go through Jini's `redactSecrets` before the port sees them; the port's
  * adapters redact again, which is idempotent. Attributes are fixed labels and ids only — callers
  * never pass request bodies, headers, cookies, query strings or user text.
  */
@@ -73,7 +74,8 @@ function deliverErrorReport(
     const result = observability.reportError({
       error: redactedError({ error }, { exactSecrets: optional.exactSecrets }),
       context: {
-        operation,
+        operation: redactSecrets({ input: operation }, { exactSecrets: optional.exactSecrets ?? [] }),
+        ...(optional.exactSecrets === undefined ? {} : { exactSecrets: optional.exactSecrets }),
         ...(attributes === undefined ? {} : { attributes }),
         ...(optional.level ? { level: optional.level } : {}),
       },
