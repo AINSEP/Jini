@@ -5,7 +5,7 @@ import {
   type TraceTimingExample, type TraceTimingRow,
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
-import { DetailView, Drill } from './drill.js';
+import { DetailView, Drill, UnavailableDetail } from './drill.js';
 import { FailureWhy } from './failure-why.js';
 import { columnScale, formatCell, formatTime, type ColumnSpec, type ColumnScale } from './model.js';
 import { Failure, RowList, type Context, type ListText } from './row-list.js';
@@ -28,7 +28,8 @@ export function TimingList({ context, state, specs, text, filters = null, list }
   const opens = context.data.readExamples !== undefined || (rows?.some(row => row.failure !== undefined) ?? false);
   return (
     <Drill<TraceTimingRow>
-      {...(list === undefined ? {} : { find: { list, rows, keyOf: timingKey } })}
+      scope={context.scope}
+      {...(list === undefined ? {} : { find: { list, rows: state.loading ? undefined : rows, keyOf: timingKey } })}
       list={open => (
         <>
           {filters}
@@ -37,8 +38,12 @@ export function TimingList({ context, state, specs, text, filters = null, list }
         </>
       )}
       // The row as last read, so that the facts follow the time range.
-      detail={(opened, close) => <Opened key={timingKey(opened)} context={context} close={close}
-        row={rows?.find(row => timingKey(row) === timingKey(opened)) ?? opened} />}
+      detail={(opened, close) => {
+        const row = state.loading ? undefined : rows?.find(candidate => timingKey(candidate) === timingKey(opened));
+        return row === undefined
+          ? <UnavailableDetail title={opened.name} close={close} loading={state.loading} translate={context.slots.translate} />
+          : <Opened key={timingKey(opened)} context={context} close={close} row={row} />;
+      }}
     />
   );
 }

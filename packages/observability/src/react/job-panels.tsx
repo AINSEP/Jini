@@ -40,7 +40,7 @@ export function JobCounts(context: Context & ReadHooked) {
   const { translate, Card } = context.slots;
   // The backlog has no row limit, so the query's is left out.
   const { limit: _, ...query } = timeQuery(context.scope);
-  const { value, error, retry } = useReadHook(() => context.data.readJobTotals!(query), context.scope);
+  const { value, error, retry, loading } = useReadHook(() => context.data.readJobTotals!(query), context.scope);
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
   const status = statusOf(value, translate);
@@ -48,7 +48,7 @@ export function JobCounts(context: Context & ReadHooked) {
     <>
       <div className="jini-obs-cards">{cardsOf(value, context).map(card => <Card key={card.title} {...card} />)}</div>
       {status === '' ? null : <p className="jini-obs-status">{status}</p>}
-      {value.failures === undefined ? null : <JobFailures context={context} rows={value.failures} retry={retry} />}
+      <JobFailures context={context} rows={value.failures ?? []} retry={retry} loading={loading} />
     </>
   );
 }

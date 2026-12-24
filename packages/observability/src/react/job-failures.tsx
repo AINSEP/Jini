@@ -1,6 +1,6 @@
 /** @file The job names with failures, under the job counts. A row opens onto why it failed. */
 import type { JobFailuresRow } from '@jini-ai/core/contracts/observability-module';
-import { DetailView, Drill } from './drill.js';
+import { DetailView, Drill, UnavailableDetail } from './drill.js';
 import { FailureWhy } from './failure-why.js';
 import { formatTime, type ColumnSpec } from './model.js';
 import { RowList, columnContext, type Context } from './row-list.js';
@@ -19,17 +19,22 @@ function failureColumns({ translate, locale }: ColumnContext): readonly ColumnSp
   ];
 }
 
-export function JobFailures({ context, rows, retry }: { context: Context; rows: readonly JobFailuresRow[]; retry: () => void }) {
+export function JobFailures({ context, rows, retry, loading }: { context: Context; rows: readonly JobFailuresRow[]; retry: () => void; loading: boolean }) {
   return (
     <Drill<JobFailuresRow>
-      find={{ list: 'jobs/counts', rows, keyOf: jobFailureKey }}
-      list={open => (
-        <RowList<JobFailuresRow> state={{ value: { rows, truncated: false }, loading: false, retry }} context={context}
+      scope={context.scope}
+      find={{ list: 'jobs/counts', rows: loading ? undefined : rows, keyOf: jobFailureKey }}
+      list={open => (rows.length === 0 ? null :
+        <RowList<JobFailuresRow> state={{ value: { rows, truncated: false }, loading, retry }} context={context}
           specs={failureColumns(columnContext(context))} rowKey={jobFailureKey} onOpenRow={open}
           text={{ caption: 'Failures by job', empty: 'No jobs failed in this time range.' }} />
       )}
-      detail={(opened, close) => <Opened key={opened.name} context={context} close={close}
-        row={rows.find(row => row.name === opened.name) ?? opened} />}
+      detail={(opened, close) => {
+        const row = loading ? undefined : rows?.find(candidate => jobFailureKey(candidate) === jobFailureKey(opened));
+        return row === undefined
+          ? <UnavailableDetail title={opened.name} close={close} loading={loading} translate={context.slots.translate} />
+          : <Opened key={jobFailureKey(opened)} context={context} close={close} row={row} />;
+      }}
     />
   );
 }

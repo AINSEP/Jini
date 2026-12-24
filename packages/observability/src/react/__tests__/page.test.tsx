@@ -283,6 +283,21 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('0.03')).toBeDefined();
   });
 
+  it('closes an opened failure when the selected time range changes', async () => {
+    const row = { ...totals('model', 1), failedRuns: 1, failure: {
+      lastFailedAt: 10, stillFailing: true, reasons: [{ text: 'Could not start', count: 1, lastAt: 10 }],
+    } };
+    const readAiTotals = vi.fn(answer([row]));
+    render(<ObservabilityPage data={{ readAiTotals }} activeTab="ai/models" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'model' }));
+    expect(await screen.findByText('Could not start')).toBeDefined();
+    readAiTotals.mockResolvedValue({ rows: [], truncated: false });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Time range' }), { target: { value: '1h' } });
+    await screen.findByText('No AI runs in this time range.');
+    expect(screen.queryByText('Could not start')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy details' })).toBeNull();
+  });
+
   it('draws the memory readings as a line for each process, with the figures kept in a closed list', async () => {
     const point = (role: string, bucketStart: number, rssMax: number) => ({
       bucketStart, bucketMs: 60_000, role, samples: 1, rssAverage: rssMax, rssMax,

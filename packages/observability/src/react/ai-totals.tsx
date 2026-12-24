@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { AiTotalsRow } from '@jini-ai/core/contracts/observability-module';
 import { ANY_AI, AiFilters, aiKey, aiQuery, narrowedAi } from './ai-filter.js';
-import { DetailView, Drill } from './drill.js';
+import { DetailView, Drill, UnavailableDetail } from './drill.js';
 import { FailureWhy } from './failure-why.js';
 import { NOTHING_MATCHES } from './filters.js';
 import type { ColumnSpec } from './model.js';
@@ -26,7 +26,8 @@ export function AiTotals({ specs, caption, list, useReadHook = useRead, ...conte
   const opens = rows?.some(row => row.failure !== undefined) ?? false;
   return (
     <Drill<AiTotalsRow>
-      {...(list === undefined ? {} : { find: { list, rows, keyOf: aiTotalsKey } })}
+      scope={context.scope}
+      {...(list === undefined ? {} : { find: { list, rows: state.loading ? undefined : rows, keyOf: aiTotalsKey } })}
       list={open => (
         <>
           <AiFilters picked={picked} pick={pick} state={state} translate={context.slots.translate} />
@@ -35,8 +36,12 @@ export function AiTotals({ specs, caption, list, useReadHook = useRead, ...conte
             {...(opens ? { onOpenRow: open } : {})} />
         </>
       )}
-      detail={(opened, close) => <Opened key={aiTotalsKey(opened)} context={context} close={close}
-        row={rows?.find(row => aiTotalsKey(row) === aiTotalsKey(opened)) ?? opened} />}
+      detail={(opened, close) => {
+        const row = state.loading ? undefined : rows?.find(candidate => aiTotalsKey(candidate) === aiTotalsKey(opened));
+        return row === undefined
+          ? <UnavailableDetail title={aiTotalsName(opened)} close={close} loading={state.loading} translate={context.slots.translate} />
+          : <Opened key={aiTotalsKey(opened)} context={context} close={close} row={row} />;
+      }}
     />
   );
 }
