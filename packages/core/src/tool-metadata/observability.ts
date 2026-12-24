@@ -24,6 +24,12 @@ export const toolMetadata = {
     // whose `applyApprovalPolicy` asks for deletes shows its own card in place of that gate.
     approval: { class: "delete", confirmation: "policy" },
   },
+  observability_change_warning_settings: {
+    title: "Change the warning limits",
+    summary: "Changes when the app warns about work that does not stop.",
+    search: { keywords: "warning limits threshold sensitivity loop busy processor memory freezes settings" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
   observability_read_examples: {
     search: { keywords: "examples occurrences samples of a request or query" },
     approval: { class: "read", confirmation: "direct" },

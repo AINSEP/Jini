@@ -2,6 +2,8 @@
 "@jini-ai/core": minor
 "@jini-ai/observability": minor
 "@jini-ai/provider-plugins": minor
+"@jini-ai/agent-plugins": patch
+"@jini-ai/plugin-catalog": patch
 ---
 
 Warnings about work that does not stop are now saved. There is a new signal kind, `runaway_warning`, an
@@ -15,3 +17,6 @@ the `sink` option is optional. Pass `warnings: false` to turn them off.
 
 The observability page lists them under Resources, and its first tab shows a warning card while one is
 still going on.
+
+The warning limits can be changed while the app runs. Pass `warningSettings` to the page for a form
+under Resources, and to the observability tools for `observability_change_warning_settings`.

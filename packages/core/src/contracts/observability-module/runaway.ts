@@ -73,3 +73,12 @@ export interface RunawaySettings {
   /** How long one cause holds before it interrupts on its own. */
   readonly interruptAfterMinutes: number;
 }
+
+/** The warning limits the app keeps, for the tool that changes them. */
+export interface RunawaySettingsStore {
+  /** The settings now in force. */
+  read(): RunawaySettings | Promise<RunawaySettings>;
+  /** Puts the changes into force, for example with the server's `applyWarningSettings`, and keeps them
+   * for the next start. */
+  save(changes: Partial<RunawaySettings>): void | Promise<void>;
+}

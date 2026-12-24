@@ -116,28 +116,30 @@ function Contents({ draft, change, translate }: FieldsProps) {
   );
 }
 
-interface SaveState {
+export interface SaveState {
   readonly busy: boolean;
   readonly saved?: boolean;
   readonly failure?: ReadFailure;
 }
 
-function useSave(onSave: ExportSettingsControl['onSave']) {
+export function useSave<Settings = ObservabilityExportSettings>(
+  onSave: (settings: Settings) => void | Promise<void>, code = 'observability_export_save_failed',
+) {
   const [state, setState] = useState<SaveState>({ busy: false });
-  const save = async (settings: ObservabilityExportSettings) => {
+  const save = async (settings: Settings) => {
     setState({ busy: true });
     try {
       await onSave(settings);
       setState({ busy: false, saved: true });
     } catch (error) {
-      setState({ busy: false, failure: failureOf(error, 'observability_export_save_failed') });
+      setState({ busy: false, failure: failureOf(error, code) });
     }
   };
   return { state, save, reset: () => setState({ busy: false }) };
 }
 
 function SettingsForm({ value, onSave, translate, useSaveHook = useSave }: ExportSettingsControl & {
-  translate: Translate; useSaveHook?: typeof useSave | undefined;
+  translate: Translate; useSaveHook?: typeof useSave<ObservabilityExportSettings> | undefined;
 }) {
   const [draft, setDraft] = useState(() => draftOf(value));
   const { state, save, reset } = useSaveHook(onSave);

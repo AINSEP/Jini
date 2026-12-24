@@ -167,6 +167,20 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('4 calls a second')).toBeDefined();
   });
 
+  it('saves changed warning limits', async () => {
+    const onSave = vi.fn();
+    const value = {
+      repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
+      cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, interruptAfterMinutes: 30,
+    };
+    render(<ObservabilityPage data={{}} warningSettings={{ value, onSave }} />);
+    fireEvent.change(screen.getByLabelText('Freezes within an hour'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Names that are meant to repeat, one a line'), { target: { value: 'poll\n\n sync ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Warning limits were saved.')).toBeDefined();
+    expect(onSave).toHaveBeenCalledWith({ ...value, freezesPerHour: 5, expected: ['poll', 'sync'] });
+  });
+
   it('offers the tabs for what the reader has, each timing tab asking for its own kind', async () => {
     const readTimings = vi.fn(answer([]));
     render(<ObservabilityPage data={{ readTimings }} />);

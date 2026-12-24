@@ -366,6 +366,11 @@ server.applyWarningSettings?.({ memoryLimitMb: 4000 }); // while running; what w
 - With `warnings: false`, or with a store that cannot keep warnings and no `sink`, nothing is counted
   and no timer is started for it. `close` stops the tick.
 
+To let people and the assistant change the limits while the app runs, keep them in the app and apply
+them with `server.applyWarningSettings`. Pass `warningSettings={{ value, onSave }}` to
+`ObservabilityPage` for a form under Resources, and `warningSettings: { read, save }` to the
+observability tools for `observability_change_warning_settings` (`system.write`).
+
 ## Local log capture
 
 ```ts

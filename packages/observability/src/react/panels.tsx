@@ -13,6 +13,7 @@ import { JobCounts, JobRuns } from './job-panels.js';
 import type { PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Warnings } from './warning-panels.js';
+import { WarningSettingsPanel } from './warning-settings.js';
 import { Pages } from './page-panels.js';
 import { ErrorList, FindError } from './error-panels.js';
 import { ExportStatus } from './export-panels.js';
@@ -72,11 +73,13 @@ interface ModuleTab {
 }
 
 /** The module's tabs, holding only the panels whose read the host has. */
-export function moduleTabs({ data, translate, settings = false }: {
+export function moduleTabs({ data, translate, settings = false, warningLimits = false }: {
   data: ObservabilityPageData;
   translate: (key: string) => string;
   /** The host offers export settings. */
   settings?: boolean;
+  /** The host offers warning settings. */
+  warningLimits?: boolean;
 }): readonly PageTab<ReactNode>[] {
   const panel = (id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel']): ModulePanel =>
     ({ id, title: translate(title), read, Panel });
@@ -119,6 +122,7 @@ export function moduleTabs({ data, translate, settings = false }: {
       panel('warnings', 'Warnings', 'readWarnings', Warnings),
       panel('memory', 'Memory', 'readResourceSeries', Memory),
       panel('freezes', 'Freezes', 'readFreezes', Freezes),
+      ...(warningLimits ? [{ id: 'limits', title: translate('Warning limits'), Panel: WarningSettingsPanel }] : []),
     ] },
     { id: 'startup', label: translate('Start-up'), panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
     { id: 'export', label: translate('Export'), panels: [
