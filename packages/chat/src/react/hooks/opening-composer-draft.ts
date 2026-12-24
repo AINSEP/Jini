@@ -2,6 +2,7 @@ import { fromThrown } from '@jini-ai/core/redaction';
 import type { ChatAttachment } from '../../core/messages.js';
 import type { ChatMessageOrigin } from '../../core/message-origin.js';
 import { readCachedDraft, readCachedDraftOrigin, readCachedDraftProvenance, readCachedFolders } from './composer-draft-cache.js';
+import type { UseAssistantChats } from './assistant-chats-contracts.js';
 import type { LastConversationStore } from './last-conversation-store.js';
 
 /** Owned by the chat controller so changing the pane key does not discard its unsent opening draft. */
@@ -45,4 +46,26 @@ export function preserveOpeningComposer({ opening, keepDraftOnInitialRestore, ed
   if (keepDraftOnInitialRestore) return { keepDraft: edited, keepAttachments: true };
   const keepDraft = restored === null && draft.trim() !== '';
   return { keepDraft, keepAttachments: keepDraft };
+}
+
+type OpeningLoad = { seq: number; detail?: string; retry?: () => void };
+
+export function openingView({ activeId, paneKey, keepPaneOnRestore, selection }: {
+  activeId: string | null; paneKey: string; keepPaneOnRestore: boolean; selection: { openingDraft: OpeningComposerDraft; boundOpeningId: string | null; load: OpeningLoad | null };
+}): Pick<UseAssistantChats, 'hydrateInitialMessages' | 'openingDraft' | 'conversationLoading' | 'loadFailure'> {
+  const { openingDraft, boundOpeningId } = selection;
+  const inPlace = keepPaneOnRestore && paneKey === "new";
+  const bound = activeId !== null && activeId === boundOpeningId;
+  return {
+    ...(inPlace && activeId !== null ? { hydrateInitialMessages: true } : {}),
+    ...(inPlace || bound ? { openingDraft } : {}),
+    ...openingLoadView(selection.load),
+  };
+}
+
+
+function openingLoadView(load: OpeningLoad | null): Pick<UseAssistantChats, 'conversationLoading' | 'loadFailure'> {
+  if (!load) return {};
+  const { detail, retry } = load;
+  return { conversationLoading: true, ...(retry && detail !== undefined ? { loadFailure: { detail, retry } } : {}) };
 }

@@ -1,5 +1,5 @@
 import { createChatLocalId } from '../features/chat-pane/hooks/chat-pane-local-id.js';
-import { describeOpeningLoadFailure, restoreOpeningDraft } from './opening-composer-draft.js';
+import { describeOpeningLoadFailure, openingView, restoreOpeningDraft } from './opening-composer-draft.js';
 import { useBackgroundRunFinish } from './background-run-finish.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
@@ -1046,27 +1046,6 @@ function useAssistantChats(
   return { conversations, activeId, paneKey, initialMessages, queueMemory, ...actions,
     ...openingView({ activeId, paneKey, keepPaneOnRestore, selection }),
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
-}
-
-
-function openingView({ activeId, paneKey, keepPaneOnRestore, selection }: {
-  activeId: string | null; paneKey: string; keepPaneOnRestore: boolean; selection: ReturnType<typeof useAssistantChatSelection>;
-}): Pick<UseAssistantChats, 'hydrateInitialMessages' | 'openingDraft' | 'conversationLoading' | 'loadFailure'> {
-  const { openingDraft, boundOpeningId } = selection;
-  const inPlace = keepPaneOnRestore && paneKey === "new";
-  const bound = activeId !== null && activeId === boundOpeningId;
-  return {
-    ...(inPlace && activeId !== null ? { hydrateInitialMessages: true } : {}),
-    ...(inPlace || bound ? { openingDraft } : {}),
-    ...openingLoadView(selection.load),
-  };
-}
-
-
-function openingLoadView(load: ReturnType<typeof useAssistantChatSelection>['load']): Pick<UseAssistantChats, 'conversationLoading' | 'loadFailure'> {
-  if (!load) return {};
-  const { detail, retry } = load;
-  return { conversationLoading: true, ...(retry && detail !== undefined ? { loadFailure: { detail, retry } } : {}) };
 }
 
 
