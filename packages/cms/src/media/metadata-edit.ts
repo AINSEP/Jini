@@ -1,4 +1,3 @@
-import { canonicalJson } from "@jini-ai/core/records";
 import { nowIso as kernelNowIso, type UUID } from "@jini-ai/core/primitives";
 import { assertEntityLive } from "../core/entity-liveness.js";
 import { describeMediaHtmlAttributeError, parseMediaHtmlAttributes } from "./html-attributes.js";
@@ -153,8 +152,13 @@ async function assertCaptionTypes({ readContentType, video, track }: {
 
 function matchesMetadata({ current, edited }: { current: MediaRecord; edited: MediaRecord }): boolean {
   const keys = ["title", "slug", "alt", "caption", "credit", "description", "width", "height", "cssClass", "htmlAttributes"] as const;
-  return keys.every(key => current[key] === edited[key])
-    && canonicalJson({ value: current.captions ?? null }) === canonicalJson({ value: edited.captions ?? null });
+  return keys.every(key => current[key] === edited[key]) && matchesCaptions(current.captions, edited.captions);
+}
+
+function matchesCaptions(current: MediaRecord["captions"], edited: MediaRecord["captions"]): boolean {
+  return current?.assetId === edited?.assetId
+    && current?.srclang === edited?.srclang
+    && (current?.label ?? null) === (edited?.label ?? null);
 }
 
 /** Reads the asset, validates every edit against it and builds the next record (no write). */
