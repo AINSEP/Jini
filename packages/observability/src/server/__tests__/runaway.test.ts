@@ -93,7 +93,9 @@ describe('createObservabilityServer warnings', () => {
   it('counts nothing a browser page reports, and still saves it', async () => {
     const { store, end, recordFinished } = seenStore();
     const { server, shown, minute } = watched({ store });
-    const untimed = { type: 'operation', input: { name: 'load' }, outcome: { outcome: 'success', failed: false } } as const;
+    const untimed = {
+      type: 'operation', input: { name: 'load', attributes: {} }, outcome: { outcome: 'success', failed: false, attributes: {} },
+    } as const;
     const timed = { ...untimed, timing: { startedAt: 1, durationMs: 1 } };
     const events = Array.from({ length: 60 }, () => [untimed, timed]).flat();
     await deliverBatch({ observability: server.recorder.observability, errorOrigin: 'browser', now: () => 0 }, events);
