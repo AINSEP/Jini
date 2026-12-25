@@ -20,7 +20,7 @@
  */
 import { createHash } from "node:crypto";
 
-import type { ISODateTime, JsonObject, UUID } from "@jini-ai/core/primitives";
+import type { JsonObject, UUID } from "@jini-ai/core/primitives";
 import { validateEventPropEntry, validateEventProps, validatePrivacyPolicy } from "./privacy.js";
 // Preserve the established Node/root exports while the implementation stays browser-safe.
 export { validateEventProps, redactPiiPathSegments } from "./privacy.js";
@@ -374,11 +374,6 @@ function ipv4ToInt(ip: string): number | null {
   return ((parts[0]! << 24) | (parts[1]! << 16) | (parts[2]! << 8) | parts[3]!) >>> 0;
 }
 
-/** `YYYY-MM-DD` slice of an ISO timestamp — the salt-rotation boundary (24h). */
-function toUtcDate(iso: ISODateTime): string {
-  return iso.slice(0, 10);
-}
-
 /**
  * Derives a session id from the visitor hash plus a bounded, same-day time window, so it is never
  * cross-day linkable (the session contract requires no cross-day linkability). This is a v1 simplification of session
@@ -390,9 +385,7 @@ function toUtcDate(iso: ISODateTime): string {
  * rollup/session-table logic (out of this slice's scope).
  * @complexity O(1).
  */
-function deriveSessionId(visitorHash: string, occurredAt: ISODateTime, windowMinutes: number, hash: AnalyticsHashPort): string {
-  const utcDate = toUtcDate(occurredAt);
-  const occurredDate = new Date(occurredAt);
+function deriveSessionId(visitorHash: string, occurredDate: Date, utcDate: string, windowMinutes: number, hash: AnalyticsHashPort): string {
   const minutesSinceMidnight = occurredDate.getUTCHours() * 60 + occurredDate.getUTCMinutes();
   const windowIndex = Math.floor(minutesSinceMidnight / windowMinutes);
 
@@ -447,7 +440,8 @@ function buildNormalizedHit(required: {
   hash: AnalyticsHashPort;
 }, _optional: Record<string, never> = {}): NormalizedHit {
   const { beacon, context, deps, workspaceId, eventProps, hash } = required;
-  const utcDate = toUtcDate(context.receivedAt);
+  const occurredDate = new Date(context.receivedAt);
+  const utcDate = occurredDate.toISOString().split("T", 1)[0]!;
   const dailySalt = hash.deriveDailySalt({ rootKeySeed: deps.rootKeySeed, workspaceId, utcDate, saltContext: deps.saltContext });
   const normalized = normalizeIngestContext({
     input: { ip: context.ip, userAgent: context.userAgent, siteHost: beacon.host },
@@ -467,7 +461,7 @@ function buildNormalizedHit(required: {
     browserFamily: normalized.browserFamily,
     osFamily: normalized.osFamily,
     visitorHash: normalized.visitorHash,
-    sessionId: deriveSessionId(normalized.visitorHash, context.receivedAt, deps.privacyPolicy.sessionWindowMinutes, hash),
+    sessionId: deriveSessionId(normalized.visitorHash, occurredDate, utcDate, deps.privacyPolicy.sessionWindowMinutes, hash),
     eventName: beacon.eventName ?? null,
     eventProps,
   };
