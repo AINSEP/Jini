@@ -20,8 +20,11 @@ export function createToastService(_required: Record<string, never>, optional: {
   let messages: readonly ToastMessage[] = Object.freeze([]), sequence = 0, disposed = false;
   const listeners = new Set<(required: Record<string, never>) => void>(), timers = new Map<string, unknown>();
   function emit() { for (const listener of listeners) listener({}); }
-  function dismiss({ id }: { id: string }, _optional: Record<string, never> = {}) {
+  function cancelTimer(id: string) {
     if (timers.has(id)) { scheduler.cancel({ ticket: timers.get(id) }); timers.delete(id); }
+  }
+  function dismiss({ id }: { id: string }, _optional: Record<string, never> = {}) {
+    cancelTimer(id);
     if (!messages.some(message => message.id === id)) return;
     messages = Object.freeze(messages.filter(message => message.id !== id)); emit();
   }
@@ -34,9 +37,11 @@ export function createToastService(_required: Record<string, never>, optional: {
           id = `toast-${++sequence}`;
         } while (messages.some(message => message.id === id));
       }
-      dismiss({ id }); messages = Object.freeze([...messages, Object.freeze({ ...input, id })]); emit();
+      cancelTimer(id);
+      messages = Object.freeze([...messages.filter(message => message.id !== id), Object.freeze({ ...input, id })]);
       const delayMs = input.durationMs ?? optional.durationMs ?? 5000;
       if (delayMs > 0) timers.set(id, scheduler.schedule({ delayMs, run: () => dismiss({ id }) }));
+      emit();
       return id;
     },
     dismiss,
