@@ -303,11 +303,22 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
   // Last value emitted, compared by value: when the resolver drops part of a request for good (an
   // effort the model does not offer), `selection` is a new object every render but the same value.
   const lastEmittedRef = useRef<ChatPaneAgentSelection | null>(null);
-  // A pending write belongs to the conversation and host value that produced it.
+  const pendingPicks = useRef<ChatPaneAgentSelection[]>([]);
+  const scope = useRef({ conversationId: options.conversationId, selectionControlled, requestedSelection });
   useEffect(() => {
-    lastEmittedRef.current = null;
-  }, [options.conversationId, requestedSelection.agentId, requestedSelection.model, requestedSelection.reasoning, selectionControlled]);
-  useEffect(() => {
+    const previous = scope.current;
+    if (previous.conversationId !== options.conversationId || previous.selectionControlled !== selectionControlled) {
+      pendingPicks.current = [];
+      lastEmittedRef.current = null;
+    } else if (!sameSelection({ a: previous.requestedSelection, b: requestedSelection })) {
+      // A host can acknowledge earlier picks while a later write is still pending.
+      const index = pendingPicks.current.findLastIndex(a => sameSelection({ a, b: requestedSelection }));
+      pendingPicks.current = index < 0 ? [] : pendingPicks.current.slice(index + 1);
+      lastEmittedRef.current = null;
+    }
+    scope.current = { conversationId: options.conversationId, selectionControlled, requestedSelection };
+    // Re-rendering with old controlled props must never write their normalization over a pick.
+    if (pendingPicks.current.length) return;
     // Provisional rows can omit the saved model. Only a settled catalog can replace it.
     if (!selection.agentId || readiness.reason === 'model-resolving') return;
     setComposerAgent(selection);
@@ -338,13 +349,17 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
 
   return useCallback((next: ChatPaneAgentSelection) => {
     const validated = pickedSelection({ agents: options.agents, requested: next });
-    const previous = lastEmittedRef.current ?? requestedSelection;
+    const previous = pendingPicks.current.at(-1) ?? lastEmittedRef.current ?? requestedSelection;
     if (sameSelection({ a: previous, b: validated })) return;
+    if (selectionControlled) {
+      pendingPicks.current = pendingPicks.current.filter(a => !sameSelection({ a, b: validated }));
+      pendingPicks.current.push(validated);
+    }
     lastEmittedRef.current = validated;
     setInternalSelection(validated);
     composer.setAgent(validated);
     options.onSelectionChange?.(validated);
-  }, [composer, options.agents, options.onSelectionChange, requestedSelection, setInternalSelection]);
+  }, [composer, options.agents, options.onSelectionChange, requestedSelection, selectionControlled, setInternalSelection]);
 }
 
 function useAttachmentAndAnswerLifetime({ options, composer, state }: {
