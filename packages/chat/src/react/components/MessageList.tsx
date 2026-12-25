@@ -47,7 +47,7 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
 }
 
 type TranscriptRowProps = Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled'
-  | 'pendingPrompt' | 'pendingPrompts' | 'conversationId' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
+  | 'pendingPrompt' | 'pendingPrompts' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
 
 function questionFormProps({ messageId, submittedAnswers, onSubmit }: {
   messageId: string;
@@ -69,7 +69,7 @@ function renderMessageRow(
     isStreaming: boolean;
     usageSummary: ChatUsageSummary | undefined;
   },
-  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, messageNotices, ...rowProps }: TranscriptRowProps = {},
+  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, conversationId, messageNotices, ...rowProps }: TranscriptRowProps = {},
 ) {
   const runStreaming = isLast && isStreaming && !isTerminalRunStatus({ status: message.runStatus });
   const approvalCards = cardsForMessage(approvalCardsByMessageId, message.id);
@@ -79,7 +79,7 @@ function renderMessageRow(
       message={message}
       // MessageRow owns the display defaults; forward host overrides without duplicating them here.
       {...rowProps}
-      {...(approvalCards ? { approvalCards } : {})}
+      {...(approvalCards ? { approvalCards, approvalConversationId: conversationId } : {})}
       notice={messageNotices?.[message.id]}
       showAccessNotice={showAccessNotice}
       {...(usageSummary === undefined ? {} : { usageSummary })}
@@ -193,7 +193,7 @@ export const MessageList = memo(function MessageList({
       data-agent-role="list"
       data-agent-label="The conversation transcript, oldest message first"
     >
-      {renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps })}
+      {renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps: { ...rowProps, conversationId } })}
       <ContinueNotices conversationId={conversationId} messages={messages} onContinueRun={onContinueRun} onFork={rowProps.onFork} />
       {(pendingPrompts ?? (pendingPrompt ? [pendingPrompt] : [])).map((prompt, index) => (
         <QueuedUserMessage key={prompt.id ?? index} prompt={prompt} renderAttachment={rowProps.renderAttachment}

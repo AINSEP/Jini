@@ -80,3 +80,14 @@ it('shows the answerable copy in the assigned transcript even before an assistan
   expect(screen.getAllByRole('group', { name: 'Review actions' })).toHaveLength(1);
   expect(screen.getByRole('button', { name: 'Approve all' })).toBeEnabled();
 });
+
+it('resets draft decisions across conversations with matching row and card IDs', async () => {
+  const transcript = (conversationId: string) => <MessageList conversationId={conversationId}
+    messages={[{ id: 'question', role: 'user', content: 'Review' }]}
+    approvalCardsByMessageId={{ question: [{ card: batch, onAnswer: async () => true }] }} />;
+  const { rerender } = render(transcript('first'));
+  await userEvent.click(screen.getByRole('button', { name: 'Approve: Archive draft' }));
+  expect(screen.getByRole('button', { name: 'Submit decisions' })).toBeEnabled();
+  rerender(transcript('second'));
+  expect(screen.getByRole('button', { name: 'Submit decisions' })).toBeDisabled();
+});

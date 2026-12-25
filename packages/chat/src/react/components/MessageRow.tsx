@@ -111,6 +111,7 @@ export interface MessageRowProps {
   onQuestionFormSubmit?: (text: string, answers: Record<string, string | string[]>) => void;
   /** Live cards belong to the host, not persisted message text or tool results. */
   approvalCards?: readonly ApprovalCardProps[];
+  approvalConversationId?: string | null | undefined;
   projectFileNames?: Set<string>;
   onRequestOpenFile?: (name: string) => void;
   /** The person asked to retry a failed tool call. Omit for no retry button. */
@@ -308,7 +309,7 @@ export const MessageRow = memo(function MessageRow({
     : <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />;
   return <>
     {row}
-    {props.approvalCards?.map(card => <ApprovalCard key={card.card.id} {...card} />)}
+    {props.approvalCards?.map(card => <ApprovalCard key={JSON.stringify([props.approvalConversationId, card.card.id])} {...card} />)}
   </>;
 });
 
