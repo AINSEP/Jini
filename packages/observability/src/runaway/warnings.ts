@@ -1,0 +1,130 @@
+/** @file The levels of the runaway watch: what is shown, what interrupts and what has ended. */
+import type { RunawaySettings, RunawaySubject, RunawayWarning, RunawayWarningSink } from '@jini-ai/core/contracts/observability-module';
+import { subjectKey, type Met, type Minute } from './meters.js';
+
+/** Minutes in a row below the limit before a warning is over. */
+const OVER_AFTER_MINUTES = 5;
+/** How long a restored subject of a cause without a window of its own has to show itself again. */
+const DEFAULT_RESTORE_MINUTES = 60;
+
+/** One subject raised today, or still going on. */
+interface Raised {
+  readonly subject: RunawaySubject;
+  readonly day: string;
+  since: number;
+  value: number;
+  limit: number;
+  /** Meeting its rule, or not yet below its limit for long enough. */
+  active: boolean;
+  /** The last thing said about it today was `end`: not shown again, and ended again only after an
+   * interrupt. */
+  over: boolean;
+  interrupted: boolean;
+  quiet: number;
+  held: number;
+  /** Restored: the minutes it has left to hold again. */
+  awaiting?: number | undefined;
+}
+
+const dayOf = (at: number): string => new Date(at).toDateString();
+
+/** A warning that cannot be delivered must not stop the watch or reach its caller. */
+function deliver(send: () => unknown): void {
+  try {
+    const sent = send();
+    if (sent instanceof Promise) sent.catch(() => {});
+  } catch {
+    // Ignored for the reason above.
+  }
+}
+
+const warningOf = ({ subject, since, value, limit }: Raised, at: number): RunawayWarning => ({ ...subject, since, at, value, limit });
+
+function restoreMinutes(subject: RunawaySubject, settings: RunawaySettings): number {
+  if (subject.cause === 'repeat') return settings.repeatMinutes;
+  return subject.cause === 'cpu' ? settings.cpuWindowMinutes : DEFAULT_RESTORE_MINUTES;
+}
+
+function measured(record: Raised, met: Met): void {
+  record.value = met.value;
+  record.limit = met.limit;
+}
+
+export function createRunawayWarnings(sink: RunawayWarningSink) {
+  const raised = new Map<string, Raised>();
+
+  function finish(record: Raised, at: number): void {
+    record.active = false;
+    record.awaiting = undefined;
+    if (record.over) return;
+    record.over = true;
+    deliver(() => sink.end({ subject: record.subject, at }));
+  }
+  function stillGoing(record: Raised, minute: Minute, { met, at }: { met: Met | undefined; at: number }): void {
+    record.held++;
+    record.quiet = minute.atLimit(record.subject) ? 0 : record.quiet + 1;
+    if (met) measured(record, met);
+    if (record.quiet >= OVER_AFTER_MINUTES) finish(record, at);
+  }
+  /** After a restart or after `end`. Neither is announced, and its held time starts from 0. */
+  function holdingAgain(record: Raised, met: Met): void {
+    Object.assign(record, { since: met.since, active: true, awaiting: undefined, quiet: 0, held: 0 });
+    measured(record, met);
+  }
+  function awaitingRestored(record: Raised, at: number): void {
+    if (record.awaiting !== undefined && --record.awaiting <= 0) finish(record, at);
+  }
+  function follow(record: Raised, minute: Minute, { key, at }: { key: string; at: number }): void {
+    const met = minute.met.get(key);
+    if (record.active) stillGoing(record, minute, { met, at });
+    else if (met && minute.atLimit(record.subject)) holdingAgain(record, met);
+    else awaitingRestored(record, at);
+  }
+  function interrupt(at: number, settings: RunawaySettings): void {
+    const all = [...raised.values()];
+    if (all.some(one => one.interrupted && (one.active || one.awaiting !== undefined))) return;
+    const holding = all.filter(one => one.active && one.quiet === 0);
+    const waiting = holding.filter(one => !one.interrupted);
+    const causes = new Set(holding.map(one => one.subject.cause));
+    if (waiting.length === 0 || (causes.size < 2 && !waiting.some(one => one.held >= settings.interruptAfterMinutes))) return;
+    waiting.sort((a, b) => b.held - a.held);
+    // The interrupt is now the last thing said, so its end is sent too.
+    for (const one of waiting) Object.assign(one, { interrupted: true, over: false });
+    deliver(() => sink.interrupt({ warnings: waiting.map(one => warningOf(one, at)) }));
+  }
+
+  return {
+    minute(minute: Minute, { at, settings }: { at: number; settings: RunawaySettings }): void {
+      const today = dayOf(at);
+      for (const [key, record] of raised) {
+        if (record.day !== today && !record.active && record.awaiting === undefined) raised.delete(key);
+        else follow(record, minute, { key, at });
+      }
+      for (const [key, met] of minute.met) {
+        if (raised.has(key)) continue;
+        const record: Raised = { ...met, day: today, active: true, over: false, interrupted: false, quiet: 0, held: 0 };
+        raised.set(key, record);
+        deliver(() => sink.show({ warning: warningOf(record, at) }));
+      }
+      interrupt(at, settings);
+    },
+    /** A gap breaks a run of quiet minutes. */
+    gap(): void {
+      for (const record of raised.values()) record.quiet = 0;
+    },
+    restore(subject: RunawaySubject, { at, interrupted, over, settings }: {
+      at: number; interrupted: boolean; over: boolean; settings: RunawaySettings;
+    }): void {
+      const key = subjectKey(subject);
+      const known = raised.get(key);
+      if (known) {
+        known.interrupted ||= interrupted;
+        return;
+      }
+      raised.set(key, {
+        subject, day: dayOf(at), since: at, value: 0, limit: 0, active: false, over, interrupted, quiet: 0, held: 0,
+        awaiting: over ? undefined : restoreMinutes(subject, settings),
+      });
+    },
+  };
+}

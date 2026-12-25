@@ -13,6 +13,8 @@ export {
 export * from './fanout.js';
 export * from './hooks.js';
 export * from './instrumentation.js';
+export { createRunawayWatch, type RunawayWatch } from './runaway/watch.js';
+export { DEFAULT_RUNAWAY_SETTINGS, InvalidRunawaySetting } from './runaway/settings.js';
 export * from './delivery.js';
 export { observabilityProviderContract } from './provider-contract.js';
 export type { TelemetryTestResult, TelemetryTestSignal } from './telemetry-test.js';
