@@ -245,19 +245,19 @@ async function defaultReadBodyStdin(limits: ReadLimits): Promise<string> {
   const onAbort = (): void => { stdin.destroy?.(new Error('stdin read aborted')); };
   limits.signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    let body = '';
+    const chunks: Buffer[] = [];
     let total = 0;
     for await (const chunk of stdin) {
       limits.signal?.throwIfAborted();
-      const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
-      total += Buffer.byteLength(text, 'utf8');
+      const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+      total += bytes.length;
       if (total > limits.maxBytes) {
         stdin.destroy?.();
         throw new PayloadTooLargeError({ message: `stdin exceeded the ${limits.maxBytes}-byte limit` });
       }
-      body += text;
+      chunks.push(bytes);
     }
-    return body;
+    return Buffer.concat(chunks, total).toString('utf8');
   } finally {
     limits.signal?.removeEventListener('abort', onAbort);
   }
