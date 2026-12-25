@@ -1682,8 +1682,8 @@ describe('createLocalNodeDaemon', () => {
     // Rehydration happens before the HTTP server exists at all, so it has
     // its own dedicated cleanup path (create-local-node-daemon.ts's own
     // comment) distinct from the later bind-failure `failToBind` path
-    // exercised by the tests below. `listRunIds()` is rehydrate()'s very
-    // first call into the EventLog, so failing it deterministically forces
+    // exercised by the tests below. `listRunIdsToRestore()` is rehydrate()'s
+    // very first call into the EventLog, so failing it deterministically forces
     // that path without needing an actually-corrupt sqlite file on disk.
     const original = SqliteModule.openSqliteEventLog;
     const spy = vi
@@ -1692,7 +1692,7 @@ describe('createLocalNodeDaemon', () => {
         const real = original(...args);
         return {
           ...real,
-          listRunIds: vi.fn(async () => {
+          listRunIdsToRestore: vi.fn(async () => {
             throw new Error('corrupt durable history');
           }),
           close: vi.fn(real.close),

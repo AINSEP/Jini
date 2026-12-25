@@ -34,6 +34,7 @@ Lifecycle requires `{eventLog}`; optional onInternalError receives background fa
 | `append({runId, event, data}, {dedupeKey?} = {})` | EventLogEntry `{id, event, data, recordedAt}` |
 | `replay({runId, afterCursor})` | EventLogReplayResult discriminated success/unknown-run/invalid-cursor/replay-gap |
 | `listRunIds({})` / `drop({runId})` | readonly string[] / void |
+| `listRunIdsToRestore?({endedBefore})` | readonly string[]; leaves out runs that ended before `endedBefore` (SQLite logs only) |
 
 | RunLifecycle method, current signature | Return |
 |---|---|

@@ -165,20 +165,30 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
     // `eventLog.listRunIds()` returns every run id the durable log has ever seen, with no bound of
     // its own — without this, a restart would re-populate `runs` with the daemon's entire terminal
     // run history on every boot, reproducing the same unbounded growth this module now guards
-    // against at runtime.
+    // against at runtime. `listRunIdsToRestore`, where a log has it, leaves the old ones out.
     if (terminalAt === undefined) return 'non-terminal';
     trackTerminalRun(runId, record, terminalAt);
     return 'terminal';
   };
 }
 
-export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle }: { eventLog: EventLog; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
+/**
+ * The runs a boot has to read back. A run that ended before the retention window would be evicted
+ * as soon as it was restored, so a log that can tell leaves it out. When eviction also drops a
+ * run's stored events, every run is read: that eviction is what removes the old ones.
+ */
+function runIdsToRestore({ eventLog, terminalRetentionMs, dropEventsOnEviction }: { eventLog: EventLog; terminalRetentionMs: number; dropEventsOnEviction: boolean | undefined }): Promise<readonly string[]> {
+  if (dropEventsOnEviction === true || eventLog.listRunIdsToRestore === undefined) return eventLog.listRunIds({});
+  return eventLog.listRunIdsToRestore({ endedBefore: Date.now() - terminalRetentionMs });
+}
+
+export function createRunRehydrateMethod({ eventLog, terminalRetentionMs, dropEventsOnEviction, rehydrateOne, getLifecycle }: { eventLog: EventLog; terminalRetentionMs: number; dropEventsOnEviction: boolean | undefined; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
   let hydration: Promise<void> | null = null;
   return async function rehydrate(_args: Record<string, never>): Promise<void> {
     if (hydration) return hydration;
     hydration = (async () => {
       const rehydratedNonTerminalRunIds: string[] = [];
-      for (const runId of await eventLog.listRunIds({  })) {
+      for (const runId of await runIdsToRestore({ eventLog, terminalRetentionMs, dropEventsOnEviction })) {
         if (await rehydrateOne(runId) === 'non-terminal') {
           rehydratedNonTerminalRunIds.push(runId);
         }

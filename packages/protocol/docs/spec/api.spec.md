@@ -77,6 +77,7 @@ interface EventLog {
   append<Payload>(required: EventLogAppendInput<Payload>, optional?: EventLogAppendOptions): Promise<EventLogEntry<Payload>>;
   replay(required: { runId: string; afterCursor: string | null }): Promise<EventLogReplayResult>;
   listRunIds(required: {}): Promise<readonly string[]>;
+  listRunIdsToRestore?(required: { endedBefore: number }): Promise<readonly string[]>;
   drop(required: { runId: string }): Promise<void>;
 }
 ```
