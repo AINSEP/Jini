@@ -169,6 +169,19 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('daemon')).toBeDefined();
   });
 
+  it('says which memory a warning is about', async () => {
+    const warning = {
+      role: 'daemon', cause: 'memory' as const, callKind: null, name: null, at: 2, state: 'ongoing' as const,
+      interrupted: false, since: 1, value: 450_000_000, limit: 300_000_000, memoryValue: 'heap_added' as const,
+    };
+    const data = { readWarnings: answer([warning]), readLosses: async () => ({ notSaved: 0, note: '' }) };
+    render(<ObservabilityPage data={data} locale="en-US" />);
+    await screen.findByText('Work that does not stop. See Resources.');
+    fireEvent.click(tab('Resources')!);
+    expect(await screen.findByText('Memory keeps growing')).toBeDefined();
+    expect(screen.getByText('450 MB JavaScript memory added in an hour')).toBeDefined();
+  });
+
   it('saves changed warning limits', async () => {
     const onSave = vi.fn();
     const value: RunawaySettings = {

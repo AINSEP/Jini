@@ -139,6 +139,14 @@ describe('observability records', () => {
     expect((await reader.readWarnings({ since: 0, until: hour - 1 })).rows).toEqual([]);
   });
 
+  it('reads back that a memory warning is about the JavaScript memory', async () => {
+    const { store, reader } = open();
+    store.signals.record({ kind: 'runaway_warning', at: 1_000, role: 'daemon', state: 'shown', cause: 'memory', callKind: null, name: null,
+      since: 500, value: 450_000_000, limit: 300_000_000, memoryValue: 'heap_added' });
+
+    expect((await reader.readWarnings({ since: 0 })).rows).toMatchObject([{ cause: 'memory', memoryValue: 'heap_added' }]);
+  });
+
   it('keeps the warnings of two processes apart', async () => {
     const { store, reader } = open();
     const about = { kind: 'runaway_warning', cause: 'cpu', callKind: null, name: null, memoryValue: null } as const;
