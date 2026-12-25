@@ -68,4 +68,15 @@ describe("redactSecretShapes — code-aware static escape decoding", () => {
     const additionalRules: readonly RedactionRule[] = [{ kind: "custom", pattern: /ab_x{20,}/g, replacement: () => "***" }];
     expect(code(`const k = "\\x61b_${"x".repeat(20)}";`, additionalRules)).toEqual({ text: 'const k = "[REDACTED:escaped_secret]";', redactions: 1 });
   });
+
+  it("applies a caller's pattern from the start on every call and leaves the pattern as it was", () => {
+    const pattern = /ab_x{20,}/g;
+    pattern.lastIndex = 5;
+    const additionalRules: readonly RedactionRule[] = [{ kind: "custom", pattern, replacement: () => "***" }];
+    const text = `ab_${"x".repeat(20)} then ab_${"x".repeat(20)}`;
+    for (const _call of [1, 2]) {
+      expect(redactSecretShapes({ text, policy: { additionalRules } })).toEqual({ text: "*** then ***", redactions: 2 });
+    }
+    expect(pattern.lastIndex).toBe(5);
+  });
 });

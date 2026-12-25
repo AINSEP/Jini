@@ -22,8 +22,11 @@ export interface RedactionRule {
 }
 
 /** Built-in rules use capture templates so the strict policy can cross a page boundary as data.
- * A rule with `within` runs only inside that pattern's matches. */
-type BuiltInRule = Omit<RedactionRule, "replacement"> & { readonly replacement: string; readonly within?: RegExp };
+ * A rule with `within` runs only inside that pattern's matches. A rule with `needs` can only match text
+ * that pattern matches, so rules sharing one are skipped after a single failed search. */
+type BuiltInRule = Omit<RedactionRule, "replacement"> & {
+  readonly replacement: string; readonly within?: RegExp; readonly needs?: RegExp;
+};
 type PagePattern = { readonly source: string; readonly flags: string };
 type PageRule = PagePattern & { readonly replacement: string; readonly within?: PagePattern };
 
@@ -76,6 +79,7 @@ interface NamedStart {
   /** The list this start is looked for in. The closing quote is then consumed, so that each match is
    * one whole string and never begins at the quote that closes one. */
   readonly within?: RegExp;
+  readonly needs?: RegExp | undefined;
 }
 
 const WHOLE_NAME: NamedStart = { start: String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`, flags: "gi" };
@@ -102,19 +106,24 @@ const COOKIE_KEY_START: NamedStart = {
 // Any closed quoted string, plain or escaped.
 const LISTED_STRING = String.raw`(?:"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'` +
   String.raw`|\\"[^\\\r\n]*(?:\\\\(?:\\["'])?[^\\\r\n]*)*\\"|\\'[^\\\r\n]*(?:\\\\(?:\\["'])?[^\\\r\n]*)*\\')`;
-const WRAPPED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => (
-  { start: String.raw`${before}(${name}${KEY_END})(\s*[:=]\s*${VALUE_OPENERS})`, flags, wrapped: true }
+// What every wrapped and listed rule for a name starts with, up to the first quote.
+const WRAPPED_NEEDS = WRAPPED_NAMES.map(({ before, name, flags }) => (
+  new RegExp(String.raw`${before}(?:${name})${KEY_END}\s*[:=]\s*${VALUE_OPENERS}\\?["']`, flags.replace("g", ""))
+));
+const WRAPPED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }, at) => (
+  { start: String.raw`${before}(${name}${KEY_END})(\s*[:=]\s*${VALUE_OPENERS})`, flags, wrapped: true, needs: WRAPPED_NEEDS[at] }
 ));
 // The second and later strings of a list. A whole labelled list is found first, from its label forward,
 // so text with no such list costs nothing more. A last string with no closing quote runs to the line end.
 // One match holds a bounded number of strings, far beyond a real list, so a huge one cannot overflow.
-const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => ({
+const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }, at) => ({
   start: String.raw`()(,\s{0,64})`,
   flags: "g",
   within: new RegExp(
     String.raw`${before}(?:${name})${KEY_END}\s{0,64}[:=]\s{0,64}${VALUE_OPENERS}${LISTED_STRING}` +
       String.raw`(?:\s{0,64},\s{0,64}(?:${LISTED_STRING}|\\?["'][^\r\n]*)){1,10000}`, flags,
   ),
+  needs: WRAPPED_NEEDS[at],
 }));
 
 /** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
@@ -129,7 +138,7 @@ function assignmentRule(keep: string): BuiltInRule {
 
 /** `label="value"`: the quotes stay and only the value is masked. The closing quote is never
  *  consumed, so a value cut off before it is masked to the end of its line and no further. */
-function quotedAssignmentRules(keep: string, { start, flags, wrapped, within }: NamedStart): readonly BuiltInRule[] {
+function quotedAssignmentRules(keep: string, { start, flags, wrapped, within, needs }: NamedStart): readonly BuiltInRule[] {
   // `keyBody` reads each character one way only, so a string that is no key costs one pass to reject.
   const rule = (opening: string, character: string, keyBody: string, closing: number): BuiltInRule => ({
     kind: "labeled_secret",
@@ -142,6 +151,7 @@ function quotedAssignmentRules(keep: string, { start, flags, wrapped, within }: 
     ),
     replacement: `$1$2$3[REDACTED:labeled_secret]${within ? `$${closing}` : ""}`,
     ...(within && { within }),
+    ...(needs && { needs }),
   });
   return [
     rule(String.raw`(["'])`, String.raw`[^\\"'\r\n]+|\\[^\r\n]?|(?!\3)["']`,
@@ -322,14 +332,32 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
 // These dotted vendor formats were already part of the opt-in code policy.
 const CODE_VENDOR_RULES: readonly BuiltInRule[] = DOTTED_VENDOR_KEY_RULES;
 
+/** Global copies of rule patterns, kept because code-aware masking applies every rule to every string
+ * literal and building the patterns anew each time is slow. */
+const globalPatterns = new WeakMap<RegExp, RegExp>();
+
+function globalPattern(pattern: RegExp): RegExp {
+  let copy = globalPatterns.get(pattern);
+  if (!copy) globalPatterns.set(pattern, copy = new RegExp(pattern.source, withGlobalFlag(pattern.flags)));
+  return copy;
+}
+
 function applyRedactionRules(
   { text, rules }: { text: string; rules: readonly (RedactionRule | BuiltInRule)[] },
   _options = {},
 ): SecretRedaction {
   let redactions = 0;
   let result = text;
+  // Masking only puts markers inside values, so it never makes text match a `needs` it did not match before.
+  const absent = new Set<RegExp>();
+  const present = new Set<RegExp>();
+  const lacks = (needs: RegExp): boolean => {
+    if (!present.has(needs) && !absent.has(needs)) (needs.test(result) ? present : absent).add(needs);
+    return absent.has(needs);
+  };
   for (const rule of rules) {
-    const pattern = new RegExp(rule.pattern.source, withGlobalFlag(rule.pattern.flags));
+    if ("needs" in rule && rule.needs && lacks(rule.needs)) continue;
+    const pattern = globalPattern(rule.pattern);
     const mask = (...args: unknown[]): string => {
       redactions += 1;
       const match = args as readonly (string | undefined)[];

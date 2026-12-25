@@ -18,6 +18,7 @@ const mentions = [
   `${BEGIN}\n<your key here>\nrest of the reply`,
   `${BEGIN}\n2: Paste the body here.\n3: Save the file.`,
   `${BEGIN}\n2  Paste the body here.\n3  Save the file.`,
+  `${BEGIN}\n2 Paste the body here.\n3 Save the file.`,
 ];
 
 // [text up to and including the last key character, text that must survive]
@@ -100,12 +101,18 @@ describe('private key headers', () => {
     expectEverySplit(input, '     9  [REDACTED:private_key]\n    13  Done.');
   });
 
+  it('masks a numbered block, whole or cut off, whose numbers are followed by one space', () => {
+    const lines = [` 9 ${BEGIN}`, `10 ${body}`, `11 ${tail}`];
+    expectEverySplit([...lines, `12 ${END}`, '13 Done.'].join('\n'), ' 9 [REDACTED:private_key]\n13 Done.');
+    expectEverySplit([...lines, '12 Thanks for reading this.'].join('\n'), ' 9 [REDACTED:private_key]\n12 Thanks for reading this.');
+  });
+
   it('masks a block whose lines a search numbered with colons and dashes', () => {
     const input = [`1:${BEGIN}`, `2-${body}`, `3-${tail}`, `4-${END}`, '5-Done here.'].join('\n');
     expectEverySplit(input, '1:[REDACTED:private_key]\n5-Done here.');
   });
 
-  it.each(['\t', '→', ' | ', ':', '-', '  '])('masks a cut-off numbered key line by line, divided by %j', divider => {
+  it.each(['\t', '→', ' | ', ':', '-', '  ', ' '])('masks a cut-off numbered key line by line, divided by %j', divider => {
     const lines = createPrivateKeyLineRedactor({});
     expect(lines.redact({ text: ` 1${divider}${BEGIN}` })).toBe(` 1${divider}[REDACTED:credential]`);
     expect(lines.redact({ text: ` 2${divider}${body}` })).toBe('');
@@ -133,7 +140,9 @@ describe('private key rules on hostile text', () => {
   const fillers = [' ', '\r\n', '<', '<a>', '\\', '\\n', '.', 'the key ', '- ', '// ', '"> ', 'Version: ', 'a\n', `${BEGIN} `,
     '\n1\t', '\n1:', '\n 1', '\n12------', '1| ',
     // Numbered blank lines whose tabs became spaces.
-    '\n1  ', '1  \n', '\n   12    '];
+    '\n1  ', '1  \n', '\n   12    ',
+    // One space, alone and before each divider that could be taken a second way.
+    '\n1 ', '1 \n', '\n12 ,', '\n1 |', '\n1 | ', '\n1 \t', '\n1 :', '\n1 - ', '\n1 -', '\n1 ------'];
 
   it.each(fillers)('stays linear on 200 KB of %j after a BEGIN line', filler => {
     const text = `${BEGIN}${filler.repeat(Math.ceil(200_000 / filler.length))}!`;
