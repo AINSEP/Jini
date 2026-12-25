@@ -190,10 +190,8 @@ test("review #6: repeated private clients deliver, close and release only their 
       const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
       try {
         // Sentry 11.6's constructor adds log/metric flush listeners even without init().
-        // Those client-owned hooks must leave the host's listeners intact and close must
-        // release both; init() would also replace the host's async-context strategy.
-        // Sentry 11.22 dispatches both flushes through a single client-owned listener.
-        const listeners = process.listeners("beforeExit");
+        // The constructor registers one flush listener even without init(). Closing
+        // must remove it without disturbing the host listeners.
         assert.deepEqual(listeners.slice(0, baseline.length), baseline);
         assert.equal(listeners.length, baseline.length + 1);
         assert.equal(new Set(listeners).size, new Set(baseline).size + 1);
@@ -294,6 +292,7 @@ test("an error reported inside an operation's run() is attached to it; a non-Err
 });
 
 test("a broken SDK call inside reportError never throws, and a failing close is swallowed", async () => {
+  const baseline = process.listeners("beforeExit");
   const { transport } = recordingTransport();
   const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
   const hostile = new Error("x");
@@ -301,7 +300,13 @@ test("a broken SDK call inside reportError never throws, and a failing close is 
   assert.doesNotThrow(() => port.reportError({ error: hostile, context: { operation: "x" } }));
   const close = vi.spyOn(NodeClient.prototype, "close").mockRejectedValueOnce(new Error("close failed"));
   let calls = 0;
-  try { await dispose(); calls = close.mock.calls.length; } finally { close.mockRestore(); }
+  try { await dispose(); calls = close.mock.calls.length; } finally {
+    const client = close.mock.instances[0] as NodeClient | undefined;
+    close.mockRestore();
+    // The rejected mock skipped SDK teardown, including its process hook.
+    await client?.close(2_000);
+  }
+  assert.deepEqual(process.listeners("beforeExit"), baseline);
   assert.equal(calls, 1);
 });
 
