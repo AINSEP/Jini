@@ -38,10 +38,10 @@ test("downloadForms disables a backend form without a GET fallback and reports t
   assert.deepEqual(result.removed, [{ page: "/contact", url: "/forms/contact/submit", attribute: "action", reason: "needs-server" }]);
 });
 
-test("downloadForms reports retained sign-in links and leaves external receivers alone", () => {
+test("downloadForms disables local sign-in links and leaves external receivers alone", () => {
   const html = '<a href="/signin">Sign in</a><form action="https://receiver.example/send" method="post"></form>';
   const result = downloadForms({ html, page: "/", publicOrigin: "https://site.example", sourceEdits });
-  assert.equal(result.html, html);
+  assert.equal(result.html, '<a aria-disabled="true">Sign in</a><form action="https://receiver.example/send" method="post"></form>');
   assert.deepEqual(result.removed, []);
   assert.deepEqual(result.serverLinks, [{ page: "/", url: "/signin", attribute: "href", reason: "needs-server" }]);
 });
@@ -49,6 +49,7 @@ test("downloadForms reports retained sign-in links and leaves external receivers
 test("downloadForms reports a sign-in link published under a base path", () => {
   const html = '<a href="/docs/signin">Sign in</a>';
   const result = downloadForms({ html, page: "/docs", basePath: "/docs/", sourceEdits });
+  assert.equal(result.html, '<a aria-disabled="true">Sign in</a>');
   assert.deepEqual(result.serverLinks, [{ page: "/docs", url: "/signin", attribute: "href", reason: "needs-server" }]);
 });
 
