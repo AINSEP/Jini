@@ -65,11 +65,11 @@ function PresentationDropStatus({ ui, drop }: { drop: ReturnType<typeof usePrese
   </>;
 }
 
-function DeckImportArea({ ui, drop }: { ui: DocumentsUi; drop: ReturnType<typeof usePresentationDrop> }) {
+function DeckImportArea({ ui, drop, templates }: { templates: boolean; ui: DocumentsUi; drop: ReturnType<typeof usePresentationDrop> }) {
   const { useT, FileDropHint } = ui;
   const t = useT();
   return <div className="jini-office-deck-drop" data-over={drop.over || undefined}>
-    <FileDropHint label={t('Drop PowerPoint (.pptx) files')} over={drop.over} busy={drop.busy} />
+    <FileDropHint label={templates ? t('Drop PowerPoint (.pptx or .potx) files') : t('Drop PowerPoint (.pptx) files')} over={drop.over} busy={drop.busy} />
   </div>;
 }
 
@@ -110,7 +110,7 @@ function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook =
         <span aria-hidden="true"><Glyph name="add-line" /></span>{t('New deck')}
       </button>
     </>} />
-    {(library || importPresentation) && <DeckImportArea ui={ui} drop={drop} />}
+    {(library || importPresentation) && <DeckImportArea ui={ui} drop={drop} templates={Boolean(importPresentation)} />}
     {error && <div><p role="alert">{t(error)}</p><button className="jini-office-button" type="button" onClick={refresh}>{t('Retry')}</button></div>}
     <PresentationDropStatus ui={ui} drop={drop} />
     {library && <ImportedPresentations ui={ui} library={library} />}

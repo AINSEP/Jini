@@ -786,6 +786,7 @@ it('runs a chosen file import with the controls a host gets by default, and repo
   });
   await render(createElement(SlidesPage, { ui, bridge: { ...bridge, importPresentation } }));
   expect(host.querySelector('.jini-office-deck-drop')?.textContent?.trim()).toBeTruthy();
+  expect(host.querySelector('.jini-office-deck-drop')?.textContent).toContain('.potx');
   const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'bad.pptx')], configurable: true });
   await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });

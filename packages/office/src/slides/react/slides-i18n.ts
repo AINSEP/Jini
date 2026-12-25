@@ -1,4 +1,6 @@
 export const slidesEs = {
+  'Drop PowerPoint (.pptx) files': 'Suelta archivos de PowerPoint (.pptx)',
+  'Drop PowerPoint (.pptx or .potx) files': 'Suelta archivos de PowerPoint (.pptx o .potx)',
   'Presenter view': 'Vista del presentador',
   'Close': 'Cerrar',
   'Audience view': 'Vista del público',
