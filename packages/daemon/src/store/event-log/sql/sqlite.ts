@@ -33,7 +33,7 @@ import type {
 import {
   resolveMaxEntriesPerRun, assertValidReplayCursor, existingAppendResult,
   replayResult, replayLimit, rowToEntry, SQLITE_EVENT_LOG_SCHEMA, type SqliteEventLogReplayOptions,
-  type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
+  RUN_END_EVENT, type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
 } from './sqlite-policy.js';
 export { DEFAULT_MAX_ENTRIES_PER_RUN, SQLITE_EVENT_LOG_SCHEMA } from './sqlite-policy.js';
@@ -126,13 +126,20 @@ function prepareEventLogStatements(db: SqliteDb) {
   const selectRunIdsStmt = db.prepare<[], { run_id: string }>(
     'SELECT run_id FROM jini_event_log_runs ORDER BY run_id ASC',
   );
+  // The newest entry sits at next_cursor - 1, so each run costs one primary-key lookup.
+  const selectRunIdsToRestoreStmt = db.prepare<[string, number], { run_id: string }>(`
+    SELECT r.run_id FROM jini_event_log_runs r
+    LEFT JOIN jini_event_log_entries e ON e.run_id = r.run_id AND e.cursor = r.next_cursor - 1
+    WHERE e.cursor IS NULL OR e.event <> ? OR e.recorded_at >= ?
+    ORDER BY r.run_id ASC
+  `);
   const deleteRunEntriesStmt = db.prepare<[string]>(
     'DELETE FROM jini_event_log_entries WHERE run_id = ?',
   );
   const deleteRunStmt = db.prepare<[string]>('DELETE FROM jini_event_log_runs WHERE run_id = ?');
 
   return { getRunStmt, insertRunStmt, updateNextCursorStmt, getByDedupeStmt, insertEntryStmt, countEntriesStmt, evictOldestStmt,
-    selectEventStmt, selectAfterStmt, selectOldestStmt, selectRunIdsStmt, deleteRunEntriesStmt, deleteRunStmt };
+    selectEventStmt, selectAfterStmt, selectOldestStmt, selectRunIdsStmt, selectRunIdsToRestoreStmt, deleteRunEntriesStmt, deleteRunStmt };
 }
 
 function createSqliteAppendTransaction(db: SqliteDb, clock: Clock, storage: {
@@ -230,6 +237,9 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
     },
     async listRunIds(_args: Record<string, never>): Promise<readonly string[]> {
       return selectRunIdsStmt.all().map((row) => row.run_id);
+    },
+    async listRunIdsToRestore({ endedBefore }: { endedBefore: number }): Promise<readonly string[]> {
+      return statements.selectRunIdsToRestoreStmt.all(RUN_END_EVENT, endedBefore).map((row) => row.run_id);
     },
     async drop({ runId }: { runId: string }): Promise<void> {
       dropTxn(runId);

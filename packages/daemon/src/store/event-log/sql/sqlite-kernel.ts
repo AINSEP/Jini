@@ -7,7 +7,7 @@ import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Kysely } from 'kysely';
 import type { EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 import {
-  SQLITE_EVENT_LOG_SCHEMA, resolveMaxEntriesPerRun, assertValidReplayCursor,
+  SQLITE_EVENT_LOG_SCHEMA, RUN_END_EVENT, resolveMaxEntriesPerRun, assertValidReplayCursor,
   existingAppendResult, replayResult, rowToEntry, replayLimit, type SqliteEventLogReplayOptions,
   type SqliteEventLogDatabase, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
@@ -71,6 +71,9 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
       return run(async db => (await db.selectFrom('jini_event_log_runs').select('run_id')
         .orderBy('run_id').execute()).map(row => row.run_id));
     },
+    listRunIdsToRestore({ endedBefore }: { endedBefore: number }): Promise<readonly string[]> {
+      return run(db => runIdsToRestore({ db, endedBefore }));
+    },
     drop({ runId }: { runId: string }): Promise<void> {
       return kernel.transaction(() => run(async db => {
         await db.deleteFrom('jini_event_log_entries').where('run_id', '=', runId).execute();
@@ -79,6 +82,19 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
     },
     async close(_args: Record<string, never>): Promise<void> { /* Borrowed kernel: the host owns its lifetime. */ },
   };
+}
+
+/** One primary-key lookup per run: its newest entry sits at next_cursor - 1. */
+async function runIdsToRestore({ db, endedBefore }: { db: EventDatabase; endedBefore: number }): Promise<readonly string[]> {
+  const rows = await db.selectFrom('jini_event_log_runs as r')
+    .leftJoin('jini_event_log_entries as e', join => join.onRef('e.run_id', '=', 'r.run_id')
+      .on('e.cursor', '=', sql<number>`r.next_cursor - 1`))
+    .select('r.run_id')
+    .where(eb => eb.or([
+      eb('e.cursor', 'is', null), eb('e.event', '<>', RUN_END_EVENT), eb('e.recorded_at', '>=', endedBefore),
+    ]))
+    .orderBy('r.run_id').execute();
+  return rows.map(row => row.run_id);
 }
 
 /** Ensure using the shared DDL, or validate all required columns without issuing DDL/writes. */

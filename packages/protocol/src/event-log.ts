@@ -114,6 +114,12 @@ export interface EventLog {
   replay(input: { readonly runId: string; readonly afterCursor: string | null }): Promise<EventLogReplayResult>;
   /** Lists every run for which this log retains durable state. Used by a host at boot to rehydrate its `RunLifecycle` index. */
   listRunIds(input: Record<string, never>): Promise<readonly string[]>;
+  /**
+   * {@link listRunIds} without the runs whose newest retained event is an `'end'` recorded before
+   * `endedBefore` (epoch ms). A host restoring runs at boot uses it to leave long-finished history
+   * unread. A run it cannot judge must be listed. Optional: without it the host reads every run.
+   */
+  listRunIdsToRestore?(input: { readonly endedBefore: number }): Promise<readonly string[]>;
   /** Discards all retained state for `runId` (e.g. once a terminal run's retention window has passed). */
   drop(input: { readonly runId: string }): Promise<void>;
 }

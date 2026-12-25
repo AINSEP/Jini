@@ -9,6 +9,9 @@ import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntr
  */
 export const DEFAULT_MAX_ENTRIES_PER_RUN = 2000;
 
+/** @internal The event that closes a run; as a run's newest entry it means the run is finished. */
+export const RUN_END_EVENT = 'end';
+
 export interface SqliteEventLogOptions {
   /**
    * Maximum entries retained per run before the oldest are evicted. Defaults to

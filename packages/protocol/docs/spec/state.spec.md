@@ -22,6 +22,7 @@ The package defines state shapes and the EventLog storage port. It contains no m
 | Unknown run | Return `{kind:'unknown-run'}` rather than fabricate records |
 | Replay gap | Return requestedCursor and oldestAvailableCursor (nullable); caller chooses full resync or explicit error |
 | `listRunIds({})` | List runs with retained state for host rehydration |
+| `listRunIdsToRestore({endedBefore})` | Optional: the same list without runs whose newest event is an `end` recorded before `endedBefore` |
 | `drop({runId})` | Discard retained state for the run |
 
 The contract specifies no maximum log length, retention duration, global cursor order, cursor numeric width, dedupe lifetime after eviction, cross-process locking, or transactional relationship with another store. Those must be agreed with the chosen adapter. No state transitions are enforced by the TypeScript interface.

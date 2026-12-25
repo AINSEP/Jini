@@ -352,7 +352,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const { sealEmits, settleEmits } = queueHooks({ queue: prepared.prepared?.queue, requireRun });
   const lifecycle: RunLifecycle = {
     readFailureTrace,
-    rehydrate: createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle: () => lifecycle }),
+    rehydrate: createRunRehydrateMethod({ eventLog, terminalRetentionMs, dropEventsOnEviction: input.dropEventsOnEviction, rehydrateOne, getLifecycle: () => lifecycle }),
     start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice, recordExtras }),
     get: createRunGetMethod({ runs }),
     list: createRunListMethod({ runs }),
