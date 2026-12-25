@@ -8,7 +8,7 @@ import { LiveChatLaunchError, toWarmChatError } from '../live-chat/errors.js';
 import { chatPeerIdentity, legacyPeerName } from '../live-chat/identity.js';
 import { createLiveChatPool } from '../live-chat/pool.js';
 import type { PeerInboxMessage, PeerInboxPort } from '../live-chat/ports.js';
-import { createLiveChatRegistry, LIVE_CHAT_CRASH_LIMIT, LIVE_CHAT_CRASH_WINDOW_MS, type LiveChatRunInput } from '../live-chat/registry.js';
+import { createLiveChatRegistry, liveChatOf, LIVE_CHAT_CRASH_LIMIT, LIVE_CHAT_CRASH_WINDOW_MS, type LiveChatRunInput } from '../live-chat/registry.js';
 import type { LiveChatAdapter, LiveSession, LiveSessionPorts } from '../live-chat/session.js';
 
 const LIVE_DEF = getAgentDef({ id: 'claude' })!;
@@ -385,6 +385,7 @@ describe('live chat registry', () => {
     h.sessions[0]!.finish();
     const input = { runId: 'r2', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: false as const, resumeSessionId: 's1',
       warmChat: { workspaceId: 'w', principalId: 'ben', chatId: 'b', siteName: 'site' } };
+    expect(liveChatOf(input)).toBeUndefined();
     expect(await h.registry.preparePrompt({ def: LIVE_DEF, input })).toBe('hi');
     expect(h.sessions[0]!.stopped).toBe(false);
     expect(h.warnings).toEqual([]);
