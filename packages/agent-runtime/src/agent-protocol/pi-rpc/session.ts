@@ -500,10 +500,12 @@ function wirePiOutput({ run, child, stdout }: {
   const onError = (err: unknown) => failPi({ run, message: errorMessageOf({ error: err }) });
   stdout.on('data', onData);
   stdout.on('close', onClose);
+  stdout.on('error', onError);
   child.on('error', onError);
   run.detach.push(() => {
     stdout.off('data', onData);
     stdout.off('close', onClose);
+    stdout.off('error', onError);
     child.off('error', onError);
   });
 }
