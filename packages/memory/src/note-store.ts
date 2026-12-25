@@ -442,9 +442,9 @@ function parseIndexLinkIds(indexBody: string): Set<string> {
 }
 
 async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string },
-  { indexSnapshot }: { indexSnapshot?: string | undefined } = {},
+  { indexSnapshot }: { indexSnapshot: string },
 ): Promise<void> {
-  const current = indexSnapshot ?? await readIndex(s, { dataDir });
+  const current = indexSnapshot;
   const lines = current.split(/\r?\n/);
   const link = `${id}.md`;
   const safeName = escapeIndexText(name) || id;
@@ -461,10 +461,9 @@ async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, descr
   await writeIndex(s, { dataDir, body: lines.join('\n') }, { silent: true });
 }
 
-async function removeIndexLine(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
-  const current = await readIndex(s, { dataDir });
+async function removeIndexLine(s: NoteStoreState, { dataDir, id, indexSnapshot }: { dataDir: string; id: string; indexSnapshot: string }): Promise<void> {
   const link = `${id}.md`;
-  const lines = current.split(/\r?\n/).filter((line) => {
+  const lines = indexSnapshot.split(/\r?\n/).filter((line) => {
     const m = INDEX_LINK_RE.exec(line);
     return !m || m[2] !== link;
   });
@@ -489,7 +488,7 @@ async function writeEntryFile(s: NoteStoreState, { dataDir, id, input }: { dataD
 }
 
 async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput },
-  { silent, source, strict = false, indexSnapshot }: { silent?: boolean; source?: string; strict?: boolean; indexSnapshot?: string } = {},
+  { silent, source, strict = false, indexSnapshot }: { silent?: boolean; source?: string; strict?: boolean; indexSnapshot: string },
 ): Promise<NoteEntry> {
   const { name, description = '' } = input;
   await ensureIndexHasEntry(s, { dataDir, id, name, description }, { indexSnapshot });
@@ -501,8 +500,9 @@ async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dat
 
 async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, optional: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
   const id = checkedEntryId(s, input);
+  const indexSnapshot = await readIndex(s, { dataDir }, { strict: true });
   await writeEntryFile(s, { dataDir, id, input });
-  return finishEntryWrite(s, { dataDir, id, input }, optional);
+  return finishEntryWrite(s, { dataDir, id, input }, { ...optional, indexSnapshot });
 }
 
 function matchesNoteIdentity(note: NoteEntrySummary, input: Pick<NoteUpsertInput, 'name' | 'type'>): boolean {
@@ -537,6 +537,7 @@ async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
 async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
   if (!isValidId(id)) return;
   const { fsp } = s;
+  const indexSnapshot = await readIndex(s, { dataDir }, { strict: true });
   await s.assertHeld?.();
   try {
     // Unlink removes the directory entry without following symlinks.
@@ -545,7 +546,7 @@ async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string
   } catch (error) {
     if (!isMissingFile(error)) throw error;
   }
-  await removeIndexLine(s, { dataDir, id });
+  await removeIndexLine(s, { dataDir, id, indexSnapshot });
   emitChange(s, { kind: 'delete', id });
 }
 
