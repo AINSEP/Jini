@@ -1,4 +1,4 @@
-import { recordFailureCopy } from '@jini-ai/core/errors/reporter';
+import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { useCallback, useState } from "react";
 
 import { useFetchQuery } from "../../../react/kit.js";
@@ -32,6 +32,8 @@ interface AgentPluginDetailsModalDependencies {
   readonly port: Pick<AgentPluginsPort, "getAgentPluginFiles" | "getAgentPluginFileContent">;
   readonly t: Translate;
   readonly rules: Pick<PluginRules, "describeApiError" | "packageFilesRead" | "packageFilesViewState">;
+  /** Records a failed read and puts its error id in the message. */
+  readonly reporter?: Pick<ErrorReporter, "record">;
 }
 
 /**
@@ -40,23 +42,23 @@ interface AgentPluginDetailsModalDependencies {
  * @complexity One GET per `pluginId`; O(files) per render (capped server-side at 200) — see
  * {@link usePluginPackageFiles}.
  */
-export function useAgentPluginDetailsModal({ pluginId, port, t, rules }: AgentPluginDetailsModalDependencies): PluginPackageFilesController {
-  const listed = usePluginPackageFiles({ pluginId, queryRoot: "agent-plugins", port: { getPluginFiles: ({ id }, _optional = {}) => port.getAgentPluginFiles({ pluginId: id }) }, t, rules });
-  return { ...listed, selectedFile: useHostFileContent({ pluginId, port, t, file: listed.selectedFile }) };
+export function useAgentPluginDetailsModal({ pluginId, port, t, rules, reporter }: AgentPluginDetailsModalDependencies): PluginPackageFilesController {
+  const listed = usePluginPackageFiles({ pluginId, queryRoot: "agent-plugins", port: { getPluginFiles: ({ id }, _optional = {}) => port.getAgentPluginFiles({ pluginId: id }) }, t, rules, reporter });
+  return { ...listed, selectedFile: useHostFileContent({ pluginId, port, t, reporter, file: listed.selectedFile }) };
 }
 
 /** Fills in the selected file's text through the host's reader, one read per selected file. */
-function useHostFileContent({ pluginId, port, t, file }:
-  Pick<AgentPluginDetailsModalDependencies, "pluginId" | "port" | "t"> & { file: PackageFileView | null }): PackageFileView | null {
+function useHostFileContent({ pluginId, port, t, reporter, file }:
+  Pick<AgentPluginDetailsModalDependencies, "pluginId" | "port" | "t" | "reporter"> & { file: PackageFileView | null }): PackageFileView | null {
   const relativePath = file?.relativePath ?? "";
   const fetch = useCallback(async () => {
     try { return await port.getAgentPluginFileContent!({ pluginId, relativePath }); }
     catch (error) {
       throw new Error(recordFailureCopy({
         error, operation: "admin.agent-plugin-file", step: "Read a plugin package file", message: t("This file could not be read."),
-      }));
+      }, { reporter }));
     }
-  }, [port, pluginId, relativePath, t]);
+  }, [port, pluginId, relativePath, t, reporter]);
   const query = useFetchQuery({ key: ["agent-plugins", "file-content", pluginId, relativePath], fetch },
     { enabled: Boolean(port.getAgentPluginFileContent) && file?.content === null, staleTime: 0 });
   if (file?.content !== null) return file;
