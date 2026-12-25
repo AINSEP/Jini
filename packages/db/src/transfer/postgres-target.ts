@@ -1,5 +1,6 @@
 import { FOREIGN_SCHEMA_SIGNAL, COUNT_MISMATCH_SIGNAL } from "./signals.js";
 import { spawn } from "node:child_process";
+import { pipeline } from "node:stream/promises";
 
 /**
  * @file The Postgres side of a database transfer, behind a port, plus its P0 adapter.
@@ -140,19 +141,24 @@ function runPsql(env: Record<string, string>, args: readonly string[], chunks: I
     child.stderr.setEncoding("utf8").on("data", (data: string) => {
       if (stderr.length < MAX_DIAGNOSTIC_CHARS) stderr += data.slice(0, MAX_DIAGNOSTIC_CHARS - stderr.length);
     });
-    child.on("error", () => resolve({ ok: false, error: "psql could not be started" }));
+    const writing = new AbortController();
+    const input = chunks === null
+      ? Promise.resolve().then(() => { child.stdin.end(); })
+      : pipeline(chunks, child.stdin, { signal: writing.signal });
+    const inputFailed = input.then(() => false, () => true);
+    child.stdin.on("error", () => undefined);
+    child.on("error", () => {
+      writing.abort();
+      resolve({ ok: false, error: "psql could not be started" });
+    });
     child.on("close", (code) => {
+      writing.abort();
       if (code !== 0) resolve(failureFrom({ stderr }));
       else if (outputExceeded) resolve({ ok: false, error: "psql query output exceeded the size limit" });
-      else resolve({ ok: true, value: stdout });
+      else void inputFailed.then((failed) => resolve(failed
+        ? { ok: false, error: "psql input could not be sent" }
+        : { ok: true, value: stdout }));
     });
-    child.stdin.on("error", () => undefined);
-    void (async () => {
-      for (const chunk of chunks ?? []) {
-        if (!child.stdin.write(chunk)) await new Promise((drain) => child.stdin.once("drain", drain));
-      }
-      child.stdin.end();
-    })();
   });
 }
 
