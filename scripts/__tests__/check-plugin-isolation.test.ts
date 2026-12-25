@@ -225,11 +225,12 @@ describe('plugin package installation isolation', () => {
         .toThrow('unexpected packed file dist/observability-opentelemetry/contract.js');
     });
 
-    it('accepts the reviewed shared module that published provider libraries import', () => {
-      expect(pack(['package/dist/export-attributes.js', 'package/dist/export-attributes.d.ts'])).not.toThrow();
-    });
+    it.each(['export-attributes', 'telemetry-reporter'])(
+      'accepts the reviewed shared module that published provider libraries import: %s', name => {
+        expect(pack([`package/dist/${name}.js`, `package/dist/${name}.d.ts`])).not.toThrow();
+      });
 
-    it.each(['dist/telemetry-reporter.js', 'dist/export-attributes.js.map', 'dist/export-attributes/index.js'])(
+    it.each(['dist/attribution.js', 'dist/telemetry-reporter.js.map', 'dist/export-attributes.js.map', 'dist/export-attributes/index.js'])(
       'refuses any other file beside the provider library folders: %s', path => {
         expect(pack([`package/${path}`])).toThrow(`@jini-ai/provider-plugins: unexpected packed file ${path}`);
       });
