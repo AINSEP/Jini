@@ -19,7 +19,7 @@ describe("redactSecretShapes: lists and objects under a secret name", () => {
     [`Authorization: Token token="${value}"`, `Authorization: Token ${AUTH}"${MASK}"`],
     [`headers["cookie"] = ["sid=${value}", "t=${second}"]`, `headers["cookie"] = ["${MASK}", "${MASK}"]`],
     [`{"password": {"current": "${value}", "previous": "${second}"}}`, `{"password": {"current": "${MASK}", "previous": "${MASK}"}}`],
-    [`{"password":{"outer":{"inner":{"value":"${value}"}},"other":"${second}"},"public":"keep"}`,
+    [`{"password":{"outer":{"inner":{"value":"{${value}"}},"other":"${second}"},"public":"keep"}`,
       `{"password":{"outer":{"inner":{"value":"${MASK}"}},"other":"${MASK}"},"public":"keep"}`],
     // Serialized once more, as inside a log line: the closing escape must survive.
     [JSON.stringify({ message: `Authorization: "Bearer ${value}"` }), JSON.stringify({ message: `Authorization: "Bearer ${AUTH}"` })],

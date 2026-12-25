@@ -56,9 +56,18 @@ export function createEvidenceMasking(tags: SqliteTraceTags) {
     return active;
   }
 
+  /**
+   * The former in-memory marker update:
+   * Returns what to run once the transaction has committed, so a report that rolls back covers nothing.
+   * SQLite now records the rule in the same transaction as the evidence.
+   */
   async function withhold(db: SqliteTraceDatabase, cache: TraceOwners, traceId: string, secrets: readonly string[], budget: ReturnType<typeof evidenceBudget>): Promise<void> {
+    // A report that waited behind many others may have lost its place. Without it, its own row would be blank.
+    // Reading the committed rule here removes that dependency on a queued report's cache entry.
     const prior = await rule(db, cache, traceId);
     if (prior === null) return;
+    // Secrets that a committed report has already removed from this trace's saved evidence.
+    // Those are in prior, so only new ones can require another scan.
     const additions = [...new Set(secrets.filter(secret => !prior?.includes(secret)))];
     // Every row saved since then was masked or blanked on its way in. Measuring the trace again could
     // only withhold a long one that is already clean.

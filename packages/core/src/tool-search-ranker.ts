@@ -344,7 +344,7 @@ function prioritizeSearchPhrases(hits: ToolSearchHit[], matches: ReadonlySet<num
  * Analyzes the rows once and builds the engine's index; searches are read-only and may run any
  * number of times. The engine defaults to the built-in BM25F engine.
  * @complexity Analysis is linear in total row text; search cost is the engine's, plus sorting h hits
- * in O(h log h).
+ * in O(h log h). Intent matching also visits each hit's authored examples.
  */
 export function createToolSearchIndex(
   { rows }: { rows: readonly object[] },
