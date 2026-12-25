@@ -329,6 +329,7 @@ it('presents with one exit, named controls and the slide focused', async () => {
 
 it('closes the New deck pop-up from its named X button', async () => {
   await render(slidesPage(fakeHost()));
+  expect(button('New deck').textContent).toContain('New deck');
   await press(button('New deck'));
   const close = host.querySelector('dialog')!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
   expect(close.textContent).toBe('');
@@ -784,6 +785,7 @@ it('runs a chosen file import with the controls a host gets by default, and repo
     throw Object.assign(new Error('The file is damaged.'), { code: 'bad-format' });
   });
   await render(createElement(SlidesPage, { ui, bridge: { ...bridge, importPresentation } }));
+  expect(host.querySelector('.jini-office-deck-drop')?.textContent).toContain('Drop PowerPoint');
   const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'bad.pptx')], configurable: true });
   await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });
