@@ -118,6 +118,11 @@ contains only live card IDs, targets and options. It carries no continuation, ow
 Only the user-facing resume route should call `claimCard`. Never publish that route or answer port
 as an agent tool, and keep it outside the pages controlled by browser tool bindings.
 
+To include an accepted decision in a trace, pass `{ audit: { actorId, record } }` as the second
+argument to `claimCard`. Take `actorId` from the authenticated request. The callback receives the
+card, thread and parent run IDs, the actor, the registry timestamp in milliseconds, and the
+accepted decision. Free-form answers are recorded as `{ kind: 'custom' }`.
+
 ### MCP elicitation mapping
 
 Choice cards use the [form-mode elicitation schema](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation#requested-schema)

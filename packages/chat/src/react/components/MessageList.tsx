@@ -71,7 +71,8 @@ function renderMessageRow(
   { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, messageNotices, ...rowProps }: TranscriptRowProps = {},
 ) {
   const runStreaming = isLast && isStreaming && !isTerminalRunStatus({ status: message.runStatus });
-  const approvalCards = approvalCardsByMessageId?.[message.id];
+  const approvalCards = approvalCardsByMessageId && Object.hasOwn(approvalCardsByMessageId, message.id)
+    ? approvalCardsByMessageId[message.id] : undefined;
   return (
     <MessageRow
       key={message.id}

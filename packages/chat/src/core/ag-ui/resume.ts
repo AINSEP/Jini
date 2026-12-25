@@ -4,7 +4,7 @@ import { RunAgentInputSchema } from '@ag-ui/core/schemas';
 import { MCP_UI_ACTION_PLAN_META_KEY, MCP_UI_EXPIRES_AT_META_KEY } from '@jini-ai/protocol/mcp-ui';
 import { SURFACE_EXCHANGE_META } from '../surface-recovery.js';
 import type { AgUiEvent } from './event-projection.js';
-import { readApprovalCardAnswer, readApprovalCardRequest, type ApprovalCardAnswer, type ApprovalCardReopenResult, type ApprovalCardRequest } from './approval-cards.js';
+import { readApprovalCardAnswer, readApprovalCardRequest, readApprovalChoiceSchema, type ApprovalCardAnswer, type ApprovalCardReopenResult, type ApprovalCardRequest } from './approval-cards.js';
 import { prepareApprovalCardReopen, reopenParkedApprovalCard, type ApprovalCardReopenOptions, type ParkedApprovalReopen } from './approval-card-reopen.js';
 export type { ApprovalCardReopenOptions } from './approval-card-reopen.js';
 
@@ -124,10 +124,18 @@ interface AgUiResumeRegistry<State> {
 type CardClaim<State> = { entry: AgUiResumeRecord<State>; runId: string; answer: ApprovalCardAnswer | 'cancelled';
   /** The host uses this snapshot for an opt-in reopenable call's effect. */
   boundCall?: { readonly input: unknown } };
+type CardAnswerAudit = {
+  /** The actor ID from the authenticated response transport. */
+  readonly actorId: string;
+  readonly record: (answer: {
+    cardId: string; threadId: string; parentRunId: string; actorId: string; answeredAtMs: number;
+    decision: ApprovalCardAnswer | { kind: 'custom' };
+  }) => void | Promise<void>;
+};
 interface AgUiCardResumeAccess<State> {
   parkCard(required: Omit<AgUiResumeRecord<State>, 'interruptId'> & { card: ApprovalCardRequest },
     optional?: { reopen?: ApprovalCardReopenOptions }): boolean;
-  claimCard(required: { input: unknown; ownerKey: string }, optional?: Empty): CardClaim<State> | undefined;
+  claimCard(required: { input: unknown; ownerKey: string }, optional?: { audit?: CardAnswerAudit }): CardClaim<State> | undefined;
   /** Called only by the authenticated user transport, never by an agent tool. */
   reopenCard(required: PauseAddress & { cardId: string }, optional?: Empty): Promise<ApprovalCardReopenResult>;
   /** Project scoped pending data into the model's context, without issuing a tool or an answer right. */
@@ -172,7 +180,7 @@ function claimResume<State>(required: ClaimRequest<State>): ReturnType<AgUiResum
   return entry ? { entry, runId: match.runId, decision } : undefined;
 }
 
-function claimCardResume<State>(required: ClaimRequest<State> & { nowMs: () => number }): CardClaim<State> | undefined {
+function claimCardResume<State>(required: ClaimRequest<State> & { nowMs: () => number; audit: CardAnswerAudit | undefined }): CardClaim<State> | undefined {
   const match = addressedSlot(required);
   if (!match?.slot.entry.card) return undefined;
   const { entry: pending } = match.slot;
@@ -182,7 +190,28 @@ function claimCardResume<State>(required: ClaimRequest<State> & { nowMs: () => n
     card: match.slot.entry.card, payload: match.answer.payload,
   });
   if (answer === undefined) return undefined;
-  return takeCardClaim({ table: required.table, slot: match.slot, runId: match.runId, answer });
+  const claim = takeCardClaim({ table: required.table, slot: match.slot, runId: match.runId, answer });
+  auditCardAnswer({ audit: required.audit, claim, card: match.slot.entry.card, nowMs: required.nowMs });
+  return claim;
+}
+
+function auditCardAnswer<State>({ audit, claim, card, nowMs }: {
+  audit: CardAnswerAudit | undefined; claim: CardClaim<State> | undefined; card: ApprovalCardRequest; nowMs: () => number;
+}): void {
+  if (!audit || !claim || claim.answer === 'cancelled') return;
+  const { actorId, record } = audit;
+  const { interruptId: cardId, threadId, parentRunId } = claim.entry;
+  const decision = auditableDecision({ card, answer: claim.answer });
+  // Audit is observe-only. Its sink cannot take away an accepted answer.
+  try {
+    void Promise.resolve(record({ cardId, threadId, parentRunId, actorId, answeredAtMs: nowMs(), decision })).catch(() => {});
+  } catch { /* Keep the accepted answer. */ }
+}
+
+function auditableDecision({ card, answer }: { card: ApprovalCardRequest; answer: ApprovalCardAnswer }): ApprovalCardAnswer | { kind: 'custom' } {
+  if (card.kind !== 'choice' || answer.kind !== 'choice') return answer;
+  const field = readApprovalChoiceSchema({ requestedSchema: card.requestedSchema });
+  return field?.options.some(option => option.value === answer.value) ? answer : { kind: 'custom' };
 }
 
 function takeCardClaim<State>({ table, slot, runId, answer }: {
@@ -230,8 +259,8 @@ function cardResumeAccess<State>(ports: CardResumePorts<State>): AgUiCardResumeA
       const reissue = reopen ? reopenBinding({ options: reopen, expiresAtMs: entry.expiresAtMs }) : {};
       return park({ ...entry, ...reissue, interruptId: card.id, card });
     },
-    claimCard({ input, ownerKey }, _optional = {}): CardClaim<State> | undefined {
-      return claimCardResume({ input, ownerKey, maxWireIdChars, table, nowMs });
+    claimCard({ input, ownerKey }, { audit } = {}): CardClaim<State> | undefined {
+      return claimCardResume({ input, ownerKey, maxWireIdChars, table, nowMs, audit });
     },
     reopenCard: address => reopenCard({ ports, address }),
     readCardContext(address, _optional = {}): ReturnType<AgUiCardResumeAccess<State>['readCardContext']> {
