@@ -185,7 +185,14 @@ export function useSketchSaveWorkflow(params: UseSketchSaveWorkflowParams): Sket
   const toastRef = useLatestRef(toast);
 
   const handleSave = useCallback(async () => {
-    const ok = await onSaveRef.current(currentScene());
+    let ok: boolean | void;
+    try {
+      ok = await onSaveRef.current(currentScene());
+    } catch {
+      hideSaved();
+      setToast({ message: tRef.current('Could not save sketch'), tone: 'error' });
+      return;
+    }
     if (ok === false) {
       hideSaved();
       return;
