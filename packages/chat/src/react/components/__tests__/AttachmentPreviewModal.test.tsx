@@ -144,8 +144,8 @@ describe('AttachmentPreviewModal', () => {
       ...defaultAttachmentPreviewModalHooks,
       useAttachmentPreviewModal: (props) => useAttachmentPreviewModal(props, { readText }),
     }} />);
-    const status = await screen.findByRole('status');
-    expect(status).toHaveTextContent('The attachment could not be read as text.');
+    const status = await screen.findByText('The attachment could not be read as text.');
+    expect(status).toHaveAttribute('role', 'status');
     expect(readText).toHaveBeenCalledTimes(1);
   });
 
