@@ -107,6 +107,7 @@ interface RecorderCtx {
   captureOptions: { mode: NonNullable<AiTraceRecorderOptions['capture']>; maxChars: AiTraceRecorderOptions['maxCapturedChars']; exactSecrets: AiTraceRecorderOptions['exactSecrets'] };
   pending: Map<string, PendingTool[]>;
   seenTools: Set<string>;
+  attributedBridges: Set<string>;
   /** Recorded bridge calls by id, with whether each failed, so the CLI's own report of one is not counted again. */
   // A wrapper can identify the bridge execution before the bridge result arrives.
   bridged: Map<string, boolean>;
@@ -268,6 +269,12 @@ function closeTurn(c: RecorderCtx): void {
   if (!c.turn) return;
   const open = c.turn;
   const endedAt = c.now();
+  // A CLI echo can arrive after usage closed the turn that ran the bridge.
+  for (const key of open.toolKeys) {
+    if (!key.startsWith('bridge:')) continue;
+    if (c.attributedBridges.has(key)) open.toolKeys.delete(key);
+    else c.attributedBridges.add(key);
+  }
   const usage = open.usage;
   const { costUsd, costSource } = resolveCost({ c, usage, reported: open.reportedCost });
   const errorContent = capture({ c, text: open.error });
@@ -410,8 +417,8 @@ function linkToolResult(c: RecorderCtx, { tool, link }: { tool: PendingTool; lin
   if (link === null || bridgeKey(tool) !== undefined) return tool;
   const linked = { ...tool, delegatedToolUseId: link };
   if (c.turn?.id === tool.turnId) {
-    c.turn.toolKeys.delete(turnToolKey(tool));
-    c.turn.toolKeys.add(turnToolKey(linked));
+    // A result without a matching request must not add a call to this generation.
+    if (c.turn.toolKeys.delete(turnToolKey(tool))) c.turn.toolKeys.add(turnToolKey(linked));
   }
   return linked;
 }
@@ -593,6 +600,7 @@ function createRecorderCtx(
     captureOptions: { mode, maxChars: options.maxCapturedChars, exactSecrets: options.exactSecrets },
     pending: new Map<string, PendingTool[]>(),
     seenTools: new Set<string>(),
+    attributedBridges: new Set<string>(),
     bridged: new Map<string, boolean>(),
     totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null },
     model: options.model ?? null,
