@@ -1,0 +1,26 @@
+import { expect, it, vi } from 'vitest';
+import { readAgentPluginPageNav } from '../agent-plugin-pages.js';
+
+it('reads only valid active trusted navigation declarations and orders them by priority', async () => {
+  const page = { route: '/library', label: 'Library', html: 'ui/index.html', group: 'content', icon: 'book' };
+  const plugin = (pluginId: string, declarations: unknown) => ({
+    trusted: { pluginId, readPageText: async () => JSON.stringify({ extensions: { jini: { page: declarations } } }) },
+  });
+  const findTrustedPluginPackages = vi.fn(async () => [
+    plugin('library', { ...page, order: 10 }),
+    { refusal: 'inactive' },
+    plugin('legacy', { html: page.html }),
+    plugin('external', { ...page, route: '//example.com' }),
+    plugin('overview', { ...page, label: 'Overview', route: '/overview' }),
+  ]);
+
+  const entries = await readAgentPluginPageNav({ workspaceId: 'workspace', ports: { findTrustedPluginPackages } });
+
+  expect(findTrustedPluginPackages).toHaveBeenCalledExactlyOnceWith({
+    workspaceId: 'workspace', filename: 'plugin.json', contribution: 'plugin pages', requireActive: true,
+  });
+  expect(entries).toEqual([
+    { pluginId: 'overview', route: '/overview', label: 'Overview', group: 'content', icon: 'book', view: { kind: 'html', entryPath: page.html } },
+    { pluginId: 'library', route: page.route, label: page.label, group: 'content', icon: 'book', order: 10, view: { kind: 'html', entryPath: page.html } },
+  ]);
+});

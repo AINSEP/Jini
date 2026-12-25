@@ -1,4 +1,5 @@
 import type { Express, Request } from 'express';
+import { z } from 'zod';
 import { sendWebResponse } from './node-response.js';
 interface TrustedPluginPage {
   readonly pluginId: string;
@@ -35,6 +36,44 @@ export interface AgentPluginPageRoutePorts<Plugin extends TrustedPluginPage> ext
 
 function unavailable(): Response {
   return Response.json({ ok: false, error: { code: 'PLUGIN_PAGE_NOT_FOUND', message: 'The plugin page or requested asset is unavailable.' } }, { status: 404, headers });
+}
+
+const navPageManifest = z.object({
+  extensions: z.object({ jini: z.object({ page: z.object({
+    route: z.string().regex(/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/),
+    label: z.string().trim().min(1),
+    icon: z.string().trim().min(1).optional(),
+    group: z.string().trim().min(1).optional(),
+    order: z.number().optional(),
+    html: z.string().trim().min(1),
+  }) }) }),
+});
+
+async function readNavEntry<Plugin extends TrustedPluginPage>(verdict: PluginVerdict<Plugin>) {
+  if (!('trusted' in verdict) || !verdict.trusted.readPageText) return undefined;
+  const plugin = verdict.trusted;
+  try {
+    const result = navPageManifest.safeParse(JSON.parse(await plugin.readPageText!({ filename: 'plugin.json' })));
+    if (!result.success) return undefined;
+    const { html, ...nav } = result.data.extensions.jini.page;
+    return { pluginId: plugin.pluginId, ...nav, view: { kind: 'html' as const, entryPath: html } };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads navigation contributions for a workspace that the host has already authorized. */
+export async function readAgentPluginPageNav<Plugin extends TrustedPluginPage>({ workspaceId, ports }: {
+  workspaceId: string;
+  ports: Pick<AgentPluginPageReaderPorts<Plugin>, 'findTrustedPluginPackages'>;
+}) {
+  const verdicts = await ports.findTrustedPluginPackages({
+    workspaceId, filename: 'plugin.json', contribution: 'plugin pages', requireActive: true,
+  });
+  const entries = await Promise.all(verdicts.map(readNavEntry));
+  return entries.filter(entry => entry !== undefined).sort(
+    (left, right) => (left.order ?? 0) - (right.order ?? 0) || left.pluginId.localeCompare(right.pluginId),
+  );
 }
 
 async function readPage<Plugin extends TrustedPluginPage>(plugin: Plugin, ports: AgentPluginPageReaderPorts<Plugin>) {
