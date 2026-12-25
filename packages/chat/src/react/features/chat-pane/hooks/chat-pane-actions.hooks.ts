@@ -19,9 +19,9 @@ export function usePaneActions({ environment, prompt, turns }: {
   environment: PaneEnvironment; prompt: PanePrompt; turns: PaneTurns;
 }, _optional = {}): PaneActions {
   const { queueActions, sendGuardedPrompt, discardQueuedUploads } = prompt;
-  const { answerWaitingQuestion, sendOrdinaryTurn, sendIntoRunningTurn } = turns;
+  const { answerWaitingQuestion, sendOrdinaryTurn, sendIntoRunningTurn, sendTextTurn } = turns;
   const send = usePaneSend({ ...environment, queueActions, answerWaitingQuestion, sendOrdinaryTurn });
-  const { retrySend, sendAsNewMessage, interruptSend } = useRetryAndNewMessage({ ...environment, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn });
+  const { retrySend, sendAsNewMessage, interruptSend } = useRetryAndNewMessage({ ...environment, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn, sendTextTurn });
   const cancelQueued = useCancelQueued({ ...environment, queueActions, discardQueuedUploads });
   const cancelQueuedMessage = queueActions.remove;
   const recovery = useQueuedFlushEffect({ ...environment, cancelQueued, queueActions, sendGuardedPrompt, sendIntoRunningTurn });
@@ -73,8 +73,8 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
   ]);
 }
 
-function useRetryAndNewMessage({ state, controllers, composerState, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn }: PaneEnvironment
-  & Pick<PanePrompt, 'queueActions' | 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendOrdinaryTurn'> & Pick<UseChatPaneResult, 'send'>, _optional = {}): Pick<UseChatPaneResult, 'retrySend' | 'sendAsNewMessage' | 'interruptSend'> {
+function useRetryAndNewMessage({ state, controllers, composerState, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn, sendTextTurn }: PaneEnvironment
+  & Pick<PanePrompt, 'queueActions' | 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendOrdinaryTurn' | 'sendTextTurn'> & Pick<UseChatPaneResult, 'send'>, _optional = {}): Pick<UseChatPaneResult, 'retrySend' | 'sendAsNewMessage' | 'interruptSend'> {
   const { composer } = controllers;
   const { latestComposerRef, sendBlocker } = composerState;
   const { refusedSendRef, startingPromptRef, deliveringTypedAnswerRef, submittedComposerRef, setTypedAnswerNotice, guard } = state;
@@ -91,13 +91,17 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     await sendGuardedPrompt({ redaction: refused.redaction, origin, provenance: refused.provenance, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
   }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
-  const sendAsNewMessage = useCallback(async () => {
+  const sendAsNewMessage = useCallback(async (text?: string) => {
+    if (text !== undefined) {
+      if (!queueActions.isReserved()) await sendTextTurn(text);
+      return;
+    }
     const prompt = composer.draft.trim();
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
     await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }), provenance: composer.readDraftProvenance?.() });
-  }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions]);
+  }, [composer, guard.clearNotice, sendOrdinaryTurn, sendTextTurn, queueActions]);
 
   // A send shortcut must honor the same mid-run delivery contract as the Send button.
   // Unsupported agents wait behind the current reply; explicit Stop and queued Send now cancel it.
