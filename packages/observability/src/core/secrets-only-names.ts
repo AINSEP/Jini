@@ -76,8 +76,10 @@ export const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before,
 // Strings held in an object under a label that names a secret, one object inside it included. A schema
 // describes the secret and holds none.
 const SCHEMA = String.raw`[^{}]{0,256}?(?<![\w$])type\\?["']?\s{0,8}:\s{0,8}\\?["'](?:string|number|integer|boolean|object|array|null)\\?["']`;
-const INNER_OBJECT = String.raw`\{[^{}]{0,2048}(?:\{[^{}]{0,2048}\}[^{}]{0,2048}){0,64}\}`;
-const OBJECT_PART = String.raw`${LISTED_STRING}|[^{}"'\\]{1,256}|\\(?!["'])|${INNER_OBJECT}`;
+// Treat braces in quoted values as text, and consume each plain run in one piece.
+const OBJECT_TEXT = String.raw`${LISTED_STRING}|[^{}"'\\]+(?=[{}"'\\]|$)|\\(?!["'])`;
+const INNER_OBJECT = String.raw`\{(?:${OBJECT_TEXT}|\{(?:${OBJECT_TEXT}){0,2048}\}){0,2048}\}`;
+const OBJECT_PART = String.raw`${OBJECT_TEXT}|${INNER_OBJECT}`;
 const OBJECT_NAME = String.raw`(?<![A-Za-z0-9])(?:${LABELED_SECRET_LABELS})${KEY_END}\s{0,64}[:=]\s{0,64}\{`;
 export const OBJECT_START: NamedStart = {
   start: String.raw`()([:\[(,]\s{0,64})`,

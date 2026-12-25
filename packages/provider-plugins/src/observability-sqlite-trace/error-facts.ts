@@ -85,11 +85,17 @@ interface ReportScope {
   evidence: ReturnType<typeof createEvidenceMasking>;
   tags: SqliteTraceTags;
   input: TraceErrorRecord;
-  /** The new secrets of this report alone. */
+  /**
+   * The new secrets of this report alone. `owner` also holds those of earlier reports on its trace.
+   * The rule stored in SQLite now carries the earlier secrets in place of the in-memory owner.
+   */
   secrets: readonly string[];
 }
 
-/** The rule for the report's own rows, committed with the report and any retroactive masking. */
+/**
+ * The rule for the report's own rows, and what to run once they have committed.
+ * The latter used to be an in-memory update. The rule now commits with the report itself.
+ */
 async function reportRule({ db, cache, evidence, tags, input, secrets }: ReportScope) {
   const [old] = await db.query({
     sql: `SELECT trace_id, provisional FROM errors WHERE ${SAME_TAGS} AND error_id = ?`,
