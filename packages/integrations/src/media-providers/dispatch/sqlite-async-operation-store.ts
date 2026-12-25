@@ -134,13 +134,22 @@ export async function createSqliteAsyncOperationStore(
 ): Promise<SqliteAsyncOperationStore> {
   const open = injectedOpen ?? options.open ?? await loadMediaSqliteOpener({});
   const db = open(dbPath, {});
-  db.pragma('journal_mode = WAL');
-  initializeAsyncOperationSchema(db);
-  const statements = prepareAsyncOperationStatements(db);
-  const leases = prepareAsyncOperationLeaseStatements(db);
-  const writes = createAsyncOperationWriteTransactions(db, statements);
-  const polling = createAsyncOperationPollingTransactions(db, leases);
-  return createAsyncOperationMethods(db, { ...statements, ...leases }, { ...writes, ...polling });
+  try {
+    db.pragma('journal_mode = WAL');
+    initializeAsyncOperationSchema(db);
+    const statements = prepareAsyncOperationStatements(db);
+    const leases = prepareAsyncOperationLeaseStatements(db);
+    const writes = createAsyncOperationWriteTransactions(db, statements);
+    const polling = createAsyncOperationPollingTransactions(db, leases);
+    return createAsyncOperationMethods(db, { ...statements, ...leases }, { ...writes, ...polling });
+  } catch (error) {
+    try {
+      db.close();
+    } catch {
+      // Preserve the initialization error if closing also fails.
+    }
+    throw error;
+  }
 }
 
 function initializeAsyncOperationSchema(db: ReturnType<SqliteSyncOpener>) {

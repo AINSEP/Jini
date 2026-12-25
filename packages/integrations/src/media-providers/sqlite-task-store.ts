@@ -135,14 +135,23 @@ export async function createSqliteMediaTaskStore(
   const dbPath = typeof required === 'string' ? required : required.dbPath;
   const open = (typeof required === 'string' ? undefined : required.open) ?? options.open ?? await loadMediaSqliteOpener({});
   const db = open(dbPath, {});
-  db.pragma('journal_mode = WAL');
+  try {
+    db.pragma('journal_mode = WAL');
 
-  initializeMediaTaskSchema(db);
-  const statements = prepareMediaTaskStatements(db);
-  const writeRow = createMediaTaskRowWriter(statements);
-  const transactions = createMediaTaskWriteTransactions({ db, statements, writeRow });
-  const reconcileTxn = createMediaTaskReconcileTransaction({ db, statements, writeRow });
-  return createMediaTaskMethods({ db, statements, transactions: { ...transactions, reconcileTxn } });
+    initializeMediaTaskSchema(db);
+    const statements = prepareMediaTaskStatements(db);
+    const writeRow = createMediaTaskRowWriter(statements);
+    const transactions = createMediaTaskWriteTransactions({ db, statements, writeRow });
+    const reconcileTxn = createMediaTaskReconcileTransaction({ db, statements, writeRow });
+    return createMediaTaskMethods({ db, statements, transactions: { ...transactions, reconcileTxn } });
+  } catch (error) {
+    try {
+      db.close();
+    } catch {
+      // Preserve the initialization error if closing also fails.
+    }
+    throw error;
+  }
 }
 
 function initializeMediaTaskSchema(db: ReturnType<SqliteSyncOpener>) {
