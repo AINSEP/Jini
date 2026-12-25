@@ -119,6 +119,7 @@
 
 .jini-connectors-page :is(button:not(.jini-connectors-tabs__tab), input:not([type='checkbox']), textarea),
 .jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea),
+button.jini-connectors-card__action,
 .jini-connectors-card__action:any-link {
   max-width: 100%;
   padding: 0.4rem 0.75rem;
@@ -129,6 +130,8 @@
   font: inherit;
 }
 .jini-connectors-card__action:any-link {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   text-decoration: none;
