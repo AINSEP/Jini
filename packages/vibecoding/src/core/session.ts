@@ -189,18 +189,22 @@ async function withTurn<T>(
     return await history.transaction({ work: recording => scopedTurnEdits({ context, session, recording, work: input.work }) },
       { ...options, turnId: input.turnId });
   } finally {
-    commit(context, { canUndo: history.canUndo(), canRedo: history.canRedo() });
+    commit(context, {});
   }
 }
 
-/** Replaces `current` with a fresh object carrying `patch`, then notifies subscribers. A fresh
- *  `partContent` Map reference is handed out only when the map's contents actually changed
- *  (callers pass a new Map in `patch` for that case); reusing the same Map reference otherwise
- *  is what keeps an unrelated status change (e.g. `'loading'` -> `'ready'`) from invalidating a
- *  component's memoized read of `partContent`. */
+/** Copy the live cache only at publication. A patch can cross several awaits while
+ *  other operations update the cache and history. Status-only patches retain the
+ *  previous snapshot's map identity. */
 function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapshot>): void {
-  const { listeners } = context;
-  context.current = { ...context.current, ...patch };
+  const { listeners, history } = context;
+  context.current = {
+    ...context.current,
+    ...patch,
+    ...(patch.partContent ? { partContent: new Map(context.partContent) } : {}),
+    canUndo: history.canUndo(),
+    canRedo: history.canRedo(),
+  };
   for (const listener of listeners) listener();
 }
 
@@ -215,7 +219,7 @@ function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapsho
  * `useSyncExternalStore` subscriber re-rendering on every commit.
  */
 async function run<T>(context: SessionContext, work: () => Promise<{ result: T; patch: Partial<VibecodingSessionSnapshot> }>, current = () => true): Promise<T> {
-  const { history, applyTurn, partContent } = context;
+  const { applyTurn, partContent } = context;
   commit(context, { status: 'loading' });
   try {
     const { result, patch } = await work();
@@ -230,7 +234,7 @@ async function run<T>(context: SessionContext, work: () => Promise<{ result: T; 
       // A rejected replay proves those cached values are no longer safe to serve.
       for (const id of thrown.conflicts) invalidateContent(context, id);
     }
-    commit(context, { status: 'error', lastError: message, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() });
+    commit(context, { status: 'error', lastError: message, partContent });
     throw thrown;
   }
 }
@@ -256,15 +260,15 @@ function cacheChange(context: SessionContext, change: PartChange, side: 'after' 
 
 /** Mirrors a recorded snapshot restore in the cache and re-reads the part list it may have grown. */
 async function restoredPatch(context: SessionContext, entry: HistoryEntry): Promise<Partial<VibecodingSessionSnapshot>> {
-  const { target, history, applyTurn, partContent } = context;
+  const { target, applyTurn, partContent } = context;
   if (applyTurn) invalidateContent(context);
   else for (const change of entry.changes) cacheChange(context, change, 'after');
   const parts = await target.listParts();
-  return { parts, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() };
+  return { parts, partContent };
 }
 
 function refresh(context: SessionContext): Promise<void> {
-  const { target, history, applyTurn, partContent } = context;
+  const { target, applyTurn, partContent } = context;
   return run(context, async () => {
     const parts = await target.listParts();
     if (applyTurn) invalidateContent(context);
@@ -276,13 +280,13 @@ function refresh(context: SessionContext): Promise<void> {
     }
     return {
       result: undefined,
-      patch: { parts, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() },
+      patch: { parts, partContent },
     };
   });
 }
 
 async function readPart(context: SessionContext, { id }: { readonly id: PartId }): Promise<string> {
-  const { target, history, applyTurn, partContent, pendingReads } = context;
+  const { target, applyTurn, partContent, pendingReads } = context;
   const token = Symbol();
   pendingReads.set(id, token);
   const current = () => pendingReads.get(id) === token;
@@ -294,7 +298,7 @@ async function readPart(context: SessionContext, { id }: { readonly id: PartId }
       if (!current()) return { result: partContent.get(id) ?? content, patch: {} };
       if (applyTurn) partContent.clear();
       partContent.set(id, content);
-      return { result: content, patch: { partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() } };
+      return { result: content, patch: { partContent } };
     }, current);
   } finally {
     if (current()) pendingReads.delete(id);
@@ -311,7 +315,7 @@ function executeBatch({ context, edits, recording }: EditBatch, options: EditHis
 
 function applyEdits(batch: EditBatch, options: EditHistoryTransactionOptions = {}): Promise<ApplyEditsResult> {
   const { context, edits } = batch;
-  const { target, history, applyTurn, partContent } = context;
+  const { target, applyTurn, partContent } = context;
   return run(context, async () => {
     const outcomes = await executeBatch(batch, options);
     if (applyTurn) invalidateContent(context);
@@ -321,9 +325,7 @@ function applyEdits(batch: EditBatch, options: EditHistoryTransactionOptions = {
       result: { outcomes, corrections: correctionsFor({ outcomes }) },
       patch: {
         parts,
-        partContent: new Map(partContent),
-        canUndo: history.canUndo(),
-        canRedo: history.canRedo(),
+        partContent,
       },
     };
   });
@@ -345,7 +347,7 @@ function cacheAppliedEdits(context: SessionContext, edits: readonly ProposedEdit
 }
 
 async function replayedPatch(context: SessionContext, entry: HistoryEntry, side: 'before' | 'after'): Promise<Partial<VibecodingSessionSnapshot>> {
-  const { target, history, applyTurn, partContent } = context;
+  const { target, applyTurn, partContent } = context;
   // Guarded replay can remove a newly created part instead of leaving an empty one.
   const reload = Boolean(applyTurn || entry.receipt);
   if (reload) invalidateContent(context);
@@ -356,7 +358,7 @@ async function replayedPatch(context: SessionContext, entry: HistoryEntry, side:
     for (const change of changes) cacheChange(context, change, side);
   }
   const parts = reload ? await target.listParts() : context.current.parts;
-  return { parts, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() };
+  return { parts, partContent };
 }
 
 function undo(context: SessionContext): Promise<HistoryEntry | null> {
