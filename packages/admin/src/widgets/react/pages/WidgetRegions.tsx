@@ -51,7 +51,7 @@ export default function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetReg
             header: t("Region key"),
             cell: (region) => (
               <a
-                href={`/admin/widgets/regions/${region.regionKey}`}
+                href={`/admin/widgets/regions/${encodeURIComponent(region.regionKey)}`}
                 {...agentHandle({ handle: `${rowHandleByKey.get(region.regionKey)}-key` }, { role: "link", label: `Manage the "${region.regionKey}" region` })}
               >
                 {region.regionKey}
@@ -64,7 +64,7 @@ export default function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetReg
             cell: (region) => (
               <a
                 className="btn-primary"
-                href={`/admin/widgets/regions/${region.regionKey}`}
+                href={`/admin/widgets/regions/${encodeURIComponent(region.regionKey)}`}
                 {...agentHandle({ handle: `${rowHandleByKey.get(region.regionKey)}-manage` }, { role: "link", label: `Manage the "${region.regionKey}" region` })}
               >
                 {t("Manage")}

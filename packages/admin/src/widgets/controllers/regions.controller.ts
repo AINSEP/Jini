@@ -26,7 +26,7 @@ export function createWidgetRegionsController({ api }: { api: AdminWidgetsPort }
     try {
       await api.bindWidgetRegion({ regionKey }, { signal: store.signal });
       store.set({ patch: { newRegionKey: '' } });
-      navigate?.(`/widgets/regions/${regionKey}`);
+      navigate?.(`/widgets/regions/${encodeURIComponent(regionKey)}`);
     } catch (error) {
       store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('bind failed') }) } });
     } finally { store.set({ patch: { binding: false } }); }
