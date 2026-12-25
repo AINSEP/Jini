@@ -1,3 +1,9 @@
+## 0.7.53
+
+- Run each Antigravity one-shot with its own embedded server: `--no-server` is passed when the installed `agy` lists it in `--help`. An older `agy` runs as before.
+
+- Read a CLI's `--help` from stderr when its stdout is blank, so optional flags are detected for CLIs that print help there. A failed `--help` still leaves every optional flag off. This changes behaviour for OpenCode: current builds print help to stderr, so they now get `--auto` in the default permission mode and tool calls no longer stop for approval. `permissionMode: 'restricted'` is unchanged.
+
 ## 0.7.52
 
 - Check the chosen agent before every other agent. `detectAgents` and `detectAgentsStream` accept `preferredAgentIds`, a launch gives its own agent the same priority, time spent waiting for a turn no longer counts against a probe's timeout, and a run no longer waits for a model catalog scan that another caller started when the CLI's own disk list can answer.

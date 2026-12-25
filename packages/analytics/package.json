@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/analytics",
-  "version": "0.7.52",
+  "version": "0.7.53",
   "description": "Framework-free visitor analytics ingestion, aggregation and storage contracts for marketing applications.",
   "license": "Apache-2.0",
   "repository": {
