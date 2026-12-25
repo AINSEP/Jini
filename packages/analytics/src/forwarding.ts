@@ -182,7 +182,14 @@ export function createFanOutAnalyticsSink(
   } = {},
 ): AnalyticsSinkPort {
   const { primary } = required;
-  const { forwarders = [], report = () => undefined, schedule = detach, limiter } = optional;
+  const { forwarders = [], schedule = detach, limiter } = optional;
+  const report: AnalyticsForwardReport = (failure) => {
+    try {
+      void Promise.resolve(optional.report?.(failure)).catch(() => undefined);
+    } catch {
+      // A failing reporter must not interrupt an ingest or reject a detached forward.
+    }
+  };
   const send = (bound: BoundAnalyticsForwarder, hit: ForwardedHit): void => {
     if (!limiter) return schedule(forwardOne({ bound, hit, report }));
     if (!limiter.tryAcquire()) return report({ forwarderId: bound.id, outcome: "dropped", message: "too many vendor calls in flight" });
