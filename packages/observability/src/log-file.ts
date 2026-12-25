@@ -216,7 +216,7 @@ function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata, fi
   const record = {
     ...redactedRecord(entry),
     ...redactedFields(fields),
-    ingressId,
+    ingressId: ingressId === undefined ? undefined : redactLogText(ingressId),
     // Only the ids the metadata has: it must not erase one the line was logged with.
     ...logMetadataOf(metadata ?? {}, redactLogText),
   };

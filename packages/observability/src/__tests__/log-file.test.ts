@@ -253,6 +253,12 @@ describe("plain lines and host fields", () => {
     expect(JSON.stringify(record)).not.toContain("hunter2");
   });
 
+  it("masks ingress identifiers before persisting incident metadata", async () => {
+    const sink = createDurableIncidentFileSink({ filePath });
+    await sink.write({ entry: entry(1), metadata: { ingressId: "owner@example.com" } });
+    expect(readLogFileIncidents({ filePath }).incidents).toEqual([{ ...entry(1), ingressId: "[REDACTED:email]" }]);
+  });
+
   it("reads incidents back parsed, counting a half-written line", async () => {
     const sink = createDurableIncidentFileSink({ filePath });
     const metadata = { errorId: "err-1", ingressId: "ingress-2", spanId: "span-3", release: "1.2.3" };
