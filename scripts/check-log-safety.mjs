@@ -36,9 +36,11 @@
  * - `console-logger`: a `logger` / `*Logger` / `required` / `deps` parameter or property typed
  *   `Console` (`Pick<Console, ...>`) or defaulting to `console`. The error-bag exemption above
  *   trusts the receiver's name, so such a holder must be a core `Logger` by construction.
- * Not traced: data flow through intermediate variables, sinks with other names, and stored fields
- * with other names (`{ message: error.message }` is mostly a caller answer). Those stay explicit
- * rows in the design (jini-errors.md) and are fixed by reading.
+ * The gate follows a single local const binding for log arguments and error-text properties.
+ * When an authored response or a reviewed diagnostic port matches the check, put
+ * `// log-safety-reviewed <rule>: <reason>` immediately above the reported line.
+ * A marker applies to that rule on that line only. General data flow and unrecognized sinks
+ * still require review.
  *
  * Debt identity is file + rule; the value is the count, so moving lines never churns the list.
  * Usage: `node scripts/check-log-safety.mjs` (CI gate), `--list` (print every entry with its lines,
@@ -51,6 +53,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
+import { aliasVisitors } from './eslint-rules/log-safety-aliases.mjs';
 import { forwardsStreamFailure } from './eslint-rules/log-safety-stream.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -125,17 +128,31 @@ const restrictedSyntax = [
   { category: 'console-logger', selector: `AssignmentPattern[left.name=${LOGGER_RECEIVER}][right.name='console']` },
 ].map(({ category, selector }) => ({ category, selector, message: `log-safety/${category}: route the failure through describeErrorForLog, the Logger error bag or a host sink.` }));
 
+function reviewedLines(sourceCode) {
+  const reviewed = new Map();
+  for (const comment of sourceCode.getAllComments()) {
+    const marker = /^ log-safety-reviewed (raw-error|error-text|error-format|error-helper|stored-error-text): (\S.*)$/.exec(comment.value);
+    if (!marker || comment.type !== 'Line') continue;
+    const line = comment.loc.start.line;
+    if (sourceCode.lines[line - 1].trimStart().startsWith('//')) reviewed.set(line + 1, marker[1]);
+  }
+  return reviewed;
+}
+
 const categories = ['console', 'error-text', 'error-format', 'raw-error', 'error-helper', 'stored-error-text', 'console-logger'];
 
 const failurePaths = {
   create(context) {
-    return Object.fromEntries(restrictedSyntax.map(({ selector, category, message }) => [
+    const reviewed = reviewedLines(context.sourceCode);
+    const selectors = Object.fromEntries(restrictedSyntax.map(({ selector, category, message }) => [
       selector,
       node => {
+        if (reviewed.get(node.loc.start.line) === category) return;
         if (category === 'raw-error' && forwardsStreamFailure(context.sourceCode, node)) return;
         context.report({ node, message });
       },
     ]));
+    return { ...selectors, ...aliasVisitors(context, reviewed, { textSink: TEXT_SINK, storedField: STORED_FIELD }) };
   },
 };
 

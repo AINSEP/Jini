@@ -95,8 +95,8 @@ function parseRoutineList({ query }: RouteInputContext): Result<RoutineListQuery
 function invalidListInput(error: unknown): Result<never> {
   // Cursor decoders already provide caller-safe input copy.
   if (error instanceof ToolInputError) {
-    const refusal = validationError({ message: error.message });
-    return err({ error: refusal });
+    // log-safety-reviewed stored-error-text: The response returns the cursor decoder's authored validation message.
+    return err({ error: validationError({ message: error.message }) });
   }
   throw error;
 }
@@ -175,8 +175,8 @@ async function startRoutineNow(scheduler: Pick<RoutineScheduler, 'runNow'>, rout
   catch (error) {
     // Job errors are already safe for callers and preserve the scheduler's diagnostic code.
     if (!(error instanceof RoutineJobError)) throw error;
-    const { message, code } = error;
-    return err({ error: { code: 'CONFLICT', message, details: { reason: code } } });
+    // log-safety-reviewed stored-error-text: The conflict response carries the authored job refusal and its code.
+    return err({ error: { code: 'CONFLICT', message: error.message, details: { reason: error.code } } });
   }
 }
 

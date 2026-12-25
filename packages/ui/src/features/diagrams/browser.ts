@@ -198,8 +198,8 @@ function createDiagramFrames(
     try {
       previous.instance?.destroy({});
     } catch (cause) {
-      const failure = providerFailure(previous.entry, cause, 'DIAGRAM_PROVIDER_DESTROY_FAILED');
-      report(failure);
+      // log-safety-reviewed error-helper: The diagram diagnostics port receives the provider code and field location.
+      report(providerFailure(previous.entry, cause, 'DIAGRAM_PROVIDER_DESTROY_FAILED'));
     }
   }
 

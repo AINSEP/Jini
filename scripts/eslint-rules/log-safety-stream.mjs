@@ -1,4 +1,4 @@
-function binding(sourceCode, identifier) {
+export function binding(sourceCode, identifier) {
   for (let scope = sourceCode.getScope(identifier); scope; scope = scope.upper) {
     const variable = scope.set.get(identifier.name);
     if (variable) return variable;

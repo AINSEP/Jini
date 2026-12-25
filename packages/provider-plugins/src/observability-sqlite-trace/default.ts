@@ -208,8 +208,8 @@ function openLocalTrace(
     }, { onFailure: ({ error }) => {
       // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
       if (!(error instanceof Error)) return;
-      const { message } = error;
-      warn(message);
+      // log-safety-reviewed error-text: The store supplies its own bounded storage diagnostic.
+      warn(error.message);
       report(error);
     }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
     const timings = createTraceObservabilityReader({

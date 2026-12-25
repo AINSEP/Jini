@@ -66,6 +66,7 @@ async function storeBlob({ deps, sha256, bytes }: { deps: BlobPutRouteDeps; sha2
   } catch (error) {
     if (!(error instanceof StorageFullError)) throw error;
     const { status, message, code } = error;
+    // log-safety-reviewed stored-error-text: The typed storage refusal contains only the storage size figures.
     return rejectRoute({ status, error: message, code });
   }
 }

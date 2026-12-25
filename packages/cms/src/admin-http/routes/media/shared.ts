@@ -65,6 +65,7 @@ export const MEDIA_CONFLICT: MediaErrorMapping = { matches: ({ err }, _o = {}) =
 export function rejectMediaDiskSpace({ err }: { err: unknown }, _optional: Record<string, never> = {}): void {
   if (!(err instanceof MediaDiskSpaceError)) return;
   const { status, message, code } = err;
+  // log-safety-reviewed stored-error-text: The upload refusal contains only the storage size figures.
   rejectRoute({ status, error: message, code });
 }
 

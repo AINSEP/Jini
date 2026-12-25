@@ -246,8 +246,8 @@ async function createHandler(tools: Tools, { ctx, options }: Call) {
   if (invalid) return { created: false, error: invalid };
   const fields = parseJobFields(input);
   if (!fields.ok) {
-    const { message, code } = fields.error;
-    return { created: false, error: message, code };
+    // log-safety-reviewed stored-error-text: The tool result carries the authored input validation message.
+    return { created: false, error: fields.error.message, code: fields.error.code };
   }
   const draft = { ...fields.value, name, prompt: prompt ?? "", schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
   return commitCreation({ tools, ctx, options, draft, actor: checked.actor });
