@@ -94,7 +94,13 @@ async function send({ request, peer, signal, content }) {
     } }));
   } catch (error) {
     // A dropped or malformed response may follow an already accepted send.
-    const errorClass = ['AbortError', 'TimeoutError', 'TypeError', 'SyntaxError'].find(name => name === error?.name) ?? 'Error';
+    let errorClass = 'Error';
+    try {
+      const name = error?.name;
+      if (['AbortError', 'TimeoutError', 'TypeError', 'SyntaxError'].includes(name)) errorClass = name;
+    } catch {
+      // A thrown value can have an unreadable name. Delivery is still uncertain.
+    }
     return { kind: 'uncertain', errorClass };
   }
 }
