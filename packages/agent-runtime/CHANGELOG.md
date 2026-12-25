@@ -1,3 +1,9 @@
+## 0.7.52
+
+- Check the chosen agent before every other agent. `detectAgents` and `detectAgentsStream` accept `preferredAgentIds`, a launch gives its own agent the same priority, time spent waiting for a turn no longer counts against a probe's timeout, and a run no longer waits for a model catalog scan that another caller started when the CLI's own disk list can answer.
+
+- Codex's offline fallback model list now includes GPT-6.3 Astra.
+
 ## 0.7.51
 
 - When an agent cannot connect to an HTTP or SSE tool server, the reply now says which servers were left out. The chat also shows the existing notice for a tool server that did not load.

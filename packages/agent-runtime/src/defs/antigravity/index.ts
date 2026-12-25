@@ -282,6 +282,9 @@ export const antigravityAgentDef = {
     // same way — relative order between `--model` and `--log-file` doesn't
     // matter (each independently consumes exactly the one token after it),
     // only that both precede `-p`.
+    //
+    // Run each one-shot with its own embedded server: print mode needed `--no-server` for that, which
+    // `agy acp` does not have. `--process-per-session` gives each session its own process.
     return ['acp', '--process-per-session', ...skipPermissionsArgs({ options }), ...logFileArgs({ runtimeContext })];
   },
   // No argv budget now that the prompt travels over ACP. In print mode:
