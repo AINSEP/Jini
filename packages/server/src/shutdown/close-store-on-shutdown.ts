@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { Logger } from "@jini-ai/core/primitives";
 import { awaitBootWorkWithinBound } from "./await-boot-work.js";
 
@@ -196,7 +197,12 @@ async function closeStoreAfterDaemon({ store, stopServing, bootWork, timeoutMs, 
         // connection's close: two processes closing at once can both leave them. So the daemon goes
         // first, but only for a quarter of the bound, so an unresponsive daemon cannot keep ours open.
         const daemon = Promise.allSettled([daemonStopped()]);
-        await Promise.race([daemon, new Promise((resolve) => setTimeout(resolve, timeoutMs / 4).unref())]);
+        const deadline = new AbortController();
+        try {
+          await Promise.race([daemon, delay(timeoutMs / 4, undefined, { ref: false, signal: deadline.signal })]);
+        } finally {
+          deadline.abort();
+        }
         await store.close();
         // Wait for its outcome too, so a failed tree-stop is logged rather than lost.
         const [stopped] = await daemon;
