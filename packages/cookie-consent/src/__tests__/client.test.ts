@@ -418,11 +418,16 @@ describe('boot, queue and banner', () => {
     await flush();
     expect(grant).toHaveBeenCalledTimes(2);
 
-    document.getElementById('footer')!.click();                // footer link reopens
+    const footer = document.getElementById('footer')!;
+    footer.focus();
+    footer.click();
     expect(banner.hidden).toBe(false);
     expect(banner.querySelector<HTMLInputElement>('input[name="analytics"]')!.checked).toBe(true);
-    banner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const focusedAction = banner.querySelector('button')!;
+    expect(document.activeElement).toBe(focusedAction);
+    focusedAction.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(banner.hidden).toBe(true);
+    expect(document.activeElement).toBe(footer);
     banner.querySelector<HTMLButtonElement>('[data-consent-action="reject"]')!.click();
     await flush();
     expect(api.get().allowed.analytics).toBe(false);

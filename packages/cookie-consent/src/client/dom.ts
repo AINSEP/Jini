@@ -108,7 +108,15 @@ export function bindBanner({ api, doc }: { api: JiniConsentApi; doc: Document })
   const root = doc.getElementById('jini-consent');
   if (!root) return;
   const alert = root.querySelector<HTMLElement>('[data-consent-error]');
-  const show = (open: boolean) => { root.hidden = !open; api.setOpen({ open }); };
+  let opener: HTMLElement | undefined;
+  const show = (open: boolean) => {
+    // This dialog is non-modal. Leave focus alone if the visitor has already moved away.
+    const returnFocus = !open && root.contains(doc.activeElement);
+    root.hidden = !open;
+    api.setOpen({ open });
+    if (returnFocus) opener?.focus();
+    if (!open) opener = undefined;
+  };
   const settle = (s: ConsentState) => {
     if (alert) alert.hidden = !waiting({ state: s });
     if (!waiting({ state: s })) show(false);
@@ -120,7 +128,12 @@ export function bindBanner({ api, doc }: { api: JiniConsentApi; doc: Document })
     void api.set({ action: action as ConsentAction }, { choices: readPicked(root) }).then(settle);
   });
   root.addEventListener('keydown', event => { if (event.key === 'Escape' && api.get().status === 'set') show(false); });
-  doc.addEventListener(OPEN_EVENT, () => { syncInputs(root, api.get()); show(true); root.querySelector('button')?.focus(); });
+  doc.addEventListener(OPEN_EVENT, () => {
+    if (root.hidden) opener = doc.activeElement as HTMLElement | undefined;
+    syncInputs(root, api.get());
+    show(true);
+    root.querySelector('button')?.focus();
+  });
   api.subscribe({ listener: s => { syncInputs(root, s); if (alert && !alert.hidden && !waiting({ state: s })) settle(s); } });
   syncInputs(root, api.get());
   show(api.get().status === 'pending');
