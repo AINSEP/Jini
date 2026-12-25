@@ -30,7 +30,7 @@ test('host entries publish independent runtime surfaces with optional host peers
   }
   // Host activation and quarantine call core's shared clock; adapter peers remain host choices.
   // Semver is a library dependency because host compatibility checks import it directly.
-  assert.deepEqual(manifest.dependencies, { '@jini-ai/core': 'workspace:^', semver: '^7.6.2' });
+  assert.deepEqual(manifest.dependencies, { '@jini-ai/core': 'workspace:^', semver: '^7.8.6' });
   assert.equal(Object.hasOwn(manifest.peerDependencies, '@jini-ai/core'), false);
   assert.equal(Object.hasOwn(manifest.peerDependenciesMeta, '@jini-ai/core'), false);
   assert.equal(Object.hasOwn(manifest.peerDependencies, 'semver'), false);
