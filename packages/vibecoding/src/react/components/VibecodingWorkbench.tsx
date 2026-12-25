@@ -8,6 +8,7 @@
  * different layout composes `PartsViewer`/`DocumentPreview`/`useVibecodingSession` directly instead
  * — this component does not own anything those three don't already expose.
  */
+import { observed } from '@jini-ai/core/errors/idioms';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { PartId } from '../../core/types.js';
 import type { VibecodingSession } from '../session.js';
@@ -87,42 +88,36 @@ export function VibecodingWorkbench({ session, documentHtml, className, style, u
   useEffect(() => {
     if (selectedId === null) setSelection(null);
   }, [selectedId]);
-  const [selectedContent, setSelectedContent] = useState<string | undefined>(undefined);
-  const [contentLoading, setContentLoading] = useState(false);
+  const [loaded, setLoaded] = useState<{
+    selection: typeof selection; parts: typeof parts; content?: string;
+  } | null>(null);
 
-  const cachedContent = selectedId === null ? undefined : partContent.get(selectedId);
-  // Use the session's updated content after edits and history replay. Only read on a cache miss.
+  // Read once per selection or list refresh. Project reads check the host for external
+  // changes and evict other parts, so a cache change must never trigger another read.
   useEffect(() => {
-    if (selectedId === null || cachedContent !== undefined) {
-      setSelectedContent(cachedContent);
-      setContentLoading(false);
-      return undefined;
-    }
-    setSelectedContent(undefined);
+    if (selectedId === null) return;
     let cancelled = false;
-    setContentLoading(true);
-    readPart({ id: selectedId })
-      .then((content) => {
-        if (!cancelled) setSelectedContent(content);
-      })
-      .catch(() => {
-        // `lastError` on the session snapshot already surfaces this — see `useVibecodingSession`'s
-        // own doc for why a rejection here is not rethrown into an unhandled effect error.
-      })
-      .finally(() => {
-        if (!cancelled) setContentLoading(false);
-      });
+    observed({ promise: readPart({ id: selectedId }).then(
+      content => {
+        if (!cancelled) setLoaded({ selection, parts, content });
+      },
+      () => {
+        // The session reports the failure via lastError.
+        if (!cancelled) setLoaded({ selection, parts });
+      },
+    ) });
     return () => {
       cancelled = true;
     };
-  }, [selectedId, readPart, parts, cachedContent]);
+  }, [selection, selectedId, readPart, parts]);
+
+  const current = loaded?.selection === selection && loaded.parts === parts ? loaded : null;
+  const selectedContent = selectedId === null ? undefined
+    : partContent.get(selectedId) ?? (lastError === undefined ? current?.content : undefined);
+  const contentLoading = selectedId !== null && !current && selectedContent === undefined;
 
   // The session displays replay failures through lastError and also rejects the action.
-  const replay = (action: typeof undo) => {
-    void action().catch(() => {
-      // Already reported by the session.
-    });
-  };
+  const replay = (action: typeof undo) => observed({ promise: action() });
 
   const previewHtml = documentHtml ?? selectedContent ?? '';
 
