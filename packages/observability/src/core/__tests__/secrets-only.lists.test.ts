@@ -11,6 +11,8 @@ const strict = (text: string) => redactSecretShapes({ text, policy: {} }).text;
 describe("redactSecretShapes: lists and objects under a secret name", () => {
   it.each([
     [`password=[["${value}", "${second}"]]`, `password=[["${MASK}", "${MASK}"]]`],
+    [`[password=[["${value}"], "${second}"], "ordinary"]`, `[password=[["${MASK}"], "${MASK}"], "ordinary"]`],
+    [`password=[["${value}", "${second}\nnext line`, `password=[["${MASK}", "${MASK}\nnext line`],
     [`password: [1, "${value}"]`, `password: [1, "${MASK}"]`],
     [`password=[${value}, "${second}"]`, `password=${MASK}, "${MASK}"]`],
     [`rawHeaders: ['Cookie', 'sid=${value}', 'Host', 'example.test']`, `rawHeaders: ['Cookie', '${AUTH}', 'Host', 'example.test']`],

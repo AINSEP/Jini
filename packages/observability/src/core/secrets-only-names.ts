@@ -56,15 +56,25 @@ export const WRAPPED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before
 // One match holds a bounded number of strings, far beyond a real list, so a huge one cannot overflow.
 // An item is a string or a word such as `null` or `1`; a string before `:` is a key and ends the list. Brackets may open or close around a comma, at any
 // nesting; depth is not counted, because a pattern that nests could overflow on a huge list.
-// Only an item after a comma may be unclosed: before the first comma it would be tried against every
-// later one, which costs the square of the line.
+// That was the flat scan. A bounded nested item now owns its own closing bracket so a top-level
+// comma after the labelled value cannot pull in neighbouring values.
 const LIST_WORD = String.raw`${LISTED_STRING}|[\w.+-]{1,64}`;
 const NOT_A_KEY = String.raw`(?!${LISTED_STRING}\s{0,8}:)`;
-const FIRST_ITEM = String.raw`(?:${NOT_A_KEY}(?:${LIST_WORD}))?`;
-const LIST_ITEM = String.raw`(?:${NOT_A_KEY}(?:${LIST_WORD}|\\?["'][^\r\n]*))?`;
-const LIST_OPENERS = String.raw`(?:[\[({]\s{0,64}){0,6}`;
-const LIST_COMMA = String.raw`(?:\s{0,64}[\])}]){0,6}\s{0,64},\s{0,64}`;
-const LIST = String.raw`${VALUE_OPENERS}${FIRST_ITEM}(?:${LIST_COMMA}${LIST_OPENERS}${LIST_ITEM}){1,100000}`;
+const SCALAR_ITEM = String.raw`${NOT_A_KEY}(?:${LIST_WORD})`;
+const LIST_START = String.raw`[\[({]\s{0,64}`;
+const LIST_COMMA = String.raw`\s{0,64},\s{0,64}`;
+
+function listItemWithChild(item: string): string {
+  const child = String.raw`${LIST_START}(?:${item}(?:${LIST_COMMA}${item}){0,2048})?\s{0,64}[\])}]`;
+  return String.raw`(?:${SCALAR_ITEM}|${child})`;
+}
+
+const FIRST_ITEM = Array.from({ length: 4 }).reduce<string>(item => listItemWithChild(item), SCALAR_ITEM);
+// Only an item after a comma may be unclosed: before the first comma it would be tried against every
+// later one, which costs the square of the line.
+const LIST_ITEM = String.raw`(?:${FIRST_ITEM}|${NOT_A_KEY}\\?["'][^\r\n]*)?`;
+// The opener chain also finds values in a cut nested list without consuming any unmatched closer.
+const LIST = String.raw`(?:${LIST_START}|${VALUE_OPENERS})(?:${FIRST_ITEM})?(?:${LIST_COMMA}${LIST_ITEM}){1,100000}`;
 export const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before, name, flags }) => ({
   start: String.raw`()([\[(,]\s{0,64})`,
   flags: "g",
