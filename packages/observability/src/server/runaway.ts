@@ -1,9 +1,12 @@
-/** @file The runaway watch in the server part: what it counts, the freezes it is told of, and its own
- * reading of the processor and memory once a minute. */
-import type { ObservabilitySignal, RunawaySettings, RunawayWarningSink } from '@jini-ai/core/contracts/observability-module';
+/** @file The runaway watch in the server part: what it counts, the freezes it is told of, its own
+ * reading of the processor and memory once a minute, and of the storage sizes every 10. */
+import type {
+  ObservabilitySignal, RunawaySettings, RunawayWarningSink, StorageProbe,
+} from '@jini-ai/core/contracts/observability-module';
 import { createRunawayWatch, type RunawayWatch } from '../runaway/watch.js';
 import { createCpuShareReader, type ProcessWatchHost } from './process-watch.js';
 import { createRunawayCounters, type RunawayCounters } from './runaway-counting.js';
+import { createStorageReading } from './storage-reading.js';
 
 const TICK_MS = 60_000;
 
@@ -13,6 +16,8 @@ export interface ObservabilityWarningOptions {
   readonly sink?: RunawayWarningSink | undefined;
   /** Changes to `DEFAULT_RUNAWAY_SETTINGS`. */
   readonly settings?: Partial<RunawaySettings> | undefined;
+  /** What the app stores, so that storage that keeps growing is warned about. */
+  readonly storage?: StorageProbe | undefined;
 }
 
 export interface ServerRunaway extends RunawayCounters {
@@ -25,17 +30,25 @@ export interface ServerRunaway extends RunawayCounters {
 }
 
 /** A broken watch says so once: it runs on every call, so more would flood the reporter. */
-function reportingOnce(onFailure: ((failure: { error: Error }) => void) | undefined): (work: () => void) => void {
+function reportingOnce(
+  message: string, onFailure: ((failure: { error: Error }) => void) | undefined,
+): (cause: unknown) => void {
   let reported = false;
+  return cause => {
+    if (reported) return;
+    reported = true;
+    const error = new Error(message, { cause });
+    // Reporter failures cannot reach the work being counted, including rejected notifications.
+    void new Promise(resolve => resolve(onFailure?.({ error }))).catch(() => {});
+  };
+}
+
+function guarded(report: (cause: unknown) => void): (work: () => void) => void {
   return work => {
     try {
       work();
     } catch (cause) {
-      if (reported) return;
-      reported = true;
-      const error = new Error('OBSERVABILITY_RUNAWAY_WATCH_FAILED: calls or readings were not counted', { cause });
-      // Reporter failures cannot reach the work being counted, including rejected notifications.
-      void new Promise(resolve => resolve(onFailure?.({ error }))).catch(() => {});
+      report(cause);
     }
   };
 }
@@ -49,11 +62,17 @@ export function createServerRunaway(
   { onFailure }: { onFailure?: ((failure: { error: Error }) => void) | undefined } = {},
 ): ServerRunaway {
   const watch = createRunawayWatch({ now: host.now, sink: warnings.sink }, { settings: warnings.settings ?? {} });
-  const safely = reportingOnce(onFailure);
+  const safely = guarded(reportingOnce('OBSERVABILITY_RUNAWAY_WATCH_FAILED: calls or readings were not counted', onFailure));
+  const storage = createStorageReading({
+    probe: warnings.storage,
+    report: reportingOnce('OBSERVABILITY_STORAGE_NOT_READ: a storage is not being watched', onFailure),
+  });
   const cpuShare = createCpuShareReader({ host });
   const stop = host.every({
     intervalMs: TICK_MS,
-    work: () => { safely(() => { watch.tick({ cpuCores: cpuShare() }, { rssBytes: host.memoryUsage().rss }); }); },
+    work: () => {
+      safely(() => { watch.tick({ cpuCores: cpuShare() }, { rssBytes: host.memoryUsage().rss, storage: storage() }); });
+    },
   });
   return {
     ...createRunawayCounters({ count: required => watch.count(required), monotonicNow: host.monotonicNow, safely }),

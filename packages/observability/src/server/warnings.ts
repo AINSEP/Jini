@@ -113,7 +113,7 @@ export function createServerWarnings(
     }
   };
   const runaway = createServerRunaway(
-    { warnings: { sink: savingSink(save, options?.sink), settings: options?.settings }, host }, { onFailure },
+    { warnings: { ...options, sink: savingSink(save, options?.sink) }, host }, { onFailure },
   );
   return {
     runaway,
