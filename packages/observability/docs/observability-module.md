@@ -44,7 +44,7 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 | `ai` | `models`, `tools`, `tokens` | `readAiTotals`, `readTimings` (tools) |
 | `jobs` | | `readJobTotals`, `readJobs` |
 | `errors` | `browser`, `server`, `crashes` | `readErrorGroups`, `readErrorOccurrences` (opens a group to its errors and stacks), `readCrashes` |
-| `resources` | `memory`, `freezes` | `readResourceSeries`, `readFreezes` |
+| `resources` | `memory`, `growth`, `freezes` | `readResourceSeries`, `readProcessMemory`, `readFreezes` |
 | `startup` | | `readStartupSteps` |
 | `export` | | `readExportStatus`; the settings form when the host passes `exportSettings` |
 
@@ -67,6 +67,9 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 - With `readLaunches`, a version filter appears when more than one app version ran in the time range.
 - Memory and processor use on the `resources` tab are averages and peaks of the readings. A row there covers
   every process of one role, so it is not the role's total.
+- Memory growth on the same tab has one row per process. Growth is the lowest reading in the last third of
+  the time less the lowest in the first third, so an ordinary rise and fall does not count. A process also
+  grows while it starts, so a row over a few minutes says little.
 - Typical is the median; Slow and Slowest 1% are the 95th and 99th percentile. With fewer than 20 samples
   the page says there are too few to tell.
 - A button clears what was recorded. It is there only with `clearTrace` and the `confirm` part.
@@ -304,7 +307,8 @@ one uses the same reader and the same access check as the page, and is left out 
 - **Timings, logs and tool gaps:** `readTimings` is `observability_read_timings`, `readSlowest` is
   `observability_read_slowest`, `readServerLogs` is `system_read_server_logs`, `readToolGaps` is `tool_gaps_list`.
 - **The rest** are each named `observability_read_` and then: `examples`, `trace_spans`, `launches`, `ai_runs`,
-  `ai_totals`, `error_groups`, `error_occurrences`, `error`, `crashes`, `resource_samples`, `resource_series`, `freezes`, `jobs`, `job_totals`,
+  `ai_totals`, `error_groups`, `error_occurrences`, `error`, `crashes`, `resource_samples`, `resource_series`, `process_memory`,
+  `freezes`, `jobs`, `job_totals`,
   `startup_steps`, `page_paints`, `page_paint_totals`, `export_status`.
 - **One error by its id:** `readError` answers `found`, `expired` (the age or size limit removed it) or
   `unknown`. It never claims an id was not saved. The answer carries the steps of the error's trace, and the

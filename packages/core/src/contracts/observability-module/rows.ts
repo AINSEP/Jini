@@ -176,12 +176,48 @@ export interface ResourceSeriesRow {
   readonly rssAverage: number | null;
   /** Kept beside the average so a short peak still shows on a long chart. */
   readonly rssMax: number | null;
+  /** The lowest reading. Memory rises and falls all the time; a lowest that keeps rising is growth.
+   * Absent on older readers, as is `heapUsedMin`. */
+  readonly rssMin?: number | null;
   readonly heapUsedAverage: number | null;
   readonly heapUsedMax: number | null;
+  readonly heapUsedMin?: number | null;
   /** Readings that included processor use. Absent on older readers. */
   readonly cpuSamples?: number;
   readonly cpuCoresAverage: number | null;
   readonly cpuCoresMax: number | null;
+}
+
+/** One measure of one process's memory, in bytes. `null` where it was not measured. */
+export interface MemoryFigure {
+  /** The lowest reading in the first third of the process's time. */
+  readonly earlyLow: number | null;
+  /** The lowest reading in the last third. */
+  readonly lateLow: number | null;
+  readonly high: number | null;
+  /** `lateLow` less `earlyLow`: what the process holds on to now that it did not before. A process
+   * also grows while it starts, so a short time says little. */
+  readonly growth: number | null;
+}
+
+/** How the memory of one process moved. Readings of two processes are never put together. */
+export interface ProcessMemoryRow {
+  readonly role: ObservabilityProcessRole;
+  /** `null` when the readings do not say; then one row can cover several processes of the role. */
+  readonly pid: number | null;
+  /** The launch that saved the readings, which tells two uses of one pid apart. `null` when unknown. */
+  readonly launchId: string | null;
+  /** The first and last reading inside the query's range. */
+  readonly firstAt: number;
+  readonly lastAt: number;
+  readonly samples: number;
+  readonly rss: MemoryFigure;
+  readonly heapUsed: MemoryFigure;
+  /** Memory outside the JavaScript heap that its objects hold. It includes `arrayBuffers`. */
+  readonly external: MemoryFigure;
+  readonly arrayBuffers: MemoryFigure;
+  /** What SQLite says it holds. Only a store that samples it has this. */
+  readonly sqlite: MemoryFigure;
 }
 
 /** One warning about work that does not stop: what was saved about it, from `shown` to its end. */

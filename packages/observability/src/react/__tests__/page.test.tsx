@@ -235,6 +235,19 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('400')).toBeDefined();
   });
 
+  it('shows how much each process grew, the one that grew most first', async () => {
+    const none = { earlyLow: null, lateLow: null, high: null, growth: null };
+    const row = (pid: number, growth: number) => ({
+      role: 'daemon', pid, launchId: `l${pid}`, firstAt: 1, lastAt: 2, samples: 9,
+      rss: { earlyLow: 100e6, lateLow: 100e6 + growth, high: 900e6, growth },
+      heapUsed: none, external: none, arrayBuffers: none, sqlite: none,
+    });
+    render(<ObservabilityPage data={{ readProcessMemory: answer([row(7, 20e6), row(8, 300e6)]) }} locale="en-US" />);
+    const names = (await screen.findAllByText(/^daemon \(/)).map(cell => cell.textContent);
+    expect(names).toEqual(['daemon (8)', 'daemon (7)']);
+    expect(screen.getByText('300')).toBeDefined();
+  });
+
   it('shows page speed per page, and no slow figure for a measure too few views reported', async () => {
     const figure = (samples: number, p50: number, p95: number) => ({ samples, p50, p95 });
     const row = {

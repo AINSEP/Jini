@@ -19,7 +19,7 @@ import { ErrorList, FindError } from './error-panels.js';
 import { ExportStatus } from './export-panels.js';
 import { ExportSettingsPanel } from './export-settings.js';
 import { ProcessChoice, roleQuery } from './process-choice.js';
-import { Freezes, Memory, Startup } from './process-panels.js';
+import { Freezes, Memory, MemoryGrowth, Startup } from './process-panels.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -121,6 +121,7 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
     { id: 'resources', label: translate('Resources'), split: true, panels: [
       panel('warnings', 'Warnings', 'readWarnings', Warnings),
       panel('memory', 'Memory', 'readResourceSeries', Memory),
+      panel('growth', 'Memory growth', 'readProcessMemory', MemoryGrowth),
       panel('freezes', 'Freezes', 'readFreezes', Freezes),
       ...(warningLimits ? [{ id: 'limits', title: translate('Warning limits'), Panel: WarningSettingsPanel }] : []),
     ] },

@@ -75,7 +75,11 @@ export const toolMetadata = {
     approval: { class: "read", confirmation: "direct" },
   },
   observability_read_resource_series: {
-    search: { keywords: "memory over time cpu usage leak growing" },
+    search: { keywords: "memory over time cpu usage growing" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_process_memory: {
+    search: { keywords: "memory leak growth heap buffers per process" },
     approval: { class: "read", confirmation: "direct" },
   },
   observability_read_freezes: {
