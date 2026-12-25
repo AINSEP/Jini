@@ -176,6 +176,26 @@ interface ServerParts {
   readonly warnings: ServerWarnings | undefined;
 }
 
+type RecordingPorts = Pick<ObservabilityRecorder, 'observability' | 'aiTraceSink'>;
+
+/** The store's own ports. A record that cannot be saved is reported and never reaches the caller. */
+function storedBy(store: ObservabilityStore | undefined, failed: (error: unknown) => void): RecordingPorts {
+  const port = store?.observability ?? createNoopObservabilityPort({});
+  const guarded = combineObservabilityPorts({ ports: [port] }, {
+    onFailure: () => failed(new Error('Observability port could not record')),
+  });
+  return {
+    observability: port.crashUpload === undefined ? guarded : { ...guarded, crashUpload: port.crashUpload.bind(port) },
+    aiTraceSink: store === undefined ? noopAiTraceSink : guardAiSink(store.aiTraceSink, failed),
+  };
+}
+
+/** The same ports, seen first by the export or the warnings when there are any. */
+function seenBy(by: { port: ServerExport['port']; aiTraceSink: ServerExport['aiTraceSink'] } | undefined, ports: RecordingPorts): RecordingPorts {
+  if (by === undefined) return ports;
+  return { observability: by.port(ports.observability), aiTraceSink: by.aiTraceSink(ports.aiTraceSink) };
+}
+
 function recorderOver(
   { store, watch, sending, warnings }: ServerParts,
   { countLost }: Required<Pick<ObservabilityRecorder, 'countLost'>>,
@@ -185,19 +205,10 @@ function recorderOver(
     countLost({ count: 1 });
     notifyFailure(onFailure, error);
   };
-  const port = store?.observability ?? createNoopObservabilityPort({});
-  const guarded = combineObservabilityPorts({ ports: [port] }, {
-    onFailure: () => failed(new Error('Observability port could not record')),
-  });
-  const observability = port.crashUpload === undefined ? guarded : { ...guarded, crashUpload: port.crashUpload.bind(port) };
-  const aiTraceSink = store === undefined ? noopAiTraceSink : guardAiSink(store.aiTraceSink, failed);
-  const offered = sending?.port(observability) ?? observability;
-  const offeredSink = sending?.aiTraceSink(aiTraceSink) ?? aiTraceSink;
   const runaway = warnings?.runaway;
   return {
     // Counting goes outermost, ahead of anything that folds or drops a record.
-    observability: runaway?.port(offered) ?? offered,
-    aiTraceSink: runaway?.aiTraceSink(offeredSink) ?? offeredSink,
+    ...seenBy(runaway, seenBy(sending, storedBy(store, failed))),
     record: signal => {
       runaway?.signal(signal);
       try { store?.signals?.record(signal); } catch (error) { failed(error); }

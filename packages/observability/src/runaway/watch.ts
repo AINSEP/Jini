@@ -13,6 +13,9 @@ import { createRunawayWarnings } from './warnings.js';
 /** A later tick than this means the process was stopped or asleep, so its minute says nothing. */
 const LONGEST_TICK_MS = 120_000;
 
+const finite = (value: number | null | undefined): number | undefined =>
+  (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+
 export interface RunawayWatch {
   /** `calls` of one name have finished: 1, or as many as one folded record stands for. */
   count(required: { kind: RunawayCallKind; name: string; calls: number }): void;
@@ -72,11 +75,11 @@ export function createRunawayWatch(
         warnings.gap();
         return;
       }
-      const known = cpuCores !== null && Number.isFinite(cpuCores) ? cpuCores : null;
-      const minute = meters.minute({ at, seconds: passed / 1_000, cpuCores: known, settings });
+      const minute = meters.minute({ at, seconds: passed / 1_000, cpuCores: finite(cpuCores) ?? null, settings });
       if (storage !== undefined) growth.read({ sizes: storage, at });
       const held = growth.held({ at, settings });
-      const used = rssBytes !== undefined && Number.isFinite(rssBytes) ? memory({ rssBytes, at, settings }) : undefined;
+      const knownRss = finite(rssBytes);
+      const used = knownRss === undefined ? undefined : memory({ rssBytes: knownRss, at, settings });
       if (used !== undefined) held.set(subjectKey(used.subject), used);
       warnings.minute(withHeld({ minute, held }), { at, settings });
     },

@@ -77,6 +77,11 @@ function savedToday(rows: readonly RunawayWarningRow[], midnight: number) {
   };
 }
 
+function warningStoreOf(store: ObservabilityStore | undefined) {
+  const timings = store?.timings;
+  return { signals: store?.signals, read: timings?.readWarnings?.bind(timings) };
+}
+
 export interface ServerWarnings {
   readonly runaway: ServerRunaway;
   /** Reads today's saved warnings and every one still going on. Call once the store has opened. Never
@@ -97,9 +102,7 @@ export function createServerWarnings(
   { onFailure }: { onFailure?: OnFailure } = {},
 ): ServerWarnings | undefined {
   if (options === false) return undefined;
-  const signals = store?.signals;
-  const timings = store?.timings;
-  const read = timings?.readWarnings?.bind(timings);
+  const { signals, read } = warningStoreOf(store);
   if (options?.sink === undefined && (signals === undefined || read === undefined)) return undefined;
   const failed = (message: string, cause: unknown): void => {
     const error = new Error(message, { cause });

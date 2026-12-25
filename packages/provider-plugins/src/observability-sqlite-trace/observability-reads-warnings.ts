@@ -6,17 +6,22 @@ import {
   all, limitOf, none, numberOf, ofVersion, page, textOf, within, type ReadContext,
 } from './observability-read-context.js';
 
+/** What a warning's first event adds to. */
+const NOTHING_SAID: Pick<RunawayWarningRow, 'interrupted' | 'since' | 'value' | 'limit' | 'memoryValue'> = {
+  interrupted: false, since: null, value: null, limit: null, memoryValue: null,
+};
+
 function rowOf(event: SqliteTraceRow, before: RunawayWarningRow | undefined): RunawayWarningRow {
-  const ended = event.state === 'ended';
+  const said = before ?? NOTHING_SAID;
   return {
     role: String(event.role), cause: String(event.cause) as RunawayWarningRow['cause'],
     callKind: textOf(event.call_kind), name: textOf(event.name),
-    at: Number(event.at), state: ended ? 'ended' : 'ongoing',
-    interrupted: event.state === 'interrupted' || (before?.interrupted ?? false),
-    since: numberOf(event.since) ?? before?.since ?? null,
-    value: numberOf(event.value) ?? before?.value ?? null,
-    limit: numberOf(event.limit_value) ?? before?.limit ?? null,
-    memoryValue: (textOf(event.memory_value) as RunawayWarningRow['memoryValue']) ?? before?.memoryValue ?? null,
+    at: Number(event.at), state: event.state === 'ended' ? 'ended' : 'ongoing',
+    interrupted: event.state === 'interrupted' || said.interrupted,
+    since: numberOf(event.since) ?? said.since,
+    value: numberOf(event.value) ?? said.value,
+    limit: numberOf(event.limit_value) ?? said.limit,
+    memoryValue: (textOf(event.memory_value) as RunawayWarningRow['memoryValue']) ?? said.memoryValue,
   };
 }
 
