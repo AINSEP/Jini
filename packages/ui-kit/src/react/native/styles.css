@@ -60,7 +60,7 @@
   background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
 }
 
-button.jini-btn.jini-btn-ghost[data-jini-part="kit.icon-button"] {
+button.jini-btn.jini-btn-ghost[data-jini-icon-button] {
   appearance: none;
   display: inline-grid;
   place-items: center;
@@ -71,7 +71,7 @@ button.jini-btn.jini-btn-ghost[data-jini-part="kit.icon-button"] {
   background: transparent;
   box-shadow: none;
 }
-button.jini-btn.jini-btn-ghost[data-jini-part="kit.icon-button"]:hover:not(:disabled) {
+button.jini-btn.jini-btn-ghost[data-jini-icon-button]:hover:not(:disabled) {
   background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
 }
 
@@ -82,7 +82,7 @@ button.jini-btn.jini-btn-ghost[data-jini-part="kit.icon-button"]:hover:not(:disa
    The menu sets its own fixed position inline; without a background the page shows through it. */
 :where(.jini-row-menu) { display: inline-block; }
 /* Keep the bare trigger above generic host button styling. */
-button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"] {
+button.jini-row-menu-trigger[aria-haspopup="menu"] {
   appearance: none;
   display: inline-grid;
   place-items: center;
@@ -97,10 +97,10 @@ button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"] {
   border-radius: var(--jini-radius-sm, 6px);
   cursor: pointer;
 }
-button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"]:is(:hover:not(:disabled), [aria-expanded="true"]) {
+button.jini-row-menu-trigger[aria-haspopup="menu"]:is(:hover:not(:disabled), [aria-expanded="true"]) {
   background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
 }
-button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"]:disabled,
+button.jini-row-menu-trigger[aria-haspopup="menu"]:disabled,
 :where(.jini-row-menu-item:disabled) { opacity: 0.5; cursor: not-allowed; }
 :where(.jini-row-menu-popup) {
   z-index: var(--jini-z-dropdown, 1000);

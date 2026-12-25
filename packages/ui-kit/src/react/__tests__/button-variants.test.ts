@@ -63,8 +63,8 @@ it('places only its own tooltip bubble, not a trigger that carries the shared to
 
 it('clears generic button chrome on the ghost icon and row menu triggers', () => {
   render(h('div', null,
-    h(IconButton, { label: 'Inspect' }),
-    h(Menu, { label: 'Row actions', items: [] }),
+    h(IconButton, { label: 'Inspect', attrs: { 'data-jini-part': 'custom.inspect' } }),
+    h(Menu, { label: 'Row actions', items: [], attrs: { 'data-jini-part': 'custom.row-menu' } }),
   ));
   const style = document.createElement('style');
   style.textContent = readFileSync('src/react/native/styles.css', 'utf8');
