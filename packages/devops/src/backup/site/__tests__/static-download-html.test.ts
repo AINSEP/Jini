@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { escapeHtml } from "@jini-ai/core/text";
 import { test } from "vitest";
-import { downloadDocumentBase, downloadForms, type DownloadHtmlSourceEdits, type Edit, type Element } from "../static-download-html.js";
+import { downloadDocumentBase, downloadForms, type DownloadHtmlSourceEdits, type Edit } from "../static-download-html.js";
 
 type ParsedElement = DefaultTreeAdapterMap["element"];
 
@@ -47,9 +47,9 @@ test("downloadForms disables local sign-in links and leaves external receivers a
 });
 
 test("downloadForms reports a sign-in link published under a base path", () => {
-  const html = '<a href="/docs/signin">Sign in</a>';
+  const html = '<a href="/docs/signin/#continue" aria-disabled="false">Sign in</a><a href="https://other.example/docs/signin/">Other site</a>';
   const result = downloadForms({ html, page: "/docs", basePath: "/docs/", sourceEdits });
-  assert.equal(result.html, '<a aria-disabled="true">Sign in</a>');
+  assert.equal(result.html, '<a  aria-disabled="true">Sign in</a><a href="https://other.example/docs/signin/">Other site</a>');
   assert.deepEqual(result.serverLinks, [{ page: "/docs", url: "/signin", attribute: "href", reason: "needs-server" }]);
 });
 
