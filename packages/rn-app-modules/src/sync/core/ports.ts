@@ -130,8 +130,9 @@ export interface SyncServerHost<T> {
    */
   push(required: { grant: SyncGrant; mutations: readonly QueuedMutation<T>[] }): Promise<ServerPushResult<T>>;
   /**
-   * Ordered changes after the cursor. Throws {@link SyncCursorError} when the cursor belongs to
-   * another scope or has expired below the retained window; the caller must resnapshot.
+   * Ordered changes after the cursor. A null cursor starts at the beginning of history.
+   * Throws {@link SyncCursorError} when the cursor belongs to another scope or the required
+   * history falls outside the retained window; the caller must resnapshot.
    */
   pull(required: { grant: SyncGrant; cursor: string | null }): Promise<ChangePage<T>>;
   /** A full resnapshot with its cursor, for an expired or absent cursor. */

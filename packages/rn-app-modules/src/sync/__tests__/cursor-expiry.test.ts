@@ -28,6 +28,19 @@ describe('cursor expiry and resnapshot', () => {
     expect(await fixture.client.get({ id: 'remote-note' })).toMatchObject({ value: { title: 'remote' } });
   });
 
+  it('resnapshots a first pull when earlier history has been pruned', async () => {
+    const fixture = createSyntheticSyncFixture({ retention: 1 });
+    const grant = await fixture.signIn();
+    const mutations = ['first', 'second'].map(id => queuedMutation({
+      mutationId: id, id, scope: fixture.scope, grantEpoch: grant.epoch,
+      value: note({ title: id }), baseRevision: 0,
+    }));
+    await fixture.server.push({ grant, mutations });
+
+    expect(await fixture.client.pull()).toMatchObject({ resnapshot: true, discarded: false });
+    expect(await fixture.client.get({ id: 'first' })).toMatchObject({ value: { title: 'first' } });
+  });
+
   it('resnapshots the client when its saved cursor fell below the retained window', async () => {
     // Retention 1: each pushed change retires the previous one, so the window advances by one
     // per push. A cursor at `nextRetained - 1` is still resumable, so the saved cursor must fall
