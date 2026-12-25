@@ -310,12 +310,13 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
     // A pane can send while the catalog is still pending. Nothing is written back until it settles.
     if (selectedAgent?.discoveryPending) return;
     const last = lastEmittedRef.current;
+    const alreadyEmitted = last !== null && sameSelection({ a: last, b: selection });
     if (sameSelection({ a: requestedSelection, b: selection })) {
       // The host now holds the resolved value, so a later identical normalization is a real change.
-      if (last !== null && sameSelection({ a: last, b: selection })) lastEmittedRef.current = null;
+      if (alreadyEmitted) lastEmittedRef.current = null;
       return;
     }
-    if (last !== null && sameSelection({ a: last, b: selection })) return;
+    if (alreadyEmitted) return;
     lastEmittedRef.current = selection;
     if (!selectionControlled) setInternalSelection(selection);
     options.onSelectionChange?.(selection);

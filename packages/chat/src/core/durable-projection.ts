@@ -168,7 +168,10 @@ function failedRunNotice(events: ChatMessage['events']): string {
   const reason = savedFailureReason(events);
   if (reason) return reason;
   const notice = lastTerminalNotice(events);
-  if (notice?.kind !== 'status') return 'This turn failed.';
+  return notice?.kind === 'status' ? legacyFailureText(notice) : 'This turn failed.';
+}
+
+function legacyFailureText(notice: Extract<AgentEvent, { kind: 'status' }>): string {
   const exit = savedProcessExit(notice);
   const detail = (exit?.preceding ?? notice.detail)?.split('\n').map(displayDiagnosticText).filter(Boolean).join('\n');
   if (exit && !detail) return exit.reason;

@@ -189,7 +189,8 @@ function formatDaemonHttpError({ status, data }: { status: number; data: unknown
 function refusalMessage({ status, message, requestId }: {
   status: number; message: string | undefined; requestId: unknown;
 }): string | undefined {
-  if (status < 400 || status >= 500 || !message || !isIncidentId(requestId) || requestId === UNAVAILABLE_ERROR_ID) return message;
+  if (status < 400 || status >= 500 || !message) return message;
+  if (!isIncidentId(requestId) || requestId === UNAVAILABLE_ERROR_ID) return message;
   return message.includes(requestId) ? message : formatIncidentCopy({ message, reference: requestId });
 }
 

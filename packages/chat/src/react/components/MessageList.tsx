@@ -71,8 +71,7 @@ function renderMessageRow(
   { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, messageNotices, ...rowProps }: TranscriptRowProps = {},
 ) {
   const runStreaming = isLast && isStreaming && !isTerminalRunStatus({ status: message.runStatus });
-  const approvalCards = approvalCardsByMessageId && Object.hasOwn(approvalCardsByMessageId, message.id)
-    ? approvalCardsByMessageId[message.id] : undefined;
+  const approvalCards = cardsForMessage(approvalCardsByMessageId, message.id);
   return (
     <MessageRow
       key={message.id}
@@ -92,25 +91,32 @@ function renderMessageRow(
   );
 }
 
+type Card = NonNullable<MessageRowProps['approvalCards']>[number];
+
+function cardsForMessage(cards: MessageListProps['approvalCardsByMessageId'], id: string) {
+  return cards && Object.hasOwn(cards, id) ? cards[id] : undefined;
+}
+
 /** Use the host's message binding in this transcript and prefer the copy that can still be answered. */
 function approvalCardsForTranscript({ messages, cardsByMessageId }: {
   messages: ChatMessage[];
   cardsByMessageId: MessageListProps['approvalCardsByMessageId'];
 }): MessageListProps['approvalCardsByMessageId'] {
   if (!cardsByMessageId) return undefined;
-  type Card = NonNullable<MessageRowProps['approvalCards']>[number];
   const cards = new Map<string, { messageId: string; card: Card }>();
   for (const { id } of messages) {
-    const row = Object.hasOwn(cardsByMessageId, id) ? cardsByMessageId[id] : undefined;
-    for (const card of row ?? []) {
-      const existing = cards.get(card.card.id);
-      if (!existing || (canAnswerCard(card) && !canAnswerCard(existing.card))) {
+    for (const card of cardsForMessage(cardsByMessageId, id) ?? []) {
+      if (preferApprovalCard(card, cards.get(card.card.id)?.card)) {
         cards.set(card.card.id, { messageId: id, card });
       }
     }
   }
+  return approvalsByRow(cards.values());
+}
+
+function approvalsByRow(cards: Iterable<{ messageId: string; card: Card }>) {
   const byMessage = new Map<string, Card[]>();
-  for (const { messageId, card } of cards.values()) {
+  for (const { messageId, card } of cards) {
     const row = byMessage.get(messageId);
     if (row) row.push(card);
     else byMessage.set(messageId, [card]);
@@ -118,7 +124,11 @@ function approvalCardsForTranscript({ messages, cardsByMessageId }: {
   return Object.fromEntries(byMessage);
 }
 
-function canAnswerCard(card: NonNullable<MessageRowProps['approvalCards']>[number]): boolean {
+function preferApprovalCard(card: Card, existing: Card | undefined): boolean {
+  return !existing || (canAnswerCard(card) && !canAnswerCard(existing));
+}
+
+function canAnswerCard(card: Card): boolean {
   return Boolean(card.onAnswer && !card.expired);
 }
 
