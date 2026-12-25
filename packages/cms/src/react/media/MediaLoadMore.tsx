@@ -15,6 +15,7 @@ export function MediaLoadMore({ hasMore, loading, error, onLoadMore, t }: {
   if (!hasMore) return null;
   return (
     <div className="media-load-more">
+      <span role="status">{loading ? t("Loading…") : null}</span>
       {error ? <div className="notice error" role="alert">{error}</div> : null}
       <button
         type="button"
