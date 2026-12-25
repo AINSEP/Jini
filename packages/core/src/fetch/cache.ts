@@ -102,6 +102,7 @@ export class FetchQueryCache {
     // An imperative load has no standing observer: idle eviction must not drop a value
     // earlier than its declared freshness and unexpectedly force another network request.
     entry.retention = Math.max(entry.retention, staleTime);
+    this.scheduleEviction(entry);
     return entry;
   }
 
@@ -116,6 +117,7 @@ export class FetchQueryCache {
   }
 
   observe({ entry, observer }: { entry: CacheEntry; observer: QueryObserver }): () => void {
+    this.cancelEviction(entry);
     entry.observers.add(observer);
     return () => { entry.observers.delete(observer); this.scheduleEviction(entry); };
   }
@@ -248,7 +250,10 @@ export class FetchQueryCache {
 
   /** Stop timers on provider disposal; reactivate for React's effect replay. */
   activate(): void {
-    this.disposed = false;
+    if (this.disposed) {
+      this.disposed = false;
+      for (const entry of this.entries.values()) this.scheduleEviction(entry);
+    }
     if (!this.environment || this.releaseEnvironment) return;
     const releaseOnline = this.environment.subscribeOnline({ listener: online => this.onOnline({ online }) });
     const releaseFocus = this.environment.subscribeFocus({ listener: () => this.onFocus() });
