@@ -12,7 +12,9 @@ export interface PointerHoldHandlers {
 
 /** Spread onto a hold-to-talk button: a primary-button hold lasts until release, even off the button. */
 export function primaryPointerHoldHandlers({ startHold, endHold, cancelHold }: HoldActions): PointerHoldHandlers {
-  const release = () => endHold(POINTER);
+  const release = (event?: PointerEvent<Element>) => {
+    if (event?.isPrimary !== false) endHold(POINTER);
+  };
   return {
     onPointerDown: (event) => {
       if (!event.isPrimary || event.button !== 0) return;
@@ -21,7 +23,9 @@ export function primaryPointerHoldHandlers({ startHold, endHold, cancelHold }: H
       startHold(POINTER);
     },
     onPointerUp: release,
-    onPointerCancel: () => cancelHold(POINTER),
+    onPointerCancel: (event?: PointerEvent<Element>) => {
+      if (event?.isPrimary !== false) cancelHold(POINTER);
+    },
     onLostPointerCapture: release,
   };
 }
