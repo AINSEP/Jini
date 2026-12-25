@@ -556,7 +556,7 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
   return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
 }
 
-function commandRefusalResult({ refusal, ctx }: { refusal: { code: string; message: string; userAction?: string }; ctx: McpToolContext }): CallToolResult {
+function commandRefusalResult({ refusal, ctx }: { refusal: { code: string; message: string; userAction?: string | undefined }; ctx: McpToolContext }): CallToolResult {
   const options = daemonCallOptions({ ctx });
   const safe = (text: string) => safeDiagnostic({ text }, options);
   const { code, message, userAction } = refusal;
