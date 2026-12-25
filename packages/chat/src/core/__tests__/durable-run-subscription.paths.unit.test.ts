@@ -79,6 +79,19 @@ describe("followDurableRun with a binding and checkpoints", () => {
     stop();
   });
 
+  it("does not reopen a dropped stream when the checkpoint listener detaches", async () => {
+    const { ports, streams, timers } = fakePorts([saved({ runStatus: "running" })]);
+    const onTurnState = vi.fn();
+    const stop = followDurableRun({ runId: "run", ports, notices: NOTICES, bindings: new Map(),
+      handlers: { ...handlers(), onTurnState, onCheckpoint: () => stop() } });
+    streams[0]!.dropped();
+    timers.at(-1)!();
+    await flush();
+    expect(streams).toHaveLength(1);
+    expect(streams[0]!.closed).toBe(true);
+    expect(onTurnState).toHaveBeenCalledExactlyOnceWith("disconnected");
+  });
+
   it("reads by the bound message id and follows a recovered attempt under its new run id", async () => {
     const binding: DurableRunBinding = { messageId: "m1", conversationId: "c1" };
     const bindings = new Map<string, DurableRunBinding>();

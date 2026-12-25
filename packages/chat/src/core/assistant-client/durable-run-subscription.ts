@@ -96,10 +96,12 @@ function openStream(ctx: FollowCtx) {
   const epoch = s.streamEpoch;
   s.dropped = false;
   closeStream(ctx);
-  s.stopStream = env.ports.stream({ runId: s.runId, cursor: s.cursor,
+  const close = env.ports.stream({ runId: s.runId, cursor: s.cursor,
     frame: (...args) => { if (epoch === s.streamEpoch) deliverFrame(ctx, ...args); },
     dropped: () => { if (epoch === s.streamEpoch) onDisconnected(ctx); },
   }, {});
+  if (s.stopped || epoch !== s.streamEpoch) close();
+  else s.stopStream = close;
 }
 
 /** One timer owns reconnects, including faults during a checkpoint read. No cursor reset. */
@@ -187,6 +189,7 @@ function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
   if (isTerminalRunStatus({ status: message.runStatus })) { finish(ctx, message); return; }
   const reconnecting = s.dropped;
   env.handlers.onCheckpoint?.(message);
+  if (s.stopped) return;
   for (const event of message.events ?? []) if (event.kind === 'tool_use') s.shownCalls.add(event.id);
   adoptAttempt(ctx, message.runId);
   if (s.dropped) openStream(ctx);
