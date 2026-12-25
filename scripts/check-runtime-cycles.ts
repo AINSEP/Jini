@@ -69,10 +69,14 @@ function dependencyCruiserBin(): string {
   if (!existsSync(DEPCRUISE_MANIFEST)) {
     throw new Error('dependency-cruiser is not installed. Run `pnpm install` at the repo root and rerun the guard.');
   }
-  const manifest = JSON.parse(readFileSync(DEPCRUISE_MANIFEST, 'utf8')) as { bin?: { depcruise?: string } };
+  const manifest = JSON.parse(readFileSync(DEPCRUISE_MANIFEST, 'utf8')) as { bin?: { depcruise?: unknown } };
   const entry = manifest.bin?.depcruise;
-  if (!entry) throw new Error('dependency-cruiser does not declare a depcruise binary.');
-  return join(dirname(DEPCRUISE_MANIFEST), entry);
+  if (typeof entry !== 'string' || !entry.trim()) throw new Error('dependency-cruiser does not declare a depcruise binary.');
+  const binary = join(dirname(DEPCRUISE_MANIFEST), entry);
+  if (!existsSync(binary)) {
+    throw new Error(`dependency-cruiser declares a missing binary at ${binary}. Run \`pnpm install\` at the repo root and rerun the guard.`);
+  }
+  return binary;
 }
 
 /** Runs dependency-cruiser and returns its cycle rows. Its exit code is the number of rows, so a
