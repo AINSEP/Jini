@@ -63,9 +63,9 @@ export function parseEntryFrontmatter({ raw }: { raw: string }, _optional: Recor
  * @returns The full file contents, ready to write to disk.
  */
 export function renderEntryFrontmatter({ fields, body }: { fields: EntryFrontmatter; body: string }, _optional: Record<string, never> = {}): string {
-  const safeName = fields.name.replace(/\r?\n/g, ' ').trim();
-  const safeDescription = fields.description.replace(/\r?\n/g, ' ').trim();
-  const safeType = fields.type.replace(/\r?\n/g, ' ').trim();
+  const safeName = fields.name.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ').trim();
+  const safeDescription = fields.description.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ').trim();
+  const safeType = fields.type.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ').trim();
   const trimmedBody = body.replace(/^\s+/, '');
   // Metadata-only edits feed the stored body back here; keep its existing
   // newline rather than growing it on each render. Markdown spaces stay intact.

@@ -187,7 +187,7 @@ function isValidId(id: string): boolean {
  */
 function escapeIndexText(value: string): string {
   return value
-    .replace(/\r\n|\r|\n/g, ' ')
+    .replace(/\r\n|[\r\n\u2028\u2029]/g, ' ')
     .replace(/[\\[\]()]/g, (c) => `\\${c}`)
     .trim();
 }
