@@ -285,7 +285,7 @@ export function translateAgentRuntimeEvent({ rawEvent }: { readonly rawEvent: un
 
 function acpApiError(error: Record<string, unknown> | null, fallback: string): Pick<RunErrorPayload, 'error'> {
   const code = asOptionalString({ value: error?.code });
-  if (code === undefined) return {};
+  if (!code?.trim()) return {};
   const retryable = error?.retryable;
   return {
     error: {
@@ -307,8 +307,10 @@ export function translateAcpError({ payload }: { payload: unknown }, _optional: 
     const message = asString({ value: payload }, { fallback: 'ACP agent failed' });
     return { message, error: { code: 'ACP_AGENT_FAILED', message } };
   }
-  const message = asString({ value: candidate.value.message }, { fallback: 'ACP agent failed' });
   const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
+  const message = asString({ value: candidate.value.message }, {
+    fallback: asString({ value: error?.message }, { fallback: 'ACP agent failed' }),
+  });
   const cause = processExitCause(candidate.value.cause);
   const evidence = streamFailure({ ...candidate.value, ...error });
   const structured = acpApiError(error, message);
