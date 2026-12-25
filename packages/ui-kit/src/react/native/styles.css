@@ -60,13 +60,30 @@
   background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
 }
 
+button.jini-btn.jini-btn-ghost[data-jini-part="kit.icon-button"] {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+button.jini-btn.jini-btn-ghost[data-jini-part="kit.icon-button"]:hover:not(:disabled) {
+  background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
+}
+
 /* Without this a disabled primary button looks exactly like a working one. */
 .jini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Menu and tooltip. `:where()` keeps these at zero specificity, so any host rule wins.
    The menu sets its own fixed position inline; without a background the page shows through it. */
+/* Keep the bare trigger above generic host button styling. */
 :where(.jini-row-menu) { display: inline-block; }
-:where(.jini-row-menu-trigger) {
+button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"] {
+  appearance: none;
   display: inline-grid;
   place-items: center;
   min-width: 28px;
@@ -75,11 +92,12 @@
   font: inherit;
   color: inherit;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
+  box-shadow: none;
   border-radius: var(--jini-radius-sm, 6px);
   cursor: pointer;
 }
-:where(.jini-row-menu-trigger:hover:not(:disabled), .jini-row-menu-trigger[aria-expanded='true']) {
+button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"]:is(:hover:not(:disabled), [aria-expanded="true"]) {
   background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
 }
 :where(.jini-row-menu-trigger:disabled, .jini-row-menu-item:disabled) { opacity: 0.5; cursor: not-allowed; }

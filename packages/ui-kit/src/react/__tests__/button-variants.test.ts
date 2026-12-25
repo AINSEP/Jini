@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { Button, IconButton, Tooltip } from '../index.js';
+import { Button, IconButton, Menu, Tooltip } from '../index.js';
 
 afterEach(cleanup);
 
@@ -59,4 +59,20 @@ it('places only its own tooltip bubble, not a trigger that carries the shared to
 
   expect(screen.getByRole('tooltip').matches(selector)).toBe(true);
   expect(screen.getByRole('button', { name: 'Reload' }).matches(selector)).toBe(false);
+});
+
+it('clears generic button chrome on the ghost icon and row menu triggers', () => {
+  render(h('div', null,
+    h(IconButton, { label: 'Inspect' }),
+    h(Menu, { label: 'Row actions', items: [] }),
+  ));
+  const css = readFileSync('src/react/native/styles.css', 'utf8');
+  for (const name of ['Inspect', 'Row actions']) {
+    const button = screen.getByRole('button', { name });
+    const reset = [...css.matchAll(/(button[^{}]+)\{([^{}]+)\}/g)]
+      .find(([, selector, declarations]) => button.matches(selector!.trim()) && declarations!.includes('appearance: none'));
+    expect(reset?.[2]).toContain('background: transparent');
+    expect(reset?.[2]).toContain('border: 0');
+    expect(reset?.[2]).toContain('box-shadow: none');
+  }
 });
