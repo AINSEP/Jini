@@ -156,9 +156,10 @@ function matchesMetadata({ current, edited }: { current: MediaRecord; edited: Me
 }
 
 function matchesCaptions(current: MediaRecord["captions"], edited: MediaRecord["captions"]): boolean {
-  return current?.assetId === edited?.assetId
-    && current?.srclang === edited?.srclang
-    && (current?.label ?? null) === (edited?.label ?? null);
+  if (current == null || edited == null) return current == null && edited == null;
+  return current.assetId === edited.assetId
+    && current.srclang === edited.srclang
+    && (current.label ?? null) === (edited.label ?? null);
 }
 
 /** Reads the asset, validates every edit against it and builds the next record (no write). */
