@@ -292,7 +292,7 @@ function bindKernelExecutor(
     osPorts: KernelOsPorts; hostedRuntime: ReturnType<typeof createKernelAgentRuntime>;
     services: DaemonRunServices; journal: KernelStorageHandles['journal'];
     cliIsolation: NonNullable<Parameters<typeof createAgentExecutor>[1]>['cliIsolation'];
-    observability: RouteErrorPorts['observability'];
+    observability: RouteErrorPorts['observability'] | undefined;
   },
   _optional: Record<string, never> = {},
 ): AgentExecutor {
