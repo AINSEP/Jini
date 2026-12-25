@@ -201,7 +201,7 @@ export async function readFetchResponseText(
   const details = "result" in input && input.result === "details";
   const options = details ? input : legacyStreamOptions(legacyOptions, input.signal);
   validateTextReadOptions({ maxResponseBytes: options.maxResponseBytes, requireCap: details });
-  if (!details && options.maxResponseBytes === undefined && !options.strictUtf8) return input.response.text();
+  if (!details && options.signal === undefined && options.maxResponseBytes === undefined && !options.strictUtf8) return input.response.text();
   const result = await consumeResponseText({ response: input.response, awaitCancel: !details && options.signal === undefined }, options);
   return details ? result : result.text;
 }
