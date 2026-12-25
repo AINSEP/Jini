@@ -154,7 +154,10 @@ function watchdogFinish({ record, finishInput }: { record: RunRecord; finishInpu
   if (expiry.completed) return { ...finishInput, status: 'succeeded', code: null, signal: null, resumable: false };
   return {
     ...finishInput, status: 'failed', resumable: false,
-    failure: { code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog', nativeEventText: 'Stopped by inactivity watchdog' },
+    failure: {
+      code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog', nativeEventText: 'Stopped by inactivity watchdog',
+      ...(finishInput.sessionRef === undefined ? {} : { nativeThreadId: finishInput.sessionRef }),
+    },
   };
 }
 

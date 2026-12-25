@@ -108,15 +108,15 @@ it('records a driver cleanup cancellation as a watchdog failure without an HTTP 
     const { traced, sink } = tracedLifecycle();
     const { run: { id: runId } } = await traced.start({ contextRef: 'chat' }, { inactivityTimeoutMs: 10 });
     traced.onCancelRequested({ runId, listener: () => {
-      void traced.finish({ runId, status: 'cancelled', code: null, signal: 'SIGTERM', resumable: true });
+      void traced.finish({ runId, status: 'cancelled', code: null, signal: 'SIGTERM', resumable: true }, { sessionRef: 'thread-1' });
     } });
     await vi.advanceTimersByTimeAsync(10);
     expect(await traced.get({ runId })).toMatchObject({ state: 'failed', failure: {
-      code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog',
+      code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog', nativeThreadId: 'thread-1',
     } });
     const finished = sink.events.find(event => event.kind === 'run_finished');
     expect(finished).toMatchObject({ outcome: 'failed', error: { failure: {
-      code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog',
+      code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog', nativeThreadId: 'thread-1',
     } } });
     expect(finished?.error?.failure).not.toHaveProperty('status');
   } finally {
