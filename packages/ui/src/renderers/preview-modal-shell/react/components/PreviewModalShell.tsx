@@ -149,6 +149,8 @@ export function PreviewModalShell({
   );
 }
 
+const chromeButtonSize = 'var(--jini-preview-modal-control-size, var(--jini-space-8, 2rem))';
+
 type ShellController = PreviewModalShellController<PreviewModalView>;
 type ShellIcons = Record<PreviewModalIconName, () => ReactElement>;
 
@@ -198,6 +200,7 @@ function ShellHeader({
       onClick={() => onClose()}
       title={t('Close preview')}
       aria-label={t('Close')}
+      style={{ minBlockSize: chromeButtonSize, minInlineSize: chromeButtonSize, flexShrink: 0 }}
       data-preview-modal-close=""
     >
       {icons.close()}
@@ -235,22 +238,26 @@ function ShellStage({
     data-preview-modal-stage={sidebar && controller.sidebarOpen ? 'has-sidebar' : ''}
     ref={controller.stageRef}
   >
-    <div style={{ position: 'relative', flex: 1, minWidth: 0 }} ref={controller.stageFrameRef} data-preview-modal-stage-frame="">
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
       {status !== 'unavailable' && status !== 'error' ? (
-        <FullscreenButton controller={controller} icons={icons} onFullscreenClick={onFullscreenClick} />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }} data-preview-modal-stage-actions="">
+          <FullscreenButton controller={controller} icons={icons} onFullscreenClick={onFullscreenClick} />
+        </div>
       ) : null}
-      <ContentStage
-        status={status}
-        view={controller.activeView}
-        title={title}
-        scalerStyle={controller.scalerStyle}
-        onView={onView}
-        srcDocOptions={srcDocOptions}
-        t={t}
-      />
-      {sidebar && !controller.sidebarOpen ? (
-        <SidebarHandle sidebar={sidebar} controller={controller} open onSidebarToggleClick={onSidebarToggleClick} />
-      ) : null}
+      <div style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }} ref={controller.stageFrameRef} data-preview-modal-stage-frame="">
+        <ContentStage
+          status={status}
+          view={controller.activeView}
+          title={title}
+          scalerStyle={controller.scalerStyle}
+          onView={onView}
+          srcDocOptions={srcDocOptions}
+          t={t}
+        />
+        {sidebar && !controller.sidebarOpen ? (
+          <SidebarHandle sidebar={sidebar} controller={controller} open onSidebarToggleClick={onSidebarToggleClick} />
+        ) : null}
+      </div>
     </div>
     {sidebar && controller.sidebarOpen ? (
       <aside aria-label={sidebar.label} data-preview-modal-sidebar="">
@@ -329,6 +336,7 @@ function FullscreenButton({
       }}
       title={label}
       aria-label={label}
+      style={{ position: 'static', minBlockSize: chromeButtonSize, minInlineSize: chromeButtonSize }}
       data-preview-modal-stage-fullscreen=""
     >
       {controller.fullscreen ? icons['fullscreen-exit']() : icons.fullscreen()}

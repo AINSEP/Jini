@@ -106,7 +106,7 @@ describe('PreviewModalShell — fullscreen toggle', () => {
     expect(screen.queryByLabelText('Fullscreen')).not.toBeInTheDocument();
 
     rerender(<PreviewModalShell title="T" views={singleView} onClose={vi.fn()} />);
-    expect(screen.getByLabelText('Fullscreen')).toBeInTheDocument();
+    expect(screen.getByLabelText('Fullscreen').closest('[data-preview-modal-stage-actions]')).toBeInTheDocument();
   });
 
   it('enters fullscreen via requestFullscreen and reflects it in the fullscreen icon/label, firing onFullscreenClick', async () => {
