@@ -29,3 +29,15 @@ it('serves copied Excalidraw fonts from the host override without adding a CDN f
     await rm(publicDir, { recursive: true, force: true });
   }
 });
+
+it('returns a coded font copy failure without including the host directory', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'canvas-fonts-'));
+  try {
+    await expect(copyExcalidrawFonts({ publicDir: directory, assetDirectory: 'missing' + '\0' })).rejects.toMatchObject({
+      code: 'EXCALIDRAW_FONT_COPY_FAILED',
+      message: 'Could not copy the canvas fonts. Check that the host asset directory is writable.',
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
