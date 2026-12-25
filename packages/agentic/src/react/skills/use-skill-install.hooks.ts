@@ -28,14 +28,20 @@ export function useSkillInstall({ installSkill, prepareSkillUpload, describeFail
   const confirm = useCallback(async () => {
     if (!proposal || proposal.generation !== generation.current || confirmLock.current) return;
     confirmLock.current = true;
-    const current = proposal.generation;
+    let current = proposal.generation;
+    let installed = false;
     setBusy(true); setError(null);
     try {
       await installSkill(proposal.payload);
-      if (current === generation.current) { ++generation.current; setPending(null); }
+      installed = true;
+      if (current === generation.current) { current = ++generation.current; setPending(null); }
       await onInstalled?.();
+    } catch (e) {
+      if (current !== generation.current) return;
+      const message = installed ? "Could not refresh skills." : "Could not install skill.";
+      setCause(e);
+      setError(describeFailure({ error: e, message, t: key => key }).message);
     }
-    catch (e) { setCause(e); setError(describeFailure({ error: e, message: "Could not install skill.", t: key => key }).message); }
     finally { confirmLock.current = false; setBusy(false); }
   }, [proposal, onInstalled, installSkill, describeFailure]);
   const fail = useCallback((message: string) => { setCause(message); setError(message); }, []);

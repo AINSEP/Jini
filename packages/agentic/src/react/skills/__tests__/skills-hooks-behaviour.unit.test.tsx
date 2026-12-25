@@ -385,6 +385,18 @@ describe("useSkillInstall failures", () => {
     expect(translated).toEqual(["Could not read skill.", "Could not install skill."]);
   });
 
+  it("keeps a newer proposal clear of an earlier install failure", async () => {
+    const installSkill = async () => { throw new Error("previous install failed"); };
+    const view = await mount(useSkillInstall, { installSkill, prepareSkillUpload: async () => ({ githubUrl: "u" }), describeFailure: failureOf });
+    await act(async () => { view.current().propose({ githubUrl: "first" }); });
+    await act(async () => {
+      const previous = view.current().confirm();
+      view.current().propose({ githubUrl: "second" });
+      await previous;
+    });
+    expect(view.current()).toMatchObject({ pending: { githubUrl: "second" }, error: null, busy: false });
+  });
+
   it("a confirmed install with no onInstalled callback clears the proposal without an error", async () => {
     const installSkill = vi.fn(async (_payload: SkillInstallPayload) => {});
     const view = await mount(useSkillInstall, { installSkill, prepareSkillUpload: async () => ({ githubUrl: "u" }), describeFailure: failureOf });
