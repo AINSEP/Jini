@@ -48,8 +48,9 @@ export function startVisibleInterval(
   const onVisibility = () => {
     if (doc.visibilityState === "hidden") { halt(); return; }
     if (handle !== null) return;
-    tick();
+    // A synchronous tick can stop the interval or change visibility.
     run();
+    tick();
   };
 
   if (doc.visibilityState !== "hidden") run();

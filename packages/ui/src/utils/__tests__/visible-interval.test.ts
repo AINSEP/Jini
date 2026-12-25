@@ -131,3 +131,31 @@ test("defaults to the page document and the interval timer", () => {
   assert.equal(ticks, 2);
   assert.equal(vi.getTimerCount(), 0);
 });
+
+test("can stop the interval during the immediate resume tick", () => {
+  const doc = fakeDocument("hidden");
+  const timers = fakeTimers();
+  const tick = vi.fn(() => stop());
+  const stop = startVisibleInterval({ tick, periodMs: 4000 }, { doc, timers });
+
+  doc.set("visible");
+  timers.fire();
+
+  assert.equal(tick.mock.calls.length, 1);
+  assert.equal(timers.running(), 0);
+  assert.equal(doc.listenerCount(), 0);
+});
+
+test("clears the interval if the immediate resume tick hides the window", () => {
+  const doc = fakeDocument("hidden");
+  const timers = fakeTimers();
+  const tick = vi.fn(() => doc.set("hidden"));
+  const stop = startVisibleInterval({ tick, periodMs: 4000 }, { doc, timers });
+
+  doc.set("visible");
+  timers.fire();
+
+  assert.equal(tick.mock.calls.length, 1);
+  assert.equal(timers.running(), 0);
+  stop();
+});
