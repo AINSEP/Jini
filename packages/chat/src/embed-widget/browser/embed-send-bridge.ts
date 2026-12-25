@@ -37,12 +37,14 @@ export function installEmbedSendBridge(args: InstallEmbedSendBridgeArgs, _option
   const listener = (event: Event) => {
     const request = (event as CustomEvent<EmbedSendRequest | null>).detail;
     if (!request || typeof request.text !== 'string' || typeof request.done !== 'function') return;
-    if (busy) { request.done(busyMessage); return; }
+    const { text } = request;
+    const done = request.done.bind(request);
+    if (busy) { done(busyMessage); return; }
     busy = true;
     root.dispatchEvent(new (root.ownerDocument.defaultView!.Event)('jini-chat-open'));
-    void Promise.resolve().then(() => send({ text: request.text })).then(
-      () => { busy = false; request.done(); },
-      (error: unknown) => { busy = false; request.done(errorMessageOf({ error })); },
+    void Promise.resolve().then(() => send({ text })).then(
+      () => { busy = false; done(); },
+      (error: unknown) => { busy = false; done(errorMessageOf({ error })); },
     );
   };
   root.addEventListener(requestEventName, listener);
