@@ -222,6 +222,11 @@ function settleReservedRefusal(accepted: boolean, onAccepted?: () => void, onRef
   onRefused();
 }
 
+// Empty attachment arrays remain absent at the transport boundary.
+function presentItems<T>(items: T[]): T[] | undefined {
+  return items.length ? items : undefined;
+}
+
 function useGuardedPrompt({ options, state, controllers, composerState, recordAcceptedInput, finishPromptSend }: PaneEnvironment & {
   recordAcceptedInput: ReturnType<typeof useRecordAcceptedInput>;
   finishPromptSend: ReturnType<typeof useFinishPromptSend>;
@@ -250,10 +255,9 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
       await conversation.sendMessage(trimmed, definedProps({ source: {
         secretRedaction: transportSecretRedaction({ redaction }),
         agentId: selection.agentId,
-        // Empty attachment arrays remain absent at the transport boundary.
-        attachments: attachments.length === 0 ? undefined : attachments,
+        attachments: presentItems(attachments),
         context,
-        folders: folders.length ? folders : undefined,
+        folders: presentItems(folders),
         acceptedInputs: inputs,
         provenance: sentProvenance,
         continueAfterAssistantId,

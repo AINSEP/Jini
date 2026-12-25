@@ -147,11 +147,10 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     const release = queueActions.beginFlush({ recover: recovery, ids: new Set(queuedInputs.map(input => input.id)) });
     if (release === null) return;
     queuedForLiveDeliveryRef.current = false;
-    const canRestoreToDraft = !queuedInputs.some(input => input.preserveComposer);
     const settled = dispatchQueuedBatch({
       options, state, target, turn: queuedTurn, inputs: queuedInputs, sendGuardedPrompt, sendIntoRunningTurn,
       continueAfterAssistantId: recovery && interrupted ? last.id : undefined,
-      restoreToDraft: canRestoreToDraft && !recovery && !options.queueStorage,
+      restoreToDraft: canRestoreQueuedDraft({ recovery, hasStorage: Boolean(options.queueStorage), inputs: queuedInputs }),
     });
     // Both an automatic refusal and a refused Continue leave the batch held.
     void settled.then(() => release(), (error: unknown) => release({ error, pause: true }));
@@ -192,6 +191,12 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     drain(target);
   });
   return queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state });
+}
+
+function canRestoreQueuedDraft({ recovery, hasStorage, inputs }: {
+  recovery: boolean; hasStorage: boolean; inputs: readonly QueuedChatInput[];
+}): boolean {
+  return !recovery && !hasStorage && !inputs.some(input => input.preserveComposer);
 }
 
 function interruptedReply(message: ChatMessage | undefined): message is ChatMessage {

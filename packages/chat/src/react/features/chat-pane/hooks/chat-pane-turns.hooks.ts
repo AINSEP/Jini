@@ -55,10 +55,17 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
     recordAcceptedInput({ inputs: accepted }, { preserveComposer });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
     if (preserveComposer) return;
-    // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
-    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
-    for (const path of composer.folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
+    takeQueuedComposerFiles({ latestComposerRef, attachments, folders: composer.folders });
   }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput, state]);
+}
+
+function takeQueuedComposerFiles({ latestComposerRef, attachments, folders }: {
+  latestComposerRef: PaneEnvironment['composerState']['latestComposerRef'];
+  attachments: ChatAttachment[]; folders: readonly string[] | undefined;
+}): void {
+  // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
+  for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
+  for (const path of folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
 }
 
 function claimComposerUploads({ activeUploadsRef, queuedUploadOwnersRef }: PaneEnvironment['state'], inputId: string): void {
