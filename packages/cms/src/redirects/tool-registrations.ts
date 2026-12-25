@@ -205,6 +205,7 @@ const redirectsUpdateHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => 
       status: optionalString({ input: input, key: "status" }) as RedirectStatus | undefined,
       override: optionalBoolean({ input: input, key: "override" }),
       priority: optionalNumber({ input: input, key: "priority" }),
+      expectedVersion: optionalNumber({ input: input, key: "expectedVersion" }),
       actorId: ctx.principal.id,
     },
   });
