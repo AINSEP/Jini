@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import type { Writable } from 'node:stream';
+import { StringDecoder } from 'node:string_decoder';
 import { createJsonLineStream } from '../core/json-line-stream.js';
 import { mapPiRpcEvent } from './events.js';
 import type { JsonRecord, SendAgentEvent } from './internal.js';
@@ -477,14 +478,20 @@ function wirePiOutput({ run, child, stdout }: {
   const parser = createJsonLineStream({
     onMessage: ({ message: raw }: { message: unknown }) => handlePiMessage({ run, raw }),
   }, { onError: error => failPi({ run, message: `parser: ${error.message}` }) });
+  // A UTF-8 character may span multiple stdout chunks.
+  const decoder = new StringDecoder('utf8');
   const onData = (chunk: Buffer | string) => {
     try {
-      parser.feed({ chunk: typeof chunk === 'string' ? chunk : chunk.toString('utf8') });
+      const decoded = Buffer.isBuffer(chunk) ? decoder.write(chunk) : decoder.end() + String(chunk);
+      parser.feed({ chunk: decoded });
     } catch (err) {
       failPi({ run, message: `parser: ${errorMessageOf({ error: err })}` });
     }
   };
-  const onClose = () => parser.flush();
+  const onClose = () => {
+    parser.feed({ chunk: decoder.end() });
+    parser.flush();
+  };
   const onError = (err: unknown) => failPi({ run, message: errorMessageOf({ error: err }) });
   stdout.on('data', onData);
   stdout.on('close', onClose);
