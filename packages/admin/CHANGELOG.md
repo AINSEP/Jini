@@ -1,3 +1,13 @@
+## 0.7.54
+
+- `useAgentPluginDetailsModal` takes an optional `reporter`, so a failed package file read is recorded and shows its error id.
+
+- Restore the dock header selector and add a stable marker for built-in chat headers.
+
+- The page, form and widget editors return to their list when the open record is moved to Trash and there is nothing unsaved. With unsaved edits they stay, keep the draft and say the record is in Trash, as before.
+
+- A new page's address follows its title on save even when the host passes no address rules to the page editor. A host's page update route must forward `pageSlugFromTitle`.
+
 ## 0.7.51
 
 - Agent plugin rows keep the Inspect button at the same horizontal position. The "Built in" label moved out of the actions column and has the class `jini-agent-plugin-row-builtin`; rows that cannot be uninstalled keep an invisible placeholder in that column.

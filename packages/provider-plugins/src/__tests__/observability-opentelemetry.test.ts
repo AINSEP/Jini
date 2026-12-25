@@ -29,6 +29,22 @@ test.each(['Authorization=', 'Authorization=   ', 'Authorization=Bearer first\ns
   assert.throws(() => otlpHeadersOf({ value }), { name: 'TypeError', message: 'headers must be Name=Value pairs separated by commas' });
 });
 
+test("the provider can omit exception text while exporting the error type", async () => {
+  const exporter = new InMemorySpanExporter();
+  const provider = openTelemetryProvider({ serviceName: "svc", endpoint: "http://collector.test/" }, {
+    context: OBSERVABILITY_CONTEXT, scope: hostScope(), exportEnabled: true,
+    spanProcessors: [new SimpleSpanProcessor(exporter)], metricReaders: [], includeExceptionText: false,
+  });
+  try {
+    provider.port.reportError({ error: new TypeError("private detail"), context: { operation: "work" } });
+    const [span] = exporter.getFinishedSpans();
+    assert.equal(span?.status.code, SpanStatusCode.ERROR);
+    assert.deepEqual(span?.events[0]?.attributes, { "exception.type": "TypeError", "operation.name": "work" });
+  } finally {
+    await provider.dispose({});
+  }
+});
+
 test('a provider accepts a borrowed OTLP exporter and flushes its completed spans through that exporter', async () => {
   const owner = createOtelFactories({});
   const borrower = createOtelFactories({});

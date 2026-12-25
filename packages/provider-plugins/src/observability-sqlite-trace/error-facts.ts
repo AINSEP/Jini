@@ -11,7 +11,7 @@ import { errorStatement } from './observability-rows.js';
 import { maskErrorText } from './redaction.js';
 import { createSignalTable } from './signal-tables.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
-import { combineRules, traceOf, writeEvidence, type createEvidenceMasking, type EvidenceOwner, type TraceOwners } from './withheld-evidence.js';
+import { combineRules, traceOf, writeEvidence, type createEvidenceMasking, type TraceOwners } from './withheld-evidence.js';
 import { evidenceBudget } from './stored-evidence.js';
 import { SAME_TAGS, scopeValues } from './scope.js';
 import type { SqliteTraceDatabase } from './contract.js';
@@ -85,29 +85,32 @@ interface ReportScope {
   evidence: ReturnType<typeof createEvidenceMasking>;
   tags: SqliteTraceTags;
   input: TraceErrorRecord;
-  owner: EvidenceOwner | undefined;
-  /** The new secrets of this report alone. `owner` also holds those of earlier reports on its trace. */
+  /**
+   * The new secrets of this report alone. `owner` also holds those of earlier reports on its trace.
+   * The rule stored in SQLite now carries the earlier secrets in place of the in-memory owner.
+   */
   secrets: readonly string[];
 }
 
-/** The rule for the report's own rows, and what to run once they have committed. */
-async function reportRule({ db, cache, evidence, tags, input, owner, secrets }: ReportScope) {
+/**
+ * The rule for the report's own rows, and what to run once they have committed.
+ * The latter used to be an in-memory update. The rule now commits with the report itself.
+ */
+async function reportRule({ db, cache, evidence, tags, input, secrets }: ReportScope) {
   const [old] = await db.query({
     sql: `SELECT trace_id, provisional FROM errors WHERE ${SAME_TAGS} AND error_id = ?`,
     params: [...scopeValues(tags), input.errorId],
   });
   const existing = old?.provisional === 1 && !input.keepExisting ? undefined : traceOf(old);
   const trace = input.traceId;
-  const committed: ((() => void) | undefined)[] = [];
   const budget = evidenceBudget();
-  if (owner !== undefined && trace != null) committed.push(await evidence.withhold(db, cache, trace, owner, budget));
+  if (secrets.length > 0 && trace != null) await evidence.withhold(db, cache, trace, secrets, budget);
   // The report may name another trace, or none, while its error is already saved under this one.
   if (secrets.length > 0 && existing !== undefined && existing !== trace) {
-    committed.push(await evidence.withhold(db, cache, existing, evidence.remember(existing, secrets), budget));
+    await evidence.withhold(db, cache, existing, secrets, budget);
   }
-  const rule = combineRules(await evidence.rule(db, cache, trace),
+  return combineRules(await evidence.rule(db, cache, trace),
     existing === trace ? undefined : await evidence.rule(db, cache, existing));
-  return { rule, announce: () => { for (const done of committed) done?.(); } };
 }
 
 /** Queues one reported error: its row, its facts and the masking of evidence already saved for its trace. */
@@ -124,18 +127,14 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
     // A self-test's row is never grouped, so it stores no facts.
     const facts = input.selfTest ? [] : reportedErrorFacts(input, factSettings);
     const superseded = input.keepExisting ? [] : supersededFactStatements({ errorId: input.errorId, tags: settings.tags });
-    let owner: EvidenceOwner | undefined;
     const write: QueuedWrite = async (db, cache) => {
-      const { rule, announce } = await reportRule({ db, cache, evidence, tags: settings.tags, input, owner, secrets });
+      const rule = await reportRule({ db, cache, evidence, tags: settings.tags, input, secrets });
       const row = errorStatement({ input, settings, blank: rule === null });
       // The facts of a report that must not replace a row look for that row, so they run first.
       const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
       await writeEvidence(db, statements, rule);
-      return announce;
     };
     if (secrets.length === 0) return queue.writeRecord(write, true);
-    const accepted = queue.writeRecord(Object.assign(write, { isolated: true as const }), true);
-    if (accepted && input.traceId != null) owner = evidence.remember(input.traceId, secrets);
-    return accepted;
+    return queue.writeRecord(Object.assign(write, { isolated: true as const }), true);
   };
 }

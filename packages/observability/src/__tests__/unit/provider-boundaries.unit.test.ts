@@ -73,6 +73,7 @@ describe('error text and incident admission', () => {
     const copy = redactedError({ error }, { exactSecrets: ['private-value'] });
     expect(copy).not.toBe(error);
     expect(copy.name).toBe('RangeError');
+    expect(Object.keys(copy)).toEqual([]);
     expect(copy.message).toBe('failure: [REDACTED:exact_secret]');
     expect(Object.hasOwn(copy, 'stack')).toBe(false);
     expect(error.message).toBe('failure: private-value');
