@@ -72,6 +72,8 @@ export function createDomVisualOperations(
       // `page-executor.ts` unconditionally reports the highlight as successful — a guaranteed
       // false positive with no way for the caller to tell. Refusing makes that visible instead.
       if (!(element instanceof HTMLElement)) throw new Error(`"${handle}" is not highlightable`);
+      // Scroll before touching the previous timer or styles in case scrolling throws.
+      revealDomElement({ element });
       const active = highlights.get(element);
       if (active !== undefined) clearTimeout(active.timer);
 
@@ -82,8 +84,6 @@ export function createDomVisualOperations(
         borderRadius: element.style.borderRadius,
       };
       Object.assign(element.style, HIGHLIGHT_STYLE);
-      // Embedded DOMs may omit scrolling; highlighting must still restore its styles.
-      revealDomElement({ element });
 
       const timer = setTimeout(() => {
         // Restore what was there rather than clearing: the element may have had its own outline.

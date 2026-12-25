@@ -778,6 +778,17 @@ describe('highlight', () => {
     expect(element.style.outline).toBe('1px dotted blue');
   });
 
+  it('keeps the original cleanup deadline when scrolling fails during a restart', async () => {
+    vi.useFakeTimers();
+    const element = root.querySelector('[data-agent-element="save-button"]') as HTMLElement;
+    const driver = makeDriver();
+    await driver.highlight({ handle: 'save-button', durationMs: 50 });
+    element.scrollIntoView = () => { throw new Error('scroll failed'); };
+    await expect(driver.highlight({ handle: 'save-button', durationMs: 100 })).rejects.toThrow('scroll failed');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(element.style.outline).toBe('');
+  });
+
   it('puts back styling the page had of its own across a restart', async () => {
     vi.useFakeTimers();
     const element = root.querySelector('[data-agent-element="save-button"]') as HTMLElement;
