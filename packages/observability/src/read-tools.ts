@@ -178,6 +178,18 @@ Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: freeze, hang, unresponsive, stuck. Example requests: "did the app freeze today?"`,
   }],
+  ["readWarnings", {
+    name: "observability_read_warnings", sideEffects: "none", authorization: READ,
+    purpose: "List warnings about work that does not stop: repeating calls, a busy processor, freezes or growing memory or storage.",
+    description: `Returns the warnings about work that does not stop.
+Use when: The user says the app is running hot, draining the battery, looping or using more and more memory, or asks what a warning was about.
+Don't use when: The user asks about one failure (use observability_read_error_groups) or one slow request (use observability_read_slowest).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }, newest first. Each row has role (the process), cause, callKind and name (what it is about), since, value and limit in the cause's unit (repeat: calls a second; cpu: processor cores; freezes: freezes in an hour; memory: bytes, where memoryValue says in_use or added), state (ongoing or ended) and interrupted. ongoing means no end was saved, also when the app stopped; those are returned whatever their age. recording: false means nothing records this.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: warning, loop, runaway, busy, memory growth. Example requests: "why is the app using so much processor?"`,
+  }],
   ["readJobs", {
     name: "observability_read_jobs", sideEffects: "none", authorization: READ,
     purpose: "List background jobs at their latest state, with waits and stuck jobs.",

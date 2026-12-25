@@ -22,9 +22,12 @@ export type RunawayWarning = RunawaySubject & {
   /** When this was raised. */
   readonly at: number;
   /** What was seen, in the unit of `limit`: calls a second for `repeat`, processor cores for `cpu`,
-   * freezes in the last hour for `freezes`, bytes added for `growth` and `memory`. */
+   * freezes in the last hour for `freezes`, bytes added for `growth`, and bytes for `memory`, where
+   * `memoryValue` says which. */
   readonly value: number;
   readonly limit: number;
+  /** `memory` only: `value` is the memory in use, or how much it grew within the last hour. */
+  readonly memoryValue?: 'in_use' | 'added' | undefined;
 };
 
 /** Where warnings go. It has two levels, so that a person is interrupted rarely. A method that throws
@@ -46,9 +49,19 @@ export interface RunawayWarningSink {
    * interrupted for, it can still interrupt once.
    */
   end(required: { subject: RunawaySubject; at: number }): void;
+  /**
+   * For a sink that keeps a record: something already told `end` holds again. Nobody is to be told, so
+   * a sink that notifies a person leaves this and `endResumed` out.
+   */
+  resume?(required: { warning: RunawayWarning }): void;
+  /** What `resume` was called for is over again. When it was interrupted for in between, `end` is
+   * called instead. */
+  endResumed?(required: { subject: RunawaySubject; at: number }): void;
 }
 
 export interface RunawaySettings {
+  /** `false`: from the next tick nothing is counted or raised, and what is going on is over. */
+  readonly enabled: boolean;
   /** `repeat`: calls of one name a second, at the least, in every one of `repeatMinutes`. */
   readonly repeatPerSecond: number;
   readonly repeatMinutes: number;
@@ -63,6 +76,38 @@ export interface RunawaySettings {
   readonly cpuMinutes: number;
   readonly cpuWindowMinutes: number;
   readonly freezesPerHour: number;
+  /** `memory`: how much the process may grow within an hour, and the most it may hold, in megabytes
+   * of 1,000,000 bytes. */
+  readonly memoryGrowthMb: number;
+  readonly memoryLimitMb: number;
+  /** `growth`: a storage that added this many megabytes or more in each of the last 3 hours, or
+   * `storageJumpMb` within one, keeps growing. */
+  readonly storageHourlyMb: number;
+  readonly storageJumpMb: number;
   /** How long one cause holds before it interrupts on its own. */
   readonly interruptAfterMinutes: number;
+}
+
+/** How big one storage of the app is now. */
+export interface StorageSize {
+  /** A label the code owns, such as `records`: no spaces or slashes, never a path. Any other name is
+   * not watched. */
+  readonly name: string;
+  /** Bytes in use. */
+  readonly bytes: number;
+}
+
+/** Reads the sizes of what the app stores, for the `growth` warning. Asked every 10 minutes, so it must
+ * be cheap: no counting of rows. */
+export interface StorageProbe {
+  read(): readonly StorageSize[] | Promise<readonly StorageSize[]>;
+}
+
+/** The warning limits the app keeps, for the tool that changes them. */
+export interface RunawaySettingsStore {
+  /** The settings now in force. */
+  read(): RunawaySettings | Promise<RunawaySettings>;
+  /** Puts the changes into force, for example with the server's `applyWarningSettings`, and keeps them
+   * for the next start. */
+  save(changes: Partial<RunawaySettings>): void | Promise<void>;
 }

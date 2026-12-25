@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectProcessTree } from '../memory-growth.js';
+import { selectProcessTree } from '../../memory-growth.js';
 
 describe('selectProcessTree', () => {
   it('selects breadth-first with sibling order from the snapshot', () => {

@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-door",
-  "version": "0.7.52",
+  "version": "0.7.53",
   "description": "Observe logical chat turns through assistant hosts, chat transports and mounted chat panes.",
   "license": "Apache-2.0",
   "repository": {

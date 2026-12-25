@@ -32,6 +32,7 @@ offer that read; say so and use what is there.
 | What did one operation save? | `observability_read_examples` with its kind and name | |
 | Is anything sent to another service? | `observability_read_export_status` | |
 | Did anything go unrecorded? | `observability_read_losses` | |
+| Is something looping or running away? | `observability_read_warnings` | the read for that cause |
 
 For the text of server log lines, use `system_read_server_logs` if you have it.
 
@@ -79,6 +80,10 @@ State what you read, what it shows and what it does not show. Name the time rang
   the user asks to test.
 - `observability_clear_trace` deletes recorded data and cannot be undone. The app asks the person to
   approve it. Never clear to "start fresh" unless they asked for it.
+- `observability_read_warning_settings` shows when the app warns about work that does not stop, and
+  whether these warnings are on.
+- `observability_change_warning_settings` changes those limits, or turns the warnings on or off.
+  Change a setting only when the user asks, and say what you changed.
 
 ## Setting up export
 

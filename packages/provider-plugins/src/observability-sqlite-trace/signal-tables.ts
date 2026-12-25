@@ -35,6 +35,11 @@ const TABLES = {
     time: 'at',
     columns: 'at INTEGER NOT NULL, role TEXT NOT NULL, operation TEXT, duration_ms INTEGER NOT NULL',
   },
+  runaway_warnings: {
+    time: 'at',
+    columns: `at INTEGER NOT NULL, role TEXT NOT NULL, state TEXT NOT NULL, cause TEXT NOT NULL, call_kind TEXT, name TEXT, since INTEGER,
+      value REAL, limit_value REAL, memory_value TEXT`,
+  },
   page_paints: {
     time: 'at',
     columns: `at INTEGER NOT NULL, page TEXT NOT NULL, first_content_ms INTEGER, largest_content_ms INTEGER,

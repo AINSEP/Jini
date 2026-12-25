@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
+import { DEFAULT_RUNAWAY_SETTINGS } from "../runaway/settings.js";
 import { buildObservabilityRegistrations, contributeObservabilityTools, createObservabilityAgentToolCatalog, observabilityDerivedRisk } from "../tool-registrations.js";
 
 const context = (input: unknown, signal = new AbortController().signal): ToolExecutionContext => ({ executionId: "test", principal: { id: "admin" }, run: { id: "run" }, input, signal });
@@ -96,6 +97,31 @@ test("clearing the trace asks first, needs system.write and never widens a misty
   assert.deepEqual(permissions, ["system.write"]);
   await assert.rejects(() => tool.handler(context({ before: "2026-01-01T00:00:00Z" })), /observability_invalid_timing_filter/);
   assert.equal(cleared.length, 1);
+});
+
+test("the warning limits tools show and change what the host keeps, and refuse without saving", async () => {
+  const saved: unknown[] = [];
+  const permissions: unknown[] = [];
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async input => { permissions.push(input.permission); return { allowed: true, reason: "matched" }; },
+    warningSettings: { read: () => DEFAULT_RUNAWAY_SETTINGS, save: changes => { saved.push(changes); } } });
+  const read = registrations.find(entry => entry.descriptor.id === "observability_read_warning_settings")!;
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_change_warning_settings")!;
+  // The description is one whole literal, so a new setting must be written into it by hand.
+  for (const name of Object.keys(DEFAULT_RUNAWAY_SETTINGS)) assert.match(tool.descriptor.description ?? "", new RegExp(`\\b${name}\\b`));
+  assert.deepEqual(read.descriptor.metadata?.approval, { class: "read", confirmation: "direct" });
+  assert.deepEqual(await read.handler(context(undefined)), { settings: DEFAULT_RUNAWAY_SETTINGS });
+  await assert.rejects(() => read.handler(context({ freezesPerHour: 5 })), /takes no arguments/);
+  assert.deepEqual(permissions, ["system.read", "system.read"]);
+  permissions.length = 0;
+  await assert.rejects(() => tool.handler(context({})), /use observability_read_warning_settings/);
+  assert.deepEqual(await tool.handler(context({ memoryLimitMb: 4000 })), { settings: { ...DEFAULT_RUNAWAY_SETTINGS, memoryLimitMb: 4000 } });
+  await assert.rejects(() => tool.handler(context({ memoryLimit: 1 })), /Unknown setting: memoryLimit/);
+  await assert.rejects(() => tool.handler(context({ freezesPerHour: 0 })), /Runaway setting freezesPerHour is 0/);
+  assert.deepEqual(saved, [{ memoryLimitMb: 4000 }]);
+  assert.deepEqual([...new Set(permissions)], ["system.write"]);
+  const without = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage, authorize: async () => ({ allowed: true, reason: "matched" }) });
+  assert.deepEqual(without.map(entry => entry.descriptor.id).filter(id => id.endsWith("_warning_settings")), []);
 });
 
 test("a read tool exists only when the reader has the read, needs system.read and parses its arguments", async () => {

@@ -62,7 +62,7 @@ function settingsOf(draft: Draft, before: ObservabilityExportSettings): Observab
   return { enabled: true, target: targetOf(draft, before), kinds: draft.kinds, aiFields: draft.aiFields };
 }
 
-function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="jini-obs-check">
       <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />
@@ -116,31 +116,35 @@ function Contents({ draft, change, translate }: FieldsProps) {
   );
 }
 
-interface SaveState {
+export interface SaveState {
   readonly busy: boolean;
   readonly saved?: boolean;
   readonly failure?: ReadFailure;
 }
 
-function useSave(onSave: ExportSettingsControl['onSave']) {
+export function useSave<Settings = ObservabilityExportSettings>(
+  onSave: (settings: Settings) => void | Promise<void>, code = 'observability_export_save_failed',
+) {
   const [state, setState] = useState<SaveState>({ busy: false });
-  const save = async (settings: ObservabilityExportSettings) => {
+  const save = async (settings: Settings) => {
     setState({ busy: true });
     try {
       await onSave(settings);
       setState({ busy: false, saved: true });
     } catch (error) {
-      setState({ busy: false, failure: failureOf(error, 'observability_export_save_failed') });
+      setState({ busy: false, failure: failureOf(error, code) });
     }
   };
   return { state, save, reset: () => setState({ busy: false }) };
 }
 
-function SettingsForm({ value, onSave, translate, useSaveHook = useSave }: ExportSettingsControl & {
-  translate: Translate; useSaveHook?: typeof useSave | undefined;
+/** `saving` is held above the keyed form: a host that updates `value` in `onSave` starts the form again,
+ * and what became of the save must still show. */
+function SettingsForm({ value, translate, saving }: Pick<ExportSettingsControl, 'value'> & {
+  translate: Translate; saving: ReturnType<typeof useSave<ObservabilityExportSettings>>;
 }) {
   const [draft, setDraft] = useState(() => draftOf(value));
-  const { state, save, reset } = useSaveHook(onSave);
+  const { state, save, reset } = saving;
   const change = (part: Partial<Draft>) => {
     setDraft(current => ({ ...current, ...part }));
     reset();
@@ -169,8 +173,11 @@ function SettingsForm({ value, onSave, translate, useSaveHook = useSave }: Expor
 }
 
 /** The form starts again when the settings in force change. */
-export function ExportSettingsCard({ value, onSave, translate = key => key }: ExportSettingsCardProps) {
-  return <SettingsForm key={JSON.stringify(value)} value={value} onSave={onSave} translate={translate} />;
+export function ExportSettingsCard({ value, onSave, translate = key => key, useSaveHook = useSave }: ExportSettingsCardProps & {
+  useSaveHook?: typeof useSave<ObservabilityExportSettings> | undefined;
+}) {
+  const saving = useSaveHook(onSave);
+  return <SettingsForm key={JSON.stringify(value)} value={value} translate={translate} saving={saving} />;
 }
 
 export const ExportSettingsContext = createContext<(ExportSettingsControl & { translate: Translate }) | undefined>(undefined);

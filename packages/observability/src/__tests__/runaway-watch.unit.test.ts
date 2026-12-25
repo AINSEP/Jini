@@ -148,6 +148,18 @@ describe('createRunawayWatch', () => {
     expect(log).toEqual(['11 show repeat:list', '41 interrupt repeat:list', '66 end repeat:list']);
   });
 
+  it('ends what is going on when turned off, and counts and raises nothing until turned on', () => {
+    const { watch, log, run } = setup();
+    const loud = { calls: { list: LOUD } };
+    run(20, loud);
+    watch.configure({ settings: { enabled: false } });
+    run(60, { calls: { list: LOUD, save: LOUD }, cpu: 0.9 });
+    expect(log).toEqual(['15 show repeat:list', '21 end repeat:list']);
+    watch.configure({ settings: { enabled: true } });
+    run(15, { calls: { save: LOUD } });
+    expect(log).toEqual(['15 show repeat:list', '21 end repeat:list', '95 show repeat:save']);
+  });
+
   it('keeps 500 names of a kind and never treats the rest together as one repeating call', () => {
     const { log, run } = setup();
     const known = Object.fromEntries(Array.from({ length: 500 }, (_, index) => [`n${index}`, 1]));

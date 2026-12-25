@@ -6,6 +6,8 @@
  * repeated here. All times are epoch milliseconds and all durations are milliseconds. A value the
  * source cannot supply is `null`, never estimated. */
 
+import type { RunawayCallKind, RunawayCause } from './runaway.js';
+
 /** Which process or window a reading is from. The named ones match the local trace store. */
 export type ObservabilityProcessRole =
   | 'site-server' | 'daemon' | 'renderer' | 'main' | 'cli-child' | (string & {});
@@ -147,6 +149,25 @@ export interface ProcessCrashSignal {
   readonly traceId?: string | null;
 }
 
+/** One thing said about work that does not stop: shown, interrupted for, or over. */
+export interface RunawayWarningSignal {
+  readonly kind: 'runaway_warning';
+  readonly at: number;
+  readonly state: 'shown' | 'interrupted' | 'ended';
+  /** The process that watches: one warning is one subject in one role. */
+  readonly role: ObservabilityProcessRole;
+  readonly cause: RunawayCause;
+  /** `repeat` only. */
+  readonly callKind: RunawayCallKind | null;
+  /** The code-owned name of the call (`repeat`) or of the storage (`growth`). */
+  readonly name: string | null;
+  /** When it began. `null` for `ended`, as are the figures after it. See `RunawayWarning`. */
+  readonly since: number | null;
+  readonly value: number | null;
+  readonly limit: number | null;
+  readonly memoryValue: 'in_use' | 'added' | null;
+}
+
 export type ObservabilitySignal =
   | AiRunTimingSignal
   | AiRunRetrySignal
@@ -155,7 +176,8 @@ export type ObservabilitySignal =
   | JobRunSignal
   | AppStartupStepSignal
   | PagePaintSignal
-  | ProcessCrashSignal;
+  | ProcessCrashSignal
+  | RunawayWarningSignal;
 
 /** Where new signals go. Like `AiTraceSink.record`, it must not throw into the work it watches, and
  * a sink ignores a `kind` it does not know, so kinds can be added later. */

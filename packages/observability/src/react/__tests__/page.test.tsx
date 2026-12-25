@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
 import { createObservabilityClient } from '../../client/index.js';
-import type { ObservabilityToolGap } from '@jini-ai/core/contracts/observability-module';
+import type { ObservabilityExportSettings, ObservabilityToolGap, RunawaySettings } from '@jini-ai/core/contracts/observability-module';
+import { useState } from 'react';
 import { ObservabilityPage } from '../index.js';
 
 afterEach(cleanup);
@@ -152,6 +153,51 @@ describe('ObservabilityPage', () => {
     render(<ObservabilityPage data={{ readCrashes: answer([]) }} addedPanels={addedPanels} />);
     fireEvent.click(tab('Mine')!);
     expect(screen.getByText('Host content')).toBeDefined();
+  });
+
+  it('lists warnings and counts the ones still going on in a card', async () => {
+    const warning = {
+      role: 'daemon', cause: 'repeat' as const, callKind: 'tool_call' as const, name: 'search', at: 2, state: 'ongoing' as const,
+      interrupted: false, since: 1, value: 4, limit: 1, memoryValue: null,
+    };
+    const data = { readWarnings: answer([warning]), readLosses: async () => ({ notSaved: 0, note: '' }) };
+    render(<ObservabilityPage data={data} locale="en-US" />);
+    expect(await screen.findByText('Work that does not stop. See Resources.')).toBeDefined();
+    fireEvent.click(tab('Resources')!);
+    expect(await screen.findByText('Repeats without stopping: search')).toBeDefined();
+    expect(screen.getByText('4 calls a second')).toBeDefined();
+    expect(screen.getByText('daemon')).toBeDefined();
+  });
+
+  it('saves changed warning limits', async () => {
+    const onSave = vi.fn();
+    const value: RunawaySettings = {
+      enabled: true, repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
+      cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, storageHourlyMb: 5, storageJumpMb: 100, interruptAfterMinutes: 30,
+    };
+    render(<ObservabilityPage data={{}} warningSettings={{ value, onSave }} />);
+    fireEvent.click(screen.getByLabelText('Warn about work that does not stop'));
+    fireEvent.change(screen.getByLabelText('Freezes within an hour'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Names that are meant to repeat, one a line'), { target: { value: 'poll\n\n sync ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Warning limits were saved.')).toBeDefined();
+    expect(onSave).toHaveBeenCalledWith({ ...value, enabled: false, freezesPerHour: 5, expected: ['poll', 'sync'] });
+  });
+
+  it('says the warning limits were saved when the host updates them while saving', async () => {
+    const first: RunawaySettings = {
+      enabled: true, repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
+      cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, storageHourlyMb: 5, storageJumpMb: 100, interruptAfterMinutes: 30,
+    };
+    function Host() {
+      const [value, setValue] = useState(first);
+      return <ObservabilityPage data={{}} warningSettings={{ value, onSave: next => setValue({ ...first, ...next }) }} />;
+    }
+    render(<Host />);
+    fireEvent.change(screen.getByLabelText('Freezes within an hour'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Warning limits were saved.')).toBeDefined();
+    expect(screen.getByLabelText<HTMLInputElement>('Freezes within an hour').value).toBe('5');
   });
 
   it('offers the tabs for what the reader has, each timing tab asking for its own kind', async () => {
@@ -361,6 +407,18 @@ describe('ObservabilityPage export settings', () => {
       enabled: true, kinds: ['span'], aiFields: value.aiFields,
       target: { endpoint: 'https://two.invalid', credentialRef: 'second' },
     }]]);
+  });
+
+  it('says the export settings were saved when the host updates them while saving', async () => {
+    function Host() {
+      const [value, setValue] = useState<ObservabilityExportSettings>({ enabled: false });
+      return <ObservabilityPage data={{}} exportSettings={{ value, onSave: setValue }} />;
+    }
+    render(<Host />);
+    fireEvent.click(screen.getByLabelText('Send recorded figures to another service'));
+    fireEvent.change(screen.getByLabelText('Address of the service'), { target: { value: 'https://two.invalid' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Export settings were saved.')).toBeDefined();
   });
 });
 

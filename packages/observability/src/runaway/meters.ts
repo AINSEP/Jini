@@ -5,7 +5,7 @@ import type { RunawayCallKind, RunawaySettings, RunawaySubject } from '@jini-ai/
 export const MINUTE_MS = 60_000;
 /** How many names of one kind are tracked. Further names are not tracked at all, so they never raise
  * `repeat`. */
-const MAX_NAMES = 500;
+export const MAX_NAMES = 500;
 const FREEZE_WINDOW_MINUTES = 60;
 
 /** A subject that meets its whole rule in this minute. */
@@ -14,12 +14,22 @@ export interface Met {
   readonly since: number;
   readonly value: number;
   readonly limit: number;
+  readonly memoryValue?: 'in_use' | 'added' | undefined;
 }
 
 export interface Minute {
   readonly met: ReadonlyMap<string, Met>;
   /** Whether this minute alone was still at the subject's limit; what decides that it is over. */
   atLimit(subject: RunawaySubject): boolean;
+}
+
+/** The minute with what was judged from readings rather than counted: memory and storage. */
+export function withHeld({ minute, held }: { minute: Minute; held: ReadonlyMap<string, Met> }): Minute {
+  if (held.size === 0) return minute;
+  return {
+    met: new Map([...minute.met, ...held]),
+    atLimit: subject => held.has(subjectKey(subject)) || minute.atLimit(subject),
+  };
 }
 
 interface Name {

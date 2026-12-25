@@ -9,6 +9,7 @@ import { ENOUGH_SAMPLES } from './model.js';
 import { Failure, columnContext, timeQuery, type Context } from './row-list.js';
 import { TimingList } from './timing-examples.js';
 import { useRead, type ReadHooked } from './use-read.js';
+import { WarningCard } from './warning-panels.js';
 
 const LISTED = 5;
 
@@ -118,7 +119,9 @@ function lossCard({ title, load, note = 'Since the app started.', quiet = false 
   };
 }
 
+/** Cards that are not an area of their own and are there only when there is something to say. */
 const LOSS_CARDS: readonly CardEntry[] = [
+  { read: 'readWarnings', Card: WarningCard },
   { read: 'readLosses', Card: lossCard({
     title: 'Records not saved',
     load: async data => {
