@@ -3332,6 +3332,14 @@
     {
       "id": "11ab610dd95b",
       "reason": "Shared admission now filters generic attributes. The new join comment keeps the rule for known identity fields."
+    },
+    {
+      "id": "a4bc3197c9fa",
+      "reason": "It explained the test of the print-mode --no-server flag. One-shot runs now use agy acp, which has no such flag, so the flag and its test are gone. Reading help from stderr is still covered by the tests above it."
+    },
+    {
+      "id": "b93cbb4ef1ce",
+      "reason": "It explained ownServerArgs, which passed --no-server in print mode. One-shot runs now use agy acp, which has no such flag. The comment above the new launch line says how each session gets its own process."
     }
   ]
 }
