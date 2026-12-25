@@ -192,3 +192,26 @@ test("a synchronous nested tick joins the current pass", async () => {
   assert.equal(calls, 1);
   await worker.stop();
 });
+
+test("a failed reporter cannot reject a scheduled pass or prevent retries", async () => {
+  let calls = 0;
+  let reports = 0;
+  const worker = startWebhookDeliveryWorker({
+    processDue: () => {
+      if (++calls <= 2) throw new Error("delivery failed");
+      return Promise.resolve();
+    },
+  }, {
+    scheduler: fakeScheduler().scheduler,
+    log: () => {
+      if (++reports === 1) throw new Error("report failed");
+      return Promise.reject(new Error("async report failed"));
+    },
+  });
+  await worker.tick();
+  await worker.tick();
+  await worker.tick();
+  assert.equal(calls, 3);
+  assert.equal(reports, 2);
+  await worker.stop();
+});

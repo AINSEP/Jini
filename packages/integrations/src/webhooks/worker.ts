@@ -128,9 +128,13 @@ export function startWebhookDeliveryWorker(
     const pending = new Promise<unknown>((resolve) => { start = resolve; });
     running = pending.then(
       () => undefined,
-      (error: unknown) => {
-        if (log) log(describeWebhookTickError({ error }));
-        else logger.error({ message: WEBHOOK_DELIVERY_FAILED_LINE }, { error });
+      async (error: unknown) => {
+        try {
+          if (log) await log(describeWebhookTickError({ error }));
+          else await logger.error({ message: WEBHOOK_DELIVERY_FAILED_LINE }, { error });
+        } catch {
+          // Reporting is best effort. Timer-driven ticks have no rejection handler.
+        }
       },
     ).finally(() => { running = undefined; });
     start(runPass());
