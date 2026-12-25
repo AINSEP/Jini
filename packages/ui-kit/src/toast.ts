@@ -37,10 +37,13 @@ export function createToastService(_required: Record<string, never>, optional: {
           id = `toast-${++sequence}`;
         } while (messages.some(message => message.id === id));
       }
-      cancelTimer(id);
-      messages = Object.freeze([...messages.filter(message => message.id !== id), Object.freeze({ ...input, id })]);
+      const next = Object.freeze({ ...input, id });
       const delayMs = input.durationMs ?? optional.durationMs ?? 5000;
-      if (delayMs > 0) timers.set(id, scheduler.schedule({ delayMs, run: () => dismiss({ id }) }));
+      // Leave the previous message and timer intact if scheduling throws.
+      const ticket = delayMs > 0 ? scheduler.schedule({ delayMs, run: () => dismiss({ id }) }) : undefined;
+      cancelTimer(id);
+      if (delayMs > 0) timers.set(id, ticket);
+      messages = Object.freeze([...messages.filter(message => message.id !== id), next]);
       emit();
       return id;
     },

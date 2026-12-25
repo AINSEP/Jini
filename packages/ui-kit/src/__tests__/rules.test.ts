@@ -77,3 +77,15 @@ describe('toast service ports', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+it('preserves the previous toast and timer if scheduling its replacement fails', () => {
+  const cancel = vi.fn();
+  const service = createToastService({}, { scheduler: {
+    schedule: ({ delayMs }) => { if (delayMs === 10) throw new Error('unavailable'); return 1; }, cancel,
+  } });
+  const id = service.push({ message: 'Original' });
+  const before = service.snapshot({});
+  expect(() => service.push({ message: 'Replacement', durationMs: 10 }, { id })).toThrow('unavailable');
+  expect(service.snapshot({})).toBe(before);
+  expect(cancel).not.toHaveBeenCalled();
+});
