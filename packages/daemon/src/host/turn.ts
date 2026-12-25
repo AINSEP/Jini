@@ -182,6 +182,7 @@ function liveChatFor(
     return { liveChat: { workspaceId: auditWorkspaceId, principalId, chatId: conversationId, alwaysOn: resolveAlwaysOn({ hostAllow }).value } };
   }
   // Same workspace and chat ids the executor would derive, and only where it would derive them.
+  // The host supplies the same id as newSessionId on creation and resumeSessionId on continuation.
   const chatId = plan.runOptions.resumeSessionId || plan.runOptions.newSessionId;
   return hostAllow && chatId ? { liveChat: { workspaceId: plan.cwd, principalId, chatId } } : {};
 }

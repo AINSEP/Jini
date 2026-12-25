@@ -230,6 +230,9 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   }
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
+  // The former fallback had this ordering requirement:
+  // Install the default before launch staging so it follows the same path as explicit liveChat.
+  // Launch staging now reads only the live chat identity supplied by the host.
   return { input, ...resolved };
 }
 
