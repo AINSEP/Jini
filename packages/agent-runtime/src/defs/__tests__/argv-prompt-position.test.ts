@@ -18,10 +18,11 @@ describe('argvPromptPosition declaration', () => {
   });
 
   it('antigravity takes its prompt over ACP, so no argv carries it', async () => {
-    expect(antigravityAgentDef.argvPromptPosition).toBeUndefined();
+    const def: RuntimeAgentDef = antigravityAgentDef;
+    expect(def.argvPromptPosition).toBeUndefined();
     const prompt = 'probe prompt — with spaces, "quotes" and unicode ✓';
     for (const permissionMode of ['restricted', 'bypass'] as const) {
-      const args = await antigravityAgentDef.buildArgs({ prompt, imagePaths: [] }, { options: { permissionMode, model: 'probe-model' } });
+      const args = await def.buildArgs({ prompt, imagePaths: [] }, { options: { permissionMode, model: 'probe-model' } });
       expect(args).not.toContain(prompt);
     }
   });
