@@ -106,14 +106,16 @@ export function createFederationReloadCoordinator({ coordDeps, initiallyAdmitted
   let inFlight: Promise<FederationReloadResult> | null = null;
   let queuedNext: Promise<FederationReloadResult> | null = null;
 
+  function startPass(): Promise<FederationReloadResult> {
+    // Publish the active promise before the resolver can synchronously request another reload.
+    inFlight = Promise.resolve().then(() => runOnePass(state)).finally(() => {
+      if (!queuedNext) inFlight = null;
+    });
+    return inFlight;
+  }
+
   function reload(_required: Record<string, never>): Promise<FederationReloadResult> {
-    if (!inFlight) {
-      inFlight = runOnePass(state).finally(() => {
-        // Keep the active slot reserved until the queued pass takes it.
-        if (!queuedNext) inFlight = null;
-      });
-      return inFlight;
-    }
+    if (!inFlight) return startPass();
     if (!queuedNext) {
       // Chained off the CURRENTLY running pass, not reassigned into `inFlight` until it actually
       // starts — a third caller arriving while this follow-up is still only QUEUED (the running pass
@@ -123,12 +125,8 @@ export function createFederationReloadCoordinator({ coordDeps, initiallyAdmitted
       // "never rejects") cannot wedge every future caller behind a permanently-rejected chain link.
       const runningPass = inFlight;
       queuedNext = runningPass.catch(() => undefined).then(() => {
-        const nextPass = runOnePass(state).finally(() => {
-          if (!queuedNext) inFlight = null;
-        });
-        inFlight = nextPass;
         queuedNext = null;
-        return nextPass;
+        return startPass();
       });
     }
     return queuedNext;

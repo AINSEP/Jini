@@ -287,3 +287,20 @@ test("a pass that throws does not wedge a queued follow-up caller behind a perma
   const secondResult = await second; // must still settle — and succeed — despite the first pass throwing
   assert.deepEqual(secondResult.newlyAdmittedConnectionIds, ["higgsfield"]);
 });
+
+test("a reload requested inside either roster read gets a fresh pass", async () => {
+  let reads = 0;
+  const requests: Promise<unknown>[] = [];
+  const coordinator = createFederationReloadCoordinator({ initiallyAdmitted: [], coordDeps: {
+    registry: fakeRegistry(), deps: FEDERATION_DEPS,
+    connect: async () => { throw new Error("unexpected connection"); },
+    resolveConnections: async () => {
+      reads += 1;
+      if (reads <= 2) requests.push(coordinator.reload({}));
+      return [];
+    },
+  } });
+  await coordinator.reload({});
+  for (const request of requests) await request;
+  assert.equal(reads, 3);
+});
