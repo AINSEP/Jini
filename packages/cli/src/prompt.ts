@@ -174,6 +174,7 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
     const cleanup = (): void => {
       input.off('data', onData);
       input.off('end', onEnd);
+      input.off('close', onClose);
       input.off('error', onError);
       limits.signal?.removeEventListener('abort', onAbort);
     };
@@ -192,6 +193,7 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
     };
     const onEnd = (): void => { cleanup(); resolve(buffer); };
     const onError = (err: unknown): void => { cleanup(); reject(err); };
+    const onClose = (): void => { onError(new Error('Input closed before the read completed.')); };
     const onAbort = (): void => {
       cleanup();
       pauseInput();
@@ -199,6 +201,7 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
     };
     input.on('data', onData);
     input.on('end', onEnd);
+    input.on('close', onClose);
     input.on('error', onError);
     limits.signal?.addEventListener('abort', onAbort, { once: true });
   });
