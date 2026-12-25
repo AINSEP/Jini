@@ -12,7 +12,6 @@ export interface LabelValue {
 
 // A quoted string that a colon follows is an object's key (`{"type": ...}`), not a wrapped value.
 const KEY_COLON_RE = /\s{0,8}:/y;
-const GAP_RE = /\s{0,64}/y;
 // An item that is no string (`null`, `1`, a variable). It stops at `:` and `=`, so a walk that
 // wanders into prose or code ends at the next assignment.
 const SCALAR_RE = /[^\s,:;=()[\]{}"'\\]{1,64}/y;
@@ -36,13 +35,14 @@ export function isObjectKey(text: string, start: number): boolean {
 export function quotedStringAt(text: string, start: number): LabelValue {
   const quote = text.slice(start, start + (text[start] === '\\' ? 2 : 1));
   const open = quote.length;
-  const body = STRING_BODIES.get(quote) as RegExp;
+  const body = new RegExp(STRING_BODIES.get(quote)!);
   body.lastIndex = start;
   body.test(text);
   const stop = body.lastIndex;
   if (text.startsWith(quote, stop)) return { end: stop + open, closingQuote: stop, open };
-  LINE_BREAK_RE.lastIndex = stop;
-  return { end: LINE_BREAK_RE.exec(text)?.index ?? text.length, closingQuote: -1, open };
+  const lineBreak = new RegExp(LINE_BREAK_RE);
+  lineBreak.lastIndex = stop;
+  return { end: lineBreak.exec(text)?.index ?? text.length, closingQuote: -1, open };
 }
 
 /** A place in a walk: `braces` counts the objects entered and `afterItem` waits for a separator. */
@@ -82,9 +82,10 @@ export function walkContainer(options: WalkOptions, { at, depth, afterItem }: {
 
 /** Reads one separator, bracket or item; false ends the walk. */
 function walkStep(options: WalkOptions, walk: Walk): boolean {
-  GAP_RE.lastIndex = walk.at;
-  GAP_RE.test(options.text);
-  walk.at = GAP_RE.lastIndex;
+  const gap = /\s{0,64}/y;
+  gap.lastIndex = walk.at;
+  gap.test(options.text);
+  walk.at = gap.lastIndex;
   const char = options.text.charAt(walk.at);
   // The comma between two strings of a wrapped list.
   if (char === ',') return stepSeparator(walk);
@@ -111,8 +112,9 @@ function stepClose(char: string, walk: Walk): boolean {
 
 function stepOpen({ text, objects }: WalkOptions, char: string, walk: Walk): boolean {
   if (char === '{') {
-    SCHEMA_RE.lastIndex = walk.at;
-    if (!objects || SCHEMA_RE.test(text)) return false;
+    const schema = new RegExp(SCHEMA_RE);
+    schema.lastIndex = walk.at;
+    if (!objects || schema.test(text)) return false;
     walk.braces += 1;
     walk.entered = true;
   }
@@ -142,13 +144,15 @@ function stepItem({ text, onString }: WalkOptions, walk: Walk): boolean {
 }
 
 function scalarEnd(text: string, at: number): number | undefined {
-  SCALAR_RE.lastIndex = at;
-  return SCALAR_RE.test(text) ? SCALAR_RE.lastIndex : undefined;
+  const scalar = new RegExp(SCALAR_RE);
+  scalar.lastIndex = at;
+  return scalar.test(text) ? scalar.lastIndex : undefined;
 }
 
 function colonEnd(text: string, at: number): number | undefined {
-  KEY_COLON_RE.lastIndex = at;
-  return KEY_COLON_RE.test(text) ? KEY_COLON_RE.lastIndex : undefined;
+  const colon = new RegExp(KEY_COLON_RE);
+  colon.lastIndex = at;
+  return colon.test(text) ? colon.lastIndex : undefined;
 }
 
 /** A cookie listed flat, its header name and then its value, as raw header lists hold it. */
