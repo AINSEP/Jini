@@ -199,6 +199,7 @@ function useStaticExportState(
     void (async () => {
       try {
         const refreshed = await port.getSiteExportStatus();
+        seededRef.current = true;
         pollFailuresRef.current = 0;
         setPollError(null);
         setRun(refreshed);
