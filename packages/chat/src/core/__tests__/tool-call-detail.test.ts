@@ -87,6 +87,14 @@ describe('describeToolCallDetail', () => {
     expect(describeToolCallDetail(required, { resultPresentation: 'copy-diagnostic' }).outputText).toBe(raw);
   });
 
+  it('shows a refusal with no protocol code and keeps the status for copying', () => {
+    const message = 'Please sign in. (error ERR-1234-5678-90AB-CDEF)';
+    const raw = 'HTTP 401: ' + message;
+    const required = { input: undefined, result: { content: raw, isError: true } };
+    expect(describeToolCallDetail(required).outputText).toBe(message);
+    expect(describeToolCallDetail(required, { resultPresentation: 'copy-diagnostic' }).outputText).toBe(raw);
+  });
+
   it('keeps an error result visible as the output', () => {
     const detail = describeToolCallDetail({ input: { url: 'https://x.test' }, result: { content: 'fetch failed: 404', isError: true } });
     expect(detail.outputText).toBe('fetch failed: 404');

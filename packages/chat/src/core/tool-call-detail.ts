@@ -142,7 +142,7 @@ function cutArgumentContract(line: string): string {
 const FRONTEND_DISCONNECTED = /^\s*(?:\[tool error\] |Error: |HTTP \d{3}: TOOL_EXECUTION_FAILED: )?frontend_disconnected \(retryable\):/;
 const FRONTEND_DISCONNECTED_SENTENCE = 'The page this step needed was not connected, so the step may not have finished. If this keeps happening, reload the page.';
 
-const HTTP_REFUSAL = /^\s*(?:\[tool error\] |Error: )?HTTP 4\d{2}: [A-Z][A-Z0-9_]*: ([\s\S]+)$/;
+const HTTP_REFUSAL = /^\s*(?:\[tool error\] |Error: )?HTTP 4\d{2}: (?:[A-Z][A-Z0-9_]*: )?([\s\S]+)$/;
 
 /** Per-block cap for the text a collapsed row keeps mounted — see {@link describeCollapsedToolCall}. */
 export const COLLAPSED_DETAIL_MAX_CHARS = 400;
