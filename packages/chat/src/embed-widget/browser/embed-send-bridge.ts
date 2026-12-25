@@ -48,8 +48,10 @@ export function installEmbedSendBridge(args: InstallEmbedSendBridgeArgs, _option
       }
     };
     if (busy) { void notify(busyMessage); return; }
+    const owner = root.ownerDocument.defaultView;
+    if (!owner) { void notify('Embedded pane has no window.'); return; }
     busy = true;
-    root.dispatchEvent(new (root.ownerDocument.defaultView!.Event)('jini-chat-open'));
+    root.dispatchEvent(new owner.Event('jini-chat-open'));
     void Promise.resolve().then(() => send({ text })).then(
       () => { busy = false; void notify(); },
       (error: unknown) => { busy = false; void notify(errorMessageOf({ error })); },
