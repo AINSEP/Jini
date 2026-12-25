@@ -12,7 +12,7 @@ export interface LocalSpeechVoice {
 }
 
 export interface SpeakOptions {
-  /** A {@link LocalSpeechVoice.id}. Omitted: the default local voice. */
+  /** A {@link LocalSpeechVoice.id}. Omitted: a local voice matching the browser language when available. */
   voiceId?: string | undefined;
   rate?: number | undefined;
   /** Aborting stops playback and rejects with the signal's reason. */
@@ -52,10 +52,22 @@ function localVoices(): SpeechSynthesisVoice[] {
   return engine()?.getVoices().filter(voice => voice.localService) ?? [];
 }
 
+function defaultVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  const language = globalThis.navigator?.language?.toLowerCase();
+  if (language) {
+    const exact = voices.filter(voice => voice.lang.toLowerCase() === language);
+    const primary = language.split('-')[0];
+    const related = voices.filter(voice => voice.lang.toLowerCase().split('-')[0] === primary);
+    const matching = exact.length > 0 ? exact : related;
+    if (matching.length > 0) return matching.find(voice => voice.default) ?? matching[0];
+  }
+  return voices.find(voice => voice.default) ?? voices[0];
+}
+
 function chosenVoice(voiceId: string | undefined): SpeechSynthesisVoice {
   const voices = localVoices();
   const voice = voiceId === undefined
-    ? voices.find(candidate => candidate.default) ?? voices[0]
+    ? defaultVoice(voices)
     : voices.find(candidate => candidate.voiceURI === voiceId);
   // Speaking without an explicit local voice could hand the text to a server voice.
   if (!voice) throw new SpeechPlaybackError("voice-unavailable");
