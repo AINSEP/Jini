@@ -2,7 +2,7 @@
  * force; a value out of range is refused there and its message shown here. */
 import { createContext, useContext, useState, type FormEvent } from 'react';
 import type { RunawaySettings } from '@jini-ai/core/contracts/observability-module';
-import { useSave } from './export-settings.js';
+import { Check, useSave } from './export-settings.js';
 import { Failure } from './row-list.js';
 
 export interface WarningSettingsControl {
@@ -14,7 +14,7 @@ export interface WarningSettingsControl {
 
 export type WarningSettingsCardProps = WarningSettingsControl & { readonly translate?: ((key: string) => string) | undefined };
 
-type NumberSetting = Exclude<keyof RunawaySettings, 'expected'>;
+type NumberSetting = Exclude<keyof RunawaySettings, 'enabled' | 'expected'>;
 
 const FIELDS: readonly (readonly [NumberSetting, string])[] = [
   ['repeatPerSecond', 'Repeats: calls of one name a second, at least'],
@@ -31,18 +31,20 @@ const FIELDS: readonly (readonly [NumberSetting, string])[] = [
 ];
 
 interface Draft {
+  readonly enabled: boolean;
   readonly numbers: Readonly<Record<string, string>>;
   readonly expected: string;
 }
 
 const draftOf = (value: RunawaySettings): Draft => ({
+  enabled: value.enabled,
   numbers: Object.fromEntries(FIELDS.map(([name]) => [name, String(value[name])])), expected: value.expected.join('\n'),
 });
 
 function settingsOf(draft: Draft, before: RunawaySettings): RunawaySettings {
   const numbers = Object.fromEntries(FIELDS.map(([name]) => [name, Number(draft.numbers[name])]));
   const expected = draft.expected.split('\n').map(name => name.trim()).filter(name => name !== '');
-  return { ...before, ...numbers, expected };
+  return { ...before, ...numbers, enabled: draft.enabled, expected };
 }
 
 /** `saving` is held above the keyed form, so what became of a save still shows when it changes `value`. */
@@ -61,6 +63,8 @@ function SettingsForm({ value, translate, saving }: Pick<WarningSettingsControl,
   };
   return (
     <form className="jini-obs jini-obs-form" aria-label={translate('Warning limits')} onSubmit={submit}>
+      <Check label={translate('Warn about work that does not stop')} checked={draft.enabled}
+        onChange={enabled => change({ enabled })} />
       {FIELDS.map(([name, label]) => (
         <label key={name} className="jini-obs-field">
           {translate(label)}

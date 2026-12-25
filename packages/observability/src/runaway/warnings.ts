@@ -121,6 +121,10 @@ export function createRunawayWarnings(sink: RunawayWarningSink) {
       }
       interrupt(at, settings);
     },
+    /** Everything going on is over, restored ones included. */
+    stop({ at }: { at: number }): void {
+      for (const record of raised.values()) finish(record, at);
+    },
     /** A gap breaks a run of quiet minutes. */
     gap(): void {
       for (const record of raised.values()) record.quiet = 0;

@@ -46,12 +46,17 @@ export function createRunawayWatch(
   let last = now();
 
   return {
-    count: required => meters.count(required),
-    freeze: () => meters.freeze(),
+    count: required => { if (settings.enabled) meters.count(required); },
+    freeze: () => { if (settings.enabled) meters.freeze(); },
     tick({ cpuCores }, { rssBytes } = {}): void {
       const at = now();
       const passed = at - last;
       last = at;
+      if (!settings.enabled) {
+        meters.clear();
+        warnings.stop({ at });
+        return;
+      }
       if (!(passed > 0 && passed <= LONGEST_TICK_MS)) {
         meters.clear();
         warnings.gap();

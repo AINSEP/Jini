@@ -366,6 +366,8 @@ server.applyWarningSettings?.({ memoryLimitMb: 4000 }); // while running; what w
 - Warnings are saved under the server's `role`. After a restart a process reads back only its own: those
   of today, so the same one is not raised twice in a day, and every one still going on, so that it is
   ended when it does not hold again.
+- The `enabled` setting turns the warnings off while the app runs: from the next tick nothing is
+  counted or raised, and what is going on is over.
 - With `warnings: false`, or with a store that cannot keep warnings and no `sink`, nothing is counted
   and no timer is started for it. `close` stops the tick.
 

@@ -62,7 +62,7 @@ function settingsOf(draft: Draft, before: ObservabilityExportSettings): Observab
   return { enabled: true, target: targetOf(draft, before), kinds: draft.kinds, aiFields: draft.aiFields };
 }
 
-function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="jini-obs-check">
       <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />

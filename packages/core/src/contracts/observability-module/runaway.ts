@@ -60,6 +60,8 @@ export interface RunawayWarningSink {
 }
 
 export interface RunawaySettings {
+  /** `false`: from the next tick nothing is counted or raised, and what is going on is over. */
+  readonly enabled: boolean;
   /** `repeat`: calls of one name a second, at the least, in every one of `repeatMinutes`. */
   readonly repeatPerSecond: number;
   readonly repeatMinutes: number;

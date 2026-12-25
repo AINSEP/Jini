@@ -2,6 +2,7 @@
 import type { RunawaySettings } from '@jini-ai/core/contracts/observability-module';
 
 export const DEFAULT_RUNAWAY_SETTINGS: RunawaySettings = Object.freeze({
+  enabled: true,
   repeatPerSecond: 3,
   repeatMinutes: 15,
   repeatEvenness: 0.7,
@@ -33,7 +34,7 @@ export class InvalidRunawaySetting extends RangeError {
 /** A day of minutes, so that a window cannot grow without end. */
 const LONGEST_MINUTES = 1_440;
 
-type NumberSetting = Exclude<keyof RunawaySettings, 'expected'>;
+type NumberSetting = Exclude<keyof RunawaySettings, 'enabled' | 'expected'>;
 interface Range { readonly allowed: string; readonly accepts: (value: number, settings: RunawaySettings) => boolean }
 
 const aboveZero: Range = { allowed: 'a number above 0', accepts: value => value > 0 };
@@ -74,6 +75,9 @@ export function changedRunawaySettings(current: RunawaySettings, changes: Partia
     if (!Number.isFinite(value) || !range.accepts(value, next)) {
       throw new InvalidRunawaySetting({ setting: name, value, allowed: range.allowed });
     }
+  }
+  if (typeof next.enabled !== 'boolean') {
+    throw new InvalidRunawaySetting({ setting: 'enabled', value: next.enabled, allowed: 'true or false' });
   }
   const expected: unknown = next.expected;
   if (!Array.isArray(expected) || expected.some((name: unknown) => typeof name !== 'string')) {

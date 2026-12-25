@@ -5,6 +5,7 @@ import { changedRunawaySettings, DEFAULT_RUNAWAY_SETTINGS, InvalidRunawaySetting
 
 const number = (description: string) => ({ type: "number", description });
 const properties: Record<keyof RunawaySettings, object> = {
+  enabled: { type: "boolean", description: "false turns these warnings off; those going on are over." },
   repeatPerSecond: number("Calls of one name a second, at the least."),
   repeatMinutes: number("Minutes in a row the calls must keep that rate."),
   repeatEvenness: number("0 to 1: the quietest minute over the busiest, at the least."),

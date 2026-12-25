@@ -172,20 +172,21 @@ describe('ObservabilityPage', () => {
   it('saves changed warning limits', async () => {
     const onSave = vi.fn();
     const value = {
-      repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
+      enabled: true, repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
       cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, interruptAfterMinutes: 30,
     };
     render(<ObservabilityPage data={{}} warningSettings={{ value, onSave }} />);
+    fireEvent.click(screen.getByLabelText('Warn about work that does not stop'));
     fireEvent.change(screen.getByLabelText('Freezes within an hour'), { target: { value: '5' } });
     fireEvent.change(screen.getByLabelText('Names that are meant to repeat, one a line'), { target: { value: 'poll\n\n sync ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Warning limits were saved.')).toBeDefined();
-    expect(onSave).toHaveBeenCalledWith({ ...value, freezesPerHour: 5, expected: ['poll', 'sync'] });
+    expect(onSave).toHaveBeenCalledWith({ ...value, enabled: false, freezesPerHour: 5, expected: ['poll', 'sync'] });
   });
 
   it('says the warning limits were saved when the host updates them while saving', async () => {
     const first = {
-      repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
+      enabled: true, repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
       cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, interruptAfterMinutes: 30,
     };
     function Host() {
