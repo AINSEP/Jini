@@ -230,9 +230,6 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   }
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
-  const derivedChat = scope.warm?.derive(input);
-  // Install the default before launch staging so it follows the same path as explicit liveChat.
-  if (derivedChat) input.liveChat = derivedChat;
   return { input, ...resolved };
 }
 

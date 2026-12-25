@@ -36,6 +36,9 @@ type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
 
 /** The run's live-chat identity: `liveChat`, or the deprecated `warmChat` with `siteName` as the label. */
 export function liveChatOf(input: Pick<AgentExecutorRunInput, 'liveChat' | 'warmChat'>): LiveChatRunInput | undefined {
+  // An explicit identity (including the legacy alias) takes precedence. Hosted executors must
+  // supply their own principal, even when the run has a session id.
+  // Without a stable id, sharing a process could mix unrelated runs in the same directory.
   if (input.liveChat !== undefined) return input.liveChat || undefined;
   if (!input.warmChat) return undefined;
   const { siteName, ...chat } = input.warmChat;
@@ -59,7 +62,6 @@ interface RegistryState {
   readonly crashes: Map<string, number[]>;
   readonly unsupportedRuntimes: Set<string>;
   readonly relay: PeerRelay | undefined;
-  warnedNoConversationId?: boolean;
   principal?: string;
   locked?: Promise<void>;
   disposed: boolean;
@@ -396,19 +398,6 @@ async function preparePrompt(state: RegistryState, { input, def }: {
   }
 }
 
-function deriveLiveChat(state: RegistryState, input: AgentExecutorRunInput): LiveChatRunInput | undefined {
-  // An explicit identity (including the legacy alias) takes precedence. Hosted executors must
-  // supply their own principal, even when the run has a session id.
-  if (input.liveChat !== undefined || input.warmChat || state.live.multiPrincipal || !state.live.allow) return;
-  // The host supplies the same id as newSessionId on creation and resumeSessionId on continuation.
-  const chatId = input.resumeSessionId || input.newSessionId;
-  if (chatId) return { workspaceId: input.cwd, principalId: 'local-owner', chatId };
-  // Without a stable id, sharing a process could mix unrelated runs in the same directory.
-  if (state.warnedNoConversationId) return;
-  state.warnedNoConversationId = true;
-  state.logger.warn({ message: 'Live chat could not identify this conversation. The executor will launch a fresh CLI for turns without a host-supplied session id or liveChat. (LIVE_CHAT_NO_CONVERSATION_ID)' });
-}
-
 /** Lock before the first mailbox read, even if this particular chat has opted out. */
 function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
   if (!state.live.allow || state.live.multiPrincipal || state.locked) return;
@@ -436,7 +425,6 @@ export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supp
   const state: RegistryState = { live, adapters, supportsLiveWire, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), unsupportedRuntimes: new Set(), disposed: false,
     relay: live.allow && !live.multiPrincipal && live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
   return {
-    derive: (input: AgentExecutorRunInput) => deriveLiveChat(state, input),
     reportExternalDriver: (input: AgentExecutorRunInput) => {
       const chat = liveChatOf(input);
       // External drivers bypass CLI spawn and therefore never acquire a registry slot.

@@ -385,7 +385,6 @@ describe('live chat registry', () => {
     h.sessions[0]!.finish();
     const input = { runId: 'r2', agentId: 'claude', cwd: '/w', prompt: 'hi', liveChat: false as const, resumeSessionId: 's1',
       warmChat: { workspaceId: 'w', principalId: 'ben', chatId: 'b', siteName: 'site' } };
-    expect(h.registry.derive(input)).toBeUndefined();
     expect(await h.registry.preparePrompt({ def: LIVE_DEF, input })).toBe('hi');
     expect(h.sessions[0]!.stopped).toBe(false);
     expect(h.warnings).toEqual([]);
