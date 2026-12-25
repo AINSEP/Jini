@@ -93,7 +93,8 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
 
   const sendAsNewMessage = useCallback(async (text?: string) => {
     if (text !== undefined) {
-      if (!queueActions.isReserved()) await sendTextTurn(text);
+      if (queueActions.isReserved()) throw new Error('A queued message action is pending. Retry when it settles.');
+      await sendTextTurn(text);
       return;
     }
     const prompt = composer.draft.trim();

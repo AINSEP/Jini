@@ -157,6 +157,7 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
   /**
    * Sends the composer draft as an ordinary next turn (queued behind a running run, as {@link send}
    * does), bypassing typed-answer routing. Pass text to send or queue it without taking the draft or files.
+   * With supplied text, rejects when the message cannot be sent or queued.
    */
   sendAsNewMessage: (text?: string) => Promise<void>;
   /**

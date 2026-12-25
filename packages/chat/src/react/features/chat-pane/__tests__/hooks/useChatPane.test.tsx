@@ -1213,6 +1213,7 @@ describe('useChatPane', () => {
       const transport = createFakeChatTransport();
       const { result } = renderHook(() => useChatPane({ transport, agents: [] }));
       await expect(result.current.sendPrompt('ship it')).rejects.toThrow('cannot send: Choose an agent to send.');
+      await expect(result.current.sendAsNewMessage('ship it')).rejects.toThrow('cannot send: Choose an agent to send.');
       expect(transport.calls).toHaveLength(0);
     });
 

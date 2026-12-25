@@ -210,12 +210,13 @@ function useSendTextTurn({ state, composerState, enqueueTurn, sendGuardedPrompt 
   const { sendBlocker } = composerState;
   return useCallback(async (text: string) => {
     const prompt = text.trim();
-    if (!prompt || startingPromptRef.current) return;
+    if (!prompt) throw new Error('cannot send: the prompt is empty');
+    if (startingPromptRef.current) throw new Error('Another message is still being sent. Retry when it settles.');
     const redaction = guard.redact({ text: prompt }, {});
     const input = newQueuedInput({ turn: redaction, attachments: [], folders: [] }, { origin: 'programmatic', afterStop: stopMark(state) });
     if (isChatPaneQueueableBlocker({ blocker: sendBlocker })) {
       enqueueTurn({ turn: redaction, inputs: [input], takeComposerFiles: false });
-    } else if (sendBlocker === null) {
+    } else {
       await sendGuardedPrompt({ redaction, inputs: [input], attachments: [], folders: [], onTransportAccepted: () => {} });
     }
   }, [state, guard.redact, enqueueTurn, sendBlocker, sendGuardedPrompt]);
