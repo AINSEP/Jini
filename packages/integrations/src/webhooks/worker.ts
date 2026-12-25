@@ -118,9 +118,11 @@ export function startWebhookDeliveryWorker(
   const controller = new AbortController();
   let running: Promise<void> | undefined;
 
+  const runPass = async () => required.processDue({ signal: controller.signal });
+
   const tick = (): Promise<void> => {
     if (controller.signal.aborted) return Promise.resolve();
-    running ??= required.processDue({ signal: controller.signal }).then(
+    running ??= runPass().then(
       () => undefined,
       (error: unknown) => {
         if (log) log(describeWebhookTickError({ error }));
