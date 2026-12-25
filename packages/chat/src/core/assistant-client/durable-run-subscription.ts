@@ -96,10 +96,17 @@ function openStream(ctx: FollowCtx) {
   const epoch = s.streamEpoch;
   s.dropped = false;
   closeStream(ctx);
-  const close = env.ports.stream({ runId: s.runId, cursor: s.cursor,
-    frame: (...args) => { if (epoch === s.streamEpoch) deliverFrame(ctx, ...args); },
-    dropped: () => { if (epoch === s.streamEpoch) onDisconnected(ctx); },
-  }, {});
+  let close: () => void;
+  try {
+    close = env.ports.stream({ runId: s.runId, cursor: s.cursor,
+      frame: (...args) => { if (epoch === s.streamEpoch) deliverFrame(ctx, ...args); },
+      dropped: () => { if (epoch === s.streamEpoch) onDisconnected(ctx); },
+    }, {});
+  } catch (error) {
+    if (epoch === s.streamEpoch) onDisconnected(ctx);
+    if (!s.reading && !s.stopped) return;
+    throw error;
+  }
   if (s.stopped || epoch !== s.streamEpoch) close();
   else s.stopStream = close;
 }
@@ -109,8 +116,9 @@ function onDisconnected(ctx: FollowCtx) {
   const { s, env } = ctx;
   if (s.stopped || s.dropped) return;
   s.dropped = true;
-  env.handlers.onTurnState?.("disconnected");
   s.streamEpoch += 1;
+  env.handlers.onTurnState?.("disconnected");
+  if (s.stopped) return;
   s.recoveryPending = true;
   s.reconnectDelayMs = Math.min(30_000, Math.max(1_000, s.reconnectDelayMs * 2));
   // Metadata only: neither frame contents nor saved user messages belong in transport logs.
@@ -225,7 +233,7 @@ export function followDurableRun(
     signal?.addEventListener("abort", s.abortListener);
     openStream(ctx);
     // Polling also covers an attempt that dies before a first frame/connection error arrives.
-    s.stopTimer = ports.schedule({ work: () => readAndReport(ctx), delayMs: 1_000 }, {});
+    if (!s.stopped && !s.dropped && !s.reading) scheduleRead(ctx);
   }
   return s.abortListener;
 }
