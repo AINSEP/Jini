@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { URL as FileURL } from 'node:url';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -109,6 +111,25 @@ it('shows fix links only for actionable problems, with their corresponding tab',
   const gaps = within(screen.getByRole('region', { name: 'Unmanaged content' }));
   expect(gaps.getByText('/old-post').closest('li')).toHaveTextContent('An embed was found. /old-post');
   expect(gaps.getByText('Review the footer.').querySelector('code')).toBeNull();
+});
+
+it('allows a long declared script path to wrap in the overview', async () => {
+  const src = `/scripts/${'a'.repeat(180)}.js`;
+  const readiness: ConsentReadiness = {
+    ready: true, enabled: false, truncated: false, limitations: [], blockingProblems: [], warnings: [],
+    declarations: [{ src }],
+  };
+  const style = document.createElement('style');
+  style.textContent = readFileSync(new FileURL('../consent-settings.css', import.meta.url), 'utf8');
+  document.head.append(style);
+  try {
+    renderWithAdminKit(<CookieConsent hooks={hooks} agentHandle={agentHandle} tabId="overview"
+      port={fakeConsentPort({ readiness: async () => readiness })} useTranslate={english} errors={consentErrors} ui={recordingUi().ui} />);
+    const scripts = within(await screen.findByRole('region', { name: 'Declared scripts' }));
+    expect(getComputedStyle(scripts.getByText(src)).overflowWrap).toBe('anywhere');
+  } finally {
+    style.remove();
+  }
 });
 
 it('lists a repeated gap once, with each file it was found in', async () => {
