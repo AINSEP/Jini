@@ -32,6 +32,22 @@ describe('streaming redaction across text deltas', () => {
     assertEverySplit(input, exactSecrets === undefined ? {} : { exactSecrets });
   });
 
+  it.each([
+    'password={"correct horse"} next', 'password={ "abc123def456" } next',
+    'token=["abc123def456", "correct horse"]\nnext', 'password={\\"correct horse\\"}',
+  ])('matches batch at every split for a wrapped value: %s', input => {
+    assertEverySplit(input);
+    assertEverySplit(input, { lines: true });
+  });
+
+  // Line mode reads one line at a time, so a value on a later line than its label is not in its reach.
+  it.each([
+    `password={\n${' '.repeat(20)}"abc123def456"} next`, 'token = [\n        "abc123def456",\n        "correct horse"\n]',
+    '{"token": [\n          "abc123def456",\n          "correct horse"]}',
+  ])('matches batch at every split for an indented wrapped value: %s', input => {
+    assertEverySplit(input);
+  });
+
   it.each(aggressiveVectors)('matches the aggressive policy at every split for %s', input => {
     assertEverySplit(input, { policy: 'aggressive' });
   });
