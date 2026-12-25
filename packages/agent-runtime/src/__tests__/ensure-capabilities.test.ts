@@ -153,6 +153,26 @@ describe('help printed to stderr', () => {
   });
 });
 
+describe('agy --no-server', () => {
+  beforeEach(() => agentCapabilities.clear());
+
+  it.each([
+    ['supported', '  --no-server   Run with an embedded language server\n', true],
+    ['unknown', '  --server      Attach to the shared server\n', false],
+  ])('is %s: passed only when --help lists it', async (name, help, passed) => {
+    const launchPath = `/fake/bin/agy-${name}`;
+    const def = getAgentDef({ id: 'antigravity' })!;
+    const args = () => def.buildArgs({ prompt: 'hello', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} });
+    expect(args()).not.toContain('--no-server');
+    // agy prints its help to stderr.
+    mockState.responses.set(launchPath, { stderr: help });
+    await ensureAgentCapabilities({ def, launchPath, env: {} });
+    expect(mockState.calls.filter((call) => call.file === launchPath)).toEqual([{ file: launchPath, args: ['--help'] }]);
+    expect(args().includes('--no-server')).toBe(passed);
+    expect(args().slice(-2)).toEqual(['-p', 'hello']);
+  });
+});
+
 describe('a failed help probe', () => {
   const def = getAgentDef({ id: 'claude' })!;
   const timedOut = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGKILL', stderr: '' });

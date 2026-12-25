@@ -17,6 +17,11 @@ const fastest = (input: string): number => Math.min(...[1, 2, 3, 4, 5].map(() =>
 }));
 
 describe('@jini-ai/core — redact — cost on large text', () => {
+  it.each(['"', '\\"'])('reads a wrapped string of many megabytes opened by %s', (quote) => {
+    const input = `password=[${quote}${'x'.repeat(10_000_000)}${quote}]`;
+    expect(redactSecrets({ input }, { redactPii: false }).length).toBeLessThan(100);
+  }, 60_000);
+
   // Each pair has the same length and machine; only the hostile text has the shape that was
   // quadratic (hundreds of times its control). Linear scans stay within a few times of it.
   it.each([
@@ -38,4 +43,62 @@ describe('@jini-ai/core — redact — cost on large text', () => {
   ])('masks $name', ({ input, expected }) => {
     expect(redactSecrets({ input }, { redactPii: false })).toBe(expected);
   });
+});
+
+describe('@jini-ai/core — redact — a quoted value inside brackets', () => {
+  const made = 'abc123def456';
+  const mask = '[REDACTED:labeled_secret]';
+  const run = (input: string): string => redactSecrets({ input }, { redactPii: false });
+
+  it.each([
+    { input: `password={"${made}"} next`, expected: `password={"${mask}"} next` },
+    { input: `password={'${made}'} next`, expected: `password={'${mask}'} next` },
+    { input: `password=["${made}"] next`, expected: `password=["${mask}"] next` },
+    { input: `password=("${made}") next`, expected: `password=("${mask}") next` },
+    { input: `password={ "${made}" } next`, expected: `password={ "${mask}" } next` },
+    { input: `password={"correct horse"} next`, expected: `password={"${mask}"} next` },
+    { input: `password: ("correct horse") next`, expected: `password: ("${mask}") next` },
+    { input: `apiKey={"${made}"} db_password={"correct horse"}`, expected: `apiKey={"${mask}"} db_password={"${mask}"}` },
+    { input: `password={\\"correct horse\\"} next`, expected: `password={\\"${mask}\\"} next` },
+    { input: `password={"correct horse\nnext line`, expected: `password={"${mask}"\nnext line` },
+    { input: `token=["${made}","correct horse", 'third1'] next`, expected: `token=["${mask}","${mask}", '${mask}'] next` },
+    { input: `token=["", "${made}"]`, expected: `token=["", "${mask}"]` },
+    { input: `token=[\\"${made}\\",\\"correct horse\\"]`, expected: `token=[\\"${mask}\\",\\"${mask}\\"]` },
+    { input: `/a?token=["${made}"]&x=1`, expected: `/a?token=["${mask}"]&x=1` },
+    { input: `api-key={"${made}"} x-api-key={ "${made}" }`, expected: `api-key={"${mask}"} x-api-key={ "${mask}" }` },
+    { input: `password={\n${' '.repeat(20)}"${made}"}`, expected: `password={\n${' '.repeat(20)}"${mask}"}` },
+    {
+      input: `token = [\n        "${made}",\n        "correct horse"\n]`,
+      expected: `token = [\n        "${mask}",\n        "${mask}"\n]`,
+    },
+    {
+      input: `{"token": [\n          "${made}",\n          "correct horse"]}`,
+      expected: `{"token": [\n          "${mask}",\n          "${mask}"]}`,
+    },
+    {
+      input: `token=["${made}"${' '.repeat(40)},${' '.repeat(40)}"correct horse"]`,
+      expected: `token=["${mask}"${' '.repeat(40)},${' '.repeat(40)}"${mask}"]`,
+    },
+  ])('masks the strings and keeps the wrapping: $input', ({ input, expected }) => {
+    expect(run(input)).toBe(expected);
+    expect(run(expected)).toBe(expected);
+  });
+
+  // An object after the separator is not a wrapped value; it is read as it was before.
+  it.each([
+    { input: '{"password":{"type":"string"}}', expected: `{"password":${mask}` },
+    { input: 'key={"row-1"}', expected: 'key={"row-1"}' },
+    { input: 'token === "x"', expected: 'token === "x"' },
+    { input: 'if (password == null)', expected: 'if (password == null)' },
+  ])('reads $input as before', ({ input, expected }) => {
+    expect(run(input)).toBe(expected);
+  });
+
+  it.each(['password={', 'password=[ [ [', '{ "', 'password={"', 'password=["a",', 'password={"a\\', ' ',
+    `password=[${' '.repeat(64)}`, `", ${' '.repeat(64)}`])(
+    'costs about as much as plain text of the same length: %j', (unit) => {
+      const size = 200_000;
+      const hostile = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+      expect(fastest(hostile) / fastest('plain words '.repeat(size / 12))).toBeLessThan(40);
+    }, 60_000);
 });
