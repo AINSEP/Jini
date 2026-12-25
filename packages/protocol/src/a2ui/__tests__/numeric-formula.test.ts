@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createA2uiInterpreter, createLabCatalog, snapshotSurface, writeNumericBinding, resolveDynamicValue, type NumericExpression } from '../index.js';
 
 const expression = { op: 'divide', left: { op: 'add', left: { input: 'lodging' }, right: { input: 'transport' } }, right: { input: 'people' } };
@@ -25,6 +25,22 @@ describe('local numeric formula bindings', () => {
     expect(restored.resolve({ surfaceId: 'trip', value: formula })).toEqual({ ok: true, value: 120 });
     expect(saved.createSurface.surfaceProperties).toEqual(raw.createSurface.surfaceProperties);
     expect(saved.createSurface.sendDataModel).toBe(true);
+  });
+
+  it('publishes accepted edits and stays silent when a field is missing', () => {
+    const { interpreter, raw } = fixture();
+    interpreter.applyAgentMessage({ raw });
+    const onChange = vi.fn();
+
+    expect(writeNumericBinding({ interpreter, surfaceId: 'trip', binding: { path: '/missing' }, value: '2' }, { onChange }))
+      .toEqual({ ok: false, reason: 'Expected an existing numeric field' });
+    expect(onChange).not.toHaveBeenCalled();
+
+    expect(writeNumericBinding({ interpreter, surfaceId: 'trip', binding: { path: '/lodging' }, value: ' 2.4e2 ' }, { onChange }))
+      .toEqual({ ok: true });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({
+      version: 'v1.0', updateDataModel: { surfaceId: 'trip', path: '/lodging', value: 240 },
+    });
   });
 
   it.each(['', ' ', 'abc', 'Infinity', '1e999'])('refuses invalid numeric input %j without overwriting valid data', value => {
