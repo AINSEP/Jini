@@ -189,9 +189,9 @@ test("review #6: repeated private clients deliver, close and release only their 
       const { items, transport } = recordingTransport();
       const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
       try {
-        // Sentry 11.6's constructor adds log/metric flush listeners even without init().
         // The constructor registers one flush listener even without init(). Closing
         // must remove it without disturbing the host listeners.
+        const listeners = process.listeners("beforeExit");
         assert.deepEqual(listeners.slice(0, baseline.length), baseline);
         assert.equal(listeners.length, baseline.length + 1);
         assert.equal(new Set(listeners).size, new Set(baseline).size + 1);
@@ -301,7 +301,7 @@ test("a broken SDK call inside reportError never throws, and a failing close is 
   const close = vi.spyOn(NodeClient.prototype, "close").mockRejectedValueOnce(new Error("close failed"));
   let calls = 0;
   try { await dispose(); calls = close.mock.calls.length; } finally {
-    const client = close.mock.instances[0] as NodeClient | undefined;
+    const client = close.mock.contexts[0] as NodeClient | undefined;
     close.mockRestore();
     // The rejected mock skipped SDK teardown, including its process hook.
     await client?.close(2_000);
