@@ -235,7 +235,7 @@ describe('host extras in the Display tab', () => {
   });
   it('shows a capability row in the tab it names, with the permission error beside it', async () => {
     const change = vi.fn();
-    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{ enabled: true, canEdit: true,
+    render(<ChatSettingsDialog open onClose={vi.fn()} agentHandle="chat-settings" displaySections={[]} permissions={{ enabled: true, canEdit: true,
       error: 'The setting could not be saved. (SAVE_FAILED)', onChange: change, capabilities: [
         { key: 'shell', label: 'Bash/shell', description: 'Run shell commands.', enabled: true },
         { key: 'subagents', label: 'Use subagents', description: 'Split work up.', enabled: false, tab: 'behavior' },
@@ -246,8 +246,13 @@ describe('host extras in the Display tab', () => {
     await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
     expect(screen.queryByRole('switch', { name: 'Bash/shell' })).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (SAVE_FAILED)');
-    await user.click(screen.getByRole('switch', { name: 'Use subagents' }));
+    const subagents = screen.getByRole('switch', { name: 'Use subagents' });
+    expect(subagents).toHaveAttribute('data-agent-element', 'chat-settings-behavior-capability-subagents');
+    await user.click(subagents);
     expect(change).toHaveBeenCalledWith({ key: 'subagents', enabled: true });
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    await user.click(screen.getByRole('switch', { name: 'Full CLI access' }));
+    expect(change).toHaveBeenCalledWith({ enabled: false });
   });
   it('mounts the host extra after the display groups and keeps it out of the permissions tab', async () => {
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[

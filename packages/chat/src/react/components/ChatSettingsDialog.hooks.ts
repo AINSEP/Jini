@@ -42,7 +42,7 @@ export interface ChatAlwaysOnPort {
   onChange(input: { on: boolean }): void;
 }
 /**
- * The "Stop the AI when I close the chat" switch, off unless `on` is true. The host saves the
+ * The "Stop AI chat when you exit chat assistant" switch, off unless `on` is true. The host saves the
  * value and, when it is on, calls `ChatPaneComposerHandle.stopRun()` as its chat assistant closes.
  */
 export interface ChatStopOnExitPort {
