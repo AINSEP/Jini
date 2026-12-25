@@ -9,6 +9,17 @@ function runScenario(sink: AiTraceSink, capture: 'off' | 'metadata' | 'full' = '
   recorder.finish({ outcome: 'succeeded' });
 }
 
+it('records the awake process model without changing its host session identity', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'run', agentId: 'agent' }, { sessionId: 'conversation' });
+  recorder.start({});
+  recorder.observe({ type: 'live_chat_status', state: 'awake', model: 'effective-model' });
+  recorder.observe({ type: 'text_delta', delta: 'Hi' });
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.find(event => event.kind === 'run_started')).toMatchObject({ sessionId: 'conversation' });
+  expect(sink.events.find(event => event.kind === 'model_turn')).toMatchObject({ model: 'effective-model' });
+});
+
 describe('swap proof: noop and recording sinks see the same trace (the Langfuse mapping test lives with its provider plugin)', () => {
   it('records run → turn → 2 tool calls (one input_validation failure) → outcome', () => {
     const sink = createRecordingAiTraceSink();

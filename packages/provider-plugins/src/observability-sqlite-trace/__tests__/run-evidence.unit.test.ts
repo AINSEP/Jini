@@ -31,6 +31,20 @@ describe('SQLite run evidence', () => {
     expect(await db.query({ sql: 'SELECT model FROM runs WHERE run_id = ?', params: ['run'] })).toEqual([{ model: 'first' }]);
   });
 
+  it('keeps one incident on replay and leaves correlated errors with the bridge', async () => {
+    using database = openTestTraceDatabase();
+    const { db } = database;
+    const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' });
+    const failed = { kind: 'tool_call', traceId: 'run', turnId: 'turn', toolCallId: 'failed',
+      name: 'lookup', input: null, output: null, isError: true, errorClass: 'timeout', startedAt: 1, endedAt: 2 } as const;
+    store.recordAiTrace({ event: failed });
+    store.recordAiTrace({ event: failed });
+    store.recordAiTrace({ event: { ...failed, toolCallId: 'bridge', bridgeToolUseId: 'bridge' } });
+    store.recordAiTrace({ event: { ...failed, toolCallId: 'echo', delegatedToolUseId: 'bridge' } });
+    await store.flush({});
+    expect(await db.query({ sql: 'SELECT operation, code FROM errors' })).toEqual([{ operation: 'tool.failure', code: 'timeout' }]);
+  });
+
   it('retains a supplied model and reports failed tool attempts independently of lifecycle success', async () => {
     using database = openTestTraceDatabase();
     const { db } = database;
@@ -49,6 +63,9 @@ describe('SQLite run evidence', () => {
     expect(timeline.run).toMatchObject([{ model: 'launch', outcome: 'succeeded', summary: 'succeeded_with_tool_errors', tool_errors: 1 }]);
     expect(timeline.events.find(event => event.kind === 'tool_call' && event.is_error === 1))
       .toMatchObject({ child_threads_json: JSON.stringify([{ threadId: 'child-1', status: 'errored' }]) });
+    expect(timeline.events.filter(event => event.kind === 'error')).toMatchObject([
+      { operation: 'tool.failure', message: 'ENOENT: no such file' },
+    ]);
     expect(JSON.stringify(timeline)).not.toContain('private');
     // A failed call's error message is kept; its output and a successful result are not.
     expect(await db.query({ sql: 'SELECT output_text FROM tool_calls ORDER BY is_error DESC' }))

@@ -486,6 +486,9 @@ function onError(c: RecorderCtx, event: AgentEvent): void {
 
 const eventHandlers: Readonly<Record<string, (c: RecorderCtx, event: AgentEvent) => void>> = {
   status: onStatus,
+  live_chat_status: (c, event) => {
+    if (event.state === 'awake') c.model = str(event.model) ?? c.model;
+  },
   text_delta: onTextDelta,
   thinking_start: seeActivity,
   thinking_delta: onThinkingDelta,
