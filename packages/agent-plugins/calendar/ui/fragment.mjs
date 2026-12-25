@@ -96,10 +96,11 @@ const isShort = ({ start, end }) => end - start < 45;
 
 // Timed cards wrap their text inside the card's height; `place` is set only on an hour grid. A
 // short one puts the title first, so that a narrow column cuts off the time and not the title.
-function card(time, title, place) {
-  const clock = `<strong>${escape(time)}</strong>`;
-  if (!place) return `${clock} ${title}`;
-  const text = isShort(place) ? `${title} ${clock}` : `${clock} ${title}`;
+function card({ time, shortTime, title, place }) {
+  const compact = shortTime ? `<strong class="jini-calendar__clock-short" hidden>${escape(shortTime)}</strong>` : '';
+  const clock = `<strong class="jini-calendar__clock">${escape(time)}</strong>${compact}`;
+  const name = `<span class="jini-calendar__event-title">${title}</span>`;
+  const text = place && isShort(place) ? `${name} ${clock}` : `${clock} ${name}`;
   return `<span class="jini-calendar__label">${text}</span>`;
 }
 
@@ -110,6 +111,7 @@ function placement(place) {
 }
 
 const timeLabel = (text, event) => event.allDay ? text.allDay : text.clock(event.start);
+const shortTimeLabel = (event) => event.allDay ? '' : event.start.slice(11, 16);
 
 // A card on the hours can be too narrow or short for its time, which its tooltip then gives.
 const tooltip = ({ title, time, place }) => place ? `${title}, ${escape(time)}` : title;
@@ -121,7 +123,7 @@ function entry({ text, event, index, active, place }) {
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}" data-source="workspace"
       draggable="${movable}" aria-pressed="${active}" title="${tooltip({ title, time, place })}">
-      ${card(time, title, place)}
+      ${card({ time, shortTime: shortTimeLabel(event), title, place })}
     </button>
     ${movable ? `<span class="jini-calendar__resize" title="${escape(text.resize)}" draggable="true" data-resize="${index}">↔</span>` : ''}
   </div>`;
@@ -151,7 +153,7 @@ function hostEntry({ text, event, index, active, movable, place }) {
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"${source}
       draggable="${movable}"${active ? ' aria-pressed="true"' : ''} title="${tooltip({ title, time, place })}">
-      ${card(time, title, place)}
+      ${card({ time, shortTime: shortTimeLabel(event), title, place })}
     </button>
   </div>`;
 }

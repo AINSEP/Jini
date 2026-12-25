@@ -396,6 +396,18 @@ test('day and week views place events on an hour axis, month cells fold extras a
   assert.equal(cell.querySelector('[data-action="day"]').textContent, '+1 more');
 });
 
+test('month and week timed cards include a short wall-clock time for narrow panes', () => {
+  const events = [{ id: 'sync', title: 'A long event title', start: '2026-03-08T16:30:00Z',
+    end: '2026-03-08T17:00:00Z', allDay: false }];
+  for (const view of ['month', 'week']) {
+    const fragment = JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'en-US', view, events }));
+    const label = fragment.querySelector('.jini-calendar__event .jini-calendar__label');
+    assert.match(label.querySelector('.jini-calendar__clock').textContent, /^9:30\sAM$/);
+    assert.equal(label.querySelector('.jini-calendar__clock-short[hidden]').textContent, '09:30');
+    assert.equal(label.querySelector('.jini-calendar__event-title').textContent, events[0].title);
+  }
+});
+
 test('day controls include a decorative add icon without changing their accessible name', () => {
   const fragment = JSDOM.fragment(renderCalendarFragment({ today, date: today, view: 'month', timeZone, locale: 'en' }));
   const button = fragment.querySelector(`[data-date="${today}"]`);
