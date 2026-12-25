@@ -138,7 +138,12 @@ export function createInMemoryServerHost<T>(required: InMemoryServerHostOptions)
         if (decoded.scopeKey !== scopeKey) throw new SyncCursorError({ cursor, message: 'invalid cursor: it belongs to another sync scope' });
         after = decoded.sequence;
       }
-      if (after < state.nextRetained - 1) throw new SyncCursorError({ cursor, message: 'cursor expired: resnapshot required' });
+      if (after < state.nextRetained - 1) {
+        throw new SyncCursorError({
+          cursor: cursor ?? encodeCursor({ scopeKey, sequence: after }),
+          message: 'cursor expired: resnapshot required',
+        });
+      }
       const remaining = state.changes.filter(entry => entry.sequence > after);
       const page = remaining.slice(0, pageSize);
       const next = page.length === 0 ? after : page[page.length - 1]!.sequence;
