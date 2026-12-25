@@ -179,12 +179,14 @@ export class WebSocketRealtimeProvider implements RealtimeProvider {
 
   subscribe<T>({ channel, handler }: { channel: string; handler: RealtimeHandler<T> }): RealtimeUnsubscribe {
     const handlers = this.handlersFor(channel);
-    handlers.add(handler as RealtimeHandler);
+    // Each unsubscribe owns one registration, even when callbacks are reused.
+    const subscription: RealtimeHandler<T> = message => handler(message);
+    handlers.add(subscription as RealtimeHandler);
     let unsubscribed = false;
     return () => {
       if (unsubscribed) return;
       unsubscribed = true;
-      handlers.delete(handler as RealtimeHandler);
+      handlers.delete(subscription as RealtimeHandler);
       if (handlers.size === 0) this.handlersByChannel.delete(channel);
     };
   }
