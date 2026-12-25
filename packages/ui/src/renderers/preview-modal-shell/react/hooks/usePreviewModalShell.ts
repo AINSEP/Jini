@@ -153,11 +153,12 @@ interface StageMeasurementDeps {
   stageFrameRef: RefObject<HTMLDivElement | null>;
   sidebarOpen: boolean;
   activeId: string;
+  activeView: PreviewModalViewLike | undefined;
   designWidth: number;
 }
 
 /** Stage size tracking, so content renders at a fixed logical width and scales to fit. */
-function useStageMeasurement({ stageFrameRef, sidebarOpen, activeId, designWidth }: StageMeasurementDeps) {
+function useStageMeasurement({ stageFrameRef, sidebarOpen, activeId, activeView, designWidth }: StageMeasurementDeps) {
   const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   // Track the stage size so content can render at a fixed logical width and
@@ -190,16 +191,18 @@ function useStageMeasurement({ stageFrameRef, sidebarOpen, activeId, designWidth
   }, [stageFrameRef]);
 
   // Re-measure when the sidebar toggles (the stage width jumps) or the
-  // active view changes, so `scale` tracks the current stage width instead
-  // of a stale value from the previous layout.
+  // active view changes. A retry can restore the action row without changing
+  // the view id, even in hosts without ResizeObserver.
   useEffect(() => {
     const el = stageFrameRef.current;
     if (!el) return undefined;
     const raf = requestAnimationFrame(() => {
-      setStageSize({ w: el.clientWidth, h: el.clientHeight });
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setStageSize(previous => previous.w === w && previous.h === h ? previous : { w, h });
     });
     return () => cancelAnimationFrame(raf);
-  }, [sidebarOpen, activeId, stageFrameRef]);
+  }, [sidebarOpen, activeId, activeView, stageFrameRef]);
 
   const scale = computeStageScale({ stageWidth: stageSize.w, designWidth });
   const scalerStyle = useMemo(
@@ -235,12 +238,13 @@ export function usePreviewModalShell<V extends PreviewModalViewLike>(
   const fullscreenState = useFullscreen({ stageRef, onClose });
   const primaryMenu = usePrimaryMenu();
   useBodyScrollLock();
-  const stage = useStageMeasurement({ stageFrameRef, sidebarOpen, activeId, designWidth: options.designWidth ?? 1280 });
+  const activeView = findActiveView({ views, activeId });
+  const stage = useStageMeasurement({ stageFrameRef, sidebarOpen, activeId, activeView, designWidth: options.designWidth ?? 1280 });
 
   return {
     activeId,
     setActiveId,
-    activeView: findActiveView({ views, activeId }),
+    activeView,
     ...fullscreenState,
     sidebarOpen,
     setSidebarOpen,

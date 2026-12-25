@@ -489,6 +489,27 @@ describe('PreviewModalShell — stage measurement', () => {
     });
   });
 
+  it('remeasures after a same-view retry restores the action row without ResizeObserver', () => {
+    vi.useFakeTimers();
+    try {
+      withGlobal('ResizeObserver', undefined as unknown as typeof ResizeObserver, () => {
+        const { rerender } = render(
+          <PreviewModalShell title="T" views={[{ id: 'a', label: 'A', error: 'failed' }]} onClose={vi.fn()} />,
+        );
+        const frame = document.querySelector('[data-preview-modal-stage-frame]') as HTMLElement;
+        Object.defineProperty(frame, 'clientWidth', { value: 1280 });
+        Object.defineProperty(frame, 'clientHeight', { value: 480, configurable: true });
+        act(() => { vi.advanceTimersByTime(32); });
+        Object.defineProperty(frame, 'clientHeight', { value: 448 });
+        rerender(<PreviewModalShell title="T" views={singleView} onClose={vi.fn()} />);
+        act(() => { vi.advanceTimersByTime(32); });
+        expect(frame.querySelector('[data-preview-modal-stage-scaler]')).toHaveStyle({ height: '448px' });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('falls back to a window resize listener when ResizeObserver is unavailable', () => {
     withGlobal('ResizeObserver', undefined as unknown as typeof ResizeObserver, () => {
       render(<PreviewModalShell title="T" views={singleView} onClose={vi.fn()} />);
