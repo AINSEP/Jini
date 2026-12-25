@@ -210,6 +210,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
   const [pendingAction, setPendingAction] = useState<AnnotationAction | null>(null);
+  const submitInFlight = useRef(false);
   const [submitAction, setSubmitAction] = useState<AnnotationAction>('send');
   const [submitMenuOpen, setSubmitMenuOpen] = useState(false);
   const [extraFiles, setExtraFiles] = useState<File[]>([]);
@@ -824,12 +825,13 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
       noteTrimmed,
       extraFilesCount: extraFiles.length,
     });
-    if (!canAttemptSend({ sending, canSubmitNow, action, sendDisabled })) return;
-    onToolbarClick?.('annotation_submit', action);
+    if (submitInFlight.current || !canAttemptSend({ sending, canSubmitNow, action, sendDisabled })) return;
+    submitInFlight.current = true;
     setCaptureWarning(null);
     setPendingAction(action);
     let submitTimeout: ReturnType<typeof setTimeout> | undefined;
     try {
+      onToolbarClick?.('annotation_submit', action);
       let file: File | null = null;
       if (shouldCapture) {
         const capture = await attemptCapture({
@@ -871,6 +873,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
       setCaptureWarning({ action, message: describeSubmitFailure({ ok: false, message }, t) });
     } finally {
       clearTimeout(submitTimeout);
+      submitInFlight.current = false;
       setPendingAction(null);
     }
   }
