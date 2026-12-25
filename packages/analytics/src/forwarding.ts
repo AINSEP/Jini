@@ -224,7 +224,7 @@ export function composeBeforeIngestHooks(
 ): AnalyticsHooks | undefined {
   const { hooks } = required;
   if (hooks.length === 0) return undefined;
-  const report = optional.report ?? (() => undefined);
+  const { report } = optional;
   return {
     beforeIngest: async ({ hit }) => {
       let current: NormalizedHit = hit;
@@ -235,7 +235,7 @@ export function composeBeforeIngestHooks(
           current = next;
         } catch {
           // Fixed text: a plugin's exception may carry the hit or a secret into host logs.
-          report({ index, message: "beforeIngest handler threw" });
+          reportSafely(report, { index, message: "beforeIngest handler threw" });
         }
       }
       return current;
