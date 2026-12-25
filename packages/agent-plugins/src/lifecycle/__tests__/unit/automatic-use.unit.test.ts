@@ -338,6 +338,17 @@ it('a very large catalog stops adding full rows but still names every plugin', a
   for (const id of ids) expect(note).toMatch(new RegExp(`\\b${id}\\b`));
 });
 
+it('keeps every id when the list fits only without a discovery hint', async () => {
+  const f = fixture();
+  const ids = Array.from({ length: 1015 }, (_, index) => `addon-${String(index).padStart(4, '0')}`);
+  f.ports.list = async () => ids.map(id => plugin(id));
+  f.ports.rank = () => [];
+  f.ports.formatPluginToolPointer = () => 'x'.repeat(8192);
+  const note = await f.controller.prepare({ query: 'unrelated' });
+  expect(new TextEncoder().encode(note).length).toBeLessThanOrEqual(12 * 1024);
+  expect(note.endsWith(ids.join(', '))).toBe(true);
+});
+
 it('caps the whole enabled note in UTF-8 bytes and points to discovery for omitted plugins', async () => {
   const f = fixture();
   const ids = Array.from({ length: 1200 }, (_, index) => `plugin-${String(index).padStart(4, '0')}`);

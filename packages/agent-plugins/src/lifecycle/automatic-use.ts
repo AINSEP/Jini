@@ -13,7 +13,7 @@ export type ChatAgentPlugins = 'auto' | 'ask' | 'off';
 export const DEFAULT_CHAT_AGENT_PLUGINS: ChatAgentPlugins = 'auto';
 const MAX_AUTOMATIC_GUIDANCE_BYTES = 8 * 1024;
 const MAX_QUERY_GUIDANCE_BYTES = 24 * 1024;
-/** Full catalog rows stop here; later plugins are named by id only, so none drops out of reach. */
+/** Full catalog rows stop here; remaining space is shared by ids and a discovery hint. */
 const MAX_CATALOG_ROW_BYTES = 8 * 1024;
 const MAX_CATALOG_NOTE_BYTES = 12 * 1024;
 const CATALOG_HEADING = 'Enabled agent plugins (load one before acting on its part):';
@@ -66,15 +66,20 @@ function catalogLines({ ctx, rows }: { ctx: UseContext; rows: readonly AgentPlug
 
 function appendCatalogIds({ lines, ids, encoder }: { lines: string[]; ids: readonly string[]; encoder: TextEncoder }): void {
   if (ids.length === 0) return;
-  const shown: string[] = [];
-  let budget = MAX_CATALOG_NOTE_BYTES - encoder.encode(lines.join('\n') + '\n' + CATALOG_ID_PREFIX + '\n' + CATALOG_MORE).length;
-  for (const id of ids) {
-    budget -= encoder.encode(id).length + (shown.length > 0 ? 2 : 0);
-    if (budget < 0) break;
-    shown.push(id);
+  const budget = MAX_CATALOG_NOTE_BYTES - encoder.encode(lines.join('\n') + '\n' + CATALOG_ID_PREFIX).length;
+  const hintBytes = encoder.encode('\n' + CATALOG_MORE).length;
+  let used = 0;
+  let countWithHint = 0;
+  for (const [index, id] of ids.entries()) {
+    used += encoder.encode(id).length + (index > 0 ? 2 : 0);
+    if (used > budget) {
+      if (countWithHint) lines.push(CATALOG_ID_PREFIX + ids.slice(0, countWithHint).join(', '));
+      lines.push(CATALOG_MORE);
+      return;
+    }
+    if (used + hintBytes <= budget) countWithHint = index + 1;
   }
-  if (shown.length > 0) lines.push(CATALOG_ID_PREFIX + shown.join(', '));
-  if (shown.length < ids.length) lines.push(CATALOG_MORE);
+  lines.push(CATALOG_ID_PREFIX + ids.join(', '));
 }
 
 function catalogRow({ ctx, plugin }: { ctx: UseContext; plugin: AgentPluginSearchCandidate }, _options = {}): string {
