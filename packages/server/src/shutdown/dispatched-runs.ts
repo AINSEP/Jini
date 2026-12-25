@@ -19,7 +19,7 @@ export interface DispatchedRuns {
 }
 
 export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle }): DispatchedRuns {
-  const tracked = new Set<string>();
+  const tracked = new Map<string, AbortController>();
   const stoppedByShutdown = new Set<string>();
   let ending = false;
 
@@ -31,12 +31,19 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
       optional.sessionRef === undefined ? {} : { sessionRef: optional.sessionRef },
     );
   };
-  const finish: RunLifecycle['finish'] = async (required, optional = {}) => {
-    const status = await record(required, optional);
-    tracked.delete(required.runId);
-    return status;
-  };
-  const reporting: RunLifecycle = { ...lifecycle, finish };
+  const reporting: RunLifecycle = { ...lifecycle, finish: record };
+
+  function forget(runId: string, watch: AbortController): void {
+    if (tracked.get(runId) !== watch) return;
+    tracked.delete(runId);
+    stoppedByShutdown.delete(runId);
+    watch.abort();
+  }
+
+  function watchTerminal(runId: string, watch: AbortController): void {
+    const forgetRun = () => forget(runId, watch);
+    void lifecycle.waitForTerminal({ runId }, { signal: watch.signal }).then(forgetRun, forgetRun);
+  }
 
   async function isLive(runId: string): Promise<boolean> {
     const run = await lifecycle.get({ runId });
@@ -51,6 +58,14 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
   }
 
   async function endRun(runId: string, signal: AbortSignal): Promise<void> {
+    try {
+      await stopRun(runId, signal);
+    } finally {
+      stoppedByShutdown.delete(runId);
+    }
+  }
+
+  async function stopRun(runId: string, signal: AbortSignal): Promise<void> {
     if (!(await isLive(runId))) return;
     if (!cancelAlreadyRequested(runId)) {
       stoppedByShutdown.add(runId);
@@ -71,13 +86,22 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
       async run(required, optional = {}): Promise<void> {
         // A run that reaches the executor during shutdown is ended at once instead of being started.
         if (ending) return endRun(required.runId, AbortSignal.abort());
-        tracked.add(required.runId);
-        return executor.run(required, optional);
+        const { runId } = required;
+        if (tracked.has(runId)) return executor.run(required, optional);
+        const watch = new AbortController();
+        tracked.set(runId, watch);
+        watchTerminal(runId, watch);
+        try {
+          await executor.run(required, optional);
+        } catch (error) {
+          forget(runId, watch);
+          throw error;
+        }
       },
     }),
     async end({ signal }): Promise<void> {
       ending = true;
-      const results = await Promise.allSettled(Array.from(tracked, runId => endRun(runId, signal)));
+      const results = await Promise.allSettled(Array.from(tracked.keys(), runId => endRun(runId, signal)));
       const failed = results.find(result => result.status === 'rejected');
       if (failed) throw failed.reason;
     },
