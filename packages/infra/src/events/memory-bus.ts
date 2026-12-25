@@ -78,8 +78,8 @@ export class InMemoryEventBus implements EventBusPort {
 }
 
 /** A row is claimable when it is due and was either never claimed or is held by an expired claim lease. */
-function isClaimable({ row, nowIso }: { row: OutboxRecord; nowIso: string }, _options = {}): boolean {
-  return (row.status === "pending" || row.status === "processing") && row.nextAttemptAt <= nowIso;
+function isClaimable({ row, nowMs }: { row: OutboxRecord; nowMs: number }, _options = {}): boolean {
+  return (row.status === "pending" || row.status === "processing") && Date.parse(row.nextAttemptAt) <= nowMs;
 }
 
 /**
@@ -122,8 +122,9 @@ export class InMemoryOutbox implements OutboxPort {
    * @complexity O(stored rows) per claim.
    */
   async claimPending({ batchSize, nowIso }: { batchSize: number; nowIso: string }): Promise<OutboxRecord[]> {
-    const leaseExpiresAt = new Date(Date.parse(nowIso) + this.claimLeaseMs).toISOString();
-    const due = this.records.filter((row) => isClaimable({ row: row, nowIso: nowIso })).slice(0, batchSize);
+    const nowMs = Date.parse(nowIso);
+    const leaseExpiresAt = new Date(nowMs + this.claimLeaseMs).toISOString();
+    const due = this.records.filter((row) => isClaimable({ row, nowMs })).slice(0, batchSize);
 
     return due.map((row) => {
       const claimed: OutboxRecord = { ...row, status: "processing", attempts: row.attempts + 1 };
