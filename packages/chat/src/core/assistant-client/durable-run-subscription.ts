@@ -185,6 +185,7 @@ function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
   const { s, env } = ctx;
   s.messageId = message.id;
   if (isTerminalRunStatus({ status: message.runStatus })) { finish(ctx, message); return; }
+  const reconnecting = s.dropped;
   env.handlers.onCheckpoint?.(message);
   for (const event of message.events ?? []) if (event.kind === 'tool_use') s.shownCalls.add(event.id);
   if (message.runId && message.runId !== s.runId) {
@@ -195,6 +196,7 @@ function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
     s.dropped = true;
   }
   if (s.dropped) openStream(ctx);
+  if (reconnecting && !s.dropped && !s.stopped) env.handlers.onTurnState?.("running");
 }
 
 /** SSE is a view of one attempt. The saved message owns terminal state and can point at a new

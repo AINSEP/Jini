@@ -48,6 +48,17 @@ describe('useRunStream onCheckpoint', () => {
     expect(result.current.events).toEqual([{ kind: 'text', text: 'live' }]);
   });
 
+  it('drops a stale transport error when a saved checkpoint confirms the run is active', async () => {
+    const { transport, result } = await startedRun();
+    const handlers = transport.calls[0]!.handlers;
+    act(() => handlers.onError(new Error('Server response unavailable')));
+    expect(result.current.error?.message).toBe('Server response unavailable');
+    act(() => handlers.onCheckpoint?.(checkpoint({ runStatus: 'running' })));
+    expect(result.current.error).toBeNull();
+    expect(result.current.status).toBe('streaming');
+    expect(result.current.events).toEqual([]);
+  });
+
   it('ignores a checkpoint delivered to a superseded run generation', async () => {
     const { transport, result } = await startedRun();
     await act(async () => {

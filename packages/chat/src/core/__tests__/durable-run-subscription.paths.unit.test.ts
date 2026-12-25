@@ -65,6 +65,20 @@ describe("followDurableRun without a checkpoint handler", () => {
 });
 
 describe("followDurableRun with a binding and checkpoints", () => {
+  it("clears disconnected state after a checkpoint lets the subscription reopen", async () => {
+    const { ports, streams, timers } = fakePorts([saved({ runStatus: "running" })]);
+    const onTurnState = vi.fn();
+    const stop = followDurableRun({ runId: "run", ports, notices: NOTICES, bindings: new Map(),
+      handlers: { ...handlers(), onTurnState } });
+    streams[0]!.dropped();
+    expect(onTurnState).toHaveBeenLastCalledWith("disconnected");
+    timers.at(-1)!();
+    await flush();
+    expect(streams).toHaveLength(2);
+    expect(onTurnState).toHaveBeenLastCalledWith("running");
+    stop();
+  });
+
   it("reads by the bound message id and follows a recovered attempt under its new run id", async () => {
     const binding: DurableRunBinding = { messageId: "m1", conversationId: "c1" };
     const bindings = new Map<string, DurableRunBinding>();

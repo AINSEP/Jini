@@ -1,0 +1,5 @@
+---
+"@jini-ai/chat": patch
+---
+
+Clear chat reconnect state when the durable subscription reopens and clear stale transport errors when the saved run confirms recovery.
