@@ -14,6 +14,7 @@
  * transaction (`skipTransaction` on the inner call, never `skipAuthorize`) so a binding or
  * generation change observed inside it rolls the value and its revision back together.
  */
+import { describeErrorParts } from '@jini-ai/core/model-facing-tool-errors';
 import type { JsonValue, UUID } from '@jini-ai/core/primitives';
 import {
   clear, getEffective, resolveDefinition, set,
@@ -124,7 +125,8 @@ function currentPolicyGeneration({ policy, scope }: Pick<SettingsClientContext, 
   try {
     return policy.generation({ appId: scope.appId, environment: scope.environment });
   } catch (cause) {
-    throw new SettingsPolicyUnavailableError({ cause });
+    // The client can inspect the cause, so keep only the approved class and code.
+    throw new SettingsPolicyUnavailableError({ cause: describeErrorParts({ err: cause }) });
   }
 }
 

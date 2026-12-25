@@ -408,11 +408,12 @@ it('reports unavailable policy separately from a generation change', async () =>
       () => fixture.client.readLayer({ key: BASE.key, scope: 'workspace' }),
       () => fixture.client.reconnect(),
     ]) {
-      await expect(run()).rejects.toMatchObject({
+      const error = await caught(run());
+      expect(error).toMatchObject({
         code: 'SETTINGS_POLICY_UNAVAILABLE',
         message: 'The host settings policy could not be checked. Try again.',
-        cause: failure,
       });
+      expect((error as Error).cause).toEqual({ label: 'Error', code: 'EIO' });
     }
   } finally {
     generation.mockRestore();
