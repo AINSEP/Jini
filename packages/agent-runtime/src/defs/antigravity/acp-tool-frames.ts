@@ -20,14 +20,15 @@ const RECORDED_ARGUMENT: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** A call to any MCP server, under its server and tool name. The host records calls to its own server
- * when they arrive there, so this one is shown only if it fails first. */
+ * when they arrive there, so a successful one adds nothing. agy's failed frame does not say whether the
+ * call arrived, so a failed one is shown and names the host tool for the chat to fold. */
 function mcpToolCall({ args, hostMcpServerName }: { args: Fields; hostMcpServerName: string | undefined }): AcpToolFrameReading | undefined {
   const { ServerName: server, ToolName: tool } = args;
   if (typeof server !== 'string' || !server || typeof tool !== 'string' || !tool) return;
   return {
     name: `mcp__${server}__${tool}`,
     input: record(args.Arguments),
-    ...(server === hostMcpServerName ? { quietUnlessFailed: true } : {}),
+    ...(server === hostMcpServerName ? { quietUnlessFailed: true, hostToolName: tool } : {}),
   };
 }
 

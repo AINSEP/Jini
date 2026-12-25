@@ -28,3 +28,16 @@ it.each([false, true])('a closed normalized receipt folds only onto a bridge-ori
   // Name-only fallback must retain HEAD's origin boundary, even when the CLI result closed its window.
   expect(foldDelegatedWrapperCalls({ events })).toEqual(bridge ? events.slice(1, 3) : events);
 });
+
+it.each([true, false])('shows a failed direct call once, the host row if it saved one (saved: %s)', saved => {
+  const row: AgentEvent[] = [
+    { kind: 'tool_use', id: 'canonical', name: 'save', input: {}, toolOrigin: 'bridge' },
+    { kind: 'tool_result', toolUseId: 'canonical', content: 'save failed', isError: true },
+  ];
+  const card: AgentEvent[] = [
+    { kind: 'tool_use', id: 'card', name: 'mcp__jini__save', input: {}, bridgeCall: { name: 'save', input: {}, buffered: true } },
+    { kind: 'tool_result', toolUseId: 'card', content: 'save failed', isError: true },
+  ];
+  const events = saved ? [...row, ...card] : card;
+  expect(foldDelegatedWrapperCalls({ events })).toEqual(saved ? row : card);
+});

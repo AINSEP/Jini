@@ -98,7 +98,11 @@ function newCall(name: string): AcpNativeToolCall {
 function announce({ call, effects, id, terminal }: { call: AcpNativeToolCall; effects: AcpSessionEffects; id: string; terminal: boolean }): void {
   if (call.started || !(terminal || call.path || Object.keys(call.rawInput).length > 0)) return;
   call.started = true;
-  effects.send({ event: 'agent', payload: { type: 'tool_use', id, name: call.name, input: inputOf(call) } });
+  const input = inputOf(call);
+  // The host saves no row for a call that never reached it, so this card stays unless that row exists.
+  const name = call.reading?.hostToolName;
+  const fold = name ? { bridgeCall: { name, input, buffered: true } } : {};
+  effects.send({ event: 'agent', payload: { type: 'tool_use', id, name: call.name, input, ...fold } });
 }
 
 export function mirrorNativeToolEvent({ state, effects, update, toolCallId }: {
