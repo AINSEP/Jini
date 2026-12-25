@@ -22,7 +22,7 @@ import type { ChatObserver } from '@jini-ai/core/contracts/site/chat-core';
 import { createContext, useContext, type ReactNode } from 'react';
 import type { ChatTransport, OnFeedback } from '../../core/index.js';
 import type { AnalyticsAdapter, AttachmentTraySlot, ComposerSlots, FilePreviewSlot, I18nAdapter, ModelAgentPickerSlot, AnnotationAdapter, ProjectContextValue } from '../slots.js';
-import { createBundledChatI18n } from './bundled-chat-i18n.js';
+import { useBundledChatI18n } from './bundled-chat-i18n.js';
 import type { RendererRegistry } from '../artifact-types.js';
 import { ChatObserverContext, AnalyticsContext, ArtifactRegistryContext, ToolRendererRegistryContext, ExtEventRendererRegistryContext, ChatTransportContext, I18nContext, ProjectContext } from '../hooks/context.js';
 
@@ -43,7 +43,7 @@ export interface JiniChatProviderProps {
   project?: ProjectContextValue;
   analytics?: AnalyticsAdapter;
   i18n?: I18nAdapter;
-  /** Selects a bundled dictionary when an explicit adapter is omitted. */
+  /** Loads the selected bundled dictionary when an explicit adapter is omitted. */
   locale?: string;
   artifactRegistry?: RendererRegistry;
   /** Optional owned state; omitted bindings inherit the nearest provider or global default. */
@@ -57,11 +57,8 @@ export interface JiniChatProviderProps {
 const JiniChatSlotsContext = createContext<JiniChatSlots>({});
 const OnFeedbackContext = createContext<OnFeedback | undefined>(undefined);
 
-function resolveChatI18n(i18n: I18nAdapter | undefined, locale: string | undefined) {
-  return i18n ?? (locale === undefined ? undefined : createBundledChatI18n(locale));
-}
-
 export function JiniChatProvider({ transport, observer, project, analytics, i18n, locale, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
+  const bundledI18n = useBundledChatI18n(i18n ? undefined : locale);
   let tree = (
     <ChatTransportContext.Provider value={transport}>
       <JiniChatSlotsContext.Provider value={slots ?? {}}>
@@ -75,7 +72,7 @@ export function JiniChatProvider({ transport, observer, project, analytics, i18n
   if (artifactRegistry) tree = <ArtifactRegistryContext.Provider value={artifactRegistry}>{tree}</ArtifactRegistryContext.Provider>;
   if (project) tree = <ProjectContext.Provider value={project}>{tree}</ProjectContext.Provider>;
   if (analytics) tree = <AnalyticsContext.Provider value={analytics}>{tree}</AnalyticsContext.Provider>;
-  const adapter = resolveChatI18n(i18n, locale);
+  const adapter = i18n ?? bundledI18n;
   if (adapter) tree = <I18nContext.Provider value={adapter}>{tree}</I18nContext.Provider>;
   return tree;
 }

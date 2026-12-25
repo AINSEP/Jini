@@ -1,9 +1,13 @@
-import { CHAT_DICTIONARIES } from '../../i18n/dictionaries/index.js';
+import { useEffect, useMemo, useState } from 'react';
+import { EN, type ChatDictionary } from '../../i18n/dictionaries/en.js';
+import { chatDictionaryLoaders } from '../../i18n/dictionaries/load.js';
 import { interpolate } from '../hooks/context.js';
 import type { I18nAdapter } from '../slots.js';
 
-const localeTags: ReadonlyMap<string, keyof typeof CHAT_DICTIONARIES> = new Map(
-  (Object.keys(CHAT_DICTIONARIES) as (keyof typeof CHAT_DICTIONARIES)[])
+type TranslatedLocale = keyof typeof chatDictionaryLoaders;
+
+const localeTags: ReadonlyMap<string, TranslatedLocale> = new Map(
+  (Object.keys(chatDictionaryLoaders) as TranslatedLocale[])
     .map((tag) => [tag.toLowerCase(), tag]),
 );
 
@@ -13,7 +17,7 @@ function chineseLocale(subtags: string[]): 'zh-CN' | 'zh-TW' {
   return subtags.some((tag) => ['tw', 'hk', 'mo'].includes(tag)) ? 'zh-TW' : 'zh-CN';
 }
 
-function bundledLocale(locale: string): keyof typeof CHAT_DICTIONARIES {
+function bundledLocale(locale: string): TranslatedLocale | 'en' {
   const normalized = locale.trim().toLowerCase().replaceAll('_', '-');
   const [language, ...subtags] = normalized.split('-');
   const exact = localeTags.get(normalized);
@@ -23,18 +27,35 @@ function bundledLocale(locale: string): keyof typeof CHAT_DICTIONARIES {
   return localeTags.get(language ?? '') ?? 'en';
 }
 
-function ownTranslation(dictionary: Readonly<Record<string, string>>, key: string): string | undefined {
-  return Object.hasOwn(dictionary, key) ? dictionary[key] : undefined;
+function ownTranslation(dictionary: Readonly<Record<string, string>> | undefined, key: string): string | undefined {
+  return dictionary && Object.hasOwn(dictionary, key) ? dictionary[key] : undefined;
 }
 
-export function createBundledChatI18n(requestedLocale: string): I18nAdapter {
-  const locale = bundledLocale(requestedLocale);
-  const dictionary = CHAT_DICTIONARIES[locale];
+function createBundledChatI18n(locale: string, dictionary: ChatDictionary | undefined): I18nAdapter {
   return {
     locale,
     t: (key, vars) => interpolate(
-      ownTranslation(dictionary, key) ?? ownTranslation(CHAT_DICTIONARIES.en, key) ?? key,
+      ownTranslation(dictionary, key) ?? ownTranslation(EN, key) ?? key,
       vars,
     ),
   };
+}
+
+export function useBundledChatI18n(requestedLocale: string | undefined): I18nAdapter | undefined {
+  const locale = requestedLocale === undefined ? undefined : bundledLocale(requestedLocale);
+  const [loaded, setLoaded] = useState<Partial<Record<TranslatedLocale, ChatDictionary>>>({});
+  const dictionary = locale && locale !== 'en' ? loaded[locale] : undefined;
+
+  useEffect(() => {
+    if (!locale || locale === 'en' || dictionary) return;
+    let active = true;
+    void chatDictionaryLoaders[locale]().then(translation => {
+      if (active) setLoaded(previous => ({ ...previous, [locale]: translation }));
+    }, () => {
+      // English keeps chat usable if this optional chunk cannot be loaded.
+    });
+    return () => { active = false; };
+  }, [locale, dictionary]);
+
+  return useMemo(() => locale && createBundledChatI18n(locale, dictionary), [locale, dictionary]);
 }
