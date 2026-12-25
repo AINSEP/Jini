@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const KO: ChatDictionary = {
+  "Approval wait": "승인 대기 시간",
+  "Attempt {n}": "시도 {n}",
+  "First token": "첫 토큰",
+  "Run timing": "실행 시간 내역",
+  "Started": "시작 시간",
   "Approve: {target}": "승인: {target}",
   "Deny: {target}": "거부: {target}",
   "Could not send your decision for {target}.": "{target}에 대한 결정을 보낼 수 없습니다.",

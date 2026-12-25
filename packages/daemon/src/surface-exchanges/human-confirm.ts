@@ -4,6 +4,7 @@ import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/co
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { approvedWithSchedule } from "../routines/action-gate.js";
+import { recordRunApprovalTiming } from "../run-approval-timing.js";
 import { askOnce, classifyConfirmationAnswer, type ConfirmationOutcome } from "../surface-exchanges.js";
 
 /** Keep the lease (signal, run, principal) but make its retry a no-op, so a late answer restores nothing. */
@@ -127,7 +128,14 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
   const binding = { toolId, principalId: ctx.principal.id };
   // A late click must never reissue a cancelled write. Live cards can still reconnect.
   const emit = withoutRestore(emitSurface);
-  return surfaces.surfaceExchanges.open({ binding, emit }, { singleAnswer: true, ...(receipts && { onApprovalReceipt: receipts.onApprovalReceipt }) });
+  return surfaces.surfaceExchanges.open({ binding, emit }, {
+    singleAnswer: true,
+    onApprovalReceipt(input, options) {
+      const { receipt } = input;
+      recordRunApprovalTiming(ctx.run, { id: `exchange:${receipt.exchangeId}`, pending: receipt.kind === 'open' });
+      receipts?.onApprovalReceipt(input, options);
+    },
+  });
 }
 
 /**

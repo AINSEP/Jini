@@ -1,5 +1,10 @@
 /** Chat-owned copy, including labels selected through rules and runtime state. */
 export const EN = {
+  "Approval wait": "Approval wait",
+  "Attempt {n}": "Attempt {n}",
+  "First token": "First token",
+  "Run timing": "Run timing",
+  "Started": "Started",
   "Approve: {target}": "Approve: {target}",
   "Deny: {target}": "Deny: {target}",
   "Could not send your decision for {target}.": "Could not send your decision for {target}.",

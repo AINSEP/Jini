@@ -6,6 +6,7 @@ import { messageContentWithImages } from '../attachment-content.js';
 import { resolveContinuationTransport } from '../continuation/continuation-transport.js';
 import { resultContent } from '../delegated-tool-bridge.js';
 import { projectToolResultEvent } from '../tool-result-media.js';
+import { withRunApprovalTiming } from '../run-approval-timing.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { RunRef } from '@jini-ai/core';
@@ -191,7 +192,7 @@ async function executeInjectedTool({ ctx, continuation, toolUse, enqueueEmit }: 
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}): Promise<void> {
   const { lifecycle, runId } = ctx;
-  const run: RunRef = { id: runId };
+  const run: RunRef = withRunApprovalTiming(lifecycle, { id: runId });
   let content: string;
   let isError: boolean;
   // Event projection removes pixels only from saved content; stdin keeps the original.
