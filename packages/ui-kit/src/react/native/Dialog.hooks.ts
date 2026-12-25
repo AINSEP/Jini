@@ -21,6 +21,7 @@ export function useNativeDialog(required: DialogProps, optional: {
     if (!dialog) return undefined;
     if (!required.open) {
       restoreDialogFocus({ opener: opener.current });
+      opener.current = null;
       return undefined;
     }
     opener.current = (optional.document ?? document).activeElement;

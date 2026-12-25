@@ -93,6 +93,7 @@ export function useConfirmFacade(required: ConfirmDialogProps, _optional: Record
       initial.current = true;
       // React restores selection between cleanup and layout setup; restore the trigger after that step.
       if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+      opener.current = null;
       return undefined;
     }
     c.focusInitial({});
