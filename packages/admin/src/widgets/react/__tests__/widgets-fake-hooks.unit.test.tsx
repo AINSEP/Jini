@@ -86,3 +86,17 @@ describe("widgets pages render from their injected hooks", () => {
     expect(removeAt).toHaveBeenCalledWith("p1");
   });
 });
+
+it("uses the configured base and one encoded segment for both region links", () => {
+  const regionKey = "side/bar #1";
+  const view = fake<typeof useWidgetRegionsView>({
+    regions: [{ workspaceId: "w", regionKey, areaEntryId: "a", updatedAt: "x", placementCount: 0 }],
+    error: null, newRegionKey: "", setNewRegionKey: vi.fn(), binding: false, bind: vi.fn(), t,
+    rowHandleByKey: new Map([[regionKey, "row-0"]]),
+  });
+  const custom = fake<typeof useWidgetsOptions>({ navigationBase: "/console/" });
+  render(<WidgetRegions useWidgetRegionsViewHook={view} useWidgetsOptionsHook={custom} />);
+  for (const label of [regionKey, "FAKE:Manage"]) {
+    expect(screen.getByText(label).closest("a")?.getAttribute("href")).toBe("/console/widgets/regions/side%2Fbar%20%231");
+  }
+});
