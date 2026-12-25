@@ -10,7 +10,7 @@ export interface LabelValue {
   open: number;
 }
 
-// A colon after a string or a word makes it an object's key.
+// A quoted string that a colon follows is an object's key (`{"type": ...}`), not a wrapped value.
 const KEY_COLON_RE = /\s{0,8}:/y;
 const GAP_RE = /\s{0,64}/y;
 // An item that is no string (`null`, `1`, a variable). It stops at `:` and `=`, so a walk that
@@ -64,7 +64,10 @@ interface WalkOptions {
   objects: boolean;
 }
 
-/** Visits every string of the bracketed value around `at`, `depth` brackets deep. Returns where the
+/** Masks the strings listed after a wrapped one and returns where the last ends.
+ * Each starts past the one before, so a list is read once.
+ *
+ * Visits every string of the bracketed value around `at`, `depth` brackets deep. Returns where the
  * walk stopped, and the end of the last string of the list itself: the label scan resumes there, so
  * that an object's own labels are still read.
  * @complexity O(chars walked): every step moves forward. */
@@ -83,6 +86,7 @@ function walkStep(options: WalkOptions, walk: Walk): boolean {
   GAP_RE.test(options.text);
   walk.at = GAP_RE.lastIndex;
   const char = options.text.charAt(walk.at);
+  // The comma between two strings of a wrapped list.
   if (char === ',') return stepSeparator(walk);
   if (char === ']' || char === ')' || char === '}') return stepClose(char, walk);
   if (walk.afterItem) return false;
