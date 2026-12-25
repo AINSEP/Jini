@@ -251,6 +251,14 @@ it('trims the shared tail to the latest tailKeepChars only once it grows past tw
   expect(tails).toEqual(['aa\n', 'aa\nbb\n', '\ncc\n', '\ncc\ndd\n']);
 });
 
+it.each([-1, 0.5, NaN, Infinity])('rejects an invalid tail limit of %s before writing', tailKeepChars => {
+  const retain = { outputTail: '' };
+  expect(() => createRedactedOutputSink(
+    { sink: { write: () => true }, redact: ({ text }) => text },
+    { retain, tailKeepChars },
+  )).toThrow(RangeError);
+});
+
 it('clears a disabled tail even without output and skips formatting discarded lines', async () => {
   const retain = { outputTail: 'previous' };
   const formatTailLine = vi.fn(({ line }: { line: string }) => line);

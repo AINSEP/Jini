@@ -2,7 +2,7 @@ import { format } from "node:util";
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import type { ServerLogMetadata } from "@jini-ai/core/contracts/site/platform-server-logs";
-import { CUT_MARKER, logMetadataOf, redactLogText } from "./log-buffer.js";
+import { CUT_MARKER, logMetadataOf, redactLogText, validateLogLimit } from "./log-buffer.js";
 
 /**
  * @file Formats console output once and redacts it before either the terminal or buffer sees it.
@@ -51,7 +51,7 @@ export interface RedactedOutputSinkOptional {
   /** Formats an already redacted, bounded line (including its newline) for the retained tail.
    * If it throws, `onFailure` hears the error and the tail keeps the redacted line. */
   readonly formatTailLine?: (required: { line: string }) => string;
-  /** Characters of tail kept after a trim; defaults to 16 KiB. */
+  /** Nonnegative integer character count kept after a trim. Zero disables retention. Defaults to 16,384. */
   readonly tailKeepChars?: number;
 }
 
@@ -97,6 +97,8 @@ export function createRedactedOutputSink(
     tailKeepChars = DEFAULT_TAIL_KEEP_CHARS, formatTailLine,
   }: RedactedOutputSinkOptional = {},
 ): Writable {
+  // Fractional windows can become slice(-0), which retains the entire string.
+  if (retain) validateLogLimit("tailKeepChars", tailKeepChars, 0);
   // Clear stale output even if this child emits no lines.
   if (retain && tailKeepChars === 0) retain.outputTail = "";
   const decoder = new StringDecoder("utf8");
