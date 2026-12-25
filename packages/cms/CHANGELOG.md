@@ -1,3 +1,9 @@
+## 0.7.54
+
+- Publishing a video whose captions file cannot be used on the destination now publishes it without the captions setting and reports that, instead of leaving a setting that shows nothing. Caption tracks are sent before the videos that name them.
+
+- The `redirects_update` tool accepts `expectedVersion`, so it can refuse to overwrite a rule edited since it was read. A stale version returns the shared `VERSION_CONFLICT` code.
+
 ## 0.7.51
 
 - Resetting one theme file now returns a content hash for the restored text, in the same `hash` field as reading and saving, so a following save can check the right version.
