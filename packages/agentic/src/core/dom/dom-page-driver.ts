@@ -680,11 +680,8 @@ function createDomWriteOperations(
           + `select a different option instead of deselecting "${normalizeAgentLabel({ raw: option }).text}"`,
         );
       } else {
-        // Same prototype-setter dance as `fill`, for the same reason: React tracks the previous
-        // value on the node and ignores a change event whose value it believes it already has.
-        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-        if (setter) setter.call(control, match.value);
-        else control.value = match.value;
+        // Select the resolved option itself, since multiple options can share a value.
+        control.selectedIndex = match.index;
       }
       control.dispatchEvent(new Event('input', { bubbles: true }));
       control.dispatchEvent(new Event('change', { bubbles: true }));
