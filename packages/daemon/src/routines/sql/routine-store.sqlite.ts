@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { ToolInputError } from '@jini-ai/core';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteDb } from '@jini-ai/core/contracts/storage';
@@ -62,7 +63,7 @@ function routineInsertParams({ scope, id, input, creatorId, createdByKind, tenan
 
 function updatedNextRunAt(row: DurableRoutine, patch: RoutineUpdateInput, now: () => number): number | null {
   const enabled = patch.enabled ?? row.enabled;
-  if (patch.schedule === undefined && enabled === row.enabled) return row.nextRunAt;
+  if (enabled === row.enabled && (patch.schedule === undefined || isDeepStrictEqual(patch.schedule, row.schedule))) return row.nextRunAt;
   return enabled ? nextRunAtForSchedule({ schedule: patch.schedule ?? row.schedule }, { now: new Date(now()) })?.getTime() ?? null : null;
 }
 
