@@ -85,15 +85,15 @@ export function VibecodingWorkbench({ session, documentHtml, className, style, u
   const [selectedContent, setSelectedContent] = useState<string | undefined>(undefined);
   const [contentLoading, setContentLoading] = useState(false);
 
-  // Re-fetches on part-list or cache changes so a chat-driven edit or history replay to
-  // the currently open part shows up immediately: `readPart` resolves from `session`'s cache
-  // (already updated by `applyEdits`/`undo`/`redo` themselves — see `../session.js`), so this is a
-  // cache hit, not a host round trip, whenever the edit is what triggered the re-render.
+  const cachedContent = selectedId === null ? undefined : partContent.get(selectedId);
+  // Use the session's updated content after edits and history replay. Only read on a cache miss.
   useEffect(() => {
-    if (selectedId === null) {
-      setSelectedContent(undefined);
+    if (selectedId === null || cachedContent !== undefined) {
+      setSelectedContent(cachedContent);
+      setContentLoading(false);
       return undefined;
     }
+    setSelectedContent(undefined);
     let cancelled = false;
     setContentLoading(true);
     readPart({ id: selectedId })
@@ -110,7 +110,7 @@ export function VibecodingWorkbench({ session, documentHtml, className, style, u
     return () => {
       cancelled = true;
     };
-  }, [selectedId, readPart, parts, partContent]);
+  }, [selectedId, readPart, parts, cachedContent]);
 
   const previewHtml = documentHtml ?? selectedContent ?? '';
 
