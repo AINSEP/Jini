@@ -332,6 +332,14 @@ async function viewerRefusal(doc: PdfViewerDocument, bytes: Uint8Array): Promise
   }
 }
 
+async function closeFailedTask(task: ReturnType<PdfViewerLoader> | undefined): Promise<void> {
+  try {
+    await task?.destroy();
+  } catch {
+    // Preserve the original refusal whether teardown throws or rejects.
+  }
+}
+
 /** Supply a PDF.js loading task backed by the browser host's worker and assets. */
 export function createPdfViewerReader(
   load: PdfViewerLoader, pathOperators?: PdfViewerPathOperators,
@@ -351,18 +359,13 @@ export function createPdfViewerReader(
         const doc = await opened.promise;
         const refusal = await viewerRefusal(doc, bytes);
         if (refusal) {
-          try {
-            await close();
-          } catch {
-            // Preserve the specific refusal if worker teardown also fails.
-          }
+          await closeFailedTask(opened);
           return refusal;
         }
         return { kind: 'ok', value: viewerSession(doc, close, limits,
           { imageOperators, ...(pathOperators ? { pathOperators } : {}) }) } as const;
       } catch (error) {
-        // A broken worker can reject its close promise as well as its loading promise.
-        await task?.destroy().catch(() => {});
+        await closeFailedTask(task);
         return pdfViewerFailure(error);
       }
     },

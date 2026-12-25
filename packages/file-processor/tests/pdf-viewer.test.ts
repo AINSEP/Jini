@@ -95,3 +95,12 @@ it('distinguishes an empty page from a raster-only scan and bounds rendering to 
     expect([surface.width, surface.height]).toEqual([80, 40]);
   } finally { await value.close(); }
 });
+
+it('preserves the password refusal when worker teardown throws synchronously', async () => {
+  const bytes = await (await PDFDocument.create()).save();
+  const viewer = createPdfViewerReader(() => ({
+    promise: Promise.reject(Object.assign(new Error('locked'), { name: 'PasswordException' })),
+    destroy() { throw new Error('worker unavailable'); },
+  }));
+  await expect(viewer.open({ bytes })).resolves.toMatchObject({ kind: 'unsupported', reason: 'encrypted' });
+});
