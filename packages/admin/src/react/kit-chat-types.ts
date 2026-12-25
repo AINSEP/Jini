@@ -218,7 +218,7 @@ export interface AssistantChatsClient {
     lastConversation?: LastConversationStore;
     keepPaneOnRestore?: boolean;
     pickConversation?: (required: { conversations: readonly AssistantConversation[] }) => string | null;
-    onMessageSave?: (report: { conversationId: string; messageId: string; result: MessageSaveResult }) => void;
+    onMessageSave?: (report: { superseded?: true; conversationId: string; messageId: string; result: MessageSaveResult }) => void;
   }): UseAssistantChats;
 }
 /* agent inventory snapshot (session-scoped cache of the last agent list) */

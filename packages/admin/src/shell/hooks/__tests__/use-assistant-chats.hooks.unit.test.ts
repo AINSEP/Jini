@@ -59,6 +59,8 @@ it("keeps the pane state and action identities while forwarding action arguments
   act(() => report?.({ conversationId: "c7", messageId: "m7", result: { outcome: "saved" } }));
   expect(result.current.messageSaveFailures).toBeUndefined();
 
+  act(() => report?.({ conversationId: "c7", messageId: "m7", result: failure, superseded: true }));
+  expect(result.current.messageSaveFailures).toBeUndefined();
   const first = result.current;
   rerender();
   expect(result.current.select).toBe(first.select);

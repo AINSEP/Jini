@@ -129,6 +129,8 @@ export type MessageSaveResult =
   | { outcome: Exclude<SaveOutcome, "saved">; reason: string; code: string; reasonUnavailable?: true };
 
 export interface MessageSaveReport {
+  /** A newer run started saving this message before this write finished. */
+  superseded?: true;
   conversationId: string;
   messageId: string;
   result: MessageSaveResult;

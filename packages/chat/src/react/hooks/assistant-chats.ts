@@ -688,6 +688,7 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
   /** Writes that last failed, so a repeat of one is not reported as stored. */
   const failuresRef = useRef<Map<string, MessageSaveResult>>(new Map());
   // A ref keeps the save's identity stable when the host passes a new callback each render.
+  const latestWrites = useRef(new Map<string, symbol>());
   const reportRef = useRef(onMessageSave);
   reportRef.current = onMessageSave;
   const saveTrackedMessage = useCallback(({ conversationId, message }: { conversationId: string; message: ChatMessage }, _optional = {}): Promise<MessageSaveResult> => {
@@ -696,6 +697,9 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
     const key = messageWriteKey({ message }, {});
     const existing = pending.get(key);
     if (existing) return existing;
+    const noticeKey = JSON.stringify([conversationId, message.id]);
+    const token = Symbol();
+    latestWrites.current.set(noticeKey, token);
     const isDisposed = () => disposedRef.current;
     const write = (async () => {
       await runStubPendingRef.current.get(conversationId)?.get(key);
@@ -706,7 +710,9 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
       if (result.outcome === "saved") failuresRef.current.delete(failureKey);
       else failuresRef.current.set(failureKey, result);
       try {
-        reportRef.current?.({ conversationId, messageId: message.id, result });
+        const superseded = latestWrites.current.get(noticeKey) !== token;
+        if (!superseded) latestWrites.current.delete(noticeKey);
+        reportRef.current?.({ conversationId, messageId: message.id, result, ...(superseded ? { superseded: true as const } : {}) });
       } catch (error) {
         logger.warn({ message: "CHAT_SAVE_REPORT_FAILED: onMessageSave threw." }, { error });
       }
