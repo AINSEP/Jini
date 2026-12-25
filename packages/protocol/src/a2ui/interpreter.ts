@@ -135,6 +135,12 @@ export function buildParseFailureResult({ parsed, raw }: { parsed: ParseFailure;
   if (parsed.code !== 'VALIDATION_FAILED') {
     return { rendererMessages: [], unattributedViolation: parsed.message };
   }
+  if (typeof raw === 'object' && raw !== null && 'callFunction' in raw
+    && 'functionCallId' in raw && typeof raw.functionCallId === 'string') {
+    return { rendererMessages: [buildGenericErrorMessage({
+      code: 'INVALID_FUNCTION_CALL', message: parsed.message, target: { functionCallId: raw.functionCallId },
+    })] };
+  }
   // VALIDATION_FAILED from the dispatcher: either `raw` wasn't even an object (`bestEffortSurfaceId`
   // safely returns `undefined` for that, same as every other shape it doesn't recognize — no
   // separate guard needed here), or exactly one of the six known message-type keys was present
@@ -144,8 +150,7 @@ export function buildParseFailureResult({ parsed, raw }: { parsed: ParseFailure;
   // insertion order, and grabbing that first would attribute the error to the wrong place. Best-
   // effort surfaceId extraction so this can still be a spec-shaped error where possible
   // (createSurface/updateComponents/updateDataModel/deleteSurface all carry surfaceId at the top
-  // of their body even when some other field is what actually failed validation); callFunction/
-  // actionResponse have no surfaceId at all, so those fall back to the out-of-band channel too.
+  // of their body even when some other field is what actually failed validation).
   const surfaceId = AGENT_TO_RENDERER_MESSAGE_KEYS.map((key) => bestEffortSurfaceId(raw, key)).find(
     (id): id is string => id !== undefined,
   );
