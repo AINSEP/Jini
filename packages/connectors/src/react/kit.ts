@@ -6,6 +6,7 @@ export interface ConnectorsDialogProps {
   readonly open: boolean;
   readonly title: string;
   readonly closeLabel: string;
+  readonly closeAsIcon?: boolean;
   readonly className: string;
   /** While true the dialog must refuse to close. */
   readonly pending: boolean;

@@ -10,9 +10,13 @@ type NativeDialogHooks = typeof defaultNativeDialogHooks;
 export const NativeDialog = forwardRef<HTMLDialogElement, DialogProps & { hooks?: NativeDialogHooks | undefined }>(function NativeDialog({ hooks = defaultNativeDialogHooks, ...props }, ref) {
   const Button = hooks.useKitContext({})?.kit.components.Button ?? NativeButton;
   const vm = hooks.useNativeDialog({ ...props, ref });
+  const close = props.closeAsIcon ? <Button {...vm.closeProps} variant="ghost"
+    attrs={{ ...vm.closeProps.attrs, 'aria-label': vm.closeLabel, title: vm.closeLabel }}>
+    <span aria-hidden="true" className="jini-dialog-close-glyph">×</span>
+  </Button> : <Button {...vm.closeProps}>{vm.closeLabel}</Button>;
   // Close comes first so it is reached, and read, before long content; dialog.css places it at the end of the row.
   return <dialog {...vm.props}>
-    <div className="jini-dialog-header"><Button {...vm.closeProps}>{vm.closeLabel}</Button><h2 className="jini-dialog-title" id={vm.titleId} data-jini-part="kit.dialog-title">{vm.title}</h2></div>
+    <div className="jini-dialog-header">{close}<h2 className="jini-dialog-title" id={vm.titleId} data-jini-part="kit.dialog-title">{vm.title}</h2></div>
     {vm.children}
   </dialog>;
 });

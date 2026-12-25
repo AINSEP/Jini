@@ -153,6 +153,7 @@ export function AddConnector({ context, open, onOpenChange }: {
           open
           title={copy.addConnectorAction}
           closeLabel={copy.closeAction}
+          closeAsIcon
           className="jini-connectors-dialog"
           // Keep the result visible while a file write is outstanding.
           pending={saving}
