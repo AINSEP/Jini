@@ -205,7 +205,11 @@ async function requestExtractionResponse(
     if (parsed === null) throw new Error('extract-facts: response must not be null');
     return { raw, parsed };
   } catch (err) {
-    if (attemptId !== undefined) logging!.log.markFailed({ id: attemptId, error: err });
+    try {
+      if (attemptId !== undefined) logging!.log.markFailed({ id: attemptId, error: err });
+    } catch {
+      // A diagnostic sink failure must not replace the extraction error.
+    }
     throw err;
   }
 }
