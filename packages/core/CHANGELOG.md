@@ -6,6 +6,8 @@
 
 - A cut-off private key is masked when its lines are numbered with one space after the number, as vim and `less -N` print them. Other dividers were already covered.
 
+- A header line or placeholder that quotes the BEGIN line of a later private key is now masked together with that whole key.
+
 - Mask additional prefixed credentials in OpenTelemetry exception text and let providers omit exception messages and stacks.
 
 - Show which process is growing in memory: a new optional `readProcessMemory` read, with a route, the `observability_read_process_memory` tool and a "Memory growth" list on the Resources tab. It has one row per process and compares its lowest early and late readings for total memory, the JavaScript heap, external memory, buffers and SQLite. The resource series also gives the lowest reading of each stretch.
