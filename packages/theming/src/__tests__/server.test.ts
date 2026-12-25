@@ -95,6 +95,20 @@ it('registers and executes the four appearance tools through their core handler 
   await expect(invoke('appearance.export')).resolves.toMatchObject({ fonts: { 'fonts/0.woff2': expect.any(String) } });
 });
 
+it('preserves the settings failure when candidate cleanup throws synchronously', async () => {
+  const store = memoryStore();
+  const write = store.write;
+  const failure = Object.assign(new Error('Appearance storage is read-only.'), { code: 'READ_ONLY' });
+  store.write = async (key, bytes) => {
+    if (key.endsWith('.json')) throw failure;
+    await write(key, bytes);
+  };
+  store.remove = () => { throw new Error('Cleanup failed.'); };
+
+  const appearance = createAppearance(store, themeOptions);
+  await expect(appearance.importTheme({ package: uploadWithFont() })).rejects.toBe(failure);
+});
+
 it('does not leave candidate font files behind when the settings write fails', async () => {
   const store = memoryStore();
   const write = store.write;
