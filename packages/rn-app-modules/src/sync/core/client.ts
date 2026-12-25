@@ -133,20 +133,19 @@ function createWriter<T>({ required, scope, activeGrant }: ActiveSession<T>): Da
   return async function write(request: LocalWrite<T>): Promise<SyncWriteResult<T>> {
     const current = activeGrant();
     const id = requiredText({ value: request.id, field: 'id' });
+    const requestedBase = request.baseRevision;
+    // Capture the edit before a slow storage read lets the caller change its input.
+    const value = snapshotValue({ value: request.value });
+    const fingerprint = syncMutationFingerprint({ value });
     const head = await required.local.readRecord({ scope, id });
     const headRevision = head?.revision ?? 0;
-    const baseRevision = requiredBase({ value: request.baseRevision === undefined ? head?.revision ?? null : request.baseRevision });
+    const baseRevision = requiredBase({ value: requestedBase === undefined ? head?.revision ?? null : requestedBase });
     // Only a base ahead of the optimistic head is impossible locally. A base at or below it is
     // queued on purpose: the server owns the authoritative revision and answers a stale base with
     // a typed conflict, which is exactly the scenario a single client must be able to produce.
     if (baseRevision > headRevision) {
       throw new SyncInputError({ message: `baseRevision ${baseRevision} is ahead of the local revision ${headRevision}` });
     }
-    // Snapshot before committing: the caller keeps its object, but the queued mutation and the
-    // optimistic head hold a frozen deep copy, so a later caller mutation cannot rewrite a
-    // payload whose fingerprint was already taken.
-    const value = snapshotValue({ value: request.value });
-    const fingerprint = syncMutationFingerprint({ value });
     const mutationId = requiredText({ value: required.newId.newId(), field: 'mutationId' });
     // The optimistic head always advances from the local head, never backwards to a stale base.
     const record: SyncRecord<T> = {
