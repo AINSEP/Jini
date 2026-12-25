@@ -1158,6 +1158,43 @@ describe('createLocalNodeDaemon', () => {
     }) }));
   });
 
+  it('stop() ends a run the built-in executor is still driving, and its event stream hears it', async () => {
+    const dataDir = makeTempDataDir();
+    const executable = join(dataDir, 'opencode');
+    writeFileSync(executable, readFileSync(new URL('./fixtures/opencode-cli.cjs', import.meta.url)), { mode: 0o700 });
+    const env = { PATH: process.env.PATH ?? '', HOME: dataDir, OPENCODE_BIN: executable };
+    let daemonUrl = '';
+    const prepareHttp = async ({ runId }: { runId: string }) => {
+      const host = await assembleRunToolHost({ runId, resolveBaseUrl: () => daemonUrl });
+      return startMcpHttpToolServer(host.required, { ...host.options, sessionMode: true });
+    };
+    const daemon = await createLocalNodeDaemon({
+      ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [], env,
+      resolveRunInput: () => ({
+        agentId: 'opencode', prompt: 'Wait for shutdown', cwd: dataDir,
+        model: 'opencode/fixture-free', permissionMode: 'restricted', env,
+      }),
+      agentExecutor: { hostEnv: env, mcpJsonInjection: {
+        command: 'unused-stdio-fixture', daemonUrl: 'http://unused.invalid', httpPolicy: 'required', prepareHttp,
+      } },
+    });
+    daemonsToStop.push(daemon);
+    daemonUrl = daemon.url;
+
+    const response = await fetch(`${daemon.url}/api/runs`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ contextRef: 'shutdown-fixture', agentId: 'opencode' }),
+    });
+    const { run } = await response.json() as { run: { id: string; state: string } };
+    expect(run.state).toBe('running');
+    const stream = await fetch(`${daemon.url}/api/runs/${run.id}/events`, { signal: AbortSignal.timeout(10_000) });
+    const body = stream.text();
+
+    await daemon.stop();
+
+    expect(parseSseEvents(await body).at(-1)).toMatchObject({ event: 'end', data: { payload: { status: 'failed', resumable: true } } });
+  });
+
   it('onRunStarted takes precedence over resolveRunInput when both are supplied', async () => {
     const dataDir = makeTempDataDir();
     const resolveRunInputCalls: unknown[] = [];
