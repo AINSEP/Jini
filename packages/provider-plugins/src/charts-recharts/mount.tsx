@@ -63,7 +63,8 @@ export function mount(
   function render(next: ChartRenderInput): Promise<void> {
     if (destroyed) return Promise.resolve();
     assertSupported(next.spec);
-    pending?.resolve(); applyTheme({ element, theme: next.theme });
+    applyTheme({ element, theme: next.theme });
+    pending?.resolve();
     return new Promise((resolve, reject) => {
       const task = { resolve, reject }; pending = task;
       root.render(<ProviderBoundary onError={reportError} revision={task}>
