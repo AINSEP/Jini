@@ -24,7 +24,7 @@ export type AppearanceOptions = LookOptions & {
   uniqueThemeNames?: boolean;
   /** Leave the color mode out of the settings file until the user or `migrateMode` chooses one. */
   keepModeUnset?: boolean;
-  /** Wraps each read-modify-write, for a store shared between processes (for example a file lock). */
+  /** Wraps mutations and reads of theme files when a store is shared between processes. */
   lock?: <T>(run: () => Promise<T>) => Promise<T>;
 };
 type Input = Record<string, unknown>;
@@ -236,21 +236,25 @@ function discardCandidateFiles(store: AppearanceStore, candidate: ImportedTheme)
 
 type Lock = NonNullable<AppearanceOptions['lock']>;
 
-function createMutator(context: StoreContext, lock: Lock = run => run()) {
-  // Serialize read/modify/write for one service instance; atomic writes alone do not prevent lost updates.
+function createStoreQueue(lock: Lock = run => run()): Lock {
+  // Theme file reads must see the same stored revision as their settings lookup.
   let previous: Promise<unknown> = Promise.resolve();
-  return (change: Change, { signal }: CallOptions): Promise<AppearanceState> => {
-    const result = previous.then(() => lock(async () => {
-      signal?.throwIfAborted();
-      const stored = await readSettings(context);
-      signal?.throwIfAborted();
-      const rollback = await change(stored);
-      await saveSettings(context, stored, rollback);
-      return appearanceState(stored, context);
-    }));
+  return work => {
+    const result = previous.then(() => lock(work));
     previous = afterSettled({ promise: result });
     return result;
   };
+}
+
+function createMutator(context: StoreContext, run: Lock) {
+  return (change: Change, { signal }: CallOptions): Promise<AppearanceState> => run(async () => {
+    signal?.throwIfAborted();
+    const stored = await readSettings(context);
+    signal?.throwIfAborted();
+    const rollback = await change(stored);
+    await saveSettings(context, stored, rollback);
+    return appearanceState(stored, context);
+  });
 }
 
 function checkThemeName(stored: Stored, name: string, { options }: StoreContext): void {
@@ -312,15 +316,16 @@ export function createAppearance(store: AppearanceStore, options: AppearanceOpti
   const defaults = { ...defaultAppearance, theme: themes[0].id };
   const context = { store, options, themes, defaults };
   checkThemeLimit(options.maxImportedThemes);
-  const mutate = createMutator(context, options.lock);
+  const run = createStoreQueue(options.lock);
+  const mutate = createMutator(context, run);
   return {
     get: async () => appearanceState(await readSettings(context), context),
     set: (input, call = {}) => mutate(stored => patchSettings(stored, input, context), call),
     migrateMode: (input, call = {}) => mutate(migrateModeAction(input), call),
     importTheme: (input, call = {}) => mutate(importAction(context, input, randomId), call),
     remove: (input, call = {}) => mutate(removeAction(context, input), call),
-    fonts: input => listFonts(context, input),
-    backdrop: input => themeBackdrop(context, input),
-    exportActive: () => exportActive(context),
+    fonts: input => run(() => listFonts(context, input)),
+    backdrop: input => run(() => themeBackdrop(context, input)),
+    exportActive: () => run(() => exportActive(context)),
   };
 }
