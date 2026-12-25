@@ -303,16 +303,25 @@ function acpApiError(error: Record<string, unknown> | null, fallback: string): P
  */
 export function translateAcpError({ payload }: { payload: unknown }, _optional: Record<string, never> = {}): RunErrorPayload {
   const candidate = { value: payload };
-  if (!isRecord(candidate)) return { message: asString({ value: payload }, { fallback: 'ACP agent failed' }) };
+  if (!isRecord(candidate)) {
+    const message = asString({ value: payload }, { fallback: 'ACP agent failed' });
+    return { message, error: { code: 'ACP_AGENT_FAILED', message } };
+  }
   const message = asString({ value: candidate.value.message }, { fallback: 'ACP agent failed' });
   const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
   const cause = processExitCause(candidate.value.cause);
+  const evidence = streamFailure({ ...candidate.value, ...error });
+  const structured = acpApiError(error, message);
+  const fallback = cause === undefined && evidence.failure === undefined && structured.error === undefined
+    ? { error: { code: 'ACP_AGENT_FAILED', message } }
+    : {};
   return {
     message,
     ...(candidate.value.messageIsOutput === true ? { messageIsOutput: true } : {}),
     ...(cause ? { cause } : {}),
-    ...streamFailure({ ...candidate.value, ...error }),
-    ...acpApiError(error, message),
+    ...evidence,
+    ...structured,
+    ...fallback,
   };
 }
 
