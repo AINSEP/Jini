@@ -67,7 +67,6 @@
   flex: 0 0 32px;
   inline-size: 32px;
   min-inline-size: 32px;
-  block-size: 32px;
   background: transparent;
   border: 0;
   padding: 0;
@@ -308,9 +307,7 @@
 .jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize,
 .jini-calendar__entry > .jini-calendar__resize[data-dragging] { opacity: 1; }
 /* A one-line card keeps the handle's room at all times, so a long title ends in "…" before it. */
-.jini-calendar__entry:not([data-placed]) > button.jini-calendar__event:has(+ .jini-calendar__resize) {
-  padding-inline-end: calc(1.75em + .125rem);
-}
+/* That reservation shortened even the resting title. Let the handle overlay it when in use. */
 /* An hour grid: a card's top and height are its time, its column is its share of an overlap. */
 .jini-calendar__timed > .jini-calendar__entry[data-placed] {
   position: absolute;
@@ -379,9 +376,6 @@
   overflow: hidden;
 }
 /* A short card has no height to spare below its line, so the bar takes the corner beside it. */
-.jini-calendar__timed > .jini-calendar__entry[data-short] > button.jini-calendar__event:has(+ .jini-calendar__resize) {
-  padding-inline-end: var(--jini-space-4, 1rem);
-}
 .jini-calendar__timed > .jini-calendar__entry[data-short] > .jini-calendar__resize { justify-content: end; }
 .jini-calendar__timed > .jini-calendar__entry[data-short] > .jini-calendar__resize::after { inline-size: .75rem; }
 .jini-calendar__timed > .jini-calendar__entry > button.jini-calendar__host:not([aria-pressed="true"]) { background: var(--jini-calendar-base); }
@@ -465,9 +459,6 @@
 }
 @container (24rem < width <= 40rem) {
   .jini-calendar__grid:not([data-view="day"]) .jini-calendar__entry > .jini-calendar__resize { display: none; }
-  .jini-calendar__grid:not([data-view="day"]) .jini-calendar__entry > button.jini-calendar__event:has(+ .jini-calendar__resize) {
-    padding-inline-end: var(--jini-space-1, .25rem);
-  }
 }
 @container (max-width: 24rem) {
   .jini-calendar__grid:not([data-view="day"]) { grid-template-columns: 1fr; }

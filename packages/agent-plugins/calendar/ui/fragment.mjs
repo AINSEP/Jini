@@ -225,9 +225,11 @@ function navigationButton(action, label, icon) {
 }
 
 // Intl has no name for the list view, so only hosts can translate that one.
-function viewNames({ text, locale, labels }) {
+function viewNames({ text, locale, labels, translate }) {
   const names = new Intl.DisplayNames(locale ? [locale] : [], { type: 'dateTimeField' });
-  return { day: names.of('day'), week: names.of('weekOfYear'), month: names.of('month'), list: text.list, ...labels };
+  const defaults = { day: names.of('day'), week: names.of('weekOfYear'), month: names.of('month'), list: text.list };
+  return Object.fromEntries(Object.entries(defaults).map(([view, fallback]) =>
+    [view, labels?.[view] ?? translate?.(view) ?? fallback]));
 }
 
 const periodNames = { day: 'Day', week: 'Week', month: 'Month', list: 'Month' };
@@ -305,7 +307,7 @@ function dayContent({ text, view, day, chips }) {
  */
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
-  weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, draft, viewLabels, hostEvents = [], messages,
+  weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, draft, viewLabels, translateView, hostEvents = [], messages,
   hostSelected, canOpenHost, canMoveHost, sources, hiddenSources,
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
@@ -344,7 +346,7 @@ export function renderCalendarFragment({
   const panel = panelContent({ text, mode, draftDate, draft, date, scope, event: events[selectedIndex], locale, timeZone,
     item: hostEvents.find(({ id }) => id === hostSelected), canOpen: canOpenHost,
     current: master && mode === 'edit' ? displayEvent(master, wall) : current });
-  const names = viewNames({ text, locale, labels: viewLabels });
+  const names = viewNames({ text, locale, labels: viewLabels, translate: translateView });
   return `${calendarToolbar({ text, view, heading, pending, names })}
     <div class="jini-calendar__legend">${escape(text.legend(timeZone))}</div>
     ${sourceToggles({ text, sources, hidden })}
