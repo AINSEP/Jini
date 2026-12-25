@@ -108,6 +108,7 @@ interface RecorderCtx {
   pending: Map<string, PendingTool[]>;
   seenTools: Set<string>;
   /** Recorded bridge calls by id, with whether each failed, so the CLI's own report of one is not counted again. */
+  // A wrapper can identify the bridge execution before the bridge result arrives.
   bridged: Map<string, boolean>;
   totals: Totals;
   model: string | null;
@@ -320,7 +321,7 @@ function bridgeKey(tool: PendingTool): string | undefined {
 
 function turnToolKey(tool: PendingTool): string {
   const bridge = bridgeKey(tool);
-  return bridge === undefined ? tool.id : `bridge:${bridge}`;
+  return bridge === undefined ? `tool:${tool.id}` : `bridge:${bridge}`;
 }
 
 /** One call through a CLI is reported twice: by the bridge that ran it and by the CLI that asked for
@@ -406,7 +407,8 @@ function onToolUse(c: RecorderCtx, event: AgentEvent): void {
 }
 
 function linkToolResult(c: RecorderCtx, { tool, link }: { tool: PendingTool; link: string | null }): PendingTool {
-  const linked = link ? { ...tool, delegatedToolUseId: link } : tool;
+  if (link === null || bridgeKey(tool) !== undefined) return tool;
+  const linked = { ...tool, delegatedToolUseId: link };
   if (c.turn?.id === tool.turnId) {
     c.turn.toolKeys.delete(turnToolKey(tool));
     c.turn.toolKeys.add(turnToolKey(linked));

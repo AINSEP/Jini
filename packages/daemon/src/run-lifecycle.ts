@@ -286,6 +286,7 @@ function createStopRecorder({ queue, appendEvent, reportInternalError }: {
  * for exact stderr holds, which depend on the order of committed appends; nothing otherwise. */
 function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
   const options = input.toolResultMedia;
+  // Stop-request recording also needs the queue so an immediate driver exit still writes end last.
   if (options === undefined && input.readExactSecrets === undefined && !input.recordStopRequests) return {};
   // One save finishes or gives up within the put timeout, so finish() waits that long for queued emits.
   const queue = createRunEmitQueue({ settleBoundMs: options?.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS });
