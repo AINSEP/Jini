@@ -154,10 +154,10 @@ export function buildParseFailureResult({ parsed, raw }: { parsed: ParseFailure;
   const surfaceId = AGENT_TO_RENDERER_MESSAGE_KEYS.map((key) => bestEffortSurfaceId(raw, key)).find(
     (id): id is string => id !== undefined,
   );
-  if (surfaceId) {
+  if (surfaceId !== undefined) {
     // `parsed.path` is guaranteed set here: `ParseFailure.path` is only ever omitted for the
     // "raw input wasn't even an object" case (`agent-to-renderer.ts`'s very first guard), and
-    // `surfaceId` above could only have resolved to a truthy value if `raw` *was* an object
+    // `surfaceId` above could only have resolved to a string if `raw` *was* an object
     // (`bestEffortSurfaceId` requires that) — so this specific combination (object-shaped raw,
     // yet no `path`) cannot occur. Asserted, not defensively branched, per this package's
     // testing discipline (see the zod-issues-array comments elsewhere in this file).
