@@ -179,8 +179,9 @@ it('publishes Antigravity native shell receipts through the real executor lifecy
     const agy = acpHandshake(run.child);
     const promptId = await agy.prompted();
     run.child.stdout.write(agy.frame({ method: 'session/update', params: { sessionId: 's1', update: {
-      sessionUpdate: 'tool_call', toolCallId: 't1', kind: 'execute', status: 'completed',
-      rawInput: { command: 'echo receipt' }, rawOutput: 'receipt' } } }));
+      sessionUpdate: 'tool_call', toolCallId: 't1', name: 'run_command', kind: 'execute', status: 'completed', title: 'echo receipt',
+      rawInput: { CommandLine: 'echo receipt', WaitMsBeforeAsync: 5000, toolSummary: 'Echo receipt' },
+      rawOutput: { output: 'receipt', exit_code: 0 } } } }));
     run.child.stdout.write(agy.frame({ id: promptId, result: { stopReason: 'end_turn' } }));
     run.child.emit('close', 0, null);
     await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ kind: 'agent', payload:

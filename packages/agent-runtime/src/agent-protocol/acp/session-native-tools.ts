@@ -2,10 +2,12 @@
  * @module session-native-tools
  * Mirrors an ACP agent's own file and shell tool calls into `tool_use`/`tool_result` events, so they
  * are shown in the chat and saved with it. Host (MCP) tools report kind `other` or none and are left
- * out: the delegated bridge already records them.
+ * out: the delegated bridge already records them. A definition can read its CLI's own frames where the
+ * kind would record them wrongly, such as a host tool call reported as a shell command.
  */
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
 import { capToolEventText } from '../../json-event-stream-shared.js';
+import type { AcpToolFrameReading } from '@jini-ai/core/contracts/agents';
 import { isAcpCompletedStatus, isAcpTerminalFailureStatus } from './updates.js';
 import type { AcpSessionEffects, AcpSessionState } from './session-types.js';
 import type { UnknownRecord } from './types.js';
@@ -16,7 +18,7 @@ const TOOL_NAMES: Readonly<Record<string, string>> = {
 };
 
 /** The kinds that change files. Their result counts as output; a lookup or command with no reply does not. */
-const CHANGE_NAMES: ReadonlySet<string> = new Set(['Edit', 'Delete', 'Move']);
+const CHANGE_NAMES: ReadonlySet<string> = new Set(['Write', 'Edit', 'Delete', 'Move']);
 
 export interface AcpNativeToolCall {
   name: string;
@@ -26,6 +28,8 @@ export interface AcpNativeToolCall {
   output: string;
   started: boolean;
   done: boolean;
+  /** Replaces what would be derived from the fields above, see `AcpToolFrameReading`. */
+  reading?: AcpToolFrameReading;
 }
 
 const REFUSED_MESSAGE = "Not run. The agent asked for approval to use this tool, and a one-shot run can't give it. Ask for a way that needs no approval, or do this step yourself.";
@@ -49,7 +53,11 @@ function outputOf(update: UnknownRecord): string {
 }
 
 /** Keeps the latest value of each field: ACP sends them spread across frames. */
-function collect({ call, update }: { call: AcpNativeToolCall; update: UnknownRecord }): void {
+function collect({ call, update, reading }: { call: AcpNativeToolCall; update: UnknownRecord; reading: AcpToolFrameReading | undefined }): void {
+  if (reading) {
+    call.name = reading.name;
+    call.reading = reading;
+  }
   const rawInput = record(update.rawInput);
   if (Object.keys(rawInput).length > 0) call.rawInput = rawInput;
   const locations = Array.isArray(update.locations) ? update.locations : [];
@@ -58,11 +66,14 @@ function collect({ call, update }: { call: AcpNativeToolCall; update: UnknownRec
   call.output = outputOf(update) || call.output;
 }
 
-function inputOf(call: AcpNativeToolCall): unknown {
+function derivedInput(call: AcpNativeToolCall): UnknownRecord {
   const path = call.path ? { file_path: call.path } : {};
   const input = { ...path, ...call.rawInput };
-  const value = Object.keys(input).length > 0 ? input : { description: call.title ?? '' };
-  return redactValue({ value }, { redactPii: false });
+  return Object.keys(input).length > 0 ? input : { description: call.title ?? '' };
+}
+
+function inputOf(call: AcpNativeToolCall): unknown {
+  return redactValue({ value: call.reading?.input ?? derivedInput(call) }, { redactPii: false });
 }
 
 function resultContent(call: AcpNativeToolCall): string {
@@ -70,10 +81,9 @@ function resultContent(call: AcpNativeToolCall): string {
   return capToolEventText({ text: redactSecrets({ input: call.output }, { redactPii: false }) });
 }
 
-function tracked({ state, update, toolCallId }: { state: AcpSessionState; update: UnknownRecord; toolCallId: string }): AcpNativeToolCall | undefined {
+function tracked({ state, toolCallId, name }: { state: AcpSessionState; toolCallId: string; name: string | undefined }): AcpNativeToolCall | undefined {
   const known = state.acpNativeToolCalls.get(toolCallId);
   if (known) return known;
-  const name = TOOL_NAMES[String(update.kind)];
   if (!name) return;
   const call = newCall(name);
   state.acpNativeToolCalls.set(toolCallId, call);
@@ -96,14 +106,18 @@ export function mirrorNativeToolEvent({ state, effects, update, toolCallId }: {
   effects: AcpSessionEffects;
   update: UnknownRecord;
   toolCallId: string | null;
-}, _optional: Record<string, never> = {}): void {
+}, { reading }: { reading?: AcpToolFrameReading | undefined } = {}): void {
   // Artifact writes have their own mirror.
   if (!toolCallId || state.acpArtifactRunEventState.has(toolCallId)) return;
-  const call = tracked({ state, update, toolCallId });
+  const call = tracked({ state, toolCallId, name: reading?.name ?? TOOL_NAMES[String(update.kind)] });
   if (!call || call.done) return;
-  collect({ call, update });
+  collect({ call, update, reading });
   const failed = isAcpTerminalFailureStatus({ update });
   const terminal = failed || isAcpCompletedStatus({ update });
+  if (call.reading?.quietUnlessFailed && !failed) {
+    call.done = terminal;
+    return;
+  }
   announce({ call, effects, id: toolCallId, terminal });
   if (!terminal) return;
   call.done = true;
@@ -115,17 +129,19 @@ export function mirrorNativeToolEvent({ state, effects, update, toolCallId }: {
  * The call is closed here, so later frames for it add nothing. */
 export function showRefusedToolCall({ state, effects, toolCall, fallbackId }: {
   state: AcpSessionState;
-  effects: Pick<AcpSessionEffects, 'send'>;
+  effects: Pick<AcpSessionEffects, 'send' | 'readToolFrame'>;
   toolCall: UnknownRecord | null;
   fallbackId: string;
 }, _optional: Record<string, never> = {}): void {
   const update = record(toolCall);
   const id = text(update.toolCallId) ?? fallbackId;
-  const call = state.acpNativeToolCalls.get(id) ?? newCall(TOOL_NAMES[String(update.kind)] ?? 'Tool');
+  // A refused call never ran, so it is shown even when a reading would otherwise keep it quiet.
+  const reading = effects.readToolFrame?.(update);
+  const call = state.acpNativeToolCalls.get(id) ?? newCall(reading?.name ?? TOOL_NAMES[String(update.kind)] ?? 'Tool');
   const artifact = state.acpArtifactRunEventState.get(id);
   if (call.done || artifact?.emitted) return;
   if (artifact) artifact.emitted = true;
-  collect({ call, update });
+  collect({ call, update, reading });
   state.acpNativeToolCalls.set(id, call);
   if (!call.started) effects.send({ event: 'agent', payload: { type: 'tool_use', id, name: call.name, input: inputOf(call) } });
   call.started = true;

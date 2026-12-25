@@ -21,6 +21,7 @@ import { liveChatOf } from './live-chat/registry.js';
 import { personalToolBinding } from './live-chat/personal-tools.js';
 import { turnChat } from './live-chat/single-turn.js';
 import { probeMcpBridge } from './mcp-bridge-probe.js';
+import { JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import { supportsMessageRelay, type RunMessageRelay } from './message-relay.js';
 import { runPiRpcDispatch } from './pi-rpc-events.js';
 
@@ -143,6 +144,14 @@ function acpRunOptions({ live, scope, input, def, overlayDelivery }: {
   };
 }
 
+/** The definition's reading of its CLI's own ACP tool frames, told the name this run's host server has. */
+function acpToolFrameOptions({ scope, def, mcpBridge }: { scope: ExecutorScope; def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null }) {
+  const read = def.readAcpToolFrame;
+  if (!read) return {};
+  const hostMcpServerName = mcpBridge ? scope.options.mcpServerName ?? JINI_MCP_SERVER_KEY : undefined;
+  return { readToolFrame: (frame: Readonly<Record<string, unknown>>) => read({ frame, hostMcpServerName }) };
+}
+
 async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
@@ -167,6 +176,7 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
       cliParity: input.cliParity,
       model: input.model,
       ...acpRunOptions({ live, scope, input, def, overlayDelivery }),
+      ...acpToolFrameOptions({ scope, def, mcpBridge }),
       resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
       ...(modelCatalog ? { modelCatalog } : {}),
       envFormat: def.acpMcpEnvFormat,

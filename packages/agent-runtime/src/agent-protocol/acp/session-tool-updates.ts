@@ -55,7 +55,8 @@ export function mirrorArtifactWriteToolEvent({
 
 function isMirroredWriteCall({ state, update, toolCallId }: { state: AcpSessionState; update: UnknownRecord; toolCallId: string }): boolean {
   // A call already announced as the agent's own tool stays with that mirror to its end.
-  if (state.acpNativeToolCalls.get(toolCallId)?.started) return false;
+  const native = state.acpNativeToolCalls.get(toolCallId);
+  if (native?.started || native?.reading) return false;
   return isAcpArtifactWriteLabel({ update }) || state.acpArtifactWriteToolCallIds.has(toolCallId);
 }
 
@@ -119,11 +120,14 @@ export function handleToolCallUpdate({
   // handler does not misreport such a turn as "no output / model unavailable".
   state.emittedToolCall = true;
   const toolCallId = acpToolCallId({ update });
-  if (toolCallId && isAcpArtifactWriteLabel({ update })) {
+  // A call the definition can read is what it says it is: its label is not guessed from, so a tool
+  // whose name reads like a file write is not recorded as one.
+  const reading = effects.readToolFrame?.(update);
+  if (!reading && toolCallId && isAcpArtifactWriteLabel({ update })) {
     state.acpArtifactWriteToolCallIds.add(toolCallId);
   }
   recordToolCallInput({ state, update, toolCallId });
-  mirrorArtifactWriteToolEvent({ state, effects, update, toolCallId });
-  mirrorNativeToolEvent({ state, effects, update, toolCallId });
+  if (!reading) mirrorArtifactWriteToolEvent({ state, effects, update, toolCallId });
+  mirrorNativeToolEvent({ state, effects, update, toolCallId }, { reading });
   updateDsmlSuppressorForToolCall({ state, update, toolCallId });
 }
