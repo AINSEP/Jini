@@ -140,7 +140,7 @@ export class InMemoryOutbox implements OutboxPort {
   /** Mark a claimed row as delivered. */
   async markDelivered({ id }: { id: string }): Promise<void> {
     const row = this.records.find((r) => r.id === id);
-    if (row) row.status = "delivered";
+    if (row?.status === "processing") row.status = "delivered";
   }
 
   /**
@@ -156,7 +156,7 @@ export class InMemoryOutbox implements OutboxPort {
     }
   ): Promise<void> {
     const row = this.records.find((r) => r.id === id);
-    if (!row) return;
+    if (row?.status !== "processing") return;
     row.status = nextStatus;
     row.lastError = error;
     row.nextAttemptAt = nextAttemptAt;

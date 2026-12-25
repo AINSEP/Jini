@@ -227,3 +227,18 @@ test("subscriptions added during delivery start with the next event", async () =
   await bus.publish({ ...event, id: "second" });
   assert.deepEqual(seen, ["named:second", "all:second"]);
 });
+
+test("a late failure cannot requeue an event delivered after lease expiry", async () => {
+  const outbox = new InMemoryOutbox({ claimLeaseMs: 100 });
+  const id = "late";
+  const occurredAt = "2026-02-21T02:00:00.000+02:00";
+  await outbox.enqueue({ id, name: "entry.published", occurredAt, workspaceId: "workspace-1", payload: {} });
+  const claim = (nowIso: string) => outbox.claimPending({ batchSize: 1, nowIso });
+  assert.equal((await claim("2026-02-21T00:00:00.000Z"))[0]?.attempts, 1);
+  assert.deepEqual(await claim("2026-02-21T01:00:00.099+01:00"), []);
+  const now = "2026-02-21T00:00:00.100Z";
+  assert.equal((await claim(now))[0]?.attempts, 2);
+  await outbox.markDelivered({ id });
+  await outbox.markFailed({ id, error: "late failure", nextAttemptAt: now, nextStatus: "pending" });
+  assert.deepEqual(await claim(now), []);
+});
