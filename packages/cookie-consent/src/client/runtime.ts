@@ -229,7 +229,8 @@ export async function bootWithContext({ win }: { win: Window & typeof globalThis
   const ports = options.ports ?? browserPorts({ win });
   try {
     const context: unknown = await ports.fetch(page.context, { credentials: 'same-origin', cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null);
+      .then(response => response.ok ? response.json() : null)
+      .catch(() => null);
     if (win.jiniConsent) return win.jiniConsent;
     if (!validContext(context)) return undefined;
     // Cached copy/CSS must describe the policy being accepted; revalidation fetches the current document.

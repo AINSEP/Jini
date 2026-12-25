@@ -165,3 +165,16 @@ test.each(['getItem', 'setItem'] as const)('blocked sessionStorage.%s withholds 
   expect(window.jiniConsent).toBeUndefined();
   expect(cookie).not.toHaveBeenCalled();
 });
+
+test('a late context failure returns the runtime installed by a concurrent boot', async () => {
+  const supplied = ports();
+  let fail!: () => void;
+  supplied.fetch.mockReturnValueOnce(new Promise<Response>((_, reject) => {
+    fail = () => reject(new Error('offline'));
+  })).mockResolvedValueOnce({ ok: true, json: async () => ({ enabled: true, policy: config.policy, regionMode: 'auto' }) });
+  const pending = bootWithContext({ win: window }, { ports: supplied });
+  const installed = await bootWithContext({ win: window }, { ports: supplied });
+  fail();
+  expect(installed).toBeDefined();
+  expect(await pending).toBe(installed);
+});
