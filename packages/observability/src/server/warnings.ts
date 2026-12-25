@@ -24,7 +24,14 @@ function seen(warning: RunawayWarning, state: 'shown' | 'interrupted'): RunawayW
   };
 }
 
-/** Saving comes first, so a warning is kept even when the app's sink throws. */
+function over({ subject, at }: { subject: RunawaySubject; at: number }): RunawayWarningSignal {
+  return {
+    kind: 'runaway_warning', at, state: 'ended', ...named(subject), since: null, value: null, limit: null, memoryValue: null,
+  };
+}
+
+/** Saving comes first, so a warning is kept even when the app's sink throws. What holds again after its
+ * end is saved as a new warning, and the app's sink is not told of it. */
 function savingSink(save: Save, sink: RunawayWarningSink | undefined): RunawayWarningSink {
   return {
     show: required => {
@@ -36,12 +43,11 @@ function savingSink(save: Save, sink: RunawayWarningSink | undefined): RunawayWa
       return sink?.interrupt(required);
     },
     end: required => {
-      save({
-        kind: 'runaway_warning', at: required.at, state: 'ended', ...named(required.subject),
-        since: null, value: null, limit: null, memoryValue: null,
-      });
+      save(over(required));
       return sink?.end(required);
     },
+    resume: ({ warning }) => save(seen(warning, 'shown')),
+    endResumed: required => save(over(required)),
   };
 }
 

@@ -49,6 +49,14 @@ export interface RunawayWarningSink {
    * interrupted for, it can still interrupt once.
    */
   end(required: { subject: RunawaySubject; at: number }): void;
+  /**
+   * For a sink that keeps a record: something already told `end` holds again. Nobody is to be told, so
+   * a sink that notifies a person leaves this and `endResumed` out.
+   */
+  resume?(required: { warning: RunawayWarning }): void;
+  /** What `resume` was called for is over again. When it was interrupted for in between, `end` is
+   * called instead. */
+  endResumed?(required: { subject: RunawaySubject; at: number }): void;
 }
 
 export interface RunawaySettings {

@@ -208,6 +208,28 @@ describe('createObservabilityServer warnings', () => {
     await server.close();
   });
 
+  it('saves what holds again after its end, and tells the app nothing more', () => {
+    const states: string[] = [];
+    const store = {
+      observability: { trackOperation: () => ({ end: () => {} }) }, aiTraceSink: { record: () => {} }, close: async () => {},
+      signals: { record: (signal: ObservabilitySignal) => { if (signal.kind === 'runaway_warning') states.push(signal.state); } },
+    } as unknown as ObservabilityStore;
+    const sink = { show: vi.fn(), interrupt: vi.fn(), end: vi.fn() };
+    const { server, minute } = watched({ store, sink });
+    const busy = (): void => {
+      times(60, () => server.recorder.observability.trackOperation({ name: 'load' }).end({ outcome: 'success', failed: false }));
+      minute();
+    };
+
+    busy();
+    times(5, minute);
+    busy();
+    expect(states).toEqual(['shown', 'ended', 'shown']);
+    times(5, minute);
+    expect(states).toEqual(['shown', 'ended', 'shown', 'ended']);
+    expect([sink.show.mock.calls.length, sink.end.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it('stays off when turned off, whatever the store keeps', () => {
     const { host, works } = fakeHost();
     const store = {

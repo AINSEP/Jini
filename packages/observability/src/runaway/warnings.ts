@@ -22,6 +22,8 @@ interface Raised {
   /** The last thing said about it today was `end`: not shown again, and ended again only after an
    * interrupt. */
   over: boolean;
+  /** Holds again while `over`: only the sink's record was told. */
+  resumed: boolean;
   interrupted: boolean;
   quiet: number;
   held: number;
@@ -62,9 +64,11 @@ export function createRunawayWarnings(sink: RunawayWarningSink) {
   function finish(record: Raised, at: number): void {
     record.active = false;
     record.awaiting = undefined;
-    if (record.over) return;
-    record.over = true;
-    deliver(() => sink.end({ subject: record.subject, at }));
+    const { over, resumed } = record;
+    if (over && !resumed) return;
+    Object.assign(record, { over: true, resumed: false });
+    const ended = { subject: record.subject, at };
+    deliver(() => (over ? sink.endResumed?.(ended) : sink.end(ended)));
   }
   function stillGoing(record: Raised, minute: Minute, { met, at }: { met: Met | undefined; at: number }): void {
     record.held++;
@@ -73,9 +77,12 @@ export function createRunawayWarnings(sink: RunawayWarningSink) {
     if (record.quiet >= OVER_AFTER_MINUTES) finish(record, at);
   }
   /** After a restart or after `end`. Neither is announced, and its held time starts from 0. */
-  function holdingAgain(record: Raised, met: Met): void {
+  function holdingAgain(record: Raised, met: Met, at: number): void {
     Object.assign(record, { since: met.since, active: true, awaiting: undefined, quiet: 0, held: 0 });
     measured(record, met);
+    if (!record.over) return;
+    record.resumed = true;
+    deliver(() => sink.resume?.({ warning: warningOf(record, at) }));
   }
   function awaitingRestored(record: Raised, at: number): void {
     if (record.awaiting !== undefined && --record.awaiting <= 0) finish(record, at);
@@ -83,7 +90,7 @@ export function createRunawayWarnings(sink: RunawayWarningSink) {
   function follow(record: Raised, minute: Minute, { key, at }: { key: string; at: number }): void {
     const met = minute.met.get(key);
     if (record.active) stillGoing(record, minute, { met, at });
-    else if (met && minute.atLimit(record.subject)) holdingAgain(record, met);
+    else if (met && minute.atLimit(record.subject)) holdingAgain(record, met, at);
     else awaitingRestored(record, at);
   }
   function interrupt(at: number, settings: RunawaySettings): void {
@@ -108,7 +115,7 @@ export function createRunawayWarnings(sink: RunawayWarningSink) {
       }
       for (const [key, met] of minute.met) {
         if (raised.has(key)) continue;
-        const record: Raised = { ...met, day: today, active: true, over: false, interrupted: false, quiet: 0, held: 0 };
+        const record: Raised = { ...met, day: today, active: true, over: false, resumed: false, interrupted: false, quiet: 0, held: 0 };
         raised.set(key, record);
         deliver(() => sink.show({ warning: warningOf(record, at) }));
       }
@@ -128,7 +135,8 @@ export function createRunawayWarnings(sink: RunawayWarningSink) {
         return;
       }
       raised.set(key, {
-        subject, day: dayOf(at), since: at, value: 0, limit: 0, active: false, over, interrupted, quiet: 0, held: 0,
+        subject, day: dayOf(at), since: at, value: 0, limit: 0, active: false, over, resumed: false, interrupted, quiet: 0,
+        held: 0,
         awaiting: over ? undefined : restoreMinutes(subject, settings),
       });
     },
