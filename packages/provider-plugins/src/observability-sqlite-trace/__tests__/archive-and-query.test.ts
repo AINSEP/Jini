@@ -109,3 +109,27 @@ it('writes only failed or slow database queries when asked to', async () => {
   expect(rows.map(row => [JSON.parse(String(row.attributes))['db.table'], row.failed, row.ms])).toEqual([['slow', 0, 101], ['broken', 1, 1]]);
   await store.close({});
 });
+
+it.each([
+  { errorText: 'redacted' as const, recordOutboundFailureText: true, keepsText: true },
+  { errorText: 'type' as const, recordOutboundFailureText: true, keepsText: false },
+  { errorText: 'redacted' as const, recordOutboundFailureText: false, keepsText: false },
+])('applies the store text policy to outbound exception messages ($errorText, $recordOutboundFailureText)', async ({
+  errorText, recordOutboundFailureText, keepsText,
+}) => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({
+    open: () => db, path: ':memory:', tags: { app: 'test', scenario: 'outbound', commit: 'one' }, errorText,
+  });
+  const port = createSqliteTraceObservabilityPort({ store }, { recordOutboundFailureText });
+  port.trackOutboundCall({ method: 'GET', url: 'https://example.invalid/' }).end({
+    error: new TypeError('connection reset'),
+  });
+
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT error_type, error_message FROM spans' })).toEqual([
+    { error_type: 'TypeError', error_message: keepsText ? 'connection reset' : null },
+  ]);
+  await store.close({});
+});
