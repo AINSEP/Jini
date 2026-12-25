@@ -61,6 +61,16 @@ function measured(record: Raised, met: Met): void {
   record.memoryValue = met.memoryValue;
 }
 
+/** The warnings to interrupt about now, longest held first. Empty when nothing calls for one. */
+function toInterrupt(all: readonly Raised[], settings: RunawaySettings): Raised[] {
+  if (all.some(one => one.interrupted && (one.active || one.awaiting !== undefined))) return [];
+  const holding = all.filter(one => one.active && one.quiet === 0);
+  const waiting = holding.filter(one => !one.interrupted);
+  const causes = new Set(holding.map(one => one.subject.cause));
+  if (causes.size < 2 && !waiting.some(one => one.held >= settings.interruptAfterMinutes)) return [];
+  return waiting.sort((a, b) => b.held - a.held);
+}
+
 export function createRunawayWarnings(sink: RunawayWarningSink) {
   const raised = new Map<string, Raised>();
 
@@ -97,13 +107,8 @@ export function createRunawayWarnings(sink: RunawayWarningSink) {
     else awaitingRestored(record, at);
   }
   function interrupt(at: number, settings: RunawaySettings): void {
-    const all = [...raised.values()];
-    if (all.some(one => one.interrupted && (one.active || one.awaiting !== undefined))) return;
-    const holding = all.filter(one => one.active && one.quiet === 0);
-    const waiting = holding.filter(one => !one.interrupted);
-    const causes = new Set(holding.map(one => one.subject.cause));
-    if (waiting.length === 0 || (causes.size < 2 && !waiting.some(one => one.held >= settings.interruptAfterMinutes))) return;
-    waiting.sort((a, b) => b.held - a.held);
+    const waiting = toInterrupt([...raised.values()], settings);
+    if (waiting.length === 0) return;
     // The interrupt is now the last thing said, so its end is sent too.
     for (const one of waiting) Object.assign(one, { interrupted: true, over: false });
     deliver(() => sink.interrupt({ warnings: waiting.map(one => warningOf(one, at)) }));
