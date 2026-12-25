@@ -37,6 +37,7 @@ function allowedContentFields(action: RoutineApprovedAction, policies: RoutineTo
 function compileAction(action: RoutineApprovedAction, policies: RoutineToolContentPolicies, allowContentChanges: boolean) {
   const exact = canonicalInput(action.input);
   const { toolId, varyingContent } = action;
+  // One exact tool call. The run may make it once without asking; a different tool or input still asks.
   if (!varyingContent) return { toolId, remaining: 1, matches: (input: string) => exact === input };
   const { maxCallsPerRun } = varyingContent;
   const fields = [...varyingContent.fields];
@@ -47,7 +48,14 @@ function compileAction(action: RoutineApprovedAction, policies: RoutineToolConte
   return { toolId, remaining: maxCallsPerRun, matches };
 }
 
-/** A scheduled run shares one gate so concurrent calls draw from the same allowed call counts. */
+/**
+ * For grants without varying content:
+ * Holds the exact tool calls a person approved with a schedule, for one run of that schedule.
+ * Each listed action covers one execution, so a job that loops asks again from the second call on.
+ * The gate is stateful: a host must hand the same instance to every tool call of the run.
+ *
+ * Grants with varying content use the approved fields and call count in that same gate.
+ */
 export function createRoutineActionGate(
   { actions }: { actions: readonly RoutineApprovedAction[] },
   { contentPolicies = {}, allowContentChanges = true }: { contentPolicies?: RoutineToolContentPolicies; allowContentChanges?: boolean } = {},
@@ -61,7 +69,8 @@ export function createRoutineActionGate(
     claim({ executionId, toolId, input }) {
       const called = canonicalInput(input);
       if (called === undefined) return false;
-      // The executor and a tool's own confirmation may both ask about the same execution.
+      // The executor and the tool's own confirmation can both ask about a single execution. That
+      // second ask is covered only for the same tool and input; anything else asks the person.
       const earlier = claimed.get(executionId);
       if (earlier) return earlier.toolId === toolId && earlier.input === called;
       const action = available.find(action => action.remaining > 0 && action.toolId === toolId && action.matches(called));
@@ -73,6 +82,7 @@ export function createRoutineActionGate(
   };
 }
 
+/** The person approved the schedule's own runs. Somebody starting it by hand is there to answer a card. */
 export function routineActionGate(grants: RoutineGrants | null | undefined, trigger: RoutineRunTrigger, contentPolicies: RoutineToolContentPolicies) {
   if (trigger !== 'scheduled' || !grants?.actions?.length) return {};
   const { actions, allowContentChanges = true } = grants;
