@@ -40,7 +40,16 @@ export function createToastService(_required: Record<string, never>, optional: {
       const next = Object.freeze({ ...input, id });
       const delayMs = input.durationMs ?? optional.durationMs ?? 5000;
       // Leave the previous message and timer intact if scheduling throws.
-      const ticket = delayMs > 0 ? scheduler.schedule({ delayMs, run: () => dismiss({ id }) }) : undefined;
+      let expired = false;
+      const ticket = delayMs > 0 ? scheduler.schedule({ delayMs, run: () => {
+        expired = true;
+        // A cancelled callback may already be queued when its ID is reused.
+        if (messages.includes(next)) dismiss({ id: next.id });
+      } }) : undefined;
+      if (expired) {
+        dismiss({ id });
+        return id;
+      }
       cancelTimer(id);
       if (delayMs > 0) timers.set(id, ticket);
       messages = Object.freeze([...messages.filter(message => message.id !== id), next]);

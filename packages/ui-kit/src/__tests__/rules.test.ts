@@ -89,3 +89,27 @@ it('preserves the previous toast and timer if scheduling its replacement fails',
   expect(service.snapshot({})).toBe(before);
   expect(cancel).not.toHaveBeenCalled();
 });
+
+it('ignores an already queued dismissal after the same ID is replaced', () => {
+  const callbacks: Array<() => void> = [];
+  const service = createToastService({}, { scheduler: {
+    schedule: ({ run }) => callbacks.push(() => run({})), cancel: vi.fn(),
+  } });
+  const id = service.push({ message: 'Original' });
+  service.push({ message: 'Replacement' }, { id });
+  callbacks[0]!();
+  expect(service.snapshot({})).toEqual([{ id, message: 'Replacement' }]);
+  callbacks[1]!();
+  expect(service.snapshot({})).toEqual([]);
+});
+
+it('does not retain a toast or ticket if the scheduler runs immediately', () => {
+  const cancel = vi.fn();
+  const service = createToastService({}, { scheduler: {
+    schedule: ({ run }) => { run({}); return 1; }, cancel,
+  } });
+  service.push({ message: 'Transient' });
+  expect(service.snapshot({})).toEqual([]);
+  service.dispose({});
+  expect(cancel).not.toHaveBeenCalled();
+});
