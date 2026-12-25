@@ -57,11 +57,18 @@ function assertTrusted(event: EncodedAudioIpcEvent, guard: RegisterEncodedAudioI
 }
 
 /** Settles with `CANCELLED` as soon as the signal aborts, even if the transcriber ignores it. */
-function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | typeof CANCELLED> {
-  return new Promise((resolve, reject) => {
-    signal.addEventListener("abort", () => resolve(CANCELLED), { once: true });
-    work.then(resolve, error => signal.aborted ? resolve(CANCELLED) : reject(error));
+async function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | typeof CANCELLED> {
+  let abort!: () => void;
+  const cancellation = new Promise<typeof CANCELLED>(resolve => {
+    abort = () => resolve(CANCELLED);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
   });
+  try {
+    return await Promise.race([cancellation, work]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 /** Register the trusted encoded-audio handler; returns a disposer that also aborts work in flight. */
