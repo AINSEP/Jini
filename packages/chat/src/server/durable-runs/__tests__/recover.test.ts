@@ -208,21 +208,21 @@ describe("durable recovery: successful CLI summaries are not failure diagnostics
   });
 
   it.each([
-    { kind: "raw", line: "context_length_exceeded" },
-    { kind: "raw", line: "context window exceeded" },
-    { kind: "raw", line: JSON.stringify({ type: "result", is_error: true, error: "context_length_exceeded" }) },
-    { kind: "raw", line: JSON.stringify({ type: "result", is_error: true, error: "context window exceeded" }) },
-  ] as const)("preserves a real permanent failure after a successful CLI turn: %j", async (failure) => {
+    ["context_length_exceeded", "context_length_exceeded"],
+    ["context window exceeded", "context window exceeded"],
+    [JSON.stringify({ type: "result", is_error: true, error: "context_length_exceeded" }), "context_length_exceeded"],
+    [JSON.stringify({ type: "result", is_error: true, error: "context window exceeded" }), "context window exceeded"],
+  ] as const)("preserves a real permanent failure after a successful CLI turn: %j", async (line, reason) => {
     const h = harness({ events: [
       { kind: "raw", line: JSON.stringify({ type: "result", is_error: false, result: "Completed earlier work" }) },
-      failure,
+      { kind: "raw", line },
     ], probe: "dead" });
 
     expect(await h.recovery.recover({ messageId: "answer", trigger: "attempt-failed" }, {})).toBe("finalized");
     expect(h.launches).toEqual([]);
     expect(h.settlements).toHaveLength(1);
     expect(h.settlements[0]!.status).toBe("failed");
-    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: failure.line });
+    expect(h.settlements[0]!.events.at(-1)).toEqual({ kind: "status", code: "run_terminal_permanent_failure", label: "The assistant could not continue after a non-retryable failure. Saved work is above.", detail: reason });
   });
 });
 

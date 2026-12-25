@@ -15,10 +15,6 @@ export function displayDiagnosticText(line: string): string | undefined {
   const text = line.trim();
   if (!text || STARTUP_NOTICE.test(text)) return undefined;
   if (text.startsWith('{')) return resultError(text);
-  if (/^\[\s*(?:[\[{"0-9-]|true\b|false\b|null\b|\])/.test(text)) return undefined;
+  if (/^\[\s*(?:[[{"0-9-]|true\b|false\b|null\b|\])/.test(text)) return undefined;
   return text;
-}
-
-export function isDisplayDiagnostic(line: string): boolean {
-  return displayDiagnosticText(line) !== undefined;
 }
