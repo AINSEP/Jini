@@ -32,6 +32,7 @@
  * default `readFile`/`readStdin` implementations — they have no effect if a
  * caller injects their own.
  */
+import { inputEnded } from './input-state.js';
 import { createReadStream } from 'node:fs';
 
 /** Thrown by the default readers when a file or stdin stream exceeds its configured byte cap. */
@@ -168,6 +169,7 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
       reject(limits.signal.reason ?? new Error('stdin read aborted'));
       return;
     }
+    if (inputEnded(input)) { resolve(''); return; }
     let buffer = '';
     let total = 0;
     input.setEncoding('utf8');

@@ -1,3 +1,4 @@
+import { inputEnded } from './input-state.js';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { readStreamText } from './prompt.js';
@@ -22,15 +23,8 @@ export async function readQuietLine(
     const lineEnd = text.search(/\r?\n/);
     return lineEnd === -1 ? text : text.slice(0, lineEnd);
   }
+  if (inputEnded(input)) return '';
   output.write(prompt);
-  if ('readableEnded' in input && input.readableEnded === true) {
-    output.write('\n');
-    return '';
-  }
-  if ('closed' in input && input.closed === true) {
-    output.write('\n');
-    throw new Error('Terminal closed before the read completed.');
-  }
   const muted = new Writable({ write: (_chunk, _encoding, done) => done() });
   const rl = createInterface({ input, output: muted, terminal: true });
   const onClose = (): void => { rl.emit('error', new Error('Terminal closed before the read completed.')); };

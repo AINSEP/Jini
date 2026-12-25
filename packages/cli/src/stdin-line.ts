@@ -6,6 +6,7 @@
  * keeps the stream open after the line and closes it to cancel gets cancellation on every
  * platform, and also when the parent crashes.
  */
+import { inputEnded } from './input-state.js';
 import { PayloadTooLargeError } from './prompt.js';
 
 /** What this reader needs of the stream. `unref` is absent when stdin is a file rather than a pipe. */
@@ -37,6 +38,7 @@ export function readStdinRequestLine(
   const tooLarge = optional.tooLarge ?? (() => new PayloadTooLargeError({ message: 'The request line is too large.' }));
   const stopped = optional.stopped ?? (() => new Error('The input ended, so the operation was stopped.'));
   return new Promise((resolve, reject) => {
+    if (inputEnded(input)) { resolve(''); return; }
     let received: Buffer = Buffer.alloc(0), finishedReading = false, lineSeen = false;
     input.on('data', (chunk: string | Buffer) => {
       if (finishedReading) return;
