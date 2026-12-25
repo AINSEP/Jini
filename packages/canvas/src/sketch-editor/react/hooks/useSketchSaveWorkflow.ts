@@ -86,14 +86,15 @@ function exportSceneInput({ scene }: { scene: ReturnType<UseSketchSaveWorkflowPa
 }
 
 /** Renders, encodes and hands off the image; resolves with the toast to show (null when the host declined). Never rejects. */
-async function performSketchExport({ scene, engine, exportHandler, fileName, tRef, sourceFileExtension, report }: {
-  scene: ReturnType<UseSketchSaveWorkflowParams['currentScene']>; engine: UseSketchSaveWorkflowParams['engine'];
+async function performSketchExport({ currentScene, engine, exportHandler, fileName, tRef, sourceFileExtension, report }: {
+  currentScene: UseSketchSaveWorkflowParams['currentScene']; engine: UseSketchSaveWorkflowParams['engine'];
   exportHandler: NonNullable<UseSketchSaveWorkflowParams['onExportImage']>;
   fileName: string; tRef: { current: UseSketchSaveWorkflowParams['t'] };
   sourceFileExtension: UseSketchSaveWorkflowParams['sourceFileExtension']; report: UseSketchSaveWorkflowParams['report'];
 }, _options = {}): Promise<SketchToastState | null> {
-  const { exportedElements, exportedAppState } = exportSceneInput({ scene });
   try {
+    const scene = currentScene();
+    const { exportedElements, exportedAppState } = exportSceneInput({ scene });
     const blob = await engine.exportToBlob({
       elements: exportedElements,
       appState: exportedAppState,
@@ -196,11 +197,10 @@ export function useSketchSaveWorkflow(params: UseSketchSaveWorkflowParams): Sket
   const handleExportImage = useCallback(async () => {
     const exportHandler = onExportImageRef.current;
     if (!exportHandler || pendingExport.current) return;
-    const exportedScene = currentScene();
     pendingExport.current = true;
     setExporting(true);
     try {
-      const nextToast = await performSketchExport({ scene: exportedScene, engine, exportHandler, fileName, tRef, sourceFileExtension, report });
+      const nextToast = await performSketchExport({ currentScene, engine, exportHandler, fileName, tRef, sourceFileExtension, report });
       if (nextToast) setToast(nextToast);
     } finally {
       pendingExport.current = false;
