@@ -459,7 +459,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;
   /** Adds a Retry button to failed tool cards; the host decides what retrying does. */
   onRetryToolCall?: MessageListProps['onRetryToolCall'];
-  /** Host-owned live approval cards and receipts, keyed by message ID in the current conversation. */
+  /** Host-owned live approval cards and receipts, keyed by assistant message ID. */
   approvalCardsByMessageId?: MessageListProps['approvalCardsByMessageId'];
   /** Hide prior automatic-usage chips immediately when the host selects Off. Loading policy stays server-owned. */
   agentPluginsMode?: 'auto' | 'ask' | 'off';

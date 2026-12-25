@@ -32,6 +32,7 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
   activeQuestionFormMessageId?: string | null;
   questionFormSubmittedAnswersByMessageId?: Record<string, Record<string, string | string[]>>;
   onQuestionFormSubmit?: (messageId: string, text: string, answers: Record<string, string | string[]>) => void;
+  /** A pending card may be keyed by the user message before the assistant message exists. */
   approvalCardsByMessageId?: Readonly<Record<string, NonNullable<MessageRowProps['approvalCards']>>>;
   /** Host text shown under the named user messages, keyed by message id. Remove a key to clear it. */
   messageNotices?: Readonly<Record<string, string>> | undefined;
