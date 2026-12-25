@@ -14,7 +14,7 @@ const NOTHING_SAID: Pick<RunawayWarningRow, 'interrupted' | 'since' | 'value' | 
 function rowOf(event: SqliteTraceRow, before: RunawayWarningRow | undefined): RunawayWarningRow {
   const said = before ?? NOTHING_SAID;
   return {
-    role: String(event.role), cause: String(event.cause) as RunawayWarningRow['cause'],
+    role: String(event.role), cause: textOf(event.cause) as RunawayWarningRow['cause'],
     callKind: textOf(event.call_kind), name: textOf(event.name),
     at: Number(event.at), state: event.state === 'ended' ? 'ended' : 'ongoing',
     interrupted: event.state === 'interrupted' || said.interrupted,
