@@ -36,8 +36,10 @@ describe('cursor expiry and resnapshot', () => {
       value: note({ title: id }), baseRevision: 0,
     }));
     await fixture.server.push({ grant, mutations });
+    const edit = await fixture.client.write({ id: 'draft', value: note({ title: 'unsent' }) });
 
     expect(await fixture.client.pull()).toMatchObject({ resnapshot: true, discarded: false });
+    expect(await fixture.client.get({ id: 'draft' })).toEqual(edit.record);
     expect(await fixture.client.get({ id: 'first' })).toMatchObject({ value: { title: 'first' } });
   });
 

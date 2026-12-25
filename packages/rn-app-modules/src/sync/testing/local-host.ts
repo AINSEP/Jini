@@ -186,8 +186,14 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
       await barrier?.pass('local.saveSnapshot');
       if (!authorized({ grant })) return false;
       const state = cloneScope(writeState({ scope: grant.scope }));
+      const prior = new Map(state.records);
       state.records.clear();
       for (const record of records) state.records.set(record.id, snapshotRecord({ record }));
+      // Keep unacknowledged edits visible until the server settles them.
+      for (const entry of state.queue.values()) {
+        const head = prior.get(entry.id);
+        if (entry.status === 'pending' && head) state.records.set(entry.id, head);
+      }
       faults?.checkpoint('local.saveSnapshot.beforeCursor');
       state.cursor = cursor;
       state.cursorEpoch = grant.epoch;
