@@ -64,7 +64,7 @@ export function resolveArtifactManifest(
   const manifest = input.artifactManifest !== undefined && input.artifactManifest !== null
     ? input.artifactManifest
     : inferManifest({ entry: input.name });
-  if (manifest) {
+  if (manifest != null) {
     const validated = validateArtifactManifestInput({ manifest, entry: input.name, taxonomy }, optional);
     if (!validated.ok) {
       throw new ArtifactManifestInvalidError({ message: validated.error });
