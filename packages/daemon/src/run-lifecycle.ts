@@ -18,6 +18,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  * agent/stdout/stderr/error events, observes cancellation via
  * `onCancelRequested`, and calls `finish()` once it knows the real outcome.
  */
+import { isTerminalRunState } from '@jini-ai/protocol';
 import type {
   RunAgentPayload,
   RunCancelRequest,
@@ -213,6 +214,8 @@ export interface RunLifecycle {
 export interface CreateRunLifecycleInput {
   /** Share the negotiated bridge/executor digest store so run eviction also releases proofs. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
+  /** Persist the first stop request of each attempt as a replayable run event. */
+  readonly recordStopRequests?: boolean;
   readonly eventLog: EventLog;
   /** Host-owned sink for asynchronous lifecycle failures that cannot be returned to a caller. Defaults to `console.error`. */
   readonly onInternalError?: (context: RunLifecycleInternalErrorContext) => void;
@@ -259,16 +262,31 @@ export interface CreateRunLifecycleInput {
 }
 
 export interface RunLifecycleInternalErrorContext {
-  readonly source: 'failure-trace' | 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media' | 'exact-secrets';
+  readonly source: 'failure-trace' | 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media' | 'exact-secrets' | 'stop-request';
   readonly runId: string;
   readonly error: unknown;
+}
+
+/** Queue the intent ahead of the driver's terminal write without delaying its cancellation signal. */
+function createStopRecorder({ queue, appendEvent, reportInternalError }: {
+  queue: RunEmitQueue;
+  appendEvent: ReturnType<typeof createRunEventWriter>;
+  reportInternalError: (context: RunLifecycleInternalErrorContext) => void;
+}) {
+  return (record: RunRecord, runId: string): void => {
+    const pending = queue.enqueue(record, async () => {
+      if (queue.isSealed(record) || isTerminalRunState({ state: record.status.state })) return;
+      await queue.appending(record, () => appendEvent({ record, runId, event: 'stop-requested', data: {} }));
+    });
+    void pending.catch(error => reportInternalError({ source: 'stop-request', runId, error }));
+  };
 }
 
 /** The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
  * for exact stderr holds, which depend on the order of committed appends; nothing otherwise. */
 function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
   const options = input.toolResultMedia;
-  if (options === undefined && input.readExactSecrets === undefined) return {};
+  if (options === undefined && input.readExactSecrets === undefined && !input.recordStopRequests) return {};
   // One save finishes or gives up within the put timeout, so finish() waits that long for queued emits.
   const queue = createRunEmitQueue({ settleBoundMs: options?.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS });
   if (options === undefined) return { prepared: { queue } };
@@ -336,7 +354,7 @@ function secretReads({ read, runs, reportInternalError }: { readonly read: Exact
  * @complexity Per-call complexities documented on each method; the registry itself is a `Map` keyed by `runId` (O(1) lookup). Memory is bounded: non-terminal runs are O(n) in concurrently-live runs, and terminal runs are capped at `maxTerminalRuns` (each additionally bounded in retention time by `terminalRetentionMs`) rather than growing for the life of the process.
  * @overallScore 100/100
  */
-export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia" | "readExactSecrets"> = {}): RunLifecycle {
+export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia" | "readExactSecrets" | "recordStopRequests"> = {}): RunLifecycle {
   const input: CreateRunLifecycleInput = { ...requiredArgs, ...optionalArgs };
   const { eventLog, terminalRetentionMs, maxTerminalRuns, slowRunThresholdMs, runs, idempotencyIndex, terminalRunOrder } = createRunRegistry(input);
   const requireRun = createRunLookup({ runs });
@@ -360,7 +378,9 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const { recordExtras, exposed } = secretReads({ read: input.readExactSecrets, runs, reportInternalError });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun, recordExtras });
   const prepared = emitPreparation({ input, reportInternalError });
-  const { sealEmits, settleEmits } = queueHooks({ queue: prepared.prepared?.queue, requireRun });
+  const queue = prepared.prepared?.queue;
+  const { sealEmits, settleEmits } = queueHooks({ queue, requireRun });
+  const recordStop = input.recordStopRequests && queue ? createStopRecorder({ queue, appendEvent, reportInternalError }) : undefined;
   const lifecycle: RunLifecycle = {
     readFailureTrace,
     rehydrate: createRunRehydrateMethod({ eventLog, terminalRetentionMs, dropEventsOnEviction: input.dropEventsOnEviction, rehydrateOne, getLifecycle: () => lifecycle }),
@@ -368,7 +388,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
     start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice, recordExtras }),
     get: createRunGetMethod({ runs }),
     list: createRunListMethod({ runs }),
-    cancel: createRunCancelMethod({ requireRun }),
+    cancel: createRunCancelMethod({ requireRun, recordStop }),
     onCancelRequested: createRunOnCancelRequestedMethod({ requireRun }),
     emit: createRunEmitMethod({ requireRun, appendEvent, ...prepared }),
     finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, ...(sealEmits === undefined ? {} : { sealEmits }) }),

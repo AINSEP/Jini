@@ -707,6 +707,19 @@ describe('RunLifecycle — cancel', () => {
     expect(finished.state).toBe('cancelled');
   });
 
+  it('replays one stop request before the outcome when recording is enabled', async () => {
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { recordStopRequests: true });
+    const { run } = await lifecycle.start({ contextRef: 'context' });
+    await lifecycle.cancel({ runId: run.id, reason: 'private reason' });
+    await lifecycle.cancel({ runId: run.id });
+    await lifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false });
+
+    const events: RunProtocolEvent[] = [];
+    await lifecycle.stream({ runId: run.id, onEvent: event => events.push(event) });
+    expect(events.map(event => event.kind)).toEqual(['start', 'stop-requested', 'end']);
+    expect(events[1]?.payload).toEqual({});
+  });
+
   it('unsubscribe stops further cancel notifications', async () => {
     const { lifecycle } = makeLifecycle();
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });

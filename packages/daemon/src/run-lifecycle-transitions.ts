@@ -54,7 +54,7 @@ function resolveTerminalWaiters(record: RunRecord): void {
   }
 }
 
-export function createRunCancelMethod({ requireRun }: { requireRun: ReturnType<typeof createRunLookup> }): RunLifecycle["cancel"] {
+export function createRunCancelMethod({ requireRun, recordStop }: { requireRun: ReturnType<typeof createRunLookup>; recordStop?: ((record: RunRecord, runId: string) => void) | undefined }): RunLifecycle["cancel"] {
   return async function cancel(request: RunCancelRequest): Promise<RunStatus> {
     const record = requireRun(request.runId);
     await record.startPromise;
@@ -64,6 +64,7 @@ export function createRunCancelMethod({ requireRun }: { requireRun: ReturnType<t
     if (isTerminalRunState({ state: record.status.state })) {
       return toPublicStatus(record);
     }
+    if (record.lastCancelRequest === undefined) recordStop?.(record, request.runId);
     record.lastCancelRequest = request;
     record.status.updatedAt = Date.now();
     for (const listener of record.cancelListeners) {

@@ -291,6 +291,8 @@ export interface RunStartupTimingPayload {
 export type RunProtocolEvent =
   | RunEvent<'startup-timing', RunStartupTimingPayload>
   | RunEvent<'start', RunStartPayload>
+  /** The host requested a stop. The subsequent end event carries the actual outcome. */
+  | RunEvent<'stop-requested', Record<string, never>>
   | RunEvent<'agent', RunAgentPayload>
   | RunEvent<'stdout', RunChunkPayload>
   | RunEvent<'stderr', RunChunkPayload>
