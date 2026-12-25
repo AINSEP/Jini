@@ -54,7 +54,7 @@ export function isAutomation(domain) {
 export function controlScope(entity) {
   if (!entity?.reading || entity.disabled) return undefined;
   const { id, domain, entry, deviceId, areaId, attributes } = entity;
-  const resourceId = registryId.test(entry.id) ? entry.id : id;
+  const resourceId = typeof entry.id === 'string' && registryId.test(entry.id) ? entry.id : id;
   if (isAutomation(domain)) return { resource: `entity:${resourceId}`, collection: null };
   // Arrays in the membership attributes identify groups. Never power groups with a single-device grant.
   if (!powerDomains.has(domain) || isGroup(entry, attributes)) return undefined;
