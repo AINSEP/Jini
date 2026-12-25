@@ -243,23 +243,32 @@ export async function reconcileUnknown(
   return reconcilePass(required, optional);
 }
 
+const MAX_SCOPED_CURSORS = 1_000;
+
 /**
- * `reconcileUnknown` that remembers each scope's cursor between calls (one per scope; the
+ * `reconcileUnknown` that remembers recent scopes's cursor between calls (one per scope; the
  * unscoped pass has its own), so a host that just calls it on a timer makes progress. An explicit
  * `optional.cursor` overrides the remembered one. In-process only: a restart starts over, which
- * only costs one pass over the oldest rows.
+ * only costs one pass over the oldest rows. A scope whose cursor is evicted also starts over.
  */
 export function createCursorReconciler(
   { deps }: { deps: OpsDeps },
   observation: ReconcileObservation = {}
 ): (required: { olderThanMs: number; limit: number }, optional?: ReconcileOptions) => Promise<ReconcileReport> {
   const cursors = new Map<string, ReconcileCursor>();
+  let unscopedCursor: ReconcileCursor | undefined;
   const checked = new Map<string, number>();
   return async ({ olderThanMs, limit }, optional = {}) => {
-    const key = optional.scope === undefined ? "*" : `${optional.scope.workspaceId}:${optional.scope.mode}`;
-    const cursor = optional.cursor ?? cursors.get(key);
+    const key = optional.scope === undefined ? undefined : `${optional.scope.workspaceId}:${optional.scope.mode}`;
+    const cursor = optional.cursor ?? (key === undefined ? unscopedCursor : cursors.get(key));
     const report = await reconcilePass({ deps, olderThanMs, limit, checked }, { ...observation, ...optional, ...(cursor ? { cursor } : {}) });
-    cursors.set(key, report.cursor);
+    if (key === undefined) {
+      unscopedCursor = report.cursor;
+    } else {
+      cursors.delete(key);
+      cursors.set(key, report.cursor);
+      if (cursors.size > MAX_SCOPED_CURSORS) cursors.delete(cursors.keys().next().value!);
+    }
     return report;
   };
 }
