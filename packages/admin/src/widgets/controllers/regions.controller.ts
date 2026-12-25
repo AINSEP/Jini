@@ -20,10 +20,10 @@ export function createWidgetRegionsController({ api }: { api: AdminWidgetsPort }
     }
   }
   async function bind(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
-    const { newRegionKey } = store.getSnapshot();
+    const { newRegionKey, binding } = store.getSnapshot();
     const regionKey = newRegionKey.trim();
     const isCurrent = () => !store.signal.aborted && store.getSnapshot().newRegionKey === newRegionKey;
-    if (!regionKey) return;
+    if (!regionKey || binding || store.signal.aborted) return;
     store.set({ patch: { binding: true, error: null } });
     try {
       await api.bindWidgetRegion({ regionKey }, { signal: store.signal });

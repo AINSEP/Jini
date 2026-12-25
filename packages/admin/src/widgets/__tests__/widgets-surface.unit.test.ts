@@ -203,3 +203,15 @@ it('preserves a newer region draft and skips stale navigation', async () => {
   await second;
   expect(navigate).not.toHaveBeenCalled();
 });
+
+it('submits only one binding while pending and encodes the editor segment once', async () => {
+  const api = createMemoryWidgetsApi();
+  const bind = vi.spyOn(api, 'bindWidgetRegion');
+  const navigate = vi.fn();
+  const controller = createWidgetRegionsController({ api }, { navigate });
+  controller.setNewRegionKey({ value: 'foo/bar #1' });
+  await Promise.all([controller.bind(), controller.bind()]);
+  expect(bind).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('/widgets/regions/foo%2Fbar%20%231');
+  expect(controller.getSnapshot().error).toBeNull();
+});
