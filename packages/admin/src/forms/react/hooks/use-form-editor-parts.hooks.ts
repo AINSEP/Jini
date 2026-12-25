@@ -1,3 +1,4 @@
+import type { FormsNavigationPort } from "../../ports.js";
 import { isReadNotFound } from "../../../core/load-error.js";
 import type { AdminFormProviderSelection, AdminFormsPort, AdminFormUpdatePatch } from "../../../core/ports/forms.js";
 import { createFormEditorController, type FormEditorState } from "../../controllers/form-editor.controller.js";
@@ -21,7 +22,7 @@ import { useLeaveWhenTrashed } from "../../../core/react/use-leave-when-trashed.
 export type FormEditorStateValue<K extends keyof FormEditorState> = FormEditorState[K] | ((current: FormEditorState[K]) => FormEditorState[K]);
 export type EditorStateController = ReturnType<typeof createFormEditorController> | null;
 type Translate = (key: string) => string;
-type Navigate = (path: string) => void;
+type Navigate = (path: string, options?: Parameters<FormsNavigationPort["navigate"]>[1]) => void;
 type Authoring = { provider?: AdminFormProviderSelection; mode?: "builder" | "html"; html?: string | undefined };
 type SaveInput = { id?: string | undefined; patch: AdminFormUpdatePatch };
 type FormEditorSnapshot = Pick<FormEditorState, "form" | "mode" | "html" | "name" | "slug" | "fields" | "notify" | "provider">;
@@ -194,18 +195,22 @@ export function useFormEditorLeave({ state, isNew, inTrash, navigate }: { state:
   // Same guard as the post and widget editors (reload/close prompt included); the in-app Back
   // gets the admin's confirm modal rather than `confirmLeave`'s `window.confirm`.
   const { isDirty } = useDirtyGuard({ current: formEditorDraft({ name, slug, fields, mode, html, provider }), original: formEditorBaseline({ form, isNew }) });
-  useLeaveWhenTrashed({ inTrash, leaveIfClean: () => { if (!isDirty) navigate("/forms"); } });
+  const leave = () => {
+    if (inTrash) navigate("/forms", { replace: true });
+    else navigate("/forms");
+  };
+  useLeaveWhenTrashed({ inTrash, leaveIfClean: () => { if (!isDirty) leave(); } });
   const [confirmOpen, setConfirmOpen] = useState(false);
   return {
     confirmOpen,
     onBack(event: { preventDefault: () => void }) {
       event.preventDefault();
-      if (!isDirty) { navigate("/forms"); return; }
+      if (!isDirty) { leave(); return; }
       setConfirmOpen(true);
     },
     confirm() {
       setConfirmOpen(false);
-      navigate("/forms");
+      leave();
     },
     cancel: () => setConfirmOpen(false),
   };
