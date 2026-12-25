@@ -338,6 +338,18 @@ it('a very large catalog stops adding full rows but still names every plugin', a
   for (const id of ids) expect(note).toMatch(new RegExp(`\\b${id}\\b`));
 });
 
+it('caps the whole enabled note in UTF-8 bytes and points to discovery for omitted plugins', async () => {
+  const f = fixture();
+  const ids = Array.from({ length: 1200 }, (_, index) => `plugin-${String(index).padStart(4, '0')}`);
+  f.ports.list = async () => ids.map(id => ({ ...plugin(id), summary: '広い'.repeat(90) }));
+  f.ports.rank = () => [];
+  const note = await f.controller.prepare({ query: 'unrelated' });
+  expect(new TextEncoder().encode(note).length).toBeLessThanOrEqual(12 * 1024);
+  expect(note).toContain('plugin-0000');
+  expect(note).not.toContain('plugin-1199');
+  expect(note).toContain('Use search_agent_plugin_local to find the remaining enabled plugins.');
+});
+
 it('a guarded capability loads only its providers after a note, never other relevant plugins', async () => {
   const f = fixture();
   f.ports.list = async () => [plugin('tovu-theme'), { ...plugin('other-topic'), provides: ['other'] }];
