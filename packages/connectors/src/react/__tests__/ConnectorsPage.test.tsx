@@ -543,7 +543,9 @@ describe('connector sign-in resume', () => {
     fireEvent.submit(input.closest('form')!);
     fireEvent.click(await screen.findByRole('button', { name: hostCopy.needsAuthStatus }));
     expect(input.value).toBe('');
-    expect((await screen.findByRole('link', { name: hostCopy.needsAuthStatus })).getAttribute('href')).toBe('https://auth.example/direct');
+    const signIn = await screen.findByRole('link', { name: hostCopy.needsAuthStatus });
+    expect(signIn.getAttribute('href')).toBe('https://auth.example/direct');
+    expect(signIn.classList.contains('jini-connectors-card__action')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Check sign-in status' }));
     await screen.findByText(hostCopy.connectedStatus);
     expect(screen.queryByRole('link', { name: hostCopy.needsAuthStatus })).toBeNull();

@@ -23,6 +23,7 @@
 .jini-connectors-page__controls,
 .jini-connectors-page__url,
 .jini-connectors-card__header,
+.jini-connectors-page__url-status,
 .jini-connectors-card__actions,
 .jini-connectors-tabs {
   display: flex;
@@ -117,7 +118,9 @@
 .jini-connectors-badge--community { border-color: var(--jini-warning, var(--jini-connectors-border)); }
 
 .jini-connectors-page :is(button:not(.jini-connectors-tabs__tab), input:not([type='checkbox']), textarea),
-.jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea) {
+.jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea),
+.jini-connectors-card .jini-connectors-card__action,
+.jini-connectors-dialog .jini-connectors-card__action {
   max-width: 100%;
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--jini-connectors-border);
@@ -125,6 +128,11 @@
   background: transparent;
   color: inherit;
   font: inherit;
+}
+.jini-connectors-card__action:any-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 .jini-connectors-page button:not(:disabled),
 .jini-connectors-dialog button:not(:disabled) { cursor: pointer; }
