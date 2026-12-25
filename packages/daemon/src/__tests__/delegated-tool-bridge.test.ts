@@ -122,11 +122,13 @@ describe('DelegatedToolBridge', () => {
       handler: async () => 'should not run',
       policy: { authorize: () => 'allow' },
     });
-    const asked = Promise.withResolvers<void>();
-    const answer = Promise.withResolvers<'deny'>();
+    let notifyAsked!: () => void;
+    const asked = new Promise<void>(resolve => { notifyAsked = resolve; });
+    let deny!: () => void;
+    const answer = new Promise<'deny'>(resolve => { deny = () => resolve('deny'); });
     const toolExecutor = createToolExecutor({ registry }, { delegate: { onConfirm: () => {
-      asked.resolve();
-      return answer.promise;
+      notifyAsked();
+      return answer;
     } } });
     let now = 100;
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { now: () => now }) });
@@ -134,10 +136,10 @@ describe('DelegatedToolBridge', () => {
     const { run } = await lifecycle.start({ contextRef: 'delegated-tools' });
 
     const execution = bridge.execute({ runId: run.id, toolUseId: 'call-1', toolId: 'confirm-me', principal: { id: 'user-1' }, input: {} });
-    await asked.promise;
+    await asked;
     const openWaits = (await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'approval-wait');
     now = 350;
-    answer.resolve('deny');
+    deny();
     const result = await execution;
 
     expect(result.status).toBe('confirmation-denied');
