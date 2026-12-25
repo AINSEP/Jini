@@ -1,6 +1,6 @@
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
 import type { RoutineAvailability as Availability, RoutineRow, RoutineRunSummary } from '@jini-ai/core/contracts/site/routines';
-import type { RoutineCreateInput, RoutineStore, RoutineUpdateInput } from './routine-store.js';
+import { assertRoutineRevision, type RoutineCreateInput, type RoutineStore, type RoutineUpdateInput } from './routine-store.js';
 import type { RoutineService } from './scheduler.js';
 import type { Routine, RoutineRun } from './types.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
@@ -205,13 +205,14 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       if (denial) return denial;
       const previous = await scopedRoutine(id);
       if (!previous) return missing;
+      // Check the caller's precondition before asking about this snapshot.
+      assertRoutineRevision(previous, options.expectedRevision);
+      const revision = previous.revision;
       const picked = pick(patch, CONFIG_FIELDS);
       const changes = { ...picked, ...commandJobFields(picked) } as RoutineUpdateInput;
       const updated = withUpdatedWarnings(changes, previous, service);
       const approval = await approveChange({ actor, draft: changes, previous, service, agent: options.agent });
       if (approval) return approval;
-      // Bind the write to the revision presented for approval, even if the caller omitted one.
-      const revision = options.expectedRevision ?? previous.revision;
       const currentDenial = options.agent && await gate(actor);
       if (currentDenial) return currentDenial;
       return committed('update', await store.update({ id, patch: updated }, revision === undefined ? {} : { expectedRevision: revision }));

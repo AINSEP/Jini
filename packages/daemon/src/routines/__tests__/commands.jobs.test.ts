@@ -65,6 +65,15 @@ it('requires approval for grants changes and raised limits from agents only', as
   expect(approve).toHaveBeenCalledOnce();
 });
 
+it('rejects a mismatched revision before presenting an update for approval', async () => {
+  const { commands, store, approve, agent } = createFixture();
+  const { id, revision } = await store.create({ ...draft, job: agentRun, prompt: '', target });
+  const patch = { grants: { browser: 'read' } };
+  await expect(commands.update({ actor, id, patch }, { agent, expectedRevision: (revision ?? 0) + 1 })).rejects.toThrow();
+  expect(approve).not.toHaveBeenCalled();
+  expect((await store.get({ id }))?.grants).toBeFalsy();
+});
+
 it.each([
   ['declined', 403, 'ROUTINE_APPROVAL_DECLINED', 'Die Genehmigung wurde abgelehnt.'],
   ['expired', 408, 'ROUTINE_APPROVAL_EXPIRED', 'Die Genehmigung ist abgelaufen.'],
