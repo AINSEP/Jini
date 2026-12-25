@@ -48,6 +48,13 @@ describe('createNoteStore', () => {
     expect(customStore.dir({ dataDir: dataDir })).toBe(join(dataDir, 'memory'));
   });
 
+  it('rejects names that would leave an empty stored identity', async () => {
+    const input = { type: 'user', name: ' \r\n\u2028 ' };
+    await expect(store.createEntry!({ dataDir, input })).rejects.toThrow(/requires/);
+    await expect(store.upsertEntry({ dataDir, input })).rejects.toThrow(/requires/);
+    expect(await store.listEntries({ dataDir })).toEqual([]);
+  });
+
   it('serializes concurrent create attempts for the same note and keeps the first body', async () => {
     const input = { type: 'user', name: 'Preferences', body: 'first request' };
     const results = await Promise.all([
