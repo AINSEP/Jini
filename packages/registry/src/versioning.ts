@@ -152,9 +152,10 @@ function resolveRequestedVersion(entry: RegistryEntry, range: string): string | 
   const base = parseSemver(range.slice(1));
   if (!base) return null;
   const caret = range.startsWith('^');
-  const candidates = versions
-    .filter((version) => !version.yanked)
-    .map((version) => version.version)
+  const availableVersions = versions.length === 0
+    ? [entry.version]
+    : versions.filter((version) => !version.yanked).map((version) => version.version);
+  const candidates = availableVersions
     .filter((version) => {
       const parsed = parseSemver(version);
       return parsed !== null && rangeAdmits(parsed, base, caret);
