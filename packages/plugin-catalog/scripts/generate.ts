@@ -1,5 +1,5 @@
 /** Unpublished release tooling. Reads metadata and hashes files without importing plugin code. */
-import { readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -214,8 +214,13 @@ async function writeCatalog(): Promise<void> {
     integrity: computePluginIntegrity,
   } });
   const temporary = path.join(root, `.catalog-${process.pid}.json`);
-  await writeFile(temporary, JSON.stringify(entries, null, 2) + '\n');
-  await rename(temporary, path.join(root, 'catalog.json'));
+  try {
+    await writeFile(temporary, JSON.stringify(entries, null, 2) + '\n');
+    await rename(temporary, path.join(root, 'catalog.json'));
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
