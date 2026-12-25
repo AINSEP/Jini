@@ -28,13 +28,13 @@ export function createDomVisualOperations(
   { find }: { find: (handle: string, action: string) => Element },
 ): Pick<PageDriver, 'settle' | 'highlight' | 'scrollTo'> {
   /**
-   * Active markers keyed by handle, so re-highlighting the same element restarts rather than
+   * Active markers keyed by element, so re-highlighting the same element restarts rather than
    * stacks — and carrying the styling to put back, which must be captured once, on the first
    * highlight. Re-reading the element on a restart would snapshot the marker itself, and the
    * element would keep it forever: a capability classified `read` precisely because it is
    * transient would permanently change how someone's page looks.
    */
-  const highlights = new Map<string, {
+  const highlights = new WeakMap<HTMLElement, {
     timer: ReturnType<typeof setTimeout>;
     restore: { outline: string; outlineOffset: string; borderRadius: string };
   }>();
@@ -72,7 +72,7 @@ export function createDomVisualOperations(
       // `page-executor.ts` unconditionally reports the highlight as successful — a guaranteed
       // false positive with no way for the caller to tell. Refusing makes that visible instead.
       if (!(element instanceof HTMLElement)) throw new Error(`"${handle}" is not highlightable`);
-      const active = highlights.get(handle);
+      const active = highlights.get(element);
       if (active !== undefined) clearTimeout(active.timer);
 
       // Reuse the first capture on a restart; see the map's own doc for what re-reading would cost.
@@ -88,9 +88,9 @@ export function createDomVisualOperations(
       const timer = setTimeout(() => {
         // Restore what was there rather than clearing: the element may have had its own outline.
         Object.assign(element.style, restore);
-        highlights.delete(handle);
+        highlights.delete(element);
       }, durationMs);
-      highlights.set(handle, { timer, restore });
+      highlights.set(element, { timer, restore });
     },
 
     async scrollTo({ handle }: { handle: string }, _optional: Record<string, never> = {}) {
