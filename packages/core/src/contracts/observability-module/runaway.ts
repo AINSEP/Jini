@@ -77,8 +77,8 @@ export interface RunawaySettings {
   readonly cpuMinutes: number;
   readonly cpuWindowMinutes: number;
   readonly freezesPerHour: number;
-  /** `memory`: how much the process, or its JavaScript heap, may grow within an hour, and the most
-   * the process may hold, in megabytes of 1,000,000 bytes. */
+  /** `memory`: how much the process may grow within an hour, and the most it may hold, in megabytes
+   * of 1,000,000 bytes. The growth limit is also that of its JavaScript heap. */
   readonly memoryGrowthMb: number;
   readonly memoryLimitMb: number;
   /** `growth`: a storage that added this many megabytes or more in each of the last 3 hours, or

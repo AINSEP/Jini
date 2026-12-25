@@ -205,7 +205,7 @@ export function createMemoryGrowthDetector({ now }: { now: () => number }, {
 }: MemoryGrowthOptions & { judgeHeap?: boolean } = {}): MemoryGrowthDetector<MemoryGrowthWarning | HeapGrowthWarning> {
   const histories = new Map<number, History>();
   const caps = { windowMs, maxSamples, maxGapMs };
-  /** A changed kind cannot join two different process lifetimes. */
+  /** A changed kind or backwards clock cannot join two different process lifetimes. */
   function historyFor({ row }: { row: ProcessMemoryReading }, _options = {}): History {
     const previous = histories.get(row.id);
     if (previous && previous.kind === row.kind) return previous;
