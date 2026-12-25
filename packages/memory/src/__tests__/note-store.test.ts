@@ -117,6 +117,27 @@ describe('createNoteStore', () => {
     expect(await store.readEntry({ dataDir, id: original.id })).toEqual(original);
   });
 
+  it('keeps manual index edits made during entry publication and removal', async () => {
+    const index = join(store.dir({ dataDir }), 'INDEX.md');
+    await store.writeIndex({ dataDir, body: '# Notes' });
+    const editing = createNoteStore(config, { filesystem: {
+      ...filesystem,
+      async rename(from, to) {
+        await filesystem.rename(from, to);
+        if (String(to).endsWith('user_a.md')) await filesystem.appendFile(index, '\nDuring write');
+      },
+      async unlink(file) {
+        await filesystem.unlink(file);
+        if (String(file).endsWith('user_a.md')) await filesystem.appendFile(index, '\nDuring delete');
+      },
+    } });
+    const { id } = await editing.upsertEntry({ dataDir, input: { type: 'user', name: 'A' } });
+    expect(await store.readIndex({ dataDir })).toContain('During write');
+    await editing.deleteEntry({ dataDir, id });
+    expect(await store.readIndex({ dataDir })).toContain('During delete');
+    expect(await store.readIndex({ dataDir })).not.toContain('user_a.md');
+  });
+
   it('does not publish a note over an unreadable index', async () => {
     await store.writeIndex({ dataDir, body: '# Existing index' });
     const failure = Object.assign(new Error('Could not read note index'), { code: 'EIO' });

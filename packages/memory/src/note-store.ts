@@ -441,10 +441,9 @@ function parseIndexLinkIds(indexBody: string): Set<string> {
   return ids;
 }
 
-async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string },
-  { indexSnapshot }: { indexSnapshot: string },
-): Promise<void> {
-  const current = indexSnapshot;
+async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string }): Promise<void> {
+  // A manual edit can land while the entry file is being published.
+  const current = await readIndex(s, { dataDir }, { strict: true });
   const lines = current.split(/\r?\n/);
   const link = `${id}.md`;
   const safeName = escapeIndexText(name) || id;
@@ -461,9 +460,10 @@ async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, descr
   await writeIndex(s, { dataDir, body: lines.join('\n') }, { silent: true });
 }
 
-async function removeIndexLine(s: NoteStoreState, { dataDir, id, indexSnapshot }: { dataDir: string; id: string; indexSnapshot: string }): Promise<void> {
+async function removeIndexLine(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
   const link = `${id}.md`;
-  const lines = indexSnapshot.split(/\r?\n/).filter((line) => {
+  const current = await readIndex(s, { dataDir }, { strict: true });
+  const lines = current.split(/\r?\n/).filter((line) => {
     const m = INDEX_LINK_RE.exec(line);
     return !m || m[2] !== link;
   });
@@ -488,10 +488,10 @@ async function writeEntryFile(s: NoteStoreState, { dataDir, id, input }: { dataD
 }
 
 async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput },
-  { silent, source, strict = false, indexSnapshot }: { silent?: boolean; source?: string; strict?: boolean; indexSnapshot: string },
+  { silent, source, strict = false }: { silent?: boolean; source?: string; strict?: boolean } = {},
 ): Promise<NoteEntry> {
   const { name, description = '' } = input;
-  await ensureIndexHasEntry(s, { dataDir, id, name, description }, { indexSnapshot });
+  await ensureIndexHasEntry(s, { dataDir, id, name, description });
   const entry = await readEntry(s, { dataDir, id }, { strict });
   if (!entry) throw new Error('failed to read note entry after write');
   if (!silent) emitChange(s, buildUpsertChangeEvent({ entry }, { source }));
@@ -500,9 +500,9 @@ async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dat
 
 async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, optional: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
   const id = checkedEntryId(s, input);
-  const indexSnapshot = await readIndex(s, { dataDir }, { strict: true });
+  await readIndex(s, { dataDir }, { strict: true });
   await writeEntryFile(s, { dataDir, id, input });
-  return finishEntryWrite(s, { dataDir, id, input }, { ...optional, indexSnapshot });
+  return finishEntryWrite(s, { dataDir, id, input }, optional);
 }
 
 function matchesNoteIdentity(note: NoteEntrySummary, input: Pick<NoteUpsertInput, 'name' | 'type'>): boolean {
@@ -528,16 +528,16 @@ async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   if (existing && !replace) return { kind: 'exists' };
   const target = { dataDir, id: existing?.id ?? id, input };
   // Read the index before publication so a read failure leaves both files intact.
-  const indexSnapshot = await readIndex(s, { dataDir }, { strict: true });
+  await readIndex(s, { dataDir }, { strict: true });
   if (!await writeEntryFile(s, target, { exclusive: !existing })) return { kind: 'exists' };
-  const entry = await finishEntryWrite(s, target, { strict: true, indexSnapshot });
+  const entry = await finishEntryWrite(s, target, { strict: true });
   return { kind: existing ? 'replaced' : 'created', entry };
 }
 
 async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
   if (!isValidId(id)) return;
   const { fsp } = s;
-  const indexSnapshot = await readIndex(s, { dataDir }, { strict: true });
+  await readIndex(s, { dataDir }, { strict: true });
   await s.assertHeld?.();
   try {
     // Unlink removes the directory entry without following symlinks.
@@ -546,7 +546,7 @@ async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string
   } catch (error) {
     if (!isMissingFile(error)) throw error;
   }
-  await removeIndexLine(s, { dataDir, id, indexSnapshot });
+  await removeIndexLine(s, { dataDir, id });
   emitChange(s, { kind: 'delete', id });
 }
 
