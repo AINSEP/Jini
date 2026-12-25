@@ -171,8 +171,23 @@ export function translateToolResultEvent({ rawEvent }: { readonly rawEvent: Reco
       // Parsers move a result's images here (see agent-runtime's `splitMcpResultImages`); dropping
       // the field would lose the screenshot, since it is no longer inside `content`.
       ...(Array.isArray(rawEvent.media) && rawEvent.media.length > 0 ? { media: rawEvent.media } : {}),
+      ...nativeChildThreads(rawEvent.childThreads),
     },
   };
+}
+
+function nativeChildThreads(value: unknown): {
+  childThreads?: readonly { threadId: string; status?: string }[];
+} {
+  if (!Array.isArray(value)) return {};
+  const childThreads = value.slice(0, 32).flatMap((entry: unknown) => {
+    const record = { value: entry };
+    if (!isRecord(record)) return [];
+    const { threadId, status } = record.value;
+    if (typeof threadId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(threadId)) return [];
+    return [{ threadId, ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
+  });
+  return childThreads.length === 0 ? {} : { childThreads };
 }
 
 function translateUsageEvent(rawEvent: Record<string, unknown>): AgentRuntimeEventTranslation {

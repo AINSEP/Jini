@@ -114,6 +114,15 @@ function safeToolLink(value: string, settings: AiTraceRowSettings): string | nul
   return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(value) && mask({ text: value, secrets: settings.secrets }) === value ? value : null;
 }
 
+function childThreadJson({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): string | null {
+  if (!event.childThreads) return null;
+  const safe = event.childThreads.slice(0, 32).flatMap(({ threadId, status }) => {
+    if (!safeToolLink(threadId, settings)) return [];
+    return [{ threadId, status: errorCode({ code: status, settings }) }];
+  });
+  return safe.length === 0 ? null : JSON.stringify(safe);
+}
+
 function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   const output = captured({ value: event.output, settings });
@@ -131,6 +140,7 @@ function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTra
     failure_stage: errorCode({ code: event.failureStage, settings }),
     bridge_tool_use_id: event.bridgeToolUseId === undefined ? null : safeToolLink(event.bridgeToolUseId, settings),
     delegated_tool_use_id: event.delegatedToolUseId === undefined ? null : safeToolLink(event.delegatedToolUseId, settings),
+    child_threads_json: childThreadJson({ event, settings }),
     started_at: whole(event.startedAt), ended_at: whole(event.endedAt),
   } });
 }

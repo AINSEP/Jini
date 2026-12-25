@@ -24,6 +24,7 @@ import type {
   RunCancelRequest,
   RunChunkPayload,
   RunErrorPayload,
+  RunEndPayload,
   RunProtocolEvent,
   RunStartupTimingPayload,
   RunStatus,
@@ -113,6 +114,8 @@ export interface FinishRunInput {
   readonly sessionRef?: string;
   /** Specific terminal reason carried onto the durable end entry, e.g. `max_tool_turns`. */
   readonly reason?: string;
+  /** Evidence from the owner of a non-process terminal transition. */
+  readonly failure?: NonNullable<RunEndPayload['failure']>;
 }
 
 export interface ResumeRunResult {
@@ -173,7 +176,7 @@ export interface RunLifecycle {
    * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
    * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
    */
-  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason">): Promise<RunStatus>;
+  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason" | "failure">): Promise<RunStatus>;
   resume(args: { readonly runId: string }): Promise<ResumeRunResult>;
   /**
    * Suspends the slow-run watchdog for `runId` while a daemon-managed operation of legitimately

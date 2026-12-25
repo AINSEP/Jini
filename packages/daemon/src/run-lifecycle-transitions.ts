@@ -134,6 +134,7 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
     record.terminalEndEntry = endEntry;
     delete record.lastFailure;
     delete record.timing;
+    delete record.watchdogExpiry;
     delete record.stderrTail;
     trackTerminalRun(finishInput.runId, record, endEntry.recordedAt);
     const endEvent = toRunEvent({ runId: finishInput.runId, entry: endEntry });
@@ -147,8 +148,18 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
   }
 }
 
+function watchdogFinish({ record, finishInput }: { record: RunRecord; finishInput: FinishRunInput }): FinishRunInput {
+  const expiry = record.watchdogExpiry;
+  if (expiry === undefined || finishInput.status === 'succeeded') return finishInput;
+  if (expiry.completed) return { ...finishInput, status: 'succeeded', code: null, signal: null, resumable: false };
+  return {
+    ...finishInput, status: 'failed', resumable: false,
+    failure: { code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog', nativeEventText: 'Stopped by inactivity watchdog' },
+  };
+}
+
 export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, sealEmits }: { requireRun: ReturnType<typeof createRunLookup>; eventLog: EventLog; trackTerminalRun: ReturnType<typeof createTerminalRunTracker>; sealEmits?: (record: RunRecord) => Promise<() => void> }): RunLifecycle["finish"] {
-  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef" | "reason"> = {}): Promise<RunStatus> {
+  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef" | "reason" | "failure"> = {}): Promise<RunStatus> {
     const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
     const record = requireRun(finishInput.runId);
     await record.startPromise;
@@ -158,7 +169,7 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, 
     if (isTerminalRunState({ state: record.status.state })) {
       return toPublicStatus(record);
     }
-    const finishing = commitFinish({ record, finishInput, eventLog, trackTerminalRun, sealEmits });
+    const finishing = commitFinish({ record, finishInput: watchdogFinish({ record, finishInput }), eventLog, trackTerminalRun, sealEmits });
     record.finishPromise = finishing;
     try {
       return await finishing;

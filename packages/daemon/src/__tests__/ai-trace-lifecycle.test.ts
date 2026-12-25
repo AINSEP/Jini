@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRecordingAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createInMemoryEventLog } from '../event-log.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
@@ -100,4 +100,46 @@ describe('default session id', () => {
     await traced.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
     expect(sink.events[0]).toMatchObject({ sessionId });
   });
+});
+
+it('records a driver cleanup cancellation as a watchdog failure without an HTTP status', async () => {
+  vi.useFakeTimers();
+  try {
+    const { traced, sink } = tracedLifecycle();
+    const { run: { id: runId } } = await traced.start({ contextRef: 'chat' }, { inactivityTimeoutMs: 10 });
+    traced.onCancelRequested({ runId, listener: () => {
+      void traced.finish({ runId, status: 'cancelled', code: null, signal: 'SIGTERM', resumable: true });
+    } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await traced.get({ runId })).toMatchObject({ state: 'failed', failure: {
+      code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog',
+    } });
+    const finished = sink.events.find(event => event.kind === 'run_finished');
+    expect(finished).toMatchObject({ outcome: 'failed', error: { failure: {
+      code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog',
+    } } });
+    expect(finished?.error?.failure).not.toHaveProperty('status');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps native failure and child-thread facts in the committed trace and hides protected text', async () => {
+  const sink = createRecordingAiTraceSink();
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { readExactSecrets: () => ['private-thread', 'sensitive-detail'] });
+  const traced = withAiTracing({ lifecycle, sink }, { capture: 'full' });
+  const { run: { id: runId } } = await traced.start({ contextRef: 'chat' });
+  await traced.emit({ runId, input: { event: 'agent', data: { type: 'tool_use', id: 't', name: 'delegate', input: {} } } });
+  await traced.emit({ runId, input: { event: 'agent', data: { type: 'tool_result', toolUseId: 't', content: '',
+    childThreads: [{ threadId: 'child-1', status: 'errored' }, { threadId: 'private-thread' }] } } });
+  await traced.emit({ runId, input: { event: 'error', data: {
+    message: 'Connection ended', failure: { code: 'AGENT_EXECUTION_FAILED', nativeEventType: 'turn.failed',
+      nativeThreadId: 'parent-1', nativeEventText: 'Connection ended: sensitive-detail' },
+  } } });
+  await traced.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+  expect(sink.events.find(event => event.kind === 'tool_call')).toMatchObject({ childThreads: [{ threadId: 'child-1', status: 'errored' }] });
+  expect(sink.events.at(-1)).toMatchObject({ error: { failure: {
+    nativeEventType: 'turn.failed', nativeThreadId: 'parent-1', nativeEventText: expect.stringContaining('Connection ended: [REDACTED:'),
+  } } });
+  expect(JSON.stringify(sink.events)).not.toMatch(/private-thread|sensitive-detail/);
 });

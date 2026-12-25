@@ -341,7 +341,19 @@ function countTool(c: RecorderCtx, { tool, isError }: { tool: PendingTool; isErr
   if (isError && previous !== true) c.totals.toolErrors += 1;
 }
 
-function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; errorMessage?: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; abandoned?: true } }): void {
+function toolChildThreads(c: RecorderCtx, value: unknown): Pick<Extract<AiTraceEvent, { kind: 'tool_call' }>, 'childThreads'> {
+  if (!Array.isArray(value)) return {};
+  const childThreads = value.slice(0, 32).flatMap((entry: unknown) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const { threadId, status } = entry as { threadId?: unknown; status?: unknown };
+    const safeId = safeCode(c, { code: str(threadId) });
+    if (!safeId || !/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(safeId)) return [];
+    return [{ threadId: safeId, ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
+  });
+  return childThreads.length === 0 ? {} : { childThreads };
+}
+
+function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; errorMessage?: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; childThreads?: unknown; abandoned?: true } }): void {
   const content = result.content ?? '';
   const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
   let errorClass: AiToolErrorClass | null = null;
@@ -349,7 +361,7 @@ function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result:
   countTool(c, { tool, isError: result.isError });
   const media = mediaSummary({ media: result.media });
   record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
-    ...abandonedEvidence(result),
+    ...abandonedEvidence(result), ...toolChildThreads(c, result.childThreads),
     ...(tool.bridgeToolUseId ? { bridgeToolUseId: tool.bridgeToolUseId } : {}),
     ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...toolErrorText(c, result), ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media });
 }
@@ -431,7 +443,7 @@ function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   // Some CLI streams name the bridge call only on the result.
   const link = safeCode(c, { code: str(event.delegatedToolUseId) });
   const linked = linkToolResult(c, { tool, link });
-  emitTool(c, { tool: linked, result: { content: typeof event.content === 'string' ? event.content : null, errorMessage: str(event.errorMessage), isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media } });
+  emitTool(c, { tool: linked, result: { content: typeof event.content === 'string' ? event.content : null, errorMessage: str(event.errorMessage), isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media, childThreads: event.childThreads } });
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request
@@ -536,11 +548,13 @@ function terminalError(c: RecorderCtx, { outcome, error, fallbackErrorCode }: {
 function capturedFailure(c: RecorderCtx, evidence: FailureRecord | undefined): FailureRecord | undefined {
   if (!evidence) return undefined;
   const safe = fromThrown({ error: evidence }, { exactSecrets: c.options.exactSecrets, runId: c.runId });
-  const { vendorMessage, stderrTail, ...metadata } = safe;
+  const { vendorMessage, stderrTail, nativeEventText, ...metadata } = safe;
   const full = c.captureOptions.mode === 'full';
-  const message = full ? capture({ c, text: vendorMessage })?.text : failureText(c, vendorMessage);
+  const errorText = full ? (text: string | undefined) => capture({ c, text })?.text : (text: string | undefined) => failureText(c, text);
+  const message = errorText(vendorMessage);
   const tail = full ? capture({ c, text: stderrTail })?.text : undefined;
-  return { ...metadata, ...(message && { vendorMessage: message }), ...(tail && { stderrTail: tail }) };
+  const nativeText = errorText(nativeEventText);
+  return { ...metadata, ...(message && { vendorMessage: message }), ...(tail && { stderrTail: tail }), ...(nativeText && { nativeEventText: nativeText }) };
 }
 
 function failureText(c: RecorderCtx, vendorMessage: string | undefined): string | null {

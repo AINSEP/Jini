@@ -39,13 +39,16 @@ describe('SQLite run evidence', () => {
     recorder.start({});
     recorder.observe({ type: 'status', label: 'requesting', model: 'changed' });
     recorder.observe({ type: 'tool_use', name: 'read', id: 'call' });
-    recorder.observe({ type: 'tool_result', toolUseId: 'call', isError: true, content: 'private output', errorMessage: 'ENOENT: no such file' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'call', isError: true, content: 'private output', errorMessage: 'ENOENT: no such file',
+      childThreads: [{ threadId: 'child-1', status: 'errored' }] });
     recorder.observe({ type: 'tool_use', name: 'read', id: 'good' });
     recorder.observe({ type: 'tool_result', toolUseId: 'good', isError: false, content: 'private' });
     recorder.finish({ outcome: 'succeeded' });
     await store.flush({});
     const timeline = await readTraceTimeline({ db, by: { runId: 'run' } });
     expect(timeline.run).toMatchObject([{ model: 'launch', outcome: 'succeeded', summary: 'succeeded_with_tool_errors', tool_errors: 1 }]);
+    expect(timeline.events.find(event => event.kind === 'tool_call' && event.is_error === 1))
+      .toMatchObject({ child_threads_json: JSON.stringify([{ threadId: 'child-1', status: 'errored' }]) });
     expect(JSON.stringify(timeline)).not.toContain('private');
     // A failed call's error message is kept; its output and a successful result are not.
     expect(await db.query({ sql: 'SELECT output_text FROM tool_calls ORDER BY is_error DESC' }))

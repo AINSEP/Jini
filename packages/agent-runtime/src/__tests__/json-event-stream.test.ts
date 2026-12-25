@@ -117,7 +117,9 @@ describe('createJsonEventStreamHandler (codex)', () => {
       { type: 'usage', inputSumsModelCalls: true, usage },
     ]);
     const failed = feed('codex', [{ type: 'error', message: helperFailure }, { type: 'turn.failed', error: { message: 'later' } }]);
-    expect(failed).toEqual([{ type: 'error', message: helperFailure }]);
+    expect(failed).toEqual([{ type: 'error', message: helperFailure, failure: {
+      code: 'AGENT_EXECUTION_FAILED', vendorMessage: helperFailure, nativeEventType: 'turn.failed', nativeEventText: 'later',
+    } }]);
   });
 
   it('swallows a second fatal error event once one has already been emitted', () => {
@@ -1790,14 +1792,22 @@ describe('remaining narrow branch closures across handlers', () => {
 
   it('reads a plain "error" field (not "message") for a codex error frame', () => {
     const events = feed('codex', [{ type: 'error', error: 'invalid token via the error field' }]);
-    expect(events[0]).toEqual({ type: 'error', message: 'invalid token via the error field' });
+    expect(events[0]).toEqual({ type: 'error', message: 'invalid token via the error field', failure: {
+      code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'invalid token via the error field',
+      nativeEventType: 'error', nativeEventText: 'invalid token via the error field',
+    } });
   });
 
   it('reads a plain "message" field (not "error") for the first codex turn.failed frame in a fresh stream', () => {
     const events = feed('codex', [
+      { type: 'thread.started', thread_id: 'thread-1' },
       { type: 'turn.failed', message: 'first and only turn failure without an error field' },
     ]);
-    expect(events[0]).toEqual({ type: 'error', message: 'first and only turn failure without an error field' });
+    expect(events[1]).toEqual({
+      type: 'error', message: 'first and only turn failure without an error field',
+      failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'first and only turn failure without an error field',
+        nativeEventType: 'turn.failed', nativeThreadId: 'thread-1', nativeEventText: 'first and only turn failure without an error field' },
+    });
   });
 
   it('defaults the Bash command to an empty string when item.started/command_execution has no command field', () => {
@@ -1819,13 +1829,17 @@ describe('remaining narrow branch closures across handlers', () => {
 });
 
 it('Codex native collaboration is reported once, and external MCP named Bash stays distinguishable from the shell', () => {
-  const item = { id: 'agent-1', type: 'collab_tool_call', tool: 'spawn_agent', prompt: 'private delegation' };
+  const item = { id: 'agent-1', type: 'collab_tool_call', tool: 'spawn_agent', prompt: 'private delegation',
+    receiver_thread_ids: ['child-1'], agents_states: { 'child-1': { status: 'errored', message: 'Tool server did not connect' } } };
   const events = feed('codex', [{ type: 'item.started', item }, { type: 'item.completed', item },
     { type: 'item.completed', item: { id: 'mcp-1', type: 'mcp_tool_call', server: 'chrome', tool: 'Bash', arguments: {}, status: 'completed' } }]);
   expect(events.filter(event => event.type === 'tool_use')).toEqual([
     { type: 'tool_use', id: 'agent-1', name: 'spawn_agent', input: {} },
     { type: 'tool_use', id: 'mcp-1', name: 'mcp__chrome__Bash', input: {} },
   ]);
+  expect(events.find(event => event.toolUseId === 'agent-1')).toMatchObject({
+    childThreads: [{ threadId: 'child-1', status: 'errored' }], isError: true, errorMessage: 'Tool server did not connect',
+  });
   expect(JSON.stringify(events)).not.toContain('private delegation');
 });
 describe('pinned behaviour before the complexity refactor', () => {

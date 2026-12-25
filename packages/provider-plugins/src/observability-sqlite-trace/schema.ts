@@ -260,6 +260,14 @@ async function ensureDiagnosticColumns(db: SqliteTraceDatabase): Promise<void> {
   } });
 }
 
+async function ensureChildThreadColumn(db: SqliteTraceDatabase): Promise<void> {
+  const present = async () => (await db.query({ sql: "SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'child_threads_json'" })).length > 0;
+  if (await present()) return;
+  await db.transaction({ work: async () => {
+    if (!(await present())) await db.exec({ sql: 'ALTER TABLE tool_calls ADD COLUMN child_threads_json TEXT' });
+  } });
+}
+
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; retentionAge?: number | undefined }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
@@ -275,6 +283,7 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   await ensureTurnColumns(db);
   await ensureErrorColumns(db);
   await ensureDiagnosticColumns(db);
+  await ensureChildThreadColumn(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session

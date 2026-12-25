@@ -158,6 +158,8 @@ export type RunAgentPayload =
       errorMessage?: string;
       /** The call may or may not have run; `@jini-ai/chat` keeps a repeat blocked until verified. */
       outcome?: 'unknown';
+      /** Child threads explicitly associated with this native tool result. */
+      childThreads?: readonly { readonly threadId: string; readonly status?: string }[];
       /** Optional v1 echo hint; only a daemon-verified match may replace content with a note. */
       delegatedToolUseId?: string;
     }

@@ -236,6 +236,9 @@ export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appen
     await appendStartOrRollback(runId, record, startInput);
 
     armWatchdogIfConfigured({ record: record, timeoutMs: startInput.inactivityTimeoutMs, onTimeout: (expiry) => {
+      // A stop requested by the owner retains its own outcome.
+      if (record.lastCancelRequest !== undefined || record.finishPromise !== undefined) return;
+      record.watchdogExpiry = expiry ?? { completed: false };
       void handleInactivityTimeout(runId, expiry);
     } }, startInput.watchdog);
     armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {

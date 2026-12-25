@@ -21,6 +21,7 @@ const traceFailure = z.object({
   code: z.string().max(128), status: z.number().optional(), runId: z.string().max(256).optional(),
   vendorMessage: z.string().max(2048).optional(), stderrTail: z.string().max(2048).optional(),
   signal: z.string().max(64).optional(), exitCode: z.number().optional(),
+  nativeEventType: z.string().max(64).optional(), nativeThreadId: z.string().max(96).optional(), nativeEventText: z.string().max(512).optional(),
 });
 const aiTraceEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("run_started"), traceId: id, runId: id, at: z.number(), agentId: id, provider: z.string().nullable(), model: z.string().nullable(), sessionId: z.string().nullable(), input: captured, tags: z.array(z.string()) }),
@@ -31,6 +32,7 @@ const aiTraceEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("tool_call"), traceId: id, toolCallId: id, turnId: id, name: z.string(), input: captured, output: captured, isError: z.boolean(),
     errorClass: z.enum(["input_validation", "execution", "denied", "timeout"]).nullable(), failureStage: z.enum(["invalid_envelope", "invalid_command_arguments"]).optional(),
     imageCount: z.number().optional(), imageBytes: z.number().optional(), errorText: z.string().max(1024).optional(),
+    childThreads: z.array(z.object({ threadId: z.string().max(96), status: z.string().max(24).optional() })).max(32).optional(),
     startedAt: z.number(), endedAt: nullableNumber }),
   z.object({ kind: z.literal("run_finished"), traceId: id, at: z.number(), outcome: z.enum(["succeeded", "failed", "cancelled"]),
     error: z.object({ message: z.string(), code: z.string().nullable(), content: captured.optional(), failure: traceFailure.optional(),
