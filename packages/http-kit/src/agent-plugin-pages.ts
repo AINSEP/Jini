@@ -64,7 +64,7 @@ async function readNavEntry<Plugin extends TrustedPluginPage>(verdict: PluginVer
 }
 
 /** Reads navigation contributions for a workspace that the host has already authorized. */
-export async function readAgentPluginPageNav<Plugin extends TrustedPluginPage>({ workspaceId, ports }: {
+async function readAgentPluginPageNav<Plugin extends TrustedPluginPage>({ workspaceId, ports }: {
   workspaceId: string;
   ports: Pick<AgentPluginPageReaderPorts<Plugin>, 'findTrustedPluginPackages'>;
 }) {
@@ -131,7 +131,7 @@ export function createAgentPluginPageHandler<Plugin extends TrustedPluginPage>(
   { basePath = '/api/agent-plugins/pages', versionedAssets = false }: AgentPluginPageOptions = {},
 ) {
   const pending = new WeakMap<Plugin, PageLoad>();
-  return async ({ workspaceId, pluginId, assetPath, assetDigest }: {
+  const handle = async ({ workspaceId, pluginId, assetPath, assetDigest }: {
     workspaceId: string; pluginId: string; assetPath?: string | undefined;
     /** The digest from a `/versions/<digest>/assets/` address. */
     assetDigest?: string | undefined;
@@ -145,6 +145,9 @@ export function createAgentPluginPageHandler<Plugin extends TrustedPluginPage>(
     const assetBase = basePath + '/' + encodeURIComponent(pluginId) + version + '/assets/';
     return servePage({ plugin: match.trusted, workspaceId, assetBase, assetPath, assetDigest, ports, pending });
   };
+  return Object.assign(handle, {
+    readNav: ({ workspaceId }: { workspaceId: string }) => readAgentPluginPageNav({ workspaceId, ports }),
+  });
 }
 
 /** Mounts workspace-authorized fragment and asset endpoints for all declared plugin pages. */

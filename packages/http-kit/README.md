@@ -245,7 +245,7 @@ For host navigation, add `route` and `label` next to `html` under
 `extensions.jini.page`. Use a slash-prefixed route with letters, digits,
 underscores, or hyphens in each segment. The optional `icon` and `group` are host
 identifiers. The optional numeric `order` defaults to zero for sorting.
-`readAgentPluginPageNav({ workspaceId, ports })` reads those declarations from
+The handler's `readNav({ workspaceId })` method reads those declarations from
 active trusted plugins in an already-authorized workspace and returns entries
 with the plugin ID and an HTML view descriptor. Labels are plugin-provided
 text. The host resolves route conflicts and renders the view using the

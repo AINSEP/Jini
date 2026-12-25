@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { readAgentPluginPageNav } from '../agent-plugin-pages.js';
+import { createAgentPluginPageHandler } from '../agent-plugin-pages.js';
 
 it('reads only valid active trusted navigation declarations and orders them by priority', async () => {
   const page = { route: '/library', label: 'Library', html: 'ui/index.html', group: 'content', icon: 'book' };
@@ -14,7 +14,8 @@ it('reads only valid active trusted navigation declarations and orders them by p
     plugin('overview', { ...page, label: 'Overview', route: '/overview' }),
   ]);
 
-  const entries = await readAgentPluginPageNav({ workspaceId: 'workspace', ports: { findTrustedPluginPackages } });
+  const handler = createAgentPluginPageHandler({ ports: { findTrustedPluginPackages, readFragment: vi.fn(), readAsset: vi.fn() } });
+  const entries = await handler.readNav({ workspaceId: 'workspace' });
 
   expect(findTrustedPluginPackages).toHaveBeenCalledExactlyOnceWith({
     workspaceId: 'workspace', filename: 'plugin.json', contribution: 'plugin pages', requireActive: true,
