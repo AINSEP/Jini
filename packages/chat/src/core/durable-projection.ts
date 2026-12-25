@@ -1,4 +1,4 @@
-import { isDisplayDiagnostic } from './run-events/display-diagnostic.js';
+import { displayDiagnosticText } from './run-events/display-diagnostic.js';
 import { processExitNotice } from './run-events/process-exit.js';
 import { failureReason, fromThrown } from '@jini-ai/core/redaction';
 import { CONTINUATION_DIVIDER } from "./durable-runs/continuation.js";
@@ -118,8 +118,8 @@ type SavedFailure = NonNullable<ReturnType<typeof savedFailureRecord>>;
 
 function reportedFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
   const { vendorMessage, stderrTail } = failure;
-  return vendorMessage?.split('\n').map(line => line.trim()).find(isDisplayDiagnostic)
-    ?? stderrTail?.split('\n').map(line => line.trim()).findLast(isDisplayDiagnostic);
+  return vendorMessage?.split('\n').map(displayDiagnosticText).find(Boolean)
+    ?? stderrTail?.split('\n').map(displayDiagnosticText).findLast(Boolean);
 }
 
 /** The one line that says what went wrong, from whatever the record has. */
@@ -170,9 +170,9 @@ function failedRunNotice(events: ChatMessage['events']): string {
   const notice = lastTerminalNotice(events);
   if (notice?.kind !== 'status') return 'This turn failed.';
   const exit = savedProcessExit(notice);
-  const detail = (exit?.preceding ?? notice.detail)?.split('\n').filter(isDisplayDiagnostic).join('\n');
+  const detail = (exit?.preceding ?? notice.detail)?.split('\n').map(displayDiagnosticText).filter(Boolean).join('\n');
   if (exit && !detail) return exit.reason;
-  const label = isDisplayDiagnostic(notice.label) ? notice.label : 'This turn failed.';
+  const label = displayDiagnosticText(notice.label) ?? 'This turn failed.';
   return terminalStatusText({ notice: { ...notice, label, detail: detail ?? '' }, canceled: false });
 }
 
