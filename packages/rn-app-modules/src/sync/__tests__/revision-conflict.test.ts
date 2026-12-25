@@ -3,6 +3,20 @@ import { createSyntheticSyncFixture } from '../testing/index.js';
 import { note } from './support.js';
 
 describe('two writes against one revision', () => {
+  it('keeps a newer edit visible when an earlier push finishes late', async () => {
+    const fixture = createSyntheticSyncFixture();
+    await fixture.signIn();
+    await fixture.client.write({ id: 'note-1', value: note({ title: 'first' }) });
+    fixture.barrier.arm('local.applyPush');
+    const pushing = fixture.client.push();
+    await fixture.barrier.whenSuspended();
+    const edit = await fixture.client.write({ id: 'note-1', value: note({ title: 'second' }) });
+    fixture.barrier.release();
+    await pushing;
+    expect(await fixture.client.get({ id: 'note-1' })).toEqual(edit.record);
+    expect((await fixture.client.status()).pending).toBe(1);
+  });
+
   it('queues a second edit on the same base and yields a typed server conflict', async () => {
     const fixture = createSyntheticSyncFixture();
     await fixture.signIn();

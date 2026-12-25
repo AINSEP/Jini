@@ -18,6 +18,7 @@ import type { SyncBarrier } from './barrier.js';
 
 interface ScopeState<T> {
   readonly records: Map<string, SyncRecord<T>>;
+  readonly optimistic: Map<string, string>;
   readonly queue: Map<string, QueuedMutation<T>>;
   /** Mutation ids in dispatch order, oldest first. */
   readonly order: string[];
@@ -26,11 +27,12 @@ interface ScopeState<T> {
 }
 
 function emptyScope<T>(): ScopeState<T> {
-  return { records: new Map(), queue: new Map(), order: [], cursor: null, cursorEpoch: null };
+  return { optimistic: new Map(), records: new Map(), queue: new Map(), order: [], cursor: null, cursorEpoch: null };
 }
 
 function cloneScope<T>(state: ScopeState<T>): ScopeState<T> {
   return {
+    optimistic: new Map(state.optimistic),
     records: new Map(state.records), queue: new Map(state.queue), order: [...state.order],
     cursor: state.cursor, cursorEpoch: state.cursorEpoch,
   };
@@ -140,6 +142,7 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
       }
       const state = cloneScope(writeState({ scope: grant.scope }));
       state.records.set(record.id, snapshotRecord({ record }));
+      state.optimistic.set(record.id, mutation.mutationId);
       faults?.checkpoint('local.commitWrite.record');
       state.queue.set(mutation.mutationId, Object.freeze({ ...mutation }));
       state.order.push(mutation.mutationId);
@@ -190,9 +193,9 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
       state.records.clear();
       for (const record of records) state.records.set(record.id, snapshotRecord({ record }));
       // Keep unacknowledged edits visible until the server settles them.
-      for (const entry of state.queue.values()) {
-        const head = prior.get(entry.id);
-        if (entry.status === 'pending' && head) state.records.set(entry.id, head);
+      for (const id of state.optimistic.keys()) {
+        const head = prior.get(id);
+        if (head) state.records.set(id, head);
       }
       faults?.checkpoint('local.saveSnapshot.beforeCursor');
       state.cursor = cursor;
@@ -213,6 +216,7 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
 function applyChange<T>({ state, change }: { state: ScopeState<T>; change: SyncChange<T> }): void {
   const existing = state.records.get(change.id);
   if (existing !== undefined && change.revision <= existing.revision) return;
+  state.optimistic.delete(change.id);
   if (change.deleted) {
     state.records.set(change.id, Object.freeze({
       id: change.id, value: (change.value as T), revision: change.revision, deleted: true,
@@ -231,16 +235,19 @@ function applyChange<T>({ state, change }: { state: ScopeState<T>; change: SyncC
  */
 function applyPushResult<T>({ state, result }: { state: ScopeState<T>; result: PushMutationResult<T> }): void {
   const entry = state.queue.get(result.mutationId);
-  if (!entry) return;
+  if (!entry || entry.status !== 'pending') return;
+  // A delayed answer settles its queue entry even if a newer write or pull owns the head.
+  if (state.optimistic.get(entry.id) === result.mutationId) {
+    state.optimistic.delete(entry.id);
+    if (result.record) state.records.set(entry.id, snapshotRecord({ record: result.record }));
+  }
   if (result.status === 'applied' || result.status === 'duplicate') {
-    if (result.record) state.records.set(result.record.id, snapshotRecord({ record: result.record }));
     state.queue.delete(result.mutationId);
     // Keep `order` in step with `queue` so a settled id is never listed again.
     const index = state.order.indexOf(result.mutationId);
     if (index !== -1) state.order.splice(index, 1);
   } else if (result.status === 'conflict') {
     // The pending edit is preserved; the head follows the server and the entry is flagged.
-    if (result.record) state.records.set(result.record.id, snapshotRecord({ record: result.record }));
     state.queue.set(result.mutationId, Object.freeze({ ...entry, status: 'conflict', message: result.message }));
   } else {
     state.queue.set(result.mutationId, Object.freeze({ ...entry, status: 'failed', message: result.message }));
