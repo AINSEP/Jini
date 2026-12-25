@@ -27,6 +27,8 @@ const FIELDS: readonly (readonly [NumberSetting, string])[] = [
   ['freezesPerHour', 'Freezes within an hour'],
   ['memoryGrowthMb', 'Memory: growth within an hour, in MB'],
   ['memoryLimitMb', 'Memory: most in use, in MB'],
+  ['storageHourlyMb', 'Storage: growth in each of 3 hours in a row, in MB'],
+  ['storageJumpMb', 'Storage: growth within an hour, in MB'],
   ['interruptAfterMinutes', 'Interrupt after this many minutes'],
 ];
 

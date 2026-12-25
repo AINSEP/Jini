@@ -303,8 +303,8 @@ reads the page shows. Pass the server's `reader` as `traceTimings`, `clear` as `
 ## Work that does not stop
 
 `createRunawayWatch` warns about a call that keeps repeating at a steady rate, a processor that
-stays busy, a process that keeps freezing and, when the tick is given `rssBytes`, memory that is
-over its limit or keeps growing. The host reports and ticks it; it reads only the clock
+stays busy, a process that keeps freezing, memory that is over its limit or keeps growing (when
+the tick is given `rssBytes`) and storage that keeps growing (when it is given `storage` sizes). The host reports and ticks it; it reads only the clock
 it is given, starts no timer and saves nothing. A warning holds names your code owns, counts and
 times, so pass names like a route pattern or an operation name, never a URL with ids in it.
 
@@ -338,6 +338,9 @@ setInterval(() => watch.tick({ cpuCores: coresUsedSinceLastTick() }), 60_000);
   they never raise a warning.
 - A `memory` warning says in `memoryValue` whether `value` is the memory `in_use` (over
   `memoryLimitMb`, held for 15 minutes) or the memory `added` within the hour (`memoryGrowthMb`).
+- A `growth` warning is about one storage: it added `storageHourlyMb` (5) or more in each of the
+  last 3 hours, or `storageJumpMb` (100) within one. `value` is the bytes added. 1 MB is 1,000,000
+  bytes. Give `storage` on the ticks that have a new reading; one every 10 minutes is enough.
 
 ### In the server part
 
@@ -370,6 +373,19 @@ server.applyWarningSettings?.({ memoryLimitMb: 4000 }); // while running; what w
   counted or raised, and what is going on is over.
 - With `warnings: false`, or with a store that cannot keep warnings and no `sink`, nothing is counted
   and no timer is started for it. `close` stops the tick.
+- To watch storage, give `warnings.storage` a `StorageProbe`. It is asked every 10 minutes, so keep
+  it cheap. Each name must be a label from your code, such as `records`, never a path; other names
+  are not watched. A read that fails is reported once. For SQLite databases there is
+  `createSqliteStorageProbe` (`@jini-ai/provider-plugins/observability-sqlite-trace/load`):
+
+  ```ts
+  const storage = createSqliteStorageProbe({
+    databases: [{ name: "records", db: { query: ({ sql }) => database.prepare(sql).all() } }],
+  });
+  createObservabilityServer(app, { warnings: { storage } });
+  ```
+
+  The trace file itself has a size budget, so a runaway there shows as a repeat warning instead.
 
 To let people and the assistant change the limits while the app runs, keep them in the app and apply
 them with `server.applyWarningSettings`. Pass `warningSettings={{ value, onSave }}` to

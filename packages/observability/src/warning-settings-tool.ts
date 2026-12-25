@@ -17,13 +17,15 @@ const properties: Record<keyof RunawaySettings, object> = {
   freezesPerHour: number("Freezes within an hour."),
   memoryGrowthMb: number("Memory growth within an hour, in megabytes."),
   memoryLimitMb: number("Most memory the process may hold, in megabytes."),
+  storageHourlyMb: number("Storage growth in each of 3 hours in a row, in megabytes."),
+  storageJumpMb: number("Storage growth within an hour, in megabytes."),
   interruptAfterMinutes: number("How long one cause holds before it interrupts."),
 };
 
 export const readWarningSettingsTool: AgentToolDefinition = {
   name: "observability_read_warning_settings",
   purpose: "Show the limits for warnings about work that does not stop.",
-  description: `Shows the limits this app uses to warn about repeating calls, a busy processor, freezes or growing memory, and whether these warnings are on.
+  description: `Shows the limits this app uses to warn about repeating calls, a busy processor, freezes or growing memory or storage, and whether these warnings are on.
 Use when: The user asks what the warning limits are or why the app warns when it does, or before changing the expected names.
 Don't use when: You want to see the warnings themselves (use observability_read_warnings) or to change a limit (use observability_change_warning_settings).
 Arguments: Takes no arguments; omit input or pass an empty object {}.
@@ -38,7 +40,7 @@ Keywords: warning limits, threshold, sensitivity. Example requests: "when does t
 export const warningSettingsTool: AgentToolDefinition = {
   name: "observability_change_warning_settings",
   purpose: "Change the limits for warnings about work that does not stop.",
-  description: `Changes when this app warns about repeating calls, a busy processor, freezes or growing memory.
+  description: `Changes when this app warns about repeating calls, a busy processor, freezes or growing memory or storage.
 Use when: The user says the app warns too often or too late, wants these warnings on or off, or says that some repeated work is meant to run.
 Don't use when: You only want to see the limits (use observability_read_warning_settings) or the warnings themselves (use observability_read_warnings). This does not stop any work.
 Arguments: Give at least one field; only those given change. ${Object.keys(properties).join(", ")}. expected replaces the whole list, so read it with observability_read_warning_settings first and pass it with the added name.

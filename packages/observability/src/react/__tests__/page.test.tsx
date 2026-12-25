@@ -173,7 +173,7 @@ describe('ObservabilityPage', () => {
     const onSave = vi.fn();
     const value = {
       enabled: true, repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
-      cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, interruptAfterMinutes: 30,
+      cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, storageHourlyMb: 5, storageJumpMb: 100, interruptAfterMinutes: 30,
     };
     render(<ObservabilityPage data={{}} warningSettings={{ value, onSave }} />);
     fireEvent.click(screen.getByLabelText('Warn about work that does not stop'));
@@ -187,7 +187,7 @@ describe('ObservabilityPage', () => {
   it('says the warning limits were saved when the host updates them while saving', async () => {
     const first = {
       enabled: true, repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
-      cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, interruptAfterMinutes: 30,
+      cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, storageHourlyMb: 5, storageJumpMb: 100, interruptAfterMinutes: 30,
     };
     function Host() {
       const [value, setValue] = useState(first);
