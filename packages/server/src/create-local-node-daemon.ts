@@ -476,7 +476,7 @@ async function teardownLocalDaemon(
 ): Promise<void> {
   const steps = [
     // Before the listener closes, so open event streams receive each run's end.
-    { step: 'End dispatched runs', work: () => kernel.base.endDispatchedRuns({ signal: AbortSignal.timeout(runStopTimeoutMs) }) },
+    { step: 'End dispatched runs', work: async () => { await kernel.base.endDispatchedRuns?.({ signal: AbortSignal.timeout(runStopTimeoutMs) }); } },
     { step: 'Close daemon listener', work: () => closeHttpServer(server) },
     { step: 'Dispose daemon features', work: () => kernel.disposeFeatures() },
     { step: 'Dispose caller packs', work: () => kernel.disposeCallerPacks() },

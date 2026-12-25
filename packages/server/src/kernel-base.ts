@@ -93,7 +93,7 @@ export interface JiniKernelBase {
   /** Closes every handle this base opened, in the same order the standalone daemon always has. */
   close(): Promise<void>;
   /** Stops the runs handed to `agentExecutor` and waits for them until `signal` aborts. Call before {@link JiniKernelBase.close}. */
-  endDispatchedRuns(input: { signal: AbortSignal }): Promise<void>;
+  endDispatchedRuns?(input: { signal: AbortSignal }): Promise<void>;
 }
 
 /** The preset delegates native policies to the runtime adapter and passes the executor a bound port. */
