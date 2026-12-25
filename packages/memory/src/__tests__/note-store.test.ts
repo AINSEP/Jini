@@ -165,6 +165,11 @@ describe('createNoteStore', () => {
       expect(store.deriveId({ type: 'user', name: '设计思路' })).toBe(id);
     });
 
+    it('derives the same fallback id from input and stored metadata', () => {
+      expect(store.deriveId({ type: 'user', name: ' 设计\r\n思路\u2028' }))
+        .toBe(store.deriveId({ type: 'user', name: '设计 思路' }));
+    });
+
     it('produces different hash ids for different non-ASCII names', () => {
       expect(store.deriveId({ type: 'user', name: '设计思路' })).not.toBe(store.deriveId({ type: 'user', name: '视觉风格' }));
     });

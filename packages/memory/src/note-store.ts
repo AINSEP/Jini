@@ -289,14 +289,14 @@ function dir(s: NoteStoreState, { dataDir }: { dataDir: string }): string {
 
 function deriveId({ state, type, name }: { state: NoteStoreState; type: string; name: string }): string {
   const safeType = isValidType(state, type) ? type : state.config.defaultType;
-  const raw = String(name || '');
+  const raw = normalizeEntryMetadata(String(name || ''));
   // Each run of non-slug characters becomes one underscore, so one at either end is enough.
   const cleaned = raw
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '').slice(0, 48);
   if (cleaned.length > 0) return `${safeType}_${cleaned}`;
-  // FNV-1a 32-bit on the original name — deterministic, dependency-free,
+  // FNV-1a 32-bit on the stored name — deterministic, dependency-free,
   // and avoids colliding two purely-non-ASCII names on the same fallback slug.
   let h = 0x811c9dc5 >>> 0;
   for (let i = 0; i < raw.length; i++) {
