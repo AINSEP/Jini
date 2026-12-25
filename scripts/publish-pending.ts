@@ -190,12 +190,12 @@ export async function preparePluginRelease(required: {
 }
 
 /** Read one registry state per selected package and retain its plan/skip outcome.
- * @returns Pending package names, the states read.
+ * @returns Pending package names, the states read and rows for the final step summary.
  * @complexity O(p) registry commands and O(p) retained names/rows for p selected packages. */
 function publicationStates({ registry, order, changesets, rows }: {
   rows: Array<[string, string]>;
   registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[]; changesets: readonly string[];
-}): { pending: string[]; states: Map<string, NpmState> } {
+}): { rows: Array<[string, string]>; pending: string[]; states: Map<string, NpmState> } {
   const pending: string[] = [];
   const states = new Map<string, NpmState>();
   for (const name of order) {
@@ -211,7 +211,7 @@ function publicationStates({ registry, order, changesets, rows }: {
       rows.push([`${name}@${version}`, 'skipped: never published (no trusted publisher possible yet)']);
     }
   }
-  return { pending, states };
+  return { rows, pending, states };
 }
 
 /** What an install must fetch: dependencies and peers, except peers marked optional. */
@@ -531,18 +531,18 @@ export async function main(): Promise<void> {
     if (dryRun) return preflight({ registry, order });
 
     const changesets = readReleaseChangesets({ repoRoot });
-    const { pending, states } = publicationStates({ registry, order, changesets, rows });
+    const { rows: publicationRows, pending, states } = publicationStates({ registry, order, changesets, rows });
     console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
     const blocked = unpublishedDependencies({ registry, pending, states, changesets });
     if (planOnly) {
-      rows.push(...planRows({ registry, pending, blocked }));
+      publicationRows.push(...planRows({ registry, pending, blocked }));
       return;
     }
     if (blocked.length > 0) throw new Error(`Nothing was published; publish these by hand first, then run again:\n${blocked.join('\n')}`);
     if (argv.includes('--stage')) return stageRelease(registry, pending, argv);
     const options = argv.includes('--from-stage') ? { prepared: stageDirectory() } : {};
     const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, options);
-    await uploadLevels(registry, tarballs, rows);
+    await uploadLevels(registry, tarballs, publicationRows);
   } catch (error) {
     recordUnconfirmedPackages({ registry, pending: order, rows });
     rows.push(['Release', 'stopped before completion; see the step log']);
