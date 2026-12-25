@@ -19,6 +19,7 @@ export function useSkillInstall({ installSkill, prepareSkillUpload, describeFail
   const proposeFiles = useCallback(async (files: readonly File[], paths?: readonly string[]) => {
     generation.current += 1;
     const current = generation.current;
+    setPending(null);
     setError(null);
     try { const payload = await prepareSkillUpload({ files }, paths === undefined ? {} : { paths }); if (current === generation.current) setPending(payload); }
     catch (e) { if (current === generation.current) { setCause(e); setError(describeFailure({ error: e, message: "Could not read skill.", t: key => key }).message); } }
