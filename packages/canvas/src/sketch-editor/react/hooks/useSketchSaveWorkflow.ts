@@ -86,10 +86,10 @@ function exportSceneInput({ scene }: { scene: ReturnType<UseSketchSaveWorkflowPa
 }
 
 /** Renders, encodes and hands off the image; resolves with the toast to show (null when the host declined). Never rejects. */
-async function performSketchExport({ scene, engine, exportHandler, fileNameRef, tRef, sourceFileExtension, report }: {
+async function performSketchExport({ scene, engine, exportHandler, fileName, tRef, sourceFileExtension, report }: {
   scene: ReturnType<UseSketchSaveWorkflowParams['currentScene']>; engine: UseSketchSaveWorkflowParams['engine'];
   exportHandler: NonNullable<UseSketchSaveWorkflowParams['onExportImage']>;
-  fileNameRef: { current: string }; tRef: { current: UseSketchSaveWorkflowParams['t'] };
+  fileName: string; tRef: { current: UseSketchSaveWorkflowParams['t'] };
   sourceFileExtension: UseSketchSaveWorkflowParams['sourceFileExtension']; report: UseSketchSaveWorkflowParams['report'];
 }, _options = {}): Promise<SketchToastState | null> {
   const { exportedElements, exportedAppState } = exportSceneInput({ scene });
@@ -102,7 +102,7 @@ async function performSketchExport({ scene, engine, exportHandler, fileNameRef, 
       exportPadding: 16,
     });
     const base64 = await blobToBase64(blob);
-    const requestedFileName = exportedImageFileName({ fileName: fileNameRef.current }, { sourceExtension: sourceFileExtension });
+    const requestedFileName = exportedImageFileName({ fileName }, { sourceExtension: sourceFileExtension });
     const result = await exportHandler(base64, requestedFileName, scene);
     if (result === false) return null;
     const savedFileName = exportedImageResultFileName({ result, fallback: requestedFileName });
@@ -180,7 +180,6 @@ export function useSketchSaveWorkflow(params: UseSketchSaveWorkflowParams): Sket
   const onSaveRef = useLatestRef(onSave);
   const onExportImageRef = useLatestRef(onExportImage);
   const onOpenExportedImageRef = useLatestRef(onOpenExportedImage);
-  const fileNameRef = useLatestRef(fileName);
   const tRef = useLatestRef(t);
   const toastRef = useLatestRef(toast);
 
@@ -201,13 +200,13 @@ export function useSketchSaveWorkflow(params: UseSketchSaveWorkflowParams): Sket
     pendingExport.current = true;
     setExporting(true);
     try {
-      const nextToast = await performSketchExport({ scene: exportedScene, engine, exportHandler, fileNameRef, tRef, sourceFileExtension, report });
+      const nextToast = await performSketchExport({ scene: exportedScene, engine, exportHandler, fileName, tRef, sourceFileExtension, report });
       if (nextToast) setToast(nextToast);
     } finally {
       pendingExport.current = false;
       setExporting(false);
     }
-  }, [currentScene, engine, fileNameRef, onExportImageRef, sourceFileExtension, tRef, report]);
+  }, [currentScene, engine, fileName, onExportImageRef, sourceFileExtension, tRef, report]);
 
   const dismissToast = useCallback(() => setToast(null), []);
 
