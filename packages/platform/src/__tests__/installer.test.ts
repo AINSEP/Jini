@@ -165,6 +165,25 @@ it('publishes a verified standalone download without clobbering an existing file
   });
 });
 
+it('releases the response reader and staging if a progress callback fails', async () => {
+  await withInstall(async (parent, target) => {
+    const bytes = Buffer.from('fixture content');
+    const error = new Error('progress listener failed');
+    let cancelled = false;
+    const body = new ReadableStream({
+      start(controller) { controller.enqueue(bytes); },
+      cancel() { cancelled = true; },
+    });
+    await expect(downloadPinnedRelease(release(bytes), {
+      ...options(target, bytes), fetch: async () => new Response(body),
+      progress() { throw error; },
+    })).rejects.toBe(error);
+    expect(cancelled).toBe(true);
+    expect(body.locked).toBe(false);
+    expect(await readdir(parent)).toEqual([]);
+  });
+});
+
 it('aborts the connection when response headers do not arrive before the deadline', async () => {
   await withInstall(async (parent, target) => {
     const bytes = archive();
