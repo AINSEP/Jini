@@ -317,7 +317,8 @@ function findSelectableOption(
   // matching value first would make an option whose value collides with another's label
   // resolve to the wrong entry.
   // A disabled option is not selectable by the user either, for the same reason.
-  const options = Array.from(control.options).filter((entry) => !entry.disabled);
+  const options = Array.from(control.options).filter((entry) => !entry.disabled
+    && !(entry.parentElement instanceof HTMLOptGroupElement && entry.parentElement.disabled));
   const match = options.find((entry) => entry.text.trim() === option)
     ?? options.find((entry) => entry.value === option);
   if (match === undefined) {
