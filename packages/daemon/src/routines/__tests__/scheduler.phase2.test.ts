@@ -120,7 +120,7 @@ describe('generic routine runner', () => {
       routineToolContentPolicies: { post: { targetFields: ['channel'], contentFields: ['text'] } },
     });
     const handler = vi.fn<RoutineRunHandler>(async ({ runId }) => ({
-      runId, projectId: 'project', conversationId: 'conversation', ...succeeded(),
+      runId, projectId: 'project', conversationId: 'conversation', agentRunId: 'agent-run', ...succeeded(),
     }));
     service.setRunHandler({ handler });
     await vi.advanceTimersByTimeAsync(at - boot);

@@ -176,6 +176,14 @@ function blocked(spendId: string, code: string, message: string): ToolSpendDecis
   return { decision: code === 'ROUTINE_SPEND_CAP_REACHED' ? 'cap-reached' : 'declined', spendId, code, message };
 }
 
+function quotedCap(cap: SpendCap | undefined, quote: ToolSpendQuote | undefined, ledger: RoutineSpendLedger | undefined) {
+  return ledger && cap && quote?.currency === cap.currency ? cap : undefined;
+}
+
+function missingPaymentCap(spendId: string): ToolSpendDecision {
+  return blocked(spendId, CAP_REQUIRED, 'This scheduled payment needs a quote and an enforceable spending cap in the quoted currency.');
+}
+
 type ReserveTerms = { spendId: string; decision: 'auto-approved' | 'approved'; cap?: SpendCap };
 
 function chargeReservation(input: ToolSpendRequest, terms: ReserveTerms, context: {
@@ -258,15 +266,6 @@ export function createRoutineSpendGate(
     return reserve(input, { spendId, decision: 'approved', ...(requireCappedApproval && cap ? { cap } : {}) });
   }
 
-  function authorize(input: ToolSpendRequest, spendId: string, active: AbortSignal, ask: ToolSpendApproval | undefined) {
-    const matchesCap = ledger && cap && input.quote?.currency === cap.currency;
-    if (requireCappedApproval && !matchesCap) {
-      return blocked(spendId, CAP_REQUIRED, 'This scheduled payment needs a quote and an enforceable spending cap in the quoted currency.');
-    }
-    if (!requireCappedApproval && matchesCap) return reserve(input, { spendId, decision: 'auto-approved', cap });
-    return requestApproval(input, spendId, active, ask);
-  }
-
   return {
     async request(input, { approve: executorApprove, signal: invocationSignal } = {}) {
       const active = invocationSignal ? AbortSignal.any([signal, invocationSignal]) : signal;
@@ -276,7 +275,10 @@ export function createRoutineSpendGate(
       if (invalid) return blocked(spendId, invalid.code, invalid.message);
       // A cap block is terminal for payment requests in this run, even if the period rolls over.
       if (limit) return blocked(spendId, 'ROUTINE_SPEND_CAP_REACHED', limit);
-      return authorize(input, spendId, active, approve ?? executorApprove);
+      const matchingCap = quotedCap(cap, input.quote, ledger);
+      if (requireCappedApproval && !matchingCap) return missingPaymentCap(spendId);
+      if (!requireCappedApproval && matchingCap) return reserve(input, { spendId, decision: 'auto-approved', cap: matchingCap });
+      return requestApproval(input, spendId, active, approve ?? executorApprove);
     },
     async settle({ spendId, amountMicros }) {
       const quote = approvedCharges.get(spendId);
