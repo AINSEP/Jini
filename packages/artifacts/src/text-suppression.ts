@@ -189,20 +189,20 @@ function compactTagCandidate(text: string, stripChars: RegExp): string | null {
  * hardcoded "DSML" tag-name family with a caller-supplied vocabulary.
  */
 export function createXmlTagTextSuppressor({ tagNames }: { tagNames: readonly string[] }, _optional: Record<string, never> = {}): ArtifactTextSuppressor {
-  const canonicals = tagNames.map((t) => t.toLowerCase());
-  const namesPattern = canonicals.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const canonicals = tagNames.filter((name) => name.length > 0).map((name) => name.toLowerCase());
+  const namesPattern = canonicals.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)';
   const openRe = new RegExp(`(?:<\\s*\\|?\\s*(?:${namesPattern})(?=[\\s|/>])[^>]*>)`, 'i');
   const closeRe = new RegExp(`(?:<\\/(?:${namesPattern})>|<\\s*\\|?\\s*\\/\\s*(?:${namesPattern})\\s*\\|?\\s*>)`, 'i');
 
   function isPossibleOpen(text: string): boolean {
     const compact = compactTagCandidate(text, /[<|,\s]/g);
-    if (compact === null) return false;
+    if (compact === null || canonicals.length === 0) return false;
     return compact.length === 0 || canonicals.some((c) => c.startsWith(compact) || compact.startsWith(c));
   }
 
   function isPossibleClose(text: string): boolean {
     const compact = compactTagCandidate(text, /[<|/\s]/g);
-    if (compact === null) return false;
+    if (compact === null || canonicals.length === 0) return false;
     return compact.length === 0 || canonicals.some((c) => c.startsWith(compact) || compact.startsWith(c));
   }
 
