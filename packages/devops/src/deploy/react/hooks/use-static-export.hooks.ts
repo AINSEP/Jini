@@ -194,21 +194,20 @@ function useStaticExportState(
   // the usual `useInvalidate()` one-liner. A failed background refresh is swallowed rather than
   // surfaced through `loadError`/`triggerError` — this is a best-effort catch-up read, not a load or
   // trigger the operator directly asked for, and the visible `run` simply stays what it was.
+  const pollFailuresRef = useRef(0);
   const triggerRefresh = useCallback(() => {
     void (async () => {
       try {
-        setRun(await port.getSiteExportStatus());
+        const refreshed = await port.getSiteExportStatus();
+        pollFailuresRef.current = 0;
+        setPollError(null);
+        setRun(refreshed);
       } catch {
         // Best-effort refresh; both synchronous port throws and rejected reads stay isolated.
       }
     })();
   }, [port]);
   useContentRefreshSubscription({ resource: DEPLOYMENT_EXPORT_RESOURCE, onRefresh: triggerRefresh });
-
-  // Counts consecutive failures for the shared scheduler's three-failure bound — a ref, not state,
-  // because it is read and written only from inside the poll loop's own effect and must never itself
-  // trigger a render (only the `pollError` it may eventually set does that).
-  const pollFailuresRef = useRef(0);
 
   const isRunning = run?.status === "running" && pollError === null;
   const pollInputs = useRef({ port, locale });
