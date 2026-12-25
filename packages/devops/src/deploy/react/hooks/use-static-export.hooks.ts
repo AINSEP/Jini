@@ -105,9 +105,9 @@ export function useStaticExport(required: {
   const { port, t, locale, describeApiError, exportTriggerErrorMessage, exportPollErrorMessage, setTimeout, clearTimeout } = required;
   const {
     run, setRun, clean, setClean, triggering, setTriggering, triggerError, setTriggerError, pollError, setPollError, seededRef, loadError, pollFailuresRef,
-    isRunning, pollInputs, statusOrder,
+    isRunning, pollInputs, statusOrder, pollEpoch, setPollEpoch,
   } = useStaticExportState(required);
-  useStaticExportPolling({ isRunning: isRunning && !triggering, pollInputs, statusOrder, pollFailuresRef, setRun, setPollError, describeApiError, exportPollErrorMessage, setTimeout, clearTimeout });
+  useStaticExportPolling({ isRunning: isRunning && !triggering, pollEpoch, pollInputs, statusOrder, pollFailuresRef, setRun, setPollError, describeApiError, exportPollErrorMessage, setTimeout, clearTimeout });
 
   // Synchronous duplicate-submit guard — same reasoning as `use-static-publish.hooks.ts`'s
   // `publishingRef` (C4): two calls in one tick both read this render's `triggering: false`
@@ -135,6 +135,7 @@ export function useStaticExport(required: {
       const started = await port.triggerSiteExport({}, { options: { clean } });
       // Reads issued while the POST was pending may still describe the previous run.
       statusOrder.current.applied = ++statusOrder.current.issued;
+      setPollEpoch(epoch => epoch + 1);
       setRun(started);
     } catch (err) {
       setTriggerError(exportTriggerErrorMessage({ locale, error: describeApiError({ e: err, fallback: "unknown error" }) }));
@@ -148,8 +149,8 @@ export function useStaticExport(required: {
 }
 
 function useStaticExportPolling(
-  { isRunning, pollInputs, statusOrder, pollFailuresRef, setRun, setPollError, describeApiError, exportPollErrorMessage, setTimeout, clearTimeout }:
-    Pick<ReturnType<typeof useStaticExportState>, "isRunning" | "pollInputs" | "statusOrder" | "pollFailuresRef" | "setRun" | "setPollError"> & Pick<Parameters<typeof useStaticExport>[0], "describeApiError" | "exportPollErrorMessage" | "setTimeout" | "clearTimeout">
+  { isRunning, pollEpoch, pollInputs, statusOrder, pollFailuresRef, setRun, setPollError, describeApiError, exportPollErrorMessage, setTimeout, clearTimeout }:
+    Pick<ReturnType<typeof useStaticExportState>, "isRunning" | "pollEpoch" | "pollInputs" | "statusOrder" | "pollFailuresRef" | "setRun" | "setPollError"> & Pick<Parameters<typeof useStaticExport>[0], "describeApiError" | "exportPollErrorMessage" | "setTimeout" | "clearTimeout">
 ) {
   // Pause during a local trigger. Re-arm when polling becomes eligible, not on
   // every `run` update the loop itself produces — a dependency on `run` here would re-schedule (or,
@@ -177,7 +178,7 @@ function useStaticExportPolling(
       setTimeout,
       clearTimeout,
     });
-  }, [isRunning]);
+  }, [isRunning, pollEpoch]);
 }
 
 function useStaticExportState(
@@ -206,6 +207,9 @@ function useStaticExportState(
   // surfaced through `loadError`/`triggerError` — this is a best-effort catch-up read, not a load or
   // trigger the operator directly asked for, and the visible `run` simply stays what it was.
   // A failed background read must not invalidate an earlier successful read.
+  // A terminal poll and a running refresh can batch into one render with isRunning
+  // still true. Restart the stopped timer on external snapshots, never on poll ticks.
+  const [pollEpoch, setPollEpoch] = useState(0);
   const statusOrder = useRef({ issued: 0, applied: 0 });
   const pollFailuresRef = useRef(0);
   const triggerRefresh = useCallback(() => {
@@ -218,6 +222,7 @@ function useStaticExportState(
         seededRef.current = true;
         pollFailuresRef.current = 0;
         setPollError(null);
+        setPollEpoch(epoch => epoch + 1);
         setRun(refreshed);
       } catch {
         // Best-effort refresh; both synchronous port throws and rejected reads stay isolated.
@@ -231,7 +236,7 @@ function useStaticExportState(
   pollInputs.current = { port, locale };
   return {
     run, setRun, clean, setClean, triggering, setTriggering, triggerError, setTriggerError, pollError, setPollError, seededRef, loadError, pollFailuresRef,
-    isRunning, pollInputs, statusOrder,
+    isRunning, pollInputs, statusOrder, pollEpoch, setPollEpoch,
   };
 }
 
