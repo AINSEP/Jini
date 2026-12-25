@@ -336,13 +336,13 @@ export async function fetchTextWithTimeout(
   required: { url: string | URL; timeoutMs: number; init?: RequestInit },
   optional: TextReadOptions & { fetch?: typeof fetch } = {},
 ): Promise<{ response: Response; text: string }> {
+  const { maxResponseBytes, strictUtf8 = false } = optional;
+  validateTextReadOptions({ maxResponseBytes });
   return executeFetchWithTimeout({
     url: required.url,
     timeoutMs: required.timeoutMs,
     init: required.init ?? {},
     consume: async ({ response, signal }) => {
-      const { maxResponseBytes, strictUtf8 = false } = optional;
-      validateTextReadOptions({ maxResponseBytes });
       // Always stream under the scope's signal: an injected fetch's body may ignore that signal,
       // and only racing each read lets the timeout end consumption.
       const read = await consumeResponseText({ response, awaitCancel: false }, { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8, signal });
