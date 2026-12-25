@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS, RECEIPT_ID } from '../contracts/policy.js';
 import type { ConsentRecord, ConsentRecordPort } from '../server/receipt.js';
 
+const MAX_CACHED_DIRECTORIES = 16;
 const RECEIPT_FILENAME = /^[a-zA-Z0-9_-]{16,128}\.json$/;
 
 /** Count is unknown when the host cannot inspect receipt storage. */
@@ -71,11 +72,15 @@ async function serializeConsentWrite(env: ConsentFilesEnv, { directory, operatio
 /** Serialize capacity checks/publication in this adapter. The host selects proof retention;
  * cookie expiry is not a legal proof-erasure policy. This bounded default is configurable,
  * and capacity eviction may shorten it; hosts needing longer proof retention must size accordingly.
- * Scan once at startup, then maintain an oldest-first inventory rather than stat every save.
+ * Cache recently used directories and maintain an oldest-first inventory between saves.
  * @complexity Initial O(r log r); cached lookup O(1), pruning amortized O(1) per receipt. */
 async function consentInventory(env: ConsentFilesEnv, { directory }: { directory: string }): Promise<Map<string, number>> {
   const cached = env.inventories.get(directory);
-  if (cached) return cached;
+  if (cached) {
+    env.inventories.delete(directory);
+    env.inventories.set(directory, cached);
+    return cached;
+  }
   let names: string[];
   try { names = await env.filesystem.readdir(directory); }
   catch (error) {
@@ -88,6 +93,10 @@ async function consentInventory(env: ConsentFilesEnv, { directory }: { directory
   }
   entries.sort((left, right) => left[1] - right[1]);
   const retained = new Map(entries);
+  if (env.inventories.size >= MAX_CACHED_DIRECTORIES) {
+    const oldest = env.inventories.keys().next();
+    if (!oldest.done) env.inventories.delete(oldest.value);
+  }
   env.inventories.set(directory, retained);
   return retained;
 }
