@@ -56,8 +56,13 @@ const WHOLE_BLOCK = String.raw`${BEFORE_NEXT_HEADER}-----END \1PRIVATE KEY-----`
 // A header line or a placeholder can quote the BEGIN line of a later whole block. A cut-off match takes
 // that block, and the rest of its END line, with it; otherwise it could stop partway into the block and
 // leave the rest unmasked.
-const QUOTED_WHOLE_KEY = String.raw`-----BEGIN (?<quoted>[A-Z ]*)PRIVATE KEY-----${BEFORE_NEXT_HEADER}-----END \k<quoted>PRIVATE KEY-----`;
-const QUOTED_BLOCK = String.raw`(?:(?:${KEY_HEADER_NAMES.join('|')})[ \t]*:[^\r\n\\"']*?|<[^<>\r\n]{0,80}?)${QUOTED_WHOLE_KEY}(?:\\\/|[^\r\n\\"'])*`;
+/** A later BEGIN line with its own END line. `group` names its key type and must be unique. */
+function laterBlock(group: string): string {
+  return String.raw`-----BEGIN (?<${group}>[A-Z ]*)PRIVATE KEY-----${BEFORE_NEXT_HEADER}-----END \k<${group}>PRIVATE KEY-----`;
+}
+const QUOTED_BLOCK = String.raw`(?:(?:${KEY_HEADER_NAMES.join('|')})[ \t]*:[^\r\n\\"']*?|<[^<>\r\n]{0,80}?)${laterBlock('quoted')}(?:\\\/|[^\r\n\\"'])*`;
+// A placeholder that quotes such a block is left for `QUOTED_BLOCK` rather than skipped as a separator.
+
 // Skipping a wrapped BEGIN as a separator makes each header try every later placeholder
 // when no key body follows. Stop at the next header even when it is inside a placeholder.
 const CUT_OFF_SEPARATOR = separator(String.raw`(?![^<>\r\n]{0,80}?${HEADER_SHAPE})`);
