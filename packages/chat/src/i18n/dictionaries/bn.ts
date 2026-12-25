@@ -3,8 +3,6 @@ import type { ChatDictionary } from './en.js';
 export const BN: ChatDictionary = {
   "Approve: {target}": "অনুমোদন করুন: {target}",
   "Deny: {target}": "প্রত্যাখ্যান করুন: {target}",
-  "Couldn't save this message": "এই বার্তাটি সংরক্ষণ করা যায়নি",
-  "Couldn't save this message: {reason}": "এই বার্তাটি সংরক্ষণ করা যায়নি: {reason}",
   "Could not send your decision for {target}.": "{target} সম্পর্কে আপনার সিদ্ধান্ত পাঠানো যায়নি।",
   "The agent continued with its current model because the chosen model could not be applied.": "নির্বাচিত মডেল প্রয়োগ করা যায়নি বলে এজেন্ট বর্তমান মডেল ব্যবহার করে কাজ চালিয়ে গেছে।",
   "Reply length limit reached": "উত্তর দৈর্ঘ্যের সীমায় পৌঁছেছে",

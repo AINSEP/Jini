@@ -3,8 +3,6 @@ import type { ChatDictionary } from './en.js';
 export const RU: ChatDictionary = {
   "Approve: {target}": "Одобрить: {target}",
   "Deny: {target}": "Отклонить: {target}",
-  "Couldn't save this message": "Не удалось сохранить это сообщение",
-  "Couldn't save this message: {reason}": "Не удалось сохранить это сообщение: {reason}",
   "Could not send your decision for {target}.": "Не удалось отправить ваше решение по запросу {target}.",
   "The agent continued with its current model because the chosen model could not be applied.": "Агент продолжил работу с текущей моделью, так как не удалось применить выбранную.",
   "Reply length limit reached": "Достигнут предел длины ответа",

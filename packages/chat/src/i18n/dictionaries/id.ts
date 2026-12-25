@@ -3,8 +3,6 @@ import type { ChatDictionary } from './en.js';
 export const ID: ChatDictionary = {
   "Approve: {target}": "Setujui: {target}",
   "Deny: {target}": "Tolak: {target}",
-  "Couldn't save this message": "Pesan ini tidak dapat disimpan",
-  "Couldn't save this message: {reason}": "Pesan ini tidak dapat disimpan: {reason}",
   "Could not send your decision for {target}.": "Keputusan Anda untuk {target} tidak dapat dikirim.",
   "The agent continued with its current model because the chosen model could not be applied.": "Agen melanjutkan dengan model saat ini karena model yang dipilih tidak dapat digunakan.",
   "Reply length limit reached": "Batas panjang balasan tercapai",

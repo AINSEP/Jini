@@ -3,8 +3,6 @@ import type { ChatDictionary } from './en.js';
 export const FA: ChatDictionary = {
   "Approve: {target}": "تأیید: {target}",
   "Deny: {target}": "رد: {target}",
-  "Couldn't save this message": "این پیام ذخیره نشد",
-  "Couldn't save this message: {reason}": "این پیام ذخیره نشد: {reason}",
   "Could not send your decision for {target}.": "ارسال تصمیم شما دربارهٔ {target} ممکن نبود.",
   "The agent continued with its current model because the chosen model could not be applied.": "عامل با مدل فعلی ادامه داد، چون مدل انتخابی قابل اعمال نبود.",
   "Reply length limit reached": "پاسخ به حداکثر طول رسید",
