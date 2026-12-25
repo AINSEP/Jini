@@ -1,7 +1,7 @@
 /** @file The app's processes: memory and processor use, the times they froze, and start-up. */
 import { useState } from 'react';
 import type { ResourceSeriesRow } from '@jini-ai/core/contracts/observability-module';
-import { freezeColumns, memoryColumns, startupColumns } from './columns-system.js';
+import { freezeColumns, memoryColumns, memoryGrowthColumns, startupColumns } from './columns-system.js';
 import { NOTHING_MATCHES } from './filters.js';
 import { formatTime } from './model.js';
 import { ProcessChoice, roleQuery } from './process-choice.js';
@@ -15,6 +15,8 @@ const DAY = 86_400_000;
 
 // Readings are grouped by role alone, so a row can cover more than one process.
 const SHARED_ROLE = 'A row covers every process with that name, including ones from before a restart. It is not their total.';
+
+const GROWTH_MEANING = 'Growth is the lowest reading near the end less the lowest near the start. A process also grows while it starts, so a short time says little.';
 
 /** About sixty points over the range. Everything has no known length, so it starts at a day a point;
  * the reader widens a point rather than dropping part of the range. */
@@ -54,6 +56,22 @@ export function Memory(context: Context & ReadHooked) {
       <RowList state={summary} context={context} specs={memoryColumns(columnContext(context))} rowKey={row => row.role}
         text={{ caption: 'Memory and processor use by process', empty: role === '' ? 'No memory readings in this time range.' : NOTHING_MATCHES }} />
       <ResourceCharts state={state} context={context} />
+    </>
+  );
+}
+
+export function MemoryGrowth(context: Context & ReadHooked) {
+  const { useReadHook = useRead } = context;
+  const [role, setRole] = useState('');
+  const state = useReadHook(() => context.data.readProcessMemory!({ ...timeQuery(context.scope), ...roleQuery(role) }),
+    context.scope, role);
+  return (
+    <>
+      <ProcessChoice role={role} pick={setRole} state={state} translate={context.slots.translate} />
+      {state.value?.rows.length ? <p className="jini-obs-note">{context.slots.translate(GROWTH_MEANING)}</p> : null}
+      <RowList state={state} context={context} specs={memoryGrowthColumns(columnContext(context))}
+        rowKey={row => `${row.launchId}/${row.role}/${row.pid}`}
+        text={{ caption: 'Memory growth by process', empty: role === '' ? 'No memory readings in this time range.' : NOTHING_MATCHES }} />
     </>
   );
 }

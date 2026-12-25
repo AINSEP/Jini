@@ -1,6 +1,6 @@
 /** @file The columns for page speed, jobs, memory, freezes and start-up. */
 import type {
-  AppStartupStepRow, FreezeRow, JobRunRow, ObservabilityExportStatus, PagePaintTotalsRow,
+  AppStartupStepRow, FreezeRow, JobRunRow, ObservabilityExportStatus, PagePaintTotalsRow, ProcessMemoryRow,
 } from '@jini-ai/core/contracts/observability-module';
 import { moment, slowEnd, type ColumnContext } from './columns.js';
 import { formatTime, type ColumnSpec } from './model.js';
@@ -59,6 +59,19 @@ export function memoryColumns({ translate }: ColumnContext): readonly ColumnSpec
     { label: 'JavaScript heap, peak', unit: 'bytes', measure: 'memory', dropOrder: 1, value: row => row.heapPeak },
     { label: 'Processor, average', unit: 'percent', measure: 'processor', dropOrder: 2, hint: core, value: row => row.cpuAverage },
     { label: 'Processor, peak', unit: 'percent', measure: 'processor', hint: core, value: row => row.cpuPeak },
+  ];
+}
+
+export function memoryGrowthColumns({ locale }: ColumnContext): readonly ColumnSpec<ProcessMemoryRow>[] {
+  return [
+    { label: 'Process', primary: true, value: row => (row.pid === null ? row.role : `${row.role} (${row.pid})`) },
+    { label: 'Memory, growth', unit: 'bytes', measure: 'memory', emphasis: 'slow', primary: true, sortFirst: true, value: row => row.rss.growth },
+    { label: 'Memory, peak', unit: 'bytes', measure: 'memory', dropOrder: 4, value: row => row.rss.high },
+    { label: 'JavaScript heap, growth', unit: 'bytes', measure: 'memory', value: row => row.heapUsed.growth },
+    { label: 'Outside the heap, growth', unit: 'bytes', measure: 'memory', dropOrder: 3, value: row => row.external.growth },
+    { label: 'SQLite, growth', unit: 'bytes', measure: 'memory', dropOrder: 2, value: row => row.sqlite.growth },
+    { label: 'First reading', dropOrder: 1, ...moment(row => row.firstAt, locale) },
+    { label: 'Last reading', ...moment(row => row.lastAt, locale) },
   ];
 }
 
