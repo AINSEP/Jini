@@ -6,9 +6,8 @@
  * `_`, `/`, `:`, `-`, `@`), so `=meta_ads.campaigns.create` stays one token. Porter runs again on
  * terms that are already stemmed, identically for documents and queries.
  *
- * Each build creates a new `temp` FTS5 table on the lent connection and fills it; the table lives
- * until the connection closes, so a host that rebuilds often should close and reopen the
- * connection, or use another engine. The adapter never opens or closes the connection.
+ * One temporary FTS5 table per connection serves the active index. Searching an older
+ * snapshot restores its rows to that table. The adapter borrows the connection.
  *
  * @example createSqliteCatalogStoreFactory({ db }, { engine: createSqliteFts5ToolSearchEngine({ db }) })
  */
@@ -26,31 +25,29 @@ export interface ToolSearchFts5Db {
 }
 
 const TOKENIZE = `porter unicode61 tokenchars '=._/:-@'`;
-const TABLE_PREFIX = 'jini_tool_search_fts5_';
+const TABLE_NAME = 'jini_tool_search_fts5_active';
+const TABLE = `temp.${TABLE_NAME}`;
+let nextSnapshot = 0;
 
 /** A term as an FTS5 string literal, so query syntax inside a term is never parsed. */
 function quoteTerm(term: string): string {
   return `"${term.replaceAll('"', '""')}"`;
 }
 
-/** The next temp table name not yet on the connection; another engine may share it. */
-function freeTableName(db: ToolSearchFts5Db, sequence: { next: number }): string {
-  const taken = db.prepare(`SELECT 1 FROM temp.sqlite_master WHERE name = ?`);
-  let name: string;
-  do {
-    sequence.next += 1;
-    name = `${TABLE_PREFIX}${sequence.next}`;
-  } while (taken.all(name).length > 0);
-  return name;
-}
-
-function createTable(db: ToolSearchFts5Db, sequence: { next: number }, fieldCount: number, documents: readonly ToolSearchEngineDocument[]): string {
-  const table = `temp.${freeTableName(db, sequence)}`;
-  const columns = Array.from({ length: fieldCount }, (_, index) => `c${index}`);
-  db.exec(`CREATE VIRTUAL TABLE ${table} USING fts5(${columns.join(', ')}, tokenize = "${TOKENIZE}")`);
-  const insert = db.prepare(`INSERT INTO ${table} (rowid, ${columns.join(', ')}) VALUES (?, ${columns.map(() => '?').join(', ')})`);
-  for (const document of documents) insert.run(document.id, ...document.fields.map(joinAnalyzedTerms));
-  return table;
+function activate(db: ToolSearchFts5Db, columns: readonly string[], rows: readonly (readonly (string | number)[])[]): void {
+  // The first column identifies the snapshot in SQLite itself, so transaction rollback restores
+  // the identity together with the rows.
+  const current = db.prepare(`PRAGMA temp.table_info(${TABLE_NAME})`).all()[0] as { name: string } | undefined;
+  if (current && current.name === columns[0]) return;
+  db.exec(`DROP TABLE IF EXISTS ${TABLE}`);
+  db.exec(`CREATE VIRTUAL TABLE ${TABLE} USING fts5(${columns.join(', ')}, tokenize = "${TOKENIZE}")`);
+  try {
+    const insert = db.prepare(`INSERT INTO ${TABLE} (rowid, ${columns.join(', ')}) VALUES (?, ${columns.map(() => '?').join(', ')})`);
+    for (const row of rows) insert.run(...row);
+  } catch (error) {
+    db.exec(`DROP TABLE ${TABLE}`);
+    throw error;
+  }
 }
 
 /** Query terms per document id, each probed alone. Every document of an OR query matches one.
@@ -78,19 +75,22 @@ function keepRelevantHits(hits: ToolSearchEngineHit[], common: ReadonlySet<strin
 }
 
 export function createSqliteFts5ToolSearchEngine({ db }: { db: ToolSearchFts5Db }, _optional: Record<string, never> = {}): ToolSearchEngine {
-  const sequence = { next: 0 };
   return {
     name: 'sqlite-fts5',
     build: ({ fields, documents }): ToolSearchEngineIndex => {
-      const table = createTable(db, sequence, fields.length, documents);
-      const name = table.slice('temp.'.length);
-      const ranked = db.prepare(`SELECT rowid AS id, -bm25(${name}, ${fields.map(field => field.weight).join(', ')}) AS score FROM ${table} WHERE ${name} MATCH ?`);
+      const snapshot = ++nextSnapshot;
+      const columns = fields.map((_, index) => `s${snapshot}_c${index}`);
+      const rows = documents.map(document => [document.id, ...document.fields.map(joinAnalyzedTerms)]);
+      const weights = fields.map(field => field.weight).join(', ');
+      activate(db, columns, rows);
       return {
-        size: documents.length,
+        size: rows.length,
         search: ({ terms }) => {
           const queryTerms = distinctTerms(terms);
           if (queryTerms.length === 0) return [];
-          const { matched, common } = probeQuery(db, table, documents.length, queryTerms);
+          activate(db, columns, rows);
+          const ranked = db.prepare(`SELECT rowid AS id, -bm25(${TABLE_NAME}, ${weights}) AS score FROM ${TABLE} WHERE ${TABLE_NAME} MATCH ?`);
+          const { matched, common } = probeQuery(db, TABLE, rows.length, queryTerms);
           const hits = (ranked.all(queryTerms.map(quoteTerm).join(' OR ')) as readonly { id: number; score: number }[])
             .map(({ id, score }) => ({ id, score, matchedTerms: matched.get(id)! }));
           return keepRelevantHits(hits, common);

@@ -37,7 +37,7 @@ describe('createSqliteFts5ToolSearchEngine', () => {
     expect(index.search({ query: 'open' })).toHaveLength(3);
   });
 
-  it('builds a fresh table per build, so an earlier index keeps answering, and ranks through the shared ranker', () => {
+  it('keeps earlier indexes searchable while sharing a single temporary table', () => {
     const db = lentDb();
     const engine = createSqliteFts5ToolSearchEngine({ db });
     const first = engine.build({ fields: ENGINE_FIELDS, documents: ENGINE_DOCUMENTS });
@@ -45,11 +45,13 @@ describe('createSqliteFts5ToolSearchEngine', () => {
     // FTS5's porter tokenizer stems again, so the already-analyzed "themes" also meets "theme".
     expect(byId(first.search({ terms: ['theme'] })).map(hit => hit.id)).toEqual([2, 3]);
     expect(second.search({ terms: ['theme'] })).toEqual([]);
-    // A second engine on the same connection skips the table names the first one took.
+    // A second engine on the same connection can activate its own snapshot.
     const other = createSqliteFts5ToolSearchEngine({ db }).build({ fields: ENGINE_FIELDS, documents: ENGINE_DOCUMENTS.slice(2) });
     expect(byId(other.search({ terms: ['theme', 'campaign'] })).map(hit => hit.id)).toEqual([2, 3]);
     expect(first.search({ terms: ['campaign'] })).toHaveLength(2);
     const ranked = createToolSearchIndex({ rows: ENGINE_ROWS }, { engine });
+    expect(db.prepare("SELECT name FROM temp.sqlite_master WHERE sql LIKE 'CREATE VIRTUAL TABLE%fts5(%'").all())
+      .toEqual([{ name: 'jini_tool_search_fts5_active' }]);
     expect(ranked.engine).toBe('sqlite-fts5');
     expect(ranked.search({ query: 'pause campaigns' })[0]).toMatchObject({ index: 1, matchedTermCoverage: 1 });
   });
