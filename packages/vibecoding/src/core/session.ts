@@ -113,6 +113,7 @@ const READY_ERROR = undefined;
 
 type SessionContext = {
   target: EditTarget; history: EditHistory; applyTurn: VibecodingSessionOptions['applyTurn'];
+  listVersion: number; parts: readonly PartRef[];
   pendingReads: Map<PartId, symbol>;
   listeners: Set<() => void>; partContent: Map<PartId, string>; current: VibecodingSessionSnapshot;
 };
@@ -146,7 +147,7 @@ export function createVibecodingSession(
     lastError: READY_ERROR,
   };
 
-  const context: SessionContext = { target, history, applyTurn, listeners, partContent, current, pendingReads: new Map() };
+  const context: SessionContext = { target, history, applyTurn, listeners, partContent, current, parts: current.parts, listVersion: 0, pendingReads: new Map() };
   const session: VibecodingSessionWithTurns = {
     target, history,
     getSnapshot: () => context.current,
@@ -201,6 +202,7 @@ function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapsho
   context.current = {
     ...context.current,
     ...patch,
+    parts: context.parts,
     ...(patch.partContent ? { partContent: new Map(context.partContent) } : {}),
     canUndo: history.canUndo(),
     canRedo: history.canRedo(),
@@ -258,21 +260,31 @@ function cacheChange(context: SessionContext, change: PartChange, side: 'after' 
   partContent.set(change.id, side === 'after' ? change.after : change.before);
 }
 
+// A refresh may still be in flight when an edit starts a newer listing. Only the
+// latest request can replace the list or decide which cached ids disappeared.
+async function listParts(context: SessionContext): Promise<boolean> {
+  const version = ++context.listVersion;
+  const parts = await context.target.listParts();
+  if (version !== context.listVersion) return false;
+  context.parts = [...parts];
+  return true;
+}
+
 /** Mirrors a recorded snapshot restore in the cache and re-reads the part list it may have grown. */
 async function restoredPatch(context: SessionContext, entry: HistoryEntry): Promise<Partial<VibecodingSessionSnapshot>> {
-  const { target, applyTurn, partContent } = context;
+  const { applyTurn, partContent } = context;
   if (applyTurn) invalidateContent(context);
   else for (const change of entry.changes) cacheChange(context, change, 'after');
-  const parts = await target.listParts();
-  return { parts, partContent };
+  await listParts(context);
+  return { partContent };
 }
 
 function refresh(context: SessionContext): Promise<void> {
-  const { target, applyTurn, partContent } = context;
+  const { applyTurn, partContent } = context;
   return run(context, async () => {
-    const parts = await target.listParts();
+    if (!await listParts(context)) return { result: undefined, patch: {} };
     if (applyTurn) invalidateContent(context);
-    const known = new Set(parts.map((p) => p.id));
+    const known = new Set(context.parts.map((p) => p.id));
     // Drop cached content for parts the host no longer lists — stale content for an
     // unaddressable id would otherwise linger forever with nothing to invalidate it.
     for (const id of [...partContent.keys(), ...context.pendingReads.keys()]) {
@@ -280,7 +292,7 @@ function refresh(context: SessionContext): Promise<void> {
     }
     return {
       result: undefined,
-      patch: { parts, partContent },
+      patch: { partContent },
     };
   });
 }
@@ -315,18 +327,15 @@ function executeBatch({ context, edits, recording }: EditBatch, options: EditHis
 
 function applyEdits(batch: EditBatch, options: EditHistoryTransactionOptions = {}): Promise<ApplyEditsResult> {
   const { context, edits } = batch;
-  const { target, applyTurn, partContent } = context;
+  const { applyTurn, partContent } = context;
   return run(context, async () => {
     const outcomes = await executeBatch(batch, options);
     if (applyTurn) invalidateContent(context);
     cacheAppliedEdits(context, edits, outcomes);
-    const parts = await target.listParts();
+    await listParts(context);
     return {
       result: { outcomes, corrections: correctionsFor({ outcomes }) },
-      patch: {
-        parts,
-        partContent,
-      },
+      patch: { partContent },
     };
   });
 }
@@ -347,7 +356,7 @@ function cacheAppliedEdits(context: SessionContext, edits: readonly ProposedEdit
 }
 
 async function replayedPatch(context: SessionContext, entry: HistoryEntry, side: 'before' | 'after'): Promise<Partial<VibecodingSessionSnapshot>> {
-  const { target, applyTurn, partContent } = context;
+  const { applyTurn, partContent } = context;
   // Guarded replay can remove a newly created part instead of leaving an empty one.
   const reload = Boolean(applyTurn || entry.receipt);
   if (reload) invalidateContent(context);
@@ -357,8 +366,8 @@ async function replayedPatch(context: SessionContext, entry: HistoryEntry, side:
     const changes = side === 'before' ? [...entry.changes].reverse() : entry.changes;
     for (const change of changes) cacheChange(context, change, side);
   }
-  const parts = reload ? await target.listParts() : context.current.parts;
-  return { parts, partContent };
+  if (reload) await listParts(context);
+  return { partContent };
 }
 
 function undo(context: SessionContext): Promise<HistoryEntry | null> {
