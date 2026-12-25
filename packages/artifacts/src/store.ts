@@ -136,6 +136,7 @@ export function createInMemoryArtifactStore(_required: Record<string, never>, op
       const manifest = resolveArtifactManifest({ input, taxonomy, inferManifest }, options);
       const content = contentCodec.decode({ content: input.content }, { encoding: input.encoding ?? 'utf8' });
       const record: ArtifactRecord = { name: input.name, content, manifest };
+      records.delete(input.name);
       records.set(input.name, record);
       return record;
     },
@@ -145,7 +146,8 @@ export function createInMemoryArtifactStore(_required: Record<string, never>, op
     },
 
     async list(): Promise<ArtifactRecord[]> {
-      return Array.from(records.values()).sort(
+      // Stable sorting preserves newest-write order when timestamps tie.
+      return Array.from(records.values()).reverse().sort(
         (a, b) => b.manifest.updatedAt.localeCompare(a.manifest.updatedAt),
       );
     },
