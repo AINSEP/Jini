@@ -1,3 +1,4 @@
+import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { ToolInputError } from '@jini-ai/core';
@@ -103,6 +104,19 @@ it('bounds typed handler refusals while retaining identifiers and masking creden
   const expected = `${diagnostic} [redacted] api_key=[redacted] https://files.example/x ${'word '.repeat(150)}`;
   expect(text).toBe(`${expected.slice(0, 487)}… [truncated]`);
   expect(text.length).toBe(500);
+});
+
+it('returns a caller-facing refusal code and redacts credentials from its message', async () => {
+  const token = 'bare-run-credential';
+  const tools = buildToolIndex({ tools: [makeTool({ name: 'gateway', handler: () => {
+    throw new ClientFacingError({ apiError: { code: 'FORBIDDEN', message: 'Ask an owner for access. ' + token } });
+  } })] });
+  const result = await handleToolCall({ name: 'gateway', tools, ctx: { ...ctx, authHeaders: { Authorization: 'Bearer ' + token } } });
+  const message = 'Ask an owner for access. [redacted]';
+  expect(result).toEqual({
+    isError: true, content: [{ type: 'text', text: message }],
+    structuredContent: { code: 'FORBIDDEN', message },
+  });
 });
 
 function makeTool(overrides: Partial<McpToolDef> = {}): McpToolDef {
