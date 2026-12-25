@@ -85,3 +85,25 @@ it('stops reading a published region moved to another document', () => {
     reader.dispose();
   }
 });
+
+it('keeps the previous view when a modal inside a different view takes focus', () => {
+  const reader = createDomPageContextReader({ document });
+  const first = document.createElement('button');
+  const second = document.createElement('section');
+  const modal = document.createElement('button');
+  second.append(modal);
+  document.body.append(first, second);
+  try {
+    reader.publish({ element: first, read: () => ({ route: '/first' }) });
+    reader.publish({ element: second, read: () => ({ route: '/second' }) });
+    first.focus();
+    const release = reader.publish({ element: modal, modal: true, read: () => ({ route: '/dialog' }) });
+    modal.focus();
+    expect(reader.readContext().route).toBe('/dialog');
+    modal.remove();
+    release();
+    expect(reader.readContext().route).toBe('/first');
+  } finally {
+    reader.dispose();
+  }
+});

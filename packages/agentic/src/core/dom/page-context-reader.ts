@@ -54,7 +54,8 @@ function boundedContext({ element, read }: ContextRegion): PageContext {
 function focusedRegion({ document, regions }: { document: Document; regions: ReadonlyMap<Element, ContextRegion> }) {
   for (let element = document.activeElement; element; element = element.parentElement) {
     const region = regions.get(element);
-    if (region && !region.modal) return region;
+    // Focus inside a dialog belongs to the overlay, not its containing view.
+    if (region) return region.modal ? undefined : region;
   }
   return undefined;
 }
