@@ -1,5 +1,6 @@
 import { mkdtemp, open, rm, truncate, writeFile, appendFile, type FileHandle } from 'node:fs/promises';
 import { createServer, get, type Server } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -271,4 +272,32 @@ it('uses custom 416 headers while preserving the admitted length and empty body'
   expect(response.headers.get('content-disposition')).toBeNull();
   expect(await response.text()).toBe('');
   expect(await finished()).toEqual({ error: undefined, sent: true });
+});
+
+it('serves a precompressed hashed asset with private caching and closes both handles', async () => {
+  const original = await open(path, 'r');
+  const compressedPath = join(directory, 'payload.gz');
+  await writeFile(compressedPath, gzipSync('0123456789'));
+  const compressed = await open(compressedPath, 'r');
+  const openCompressed = vi.fn(async () => compressed);
+  const { url, finished } = await serve(original, { builtAsset: { contentHashed: true, openCompressed } });
+  const response = await fetch(url, { headers: { 'accept-encoding': 'br;q=0, gzip' } });
+  expect(response.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+  expect(response.headers.get('content-encoding')).toBe('gzip');
+  expect(response.headers.get('vary')).toBe('Accept-Encoding');
+  expect(await response.text()).toBe('0123456789');
+  expect((await finished()).error).toBeUndefined();
+  expect(openCompressed).toHaveBeenCalledExactlyOnceWith('gzip');
+  expect(compressed.fd).toBe(-1);
+});
+
+it.each([
+  { contentHashed: true, contentType: 'text/html; charset=utf-8' },
+  { contentHashed: false, contentType: 'text/javascript' },
+])('keeps $contentType uncached with contentHashed=$contentHashed', async ({ contentHashed, contentType }) => {
+  const { url, finished } = await serve(await open(path, 'r'), { builtAsset: { contentHashed } }, { contentType });
+  const response = await fetch(url);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.text()).toBe('0123456789');
+  expect((await finished()).error).toBeUndefined();
 });

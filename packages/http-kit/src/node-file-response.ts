@@ -58,10 +58,21 @@ interface FileResponseInput {
   contentSecurityPolicy: string;
   disposition?: 'inline' | 'attachment' | undefined;
   /** Byte length of the regular file already admitted by the host. */
-  admittedByteLength?: number;
+  admittedByteLength?: number | undefined;
+}
+
+type AssetEncoding = 'br' | 'gzip';
+
+interface BuiltAssetOptions {
+  /** Set only when the build manifest confirms a content hash in the requested file name. */
+  contentHashed?: boolean;
+  /** Opens a precompressed sibling through the same admission rules as the original file. */
+  openCompressed?: (encoding: AssetEncoding) => Promise<FileHandle | undefined>;
 }
 
 interface FileResponseOptions {
+  /** Opt in only when serving built static files. */
+  builtAsset?: BuiltAssetOptions;
   invalidRange?: 'ignore' | 'reject';
   signal?: AbortSignal;
   /** Replaces the default representation headers on 416. Range and zero body length are always set. */
@@ -79,8 +90,42 @@ async function regularFileSize({ file, admittedByteLength }: FileResponseInput):
   return size;
 }
 
+function acceptsEncoding(header: string, encoding: AssetEncoding): number {
+  const choices = new Map(header.split(',').map((entry) => {
+    const [coding = '', ...parameters] = entry.trim().toLowerCase().split(';');
+    const quality = parameters.find((parameter) => /^\s*q=/u.test(parameter));
+    const value = quality === undefined ? '1' : quality.trim().slice(2).trim();
+    return [coding.trim(), /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(value) ? Number(value) : 0] as const;
+  }));
+  return choices.get(encoding) ?? choices.get('*') ?? 0;
+}
+
+async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOptions | undefined) {
+  // Range offsets refer to the original file. Keep those requests on the identity representation.
+  if (!asset?.openCompressed || request.headers.range !== undefined) return undefined;
+  const accept = request.headers['accept-encoding'] ?? '';
+  const candidates: AssetEncoding[] = ['br', 'gzip'];
+  for (const encoding of candidates.sort((a, b) => acceptsEncoding(accept, b) - acceptsEncoding(accept, a))) {
+    if (acceptsEncoding(accept, encoding) === 0) continue;
+    const file = await asset.openCompressed(encoding);
+    if (file) return { encoding, file };
+  }
+  return undefined;
+}
+
+function assetHeaders(input: FileResponseInput, asset: BuiltAssetOptions | undefined): Record<string, string> {
+  if (!asset) return {};
+  const html = /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*$)/iu.test(input.contentType.trim());
+  const vary = input.response.getHeader('vary');
+  const cache = asset.contentHashed && !html ? 'private, max-age=31536000, immutable' : 'no-store';
+  return {
+    'cache-control': cache,
+    ...(asset.openCompressed && { vary: vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding' }),
+  };
+}
+
 async function respond(input: FileResponseInput, options: FileResponseOptions, signal: AbortSignal): Promise<void> {
-  const { request, response, file, contentType, contentSecurityPolicy, disposition } = input;
+  const { request, response, contentType, contentSecurityPolicy, disposition } = input;
   signal.throwIfAborted();
 
   // Reject unsupported methods before consulting the file metadata.
@@ -96,10 +141,26 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
   if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
     throw new TypeError('Invalid file disposition');
   }
+  const compressed = await openCompressedAsset(request, options.builtAsset);
+  try {
+    const selected = compressed ? { ...input, file: compressed.file, admittedByteLength: undefined } : input;
+    const headers = assetHeaders(input, options.builtAsset);
+    if (compressed) headers['content-encoding'] = compressed.encoding;
+    await respondWithFile(selected, options, headers, signal);
+  } finally {
+    await compressed?.file.close();
+  }
+}
+
+async function respondWithFile(
+  input: FileResponseInput, options: FileResponseOptions, representationHeaders: Record<string, string>, signal: AbortSignal,
+): Promise<void> {
+  const { request, response, file, contentType, contentSecurityPolicy, disposition } = input;
   const size = await regularFileSize(input);
   signal.throwIfAborted();
 
   const headers: Record<string, string | number> = {
+    ...representationHeaders,
     'accept-ranges': 'bytes',
     'content-type': contentType,
     'content-security-policy': contentSecurityPolicy,
