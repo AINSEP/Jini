@@ -184,6 +184,7 @@ export const RU: ChatDictionary = {
   "Still checking the working directory.": "Рабочий каталог ещё проверяется.",
   "Still generating…": "Всё ещё генерируется…",
   "Stop AI chat when you exit chat assistant": "Останавливать ИИ-чат при выходе из чат-ассистента",
+  "Stop the AI when I close the chat": "Останавливать ИИ, когда я закрываю чат",
   "Stop run": "Остановить выполнение",
   "Stop using": "Прекратить использование",
   "Stops the current reply when you close the chat assistant.": "Останавливает текущий ответ, когда вы закрываете чат-ассистент.",

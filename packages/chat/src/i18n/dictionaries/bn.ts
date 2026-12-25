@@ -184,6 +184,7 @@ export const BN: ChatDictionary = {
   "Still checking the working directory.": "কাজের ডিরেক্টরি পরীক্ষা এখনও চলছে।",
   "Still generating…": "এখনও তৈরি হচ্ছে…",
   "Stop AI chat when you exit chat assistant": "চ্যাট অ্যাসিস্ট্যান্ট থেকে বেরিয়ে গেলে AI চ্যাট বন্ধ করুন",
+  "Stop the AI when I close the chat": "আমি চ্যাট বন্ধ করলে এআই থামাও",
   "Stop run": "রান থামান",
   "Stop using": "ব্যবহার বন্ধ করুন",
   "Stops the current reply when you close the chat assistant.": "চ্যাট অ্যাসিস্ট্যান্ট বন্ধ করলে চলমান উত্তর থামিয়ে দেওয়া হয়।",

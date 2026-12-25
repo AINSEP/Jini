@@ -184,6 +184,7 @@ export const HU: ChatDictionary = {
   "Still checking the working directory.": "A munkakönyvtár ellenőrzése még tart.",
   "Still generating…": "Még folyamatban a generálás…",
   "Stop AI chat when you exit chat assistant": "AI-csevegés leállítása a csevegőasszisztens elhagyásakor",
+  "Stop the AI when I close the chat": "Az MI leállítása, amikor bezárom a csevegést",
   "Stop run": "Futtatás leállítása",
   "Stop using": "Használat leállítása",
   "Stops the current reply when you close the chat assistant.": "Leállítja a folyamatban lévő választ, amikor bezárja a csevegőasszisztenst.",

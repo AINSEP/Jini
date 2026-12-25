@@ -184,6 +184,7 @@ export const UR: ChatDictionary = {
   "Still checking the working directory.": "کام کی ڈائریکٹری کی جانچ ابھی جاری ہے۔",
   "Still generating…": "ابھی تیار ہو رہا ہے…",
   "Stop AI chat when you exit chat assistant": "چیٹ اسسٹنٹ سے باہر نکلنے پر AI چیٹ روک دیں",
+  "Stop the AI when I close the chat": "جب میں چیٹ بند کروں تو اے آئی کو روک دیں",
   "Stop run": "اجرا روکیں",
   "Stop using": "استعمال بند کریں",
   "Stops the current reply when you close the chat assistant.": "چیٹ اسسٹنٹ بند کرنے پر موجودہ جواب روک دیا جاتا ہے۔",

@@ -1,7 +1,7 @@
 import { usePersonalCliToolsSetting } from './PersonalCliToolsSwitch.hooks.js';
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
-import { agentHandleProps } from '@jini-ai/core/agent-handles';
+import { agentHandleProps, agentHandleSegment, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
 import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatMemoryPort, type ChatMultipleAgentsPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
@@ -50,6 +50,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   multipleAgents?: ChatMultipleAgentsPort;
   /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
   historyCompaction?: ChatHistoryCompactionPort;
+  // The stop-on-close label now reads "Stop the AI when I close the chat."
+
   /** "Stop AI chat when you exit chat assistant" under Agent behavior; absent hides the switch. */
   stopOnExit?: ChatStopOnExitPort;
   memory?: ChatMemoryPort;
@@ -132,10 +134,10 @@ function SettingAction({ item }: { item: ReturnType<typeof useChatSettingsView>[
 }
 
 /** The history compaction group: a switch with the warning in its info tip. */
-function renderHistoryCompaction(view: NonNullable<ReturnType<typeof useChatSettingsView>['historyCompaction']>) {
+function renderHistoryCompaction(view: NonNullable<ReturnType<typeof useChatSettingsView>['historyCompaction']>, handle: string | undefined) {
   return <fieldset className="jini-chat-settings-group">
     <legend className="jini-chat-settings-legend">{view.legend}</legend>
-    <SettingSwitch label={view.label} checked={view.checked} disabled={view.disabled}
+    <SettingSwitch handle={handle} label={view.label} checked={view.checked} disabled={view.disabled}
       onChange={checked => view.onCheckedChange({ checked })}
       description={view.description} descriptionId={view.descriptionId} tooltip={view.tooltip} />
     {view.busy && <p role="status" className="jini-chat-settings-note">{view.saving}</p>}
@@ -151,7 +153,7 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>, open: boo
       disabled={vm.master.disabled} onChange={checked => vm.master.onCheckedChange({ checked })}
       description={vm.master.description} descriptionId={vm.master.descriptionId} />
     <div className="jini-chat-settings-capabilities">
-      {capabilityRows(vm, 'permissions').map(renderCapability)}
+      {capabilityRows(vm, 'permissions').map(item => renderCapability(item))}
     </div>
     {vm.permissions.busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
     {vm.permissions.error && <p role="alert" className="jini-chat-settings-error">{vm.permissions.error}</p>}
@@ -163,8 +165,8 @@ function capabilityRows(vm: ReturnType<typeof useChatSettingsView>, tab: ReturnT
   return vm.capabilities.filter(item => item.tab === tab);
 }
 
-function renderCapability(item: ReturnType<typeof useChatSettingsView>['capabilities'][number]) {
-  return <SettingSwitch key={item.key} label={item.control.label} checked={item.control.checked}
+function renderCapability(item: ReturnType<typeof useChatSettingsView>['capabilities'][number], handle?: string) {
+  return <SettingSwitch key={item.key} handle={handle} label={item.control.label} checked={item.control.checked}
     disabled={item.control.disabled} onChange={checked => item.control.onCheckedChange({ checked })}
     description={item.description} descriptionId={item.descriptionId} />;
 }
@@ -175,9 +177,12 @@ function renderMovedRows(vm: ReturnType<typeof useChatSettingsView>) {
   const rows = capabilityRows(vm, vm.tab);
   if (rows.length === 0) return null;
   const { unavailableReason, busy, error } = vm.permissions;
+  const base = vm.tab === 'behavior' ? vm.agentHandle : undefined;
   return <>
     {unavailableReason && <p className="jini-chat-settings-note">{vm.t(unavailableReason)}</p>}
-    {rows.map(renderCapability)}
+    {rows.map(item => renderCapability(item, base
+      ? agentSubHandle({ base, action: `behavior-capability-${agentHandleSegment({ value: item.key })}` })
+      : undefined))}
     {busy && <p role="status" className="jini-chat-settings-note">{vm.t('Saving…')}</p>}
     {error && <p role="alert" className="jini-chat-settings-error">{error}</p>}
   </>;
@@ -185,15 +190,18 @@ function renderMovedRows(vm: ReturnType<typeof useChatSettingsView>) {
 
 /** How the agent lives between and after messages. */
 function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
+  // Behavior switches use a separate namespace under the dialog handle.
+  const base = vm.agentHandle;
+  const handle = (id: string) => base ? agentSubHandle({ base, action: `behavior-${id}` }) : undefined;
   return <>
     <div className="jini-chat-settings-behavior">
-      {vm.alwaysOn && renderPortSwitch(vm.alwaysOn)}
-      {vm.multipleAgents && renderPortSwitch(vm.multipleAgents)}
-      {vm.stopOnExit && renderPortSwitch(vm.stopOnExit)}
+      {vm.alwaysOn && renderPortSwitch(vm.alwaysOn, handle('always-on'))}
+      {vm.multipleAgents && renderPortSwitch(vm.multipleAgents, handle('multiple-agents'))}
+      {vm.stopOnExit && renderPortSwitch(vm.stopOnExit, handle('stop-on-close'))}
       {vm.memory && renderPortSwitch(vm.memory)}
       {renderMovedRows(vm)}
     </div>
-    {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction)}
+    {vm.historyCompaction && renderHistoryCompaction(vm.historyCompaction, handle('compact-history'))}
   </>;
 }
 
@@ -201,9 +209,9 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
 function renderPortSwitch(view: {
   label: string; checked: boolean; disabled: boolean; descriptionId: string; error: string | null;
   description?: string; tooltip?: string; busyLabel?: string | undefined; onCheckedChange: (input: { checked: boolean }) => void;
-}) {
+}, handle?: string) {
   return <div>
-    <SettingSwitch label={view.label} checked={view.checked} disabled={view.disabled}
+    <SettingSwitch handle={handle} label={view.label} checked={view.checked} disabled={view.disabled}
       onChange={checked => view.onCheckedChange({ checked })}
       description={view.description} descriptionId={view.descriptionId} tooltip={view.tooltip} />
     {view.busyLabel && <p role="status" className="jini-chat-settings-note">{view.busyLabel}</p>}
