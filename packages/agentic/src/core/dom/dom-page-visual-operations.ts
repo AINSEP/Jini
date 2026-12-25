@@ -24,21 +24,21 @@ export function revealDomElement({ element }: { element: Element }): void {
   if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+/**
+ * Drivers can share a page. Key active markers by element, so re-highlighting the same element restarts rather than
+ * stacks — and carrying the styling to put back, which must be captured once, on the first
+ * highlight. Re-reading the element on a restart would snapshot the marker itself, and the
+ * element would keep it forever: a capability classified `read` precisely because it is
+ * transient would permanently change how someone's page looks.
+ */
+const highlights = new WeakMap<HTMLElement, {
+  timer: ReturnType<typeof setTimeout>;
+  restore: { outline: string; outlineOffset: string; borderRadius: string };
+}>();
+
 export function createDomVisualOperations(
   { find }: { find: (handle: string, action: string) => Element },
 ): Pick<PageDriver, 'settle' | 'highlight' | 'scrollTo'> {
-  /**
-   * Active markers keyed by element, so re-highlighting the same element restarts rather than
-   * stacks — and carrying the styling to put back, which must be captured once, on the first
-   * highlight. Re-reading the element on a restart would snapshot the marker itself, and the
-   * element would keep it forever: a capability classified `read` precisely because it is
-   * transient would permanently change how someone's page looks.
-   */
-  const highlights = new WeakMap<HTMLElement, {
-    timer: ReturnType<typeof setTimeout>;
-    restore: { outline: string; outlineOffset: string; borderRadius: string };
-  }>();
-
   return {
     /**
      * Two animation frames — long enough for a framework to have re-rendered and the browser to

@@ -766,6 +766,18 @@ describe('highlight', () => {
     expect(element.style.outline).toBe('');
   });
 
+  it('shares the original style when another driver restarts the highlight', async () => {
+    vi.useFakeTimers();
+    const element = root.querySelector('[data-agent-element="save-button"]') as HTMLElement;
+    element.style.outline = '1px dotted blue';
+    await makeDriver().highlight({ handle: 'save-button', durationMs: 50 });
+    await makeDriver().highlight({ handle: 'save-button', durationMs: 100 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(element.style.outline).toBe('3px solid #e11d48');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(element.style.outline).toBe('1px dotted blue');
+  });
+
   it('puts back styling the page had of its own across a restart', async () => {
     vi.useFakeTimers();
     const element = root.querySelector('[data-agent-element="save-button"]') as HTMLElement;
