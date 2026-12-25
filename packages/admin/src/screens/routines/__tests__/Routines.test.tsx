@@ -118,6 +118,21 @@ it("edits the row with a nondefault model and does not submit again on Cancel", 
   expect(onSave).toHaveBeenCalledTimes(1);
 });
 
+it("defaults content changes on and saves the owner turning them off alongside existing grants", async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  const grants = { actions: [{ toolId: "post", input: { channel: "news", text: "Draft" } }] };
+  render(<RoutineForm row={{ ...row, grants }} onSave={onSave} onCancel={vi.fn()}
+    useSchedulePicker={useSchedulePicker} kit={routineFormKit()} locale="en" t={translateForm} desktopNoticeKey="Desktop notice" />);
+  const form = within(screen.getByRole("form", { name: "Edit" }));
+  const content = form.getByRole("checkbox", { name: "Allow approved scheduled actions to change their content without asking again" });
+  expect(content).toBeChecked();
+  await user.click(content);
+  expect(content).not.toBeChecked();
+  await user.click(form.getByRole("button", { name: "Save" }));
+  expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ grants: { ...grants, allowContentChanges: false } }));
+});
+
 function controllerPorts(list: RoutinesApi["list"]) {
   const api: RoutinesApi = { list, create: async () => { throw new Error("unexpected create"); }, update: async () => { throw new Error("unexpected update"); },
     remove: async () => { throw new Error("unexpected removal"); } };

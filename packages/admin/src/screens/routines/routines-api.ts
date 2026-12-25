@@ -1,4 +1,4 @@
-import type { RoutineRow, RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
+import type { RoutineGrants, RoutineRow, RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
 
 /**
  * @file Browser client for `/api/admin/assistant/routines`. Why: the screen must never confuse a
@@ -14,7 +14,7 @@ export type RoutinesListResult =
   | Readonly<{ state: "ready"; routines: readonly RoutineRow[] }>
   | Readonly<{ state: Exclude<RoutineAvailabilityState, "ready">; reason: RoutineRefusalReason | null; errorId: string | null }>;
 
-export type RoutineDraft = Readonly<{ name: string; prompt: string; schedule: RoutineSchedule; agentId: string | null; model: string | null }>;
+export type RoutineDraft = Readonly<{ name: string; prompt: string; schedule: RoutineSchedule; agentId: string | null; model: string | null; grants?: RoutineGrants }>;
 
 export type RoutineRequest = Readonly<{ path: string; method: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown }>;
 export type RequestAdminJson = (required: RoutineRequest, optional: { basePath: string }) => Promise<unknown>;

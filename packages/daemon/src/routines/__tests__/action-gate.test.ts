@@ -78,3 +78,43 @@ it('covers a tool that asks from its own handler, but never an access grant', as
   await expect(ask({})).resolves.toEqual({ confirmed: true });
   await expect(ask({ access: { resources: [] } })).rejects.toThrow('POST_NO_CONFIRMATION_CHANNEL');
 });
+
+const contentAction = {
+  toolId: 'post', input: { channel: 'news', text: 'Draft', notify: false },
+  varyingContent: { fields: ['text'], maxCallsPerRun: 2 },
+};
+const contentPolicies = { post: { targetFields: ['channel'], contentFields: ['text'] } };
+
+it('allows content changes for the fixed tool and destination up to the approved call limit', async () => {
+  const { call, handler, onConfirm } = fixture();
+  const run: RunRef = {
+    id: 'run', scheduled: true,
+    actionGate: createRoutineActionGate({ actions: [contentAction] }, { contentPolicies }),
+  };
+  const { input } = contentAction;
+  await expect(call(run, 'remove', input)).resolves.toMatchObject({ status: 'confirmation-denied' });
+  await expect(call(run, 'post', { ...input, channel: 'private' })).resolves.toMatchObject({ status: 'confirmation-denied' });
+  await expect(call(run, 'post', { ...input, notify: true })).resolves.toMatchObject({ status: 'confirmation-denied' });
+
+  await expect(call(run, 'post', { ...input, text: 'First' })).resolves.toMatchObject({ status: 'completed' });
+  await expect(call(run, 'post', { ...input, text: 'Second' })).resolves.toMatchObject({ status: 'completed' });
+  await expect(call(run, 'post', { ...input, text: 'Third' })).resolves.toMatchObject({ status: 'confirmation-denied' });
+  expect(onConfirm).toHaveBeenCalledTimes(4);
+  expect(handler).toHaveBeenCalledTimes(2);
+});
+
+it('asks when content changes with the setting off and still covers the approved input', () => {
+  const gate = createRoutineActionGate({ actions: [contentAction] }, { contentPolicies, allowContentChanges: false });
+  const { toolId, input } = contentAction;
+  expect(gate.claim({ executionId: 'one', toolId, input: { ...input, text: 'Different' } })).toBe(false);
+  expect(gate.claim({ executionId: 'two', toolId, input })).toBe(true);
+});
+
+it.each([
+  ['no registered policy', contentAction, {}],
+  ['a missing explicit target', { ...contentAction, input: { text: 'Draft' } }, contentPolicies],
+  ['a requested change to the target', { ...contentAction, varyingContent: { fields: ['channel'], maxCallsPerRun: 2 } }, contentPolicies],
+])('requires confirmation for a varying grant with %s', (_label, action, policies) => {
+  const gate = createRoutineActionGate({ actions: [action] }, { contentPolicies: policies });
+  expect(gate.claim({ executionId: 'call', toolId: action.toolId, input: action.input })).toBe(false);
+});

@@ -11,7 +11,6 @@ const CAP_REQUIRED = 'ROUTINE_SPEND_CAP_REQUIRED';
 const CAP_REQUIRED_TEXT = CAP_REQUIRED + ': auto-pay is on but no spending cap is set; set a maximum amount per run, day, week or month before saving';
 
 interface SpendCap extends RoutineSpend {
-  autoPay: true;
   capMicros: number;
   currency: string;
   per: 'run' | 'day' | 'week' | 'month';
@@ -27,7 +26,7 @@ function currencyCode(currency: unknown): currency is string {
 
 function hasCap(spend: RoutineSpend): spend is SpendCap {
   const hasPeriod = spend.per !== undefined && ['run', 'day', 'week', 'month'].includes(spend.per);
-  return spend.autoPay === true && isMicros(spend.capMicros) && currencyCode(spend.currency) && hasPeriod;
+  return isMicros(spend.capMicros) && currencyCode(spend.currency) && hasPeriod;
 }
 
 export function assertRoutineSpend(spend: RoutineSpend | null | undefined): void {
@@ -144,9 +143,10 @@ function approvalSummary({ quote, payee, summary }: ToolSpendRequest, cap: Spend
   return payment;
 }
 
-function capMessage(cap: SpendCap, total: number, amount: number): string {
+function capMessage(cap: SpendCap, total: number, amount: number, requireCappedApproval: boolean): string {
   const period = { run: 'per-run', day: 'daily', week: 'weekly', month: 'monthly' }[cap.per];
-  return `ROUTINE_SPEND_CAP_REACHED: this job has paid ${money(total, cap.currency)} of its ${money(cap.capMicros, cap.currency)} ${period} cap; a ${money(amount, cap.currency)} payment was blocked. Raise the cap in the job's settings or approve it manually`;
+  const remedy = requireCappedApproval ? "Raise the cap in the job's settings" : "Raise the cap in the job's settings or approve it manually";
+  return `ROUTINE_SPEND_CAP_REACHED: this job has paid ${money(total, cap.currency)} of its ${money(cap.capMicros, cap.currency)} ${period} cap; a ${money(amount, cap.currency)} payment was blocked. ${remedy}`;
 }
 
 function quoteError(quote: ToolSpendQuote | undefined, at: number): { code: string; message: string } | undefined {
@@ -165,6 +165,7 @@ export interface RoutineSpendGateOptions {
   signal: AbortSignal;
   now: () => number;
   ledger?: RoutineSpendLedger | undefined;
+  requireCappedApproval?: boolean;
   onLimit: (error: Error & { code: string }) => void;
   onSettled?: (amountMicros: number, currency: string | undefined) => void;
   onApprovalWait?: (waiting: boolean) => void;
@@ -203,13 +204,15 @@ function trackApprovalWait(onChange: RoutineSpendGateOptions['onApprovalWait']) 
 }
 
 export function createRoutineSpendGate(
-  { routine, runId, signal, now, ledger, onLimit, onSettled, onApprovalWait, entry }: RoutineSpendGateOptions,
+  { routine, runId, signal, now, ledger, requireCappedApproval = false, onLimit, onSettled, onApprovalWait, entry }: RoutineSpendGateOptions,
   { approve }: { approve?: ToolSpendApproval | undefined } = {},
 ): RoutineSpendGate {
   const accounting = ledger ?? createMemoryRoutineSpendLedger();
   const waitForApproval = trackApprovalWait(onApprovalWait);
   // Only a supplied ledger can enforce a cap across run instances.
-  const cap = routine.spend && hasCap(routine.spend) ? routine.spend : undefined;
+  const spend = routine.spend;
+  const applyCap = requireCappedApproval || spend?.autoPay;
+  const cap = applyCap && spend && hasCap(spend) ? spend : undefined;
   let declines = 0;
   let limit: string | undefined;
   const approvedCharges = new Map<string, ToolSpendQuote | undefined>();
@@ -224,7 +227,7 @@ export function createRoutineSpendGate(
     const prior = accounting.reserve(charge, ceiling);
     // Store the refusal for later requests in the same run.
     if (prior !== undefined && autoPay) {
-      limit = capMessage(autoPay, prior, charge.amount);
+      limit = capMessage(autoPay, prior, charge.amount, requireCappedApproval);
       onLimit(Object.assign(new Error(limit), { code: 'ROUTINE_SPEND_CAP_REACHED' }));
       entry({ level: 'warn', text: limit });
       return blocked(spendId, 'ROUTINE_SPEND_CAP_REACHED', limit);
@@ -252,7 +255,16 @@ export function createRoutineSpendGate(
     // Waiting for the card may consume the quote's entire lifetime.
     const expired = quoteError(input.quote, now());
     if (expired) return blocked(spendId, expired.code, expired.message);
-    return reserve(input, { spendId, decision: 'approved' });
+    return reserve(input, { spendId, decision: 'approved', ...(requireCappedApproval && cap ? { cap } : {}) });
+  }
+
+  function authorize(input: ToolSpendRequest, spendId: string, active: AbortSignal, ask: ToolSpendApproval | undefined) {
+    const matchesCap = ledger && cap && input.quote?.currency === cap.currency;
+    if (requireCappedApproval && !matchesCap) {
+      return blocked(spendId, CAP_REQUIRED, 'This scheduled payment needs a quote and an enforceable spending cap in the quoted currency.');
+    }
+    if (!requireCappedApproval && matchesCap) return reserve(input, { spendId, decision: 'auto-approved', cap });
+    return requestApproval(input, spendId, active, ask);
   }
 
   return {
@@ -264,8 +276,7 @@ export function createRoutineSpendGate(
       if (invalid) return blocked(spendId, invalid.code, invalid.message);
       // A cap block is terminal for payment requests in this run, even if the period rolls over.
       if (limit) return blocked(spendId, 'ROUTINE_SPEND_CAP_REACHED', limit);
-      if (ledger && cap && input.quote?.currency === cap.currency) return reserve(input, { spendId, decision: 'auto-approved', cap });
-      return requestApproval(input, spendId, active, approve ?? executorApprove);
+      return authorize(input, spendId, active, approve ?? executorApprove);
     },
     async settle({ spendId, amountMicros }) {
       const quote = approvedCharges.get(spendId);

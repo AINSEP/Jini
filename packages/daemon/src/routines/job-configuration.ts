@@ -12,7 +12,12 @@ const jobSettings = z.object({
   job: z.object({ kind: text, input: z.unknown() }).nullish(),
   limits: z.object({ timeMs: positiveInteger.optional(), tokens: positiveInteger.optional(), costMicros: positiveInteger.optional() }).nullish(),
   grants: z.object({ browser: z.enum(['none', 'read', 'full']).optional(), denyTools: z.array(text).optional(),
-    actions: z.array(z.object({ toolId: text, input: z.record(z.string(), z.unknown()) })).max(20).optional() }).nullish(),
+    allowContentChanges: z.boolean().optional(),
+    actions: z.array(z.object({
+      toolId: text,
+      input: z.record(z.string(), z.unknown()),
+      varyingContent: z.strictObject({ fields: z.array(text).min(1).max(20), maxCallsPerRun: positiveInteger.max(20) }).optional(),
+    })).max(20).optional() }).nullish(),
   delivery: z.object({
     channels: z.array(text), severity: z.enum(['low', 'normal', 'high', 'critical']),
     meta: z.record(z.string(), z.string()).optional(),
@@ -114,7 +119,7 @@ const approvesActions = ({ grants }: Pick<RoutineUpdateInput, 'grants'>) => (gra
 
 /** The person approved these actions for one job at one time, so changing either needs a new decision. */
 function changesApprovedActions(previous: Routine, next: Routine): boolean {
-  return approvesActions(next) && (['grants', 'job', 'prompt', 'schedule'] as const)
+  return approvesActions(next) && (['grants', 'job', 'prompt', 'schedule', 'target'] as const)
     .some(key => !isDeepStrictEqual(next[key] ?? null, previous[key] ?? null));
 }
 

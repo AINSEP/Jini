@@ -126,3 +126,19 @@ it('asks the owner before an agent can pre-approve actions or change the job the
   ]) expect(await commands.update({ actor, id, patch }, { agent })).toMatchObject({ reason: 'ROUTINE_APPROVAL_REQUIRED' });
   expect(approve).toHaveBeenCalledTimes(2);
 });
+
+it('validates the per-run limit and persists the owner-reviewed varying-content grant', async () => {
+  const { commands, approve, agent } = createFixture();
+  const action = {
+    toolId: 'post', input: { channel: 'news', text: 'Draft' },
+    varyingContent: { fields: ['text'], maxCallsPerRun: 2 },
+  };
+  const grants = { actions: [action], allowContentChanges: false };
+  const create = (maxCallsPerRun: number) => commands.create({ actor, draft: {
+    ...draft, job: reminder, grants: { ...grants, actions: [{ ...action, varyingContent: { fields: ['text'], maxCallsPerRun } }] },
+  } }, { agent });
+  await expect(create(0)).rejects.toMatchObject({ apiError: { details: { reason: 'ROUTINE_JOB_CONFIG_INVALID' } } });
+  expect(approve).not.toHaveBeenCalled();
+  await expect(create(2)).resolves.toMatchObject({ ok: true, routine: { grants } });
+  expect(approve).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ draft: expect.objectContaining({ grants }) }));
+});
