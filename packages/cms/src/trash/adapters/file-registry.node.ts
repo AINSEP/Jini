@@ -140,12 +140,12 @@ export function createFileTrashRepo(
     deleteById: ({ workspaceId, id }) => removeWhere((row) => row.workspaceId === workspaceId && row.id === id),
     deleteByEntity: (required) => removeWhere((row) => sameEntity(row, required)),
     list: async (required, optional) => (await snapshot(await rows())).list(required, optional),
-    claimDue: async (required) => {
+    claimDue: (required) => locked(async () => {
       const free = (await rows()).filter((row) => (leases.get(row.id) ?? "") <= required.now);
       const claims = await (await snapshot(free)).claimDue(required);
       for (const claim of claims) leases.set(claim.id, required.leaseUntil);
       return claims;
-    },
+    }),
     releaseLease: async ({ id }) => { leases.delete(id); },
   };
 }
