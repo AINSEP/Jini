@@ -36,7 +36,7 @@ function MediaTitle({ title, useOverflowTitleHook = useOverflowTitle }: { title:
 function MediaDetails({ byteSize, metadataSeparator, uploadDate, item }: Pick<ReturnType<typeof useMediaCard>, 'byteSize' | 'metadataSeparator' | 'uploadDate' | 'item'>) {
   const ref = useRef<HTMLParagraphElement>(null);
   const truncated = useOverflowTitle({ ref, deps: [byteSize, metadataSeparator, uploadDate] });
-  const title = uploadDate ? byteSize + metadataSeparator + uploadDate : byteSize;
+  const title = [byteSize, metadataSeparator, uploadDate].join('');
   return <p ref={ref} className="jini-media-card-size" title={truncated ? title : undefined}>
     <span>{byteSize}</span>{metadataSeparator}{uploadDate && <time dateTime={item.createdAt}>{uploadDate}</time>}
   </p>;
