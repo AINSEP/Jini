@@ -139,7 +139,7 @@ export function createVibecodingSession(
   const current: VibecodingSessionSnapshot = {
     status: 'idle',
     parts: [],
-    partContent,
+    partContent: new Map(partContent),
     canUndo: history.canUndo(),
     canRedo: history.canRedo(),
     lastError: READY_ERROR,
