@@ -373,6 +373,7 @@ To let people and the assistant change the limits while the app runs, keep them 
 them with `server.applyWarningSettings`. Pass `warningSettings={{ value, onSave }}` to
 `ObservabilityPage` for a form under Resources, and `warningSettings: { read, save }` to the
 observability tools for `observability_change_warning_settings` (`system.write`).
+The page's `onSave` is given all the settings; the tools' `save` is given only the ones changed.
 
 ## Local log capture
 
