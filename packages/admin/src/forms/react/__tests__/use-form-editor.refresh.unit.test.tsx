@@ -102,7 +102,7 @@ describe("useFormEditor — version-aware refresh", () => {
     const get = vi.spyOn(port, "getFormDefinition");
     const update = vi.spyOn(port, "updateFormDefinition");
     const { events, fire } = fakeEvents();
-    const { result } = mount({ port, events });
+    const { result, navigate } = mount({ port, events });
     await waitFor(() => expect(result.current.editor.form?.id).toBe("f1"));
     act(() => result.current.editor.setName("My draft"));
     get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
@@ -111,6 +111,11 @@ describe("useFormEditor — version-aware refresh", () => {
     await act(async () => { await result.current.editor.handleSave(); await result.current.editor.handleStatusToggle(); });
     expect(result.current.editor.name).toBe("My draft");
     expect(update).not.toHaveBeenCalled();
+    act(() => result.current.editor.leave.onBack({ preventDefault: vi.fn() }));
+    expect(result.current.editor.leave.confirmOpen).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    act(() => result.current.editor.leave.confirm());
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/forms", { replace: true });
   });
 
   it("replaces the editor route when a form with nothing unsaved is moved to Trash", async () => {

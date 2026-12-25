@@ -195,18 +195,22 @@ export function useFormEditorLeave({ state, isNew, inTrash, navigate }: { state:
   // Same guard as the post and widget editors (reload/close prompt included); the in-app Back
   // gets the admin's confirm modal rather than `confirmLeave`'s `window.confirm`.
   const { isDirty } = useDirtyGuard({ current: formEditorDraft({ name, slug, fields, mode, html, provider }), original: formEditorBaseline({ form, isNew }) });
-  useLeaveWhenTrashed({ inTrash, leaveIfClean: () => { if (!isDirty) navigate("/forms", { replace: true }); } });
+  const leave = () => {
+    if (inTrash) navigate("/forms", { replace: true });
+    else navigate("/forms");
+  };
+  useLeaveWhenTrashed({ inTrash, leaveIfClean: () => { if (!isDirty) leave(); } });
   const [confirmOpen, setConfirmOpen] = useState(false);
   return {
     confirmOpen,
     onBack(event: { preventDefault: () => void }) {
       event.preventDefault();
-      if (!isDirty) { navigate("/forms"); return; }
+      if (!isDirty) { leave(); return; }
       setConfirmOpen(true);
     },
     confirm() {
       setConfirmOpen(false);
-      navigate("/forms");
+      leave();
     },
     cancel: () => setConfirmOpen(false),
   };
