@@ -160,7 +160,7 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
     <Dialog open title={interpolate({ template: t("{name} settings"), vars: { name: plugin.name } })} pending={saving} onClose={() => onClose()} className="settings-dialog jini-domain-dialog jini-admin-provider-settings-dialog">
       {card ? <p className="jini-admin-provider-settings-subtitle">{settingsSubtitleText({ card, t })}</p> : null}
       <form onSubmit={(event) => { event.preventDefault(); void applySettings(save); }} noValidate>
-        <div className="jini-dialog-body" inert={saving}>
+        <fieldset className="jini-dialog-body" disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <ReentryNotices card={card} t={t} legacyCredentialKey={legacyCredentialKey} />
           {card?.store === "project" && card.keyId && !card.usedByThisSite ? <Button variant="secondary" disabled={saving}
             onPress={() => { void applySettings(selectSavedKey); }}>
@@ -170,7 +170,7 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
             <ProviderSettingField key={field.name} field={{ ...field, required: providerSettingRequiredHere({ field, fields, entered: values, values: effectiveValues }) }} id={`${fieldId}-${field.name}`} value={values[field.name] ?? ""}
               onChange={(value) => { if (!saving && !applying.current) setValue({ name: field.name, value }); }} handle={`${agentHandleBase}-setting-${handleWords({ name: field.name })}`} pluginName={plugin.name} t={t} />
           ))}
-        </div>
+        </fieldset>
         {error ? <p className="save-error" role="alert">{error}</p> : null}
         <SettingsFooter shown={card !== null} saving={saving} pluginName={plugin.name} agentHandleBase={agentHandleBase} onClose={onClose} t={t} Button={Button} />
       </form>

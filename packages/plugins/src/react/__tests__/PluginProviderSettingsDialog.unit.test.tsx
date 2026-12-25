@@ -135,7 +135,7 @@ describe('PluginProviderSettingsDialog', () => {
   it('blocks edits while a request owns the current field values', async () => {
     const loaded = card({ fields: [field({ name: 'region' })] });
     const pending = render({ card: loaded, saving: true });
-    expect(pending.html).toContain('class="jini-dialog-body" inert');
+    expect(pending.html).toContain('<fieldset class="jini-dialog-body" disabled');
     pending.fields[0]!.onChange('lost');
     expect(pending.events).toEqual([['use', 'maps']]);
 
