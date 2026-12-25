@@ -42,7 +42,7 @@ import { widgetsEnglish } from '../../messages.en.js';
 import { WIDGETS_LIBRARY_RESOURCE, widgetEntityKey } from '../../rules.js';
 import { useWidgetsPorts, useWidgetsOptions } from './WidgetsPorts.hooks.js';
 import { useWidgetsNavigate } from './navigation.hooks.js';
-import { useLeaveWhenTrashed } from '../../../react/hooks/use-leave-when-trashed.js';
+import { useLeaveWhenTrashed } from '../../../core/react/use-leave-when-trashed.js';
 export function useWidgetInstanceEditor(
   { params, api, defaultConfig }: { params: WidgetEditorParams; api: AdminWidgetsPort; defaultConfig: (type: AdminWidgetType) => Record<string, unknown> },
   { t = widgetsEnglish, navigate, slugRedirectPath, events }: { events?: WidgetsEventsPort | undefined; t?: Translate | undefined; navigate?: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath?: WidgetSlugRedirectPath | undefined } = {},

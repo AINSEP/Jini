@@ -1,5 +1,5 @@
 import { isReadNotFound } from "../../core/load-error.js";
-import { useLeaveWhenTrashed } from "../../react/hooks/use-leave-when-trashed.js";
+import { useLeaveWhenTrashed } from "../../core/react/use-leave-when-trashed.js";
 import { useCallback } from "react";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
 

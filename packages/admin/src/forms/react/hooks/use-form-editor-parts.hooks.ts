@@ -9,7 +9,7 @@ import { formView, type AdminFormDefinition, type AdminFormField, type AdminForm
 import { FORM_TABS, KEYS, nextTabIndex, formFieldErrors, visibleFormEditorError } from "../../rules.js";
 import { useRef, useState } from "react";
 import { useDirtyGuard, useFetchMutation, useFetchQuery } from "../../../react/kit.js";
-import { useLeaveWhenTrashed } from "../../../react/hooks/use-leave-when-trashed.js";
+import { useLeaveWhenTrashed } from "../../../core/react/use-leave-when-trashed.js";
 
 /**
  * @file The sub-hooks `useFormEditor` is assembled from: query loading (the version-aware refresh
