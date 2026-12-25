@@ -59,6 +59,20 @@ describe('useRunStream onCheckpoint', () => {
     expect(result.current.events).toEqual([]);
   });
 
+  it('clears all local failures while retaining a saved notice with matching text', async () => {
+    const { transport, result } = await startedRun();
+    const handlers = transport.calls[0]!.handlers;
+    const saved = { kind: 'status', code: 'run_terminal', label: 'Offline', detail: 'Earlier attempt' } as const;
+    act(() => {
+      handlers.onEvent(saved);
+      handlers.onError(new Error('Disconnected'));
+      handlers.onError(new Error('Offline'));
+      handlers.onCheckpoint?.(checkpoint({ runStatus: 'running' }));
+    });
+    expect(result.current.events).toEqual([saved]);
+    expect(result.current.error).toBeNull();
+  });
+
   it('ignores a checkpoint delivered to a superseded run generation', async () => {
     const { transport, result } = await startedRun();
     await act(async () => {

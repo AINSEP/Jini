@@ -21,7 +21,7 @@ import { observedRunHandlers, createConsoleLogger, type Logger } from '@jini-ai/
  * transport's promise resolves with the real id).
  */
 import { normalizeOperationError } from './useLatestOperation.js';
-import { applyRunCheckpoint } from './run-stream-checkpoint.js';
+import { applyRunCheckpoint, localFailureNotice } from './run-stream-checkpoint.js';
 import { createAwaitableRunCancellation, createRunAcceptance } from './await-run-cancellation.js';
 import { mergeRunEvents } from '../../core/durable-projection.js';
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
@@ -179,7 +179,7 @@ function makeHandlers({ session, generation }: { session: RunStreamSession; gene
     },
     onError: err => {
       if (isStale()) return;
-      setState(previous => ({ ...previous, status: 'error', error: err, events: [...previous.events, { kind: 'status', code: 'run_terminal', label: err.message }] }));
+      setState(previous => ({ ...previous, status: 'error', error: err, events: [...previous.events, localFailureNotice(err)] }));
     },
     onDone: finalEvents => {
       if (isStale()) return;

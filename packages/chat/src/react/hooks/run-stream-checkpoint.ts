@@ -9,7 +9,7 @@ export function applyRunCheckpoint({ previous, message }: {
   const statuses = { queued: 'streaming', running: 'streaming', succeeded: 'done', failed: 'error', canceled: 'canceled' } as const;
   const recovered = message.runStatus === 'running' || message.runStatus === 'queued' || message.runStatus === 'succeeded';
   const events = recovered && previous.error
-    ? previous.events.filter(event => !isLocalFailureNotice({ event, error: previous.error }))
+    ? previous.events.filter(event => !localFailures.has(event))
     : previous.events;
   return { ...previous, runId: message.runId ?? previous.runId,
     status: message.runStatus ? statuses[message.runStatus] : previous.status,
@@ -18,6 +18,12 @@ export function applyRunCheckpoint({ previous, message }: {
   };
 }
 
-function isLocalFailureNotice({ event, error }: { event: RunStreamState['events'][number]; error: Error | null }): boolean {
-  return event.kind === 'status' && event.code === 'run_terminal' && event.label === error?.message;
+type StreamEvent = RunStreamState['events'][number];
+const localFailures = new WeakSet<StreamEvent>();
+
+/** Only notices created by this stream can be removed on recovery. */
+export function localFailureNotice(error: Error): StreamEvent {
+  const event: StreamEvent = { kind: 'status', code: 'run_terminal', label: error.message };
+  localFailures.add(event);
+  return event;
 }
