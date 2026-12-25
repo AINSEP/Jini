@@ -73,6 +73,24 @@ export async function removeSource({ id, port, lastKnown, setRestartRequired }: 
 }
 
 /**
+ * A switch flip names one field, so it is merged onto the row as it is stored now: merging onto
+ * this tab's last copy would write back whatever someone else changed since. A form edit keeps the
+ * copy it was opened with, so its version check can still refuse an overwrite.
+ */
+async function updateBasis({ id, patch, deps, port, locale, lastKnown }: { id: string; patch: { label?: string; fields?: Record<string, string> }; deps: Parameters<typeof useExternalMcp>[0]["deps"]; port: ExternalMcpPort; locale: string; lastKnown: { current: Map<string, SourceConfigItem> } }): Promise<SourceConfigItem | undefined> {
+  const known = lastKnown.current.get(id);
+  if (patch.fields !== undefined || patch.label !== undefined) return known;
+  try {
+    const { servers } = await port.listExternalMcpServers();
+    const stored = servers.find((server) => server.serverId === id);
+    return stored ? toItem({ server: stored, deps }, { locale }) : known;
+  } catch {
+    // The write's own version check still guards an unreadable row.
+    return known;
+  }
+}
+
+/**
  * Runs the write behind whatever `updateSource` write for THIS SAME id is already in
  * flight (`writes.run(..., { key: id })`), so a second concurrent edit never reads
  * `lastKnown` until the first one has actually committed its own result there.
@@ -95,7 +113,7 @@ export async function updateSource({ id, patch, deps, port, locale, lastKnown, s
   writes: ReturnType<Parameters<typeof useExternalMcp>[0]["hooks"]["useSerialWrites"]>;
   t: (key: string) => string; }, _optional = {}): Promise<SourceConfigItem | null> {
   return writes.run({ task: async () => {
-    const previous = lastKnown.current.get(id);
+    const previous = await updateBasis({ id, patch, deps, port, locale, lastKnown });
     const merged = deps.mergeSourceUpdate({ previous, patch });
     try {
       const { server } = await port.saveExternalMcpServer({ serverId: id, body: { ...toWriteBody({ fields: merged.fields, enabled: merged.enabled, deps }, { ...(merged.label !== undefined && { label: merged.label }) }), ...expectedVersionOf({ item: previous }) } });
