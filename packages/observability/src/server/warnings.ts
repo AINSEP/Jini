@@ -51,7 +51,8 @@ function subjectOf({ cause, callKind, name }: RunawayWarningRow): RunawaySubject
   return { cause };
 }
 
-/** `rows` are newest first, so the first one about a subject says how it stands. A warning from before
+/** `rows` are newest first, so the first one about a subject says how it stands. One still going on is
+ * taken whatever its age, so that the watch ends it when it does not hold again. A warning from before
  * midnight that is already over does not count against today. */
 function savedToday(rows: readonly RunawayWarningRow[], midnight: number) {
   const today = rows.filter(row => row.state === 'ongoing' || (row.since ?? 0) >= midnight);
@@ -69,7 +70,8 @@ function savedToday(rows: readonly RunawayWarningRow[], midnight: number) {
 
 export interface ServerWarnings {
   readonly runaway: ServerRunaway;
-  /** Reads today's saved warnings. Call once the store has opened. Never rejects. */
+  /** Reads today's saved warnings and every one still going on. Call once the store has opened. Never
+   * rejects. */
   restore(): Promise<void>;
 }
 
@@ -107,6 +109,7 @@ export function createServerWarnings(
       if (read === undefined) return;
       const midnight = new Date(host.now()).setHours(0, 0, 0, 0);
       try {
+        // The store returns the ones still going on from before `since` too.
         const { rows } = await read({ since: midnight, limit: RESTORE_LIMIT });
         runaway.restore(savedToday(rows, midnight));
       } catch (cause) {

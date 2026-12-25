@@ -189,6 +189,25 @@ describe('createObservabilityServer warnings', () => {
     expect(saved).toEqual([]);
   });
 
+  it('ends a warning left going on days ago once it does not hold again', async () => {
+    const saved: ObservabilitySignal[] = [];
+    const old: RunawayWarningRow = {
+      cause: 'cpu', callKind: null, name: null, at: -3 * 86_400_000, state: 'ongoing', interrupted: false,
+      since: -3 * 86_400_000, value: 2, limit: 1, memoryValue: null,
+    };
+    const store = {
+      observability: {}, aiTraceSink: { record: () => {} }, close: async () => {},
+      signals: { record: (signal: ObservabilitySignal) => { saved.push(signal); } },
+      timings: { readWarnings: async () => ({ rows: [old], truncated: false }) },
+    } as unknown as ObservabilityStore;
+    const { host, works, state } = fakeHost();
+    const server = createObservabilityServer({ ...app, openStore: () => store }, { host, sampling: false, freezes: false });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    times(60, () => { state.at += MINUTE; works[0]!(); });
+    expect(saved).toMatchObject([{ kind: 'runaway_warning', state: 'ended', cause: 'cpu' }]);
+    await server.close();
+  });
+
   it('stays off when turned off, whatever the store keeps', () => {
     const { host, works } = fakeHost();
     const store = {
