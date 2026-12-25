@@ -75,3 +75,11 @@ test('labels automation grants with their possible reach and names the room for 
   assert.deepEqual(controlInventory(snapshot, {}).options.find(option => option.id === 'device:lamp'),
     { kind: 'resource', id: 'device:lamp', label: 'Desk', areaName: 'Office' });
 });
+
+test('a room override belongs to the entity and does not move the device grant', async () => {
+  const { request } = fixture();
+  const snapshot = await inventory(async method => method === 'config/entity_registry/list'
+    ? [{ entity_id: 'light.desk', device_id: 'lamp', area_id: 'hall' }] : request(method));
+  assert.equal(getStates(snapshot, { entity_id: 'light.desk' }).items[0].areaName, 'Hall');
+  assert.equal(controlInventory(snapshot, {}).options.find(option => option.id === 'device:lamp').areaName, 'Office');
+});

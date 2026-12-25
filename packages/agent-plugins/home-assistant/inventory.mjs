@@ -101,14 +101,16 @@ export const getStates = ({ entities }, input) => page(matching(entities, input)
   };
 }), input);
 
-export function controlInventory({ areas, entities }, { offset = 0 }) {
+export function controlInventory({ areas, devices, entities }, { offset = 0 }) {
   const collections = listAreas({ areas }, { limit: areas.size }).items.map(({ id, name }) => ({ kind: 'collection', id, label: name }));
   const resources = new Map();
   for (const entity of entities) {
     const scope = controlScope(entity);
     if (scope && !resources.has(scope.resource)) {
       const optionLabel = isAutomation(entity.domain) ? `${entity.name} (can affect multiple devices)` : entity.name;
-      resources.set(scope.resource, { kind: 'resource', id: scope.resource, label: optionLabel, areaName: entity.areaName });
+      const areaName = scope.resource.startsWith("device:")
+        ? roomName(areas, devices.get(entity.deviceId)?.area_id) : entity.areaName;
+      resources.set(scope.resource, { kind: 'resource', id: scope.resource, label: optionLabel, areaName });
     }
   }
   const { items, nextOffset } = page([...collections, ...resources.values()], { offset, limit: 16 });
