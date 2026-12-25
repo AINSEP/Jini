@@ -14,6 +14,19 @@ it('admits agent display names with spaces and still enforces the label boundary
 });
 
 
+it('keeps bounded route and database labels with a space without admitting free text', () => {
+  const options = { alias: (id: string) => id, mask: (text: string) => text };
+  expect(admitTelemetryAttributes({
+    'http.route': 'GET /api/status', 'db.operation': 'select campaigns', 'custom.label': 'select campaigns',
+  }, options)).toEqual({ 'http.route': 'GET /api/status', 'db.operation': 'select campaigns' });
+  expect(admitTelemetryAttributes({
+    'http.route': 'GET /api/status?key=value', 'db.operation': 'select campaigns where active', query: 'select campaigns',
+  }, options)).toEqual({});
+  expect(admitTelemetryAttributes({
+    'http.route': 'GET /' + 'x'.repeat(124), 'db.operation': 'select campaigns\n',
+  }, options)).toEqual({});
+});
+
 it('caps diagnostics for external attribute names without losing built-in names', () => {
   const reported: string[] = [];
   const runtime = {};

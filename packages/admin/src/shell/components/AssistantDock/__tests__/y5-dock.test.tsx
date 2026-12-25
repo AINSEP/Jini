@@ -267,7 +267,7 @@ test("an open header menu and its focus outlive the pane rebuild that loads a sa
   const mounts = vi.fn();
   function Pane({ header }: ComponentProps<typeof result.current.ChatPaneView>) {
     useEffect(() => { mounts(); }, []);
-    return <section>{header}</section>;
+    return <section className="jini-chat-pane">{header}</section>;
   }
   function Header() {
     const [open, setOpen] = useState(false);
@@ -277,12 +277,15 @@ test("an open header menu and its focus outlive the pane rebuild that loads a sa
   const PaneView = bindDockChatPane({ ...paneInput, kit: { ...paneInput.kit, DockCleanupHeader: Header } });
   const view = render(<PaneView dock={dock} />);
   const trigger = screen.getByRole("button", { name: "Chat settings" });
+  const selector = ".jini-chat-pane > .jini-chat-pane__header[data-jini-chat-header]";
+  expect(view.container.querySelector(selector)).toContainElement(trigger);
   act(() => { trigger.focus(); trigger.click(); });
   view.rerender(<PaneView dock={{ ...dock, chats: { ...dock.chats, activeId: "saved", paneKey: "saved" } }} />);
   expect(mounts).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("button", { name: "Chat settings" })).toBe(trigger);
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   expect(trigger.closest("section")).not.toBeNull();
+  expect(view.container.querySelector(selector)).toContainElement(trigger);
   expect(document.activeElement).toBe(trigger);
 });
 

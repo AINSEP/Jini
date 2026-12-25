@@ -90,7 +90,7 @@ function copyError(error: object, depth: number, walk: Walk): ReporterError {
   const linked = array(members);
   const copy = (linked === undefined ? new Error(safeMessage)
     : new AggregateError(membersOf(linked, depth + 1, walk), safeMessage)) as ReporterError;
-  copy.name = safeName ?? "Error";
+  Object.defineProperty(copy, "name", { value: safeName ?? "Error", writable: true, configurable: true });
   if (safeStack === undefined) delete copy.stack;
   else copy.stack = safeStack;
   if (safeCode !== undefined) Object.defineProperty(copy, "code", { value: safeCode });

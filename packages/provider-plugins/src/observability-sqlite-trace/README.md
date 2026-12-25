@@ -238,11 +238,12 @@ masked exactly, including error facts. A report that exceeds that limit or canno
 masking rule withholds its trace's evidence text from reads and exports. IDs, timings, fixed states,
 and measurements stay available. Use opaque IDs that carry no evidence text.
 
-The file keeps a record of the trace and, for exact masking, a random ownership token. The secrets
-stay in memory. Later writes check that record in their write transaction. Writers without the
-matching in-memory rule blank the evidence text they save, including after a restart. All processes
-sharing the file need this write policy. Regular maintenance clears withheld text in small batches. It retains the protection while linked rows
-remain and until the longest known retention age has passed.
+The file keeps an authenticated, encrypted masking rule for the trace. Stores opened by one provider
+process share the key, which stays in memory. Later writes authenticate and apply the rule inside
+their write transaction. A writer that cannot open it, including after a restart, withholds evidence
+text. All processes sharing the file need this write policy. Regular maintenance clears withheld
+text in small batches. It retains the protection while linked rows remain and until the longest known
+retention age has passed.
 
 Secrets configured on the store are masked as each record is saved, so a report that repeats them
 rewrites and withholds nothing. Nor does another report whose secrets this process has already

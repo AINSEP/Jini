@@ -239,7 +239,7 @@ function proximityBoost(document: readonly AnalyzedField[], terms: readonly stri
 }
 
 /** A plugin guide gives way only to the best full-coverage tools; weaker ones must not bury it. */
-const GUIDANCE_YIELDS_TO = 3;
+const GUIDANCE_YIELDS_TO = 2;
 
 function deferPluginGuidance(hits: ToolSearchHit[], guidance: ReadonlySet<number>): ToolSearchHit[] {
   const tools = hits.flatMap((hit, rank) => hit.matchedTermCoverage === 1 && !guidance.has(hit.index) ? [rank] : []);
@@ -252,18 +252,61 @@ function deferPluginGuidance(hits: ToolSearchHit[], guidance: ReadonlySet<number
   ];
 }
 
+interface SearchIntent {
+  readonly examples: readonly (readonly string[])[];
+  readonly vocabulary: string;
+}
+
+function searchIntent(row: object): SearchIntent {
+  const examples = 'searchPhrases' in row && Array.isArray(row.searchPhrases) ? row.searchPhrases : [];
+  return {
+    examples: examples.filter((phrase): phrase is string => typeof phrase === 'string' && phrase.length <= 512)
+      .map(phrase => splitSearchWords({ text: phrase })),
+    vocabulary: ` ${splitSearchWords({ text: fieldText(row, { key: 'keywords', weight: 0 }) }).join(' ')} `,
+  };
+}
+
+/** Authored examples retain the question's intent even when its main noun is common. */
+function resemblesExample(example: readonly string[], query: readonly string[], terms: readonly string[]): boolean {
+  const sample = ` ${example.join(' ')} `;
+  if (sample.startsWith(` ${query.join(' ')} `)) return true;
+  if (terms.length < 2) return false;
+  const framing = new Set(query.filter(word => QUERY_STOPWORDS.has(word) && example.includes(word)));
+  const content = new Set(example.map(word => stemSearchWord({ word })));
+  return framing.size >= 2 && terms.every(term => content.has(term));
+}
+
+function intentBoost(intent: SearchIntent, query: readonly string[], terms: readonly string[]): number {
+  if (query.length < 2) return 1;
+  if (intent.examples.some(example => resemblesExample(example, query, terms))) return 1.75;
+  // For requests reduced to a single term, keep a literal multiword match in declared vocabulary.
+  return terms.length === 1 && intent.vocabulary.includes(` ${query.join(' ')} `) ? 1.75 : 1;
+}
+
 function rankHits(
-  engineIndex: ToolSearchEngineIndex, documents: readonly (readonly AnalyzedField[])[], query: string, weights: readonly number[],
+  engineIndex: ToolSearchEngineIndex, documents: readonly (readonly AnalyzedField[])[], query: string,
+  weights: readonly number[], intents: readonly SearchIntent[],
 ): ToolSearchHit[] {
   const terms = parseToolSearchQuery({ query });
   const words = terms.filter(term => !term.exact).map(term => term.text);
-  const hits = engineIndex.search({ terms: terms.map(term => term.text) }).map(({ id, score, matchedTerms }) => ({
-    index: id,
-    score: score * proximityBoost(documents[id]!, words),
+  const literal = query.length <= 512 ? splitSearchWords({ text: query }) : [];
+  const hits = engineIndex.search({ terms: terms.map(term => term.text) }).map(({ id, score, matchedTerms }) => {
     // A hit matched some term, and exact terms only come from multi-word input, so `words` is nonempty.
-    matchedTermCoverage: matchedTerms.filter(term => words.includes(term)).length / words.length,
-  }));
+    const matchedTermCoverage = matchedTerms.filter(term => words.includes(term)).length / words.length;
+    const coverageWeight = words.length > 2 ? (1 + matchedTermCoverage) / 2 : 1;
+    return {
+      index: id, matchedTermCoverage,
+      score: score * proximityBoost(documents[id]!, words) * intentBoost(intents[id]!, literal, words) * coverageWeight,
+    };
+  });
   return hits.sort((a, b) => b.score * weights[b.index]! - a.score * weights[a.index]! || a.index - b.index);
+}
+
+/** Keep partial matches when no strong answer exists. Remove only a weak tail behind a complete hit. */
+function removeWeakTail(hits: ToolSearchHit[]): ToolSearchHit[] {
+  const best = hits[0];
+  if (best?.matchedTermCoverage !== 1) return hits;
+  return hits.filter(hit => hit.matchedTermCoverage >= 0.5 || hit.score >= best.score / 5);
 }
 
 /** Retain function words here: dropping them first would turn an exact question into a generic query. */
@@ -301,7 +344,7 @@ function prioritizeSearchPhrases(hits: ToolSearchHit[], matches: ReadonlySet<num
  * Analyzes the rows once and builds the engine's index; searches are read-only and may run any
  * number of times. The engine defaults to the built-in BM25F engine.
  * @complexity Analysis is linear in total row text; search cost is the engine's, plus sorting h hits
- * in O(h log h).
+ * in O(h log h). Intent matching also visits each hit's authored examples.
  */
 export function createToolSearchIndex(
   { rows }: { rows: readonly object[] },
@@ -311,6 +354,7 @@ export function createToolSearchIndex(
 ): ToolSearchIndex {
   const documents = rows.map(row => fields.map(field => analyzeField(fieldText(row, field), field)));
   const weights = rows.map(provenanceWeight);
+  const intents = rows.map(searchIntent);
   const phrases = indexSearchPhrases(rows);
   // Guidance has a designated id namespace. Plugin-contributed action tools are real tools.
   const guidance = new Set(rows.flatMap((row, index) =>
@@ -324,8 +368,9 @@ export function createToolSearchIndex(
     engine: engine.name,
     search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}) {
       const matches = phrases.get(searchPhraseKey(query));
-      const ranked = rankHits(engineIndex, documents, query, weights);
-      const lexical = guidance.size === 0 ? ranked : deferPluginGuidance(ranked, guidance);
+      const ranked = rankHits(engineIndex, documents, query, weights, intents);
+      const useful = engine === bm25fToolSearchEngine ? removeWeakTail(ranked) : ranked;
+      const lexical = guidance.size === 0 ? useful : deferPluginGuidance(useful, guidance);
       const hits = matches === undefined ? lexical : prioritizeSearchPhrases(lexical, matches, weights);
       return limit === undefined ? hits : hits.slice(0, limit);
     },
