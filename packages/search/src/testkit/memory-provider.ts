@@ -160,7 +160,7 @@ interface MemoryProviderState {
   readonly opts: ResolvedOptions;
   readonly indexes: Map<string, Index>;
   readonly queued: Map<string, QueuedTask>;
-  readonly settled: Set<string>;
+  settledThrough: number;
   taskCounter: number;
 }
 
@@ -215,17 +215,16 @@ function writeEntries({ state, ctx, entries }: {
 }
 
 /** Settle every queued task up to and including `taskId`, in write order. */
-function settleThrough({ queued, indexes, settled }: MemoryProviderState, { taskId }: { taskId: string }): void {
-  const ids = [...queued.keys()];
-  // awaitTask calls this only when `taskId` is queued, so indexOf is never -1.
-  for (const queuedId of ids.slice(0, ids.indexOf(taskId) + 1)) {
-    const task = queued.get(queuedId) as QueuedTask;
+function settleThrough(state: MemoryProviderState, through: number): void {
+  const { queued, indexes } = state;
+  for (const [queuedId, task] of queued) {
     const index = indexes.get(task.indexName);
     // A task whose index was dropped meanwhile has nothing left to write into.
     if (index !== undefined) for (const entry of task.entries) storeEntry(index, entry);
     queued.delete(queuedId);
-    settled.add(queuedId);
+    if (queuedId === `task_${through}`) break;
   }
+  state.settledThrough = through;
 }
 
 async function guarded<T>({ opts, indexes }: MemoryProviderState, { ctx, run }: {
@@ -243,8 +242,13 @@ async function awaitProviderTask({ state, ctx, taskId }: {
   taskId: string;
 }): Promise<ProviderResult<SearchTaskState>> {
   if (!state.opts.available({ ctx })) return unavailable();
-  if (state.queued.has(taskId)) settleThrough(state, { taskId });
-  if (state.settled.has(taskId)) return providerOk({ value: 'succeeded' });
+  if (/^task_[1-9][0-9]*$/.test(taskId)) {
+    const sequence = Number(taskId.slice(5));
+    if (Number.isSafeInteger(sequence) && sequence <= state.taskCounter) {
+      if (sequence > state.settledThrough) settleThrough(state, sequence);
+      return providerOk({ value: 'succeeded' });
+    }
+  }
   return providerRejected({ code: 'not_found', message: `task '${taskId}' is not known` });
 }
 
@@ -303,7 +307,7 @@ function createBaseProvider(state: MemoryProviderState): SearchProvider {
  * @complexity Writes O(batch); queries O(documents in the index × words).
  */
 export function createInMemorySearchProvider(_required: Record<string, never> = {}, optional: InMemorySearchProviderOptions = {}): SearchProvider {
-  const state: MemoryProviderState = { opts: resolveOptions(optional), indexes: new Map(), queued: new Map(), settled: new Set(), taskCounter: 0 };
+  const state: MemoryProviderState = { opts: resolveOptions(optional), indexes: new Map(), queued: new Map(), settledThrough: 0, taskCounter: 0 };
   const provider = createBaseProvider(state);
   if (!state.opts.asyncIndexing) return provider;
   return {
