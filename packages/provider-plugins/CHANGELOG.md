@@ -1,3 +1,13 @@
+## 0.7.54
+
+- The memory warning also watches the JavaScript heap. A heap that grows by `memoryGrowthMb` within an hour is now warned of (`memoryValue: 'heap_added'`), even when the process's resident memory stays under its own thresholds. There is still one memory warning at a time. `createMemoryGrowthDetector` judges the heap only with the new `judgeHeap` option; without it the results are unchanged. `tick` takes an optional `heapUsedBytes`, which the server part now passes.
+
+- Mask additional prefixed credentials in OpenTelemetry exception text and let providers omit exception messages and stacks.
+
+- Show which process is growing in memory: a new optional `readProcessMemory` read, with a route, the `observability_read_process_memory` tool and a "Memory growth" list on the Resources tab. It has one row per process and compares its lowest early and late readings for total memory, the JavaScript heap, external memory, buffers and SQLite. The resource series also gives the lowest reading of each stretch.
+
+- Preserve safe trace fields across SQLite stores in the same process while applying exact-secret masking from committed reports. Rules are sealed with a process-local key, and unreadable rules still withhold text.
+
 ## 0.7.53
 
 - Warnings about storage that keeps growing. Give `createObservabilityServer` a `warnings.storage` probe and each storage it names is warned about when it adds 5 MB or more in each of 3 hours in a row, or 100 MB within one. Both limits are warning settings, `storageHourlyMb` and `storageJumpMb`, which a host that builds a whole `RunawaySettings` value now has to fill in. `createSqliteStorageProbe` is a ready probe for SQLite databases.
