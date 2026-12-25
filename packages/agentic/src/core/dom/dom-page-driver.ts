@@ -204,7 +204,7 @@ function rawElementStateOf(
     ...(dropdown !== undefined
       ? {
           options: Array.from(dropdown.options)
-            .map((entry) => entry.text.trim())
+            .map((entry) => entry.label.trim())
             .filter((entry) => entry.length > 0),
         }
       : {}),
@@ -319,7 +319,7 @@ function findSelectableOption(
   // A disabled option is not selectable by the user either, for the same reason.
   const options = Array.from(control.options).filter((entry) => !entry.disabled
     && !(entry.parentElement instanceof HTMLOptGroupElement && entry.parentElement.disabled));
-  const match = options.find((entry) => entry.text.trim() === option)
+  const match = options.find((entry) => entry.label.trim() === option)
     ?? options.find((entry) => entry.value === option);
   if (match === undefined) {
     // Every other piece of page-authored text this system hands to a model goes through
@@ -331,7 +331,7 @@ function findSelectableOption(
     // treatment: it is already validated ASCII, length-capped by isValidElementHandle before
     // this driver is ever called.
     const safeOption = normalizeAgentLabel({ raw: option }).text;
-    const available = options.map((entry) => normalizeAgentLabel({ raw: entry.text.trim() }).text)
+    const available = options.map((entry) => normalizeAgentLabel({ raw: entry.label.trim() }).text)
       .filter((text) => text.length > 0);
     throw new Error(
       `"${safeOption}" is not an option of "${handle}". Available: ${available.length > 0 ? available.join(', ') : '(none)'}`,

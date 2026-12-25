@@ -214,6 +214,12 @@ describe('L183 option selection characterization', () => {
     expect(event).not.toHaveBeenCalled();
   });
 
+  it('selects the displayed label even when values repeat and another option has matching text', async () => {
+    const driver = mount({ markup: '<select data-agent-element="target"><option value="v" label="Alpha">Beta</option><option value="v" label="Beta">Other</option></select>' });
+    await driver.selectOption({ handle: 'target', option: 'Beta' });
+    expect(root.querySelector('select')!.selectedIndex).toBe(1);
+  });
+
   it('selects a grouped option only after its group is enabled', async () => {
     const driver = mount({ markup: '<select data-agent-element="target"><option value="a">Alpha</option><optgroup disabled label="Unavailable"><option value="b">Beta</option></optgroup></select>' });
     const changed = vi.fn();
