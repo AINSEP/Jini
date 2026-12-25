@@ -105,9 +105,9 @@ export function useStaticExport(required: {
   const { port, t, locale, describeApiError, exportTriggerErrorMessage, exportPollErrorMessage, setTimeout, clearTimeout } = required;
   const {
     run, setRun, clean, setClean, triggering, setTriggering, triggerError, setTriggerError, pollError, setPollError, seededRef, loadError, pollFailuresRef,
-    isRunning, pollInputs,
+    isRunning, pollInputs, statusOrder,
   } = useStaticExportState(required);
-  useStaticExportPolling({ isRunning, pollInputs, pollFailuresRef, setRun, setPollError, describeApiError, exportPollErrorMessage, setTimeout, clearTimeout });
+  useStaticExportPolling({ isRunning: isRunning && !triggering, pollInputs, statusOrder, pollFailuresRef, setRun, setPollError, describeApiError, exportPollErrorMessage, setTimeout, clearTimeout });
 
   // Synchronous duplicate-submit guard — same reasoning as `use-static-publish.hooks.ts`'s
   // `publishingRef` (C4): two calls in one tick both read this render's `triggering: false`
@@ -124,6 +124,7 @@ export function useStaticExport(required: {
     // happens-before the `await` below, so it wins the race regardless of how late the bootstrap
     // read resolves.
     seededRef.current = true;
+    statusOrder.current.applied = ++statusOrder.current.issued;
     // A fresh trigger also clears any earlier poll-failure standoff (C2) — the operator retrying via
     // this same button is exactly the recovery path a stalled `pollError` is meant to unblock.
     pollFailuresRef.current = 0;
@@ -132,6 +133,8 @@ export function useStaticExport(required: {
     setTriggering(true);
     try {
       const started = await port.triggerSiteExport({}, { options: { clean } });
+      // Reads issued while the POST was pending may still describe the previous run.
+      statusOrder.current.applied = ++statusOrder.current.issued;
       setRun(started);
     } catch (err) {
       setTriggerError(exportTriggerErrorMessage({ locale, error: describeApiError({ e: err, fallback: "unknown error" }) }));
@@ -145,10 +148,10 @@ export function useStaticExport(required: {
 }
 
 function useStaticExportPolling(
-  { isRunning, pollInputs, pollFailuresRef, setRun, setPollError, describeApiError, exportPollErrorMessage, setTimeout, clearTimeout }:
-    Pick<ReturnType<typeof useStaticExportState>, "isRunning" | "pollInputs" | "pollFailuresRef" | "setRun" | "setPollError"> & Pick<Parameters<typeof useStaticExport>[0], "describeApiError" | "exportPollErrorMessage" | "setTimeout" | "clearTimeout">
+  { isRunning, pollInputs, statusOrder, pollFailuresRef, setRun, setPollError, describeApiError, exportPollErrorMessage, setTimeout, clearTimeout }:
+    Pick<ReturnType<typeof useStaticExportState>, "isRunning" | "pollInputs" | "statusOrder" | "pollFailuresRef" | "setRun" | "setPollError"> & Pick<Parameters<typeof useStaticExport>[0], "describeApiError" | "exportPollErrorMessage" | "setTimeout" | "clearTimeout">
 ) {
-  // Poll loop: re-armed only when `isRunning` FLIPS to true (mount-while-running counts), not on
+  // Pause during a local trigger. Re-arm when polling becomes eligible, not on
   // every `run` update the loop itself produces — a dependency on `run` here would re-schedule (or,
   // worse, fail to reschedule after a transient fetch error that never touched `run`) on every tick
   // instead of running as one self-scheduling loop. Each iteration decides whether to continue from
@@ -158,9 +161,17 @@ function useStaticExportPolling(
   useEffect(() => {
     if (!isRunning) return undefined;
     const { port: pollPort, locale: pollLocale } = pollInputs.current;
+    let request = 0;
     return startRunPolling({
-      read: () => pollPort.getSiteExportStatus(),
-      onStatus: setRun,
+      read: () => {
+        request = ++statusOrder.current.issued;
+        return pollPort.getSiteExportStatus();
+      },
+      isStale: () => request < statusOrder.current.applied,
+      onStatus: (snapshot) => {
+        statusOrder.current.applied = request;
+        setRun(snapshot);
+      },
       onError: (error) => setPollError(exportPollErrorMessage({ locale: pollLocale, error: describeApiError({ e: error, fallback: "unknown error" }) })),
       failures: pollFailuresRef,
       setTimeout,
@@ -194,11 +205,16 @@ function useStaticExportState(
   // the usual `useInvalidate()` one-liner. A failed background refresh is swallowed rather than
   // surfaced through `loadError`/`triggerError` — this is a best-effort catch-up read, not a load or
   // trigger the operator directly asked for, and the visible `run` simply stays what it was.
+  // A failed background read must not invalidate an earlier successful read.
+  const statusOrder = useRef({ issued: 0, applied: 0 });
   const pollFailuresRef = useRef(0);
   const triggerRefresh = useCallback(() => {
     void (async () => {
       try {
+        const request = ++statusOrder.current.issued;
         const refreshed = await port.getSiteExportStatus();
+        if (request < statusOrder.current.applied) return;
+        statusOrder.current.applied = request;
         seededRef.current = true;
         pollFailuresRef.current = 0;
         setPollError(null);
@@ -215,7 +231,7 @@ function useStaticExportState(
   pollInputs.current = { port, locale };
   return {
     run, setRun, clean, setClean, triggering, setTriggering, triggerError, setTriggerError, pollError, setPollError, seededRef, loadError, pollFailuresRef,
-    isRunning, pollInputs,
+    isRunning, pollInputs, statusOrder,
   };
 }
 
