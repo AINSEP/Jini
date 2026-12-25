@@ -10,6 +10,22 @@ function currentGrant(fixture: ReturnType<typeof createSyntheticSyncFixture>) {
 }
 
 describe('cursor expiry and resnapshot', () => {
+  it('keeps a newer snapshot revision when retrying a lost acknowledgement', async () => {
+    const fixture = createSyntheticSyncFixture({ retention: 1 });
+    const grant = await fixture.signIn();
+    await fixture.client.write({ id: 'note', value: note({ title: 'first' }) });
+    fixture.faults.failOnce('local.applyPush.beforeCursor');
+    await expect(fixture.client.push()).rejects.toThrow();
+    const remote = queuedMutation({
+      mutationId: 'remote', scope: fixture.scope, grantEpoch: grant.epoch,
+      id: 'note', value: note({ title: 'second' }), baseRevision: 1,
+    });
+    await fixture.server.push({ grant, mutations: [remote] });
+    expect((await fixture.client.pull()).resnapshot).toBe(true);
+    expect((await fixture.client.push()).results[0]?.status).toBe('duplicate');
+    expect(await fixture.client.get({ id: 'note' })).toMatchObject({ revision: 2, value: { title: 'second' } });
+  });
+
   it('still pulls a remote edit after pushing a local edit', async () => {
     const fixture = createSyntheticSyncFixture();
     const grant = await fixture.signIn();

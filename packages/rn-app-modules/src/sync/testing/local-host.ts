@@ -195,7 +195,9 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
       // Keep unacknowledged edits visible until the server settles them.
       for (const id of state.optimistic.keys()) {
         const head = prior.get(id);
-        if (head) state.records.set(id, head);
+        const remote = state.records.get(id);
+        if (head && (!remote || head.revision >= remote.revision)) state.records.set(id, head);
+        else state.optimistic.delete(id);
       }
       faults?.checkpoint('local.saveSnapshot.beforeCursor');
       state.cursor = cursor;
