@@ -6,7 +6,7 @@ import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metad
 export const toolMetadata = {
   ...assistantHistoryToolMetadata,
   "tool_gaps_list": {
-    search: { keywords: "audit tool gaps missing unavailable fallback capability assistant history review tools",
+    search: { keywords: "audit tool gaps missing unavailable fallback capability assistant history review tools bash shell file direct edit write",
       queries: [
         'Show where the assistant was missing a tool.',
         'Review recent tasks that needed a fallback.',
