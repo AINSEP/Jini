@@ -109,7 +109,8 @@ async function writeResponseBody({ out, body, headOnly }: {
   out: ServerResponse; body: Response['body']; headOnly: boolean;
 }): Promise<void> {
   if (!body || headOnly) {
-    await body?.cancel();
+    // A discarded producer must not delay or fail the HEAD response.
+    void cancelBody(body);
     out.end();
     return;
   }
