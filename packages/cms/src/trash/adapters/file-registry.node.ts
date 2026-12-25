@@ -5,14 +5,17 @@
  */
 import { lstat, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { TRASH_KEEP_FOREVER } from "../keep-forever.js";
 import { InMemoryTrashRepo } from "../repo.memory.js";
 import type { TrashItem, TrashRepoPort } from "../ports.js";
 
-export interface TrashDocumentSource {
+type FileTrashRow = Omit<TrashItem, "purgeAfter"> & { readonly purgeAfter?: TrashItem["purgeAfter"] };
+
+export interface TrashDocumentSource<Row extends FileTrashRow = TrashItem> {
   /** Files that may hold records. A missing file is skipped. */
   files(): Promise<readonly string[]>;
   /** The records in one parsed file, mapped from the host's format. */
-  read(required: { value: unknown; filePath: string }): readonly TrashItem[] | Promise<readonly TrashItem[]>;
+  read(required: { value: unknown; filePath: string }): readonly Row[] | Promise<readonly Row[]>;
   /** The file's content without this record, or `null` to delete the file. */
   remove(required: { value: unknown; filePath: string; row: TrashItem }): unknown;
   /**
@@ -27,6 +30,8 @@ export interface FileTrashIo {
   withFileLock<T>(required: { lockPath: string; run: () => Promise<T> }, optional: { createParent: boolean }): Promise<T>;
   writeJsonFileAtomicAsync(required: { filePath: string; data: unknown }, optional: { refuseSymlink: boolean }): Promise<unknown>;
 }
+
+type FileTrashSource = TrashDocumentSource<FileTrashRow>;
 
 export interface FileTrashRepoOptions {
   /** A file that cannot be read or decoded is left untouched and reported here. */
@@ -52,20 +57,22 @@ function missingAs<T>(fallback: T) {
   };
 }
 
-interface Held { row: TrashItem; source: TrashDocumentSource; filePath: string; value: unknown }
+interface Held { row: TrashItem; source: FileTrashSource; filePath: string; value: unknown }
 
-async function readHeld(source: TrashDocumentSource, filePath: string, options: FileTrashRepoOptions): Promise<Held[]> {
+async function readHeld(source: FileTrashSource, filePath: string, options: FileTrashRepoOptions): Promise<Held[]> {
   try {
     const value: unknown = JSON.parse(await readFile(filePath, "utf8"));
     const rows = await source.read({ value, filePath });
-    return rows.map((row) => ({ row, source, filePath, value }));
+    return rows.map((row) => ({
+      row: { ...row, purgeAfter: row.purgeAfter ?? TRASH_KEEP_FOREVER }, source, filePath, value,
+    }));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") options.onUnreadable?.({ filePath, error });
     return [];
   }
 }
 
-async function loadAll(sources: readonly TrashDocumentSource[], options: FileTrashRepoOptions): Promise<Held[]> {
+async function loadAll(sources: readonly FileTrashSource[], options: FileTrashRepoOptions): Promise<Held[]> {
   const held: Held[] = [];
   for (const source of sources) {
     for (const filePath of await source.files()) held.push(...await readHeld(source, filePath, options));
@@ -83,7 +90,7 @@ type Identity = Pick<TrashItem, "workspaceId" | "entityType" | "entityId">;
 const sameEntity = (a: Identity, b: Identity) =>
   a.workspaceId === b.workspaceId && a.entityType === b.entityType && a.entityId === b.entityId;
 
-async function insertNew(sources: readonly TrashDocumentSource[], row: TrashItem): Promise<void> {
+async function insertNew(sources: readonly FileTrashSource[], row: TrashItem): Promise<void> {
   for (const source of sources) {
     if (await source.insert?.({ row })) return;
   }
@@ -100,10 +107,11 @@ async function removeRecord({ row, source, filePath, value }: Held, io: FileTras
 /**
  * @param required the record sources, the host's file primitives, and the lock file that serializes writes. The host must not
  *   already hold that lock when it calls this repository.
+ * Rows without an expiry are kept until explicit removal. Supplied expiry timestamps still apply.
  * @complexity O(total bytes of every source file) per call; meant for local, human-sized trash.
  */
 export function createFileTrashRepo(
-  { sources, lockPath, io }: { sources: readonly TrashDocumentSource[]; lockPath: string; io: FileTrashIo },
+  { sources, lockPath, io }: { sources: readonly FileTrashSource[]; lockPath: string; io: FileTrashIo },
   options: FileTrashRepoOptions = {},
 ): TrashRepoPort {
   const leases = new Map<string, string>();

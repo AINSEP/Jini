@@ -43,6 +43,27 @@ test("reads existing files in place, never expires them, and removes only the na
   expect(unreadable).toContain(join(root, "b", "marker.json"));
 });
 
+test("keeps rows with no expiry and still sweeps rows with an explicit deadline", async () => {
+  const deadline = "2026-10-01T00:00:00.000Z";
+  park("a", JSON.stringify({ id: "a", title: "A" }));
+  park("b", JSON.stringify({ id: "b", title: "B", purgeAfter: deadline }));
+  const repo = createFileTrashRepo({
+    sources: [{
+      ...source(),
+      read: ({ value }) => {
+        const stored = value as Stored & { purgeAfter?: string };
+        const { purgeAfter: _defaultExpiry, ...row } = toRow(stored);
+        return [{ ...row, ...(stored.purgeAfter === undefined ? {} : { purgeAfter: stored.purgeAfter }) }];
+      },
+    }],
+    lockPath: join(root, ".lock"),
+    io: { withFileLock, writeJsonFileAtomicAsync },
+  });
+  expect((await repo.list({ workspaceId: "w", now: deadline, limit: 10 })).items).toEqual([toRow({ id: "a", title: "A" })]);
+  expect(await repo.claimDue({ now: deadline, leaseOwner: "s", leaseUntil: "2026-10-02T00:00:00.000Z", limit: 10 }))
+    .toMatchObject([{ id: "b" }]);
+});
+
 test("forever retention stamps a time no sweep reaches", () => {
   expect(computePurgeAfter({ at: "2026-09-01T00:00:00.000Z" }, { retentionDays: "forever" })).toBe(TRASH_KEEP_FOREVER);
 });
