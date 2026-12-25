@@ -113,10 +113,9 @@ export function useAssistantChats(
   _optional: Record<string, never> = {},
 ): UseAssistantChats {
   const [failures, setFailures] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
-  const onMessageSave = useCallback<NonNullable<NonNullable<Parameters<AssistantChatsClient["useAssistantChats"]>[1]>["onMessageSave"]>>(
-    ({ conversationId, messageId, result }) => {
-      setFailures(previous => updateMessageSaveFailures({ previous, conversationId, messageId, result }));
-    }, []);
+  const onMessageSave = useCallback((report: { conversationId: string; messageId: string; result: MessageSaveResult }) => {
+    setFailures(previous => updateMessageSaveFailures({ previous, ...report }));
+  }, []);
   const chats = client.useAssistantChats({ port: sharedPort(port) }, {
     keepPaneOnRestore: true,
     onMessageSave,

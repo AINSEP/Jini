@@ -2,18 +2,19 @@ import { forwardRef } from 'react';
 import type { DialogProps, ConfirmViewProps } from '../types.js';
 import { useNativeDialog, useNativeConfirm } from './Dialog.hooks.js';
 import { useKitContext } from '../context.js';
-import { NativeButton } from './Controls.js';
+import { NativeButton, NativeIconButton } from './Controls.js';
 /** Hooks NativeDialog calls; defaults to the real ones, a test hands in fakes. */
 export const defaultNativeDialogHooks = { useKitContext, useNativeDialog };
 type NativeDialogHooks = typeof defaultNativeDialogHooks;
 
 export const NativeDialog = forwardRef<HTMLDialogElement, DialogProps & { hooks?: NativeDialogHooks | undefined }>(function NativeDialog({ hooks = defaultNativeDialogHooks, ...props }, ref) {
-  const Button = hooks.useKitContext({})?.kit.components.Button ?? NativeButton;
+  const components = hooks.useKitContext({})?.kit.components;
+  const Button = components?.Button ?? NativeButton;
+  const IconButton = components?.IconButton ?? NativeIconButton;
   const vm = hooks.useNativeDialog({ ...props, ref });
-  const close = props.closeAsIcon ? <Button {...vm.closeProps} variant="ghost"
-    attrs={{ ...vm.closeProps.attrs, 'aria-label': vm.closeLabel, title: vm.closeLabel }}>
+  const close = props.closeAsIcon ? <IconButton {...vm.closeProps} variant="ghost" label={vm.closeLabel}>
     <span aria-hidden="true" className="jini-dialog-close-glyph">×</span>
-  </Button> : <Button {...vm.closeProps}>{vm.closeLabel}</Button>;
+  </IconButton> : <Button {...vm.closeProps}>{vm.closeLabel}</Button>;
   // Close comes first so it is reached, and read, before long content; dialog.css places it at the end of the row.
   return <dialog {...vm.props}>
     <div className="jini-dialog-header">{close}<h2 className="jini-dialog-title" id={vm.titleId} data-jini-part="kit.dialog-title">{vm.title}</h2></div>

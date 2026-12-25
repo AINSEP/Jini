@@ -80,8 +80,8 @@ button.jini-btn.jini-btn-ghost[data-jini-part="kit.icon-button"]:hover:not(:disa
 
 /* Menu and tooltip. `:where()` keeps these at zero specificity, so any host rule wins.
    The menu sets its own fixed position inline; without a background the page shows through it. */
-/* Keep the bare trigger above generic host button styling. */
 :where(.jini-row-menu) { display: inline-block; }
+/* Keep the bare trigger above generic host button styling. */
 button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"] {
   appearance: none;
   display: inline-grid;
@@ -100,7 +100,8 @@ button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"] {
 button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"]:is(:hover:not(:disabled), [aria-expanded="true"]) {
   background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
 }
-:where(.jini-row-menu-trigger:disabled, .jini-row-menu-item:disabled) { opacity: 0.5; cursor: not-allowed; }
+button.jini-row-menu-trigger[data-jini-part="kit.menu-trigger"]:disabled,
+:where(.jini-row-menu-item:disabled) { opacity: 0.5; cursor: not-allowed; }
 :where(.jini-row-menu-popup) {
   z-index: var(--jini-z-dropdown, 1000);
   display: grid;

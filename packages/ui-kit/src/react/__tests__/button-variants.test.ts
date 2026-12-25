@@ -66,13 +66,20 @@ it('clears generic button chrome on the ghost icon and row menu triggers', () =>
     h(IconButton, { label: 'Inspect' }),
     h(Menu, { label: 'Row actions', items: [] }),
   ));
-  const css = readFileSync('src/react/native/styles.css', 'utf8');
-  for (const name of ['Inspect', 'Row actions']) {
-    const button = screen.getByRole('button', { name });
-    const reset = [...css.matchAll(/(button[^{}]+)\{([^{}]+)\}/g)]
-      .find(([, selector, declarations]) => button.matches(selector!.trim()) && declarations!.includes('appearance: none'));
-    expect(reset?.[2]).toContain('background: transparent');
-    expect(reset?.[2]).toContain('border: 0');
-    expect(reset?.[2]).toContain('box-shadow: none');
+  const style = document.createElement('style');
+  style.textContent = readFileSync('src/react/native/styles.css', 'utf8');
+  document.head.append(style);
+  try {
+    const rules = Array.from(style.sheet!.cssRules) as CSSStyleRule[];
+    for (const name of ['Inspect', 'Row actions']) {
+      const button = screen.getByRole('button', { name });
+      const reset = rules.find(rule => rule.selectorText?.startsWith('button.')
+        && button.matches(rule.selectorText) && rule.style.getPropertyValue('appearance') === 'none');
+      expect(reset?.style.getPropertyValue('background')).toBe('transparent');
+      expect(reset?.style.getPropertyValue('border')).toBe('0');
+      expect(reset?.style.getPropertyValue('box-shadow')).toBe('none');
+    }
+  } finally {
+    style.remove();
   }
 });

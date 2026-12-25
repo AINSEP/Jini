@@ -306,8 +306,9 @@
 }
 .jini-calendar__entry:is(:hover, :focus-within) > .jini-calendar__resize,
 .jini-calendar__entry > .jini-calendar__resize[data-dragging] { opacity: 1; }
-/* A one-line card keeps the handle's room at all times, so a long title ends in "…" before it. */
-/* That reservation shortened even the resting title. Let the handle overlay it when in use. */
+/* Previous layout:
+ * A one-line card keeps the handle's room at all times, so a long title ends in "…" before it.
+ * That reservation shortened even the resting title. Let the handle overlay it when in use. */
 /* An hour grid: a card's top and height are its time, its column is its share of an overlap. */
 .jini-calendar__timed > .jini-calendar__entry[data-placed] {
   position: absolute;

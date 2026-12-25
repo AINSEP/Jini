@@ -138,8 +138,8 @@ describe('native dialog', () => {
     const onClose = vi.fn();
     render(h(nativeKit.Dialog, { open: true, title: 'Edit', closeAsIcon: true, closeLabel: 'Fermer', onClose }));
     const close = screen.getByRole('button', { name: 'Fermer' });
-    expect(close).toHaveAttribute('title', 'Fermer');
-    expect(close).toHaveTextContent('×');
+    expect(close.getAttribute('title')).toBe('Fermer');
+    expect(close.textContent).toBe('×');
     fireEvent.click(close);
     expect(onClose).toHaveBeenCalledOnce();
   });
