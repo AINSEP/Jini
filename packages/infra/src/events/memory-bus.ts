@@ -32,11 +32,13 @@ export class InMemoryEventBus implements EventBusPort {
 
   /** Publish a single event to all handlers registered for `event.name`, then every `subscribeAll` handler. */
   async publish<TPayload>(event: DomainEvent<TPayload>): Promise<void> {
-    const eventHandlers = this.handlers.get(event.name) ?? [];
+    // Capture both groups before any handler can register more listeners.
+    const eventHandlers = this.handlers.get(event.name)?.slice() ?? [];
+    const allHandlers = this.allHandlers.slice();
     for (const handler of eventHandlers) {
       await handler(event as DomainEvent);
     }
-    for (const handler of this.allHandlers) {
+    for (const handler of allHandlers) {
       await handler(event as DomainEvent);
     }
   }

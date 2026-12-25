@@ -212,3 +212,18 @@ test("unsubscribing repeatedly preserves other wildcard handlers and later named
   await bus.publish({ id: "evt", name: "entry.published", occurredAt: "2026-02-21T00:00:00.000Z", workspaceId: "workspace-1", payload: {} });
   assert.deepEqual(seen, ["new:evt", "all:evt"]);
 });
+
+test("subscriptions added during delivery start with the next event", async () => {
+  const bus = new InMemoryEventBus();
+  const event = { id: "first", name: "entry.published", occurredAt: "2026-02-21T00:00:00.000Z", workspaceId: "workspace-1", payload: {} };
+  const seen: string[] = [];
+  await bus.subscribe({ eventName: event.name, handler: async ({ id }) => {
+    if (id !== "first") return;
+    await bus.subscribe({ eventName: event.name, handler: async e => { seen.push(`named:${e.id}`); } });
+    await bus.subscribeAll({ handler: async e => { seen.push(`all:${e.id}`); } });
+  } });
+  await bus.publish(event);
+  assert.deepEqual(seen, []);
+  await bus.publish({ ...event, id: "second" });
+  assert.deepEqual(seen, ["named:second", "all:second"]);
+});
