@@ -61,14 +61,26 @@ interface FileResponseInput {
   admittedByteLength?: number;
 }
 
+type BuiltFileEncoding = 'br' | 'gzip';
+
+interface BuiltFileOptions {
+  /** Basename from the build manifest. */
+  name: string;
+  /** Exact content-hash token in the basename, as reported by the build. */
+  contentHash?: string;
+  /** Open a host-admitted precompressed copy, if available. The response owns the returned handle. */
+  openCompressed?: (encoding: BuiltFileEncoding) => Promise<FileHandle | undefined>;
+}
+
 interface FileResponseOptions {
   invalidRange?: 'ignore' | 'reject';
+  builtFile?: BuiltFileOptions;
   signal?: AbortSignal;
   /** Replaces the default representation headers on 416. Range and zero body length are always set. */
   rangeRefusalHeaders?: OutgoingHttpHeaders;
 }
 
-async function regularFileSize({ file, admittedByteLength }: FileResponseInput): Promise<number> {
+async function regularFileSize({ file, admittedByteLength }: Pick<FileResponseInput, 'file' | 'admittedByteLength'>): Promise<number> {
   // A host that already admitted the descriptor supplies the representation length directly.
   const metadata = admittedByteLength === undefined ? await file.stat() : undefined;
   const size = admittedByteLength ?? metadata!.size;
@@ -79,8 +91,39 @@ async function regularFileSize({ file, admittedByteLength }: FileResponseInput):
   return size;
 }
 
+function encodingQualities(header: string | undefined): Map<string, number> {
+  const qualities = new Map<string, number>();
+  for (const item of (header ?? '').split(',')) {
+    const match = /^\s*([\w*-]+)\s*(?:;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/i.exec(item);
+    if (match) qualities.set(match[1]!.toLowerCase(), Number(match[2] ?? 1));
+  }
+  return qualities;
+}
+
+function builtCacheControl({ name, contentHash }: BuiltFileOptions): string {
+  if (/\.html?$/i.test(name) || !contentHash || !/^[\w-]{8,128}$/.test(contentHash)) return 'no-store';
+  const boundary = name.lastIndexOf('.');
+  const stem = name.slice(0, boundary);
+  const embedded = boundary > 0 && (stem.endsWith(`-${contentHash}`) || stem.endsWith(`.${contentHash}`));
+  return embedded ? 'private, max-age=31536000, immutable' : 'no-store';
+}
+
+async function compressedFile(input: FileResponseInput, openCompressed: NonNullable<BuiltFileOptions['openCompressed']>) {
+  const qualities = encodingQualities(input.request.headers['accept-encoding']);
+  const wildcard = qualities.get('*') ?? 0;
+  const minimum = qualities.get('identity') ?? 0;
+  const candidates = (['br', 'gzip'] as const).map(encoding => ({
+    encoding, quality: qualities.get(encoding) ?? wildcard,
+  })).filter(({ quality }) => quality > 0 && quality >= minimum).sort((a, b) => b.quality - a.quality);
+  for (const { encoding } of candidates) {
+    const file = await openCompressed(encoding);
+    if (file) return { file, encoding };
+  }
+  return undefined;
+}
+
 async function respond(input: FileResponseInput, options: FileResponseOptions, signal: AbortSignal): Promise<void> {
-  const { request, response, file, contentType, contentSecurityPolicy, disposition } = input;
+  const { request, response, contentType, contentSecurityPolicy, disposition } = input;
   signal.throwIfAborted();
 
   // Reject unsupported methods before consulting the file metadata.
@@ -96,16 +139,44 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
   if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
     throw new TypeError('Invalid file disposition');
   }
-  const size = await regularFileSize(input);
-  signal.throwIfAborted();
-
+  const { builtFile } = options;
   const headers: Record<string, string | number> = {
     'accept-ranges': 'bytes',
     'content-type': contentType,
     'content-security-policy': contentSecurityPolicy,
     ...(disposition !== undefined && { 'content-disposition': disposition }),
     'x-content-type-options': 'nosniff',
+    ...(builtFile && { 'cache-control': builtCacheControl(builtFile) }),
   };
+  const openCompressed = builtFile?.openCompressed;
+  if (openCompressed) {
+    headers.vary = varyAcceptEncoding(response);
+    const variant = await compressedFile(input, openCompressed);
+    if (variant) {
+      try {
+        const size = await regularFileSize({ file: variant.file });
+        signal.throwIfAborted();
+        headers['content-encoding'] = variant.encoding;
+        await sendFileRange({ ...input, file: variant.file }, options, headers, size, signal);
+        return;
+      } finally {
+        await variant.file.close();
+      }
+    }
+  }
+  const size = await regularFileSize(input);
+  signal.throwIfAborted();
+  await sendFileRange(input, options, headers, size, signal);
+}
+
+function varyAcceptEncoding(response: ServerResponse): string {
+  const vary = String(response.getHeader('vary') ?? '');
+  if (vary.split(',').some(value => ['*', 'accept-encoding'].includes(value.trim().toLowerCase()))) return vary;
+  return vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding';
+}
+
+async function sendFileRange(input: FileResponseInput, options: FileResponseOptions, headers: Record<string, string | number>, size: number, signal: AbortSignal): Promise<void> {
+  const { request, response, file } = input;
   const range = fileRange(request.headers.range, size, options.invalidRange ?? 'ignore');
   // 416 reports the complete length without streaming any of the representation.
   if (range.kind === 'unsatisfiable') {
