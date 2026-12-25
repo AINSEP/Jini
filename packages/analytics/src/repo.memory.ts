@@ -54,7 +54,9 @@ export class LocalBufferSink implements AnalyticsSinkPort {
   }
 
   async acceptBatch({ hits }: { hits: readonly NormalizedHit[] }): Promise<void> {
-    for (const hit of hits) this.hits.push(hit);
+    // Finish reading the batch before appending so a failed read leaves no partial write.
+    const batch = [...hits];
+    for (const hit of batch) this.hits.push(hit);
   }
 
   /** Test/inspection accessor. Returns a defensive copy so callers cannot mutate internal state. */
