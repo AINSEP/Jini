@@ -9,6 +9,7 @@ import {
 import { exportSafeName, exportSafeRoute } from '@jini-ai/core/redaction';
 import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
+import { foldRepeatedSpans, type FoldingWriter, type SpanWriter } from './repeat-folding.js';
 import type { SqliteTraceStore } from './store.js';
 import { errorEvidence } from '@jini-ai/core/errors/group';
 
@@ -84,7 +85,7 @@ function definedAttributes({ entries }: { readonly entries: Readonly<Record<stri
 }
 
 function createSpanStarter({ store, now, mint, context }: {
-  store: SqliteTraceStore; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>;
+  store: SpanWriter; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>;
 }): StartSpan {
   return ({ kind, name, attributes, detached, traceparent }) => {
     // An explicit owner or a whole-log cut must bypass ambient run attribution.
@@ -126,7 +127,7 @@ type StartDbSpan = (required: SpanAttributes) => Pick<ReturnType<StartSpan>, 'ru
 /** Writes nothing until the outcome shows the query is worth keeping. A dropped query has no span,
  * so it takes no place in the async context and an error inside it belongs to the parent. */
 function createFilteredSpanStarter({ store, now, mint, context, slowerThanMs }: {
-  store: SqliteTraceStore; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>; slowerThanMs: number;
+  store: SpanWriter; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>; slowerThanMs: number;
 }): StartDbSpan {
   return ({ kind, name, attributes }) => {
     const parent = context.getStore();
@@ -278,7 +279,7 @@ function slowQueryThreshold({ recordDbQueries }: { recordDbQueries: 'all' | 'fai
 /** Work measured elsewhere keeps its own times. It joins only the trace its `traceparent` names:
  * the caller's async context is that of the delivery, not of the work. */
 function finishedRecording({ store, mint, keepDbQuery }: {
-  store: SqliteTraceStore; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'>) => boolean;
+  store: SpanWriter; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'>) => boolean;
 }): NonNullable<ObservabilityPort['recordFinished']> {
   return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent, traceId: ownTraceId }) => {
     if (kind === 'db.query' && !keepDbQuery({ failed, durationMs })) return;
@@ -292,12 +293,14 @@ function finishedRecording({ store, mint, keepDbQuery }: {
   };
 }
 
-function errorReporter({ store, now, mint, scope }: {
-  store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>;
+function errorReporter({ store, now, mint, scope, spans }: {
+  store: SqliteTraceStore; now: () => number; mint: MintId; scope: AsyncLocalStorage<TraceIds>; spans: FoldingWriter;
 }): ObservabilityPort['reportError'] {
   return ({ error, context }: ErrorReport) => {
     // A thrown value can refuse to be read; the report that fails on it still counts as lost.
     try {
+      // The request it happened in is kept, even when the report names another trace.
+      if (!context.selfTest) spans.keep(scope.getStore() ?? {});
       // A self-test has no timeline.
       const trace = context.selfTest ? undefined : context.trace ?? scope.getStore();
       return store.recordError({
@@ -322,9 +325,13 @@ function errorReporter({ store, now, mint, scope }: {
 }
 
 /** A cut is recorded as a span, so it lines up with the work it cut and is never invisible. */
-function budgetRecording({ span }: { span: StartSpan }): SqliteTraceObservabilityPort['recordBudget'] {
+function budgetRecording({ span, scope, spans }: {
+  span: StartSpan; scope: AsyncLocalStorage<TraceIds>; spans: FoldingWriter;
+}): SqliteTraceObservabilityPort['recordBudget'] {
   return ({ budget, runId, originalBytes, keptBytes, attributes }) => {
     assertBudget({ budget, originalBytes, keptBytes });
+    // A cut with its own owner starts a trace of its own, yet the one it happened in is kept too.
+    spans.keep(scope.getStore() ?? {});
     const global = budget === 'event_log.total';
     const counts = { 'budget.original_bytes': originalBytes, 'budget.kept_bytes': keptBytes };
     // Keep measured counts authoritative while preserving their established serialization order.
@@ -381,20 +388,23 @@ function safeTracker<Args extends unknown[], Tracker extends { end(outcome: neve
 /**
  * One port for a process: spans share one trace id and nest through async context (a db query
  * inside an operation is its child), each finish updating its own row. Every signal has its own
- * method; no `track({ type })`. Each new root starts its own trace.
+ * method; no `track({ type })`. Each new root starts its own trace. A flood of identical quick
+ * successes is folded, see `repeat-folding.ts`.
  * @complexity O(1) local state per span, plus one queued SQLite statement.
  */
 export function createSqliteTraceObservabilityPort({ store }: { readonly store: SqliteTraceStore }, options: SqliteTraceObservabilityOptions = {}): SqliteTraceObservabilityPort {
   const now = options.now ?? Date.now;
   const mint = options.mintId ?? platformMint;
   const context = new AsyncLocalStorage<TraceIds>();
-  const span = createSpanStarter({ store, now, mint, context });
+  const spans = foldRepeatedSpans({ store,
+    mintIds: () => ({ traceId: mintHex({ bytes: TRACE_ID_BYTES, mint }), spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }) }) });
+  const span = createSpanStarter({ store: spans, now, mint, context });
   const recordDbQueries = options.recordDbQueries ?? 'all';
   const slowerThanMs = slowQueryThreshold({ recordDbQueries });
-  const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store, now, mint, context, slowerThanMs });
+  const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store: spans, now, mint, context, slowerThanMs });
   const totals = new AsyncLocalStorage<QueryTotals>();
   const noop = createNoopObservabilityPort({});
-  const finished = finishedRecording({ store, mint, keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs });
+  const finished = finishedRecording({ store: spans, mint, keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs });
   return {
     activeTraceIds: () => context.getStore(),
     supportsMetric: false,
@@ -408,8 +418,8 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     recordFinished: operation => {
       try { finished(operation); } catch (error) { store.countLost({ error }); }
     },
-    reportError: errorReporter({ store, now, mint, scope: context }),
-    recordBudget: budgetRecording({ span }),
+    reportError: errorReporter({ store, now, mint, scope: context, spans }),
+    recordBudget: budgetRecording({ span, scope: context, spans }),
     recordGuardIncident: guardRecording({ store, now, mint, scope: context }),
   };
 }
