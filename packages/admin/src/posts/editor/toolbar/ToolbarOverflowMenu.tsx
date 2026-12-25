@@ -17,6 +17,7 @@ export function ToolbarOverflowMenu({ overflow, t }: { overflow: Pick<ToolbarOve
   // the wrapped row. `jini-post-toolbar__more` is the style hook only (phone-width visibility/order).
   return (
     <button
+      type="button"
       className="jini-post-toolbar__btn jini-post-toolbar__more"
       data-toolbar-more=""
       title={t("More formatting")}
