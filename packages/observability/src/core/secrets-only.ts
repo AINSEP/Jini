@@ -79,7 +79,7 @@ interface NamedStart {
   /** The list this start is looked for in. The closing quote is then consumed, so that each match is
    * one whole string and never begins at the quote that closes one. */
   readonly within?: RegExp;
-  readonly needs?: RegExp;
+  readonly needs?: RegExp | undefined;
 }
 
 const WHOLE_NAME: NamedStart = { start: String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`, flags: "gi" };
