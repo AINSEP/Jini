@@ -22,7 +22,7 @@
 import { decodeSseFrames } from '@jini-ai/core/primitives';
 import { parseFlags, positionalArgs } from './flags.js';
 import { exitWithStructuredError, structuredHttpFailure } from './errors.js';
-import { getJsonFromDaemon, postJsonToDaemon } from './http.js';
+import { exitForFetchFailure, getJsonFromDaemon, postJsonToDaemon } from './http.js';
 import { sanitizeUntrustedText, stripControlSequences } from '@jini-ai/core/text';
 import { renderUsage } from './usage.js';
 import type { CommandRegistry } from './command-registry.js';
@@ -163,7 +163,12 @@ export async function watchRunEvents({ baseUrl, runId, args }: { baseUrl: string
   const fetchImpl = deps.fetchImpl ?? fetch;
   const write = deps.write ?? defaultWrite;
 
-  const resp = await fetchImpl(`${baseUrl}/api/runs/${encodeURIComponent(runId)}/events`, { headers });
+  let resp: Response;
+  try {
+    resp = await fetchImpl(`${baseUrl}/api/runs/${encodeURIComponent(runId)}/events`, { headers });
+  } catch (err) {
+    return exitForFetchFailure({ err, base: baseUrl }, errorOptions({ deps }));
+  }
   if (!resp.ok || resp.body === null) {
     return structuredHttpFailure({ resp }, errorOptions({ deps }));
   }
