@@ -180,15 +180,15 @@ export function tryRecordFailureReference(
 /** Use catalog copy for a refusal and boundary-owned copy for an incident. */
 export function describeActionFailureCopy(
   { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
-  { reporter }: { reporter?: ActionFailureReporter | undefined } = {},
+  { reporter, includeRefusalCode = false }: { reporter?: ActionFailureReporter | undefined; includeRefusalCode?: boolean } = {},
 ): string {
   const failure = attempt({ read: () => reporter?.describe?.({
     error, step, operation, scope: operation.split('.', 1)[0]!, tracker: NOOP_OPERATION_TRACKER,
     fallback: { message, action: '' },
   }), fallback: undefined });
   if (failure?.kind === 'refusal') {
-    const { message: refusal } = failure.error;
-    return refusal;
+    const { code, message: refusal } = failure.error;
+    return includeRefusalCode ? '[' + code + '] ' + refusal : refusal;
   }
   // A classified incident already has an owner. Record only when the port did not classify it.
   // Classification already reports incidents when the host supports it.

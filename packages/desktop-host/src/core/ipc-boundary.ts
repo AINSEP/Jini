@@ -18,7 +18,7 @@ export function runDesktopIpc<T>(
   { reporter }: DesktopIpcErrorOptions = {},
 ): T {
   const fail = (error: unknown): never => {
-    throw new DesktopIpcInvokeError(describeActionFailureCopy({ error, step, message, operation: 'desktop.ipc.invoke' }, { reporter }));
+    throw new DesktopIpcInvokeError(describeActionFailureCopy({ error, step, message, operation: 'desktop.ipc.invoke' }, { reporter, includeRefusalCode: true }));
   };
   try {
     const result = work();

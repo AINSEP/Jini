@@ -44,5 +44,5 @@ it('uses the host-approved refusal copy for a rejected invoke', async () => {
     expect(error).toBe(refusal);
     return { kind: 'refusal', status: 409, error: { code: 'CONFLICT', message: 'The preference changed. Reload and retry.' } };
   } } });
-  await expect(promise).rejects.toThrow(/^The preference changed\. Reload and retry\.$/);
+  await expect(promise).rejects.toThrow(/^\[CONFLICT\] The preference changed\. Reload and retry\.$/);
 });
