@@ -124,7 +124,7 @@ function reportedFailureLine({ failure }: { failure: SavedFailure }): string | u
 
 /** The one line that says what went wrong, from whatever the record has. */
 function visibleFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
-  if (failure.code === 'RUN_INTERRUPTED') return 'Interrupted';
+  if (failure.code === 'RUN_INTERRUPTED') return 'The server restarted before the run finished.';
   const { status, exitCode, signal } = failure;
   const processExit = exitCode !== undefined || signal;
   const plainExit = processExit ? processExitNotice() : undefined;

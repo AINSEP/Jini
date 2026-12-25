@@ -203,6 +203,7 @@ export const HU: ChatDictionary = {
   "This action could not be delivered: {reason}": "A műveletet nem sikerült továbbítani: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Ez a művelet az ügynöknek szól, de az alkalmazásban még nincs beállítva az élő továbbítás.",
   "This question expired": "Ez a kérdés lejárt",
+  "The server restarted before the run finished.": "A kiszolgáló újraindult, mielőtt a futás befejeződött volna.",
   "This turn failed.": "Ez a forduló sikertelen volt.",
   "Todos": "Teendők",
   "Tool call": "Eszközhívás",

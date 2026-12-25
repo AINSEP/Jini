@@ -123,7 +123,7 @@ describe('RunLifecycle — start', () => {
     expect(record).toHaveBeenCalledTimes(1);
     expect(await recovered.get({ runId: run.id })).toMatchObject({
       state: 'failed', endedAt: expect.any(Number), failure: {
-        code: 'RUN_INTERRUPTED', vendorMessage: 'Interrupted (error ERR-1234-5678-90AB-CDEF)',
+        code: 'RUN_INTERRUPTED', vendorMessage: 'The server restarted before the run finished. (error ERR-1234-5678-90AB-CDEF)',
       },
     });
   });

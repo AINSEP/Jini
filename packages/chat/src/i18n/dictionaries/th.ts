@@ -203,6 +203,7 @@ export const TH: ChatDictionary = {
   "This action could not be delivered: {reason}": "ส่งการดำเนินการนี้ไม่ได้: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "การดำเนินการนี้ส่งถึงเอเจนต์ แต่แอปยังไม่ได้ตั้งค่าการส่งต่อแบบสด",
   "This question expired": "คำถามนี้หมดเวลาแล้ว",
+  "The server restarted before the run finished.": "เซิร์ฟเวอร์เริ่มทำงานใหม่ก่อนที่การดำเนินการจะเสร็จสิ้น",
   "This turn failed.": "รอบสนทนานี้ล้มเหลว",
   "Todos": "สิ่งที่ต้องทำ",
   "Tool call": "การเรียกเครื่องมือ",

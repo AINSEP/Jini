@@ -202,6 +202,7 @@ export const EN = {
   "This action could not be delivered: {reason}": "This action could not be delivered: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.",
   "This question expired": "This question expired",
+  "The server restarted before the run finished.": "The server restarted before the run finished.",
   "This turn failed.": "This turn failed.",
   "Todos": "Todos",
   "Tool call": "Tool call",

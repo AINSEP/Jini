@@ -186,7 +186,7 @@ function runIdsToRestore({ eventLog, terminalRetentionMs, dropEventsOnEviction }
 
 function interruptionEvidence(runId: string, reporter: NonNullable<Parameters<RunLifecycle['rehydrate']>[1]>['reporter']) {
   if (!reporter) return {};
-  const message = 'Interrupted';
+  const message = 'The server restarted before the run finished.';
   const code = 'RUN_INTERRUPTED';
   const step = 'Close interrupted run after restart';
   const id = orFallbackSync({
