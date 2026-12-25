@@ -195,7 +195,8 @@ function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, agentI
         aria-label={`${agent.name} · ${status}`}
         {...(noteId ? { 'aria-describedby': noteId } : {})}
         disabled={Boolean(agent.retiredReason)}
-        onClick={() => onChange(defaultChatPaneSelection({ agent: agent }))}
+        // Provisional rows of a pending catalog name no default: pick the agent alone until it settles.
+        onClick={() => onChange(agent.discoveryPending ? { agentId: agent.id } : defaultChatPaneSelection({ agent: agent }))}
       >
         <AgentIcon
           id={agent.id}

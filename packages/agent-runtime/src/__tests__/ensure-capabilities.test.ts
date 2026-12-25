@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const mockState = vi.hoisted(() => ({
   calls: [] as { file: string; args: string[] }[],
-  responses: new Map<string, { stdout?: string; error?: Error }>(),
+  responses: new Map<string, { stdout?: string; stderr?: string; error?: Error }>(),
 }));
 
 vi.mock('node:child_process', () => ({
@@ -18,7 +18,7 @@ vi.mock('node:child_process', () => ({
       cb(response?.error ?? Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
       return;
     }
-    cb(null, { stdout: response.stdout ?? '', stderr: '' });
+    cb(null, { stdout: response.stdout ?? '', stderr: response.stderr ?? '' });
   },
 }));
 
@@ -107,6 +107,69 @@ describe('help flag matching', () => {
     mockState.responses.set(launchPath, { stdout: help });
     await ensureAgentCapabilities({ def: getAgentDef({ id: 'opencode' })!, launchPath, env: {} });
     expect(agentCapabilities.get('opencode')?.autoApprove).toBe(offered);
+  });
+});
+
+describe('help printed to stderr', () => {
+  beforeEach(() => agentCapabilities.clear());
+
+  const OPENCODE_HELP = 'opencode run\n      --auto            approve everything\n';
+
+  async function probed(launchPath: string, response: { stdout?: string; stderr?: string; error?: Error }) {
+    mockState.responses.set(launchPath, response);
+    await ensureAgentCapabilities({ def: getAgentDef({ id: 'opencode' })!, launchPath, env: {} });
+    return agentCapabilities.get('opencode');
+  }
+
+  it.each(['', ' \n'])('is read when stdout is %j', async (stdout) => {
+    const caps = await probed(`/fake/bin/opencode-stderr-${stdout.length}`, { stdout, stderr: OPENCODE_HELP });
+    expect(caps).toEqual({ skipPermissions: false, autoApprove: true });
+  });
+
+  it('is ignored when stdout has text, so a warning there cannot name a flag', async () => {
+    const caps = await probed('/fake/bin/opencode-warning', { stdout: 'opencode run\n', stderr: 'warning: --auto is deprecated\n' });
+    expect(caps).toEqual({ skipPermissions: false, autoApprove: false });
+  });
+
+  it('leaves every flag off when both streams are blank', async () => {
+    const caps = await probed('/fake/bin/opencode-silent', { stdout: '\n', stderr: '' });
+    expect(caps).toEqual({ skipPermissions: false, autoApprove: false });
+  });
+
+  it('is not read from a failed probe that names the flag', async () => {
+    const error = Object.assign(new Error('Command failed'), { code: 2, stderr: "error: unknown option '--auto'\n" });
+    const caps = await probed('/fake/bin/opencode-unknown-option', { error });
+    expect(caps).toEqual({ skipPermissions: false, autoApprove: false });
+  });
+
+  it('adds no approval flag to a restricted OpenCode run', async () => {
+    await probed('/fake/bin/opencode-restricted', { stderr: OPENCODE_HELP });
+    const def = getAgentDef({ id: 'opencode' })!;
+    const args = (permissionMode?: 'restricted') => def.buildArgs({ prompt: '', imagePaths: [] },
+      { extraAllowedDirs: [], options: permissionMode ? { permissionMode } : {}, runtimeContext: {} });
+    expect(args()).toContain('--auto');
+    expect(args('restricted')).not.toContain('--auto');
+    expect(args('restricted')).not.toContain('--dangerously-skip-permissions');
+  });
+});
+
+describe('agy --no-server', () => {
+  beforeEach(() => agentCapabilities.clear());
+
+  it.each([
+    ['supported', '  --no-server   Run with an embedded language server\n', true],
+    ['unknown', '  --server      Attach to the shared server\n', false],
+  ])('is %s: passed only when --help lists it', async (name, help, passed) => {
+    const launchPath = `/fake/bin/agy-${name}`;
+    const def = getAgentDef({ id: 'antigravity' })!;
+    const args = () => def.buildArgs({ prompt: 'hello', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} });
+    expect(args()).not.toContain('--no-server');
+    // agy prints its help to stderr.
+    mockState.responses.set(launchPath, { stderr: help });
+    await ensureAgentCapabilities({ def, launchPath, env: {} });
+    expect(mockState.calls.filter((call) => call.file === launchPath)).toEqual([{ file: launchPath, args: ['--help'] }]);
+    expect(args().includes('--no-server')).toBe(passed);
+    expect(args().slice(-2)).toEqual(['-p', 'hello']);
   });
 });
 

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AGENT_DEFS } from '../registry.js';
-import { createAgentModelDiscovery, MODEL_CATALOG_TTL_MS, MODEL_NEGATIVE_TTL_MS, modelDiscoveryForDef, resolveModelForLaunch, withModelProbeTimeout } from '../model-discovery-native.js';
+import { createAgentModelDiscovery, MODEL_CATALOG_TTL_MS, MODEL_NEGATIVE_TTL_MS, modelDiscoveryForDef, offlineSnapshot, resolveModelForLaunch, withModelProbeTimeout } from '../model-discovery-native.js';
+import { inAgentScope } from '../agent-turns.js';
+import { createProbeScheduler } from '../probe-scheduler.js';
 import { parseClaudeInitializeMetadata, parsePiRpcMetadata } from '../model-discovery-adapters.js';
 import { parseCodexDebugModels } from '../defs/codex/index.js';
 import { antigravityAgentDef, parseAgyModels } from '../defs/antigravity/index.js';
@@ -433,6 +435,39 @@ describe('launch compatibility and cache recovery', () => {
       }
     }, 200);
   }
+  it('starts a run from the disk cache without waiting for a refresh another caller started', async () => {
+    const fake = fakeDeps(); const def = AGENT_DEFS.find(row => row.id === 'codex')!;
+    fake.files.set('/home/fake/.codex/config.toml', 'model = "gpt-cached"');
+    fake.files.set('/home/fake/.codex/models_cache.json', '{"models":[{"slug":"gpt-cached"}]}');
+    let finish!: (result: { stdout: string; stderr: string }) => void;
+    fake.deps.process.run = () => new Promise(resolve => { finish = resolve; });
+    const scan = def.discoverModels!({ context }, { deps: fake.deps });
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    try {
+      const result = await resolveModelForLaunch({ def, context }, { deps: fake.deps });
+      expect(result.catalog.source).toBe('cli-cache');
+      expect(result.model).toBe('gpt-cached');
+    } finally {
+      finish({ stdout: '{"models":[{"slug":"gpt-live"}]}', stderr: '' });
+    }
+    // The scan itself still gets live rows, and they replace the disk copy.
+    expect((await scan).models.map(row => row.id)).toEqual(['gpt-live']);
+    expect((await def.discoverModels!({ context }, { deps: fake.deps })).source).not.toBe('cli-cache');
+  }, 200);
+  it('runs a launching agent\'s probe before the checks already queued for others', async () => {
+    const schedule = createProbeScheduler({});
+    const order: string[] = [];
+    let release!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const running = schedule({ work: () => blocked });
+    const other = inAgentScope({ agentId: 'other', work: () => schedule({ work: async () => { order.push('other'); } }) });
+    const catalog = offlineSnapshot({ fingerprint: 'f', now: 0, fallback: [{ id: 'model-new', label: 'Model New' }] });
+    const def = { id: 'chosen', discoverModels: async () => { await schedule({ work: async () => { order.push('chosen'); } }); return catalog; } };
+    const launch = resolveModelForLaunch({ def, context: { ...context, model: 'model-new' } }, { deps: fakeDeps().deps });
+    release();
+    await Promise.all([running, other, launch]);
+    expect(order).toEqual(['chosen', 'other']);
+  });
   it('bounds a cold wait without any cache and aborts its effect', async () => {
     vi.useFakeTimers();
     const fake = fakeDeps(); let aborted = false;

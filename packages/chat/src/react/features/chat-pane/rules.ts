@@ -110,6 +110,8 @@ export interface ChatPaneSendability {
    * omitted, which preserves the original all-fail-closed behavior for CLI-only callers.
    */
   readonly apiModeConfigured?: boolean;
+  /** The model the user saved or picked; see `resolveChatPaneReadiness`. */
+  readonly requestedModel?: string | undefined;
 }
 
 /**
@@ -174,6 +176,7 @@ function findAgentSendBlocker(state: ChatPaneSendability, _options = {}): ChatPa
   return resolveChatPaneReadiness({ agent: state.selectedAgent,
     selection: { agentId: '', ...(state.model ? { model: state.model } : {}),
       ...(state.reasoning ? { reasoning: state.reasoning } : {}) },
+    requestedModel: state.requestedModel,
     ...(state.apiModeConfigured === undefined ? {} : { apiModeConfigured: state.apiModeConfigured }),
   }).reason;
 }

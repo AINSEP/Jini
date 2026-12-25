@@ -417,6 +417,19 @@ describe('createAgentModelDiscovery disk catalog', () => {
     expect((await swr).source).toBe('rpc');
   });
 
+  it('answers with a refresh that settled while the disk catalog was read, and starts no second one', async () => {
+    const diskGate = deferred<ModelProbeResult>(); let calls = 0;
+    const port = createAgentModelDiscovery({ agentId: 'codex', configuration, deps: hostDeps(), probes: hostProbes({
+      catalog: async () => { calls++; return live; }, cliCache: () => diskGate.promise,
+    }) });
+    const swr = port.discoverModels({ context }, { staleWhileRevalidate: true });
+    await tick();
+    await port.discoverModels({ context });
+    diskGate.resolve(disk);
+    expect((await swr).source).toBe('rpc');
+    expect(calls).toBe(1);
+  });
+
   it('returns the disk catalog when a refresh starts during the disk read of a host-seeded empty entry', async () => {
     const diskGate = deferred<ModelProbeResult>(); const liveGate = deferred<ModelProbeResult>(); const deps = hostDeps(); let calls = 0;
     const port = createAgentModelDiscovery({ agentId: 'codex', configuration, deps, probes: hostProbes({

@@ -35,7 +35,10 @@ const documentation = new Set(['package.json', 'README.md', 'LICENSE', 'NOTICE',
 /** The catalog's whole payload: data plus its hand-written type declaration. Neither can carry code or plugin files. */
 const catalogPayload: ReadonlySet<string> = new Set(['catalog.json', 'catalog.d.ts']);
 /** Provider modules that published library files import from outside their own folder. Each is named here after review. */
-const sharedProviderLibraryFiles: ReadonlySet<string> = new Set(['dist/export-attributes.js', 'dist/export-attributes.d.ts']);
+const sharedProviderLibraryFiles: ReadonlySet<string> = new Set([
+  'dist/export-attributes.js', 'dist/export-attributes.d.ts',
+  'dist/telemetry-reporter.js', 'dist/telemetry-reporter.d.ts',
+]);
 const pluginReference = /@jini-ai\/(?:plugin-[a-z0-9-]+|provider-plugins)(?=$|[^a-z0-9-])/;
 const neutralHelpers = new Set(['attribution.ts', 'telemetry-reporter.ts', 'trim-trailing-slashes.ts']);
 // Agent payloads publish under `<name>/` of the agent-plugins package; provider payloads under `plugins/<id>/`.

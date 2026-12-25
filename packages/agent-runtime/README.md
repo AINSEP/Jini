@@ -39,6 +39,12 @@ port implementations. See [API.md](https://github.com/AINSEP/Jini/blob/main/pack
 Omit optional properties to use their defaults; exact optional-property types
 exclude explicitly assigned `undefined`. Model parsers accept `{ stdout }`.
 
+`detectAgents` and `detectAgentsStream` accept an optional `preferredAgentIds`
+(for example the agent the user has selected). Version, help, sign-in and model
+checks for those agents run ahead of the other agents' checks, so their rows
+settle first; the other agents are still checked. A run that is launching takes
+the same priority for its own agent without any option. The stock server does not pass `preferredAgentIds`, because it does not know the user's choice. Launches already get priority, and a host that knows the choice passes it.
+
 | Import | Runtime | Surface |
 | --- | --- | --- |
 | `@jini-ai/agent-runtime` | Node | CLI registry, launch/detection, protocols, providers, tool turns and caches |

@@ -2,6 +2,7 @@ import { defaultTreeAdapter, parseFragment, serialize, type DefaultTreeAdapterTy
 import { FileProcessingError } from '../base/contracts.js';
 import { requireWithin } from '../base/limits.js';
 import { cleanDocxHtml } from '../read/docx-html.js';
+import { rewriteFonts } from './font-names.js';
 import type { WriteBudget } from '../base/write-budget.js';
 
 const paper = {
@@ -86,9 +87,16 @@ function formatBody(parent: Ast.ParentNode, format: 'docx' | 'pdf'): void {
   }
 }
 
-function region({ input, node, budget }: { input: string | undefined; node: Ast.Element | undefined; budget: WriteBudget }): string {
-  if (input !== undefined) return cleanDocxHtml({ source: input, maxBlocks: budget.maxBlocks, externalLinks: true });
+type RegionSource = { input: string | undefined; node: Ast.Element | undefined; budget: WriteBudget; format: 'docx' | 'pdf' };
+
+function region({ input, node, budget, format }: RegionSource): string {
+  if (input !== undefined) {
+    const fragment = parseFragment(cleanDocxHtml({ source: input, maxBlocks: budget.maxBlocks, externalLinks: true }));
+    rewriteFonts(fragment, format);
+    return serialize(fragment);
+  }
   if (!node) return '';
+  rewriteFonts(node, format);
   const inline = serialize(node);
   // The editor's region is inline text with breaks. Outside a paragraph the Word writer makes each break a blank line.
   return node.childNodes.some(child => child.nodeName === 'br') ? `<p>${inline}</p>` : inline;
@@ -128,7 +136,8 @@ export function preparePagedHtml(
   const embedded = readSetup(fragment);
   const geometry = pageGeometry(page, embedded);
   formatBody(fragment, format);
+  rewriteFonts(fragment, format);
   return { ...geometry, body: serialize(fragment), configured: Boolean(document.page || embedded.configured),
-    header: region({ input: page.headerHtml, node: embedded.header, budget }),
-    footer: region({ input: page.footerHtml, node: embedded.footer, budget }) };
+    header: region({ input: page.headerHtml, node: embedded.header, budget, format }),
+    footer: region({ input: page.footerHtml, node: embedded.footer, budget, format }) };
 }

@@ -10,3 +10,4 @@ export type * from './exporter.js';
 export type * from './routes.js';
 export type * from './slots.js';
 export type * from './page.js';
+export type * from './runaway.js';

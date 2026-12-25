@@ -16,7 +16,7 @@ import {
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { dispatchExternalDriver } from './external-driver.js';
 import { traceAgentLaunch } from './startup-timing.js';
-import { requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
+import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { selectRunModel } from './launch-model.js';
 import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
@@ -53,7 +53,7 @@ import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } fro
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
 import { createArgvPromptComposer } from './argv-prompt-variants.js';
 import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
-import { defaultRemoveMcpJsonFile } from './mcp-json-file.js';
+import { defaultRemoveMcpJsonFile, JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import type { StagedConfigDir } from './staged-config-dir.js';
 
 import { acquireRuntimeLockIfConfigured } from './handoff.js';
@@ -553,6 +553,7 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   const mcpBridge = await prepareLaunchMcp({ input, def, resources, deps: {
     agentRuntime: scope.agentRuntime, lifecycle: scope.lifecycle, hostEnv: scope.hostEnv, logger: scope.logger,
     mcpJsonInjection: scope.options.mcpJsonInjection, cleanupStagedFiles, failBeforeSpawn: scope.failBeforeSpawn,
+    mcpServerName: scope.options.mcpServerName,
     fileLock: scope.runtime.fileLock, writer: scope.runtime.writer,
   } });
 
@@ -621,6 +622,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const processTree = createProcessTreeDeps({ processes: runtime.processes });
   const { onCleanupFailure, bufferedStdoutMaxBytes } = resolveMiscExecutorDeps(options);
   validateStdoutJournalOptions(options);
+  assertMcpServerName({ name: options.mcpServerName ?? JINI_MCP_SERVER_KEY });
   const configDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
   const filesystemTemps = new Map<string, string[]>();
   const logger = options.logger ?? createConsoleLogger({ prefix: '[agent-executor]' });
@@ -689,7 +691,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

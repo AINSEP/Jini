@@ -5,6 +5,7 @@ import {
   isProbeCancelled,
   type CapabilityProbeFailure,
 } from './capability-probe-failure.js';
+import { inAgentScope } from './agent-turns.js';
 import { execAgentFile } from './invocation.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 
@@ -25,10 +26,12 @@ async function readCapabilities(
   { helpArgs, capabilityFlags, launchPath, env }: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv },
   _optional: Record<string, never> = {},
 ): Promise<RuntimeCapabilityMap> {
-  const { stdout } = await execAgentFile({ command: launchPath, args: [...helpArgs] }, { options: { env, timeout: 5000, maxBuffer: 4 * 1024 * 1024 } });
+  const { stdout, stderr } = await execAgentFile({ command: launchPath, args: [...helpArgs] }, { options: { env, timeout: 5000, maxBuffer: 4 * 1024 * 1024 } });
+  // Some CLIs print help to stderr. The streams are not joined: beside real help, a stderr warning can name a flag.
+  const help = String(stdout).trim() === '' ? String(stderr) : String(stdout);
   const caps: RuntimeCapabilityMap = {};
   for (const [flag, key] of Object.entries(capabilityFlags)) {
-    caps[key] = listsFlag({ help: String(stdout), flag });
+    caps[key] = listsFlag({ help, flag });
   }
   return caps;
 }
@@ -125,7 +128,7 @@ export function ensureAgentCapabilities(
   const key = `${defId}\u0000${launchPath}`;
   const existing = reusableProbe({ state, defId, key }, { now });
   if (existing) return existing;
-  const pending = probe({ helpArgs, capabilityFlags, launchPath, env }, {}).then(
+  const pending = inAgentScope({ agentId: defId, work: () => probe({ helpArgs, capabilityFlags, launchPath, env }, {}) }).then(
     (caps) => recordProbedCapabilities({ state, defId, key }, caps),
     (error: unknown) => recordFailedProbe({ state, defId, key, flags: capabilityFlags, env, error }, { now }),
   );

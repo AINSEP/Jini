@@ -509,6 +509,23 @@ const prepare = createInheritedMcpPreparation({
 // Supply mcp: { launch, prepare } to createAssistantHost.
 ```
 
+The settings file belongs to the person and every app on the machine shares it. Give
+your host its own server name, so two apps do not replace each other's entry, and pass
+the same name to the executor, which writes the run's permission grant for it:
+
+```ts
+const prepare = createInheritedMcpPreparation(
+  { getDef, launch, ctx, files },
+  { serverName: 'my-app' },
+);
+// createAgentExecutor(required, { mcpServerName: 'my-app', mcpJsonInjection });
+```
+
+The default is `jini`. A name is 1 to 32 letters, digits, `-` or `_`, with no `__`.
+An entry or grant under another name, an earlier `jini` one included, is left as it is.
+The CLI starts every server registered in its file, so it also starts other apps'
+entries during your run, and they inherit the same run environment.
+
 The host supplies the runtime lookup, static launch, selected home/platform, file
 lock, and atomic writer. Tests or alternate hosts can inject `install` as the second
 argument. Preparation awaits installation and propagates refusal/failure before

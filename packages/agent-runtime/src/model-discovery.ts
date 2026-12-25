@@ -16,8 +16,12 @@ import type {
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes, VerifiedModelSettings } from './model-discovery-types.js';
 import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
 import { readModelConfiguration } from './model-discovery-config.js';
-import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
-export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels, withModelProbeTimeout } from './core/model-discovery-shared.js';
+import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
+import { inDiscoveryTurn, withAgentTurn } from './agent-turns.js';
+import { withCatalogPlace } from './catalog-place.js';
+import { withModelProbeTimeout } from './probe-clock.js';
+export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
+export { withModelProbeTimeout };
 export type * from './model-discovery-types.js';
 export const MODEL_CATALOG_TTL_MS = 15 * 60_000;
 export const MODEL_NEGATIVE_TTL_MS = 30_000;
@@ -50,26 +54,6 @@ function selectionSource(catalog: ModelCatalogSnapshot, config: ScopedConfigurat
 /** Hash all launch-affecting state, including env credentials; none of the raw material escapes. */
 export function modelLaunchFingerprint({ context }: { context: ModelDiscoveryContext }, { configMaterial = '' }: { configMaterial?: string | undefined } = {}): string {
   return createHash('sha256').update(JSON.stringify({ ...context, env: Object.entries(context.env).sort(([a], [b]) => a.localeCompare(b)), configMaterial })).digest('hex');
-}
-const probePools = new WeakMap<ModelDiscoveryDeps, { active: number; queue: (() => void)[] }>();
-/** One cold catalog probe per host; queued callers keep cancellation responsive. */
-async function boundedProbe<T>({ deps, work }: { deps: ModelDiscoveryDeps; work: () => Promise<T> },
-  { signal, trace }: { signal?: AbortSignal | undefined; trace?: StartupTrace | undefined } = {},
-): Promise<T> {
-  const pool = probePools.get(deps) || { active: 0, queue: [] };
-  probePools.set(deps, pool);
-  if (pool.active >= 1) {
-    await timeStartupWork({ name: 'model.queue', trace, work: () => new Promise<void>((resolve, reject) => {
-      const ready = () => { signal?.removeEventListener('abort', abort); resolve(); };
-      const abort = () => { const index = pool.queue.indexOf(ready); if (index >= 0) pool.queue.splice(index, 1);
-        reject(new ProbeTimeout('Probe cancelled')); };
-      pool.queue.push(ready);
-      if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, { once: true });
-    }) });
-  } else pool.active += 1;
-  try { if (signal?.aborted) throw new ProbeTimeout('Probe cancelled');
-    return await timeStartupWork({ name: 'model.probe', trace, work }); }
-  finally { const next = pool.queue.shift(); if (next) next(); else pool.active -= 1; }
 }
 const DIAGNOSTIC_MESSAGES: Record<Diagnostic['code'], string> = {
   timeout: 'Model discovery timed out or was cancelled.',
@@ -203,14 +187,20 @@ async function readDiskCatalog(env: DiscoveryEnv, { context, deps, signal, finge
 
 /** A fresh host process may still have a CLI-owned disk catalog. Use its observed rows
  * immediately; keep stale provenance and refresh without holding the first user prompt.
- * Returns a concurrent caller's answer when one started refreshing during the read. */
+ * Returns a concurrent caller's answer when one started refreshing during the read, or finished
+ * during it, and undefined when the caller must start the refresh itself. */
 async function primeFromDisk(env: DiscoveryEnv, scope: Scope) {
   const disk = await timeStartupWork({ name: 'model.disk-cache', trace: scope.trace, work: () => readDiskCatalog(env, scope) });
-  if (disk) scope.cached.good = disk;
   // Another caller may have started the refresh while disk metadata was read.
-  const concurrent = scope.deps.cache.get(scope.key);
-  if (!concurrent?.pending) return undefined;
-  return observeCachedAnswer({ answer: concurrent.failed || concurrent.good || concurrent.pending, trace: scope.trace });
+  // It may also have finished it.
+  const current = scope.deps.cache.get(scope.key);
+  const now = scope.deps.clock.now();
+  const settled = current && !current.pending ? lastGoodSnapshot(current, now) : undefined;
+  if (settled) return observeCachedAnswer({ answer: settled, trace: scope.trace });
+  // Live evidence always wins: the disk rows only fill an entry that has none.
+  if (disk && !scope.cached.good && !scope.cached.failed) scope.cached.good = disk;
+  if (!current?.pending) return undefined;
+  return observeCachedAnswer({ answer: lastGoodSnapshot(current, now) || current.pending, trace: scope.trace });
 }
 
 function failureSnapshot(env: DiscoveryEnv, { cached, deps, fingerprint }: Scope, error: unknown): ModelCatalogSnapshot {
@@ -224,7 +214,7 @@ async function probeSnapshot(env: DiscoveryEnv, scope: Scope): Promise<ModelCata
   const { agentId, configuration, probes } = env;
   const { context, deps, signal } = scope;
   const work = () => withModelProbeTimeout({ work: (active) => probes.catalog({ agentId, context, configuration, deps, signal: active }), timeoutMs: probes.timeoutMs({ agentId }) }, { parent: signal });
-  const result: ModelProbeResult = await boundedProbe({ deps, work }, { signal, trace: scope.trace });
+  const result: ModelProbeResult = await withCatalogPlace({ key: deps, work }, { signal, trace: scope.trace });
   const models = normalizeDiscoveredModels({ models: result.models });
   if (models.length === 0) throw new ModelProbeError('malformed-response');
   const selection = pickSelection({ agentId, context, configSelection: configuredOrRecent(scope.config), result });
@@ -309,6 +299,11 @@ function observeCachedAnswer({ answer, trace }: { answer: ModelCatalogSnapshot |
   return answer;
 }
 
+/** With nothing cached, a caller that accepts a stale list reads the CLI's own copy before it waits for a pending refresh. */
+function readsDiskFirst({ agentId }: DiscoveryEnv, { cached }: Scope): boolean {
+  return !cached.good && !cached.failed && DISK_CATALOG_AGENTS.includes(agentId);
+}
+
 async function discover({ env, context, deps, signal, force, staleWhileRevalidate, trace }: {
   env: DiscoveryEnv;
   context: ModelDiscoveryContext;
@@ -326,9 +321,10 @@ async function discover({ env, context, deps, signal, force, staleWhileRevalidat
   const now = deps.clock.now();
   const scope: Scope = { context, deps, signal, ...state, cached: deps.cache.get(state.key) || {}, now, trace };
   const hit = cachedAnswer({ cached: scope.cached, now }, { force, staleWhileRevalidate });
-  if (hit) return observeCachedAnswer({ answer: hit, trace });
+  const readsDisk = staleWhileRevalidate && readsDiskFirst(env, scope);
+  if (hit && !readsDisk) return observeCachedAnswer({ answer: hit, trace });
   // Only await on the disk path: any other await here would let a concurrent caller start a second probe.
-  const joined = staleWhileRevalidate && !scope.cached.good && DISK_CATALOG_AGENTS.includes(env.agentId) ? await primeFromDisk(env, scope) : undefined;
+  const joined = readsDisk ? await primeFromDisk(env, scope) : undefined;
   if (joined) return joined;
   const pending = refresh(env, scope);
   scope.cached.pending = pending; deps.cache.set(scope.key, scope.cached);
@@ -356,7 +352,7 @@ export function createAgentModelDiscovery(
   const env: DiscoveryEnv = { agentId, configuration, probes };
   const port: AgentModelDiscoveryPort = {
     async discoverModels({ context }, optional = {}) {
-      return discover({
+      return inDiscoveryTurn({ agentId, work: () => discover({
         env,
         context,
         deps: optional.deps ?? suppliedDeps,
@@ -364,10 +360,10 @@ export function createAgentModelDiscovery(
         force: optional.force === true,
         staleWhileRevalidate: optional.staleWhileRevalidate === true,
         trace: optional.startupTrace,
-      });
+      }) });
     },
     async resolveDefaultModel({ context, catalog }, { signal, deps = suppliedDeps } = {}): Promise<DefaultModelResolution> {
-      return resolveDefault(env, { context, catalog, deps, signal });
+      return inDiscoveryTurn({ agentId, work: () => resolveDefault(env, { context, catalog, deps, signal }) });
     },
   };
   return port;
@@ -490,11 +486,18 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
   return refused ? read(false) : lastGood;
 }
 
-/** Resolve against the actual launch scope, pinning the same ID shown by the picker. */
-export async function resolveModelForLaunch(
-  { def, context, deps, effort }: { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined },
-  optional: ModelLaunchOptions = {},
-): Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }> {
+type LaunchModelRequest = { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined };
+type LaunchModel = { model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string };
+
+/** Resolve against the actual launch scope, pinning the same ID shown by the picker. A run is waiting on
+ * the answer, so its agent's probes go ahead of every other agent's until it has one. */
+export function resolveModelForLaunch(required: LaunchModelRequest, optional: ModelLaunchOptions = {}): Promise<LaunchModel> {
+  const { id: agentId } = required.def;
+  const work = () => resolveLaunchModel(required, optional);
+  return agentId === undefined ? work() : withAgentTurn({ agentId, work }, { signal: optional.signal });
+}
+
+async function resolveLaunchModel({ def, context, deps, effort }: LaunchModelRequest, optional: ModelLaunchOptions): Promise<LaunchModel> {
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const { catalogSelection, ...probeOptions } = optional;
