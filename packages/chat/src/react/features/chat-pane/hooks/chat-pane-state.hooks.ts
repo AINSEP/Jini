@@ -296,6 +296,34 @@ function sameSelection({ a, b }: { a: Pick<ChatPaneAgentSelection, 'agentId' | '
   return a !== null && a.agentId === b.agentId && a.model === b.model && a.reasoning === b.reasoning;
 }
 
+type SelectionScope = {
+  conversationId: UseChatPaneOptions['conversationId'];
+  selectionControlled: boolean;
+  requestedSelection: ChatPaneAgentSelection;
+};
+
+function reconcilePendingPicks({ previous, current, picks }: {
+  previous: SelectionScope; current: SelectionScope; picks: ChatPaneAgentSelection[];
+}): ChatPaneAgentSelection[] | undefined {
+  if (previous.conversationId !== current.conversationId || previous.selectionControlled !== current.selectionControlled) return [];
+  if (sameSelection({ a: previous.requestedSelection, b: current.requestedSelection })) return undefined;
+  // A host can acknowledge earlier picks while a later write is still pending.
+  const index = picks.findLastIndex(a => sameSelection({ a, b: current.requestedSelection }));
+  return index < 0 ? [] : picks.slice(index + 1);
+}
+
+function needsSelectionWrite({ requestedSelection, selection, lastEmittedRef }: {
+  requestedSelection: ChatPaneAgentSelection;
+  selection: ChatPaneAgentSelection;
+  lastEmittedRef: RefObject<ChatPaneAgentSelection | null>;
+}): boolean {
+  const alreadyEmitted = sameSelection({ a: lastEmittedRef.current, b: selection });
+  if (!sameSelection({ a: requestedSelection, b: selection })) return !alreadyEmitted;
+  // The host now holds the resolved value, so a later identical normalization is a real change.
+  if (alreadyEmitted) lastEmittedRef.current = null;
+  return false;
+}
+
 function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 'options' | 'controllers'>, _optional = {}): PaneComposerState['setSelection'] {
   const { composer, requestedSelection, selection, selectedAgent, setInternalSelection, readiness } = controllers;
   const selectionControlled = options.selection !== undefined;
@@ -306,17 +334,13 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
   const pendingPicks = useRef<ChatPaneAgentSelection[]>([]);
   const scope = useRef({ conversationId: options.conversationId, selectionControlled, requestedSelection });
   useEffect(() => {
-    const previous = scope.current;
-    if (previous.conversationId !== options.conversationId || previous.selectionControlled !== selectionControlled) {
-      pendingPicks.current = [];
-      lastEmittedRef.current = null;
-    } else if (!sameSelection({ a: previous.requestedSelection, b: requestedSelection })) {
-      // A host can acknowledge earlier picks while a later write is still pending.
-      const index = pendingPicks.current.findLastIndex(a => sameSelection({ a, b: requestedSelection }));
-      pendingPicks.current = index < 0 ? [] : pendingPicks.current.slice(index + 1);
+    const current = { conversationId: options.conversationId, selectionControlled, requestedSelection };
+    const remaining = reconcilePendingPicks({ previous: scope.current, current, picks: pendingPicks.current });
+    scope.current = current;
+    if (remaining !== undefined) {
+      pendingPicks.current = remaining;
       lastEmittedRef.current = null;
     }
-    scope.current = { conversationId: options.conversationId, selectionControlled, requestedSelection };
     // Re-rendering with old controlled props must never write their normalization over a pick.
     if (pendingPicks.current.length) return;
     // Provisional rows can omit the saved model. Only a settled catalog can replace it.
@@ -324,13 +348,7 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
     setComposerAgent(selection);
     // A pane can send while the catalog is still pending. Nothing is written back until it settles.
     if (selectedAgent?.discoveryPending) return;
-    const alreadyEmitted = sameSelection({ a: lastEmittedRef.current, b: selection });
-    if (sameSelection({ a: requestedSelection, b: selection })) {
-      // The host now holds the resolved value, so a later identical normalization is a real change.
-      if (alreadyEmitted) lastEmittedRef.current = null;
-      return;
-    }
-    if (alreadyEmitted) return;
+    if (!needsSelectionWrite({ requestedSelection, selection, lastEmittedRef })) return;
     lastEmittedRef.current = selection;
     if (!selectionControlled) setInternalSelection(selection);
     options.onSelectionChange?.(selection);
