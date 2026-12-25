@@ -209,6 +209,7 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       if (!previous) return missing;
       // Check the caller's precondition before asking about this snapshot.
       assertRoutineRevision(previous, options.expectedRevision);
+      // Bind the write to the revision presented for approval, even if the caller omitted one.
       const revision = previous.revision;
       const selected = pick(patch, CONFIG_FIELDS);
       const picked = options.agent ? structuredClone(selected) : selected;
