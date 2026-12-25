@@ -496,7 +496,6 @@ function redactCodeTokenContent(
 /** Preserves nonsecret source spelling; escaped secrets become one syntax-safe replacement.
  * O(n) time/space in token length. */
 function renderRedactedLiteral({ content, classified, result }: { content: string; classified: string; result: SecretRedaction }, _options = {}): string {
-  if (result.redactions === 0) return content;
   if (content === classified) return result.text;
   return result.text.match(/\[REDACTED:[^\]]+\]/)?.[0] ?? "[REDACTED:escaped_secret]";
 }
