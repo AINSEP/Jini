@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorError } from '../../core/errors.js';
+import { AddConnectorDialog } from '../AddConnectorDialog.js';
 import { ConnectorCard } from '../ConnectorCard.js';
 import type { ConnectorServerFile } from '../../catalog/connector-file.js';
 import type { ConnectorFolderPort, ConnectorFolderRow, ConnectorListing, InstalledConnector } from '../../ports/index.js';
@@ -595,6 +596,15 @@ it('searches the registry from the add dialog, ranks curated first, and reads li
   expect(within(local.closest('article')!).getByText('Your folder')).toBeTruthy();
 });
 
+it('dismisses the standalone dialog with a localized close icon', () => {
+  render(<AddConnectorDialog kit={kit} save={vi.fn()} copy={{ ...copy, closeAction: 'Fermer' }} />);
+  openAdd();
+  const close = within(addDialog()).getByRole('button', { name: 'Fermer' });
+  expect(close.textContent).toBe('×');
+  fireEvent.click(close);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 it('previews a pasted URL and saves the server file through the host', async () => {
   const write = deferred<void>();
   const save = vi.fn((_servers: readonly ConnectorServerFile[]) => write.promise);
@@ -605,6 +615,7 @@ it('previews a pasted URL and saves the server file through the host', async () 
   expect(screen.getByText('example.com · https://example.com/mcp')).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Save to your folder' }));
+  expect(within(addDialog()).getByRole('button', { name: 'Close' }).textContent).toBe('×');
   // The write is still running, so its result must stay visible.
   expect(screen.getByRole('button', { name: 'Close' })).toHaveProperty('disabled', true);
   await act(async () => write.resolve());
