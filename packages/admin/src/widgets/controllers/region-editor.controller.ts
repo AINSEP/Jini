@@ -32,8 +32,8 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
     }), fallback: undefined, step: 'read draft widget details' });
   }
   async function save(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
-    const { area, placements } = store.getSnapshot();
-    if (!area) return;
+    const { area, placements, loading, saving } = store.getSnapshot();
+    if (!area || loading || saving) return;
     const ticket = generation;
     store.set({ patch: { saving: true, message: null, error: null } }); let stale = false;
     try {
