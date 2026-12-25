@@ -113,7 +113,7 @@ describe("useFormEditor — version-aware refresh", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("returns to the list when a form with nothing unsaved is moved to Trash", async () => {
+  it("replaces the editor route when a form with nothing unsaved is moved to Trash", async () => {
     const port = createMemoryFormsApi({}, { forms: [definition()] });
     const get = vi.spyOn(port, "getFormDefinition");
     const { events, fire } = fakeEvents();
@@ -122,7 +122,7 @@ describe("useFormEditor — version-aware refresh", () => {
     await waitFor(() => expect(result.current.name).toBe("Contact"));
     get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
     await fire();
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/forms"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/forms", { replace: true }));
   });
 
   it("late result for the previous form is ignored after switching forms", async () => {
