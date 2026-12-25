@@ -21,7 +21,8 @@ it('shows the size and upload date together on a media card', async () => {
 it('shows only the date in the overflow tooltip when the asset size is unknown', async () => {
   const api = createMemoryMediaApi({});
   const asset = await api.upload({ filename: 'photo.png', contentType: 'image/png', dataBase64: 'aGVsbG8=' });
-  render(<MediaCard api={api} item={{ ...asset, byteSize: null, createdAt: '2026-10-04T23:30:00Z' }} />);
+  const { byteSize: _byteSize, ...legacyAsset } = asset;
+  render(<MediaCard api={api} item={{ ...legacyAsset, createdAt: '2026-10-04T23:30:00Z' }} />);
   const details = screen.getByText('Oct 4, 2026').closest('p')!;
   Object.defineProperties(details, { clientWidth: { value: 80 }, scrollWidth: { value: 120 } });
   fireEvent(window, new Event('resize'));
