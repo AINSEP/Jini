@@ -117,8 +117,11 @@ async function startByokRun(
   }
 
   if (!response.ok || !response.body) {
-    releaseTurn();
-    throw await refusalError({ action: "BYOK turn failed to start", response }, {});
+    try {
+      throw await refusalError({ action: "BYOK turn failed to start", response }, {});
+    } finally {
+      releaseTurn();
+    }
   }
 
   const collected: AgentEvent[] = [];
