@@ -20,6 +20,11 @@ Edit includes the corresponding reads. Cross-product inspection needs both Worke
 even when only one product is the destination. A 403 on either inventory means **unknown**, not clear.
 If the person cannot grant full inspection, publishing without a custom domain remains available.
 
+Choosing the site's public address reads the hostnames attached to the project or Worker (Pages: Cloudflare
+Pages Read; Workers: Workers Scripts Read, plus **Zone → SSL and Certificates → Read** to confirm a
+certificate). A token without these still publishes; the site then names its pages.dev or workers.dev address,
+and when the certificate read is refused the publish result says which permission to add.
+
 `GET /accounts/{account_id}/tokens/verify` checks account-owned tokens; user-owned tokens use
 `GET /user/tokens/verify`. The save check tries the account endpoint first and, on a possible scope
 mismatch, the user endpoint. Both check active token status only. A green token check is not proof that
