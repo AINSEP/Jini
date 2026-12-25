@@ -23,7 +23,12 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
       if (isLiveRead({ ticket })) store.set({ patch: { loading: false } });
     }
   }
+  function canEdit() {
+    const { area, saving, loading } = store.getSnapshot();
+    return area !== null && !saving && !loading && !store.signal.aborted;
+  }
   function addPlacement({ widgetInstanceId }: { widgetInstanceId: string }, _optional: Record<string, never> = {}) {
+    if (!canEdit()) return;
     const draft = buildDraftPlacement({ widgetInstanceId });
     store.set({ patch: { placements: [...store.getSnapshot().placements, draft] } });
     // A failed lookup keeps the draft saveable; the post-save reread supplies its title/type.
@@ -57,9 +62,9 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
       }
       void load();
     },
-    removeAt({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: store.getSnapshot().placements.filter(p => p.placementId !== placementId) } }); },
-    moveAt({ index, direction }: { index: number; direction: -1 | 1 }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: movePlacement({ items: store.getSnapshot().placements, index, direction }) } }); },
-    toggleEnabled({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: store.getSnapshot().placements.map(p => p.placementId === placementId ? { ...p, enabled: !p.enabled } : p) } }); },
+    removeAt({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { if (!canEdit()) return; store.set({ patch: { placements: store.getSnapshot().placements.filter(p => p.placementId !== placementId) } }); },
+    moveAt({ index, direction }: { index: number; direction: -1 | 1 }, _optional: Record<string, never> = {}) { if (!canEdit()) return; store.set({ patch: { placements: movePlacement({ items: store.getSnapshot().placements, index, direction }) } }); },
+    toggleEnabled({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { if (!canEdit()) return; store.set({ patch: { placements: store.getSnapshot().placements.map(p => p.placementId === placementId ? { ...p, enabled: !p.enabled } : p) } }); },
     dispose: store.dispose,
   };
 }
