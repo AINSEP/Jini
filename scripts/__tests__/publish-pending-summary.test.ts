@@ -471,3 +471,15 @@ it('stages check-only archives without making them eligible for upload', async (
   expect(release.upload).toHaveBeenCalledTimes(1);
   expect(release.pack.mock.calls.filter(([cmd]) => cmd === 'pnpm')).toHaveLength(1);
 });
+
+it('retains exclusions and unconfirmed packages when registry discovery stops', async () => {
+  const selected = '@jini-ai/selected';
+  const excluded = '@jini-ai/excluded';
+  process.argv.push('--plan', '--only', selected);
+  release.registry.mockReturnValue(new Map([selected, excluded].map(name => [name, { dir: scratch, pkg: { name, version: '1.0.0' } }])));
+  release.registryView.mockImplementation(() => { throw new Error('registry unavailable'); });
+  await expect(main()).rejects.toThrow('registry unavailable');
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain('selected@1.0.0` | unconfirmed: release stopped');
+  expect(notes).toContain('excluded@1.0.0` | skipped: outside the release selection');
+});

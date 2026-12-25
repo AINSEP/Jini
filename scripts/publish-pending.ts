@@ -190,12 +190,12 @@ export async function preparePluginRelease(required: {
 }
 
 /** Read one registry state per selected package and retain its plan/skip outcome.
- * @returns Pending package names, the states read and rows for the final step summary.
+ * @returns Pending package names, the states read.
  * @complexity O(p) registry commands and O(p) retained names/rows for p selected packages. */
-function publicationStates({ registry, order, changesets }: {
+function publicationStates({ registry, order, changesets, rows }: {
+  rows: Array<[string, string]>;
   registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[]; changesets: readonly string[];
-}): { rows: Array<[string, string]>; pending: string[]; states: Map<string, NpmState> } {
-  const rows: Array<[string, string]> = [];
+}): { pending: string[]; states: Map<string, NpmState> } {
   const pending: string[] = [];
   const states = new Map<string, NpmState>();
   for (const name of order) {
@@ -211,7 +211,7 @@ function publicationStates({ registry, order, changesets }: {
       rows.push([`${name}@${version}`, 'skipped: never published (no trusted publisher possible yet)']);
     }
   }
-  return { rows, pending, states };
+  return { pending, states };
 }
 
 /** What an install must fetch: dependencies and peers, except peers marked optional. */
@@ -529,11 +529,12 @@ export async function main(): Promise<void> {
     return;
   }
 
-  const changesets = readReleaseChangesets({ repoRoot });
-  const { rows, pending, states } = publicationStates({ registry, order, changesets });
+  const rows: Array<[string, string]> = [];
   for (const name of excluded) rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'skipped: outside the release selection']);
-  console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
   try {
+    const changesets = readReleaseChangesets({ repoRoot });
+    const { pending, states } = publicationStates({ registry, order, changesets, rows });
+    console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
     const blocked = unpublishedDependencies({ registry, pending, states, changesets });
     if (planOnly) {
       rows.push(...planRows({ registry, pending, blocked }));
@@ -545,7 +546,7 @@ export async function main(): Promise<void> {
     const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, options);
     await uploadLevels(registry, tarballs, rows);
   } catch (error) {
-    recordUnconfirmedPackages({ registry, pending, rows });
+    recordUnconfirmedPackages({ registry, pending: order, rows });
     rows.push(['Release', 'stopped before completion; see the step log']);
     throw error;
   } finally {
