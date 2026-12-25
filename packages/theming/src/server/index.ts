@@ -10,6 +10,7 @@ import { decodeFonts, decodeImages, readFonts, readImages } from './font-data.js
 import { appearanceState, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
   type AppearanceStore, type StoreContext, type Stored } from './storage.js';
 
+export { createAppearanceFileStore } from './file-store.js';
 export { createAppearanceToolRegistrations } from './tools.js';
 export type { AppearanceStore } from './storage.js';
 
