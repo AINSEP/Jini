@@ -262,7 +262,12 @@ async function defaultReadBodyStdin(limits: ReadLimits): Promise<string> {
       }
       chunks.push(bytes);
     }
+    limits.signal?.throwIfAborted();
     return Buffer.concat(chunks, total).toString('utf8');
+  } catch (error) {
+    // Destroying stdin can reject the pending iterator step before it yields.
+    limits.signal?.throwIfAborted();
+    throw error;
   } finally {
     limits.signal?.removeEventListener('abort', onAbort);
   }
