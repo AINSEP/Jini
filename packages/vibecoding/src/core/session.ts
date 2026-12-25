@@ -202,8 +202,7 @@ function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapsho
   context.current = {
     ...context.current,
     ...patch,
-    parts: context.parts,
-    ...(patch.partContent ? { partContent: new Map(context.partContent) } : {}),
+    ...(patch.partContent ? { parts: context.parts, partContent: new Map(context.partContent) } : {}),
     canUndo: history.canUndo(),
     canRedo: history.canRedo(),
   };
@@ -262,12 +261,9 @@ function cacheChange(context: SessionContext, change: PartChange, side: 'after' 
 
 // A refresh may still be in flight when an edit starts a newer listing. Only the
 // latest request can replace the list or decide which cached ids disappeared.
-async function listParts(context: SessionContext): Promise<boolean> {
-  const version = ++context.listVersion;
+async function listParts(context: SessionContext, version = ++context.listVersion): Promise<void> {
   const parts = await context.target.listParts();
-  if (version !== context.listVersion) return false;
-  context.parts = [...parts];
-  return true;
+  if (version === context.listVersion) context.parts = [...parts];
 }
 
 /** Mirrors a recorded snapshot restore in the cache and re-reads the part list it may have grown. */
@@ -281,8 +277,11 @@ async function restoredPatch(context: SessionContext, entry: HistoryEntry): Prom
 
 function refresh(context: SessionContext): Promise<void> {
   const { applyTurn, partContent } = context;
+  const version = ++context.listVersion;
+  const current = () => version === context.listVersion;
   return run(context, async () => {
-    if (!await listParts(context)) return { result: undefined, patch: {} };
+    await listParts(context, version);
+    if (!current()) return { result: undefined, patch: {} };
     if (applyTurn) invalidateContent(context);
     const known = new Set(context.parts.map((p) => p.id));
     // Drop cached content for parts the host no longer lists — stale content for an
@@ -294,7 +293,7 @@ function refresh(context: SessionContext): Promise<void> {
       result: undefined,
       patch: { partContent },
     };
-  });
+  }, current);
 }
 
 async function readPart(context: SessionContext, { id }: { readonly id: PartId }): Promise<string> {
