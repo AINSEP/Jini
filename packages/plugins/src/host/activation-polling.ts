@@ -130,6 +130,7 @@ export function startPluginActivationPolling(
   const attachedIds = new Set<string>();
   const failures = new Map<string, PluginAttachFailure>();
   let stopped = false;
+  let running = false;
   // A pass can already be awaiting readiness or a durable read when stop() clears the timer.
   // Check again at each registry boundary so that settling that pass cannot change hooks.
   const pollingDeps: PluginActivationPollDeps = {
@@ -146,14 +147,19 @@ export function startPluginActivationPolling(
       return false;
     });
 
-  const timer = setInterval(() => {
-    if (stopped) return;
-    void seeded
-      .then((ready) => ready && !stopped ? reconcilePluginActivationsOnce({ deps: pollingDeps, attachedIds, failures }) : undefined)
-      .catch((error: unknown) => {
-            deps.logger.warn({ message: "[plugin-runtime] plugin activation poll failed" }, { error });
-      });
-  }, intervalMs);
+  async function poll(): Promise<void> {
+    if (stopped || running) return;
+    running = true;
+    try {
+      if (await seeded && !stopped) await reconcilePluginActivationsOnce({ deps: pollingDeps, attachedIds, failures });
+    } catch (error) {
+      deps.logger.warn({ message: "[plugin-runtime] plugin activation poll failed" }, { error });
+    } finally {
+      running = false;
+    }
+  }
+
+  const timer = setInterval(() => void poll(), intervalMs);
   (timer as unknown as { unref?: () => void }).unref?.();
 
   return {
