@@ -191,8 +191,11 @@ function useStageMeasurement({ stageFrameRef, sidebarOpen, activeId, activeView,
   }, [stageFrameRef]);
 
   // Re-measure when the sidebar toggles (the stage width jumps) or the
-  // active view changes. A retry can restore the action row without changing
-  // the view id, even in hosts without ResizeObserver.
+  // active view changes, so `scale` tracks the current stage width instead
+  // of a stale value from the previous layout.
+
+  // A retry can restore the action row without changing the view id, even in
+  // hosts without ResizeObserver.
   useEffect(() => {
     const el = stageFrameRef.current;
     if (!el) return undefined;
