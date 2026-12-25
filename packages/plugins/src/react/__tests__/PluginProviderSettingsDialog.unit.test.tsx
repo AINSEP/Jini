@@ -132,10 +132,14 @@ describe('PluginProviderSettingsDialog', () => {
     }
   });
 
-  it('while saving: pending dialog, disabled Cancel and saved-key action, spinner Save; shows the error line', () => {
+  it('while saving: pending dialog, disabled Cancel and saved-key action, disabled spinner Save; shows the error line', async () => {
     const rendered = render({ card: card({ store: 'project', keyId: 'k1', usedByThisSite: false }), saving: true, error: 'Bad key' });
     expect(rendered.dialogs[0]!.pending).toBe(true);
-    expect(rendered.buttons.map((b) => b.disabled)).toEqual([true, true, false]);
+    expect(rendered.buttons.map((b) => b.disabled)).toEqual([true, true, true]);
+    formOf(rendered.dialogs[0]!.children).props.onSubmit({ preventDefault() {} });
+    rendered.buttons[0]!.onPress!({});
+    await flush();
+    expect(rendered.events).toEqual([['use', 'maps']]);
     expect(rendered.buttons[2]!.pending).toBe(true);
     expect(rendered.html).toContain('<span class="jini-admin-provider-settings-spinner" aria-hidden="true"></span>«Saving…»');
     expect(rendered.html).toContain('<p class="save-error" role="alert">Bad key</p>');
