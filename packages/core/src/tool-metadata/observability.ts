@@ -24,6 +24,16 @@ export const toolMetadata = {
     // whose `applyApprovalPolicy` asks for deletes shows its own card in place of that gate.
     approval: { class: "delete", confirmation: "policy" },
   },
+  observability_read_warning_settings: {
+    search: { keywords: "warning limits current threshold sensitivity expected names on off" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_change_warning_settings: {
+    title: "Change the warning limits",
+    summary: "Changes when the app warns about work that does not stop.",
+    search: { keywords: "warning limits threshold sensitivity loop busy processor memory freezes settings" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
   observability_read_examples: {
     search: { keywords: "examples occurrences samples of a request or query" },
     approval: { class: "read", confirmation: "direct" },
@@ -70,6 +80,10 @@ export const toolMetadata = {
   },
   observability_read_freezes: {
     search: { keywords: "freeze hang unresponsive stuck" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_read_warnings: {
+    search: { keywords: "warning loop runaway busy processor memory growth" },
     approval: { class: "read", confirmation: "direct" },
   },
   observability_read_jobs: {

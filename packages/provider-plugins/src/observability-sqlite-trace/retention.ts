@@ -2,6 +2,7 @@ import { serializeTraceAccess, type SqliteTraceDatabase, type SqliteTraceTags } 
 import { pruneHeld } from './retention-pruning.js';
 import { SqliteTraceFailure } from './failures.js';
 import { createWithheldMaintenance } from './withheld-maintenance.js';
+import { sqliteUsedBytes } from './used-bytes.js';
 
 export interface TraceRetention {
   readonly maxAgeMs: number;
@@ -40,11 +41,7 @@ function measureUsedBytes(db: SqliteTraceDatabase): () => Promise<number> {
     // Recycle committed WAL frames before making any pressure decision.
     if (!recycled) await checkpoint(db);
     recycled = true;
-    const [pages] = await db.query({
-      sql: `SELECT (page_count - freelist_count) * page_size AS bytes
-        FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()`,
-    });
-    return Number(pages?.bytes);
+    return sqliteUsedBytes({ db });
   };
 }
 

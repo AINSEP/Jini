@@ -1492,7 +1492,7 @@
     "description": "Teaches the assistant to investigate what an app recorded about itself: which read tool answers which question (slow, failing, crashed, frozen, memory, background jobs, AI runs, startup and page speed), what typical, slow and slowest figures mean, when a figure has too few samples or an error group is too rough to trust, and how a person turns on export to another service. Know-how only: no code, no MCP server; the tools come from the app's @jini-ai/observability setup.",
     "expectedDigests": {
       "plugin.json": "sha256-aae90aaf4a6971c23aa57854a0dd3e22a8b7e08003d2ff8b64b8e8b0b44d56f8",
-      "skills/observability-investigation/SKILL.md": "sha256-12371a12da7ce20f8f95884f9804071cc1e8613e417684cba342bc9c8fed1377"
+      "skills/observability-investigation/SKILL.md": "sha256-00b14958037b98e2620a35aa05d2392f8db19ec2c5b594b2578bb6ce8037829f"
     }
   },
   {

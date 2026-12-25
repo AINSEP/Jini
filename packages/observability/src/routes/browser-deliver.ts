@@ -6,6 +6,7 @@ import {
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import { rebuiltError } from '../browser-error.js';
+import { uncountedPort } from '../uncounted-port.js';
 import type { BrowserEvent, BrowserTiming, TimedBrowserEvent } from './browser-events.js';
 import { newErrorId } from './respond.js';
 
@@ -136,12 +137,13 @@ async function deliver(ports: BrowserDeliveryPorts, event: BrowserEvent): Promis
   }
 }
 
-/** Records the events in order.
+/** Records the events in order. None of them counts towards a warning about this process.
  * @returns One receipt for each stored error, in the order of the batch's error events. */
 export async function deliverBatch(ports: BrowserDeliveryPorts, events: readonly BrowserEvent[]): Promise<BrowserErrorReceipt[]> {
   const receipts: BrowserErrorReceipt[] = [];
+  const delivery = { ...ports, observability: uncountedPort({ port: ports.observability }) };
   for (const event of events) {
-    const receipt = await deliver(ports, event);
+    const receipt = await deliver(delivery, event);
     if (receipt) receipts.push(receipt);
   }
   return receipts;
