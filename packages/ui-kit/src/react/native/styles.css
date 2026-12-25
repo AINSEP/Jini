@@ -60,7 +60,7 @@
   background: var(--jini-bg-subtle, color-mix(in srgb, currentColor 10%, transparent));
 }
 
-button.jini-btn.jini-btn-ghost[data-jini-icon-button] {
+button.jini-btn.jini-btn-ghost[data-jini-icon-button]:not([hidden]) {
   appearance: none;
   display: inline-grid;
   place-items: center;
@@ -82,7 +82,7 @@ button.jini-btn.jini-btn-ghost[data-jini-icon-button]:hover:not(:disabled) {
    The menu sets its own fixed position inline; without a background the page shows through it. */
 :where(.jini-row-menu) { display: inline-block; }
 /* Keep the bare trigger above generic host button styling. */
-button.jini-row-menu-trigger[aria-haspopup="menu"] {
+button.jini-row-menu-trigger[aria-haspopup="menu"]:not([hidden]) {
   appearance: none;
   display: inline-grid;
   place-items: center;

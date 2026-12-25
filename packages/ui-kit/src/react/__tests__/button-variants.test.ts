@@ -78,6 +78,9 @@ it('clears generic button chrome on the ghost icon and row menu triggers', () =>
       expect(reset?.style.getPropertyValue('background')).toBe('transparent');
       expect(reset?.style.getPropertyValue('border')).toBe('0');
       expect(reset?.style.getPropertyValue('box-shadow')).toBe('none');
+      button.hidden = true;
+      expect(button.matches(reset!.selectorText)).toBe(false);
+      expect(getComputedStyle(button).display).toBe('none');
     }
   } finally {
     style.remove();
