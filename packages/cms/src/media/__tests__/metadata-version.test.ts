@@ -76,6 +76,21 @@ test("an unguarded edit retries if the slug changed during validation", async ()
   expect(await deps.mediaRepo.findById(input)).toStrictEqual(saved.media);
 });
 
+test("an explicit default caption label keeps a legacy track's version", async () => {
+  const { deps, media, input } = fixture();
+  const captions = { assetId: "track", srclang: "en" };
+  const video = { ...media, captions };
+  const track = { ...media, id: "track", slug: "track", source: { ...media.source, sha256: "caption-hash" } };
+  const mediaRepo = new InMemoryMediaRepo({}, { initialRows: [video, track] });
+  const readContentType = async ({ sha256 }: { sha256: string }) => sha256 === video.source.sha256 ? "video/mp4" : "text/vtt";
+  const result = await updateMediaMetadata({
+    deps: { ...deps, mediaRepo, readContentType },
+    input: { ...input, expectedVersion: video.version, captions: { ...captions, label: null } },
+  });
+  expect(result.media).toStrictEqual(video);
+  expect(await mediaRepo.findById(input)).toStrictEqual(video);
+});
+
 test.each([
   { change: "human description", patch: { description: "Human edit during inspection" } },
   { change: "explicit clear", patch: { description: "" } },
