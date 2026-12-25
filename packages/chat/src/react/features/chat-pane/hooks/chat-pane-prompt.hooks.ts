@@ -100,10 +100,10 @@ function useRecordAcceptedInput({ state, controllers }: PaneEnvironment, _option
   const { composer, conversation } = controllers;
   return useCallback((
     { inputs, bubble }: { inputs: AcceptedChatInput[]; bubble?: { text: string; toolUseId?: string; afterInputId?: string; atEventCount?: number } },
-    { receipt = 'optimistic' }: { receipt?: 'optimistic' | 'accepted' } = {},
+    { receipt = 'optimistic', preserveComposer = false }: { receipt?: 'optimistic' | 'accepted'; preserveComposer?: boolean } = {},
   ) => {
     composer.history?.record({ inputs });
-    submittedComposerRef.current = composer;
+    if (!preserveComposer) submittedComposerRef.current = composer;
     if (bubble === undefined) return;
     conversation.setMessages(messages => {
       const last = messages.at(-1);
@@ -230,8 +230,8 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
   const { latestComposerRef, sendBlocker } = composerState;
   const { composer, conversation, selection, workingDirectoryState } = controllers;
   return useCallback(async (
-    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, onTransportRefused, origin: sentOrigin, provenance: sentProvenance, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }) }: {
-      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; onTransportRefused?: () => void; origin?: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[];
+    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, onTransportRefused, origin: sentOrigin, provenance: sentProvenance, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }), preserveComposer = false }: {
+      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; onTransportRefused?: () => void; origin?: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[]; preserveComposer?: boolean;
     }, _options = {},
   ) => {
     const trimmed = redaction.text.trim();
@@ -260,13 +260,13 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
         onAccepted: ({ inputs: acceptedInputs }: { inputs: AcceptedChatInput[] }) => {
           accepted = true;
           onTransportAccepted?.();
-          if (currentPrompt(state, generation)) recordAcceptedInput({ inputs: acceptedInputs });
+          if (currentPrompt(state, generation)) recordAcceptedInput({ inputs: acceptedInputs }, { preserveComposer });
         },
       } }));
       if (!currentPrompt(state, generation)) return;
       // A reserved batch still owns its files and text. The caller decides how to recover it.
       settleReservedRefusal(accepted, onTransportAccepted, onTransportRefused);
-      finishPromptSend({ accepted, inputs, redaction, origin, provenance, submittedDraft, attachments, composerDraft, folders });
+      if (!preserveComposer) finishPromptSend({ accepted, inputs, redaction, origin, provenance, submittedDraft, attachments, composerDraft, folders });
     } finally { startingPromptRef.current = false; }
   }, [composer, conversation, options.onActivityChange, options.runContext, recordAcceptedInput, finishPromptSend,
     selection, sendBlocker, workingDirectoryState.workingDirectory]);

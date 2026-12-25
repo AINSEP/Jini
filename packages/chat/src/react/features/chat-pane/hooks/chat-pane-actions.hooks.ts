@@ -19,9 +19,9 @@ export function usePaneActions({ environment, prompt, turns }: {
   environment: PaneEnvironment; prompt: PanePrompt; turns: PaneTurns;
 }, _optional = {}): PaneActions {
   const { queueActions, sendGuardedPrompt, discardQueuedUploads } = prompt;
-  const { answerWaitingQuestion, sendOrdinaryTurn, sendIntoRunningTurn } = turns;
+  const { answerWaitingQuestion, sendOrdinaryTurn, sendIntoRunningTurn, enqueueTextTurn } = turns;
   const send = usePaneSend({ ...environment, queueActions, answerWaitingQuestion, sendOrdinaryTurn });
-  const { retrySend, sendAsNewMessage, interruptSend } = useRetryAndNewMessage({ ...environment, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn });
+  const { retrySend, sendAsNewMessage, interruptSend } = useRetryAndNewMessage({ ...environment, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn, enqueueTextTurn });
   const cancelQueued = useCancelQueued({ ...environment, queueActions, discardQueuedUploads });
   const cancelQueuedMessage = queueActions.remove;
   const recovery = useQueuedFlushEffect({ ...environment, cancelQueued, queueActions, sendGuardedPrompt, sendIntoRunningTurn });
@@ -73,8 +73,8 @@ function usePaneSend({ options, state, controllers, composerState, queueActions,
   ]);
 }
 
-function useRetryAndNewMessage({ state, controllers, composerState, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn }: PaneEnvironment
-  & Pick<PanePrompt, 'queueActions' | 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendOrdinaryTurn'> & Pick<UseChatPaneResult, 'send'>, _optional = {}): Pick<UseChatPaneResult, 'retrySend' | 'sendAsNewMessage' | 'interruptSend'> {
+function useRetryAndNewMessage({ state, controllers, composerState, send, queueActions, sendGuardedPrompt, sendOrdinaryTurn, enqueueTextTurn }: PaneEnvironment
+  & Pick<PanePrompt, 'queueActions' | 'sendGuardedPrompt'> & Pick<PaneTurns, 'sendOrdinaryTurn' | 'enqueueTextTurn'> & Pick<UseChatPaneResult, 'send'>, _optional = {}): Pick<UseChatPaneResult, 'retrySend' | 'sendAsNewMessage' | 'interruptSend'> {
   const { composer } = controllers;
   const { latestComposerRef, sendBlocker } = composerState;
   const { refusedSendRef, startingPromptRef, deliveringTypedAnswerRef, submittedComposerRef, setTypedAnswerNotice, guard } = state;
@@ -91,13 +91,25 @@ function useRetryAndNewMessage({ state, controllers, composerState, send, queueA
     await sendGuardedPrompt({ redaction: refused.redaction, origin, provenance: refused.provenance, attachments: refused.attachments, composerDraft: refused.draft, folders: refused.folders });
   }, [send, sendBlocker, sendGuardedPrompt, queueActions]);
 
-  const sendAsNewMessage = useCallback(async () => {
+  const sendTextTurn = useCallback(async (text: string) => {
+    const prompt = text.trim();
+    if (queueActions.isReserved() || !prompt || startingPromptRef.current || deliveringTypedAnswerRef.current) return;
+    const redaction = guard.redact({ text: prompt }, {});
+    if (isChatPaneQueueableBlocker({ blocker: sendBlocker })) {
+      enqueueTextTurn(redaction);
+    } else if (sendBlocker === null) {
+      await sendGuardedPrompt({ redaction, attachments: [], folders: [], preserveComposer: true });
+    }
+  }, [enqueueTextTurn, guard.redact, queueActions, sendBlocker, sendGuardedPrompt]);
+
+  const sendAsNewMessage = useCallback(async (text?: string) => {
+    if (text !== undefined) return sendTextTurn(text);
     const prompt = composer.draft.trim();
     if (queueActions.isReserved() || !prompt || composerDeliveryBlocked({ delivering: deliveringTypedAnswerRef.current, starting: startingPromptRef.current, composer, submitted: submittedComposerRef.current })) return;
     setTypedAnswerNotice(null);
     guard.clearNotice();
     await sendOrdinaryTurn(prompt, { origin: readComposerOrigin({ composer }), provenance: composer.readDraftProvenance?.() });
-  }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions]);
+  }, [composer, guard.clearNotice, sendOrdinaryTurn, queueActions, sendTextTurn]);
 
   // A send shortcut must honor the same mid-run delivery contract as the Send button.
   // Unsupported agents wait behind the current reply; explicit Stop and queued Send now cancel it.
@@ -135,10 +147,11 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     const release = queueActions.beginFlush({ recover: recovery, ids: new Set(queuedInputs.map(input => input.id)) });
     if (release === null) return;
     queuedForLiveDeliveryRef.current = false;
+    const canRestoreToDraft = !queuedInputs.some(input => input.preserveComposer);
     const settled = dispatchQueuedBatch({
       options, state, target, turn: queuedTurn, inputs: queuedInputs, sendGuardedPrompt, sendIntoRunningTurn,
       continueAfterAssistantId: recovery && interrupted ? last.id : undefined,
-      restoreToDraft: !recovery && !options.queueStorage,
+      restoreToDraft: canRestoreToDraft && !recovery && !options.queueStorage,
     });
     // Both an automatic refusal and a refused Continue leave the batch held.
     void settled.then(() => release(), (error: unknown) => release({ error, pause: true }));
@@ -233,7 +246,7 @@ function dispatchQueuedBatch({ options, state, target, turn, inputs, sendGuarded
   const sent = target !== null
     ? sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,
       ...(restoreToDraft ? { restoreToDraft: removeFromPane } : {}) })
-    : sendGuardedPrompt({ redaction: turn, inputs, attachments,
+    : sendGuardedPrompt({ redaction: turn, inputs, attachments, preserveComposer: inputs.every(input => input.preserveComposer),
       ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }),
       ...(restoreToDraft ? { onTransportRefused: removeFromPane } : {}),
       onTransportAccepted: () => { retireFromStorage(); removeFromPane(); },
@@ -374,7 +387,7 @@ function queuedMidRunTarget(
   },
   _options = {},
 ): { deliver: DeliverMidRunMessage; runId: string } | null {
-  return liveDelivery && !queuedInputs.some(input => input.folders?.length) ? findMidRunTarget({
+  return liveDelivery && !queuedInputs.some(input => input.preserveComposer || input.folders?.length) ? findMidRunTarget({
     deliver,
     blocker, messages,
   }) : null;
