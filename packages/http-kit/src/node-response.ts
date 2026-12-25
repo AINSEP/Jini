@@ -53,7 +53,7 @@ async function pipeBody({ body, out }: { body: ReadableStream<Uint8Array>; out: 
     return finished;
   } finally {
     out.off('close', onLeave);
-    if (!finished) await cancelBody(reader);
+    if (!finished) void cancelBody(reader);
     reader.releaseLock();
   }
 }
@@ -137,7 +137,7 @@ export async function sendWebResponse(
 ): Promise<void> {
   if (out.destroyed) {
     // The response producer can arrive after the socket's close event has already fired.
-    await cancelBody(response.body);
+    void cancelBody(response.body);
     return;
   }
   try {
