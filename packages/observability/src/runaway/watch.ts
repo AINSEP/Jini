@@ -21,11 +21,12 @@ export interface RunawayWatch {
   count(required: { kind: RunawayCallKind; name: string; calls: number }): void;
   freeze(required: Record<string, never>): void;
   /** Once a minute. `cpuCores` is the share of one core used since the last tick; `null` when unknown.
-   * `rssBytes` is the memory the process holds; without it memory is not judged. `storage` is a new
-   * reading of the storage sizes, given on the ticks that have one. */
+   * `rssBytes` is the memory the process holds; without it memory is not judged. `heapUsedBytes` is
+   * the JavaScript memory in use, whose growth is then judged too. `storage` is a new reading of the
+   * storage sizes, given on the ticks that have one. */
   tick(
     required: { cpuCores: number | null },
-    optional?: { rssBytes?: number | undefined; storage?: readonly StorageSize[] | undefined },
+    optional?: { rssBytes?: number | undefined; heapUsedBytes?: number | undefined; storage?: readonly StorageSize[] | undefined },
   ): void;
   /** Takes effect at the next tick.
    * @throws {InvalidRunawaySetting} A value is outside its range; nothing changes. */
@@ -59,7 +60,7 @@ export function createRunawayWatch(
   return {
     count: required => { if (settings.enabled) meters.count(required); },
     freeze: () => { if (settings.enabled) meters.freeze(); },
-    tick({ cpuCores }, { rssBytes, storage } = {}): void {
+    tick({ cpuCores }, { rssBytes, heapUsedBytes, storage } = {}): void {
       const at = now();
       const passed = at - last;
       last = at;
@@ -79,7 +80,8 @@ export function createRunawayWatch(
       if (storage !== undefined) growth.read({ sizes: storage, at });
       const held = growth.held({ at, settings });
       const knownRss = finite(rssBytes);
-      const used = knownRss === undefined ? undefined : memory({ rssBytes: knownRss, at, settings });
+      const used = knownRss === undefined ? undefined
+        : memory({ rssBytes: knownRss, heapUsedBytes: finite(heapUsedBytes), at, settings });
       if (used !== undefined) held.set(subjectKey(used.subject), used);
       warnings.minute(withHeld({ minute, held }), { at, settings });
     },

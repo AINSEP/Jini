@@ -175,3 +175,31 @@ test('samples older than the window are pruned, keeping exactly one predecessor 
   // At 150 the window starts at 90: the sample at 0 goes, and 50 stays as the predecessor of 100.
   expect(observe(150, 400)).toEqual([{ kind: 'renderer', reason: 'rss-limit', series: [{ at: 50, rssMb: 100 }, { at: 100, rssMb: 100 }, { at: 150, rssMb: 400 }] }]);
 });
+
+/** A reading every 5 minutes for an hour. Resident memory stays where it is unless `rssMb` says otherwise. */
+function hourOfHeap(heapMb: (i: number) => number, { judgeHeap, rssMb = () => 500 }: { judgeHeap: boolean; rssMb?: (i: number) => number }) {
+  let at = 0;
+  const clock = { now: () => at };
+  const detector = judgeHeap ? createMemoryGrowthDetector(clock, { judgeHeap: true }) : createMemoryGrowthDetector(clock);
+  return Array.from({ length: 13 }, (_, i) => i).flatMap((i): { reason: string }[] => {
+    at = i * 5 * MINUTE;
+    return detector.observe({ processes: [{ ...row(1, rssMb(i)), heapUsedBytes: heapMb(i) * MB }] });
+  });
+}
+
+test('with judgeHeap, a heap that grows while resident memory stays flat warns; without it nothing changes', () => {
+  const rise = (i: number) => 100 + i * 34;
+  expect(hourOfHeap(rise, { judgeHeap: true })).toEqual([{ kind: 'renderer', reason: 'heap-growth', series:
+    Array.from({ length: 13 }, (_, i) => ({ at: i * 5 * MINUTE, heapMb: 100 + i * 34 })) }]);
+  expect(hourOfHeap(rise, { judgeHeap: false })).toEqual([]);
+});
+
+test('a heap that swings widely but comes back to the same low is not growing', () => {
+  expect(hourOfHeap(i => 100 + (i % 2 ? i * 100 : 0), { judgeHeap: true })).toEqual([]);
+});
+
+test('a process over in resident memory and in heap gets the resident memory warning only', () => {
+  const warnings = hourOfHeap(i => 100 + i * 34, { judgeHeap: true, rssMb: i => 1000 + i * 34 });
+  expect(warnings.map(warning => warning.reason)).toEqual(['sustained-growth']);
+});
+

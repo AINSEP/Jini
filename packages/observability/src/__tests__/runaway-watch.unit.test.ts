@@ -199,3 +199,41 @@ describe('createRunawayWatch', () => {
     expect(log).toEqual([]);
   });
 });
+
+describe('createRunawayWatch, memory and JavaScript memory', () => {
+  it.each([
+    { residentHighUntil: 101, told: 'in_use 2500' },
+    // 10 MB a minute, from the lowest reading of the first 15 minutes of the hour to that of the last.
+    { residentHighUntil: 91, told: `heap_added ${10 * (60 - 15)}` },
+  ])('interrupts with what holds now, $told, without ending or repeating the warning', ({ residentHighUntil, told }) => {
+    let minute = 0;
+    const log: string[] = [];
+    const said = ({ memoryValue, value }: { memoryValue?: string | undefined; value: number }): string =>
+      `${memoryValue} ${value / 1_000_000}`;
+    const watch = createRunawayWatch({
+      now: () => minute * MINUTE,
+      sink: {
+        show: ({ warning }) => log.push(`${minute} show ${said(warning)}`),
+        interrupt: ({ warnings }) => log.push(`${minute} interrupt ${warnings.map(said).join(' ')}`),
+        end: () => log.push(`${minute} end`),
+      },
+    }, { settings: { interruptAfterMinutes: 40 } });
+    function runTo(last: number, { rssMb, heapMb }: { rssMb: number; heapMb: (at: number) => number }): void {
+      while (minute < last) {
+        minute++;
+        watch.tick({ cpuCores: 0 }, { rssBytes: rssMb * 1_000_000, heapUsedBytes: heapMb(minute) * 1_000_000 });
+      }
+    }
+    const growing = (at: number): number => 100 + 10 * at;
+
+    // Only the heap grows, then resident memory crosses its limit too, and may fall before the
+    // interrupt while the heap still grows.
+    runTo(61, { rssMb: 500, heapMb: growing });
+    runTo(residentHighUntil, { rssMb: 2_500, heapMb: growing });
+    runTo(101, { rssMb: 500, heapMb: growing });
+    runTo(160, { rssMb: 500, heapMb: () => growing(101) });
+
+    expect(log).toEqual(['61 show heap_added 450', `101 interrupt ${told}`, '136 end']);
+  });
+});
+

@@ -26,8 +26,9 @@ export type RunawayWarning = RunawaySubject & {
    * `memoryValue` says which. */
   readonly value: number;
   readonly limit: number;
-  /** `memory` only: `value` is the memory in use, or how much it grew within the last hour. */
-  readonly memoryValue?: 'in_use' | 'added' | undefined;
+  /** `memory` only: `value` is the memory in use, or how much it (`added`) or the JavaScript heap
+   * alone (`heap_added`) grew within the last hour. */
+  readonly memoryValue?: 'in_use' | 'added' | 'heap_added' | undefined;
 };
 
 /** Where warnings go. It has two levels, so that a person is interrupted rarely. A method that throws
@@ -77,7 +78,7 @@ export interface RunawaySettings {
   readonly cpuWindowMinutes: number;
   readonly freezesPerHour: number;
   /** `memory`: how much the process may grow within an hour, and the most it may hold, in megabytes
-   * of 1,000,000 bytes. */
+   * of 1,000,000 bytes. The growth limit is also that of its JavaScript heap. */
   readonly memoryGrowthMb: number;
   readonly memoryLimitMb: number;
   /** `growth`: a storage that added this many megabytes or more in each of the last 3 hours, or

@@ -235,7 +235,7 @@ export interface RunawayWarningRow {
   readonly since: number | null;
   readonly value: number | null;
   readonly limit: number | null;
-  readonly memoryValue: 'in_use' | 'added' | null;
+  readonly memoryValue: 'in_use' | 'added' | 'heap_added' | null;
 }
 
 /** Rows that are the recorded signal itself. */

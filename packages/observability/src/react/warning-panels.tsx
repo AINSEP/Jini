@@ -19,7 +19,13 @@ function what({ cause, name, memoryValue }: RunawayWarningRow, translate: (key: 
   if (cause === 'growth') return `${translate('Storage keeps growing')}: ${name ?? ''}`;
   if (cause === 'cpu') return translate('Processor stays busy');
   if (cause === 'freezes') return translate('Keeps freezing');
-  return translate(memoryValue === 'added' ? 'Memory keeps growing' : 'Memory is high');
+  return translate(memoryValue === 'added' || memoryValue === 'heap_added' ? 'Memory keeps growing' : 'Memory is high');
+}
+
+/** What a memory figure measures. A value from a newer version reads as memory in use. */
+function memoryMeasure(memoryValue: RunawayWarningRow['memoryValue']): string {
+  if (memoryValue === 'heap_added') return 'JavaScript memory added in an hour';
+  return memoryValue === 'added' ? 'added in an hour' : 'in use';
 }
 
 function seen({ cause, value, memoryValue }: RunawayWarningRow, { translate, locale }: ColumnContext): string | null {
@@ -31,7 +37,7 @@ function seen({ cause, value, memoryValue }: RunawayWarningRow, { translate, loc
   const scale = columnScale({ unit: 'bytes', values: [value] });
   const size = `${formatCell({ value, scale, locale })} ${scale.suffix}`;
   if (cause === 'growth') return `${size} ${translate('added')}`;
-  return `${size} ${translate(memoryValue === 'added' ? 'added in an hour' : 'in use')}`;
+  return `${size} ${translate(memoryMeasure(memoryValue))}`;
 }
 
 export function warningColumns(context: ColumnContext): readonly ColumnSpec<RunawayWarningRow>[] {
