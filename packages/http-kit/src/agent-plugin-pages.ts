@@ -45,15 +45,16 @@ const navPageManifest = z.object({
     icon: z.string().trim().min(1).optional(),
     group: z.string().trim().min(1).optional(),
     order: z.number().optional(),
-    html: z.string().trim().min(1),
+    html: z.string().refine(html => html.trim().length > 0),
   }) }) }),
 });
 
 async function readNavEntry<Plugin extends TrustedPluginPage>(verdict: PluginVerdict<Plugin>) {
-  if (!('trusted' in verdict) || !verdict.trusted.readPageText) return undefined;
+  if (!('trusted' in verdict)) return undefined;
   const plugin = verdict.trusted;
+  if (!plugin.readPageText) return undefined;
   try {
-    const result = navPageManifest.safeParse(JSON.parse(await plugin.readPageText!({ filename: 'plugin.json' })));
+    const result = navPageManifest.safeParse(JSON.parse(await plugin.readPageText({ filename: 'plugin.json' })));
     if (!result.success) return undefined;
     const { html, ...nav } = result.data.extensions.jini.page;
     return { pluginId: plugin.pluginId, ...nav, view: { kind: 'html' as const, entryPath: html } };
