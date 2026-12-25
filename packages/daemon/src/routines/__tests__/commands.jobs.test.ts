@@ -65,6 +65,18 @@ it('requires approval for grants changes and raised limits from agents only', as
   expect(approve).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ['declined', 403, 'ROUTINE_APPROVAL_DECLINED', 'Die Genehmigung wurde abgelehnt.'],
+  ['expired', 408, 'ROUTINE_APPROVAL_EXPIRED', 'Die Genehmigung ist abgelaufen.'],
+] as const)('reports a %s approval and leaves the scheduled job unsaved', async (reason, status, code, message) => {
+  const { commands, store } = createFixture();
+  const result = await commands.create({ actor, draft: { ...draft, job: agentRun } }, {
+    agent: { locale: 'de', approve: async () => ({ approved: false, reason }) },
+  });
+  expect(result).toEqual({ ok: false, status, reason: code, message });
+  expect(await store.list()).toEqual([]);
+});
+
 it('re-arms approval on a reminder when turning on auto-pay, changing periods or changing timezones', async () => {
   const { commands, store, approve, agent } = createFixture();
   const { id } = await store.create({ ...draft, job: reminder, prompt: '', target });

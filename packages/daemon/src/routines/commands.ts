@@ -1,3 +1,4 @@
+import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
 import type { RoutineAvailability as Availability, RoutineRow, RoutineRunSummary } from '@jini-ai/core/contracts/site/routines';
 import type { RoutineCreateInput, RoutineStore, RoutineUpdateInput } from './routine-store.js';
 import type { RoutineService } from './scheduler.js';
@@ -23,7 +24,8 @@ export type RoutineCommandOptions = {
   expectedRevision?: number | undefined;
   /** Trusted composition binds this callback to an existing exact-draft human confirmation. */
   agent?: {
-    approve(required: { actor: RoutineActor; draft: RoutineCreateInput | RoutineUpdateInput; previous?: Routine }): Promise<boolean>;
+    locale?: string;
+    approve(required: { actor: RoutineActor; draft: RoutineCreateInput | RoutineUpdateInput; previous?: Routine }): Promise<boolean | { approved: true } | { approved: false; reason?: 'declined' | 'expired' }>;
   };
 };
 type ActorAndId = { actor: RoutineActor; id: string };
@@ -129,9 +131,20 @@ function approvalDenied(): RoutineRefusal {
 async function approveChange(input: {
   actor: RoutineActor; draft: RoutineCreateInput | RoutineUpdateInput; previous?: Routine;
   service: RoutineCommandsRequired['service']; agent: RoutineCommandOptions['agent'];
-}): Promise<boolean> {
-  if (!input.agent || !routineApprovalRequired(input.draft, input.service, input.previous)) return true;
-  return input.agent.approve({ actor: input.actor, draft: input.draft, ...(input.previous ? { previous: input.previous } : {}) });
+}): Promise<RoutineRefusal | undefined> {
+  const { actor, draft, previous, service, agent } = input;
+  if (!agent || !routineApprovalRequired(draft, service, previous)) return;
+  const decision = await agent.approve({ actor, draft, ...(previous ? { previous } : {}) });
+  if (decision === true || (decision && decision.approved === true)) return;
+  const reason = decision === false ? undefined : decision?.reason;
+  return reason ? approvalRefusal(reason, agent.locale ?? 'en') : approvalDenied();
+}
+
+function approvalRefusal(reason: 'declined' | 'expired', locale: string): RoutineRefusal {
+  if (reason === 'expired') {
+    return { ok: false, status: 408, reason: 'ROUTINE_APPROVAL_EXPIRED', message: approvalText({ locale, key: 'Approval expired.' }) };
+  }
+  return { ok: false, status: 403, reason: 'ROUTINE_APPROVAL_DECLINED', message: approvalText({ locale, key: 'Approval was declined.' }) };
 }
 
 function routineCommandContext(required: RoutineCommandsRequired, options: RoutineCommandsOptions) {
@@ -172,7 +185,8 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       if (denial) return denial;
       const { name, prompt, schedule, ...fields } = pick(draft, DRAFT_FIELDS);
       const input = withRoutineWarnings(configuredRoutine({ name, prompt, schedule, target, ...fields, ...commandJobFields(fields) } as RoutineCreateInput), service);
-      if (!await approveChange({ actor, draft: input, service, agent: options.agent })) return approvalDenied();
+      const approval = await approveChange({ actor, draft: input, service, agent: options.agent });
+      if (approval) return approval;
       // Check access again after an asynchronous card so revoked actors cannot commit.
       const currentDenial = options.agent && await gate(actor);
       if (currentDenial) return currentDenial;
@@ -192,7 +206,8 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       const picked = pick(patch, CONFIG_FIELDS);
       const changes = { ...picked, ...commandJobFields(picked) } as RoutineUpdateInput;
       const updated = withUpdatedWarnings(changes, previous, service);
-      if (!await approveChange({ actor, draft: changes, previous, service, agent: options.agent })) return approvalDenied();
+      const approval = await approveChange({ actor, draft: changes, previous, service, agent: options.agent });
+      if (approval) return approval;
       // Bind the write to the revision presented for approval, even if the caller omitted one.
       const revision = options.expectedRevision ?? previous.revision;
       const currentDenial = options.agent && await gate(actor);
