@@ -162,14 +162,12 @@ export function createInMemoryLocalHost<T>(required: InMemoryLocalHostOptions): 
       state.queue.set(mutationId, next);
       return Object.freeze({ ...next });
     },
-    async applyPush({ grant, results, cursor }): Promise<boolean> {
+    async applyPush({ grant, results }): Promise<boolean> {
       await barrier?.pass('local.applyPush');
       if (!authorized({ grant })) return false;
       const state = cloneScope(writeState({ scope: grant.scope }));
       for (const result of results) applyPushResult({ state, result });
       faults?.checkpoint('local.applyPush.beforeCursor');
-      state.cursor = cursor;
-      state.cursorEpoch = grant.epoch;
       scopes.set(syncScopeKey({ scope: grant.scope }), state);
       return true;
     },

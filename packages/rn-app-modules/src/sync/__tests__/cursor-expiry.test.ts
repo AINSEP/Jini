@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSyntheticSyncFixture } from '../testing/index.js';
 import { SyncCursorError } from '../core/errors.js';
-import { note } from './support.js';
+import { note, queuedMutation } from './support.js';
 
 function currentGrant(fixture: ReturnType<typeof createSyntheticSyncFixture>) {
   const epoch = fixture.grantAuthority.currentEpoch({ scope: fixture.scope });
@@ -10,6 +10,24 @@ function currentGrant(fixture: ReturnType<typeof createSyntheticSyncFixture>) {
 }
 
 describe('cursor expiry and resnapshot', () => {
+  it('still pulls a remote edit after pushing a local edit', async () => {
+    const fixture = createSyntheticSyncFixture();
+    const grant = await fixture.signIn();
+    const initial = await fixture.client.pull();
+    const remote = queuedMutation({
+      mutationId: 'remote-edit', scope: fixture.scope, grantEpoch: grant.epoch,
+      id: 'remote-note', value: note({ title: 'remote' }), baseRevision: 0,
+    });
+    await fixture.server.push({ grant, mutations: [remote] });
+    await fixture.client.write({ id: 'local-note', value: note({ title: 'local' }) });
+
+    const { push, pull } = await fixture.client.syncNow();
+
+    expect(push.cursor).toBe(initial.cursor);
+    expect(pull.changes.map(change => change.id)).toEqual(['remote-note', 'local-note']);
+    expect(await fixture.client.get({ id: 'remote-note' })).toMatchObject({ value: { title: 'remote' } });
+  });
+
   it('resnapshots the client when its saved cursor fell below the retained window', async () => {
     // Retention 1: each pushed change retires the previous one, so the window advances by one
     // per push. A cursor at `nextRetained - 1` is still resumable, so the saved cursor must fall
@@ -17,8 +35,8 @@ describe('cursor expiry and resnapshot', () => {
     const fixture = createSyntheticSyncFixture({ retention: 1 });
     await fixture.signIn();
     await fixture.client.write({ id: 'note-1', value: note({ title: 'first' }) });
-    const first = await fixture.client.push();
-    const staleCursor = first.cursor;
+    await fixture.client.push();
+    const staleCursor = (await fixture.client.pull()).cursor;
     expect(staleCursor).not.toBeNull();
 
     // Two more pushes: after the first, nextRetained is 2 and the cursor (1) is still resumable;
@@ -43,8 +61,8 @@ describe('cursor expiry and resnapshot', () => {
     const fixture = createSyntheticSyncFixture({ retention: 1 });
     await fixture.signIn();
     await fixture.client.write({ id: 'note-1', value: note({ title: 'first' }) });
-    const first = await fixture.client.push();
-    const staleCursor = first.cursor;
+    await fixture.client.push();
+    const staleCursor = (await fixture.client.pull()).cursor;
     expect(staleCursor).not.toBeNull();
     await fixture.client.write({ id: 'note-2', value: note({ title: 'second' }) });
     await fixture.client.push();

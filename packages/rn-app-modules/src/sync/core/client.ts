@@ -118,8 +118,10 @@ function createReplication<T>({ required, scope, activeGrant }: ActiveSession<T>
       const dispatched: QueuedMutation<T>[] = [];
       for (const entry of pending) dispatched.push(await required.local.markDispatched({ grant: current, mutationId: entry.mutationId }));
       const answer = await required.server.push({ grant: current, mutations: dispatched });
-      const applied = await required.local.applyPush({ grant: current, results: answer.results, cursor: answer.cursor });
-      return { results: answer.results, cursor: answer.cursor, discarded: !applied };
+      // A push acknowledges only this batch. Its high-water may include changes we never pulled.
+      const applied = await required.local.applyPush({ grant: current, results: answer.results });
+      const stored = await required.local.readCursor({ scope });
+      return { results: answer.results, cursor: stored.cursor, discarded: !applied };
     },
     async pull(request = {}): Promise<PullResult<T>> {
       const current = activeGrant();

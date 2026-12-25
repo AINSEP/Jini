@@ -82,12 +82,11 @@ export interface SyncLocalHost<T> {
   markDispatched(required: { grant: SyncGrant; mutationId: string }): Promise<QueuedMutation<T>>;
   /**
    * One atomic commit: verify the grant is current, apply each push result to the queue and heads,
-   * and save the cursor. Returns `false`, writing nothing, when the grant is no longer current.
+   * leaving the pull cursor in place. Returns `false`, writing nothing, when the grant is no longer current.
    */
   applyPush(required: {
     grant: SyncGrant;
     results: readonly PushMutationResult<T>[];
-    cursor: string | null;
   }): Promise<boolean>;
   /**
    * One atomic commit: verify the grant is current, apply ordered changes (including tombstones)
