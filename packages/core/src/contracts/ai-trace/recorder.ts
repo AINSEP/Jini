@@ -29,7 +29,7 @@ type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
 type AgentEvent = Record<string, unknown>;
 
 interface OpenTurn {
-  toolCallCount: number;
+  readonly toolKeys: Set<string>;
   readonly id: string;
   readonly index: number;
   readonly startedAt: number;
@@ -189,7 +189,7 @@ function ensureTurn(c: RecorderCtx): OpenTurn {
   if (c.turn) return c.turn;
   const id = c.requestedTurnId ?? announceTurn(c);
   c.requestedTurnId = null;
-  c.turn = { toolCallCount: 0, id, index: c.totals.turns, startedAt: c.lastBoundary, output: '', outputChars: 0, reasoning: '', reasoningChars: 0, firstTokenAt: null, firstEventAt: null, ttftMs: null, stopReason: null, error: null, errorCode: null, usage: null, reportedCost: null };
+  c.turn = { toolKeys: new Set(), id, index: c.totals.turns, startedAt: c.lastBoundary, output: '', outputChars: 0, reasoning: '', reasoningChars: 0, firstTokenAt: null, firstEventAt: null, ttftMs: null, stopReason: null, error: null, errorCode: null, usage: null, reportedCost: null };
   return c.turn;
 }
 
@@ -270,7 +270,7 @@ function closeTurn(c: RecorderCtx): void {
   const usage = open.usage;
   const { costUsd, costSource } = resolveCost({ c, usage, reported: open.reportedCost });
   const errorContent = capture({ c, text: open.error });
-  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), ...firstEventOf(open), stopReason: open.stopReason, ...turnError(c, { open, errorContent }), errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
+  record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolKeys.size, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), ...firstEventOf(open), stopReason: open.stopReason, ...turnError(c, { open, errorContent }), errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
   addToTotals({ c, usage, costUsd });
   c.turn = null;
   c.lastBoundary = endedAt;
@@ -314,13 +314,23 @@ function abandonedEvidence({ abandoned }: { abandoned?: true }): { abandoned?: t
   return abandoned === true ? { abandoned } : {};
 }
 
+function bridgeKey(tool: PendingTool): string | undefined {
+  return tool.bridgeToolUseId ?? tool.delegatedToolUseId;
+}
+
+function turnToolKey(tool: PendingTool): string {
+  const bridge = bridgeKey(tool);
+  return bridge === undefined ? tool.id : `bridge:${bridge}`;
+}
+
 /** One call through a CLI is reported twice: by the bridge that ran it and by the CLI that asked for
  * it, linked by `delegatedToolUseId`. Both rows are kept; the totals count the call once. */
 function countTool(c: RecorderCtx, { tool, isError }: { tool: PendingTool; isError: boolean }): void {
-  if (tool.bridgeToolUseId) c.bridged.set(tool.bridgeToolUseId, isError);
-  const bridgeFailed = tool.delegatedToolUseId ? c.bridged.get(tool.delegatedToolUseId) : undefined;
-  if (bridgeFailed === undefined) c.totals.toolCalls += 1;
-  if (isError && bridgeFailed !== true) c.totals.toolErrors += 1;
+  const key = bridgeKey(tool);
+  const previous = key === undefined ? undefined : c.bridged.get(key);
+  if (key !== undefined) c.bridged.set(key, previous === true || isError);
+  if (previous === undefined) c.totals.toolCalls += 1;
+  if (isError && previous !== true) c.totals.toolErrors += 1;
 }
 
 function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; errorMessage?: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; abandoned?: true } }): void {
@@ -386,12 +396,22 @@ function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   const scopedId = `${turnId}:tool:${id}`;
   if (c.seenTools.has(scopedId)) return;
   c.seenTools.add(scopedId);
-  ensureTurn(c).toolCallCount += 1;
   // HTTP adapters report usage while streaming and emit tool_use only after the stream ends,
   // so usage leaves this request open until its delayed calls have been attributed.
   const tools = c.pending.get(id) ?? [];
-  tools.push({ id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId, ...toolLinks(c, event, id) });
+  const tool = { id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId, ...toolLinks(c, event, id) };
+  ensureTurn(c).toolKeys.add(turnToolKey(tool));
+  tools.push(tool);
   c.pending.set(id, tools);
+}
+
+function linkToolResult(c: RecorderCtx, { tool, link }: { tool: PendingTool; link: string | null }): PendingTool {
+  const linked = link ? { ...tool, delegatedToolUseId: link } : tool;
+  if (c.turn?.id === tool.turnId) {
+    c.turn.toolKeys.delete(turnToolKey(tool));
+    c.turn.toolKeys.add(turnToolKey(linked));
+  }
+  return linked;
 }
 
 function onToolResult(c: RecorderCtx, event: AgentEvent): void {
@@ -401,7 +421,8 @@ function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   if (!tools?.length) c.pending.delete(id);
   // Some CLI streams name the bridge call only on the result.
   const link = safeCode(c, { code: str(event.delegatedToolUseId) });
-  emitTool(c, { tool: link ? { ...tool, delegatedToolUseId: link } : tool, result: { content: typeof event.content === 'string' ? event.content : null, errorMessage: str(event.errorMessage), isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media } });
+  const linked = linkToolResult(c, { tool, link });
+  emitTool(c, { tool: linked, result: { content: typeof event.content === 'string' ? event.content : null, errorMessage: str(event.errorMessage), isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media } });
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request
