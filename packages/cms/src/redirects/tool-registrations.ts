@@ -17,6 +17,7 @@
 import { buildDomainRegistrations, indexCatalogById, isRecord, optionalBoolean, optionalNumber, optionalOneOf, optionalString, requireInputRecord, requireNumber, requireString, ToolInputError, type AgentToolSideEffect, type ToolHandler, type ToolExecutionContext, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { forbiddenRule, withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
+import { parseExpectedVersion, RecordVersionConflictError, versionConflictRule } from "@jini-ai/core/optimistic-concurrency";
 import { ForbiddenError } from "../core/commands/command.js";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { getRedirectsAgentToolCatalog, MANAGE_REDIRECTS_PERMISSION } from "./agent-tools.js";
@@ -115,6 +116,7 @@ const REDIRECTS_MODEL_FACING_RULES: readonly ModelFacingErrorRule[] = [
   { error: RedirectLoopError, code: "REDIRECTS_LOOP" },
   { error: RedirectTargetNotAllowedError, code: "REDIRECTS_TARGET_NOT_ALLOWED" },
   { error: RedirectConflictError, code: "REDIRECTS_CONFLICT" },
+  versionConflictRule({ readToolId: "redirects_get" }),
 ];
 
 const redirectsListHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => async (ctx) => {
@@ -187,13 +189,24 @@ const redirectsCreateHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => 
   return { rule: toRedirectToolView(record) };
 };
 
+async function updateRedirectForTool({ deps, input }: Parameters<typeof updateRedirect>[0]) {
+  try {
+    return await updateRedirect({ deps, input });
+  } catch (error) {
+    if (!(error instanceof RedirectConflictError) || error.currentVersion === undefined || input.expectedVersion === undefined) throw error;
+    throw new RecordVersionConflictError({
+      recordKind: "redirect", recordId: input.id, expectedVersion: input.expectedVersion, currentVersion: error.currentVersion,
+    }, { cause: error });
+  }
+}
+
 const redirectsUpdateHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
   const id = requireString({ input: input, key: "id" });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MANAGE_REDIRECTS_PERMISSION }, { entityType: "redirect", entityId: id });
 
   ctx.signal.throwIfAborted();
-  const { record } = await updateRedirect({
+  const { record } = await updateRedirectForTool({
     deps: deps.redirectsWriteDeps,
     input: {
       workspaceId: deps.workspaceId,
@@ -205,7 +218,7 @@ const redirectsUpdateHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => 
       status: optionalString({ input: input, key: "status" }) as RedirectStatus | undefined,
       override: optionalBoolean({ input: input, key: "override" }),
       priority: optionalNumber({ input: input, key: "priority" }),
-      expectedVersion: optionalNumber({ input: input, key: "expectedVersion" }),
+      expectedVersion: parseExpectedVersion({ value: input.expectedVersion }),
       actorId: ctx.principal.id,
     },
   });
