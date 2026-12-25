@@ -14,6 +14,8 @@ export const DEFAULT_RUNAWAY_SETTINGS: RunawaySettings = Object.freeze({
   freezesPerHour: 20,
   memoryGrowthMb: 300,
   memoryLimitMb: 2000,
+  storageHourlyMb: 5,
+  storageJumpMb: 100,
   interruptAfterMinutes: 30,
 });
 
@@ -60,6 +62,8 @@ const RANGES: Readonly<Record<NumberSetting, Range>> = {
   freezesPerHour: { allowed: 'a whole number of 1 or more', accepts: value => Number.isInteger(value) && value >= 1 },
   memoryGrowthMb: aboveZero,
   memoryLimitMb: aboveZero,
+  storageHourlyMb: aboveZero,
+  storageJumpMb: aboveZero,
   interruptAfterMinutes: wholeMinutes(0),
 };
 

@@ -23,6 +23,15 @@ export interface Minute {
   atLimit(subject: RunawaySubject): boolean;
 }
 
+/** The minute with what was judged from readings rather than counted: memory and storage. */
+export function withHeld({ minute, held }: { minute: Minute; held: ReadonlyMap<string, Met> }): Minute {
+  if (held.size === 0) return minute;
+  return {
+    met: new Map([...minute.met, ...held]),
+    atLimit: subject => held.has(subjectKey(subject)) || minute.atLimit(subject),
+  };
+}
+
 interface Name {
   calls: number;
   /** Calls a second in the latest minute. */

@@ -8,6 +8,8 @@ const OVER_AFTER_MINUTES = 5;
 const DEFAULT_RESTORE_MINUTES = 60;
 /** Memory growth needs an hour of readings after a restart before it can show again. */
 const MEMORY_RESTORE_MINUTES = 75;
+/** Steady growth needs 3 hours of storage readings before it can show again. */
+const GROWTH_RESTORE_MINUTES = 195;
 
 /** One subject raised today, or still going on. */
 interface Raised {
@@ -49,6 +51,7 @@ const warningOf = ({ subject, since, value, limit, memoryValue }: Raised, at: nu
 function restoreMinutes(subject: RunawaySubject, settings: RunawaySettings): number {
   if (subject.cause === 'repeat') return settings.repeatMinutes;
   if (subject.cause === 'cpu') return settings.cpuWindowMinutes;
+  if (subject.cause === 'growth') return GROWTH_RESTORE_MINUTES;
   return subject.cause === 'memory' ? MEMORY_RESTORE_MINUTES : DEFAULT_RESTORE_MINUTES;
 }
 

@@ -80,8 +80,27 @@ export interface RunawaySettings {
    * of 1,000,000 bytes. */
   readonly memoryGrowthMb: number;
   readonly memoryLimitMb: number;
+  /** `growth`: a storage that added this many megabytes or more in each of the last 3 hours, or
+   * `storageJumpMb` within one, keeps growing. */
+  readonly storageHourlyMb: number;
+  readonly storageJumpMb: number;
   /** How long one cause holds before it interrupts on its own. */
   readonly interruptAfterMinutes: number;
+}
+
+/** How big one storage of the app is now. */
+export interface StorageSize {
+  /** A label the code owns, such as `records`: no spaces or slashes, never a path. Any other name is
+   * not watched. */
+  readonly name: string;
+  /** Bytes in use. */
+  readonly bytes: number;
+}
+
+/** Reads the sizes of what the app stores, for the `growth` warning. Asked every 10 minutes, so it must
+ * be cheap: no counting of rows. */
+export interface StorageProbe {
+  read(): readonly StorageSize[] | Promise<readonly StorageSize[]>;
 }
 
 /** The warning limits the app keeps, for the tool that changes them. */
