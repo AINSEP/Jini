@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { I18nProvider } from '../../../features/i18n/context.js';
+import { SETTINGS_DIALOG_DICTIONARIES } from '../../../features/i18n/dictionaries/index.js';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -351,4 +352,13 @@ it('translates the toast dismiss label and visible button text', () => {
     </I18nProvider>,
   );
   expect(screen.getByRole('button', { name: 'Fermer' }).textContent).toBe('Fermer');
+});
+
+it('labels the close icon in the active shipped locale', () => {
+  render(
+    <I18nProvider initialLocale="es" dictionaries={SETTINGS_DIALOG_DICTIONARIES}>
+      <Toast message="Guardado" onDismiss={() => {}} />
+    </I18nProvider>,
+  );
+  expect(screen.getByRole('button', { name: 'Descartar' })).toBeTruthy();
 });
