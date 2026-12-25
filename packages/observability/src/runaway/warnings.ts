@@ -61,11 +61,6 @@ function measured(record: Raised, met: Met): void {
   record.memoryValue = met.memoryValue;
 }
 
-/** A warning going on may move from the heap to the resident memory, never back: the heap holding on
- * its own only keeps it going, so its figure does not change what it measures. */
-const fallsBackToHeap = (record: Raised, met: Met): boolean =>
-  met.memoryValue === 'heap_added' && record.memoryValue !== 'heap_added';
-
 /** The warnings to interrupt about now, longest held first. Empty when nothing calls for one. */
 function toInterrupt(all: readonly Raised[], settings: RunawaySettings): Raised[] {
   if (all.some(one => one.interrupted && (one.active || one.awaiting !== undefined))) return [];
@@ -91,7 +86,7 @@ export function createRunawayWarnings(sink: RunawayWarningSink) {
   function stillGoing(record: Raised, minute: Minute, { met, at }: { met: Met | undefined; at: number }): void {
     record.held++;
     record.quiet = minute.atLimit(record.subject) ? 0 : record.quiet + 1;
-    if (met && !fallsBackToHeap(record, met)) measured(record, met);
+    if (met) measured(record, met);
     if (record.quiet >= OVER_AFTER_MINUTES) finish(record, at);
   }
   /** After a restart or after `end`. Neither is announced, and its held time starts from 0. */
