@@ -142,6 +142,7 @@ it('aborts and cancels a streaming body once the cumulative size crosses the cap
     });
     expect(captured.signal?.aborted).toBe(true);
     expect(cancelled).toBe(true);
+    expect(body.locked).toBe(false);
     expect(pulls).toBe(2);
   } finally {
     await h.dispose();
@@ -216,6 +217,29 @@ it('reports a non-OK upstream response as 502 with its status', async () => {
       status: 502,
       message: 'upstream responded 503',
     });
+  } finally {
+    await h.dispose();
+  }
+});
+
+it('aborts an unread upstream response when its headers are refused', async () => {
+  const h = await createHarness();
+  try {
+    const ended = vi.fn();
+    h.fetchImpl.mockImplementation(async (_url, init) => {
+      const body = new ReadableStream({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => { controller.error(init.signal?.reason); ended(); }, { once: true });
+        },
+      });
+      return new Response(body, { status: 503 });
+    });
+
+    await expectAssetCacheError(h.cache.get('https://assets.example.test/photo.png'), {
+      status: 502,
+      message: 'upstream responded 503',
+    });
+    expect(ended).toHaveBeenCalledTimes(1);
   } finally {
     await h.dispose();
   }

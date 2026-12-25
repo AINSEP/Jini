@@ -255,7 +255,9 @@ async function drainCapped({ s, reader, controller }: {
     try {
       await reader.cancel();
     } catch {
-      // reader already closed / errored — nothing to release
+      // An already errored body does not need cancellation.
+    } finally {
+      reader.releaseLock();
     }
   }
   return Buffer.concat(chunks);
@@ -286,8 +288,8 @@ async function fetchAndStore({ s, rawUrl, key }: {
   const url = assertSafePublicUrl(rawUrl);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response: Response | undefined;
   try {
-    let response: Response;
     try {
       // `dispatcher` carries the connection-time SSRF guard. It is an undici
       // extension of RequestInit; attach it at runtime to avoid the
@@ -315,6 +317,8 @@ async function fetchAndStore({ s, rawUrl, key }: {
     return result;
   } finally {
     clearTimeout(timer);
+    // Validation can refuse the headers before a reader owns the response.
+    if (response?.body && !response.bodyUsed) controller.abort();
   }
 }
 
