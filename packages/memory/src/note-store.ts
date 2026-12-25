@@ -45,7 +45,7 @@
 import { promises as nodeFilesystem } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
+import { normalizeEntryMetadata, parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
 import { randomUUID } from 'node:crypto';
 import { buildUpsertChangeEvent, isValidUpsertInput, resolveUpsertEntryId } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
@@ -506,7 +506,7 @@ async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
 }
 
 function matchesNoteIdentity(note: NoteEntrySummary, input: Pick<NoteUpsertInput, 'name' | 'type'>): boolean {
-  return note.type === input.type && note.name === input.name;
+  return note.type === input.type && note.name === normalizeEntryMetadata(input.name);
 }
 
 async function findCreateTarget(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput }): Promise<NoteEntrySummary | null> {
