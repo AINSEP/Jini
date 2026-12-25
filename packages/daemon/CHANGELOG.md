@@ -1,3 +1,11 @@
+## 0.7.54
+
+- Add `RunLifecycle.dropStoredRuns({ endedBefore })`, which permanently removes the stored events of runs that ended before a given time. It is never called by default. Runs that are unfinished, still in memory or inside the retention window are always kept.
+
+- Restore only recent and unfinished runs at start-up. A restart used to read and parse every stored event of every run the log had ever seen, then forget the ones past the retention window. The SQLite event logs now offer `listRunIdsToRestore({ endedBefore })`, and `rehydrate` uses it to leave those runs unread. Nothing is deleted, and a log without the method works as before.
+
+- Give tool search more weight to authored intent and exact vocabulary fragments, keep relevant plugin guides from dropping behind three competing tools, and restore audit search terms.
+
 ## 0.7.52
 
 - A host can name its MCP tool server in a CLI settings file that other apps share (Antigravity). The new `mcpServerName` executor option sets the name the run's permission grant is written for, and `createInheritedMcpPreparation` takes the matching `serverName` option for the registration. Both default to `jini`, so nothing changes for a host that sets neither. `assertMcpServerName` is the shared check.
