@@ -309,12 +309,12 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
     setComposerAgent(selection);
     // A pane can send while the catalog is still pending. Nothing is written back until it settles.
     if (selectedAgent?.discoveryPending) return;
+    const last = lastEmittedRef.current;
     if (sameSelection({ a: requestedSelection, b: selection })) {
       // The host now holds the resolved value, so a later identical normalization is a real change.
-      lastEmittedRef.current = null;
+      if (last !== null && sameSelection({ a: last, b: selection })) lastEmittedRef.current = null;
       return;
     }
-    const last = lastEmittedRef.current;
     if (last !== null && sameSelection({ a: last, b: selection })) return;
     lastEmittedRef.current = selection;
     if (!selectionControlled) setInternalSelection(selection);
@@ -333,10 +333,13 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
 
   const setSelection = useCallback((next: ChatPaneAgentSelection) => {
     const validated = pickedSelection({ agents: options.agents, requested: next });
+    const previous = lastEmittedRef.current ?? requestedSelection;
+    if (sameSelection({ a: previous, b: validated })) return;
+    lastEmittedRef.current = validated;
     setInternalSelection(validated);
     composer.setAgent(validated);
     options.onSelectionChange?.(validated);
-  }, [composer, options.agents, options.onSelectionChange]);
+  }, [composer, options.agents, options.onSelectionChange, requestedSelection, setInternalSelection]);
   return setSelection;
 }
 
