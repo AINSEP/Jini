@@ -74,7 +74,7 @@ async function stage(def: RuntimeAgentDef, runId: string, credential: string) {
     mkdtemp: async () => '/fixture/codex-home', removeDir: async () => {}, linkSessionStore: async () => {},
   };
   const slots = agentRuntimeFixture().strategies.for({ def });
-  const mechanism = slots.mcpConfigFile ? 'config-file' : slots.mcpHome ? 'staged-home' : slots.mcpDelivery ? 'env-content' : slots.mcpBridge ? 'env-passthrough' : runtimeSupportsExternalTools({ def }) ? 'acp-merge' : undefined;
+  const mechanism = slots.mcpConfigFile ? 'config-file' : slots.mcpHome ? 'staged-home' : slots.mcpDelivery ? 'env-content' : runtimeSupportsExternalTools({ def }) ? 'acp-merge' : undefined;
   expect(slots.mcpBridgeMechanism).toBe(mechanism);
   const delivery = await resolveMcpBridgeForRun({
     input: { runId, cwd: '/fixture', def, nativeCapabilities: { userMcp: true } },
@@ -177,7 +177,7 @@ async function invocation(def: RuntimeAgentDef) {
 describe('registered CLI access approval staging and delegated execution (no live CLI binaries)', () => {
   it('covers every registered external MCP strategy', () => {
     expect([...new Set(supported.map(def => def.externalMcpInjection))].sort()).toEqual([
-      'acp-merge', 'claude-mcp-json', 'codex-toml', 'env-passthrough', 'mimo-env-content', 'opencode-env-content',
+      'acp-merge', 'claude-mcp-json', 'codex-toml', 'mimo-env-content', 'opencode-env-content',
     ]);
     expect(supported.length + unsupported.length).toBe(AGENT_DEFS.length);
   });

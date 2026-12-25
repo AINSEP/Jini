@@ -20,6 +20,12 @@ it('reports agy setup and scoped MCP support without guessing which host tools e
   });
 });
 
+it('keeps the setup requirement for a per-session server that still needs the CLI settings changed', () => {
+  const session = { id: 'antigravity', externalMcpInjection: 'acp-merge' as const };
+  expect(describeEngineCapabilities({ def: { ...session, mcpPersonalSettings: true } }).hostTools).toEqual({ delivery: 'acp-merge', requiresPersonalSetup: true });
+  expect(describeEngineCapabilities({ def: session }).hostTools).toEqual({ delivery: 'acp-merge', requiresPersonalSetup: false });
+});
+
 it('intersects host declarations with the authoritative run view and returns detached ids', () => {
   const visibleToolIds = ['files.read', 'ui.render', 'weather.get'];
   const options = { toolIds, visibleToolIds };

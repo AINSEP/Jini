@@ -4,7 +4,8 @@ import { createToolRegistry } from '@jini-ai/core';
 import { buildMcpBridgeDelivery, computeChildEnv, createToolExecutor } from '@jini-ai/daemon';
 import { createRunToolViews, describeEngineCapabilities, type RunToolViews } from '@jini-ai/daemon/host';
 import { createRunScopedCredentials, type RunScopedCredentials } from '@jini-ai/daemon/run-credentials';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { serve } from '../../bin/serve.js';
 import { assembleRunToolHost } from '../run-tool-host.js';
 import { createMcpToolServer, type McpTransportLike } from '../tool-server.js';
 import { createToolServerCapture } from './tool-server-capture.fixture.js';
@@ -58,12 +59,18 @@ function daemonFetch({ views, credentials }: { views: RunToolViews<string>; cred
   };
 }
 
+const bridgeOptions = { command: 'node', args: ['/bridge/serve.js'], daemonUrl: 'http://127.0.0.1:4321', componentCatalog: true };
+
 async function deliveredHost({ runId, credentials, fetchImpl }: { runId: string; credentials: RunScopedCredentials; fetchImpl: typeof fetch }) {
   const delivery = buildMcpBridgeDelivery({ cwd: '/work', runId, mechanism: 'env-passthrough',
-    options: { command: 'node', args: ['/bridge/serve.js'], daemonUrl: 'http://127.0.0.1:4321', componentCatalog: true },
-    credential: credentials.mint({ runId }),
+    options: bridgeOptions, credential: credentials.mint({ runId }),
   });
   const env = computeChildEnv({ spawnEnv: { HOME: '/operator/home' }, mcpBridge: delivery });
+  return hostFrom({ env, fetchImpl });
+}
+
+/** Run the tool server exactly as a CLI would start it: everything it knows comes from `env`. */
+async function hostFrom({ env, fetchImpl }: { env: NodeJS.ProcessEnv; fetchImpl: typeof fetch }) {
   const assembled = await assembleRunToolHost({ runId: env.JINI_RUN_ID!, resolveBaseUrl: () => env.JINI_DAEMON_URL! }, {
     credential: env.JINI_DAEMON_TOKEN!, componentCatalog: env.JINI_COMPONENT_CATALOG === '1', fetchImpl,
   });
@@ -76,6 +83,31 @@ async function deliveredHost({ runId, credentials, fetchImpl }: { runId: string;
   await capture.ready;
   return { ...capture, env, close: async () => { await transport.close({}); await running; } };
 }
+
+it('gives an agy ACP session its own server settings, so a leftover global entry cannot act for the run', async () => {
+  const f = await scopes();
+  const token = f.credentials.mint({ runId: 'a' });
+  const delivery = buildMcpBridgeDelivery({ cwd: '/work', runId: 'a', mechanism: 'acp-merge', options: bridgeOptions, credential: token });
+  if (delivery?.kind !== 'acp-merge') throw new Error('expected a session delivery');
+  const agyEnv = computeChildEnv({ spawnEnv: { HOME: '/operator/home' }, mcpBridge: delivery });
+  expect(agyEnv).toEqual({ HOME: '/operator/home' });
+
+  // `agy` starts an entry from its global config with its own env: no run id, so it stops at once.
+  const writeErr = vi.fn();
+  const exit = vi.fn();
+  const fetchImpl = vi.fn();
+  await serve({}, { env: agyEnv, writeErr, exit: exit as unknown as (args: { code: number }) => never, fetchImpl });
+  expect(exit).toHaveBeenCalledExactlyOnceWith({ code: 1 });
+  expect(writeErr).toHaveBeenCalledExactlyOnceWith({ text: expect.stringContaining('missing required JINI_RUN_ID') });
+  expect(fetchImpl).not.toHaveBeenCalled();
+
+  const env = delivery.mcpServers[0]!.env as Record<string, string>;
+  expect(env).toMatchObject({ JINI_RUN_ID: 'a', JINI_DAEMON_URL: bridgeOptions.daemonUrl, JINI_DAEMON_TOKEN: token, JINI_COMPONENT_CATALOG: '1' });
+  const session = await hostFrom({ env, fetchImpl: daemonFetch(f) });
+  try {
+    expect((await session.call('describe_tool', { id: 'weather.get' })).isError).toBeUndefined();
+  } finally { await session.close(); await f.views.close({}); }
+});
 
 it('delivers scoped host web/card tools through the agy environment without widening another run', async () => {
   const f = await scopes();

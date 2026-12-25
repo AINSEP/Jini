@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { ChildProcess } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 import { createAgentExecutor } from '../../agent-executor/index.js';
 import { fixtureLaunchModel } from '../../agent-executor/__tests__/model-discovery-fixture.js';
 import { createFakeChild, launchAt, type SpawnPort } from '../../agent-executor/__tests__/r8a-rig.js';
@@ -76,9 +77,26 @@ function fixture({ agentPauseGate, timers }: { agentPauseGate?: RoutineAgentPaus
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+type AcpSessionRequest = { params: { mcpServers: { name: string; command: string; env: { name: string; value: string }[] }[] } };
+
+/** Answers `agy acp`'s first message, so the host goes on to send `session/new`, which is kept. */
+function acpSessionRequests(child: ReturnType<typeof createFakeChild>) {
+  const { stdin, stdout } = Object.assign(child, { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+  const requests: AcpSessionRequest[] = [];
+  stdin.on('data', (chunk: Buffer) => {
+    for (const line of String(chunk).split('\n').filter(Boolean)) {
+      const message = JSON.parse(line) as { id: number; method: string } & AcpSessionRequest;
+      if (message.method === 'initialize') stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {} })}\n`);
+      if (message.method === 'session/new') requests.push(message);
+    }
+  });
+  return requests;
+}
+
 function scheduledAgy() {
   const daemonUrl = 'http://127.0.0.1:4317';
   const child = createFakeChild(8401);
+  const sessionRequests = acpSessionRequests(child);
   const spawn = vi.fn<SpawnPort>((_command, _args, _options) => {
     queueMicrotask(() => child.emit('spawn'));
     return child as unknown as ChildProcess;
@@ -90,10 +108,10 @@ function scheduledAgy() {
       ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel,
       prepareAgentLogFile: async () => null }, { env: {} }),
   }, { mcpJsonInjection: { command: 'jini-mcp', daemonUrl, credential } });
-  return { child, spawn, lifecycle, credential, executor, daemonUrl };
+  return { child, spawn, lifecycle, credential, executor, daemonUrl, sessionRequests };
 }
 
-it('passes the live run id, daemon URL and bearer to the scheduled agy child', async () => {
+it('passes the live run id, daemon URL and bearer to the scheduled agy session, not to its process', async () => {
   const f = fixture();
   const agy = scheduledAgy();
   f.routine.agentId = 'antigravity';
@@ -112,9 +130,13 @@ it('passes the live run id, daemon URL and bearer to the scheduled agy child', a
     expect(f.runs[0]?.agentRunId).toBe(run.id);
     expect(agy.credential).toHaveBeenCalledExactlyOnceWith({ runId: run.id });
     expect(agy.spawn).toHaveBeenCalledOnce();
-    expect(agy.spawn.mock.calls[0]?.[2]?.env).toMatchObject({
+    await vi.waitFor(() => expect(agy.sessionRequests).toHaveLength(1));
+    const servers = agy.sessionRequests[0]!.params.mcpServers;
+    expect(servers).toEqual([expect.objectContaining({ name: 'jini', command: 'jini-mcp' })]);
+    expect(Object.fromEntries(servers[0]!.env.map(({ name, value }) => [name, value]))).toMatchObject({
       JINI_RUN_ID: run.id, JINI_DAEMON_URL: agy.daemonUrl, JINI_DAEMON_TOKEN: `scheduled:${run.id}`,
     });
+    expect(agy.spawn.mock.calls[0]?.[2]?.env).toEqual({ PATH: '/bin' });
   } finally {
     f.service.stop({});
     if (agy.spawn.mock.calls.length > 0) {

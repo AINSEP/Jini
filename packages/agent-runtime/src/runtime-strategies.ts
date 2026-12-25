@@ -73,7 +73,8 @@ const CODEX_FIRST_EVENT_TIMING = Object.freeze({
 });
 
 /** Keyed by definition id: the bridge preparation writes the one CLI's own settings file, so a shared
- * declared strategy (`env-passthrough`) is not enough to select it. */
+ * declared strategy (`env-passthrough`) is not enough to select it. The same holds for `acp-merge`,
+ * which `agy` declares now along with most ACP definitions. */
 const MCP_BRIDGE_BY_ID: ReadonlyMap<string, McpBridgeSlot> = new Map([
   ['antigravity', { prepare: (required) => prepareAntigravityBridge(required, { ensurePermission: ensureAntigravityMcpPermission }) }],
 ]);

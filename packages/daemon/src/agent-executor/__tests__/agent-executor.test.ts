@@ -5767,7 +5767,7 @@ describe('buildMcpBridgeDelivery', () => {
     const undelivered = declaring
       .filter((def) => {
         const slots = agentRuntimeFixture().strategies.for({ def });
-        const mechanism = slots.mcpConfigFile ? 'config-file' : slots.mcpHome ? 'staged-home' : slots.mcpDelivery ? 'env-content' : slots.mcpBridge ? 'env-passthrough' : 'acp-merge';
+        const mechanism = slots.mcpConfigFile ? 'config-file' : slots.mcpHome ? 'staged-home' : slots.mcpDelivery ? 'env-content' : 'acp-merge';
         expect(slots.mcpBridgeMechanism).toBe(mechanism);
         return buildMcpBridgeDelivery({ ...boundMcpConfigFile(), ...base, mechanism,
           ...boundMcpDelivery(def), ...boundMcpHome(def) }) === null;
@@ -5780,6 +5780,7 @@ describe('buildMcpBridgeDelivery', () => {
     const acpMergeDefs = AGENT_DEFS.filter((def) => def.externalMcpInjection === 'acp-merge');
     expect(acpMergeDefs.map((def) => def.id).sort()).toEqual([
       'amr',
+      'antigravity',
       'auggie',
       'cline',
       'devin',

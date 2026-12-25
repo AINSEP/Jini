@@ -718,6 +718,8 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * this name. Register the server under the same name (`createInheritedMcpPreparation`'s `serverName`).
    * 1 to 32 letters, digits, `-` or `_`, with no `__`; checked when the executor is created. Per-run
    * configs keep `jini`, where no other app can collide with it.
+   * A CLI whose runtime binds the `mcpBridge` slot (`agy`, now `acp-merge`) writes the grant for this
+   * name too, and its ACP session server takes it; nothing needs registering there.
    * @default 'jini'
    */
   readonly mcpServerName?: string;

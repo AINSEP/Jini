@@ -47,9 +47,11 @@ describe('antigravityAgentDef shape', () => {
   // servers already sitting in its persistent global registry — verified live (see this def's own
   // doc). That makes a one-time, out-of-band global registration a real, safe delivery mechanism,
   // reversing the prior "no safe run-scoped mechanism" verdict this field used to encode as
-  // `undefined`.
-  it('declares the env-passthrough external MCP injection strategy', () => {
-    expect(antigravityAgentDef.externalMcpInjection).toBe('env-passthrough');
+  // `undefined`. `agy acp` also takes servers in `session/new`, so no registration is needed now;
+  // the settings-file grant remains, hence the personal-setup flag.
+  it('declares per-session MCP delivery and keeps the personal-setup approval', () => {
+    expect(antigravityAgentDef.externalMcpInjection).toBe('acp-merge');
+    expect(antigravityAgentDef.mcpPersonalSettings).toBe(true);
   });
 
   // The two fields that make a generic driver able to run agy at all — see
