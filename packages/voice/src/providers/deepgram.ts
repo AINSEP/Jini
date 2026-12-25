@@ -48,12 +48,24 @@ const statusErrors: Readonly<Record<number, string>> = Object.freeze({
   429: 'The transcription service is rate limiting requests.',
 });
 
+class TranscriptionResponseError extends Error {
+  readonly code: string;
+
+  constructor(readonly status: number) {
+    super(statusErrors[status] ?? 'The transcription service could not complete the request.');
+    this.name = 'TranscriptionResponseError';
+    this.code = `TRANSCRIPTION_HTTP_${status}`;
+  }
+}
+
 async function readPayload(response: Response): Promise<TranscriptPayload> {
   // Keep provider bodies out of errors because they may contain audio metadata or transcripts.
-  if (!response.ok || !response.body) {
-    await response.body?.cancel();
-    throw new Error(statusErrors[response.status] ?? 'The transcription service could not complete the request.');
+  if (!response.ok) {
+    // A failed cancellation must not replace the status already returned by the service.
+    await response.body?.cancel().catch(() => undefined);
+    throw new TranscriptionResponseError(response.status);
   }
+  if (!response.body) throw new Error('The transcription service returned no response body.');
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;

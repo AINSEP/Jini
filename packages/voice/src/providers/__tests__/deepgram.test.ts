@@ -42,6 +42,16 @@ describe('prerecorded transcription provider', () => {
     expect(provider.fetch).toHaveBeenCalledTimes(0);
   });
 
+  it('retains the response code when discarding a failed response body also fails', async () => {
+    const body = new ReadableStream({ cancel: () => { throw new Error('private detail'); } });
+    const provider = fixture(new Response(body, { status: 429 }));
+    await expect(provider.transcribe(recording)).rejects.toMatchObject({
+      code: 'TRANSCRIPTION_HTTP_429',
+      status: 429,
+      message: 'The transcription service is rate limiting requests.',
+    });
+  });
+
   it('maps provider errors without returning their body', async () => {
     const provider = fixture(new Response('private data', { status: 429 }));
     await expect(provider.transcribe(recording)).rejects.toThrow('The transcription service is rate limiting requests.');
