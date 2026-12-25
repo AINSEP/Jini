@@ -191,7 +191,8 @@ export function createTokenRefresher(deps: OAuthRequiredArgs<TokenRefresherDeps>
             const existing = inFlight.get(key);
             if (existing)
                 return existing;
-            const attempt = loadAccessToken({ ctx, key }).finally(() => {
+            // Publish the promise before storage can synchronously request the same key.
+            const attempt = Promise.resolve().then(() => loadAccessToken({ ctx, key })).finally(() => {
                 inFlight.delete(key);
             });
             inFlight.set(key, attempt);
