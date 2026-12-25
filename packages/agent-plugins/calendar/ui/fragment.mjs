@@ -99,9 +99,11 @@ const isShort = ({ start, end }) => end - start < 45;
 function card({ time, shortTime, title, place }) {
   const compact = shortTime ? `<strong class="jini-calendar__clock-short" hidden>${escape(shortTime)}</strong>` : '';
   const clock = `<strong class="jini-calendar__clock">${escape(time)}</strong>${compact}`;
+  if (!place && !shortTime) return `${clock} ${title}`;
   const name = `<span class="jini-calendar__event-title">${title}</span>`;
   const text = place && isShort(place) ? `${name} ${clock}` : `${clock} ${name}`;
-  return `<span class="jini-calendar__label">${text}</span>`;
+  const wrapper = place ? 'jini-calendar__label' : 'jini-calendar__chip-label';
+  return `<span class="${wrapper}">${text}</span>`;
 }
 
 function placement(place) {
@@ -111,19 +113,20 @@ function placement(place) {
 }
 
 const timeLabel = (text, event) => event.allDay ? text.allDay : text.clock(event.start);
-const shortTimeLabel = (event) => event.allDay ? '' : event.start.slice(11, 16);
+const shortTimeLabel = (event, view) =>
+  !event.allDay && (view === 'month' || view === 'week') ? event.start.slice(11, 16) : '';
 
 // A card on the hours can be too narrow or short for its time, which its tooltip then gives.
 const tooltip = ({ title, time, place }) => place ? `${title}, ${escape(time)}` : title;
 
-function entry({ text, event, index, active, place }) {
+function entry({ text, event, index, active, place, view }) {
   const movable = !event.originalStart && !event.recurrence;
   const time = timeLabel(text, event);
   const title = escape(event.title);
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event" data-action="select" data-index="${index}" data-source="workspace"
       draggable="${movable}" aria-pressed="${active}" title="${tooltip({ title, time, place })}">
-      ${card({ time, shortTime: shortTimeLabel(event), title, place })}
+      ${card({ time, shortTime: shortTimeLabel(event, view), title, place })}
     </button>
     ${movable ? `<span class="jini-calendar__resize" title="${escape(text.resize)}" draggable="true" data-resize="${index}">↔</span>` : ''}
   </div>`;
@@ -146,27 +149,27 @@ function displayHostEvent(event, wall) {
 }
 
 // The host owns these: no resize or editing. A movable one can be dragged; the host does the move.
-function hostEntry({ text, event, index, active, movable, place }) {
+function hostEntry({ text, event, index, active, movable, place, view }) {
   const time = timeLabel(text, event);
   const title = escape(event.title);
   const source = event.source ? ` data-source="${escape(event.source)}"` : '';
   return `<div class="jini-calendar__entry"${placement(place)}>
     <button type="button" class="jini-calendar__event jini-calendar__host" data-action="host" data-host="${index}"${source}
       draggable="${movable}"${active ? ' aria-pressed="true"' : ''} title="${tooltip({ title, time, place })}">
-      ${card({ time, shortTime: shortTimeLabel(event), title, place })}
+      ${card({ time, shortTime: shortTimeLabel(event, view), title, place })}
     </button>
   </div>`;
 }
 
-function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidden }) {
+function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidden, view }) {
   return [
     ...entries.map((event, index) => ({
-      event, source: 'workspace', html: (place) => entry({ text, event, index, active: current === event, place }),
+      event, source: 'workspace', html: (place) => entry({ text, event, index, active: current === event, place, view }),
     })),
     ...hosted.map((item, index) => {
       const event = displayHostEvent(item, wall);
       const flags = { active: item.id === pressed, movable: Boolean(item.movable && canMove) };
-      return { event, source: item.source, html: (place) => hostEntry({ text, event, index, place, ...flags }) };
+      return { event, source: item.source, html: (place) => hostEntry({ text, event, index, place, view, ...flags }) };
     }),
   ].filter(({ source }) => !hidden.has(source));
 }
@@ -325,7 +328,7 @@ export function renderCalendarFragment({
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const dayNumber = new Intl.NumberFormat(locale, { useGrouping: false });
   const hidden = new Set(hiddenSources);
-  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost, wall, hidden });
+  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost, wall, hidden, view });
   const listDay = new Intl.DateTimeFormat(locale, {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });

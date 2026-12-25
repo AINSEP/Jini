@@ -456,7 +456,7 @@
   .jini-calendar__weekdays .jini-calendar__dow-long { display: none; }
   .jini-calendar__weekdays .jini-calendar__dow-narrow { display: inline; }
   /* The leading HH:mm stays readable while the title truncates. */
-  .jini-calendar__grid:is([data-view="month"], [data-view="week"]) .jini-calendar__label:has(.jini-calendar__clock-short) {
+  .jini-calendar__grid:is([data-view="month"], [data-view="week"]) :is(.jini-calendar__label, .jini-calendar__chip-label):has(.jini-calendar__clock-short) {
     display: flex;
     gap: .25em;
     min-inline-size: 0;
@@ -472,7 +472,7 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .jini-calendar__grid:is([data-view="month"], [data-view="week"]) .jini-calendar__label:has(.jini-calendar__clock-short) > .jini-calendar__event-title {
+  .jini-calendar__grid:is([data-view="month"], [data-view="week"]) :is(.jini-calendar__label, .jini-calendar__chip-label):has(.jini-calendar__clock-short) > .jini-calendar__event-title {
     min-inline-size: 0;
     overflow: hidden;
     white-space: nowrap;

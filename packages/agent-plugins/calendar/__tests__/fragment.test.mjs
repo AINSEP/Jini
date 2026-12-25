@@ -401,7 +401,7 @@ test('month and week timed cards include a short wall-clock time for narrow pane
     end: '2026-03-08T17:00:00Z', allDay: false }];
   for (const view of ['month', 'week']) {
     const fragment = JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'en-US', view, events }));
-    const label = fragment.querySelector('.jini-calendar__event .jini-calendar__label');
+    const label = fragment.querySelector('.jini-calendar__event :is(.jini-calendar__label, .jini-calendar__chip-label)');
     assert.match(label.querySelector('.jini-calendar__clock').textContent, /^9:30\sAM$/);
     assert.equal(label.querySelector('.jini-calendar__clock-short[hidden]').textContent, '09:30');
     assert.equal(label.querySelector('.jini-calendar__event-title').textContent, events[0].title);
