@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import type { ApprovalCardRequest } from '../../../core/ag-ui/approval-cards.js';
+import { readApprovalCardRequest, type ApprovalCardRequest } from '../../../core/ag-ui/approval-cards.js';
 import { ApprovalCard, type ApprovalCardProps } from '../ApprovalCard.js';
 
 const batch = { kind: 'batch', id: 'first', items: [{ id: 'item', target: 'archive_draft',
@@ -55,4 +55,13 @@ it('shows drift and keeps the expired answer controls disabled', async () => {
   expect(await screen.findByText('The draft moved to another folder.')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Approve all' })).toBeDisabled();
   expect(onAnswer).not.toHaveBeenCalled();
+});
+
+it('carries danger through validation and marks only approval controls', () => {
+  const card = readApprovalCardRequest({ value: { ...batch, items: [{ ...batch.items[0], danger: true }] } });
+  expect(card).toBeDefined();
+  render(<ApprovalCard card={card!} />);
+  expect(screen.getByRole('button', { name: 'Approve: Archive draft' })).toHaveClass('jini-approval-danger');
+  expect(screen.getByRole('button', { name: 'Approve all' })).toHaveClass('jini-approval-danger');
+  expect(screen.getByRole('button', { name: 'Deny: Archive draft' })).not.toHaveClass('jini-approval-danger');
 });
