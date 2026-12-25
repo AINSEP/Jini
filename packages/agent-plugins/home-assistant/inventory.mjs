@@ -69,10 +69,15 @@ export const listAreas = ({ areas }, input) => page([...areas.values()].map(area
   id: area.area_id, name: label(area.name, area.area_id),
 })).sort((a, b) => a.name.localeCompare(b.name)), input);
 
-export const listDevices = ({ devices }, input) => page([...devices.values()]
+function areaName(areas, areaId) {
+  const area = areas.get(areaId);
+  return area ? label(area.name, areaId) : null;
+}
+
+export const listDevices = ({ devices, areas }, input) => page([...devices.values()]
   .filter(device => !input.area_id || device.area_id === input.area_id).map(device => ({
     id: device.id, name: label(device.name_by_user ?? device.name, device.id),
-    areaId: device.area_id ?? null, disabled: Boolean(device.disabled_by),
+    areaId: device.area_id ?? null, areaName: areaName(areas, device.area_id), disabled: Boolean(device.disabled_by),
   })).sort((a, b) => a.name.localeCompare(b.name)), input);
 
 function matching(entities, input) {
@@ -80,17 +85,17 @@ function matching(entities, input) {
   return entities.filter(entity => Object.entries(fields).every(([argument, field]) => !input[argument] || entity[field] === input[argument]));
 }
 
-function entitySummary({ id, name, domain, deviceId, areaId, disabled }) {
-  return { id, name, domain, deviceId, areaId, disabled };
+function entitySummary({ id, name, domain, deviceId, areaId, disabled }, areas) {
+  return { id, name, domain, deviceId, areaId, areaName: areaName(areas, areaId), disabled };
 }
 
-export const listEntities = ({ entities }, input) => page(matching(entities, input).map(entitySummary), input);
+export const listEntities = ({ entities, areas }, input) => page(matching(entities, input).map(entity => entitySummary(entity, areas)), input);
 
-export const getStates = ({ entities }, input) => page(matching(entities, input).filter(entity => entity.reading).map(entity => {
+export const getStates = ({ entities, areas }, input) => page(matching(entities, input).filter(entity => entity.reading).map(entity => {
   const attributes = Object.fromEntries(['brightness', 'temperature', 'current_temperature', 'min_temp', 'max_temp']
     .filter(key => Number.isFinite(entity.attributes[key])).map(key => [key, entity.attributes[key]]));
   return {
-    ...entitySummary(entity), ...attributes, state: entity.state,
+    ...entitySummary(entity, areas), ...attributes, state: entity.state,
     lastChanged: label(entity.reading.last_changed, ''), unit: label(entity.attributes.unit_of_measurement ?? entity.attributes.temperature_unit, ''),
   };
 }), input);
@@ -101,7 +106,10 @@ export function controlInventory({ areas, entities }, { offset = 0 }) {
   for (const entity of entities) {
     const scope = controlScope(entity);
     if (scope && !resources.has(scope.resource)) {
-      resources.set(scope.resource, { kind: 'resource', id: scope.resource, label: entity.name });
+      resources.set(scope.resource, {
+        kind: 'resource', id: scope.resource, label: entity.name, areaName: areaName(areas, entity.areaId),
+        ...(isAutomation(entity.domain) ? { warning: 'may-affect-multiple-devices' } : {}),
+      });
     }
   }
   const { items, nextOffset } = page([...collections, ...resources.values()], { offset, limit: 16 });

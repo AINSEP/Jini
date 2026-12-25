@@ -8,3 +8,7 @@ the exact target and service parameters. Scenes and scripts only use explicit en
 `createHomeAssistantConnection` in `connection.mjs` binds the host credential port, its saved endpoint
 lookup, and a guarded WebSocket opener. Scope each port to the calling workspace and verify the host's
 saved endpoint before opening a socket. Avoid redirecting authenticated sockets.
+
+When showing a control grant, use the resource's `areaName` if present. If the option
+carries the `may-affect-multiple-devices` warning code, tell the user in their language
+that running the scene or script can affect several devices.
