@@ -89,7 +89,8 @@ export function tzWallToUtcCandidates({ timezone, year, month, day, hour, minute
 ): Date[] {
   try {
     const tentative = Date.UTC(year, month - 1, day, hour, minute, 0);
-    const probeOffsetsMs = [-12, 0, 12].map((h) => h * 60 * 60_000);
+    // The tentative UTC time can be over twelve hours from the requested local time.
+    const probeOffsetsMs = [-24, 0, 24].map((h) => h * 60 * 60_000);
     const seen = new Set<number>();
     const out: Date[] = [];
     for (const dms of probeOffsetsMs) {
