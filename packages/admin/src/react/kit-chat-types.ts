@@ -203,7 +203,7 @@ export type SaveOutcome = 'saved' | 'exhausted' | 'permanent' | 'missing';
 /** The saved-message outcome supplied by the chat client's durable write. */
 export type MessageSaveResult =
   | { outcome: 'saved' }
-  | { outcome: Exclude<SaveOutcome, 'saved'>; reason: string; code: string };
+  | { outcome: Exclude<SaveOutcome, 'saved'>; reason: string; code: string; reasonUnavailable?: true };
 export type AttemptResult = { done: true; outcome: SaveOutcome } | { done: false };
 export interface SaveFailureInput { error: unknown; conversationId: string; message: ChatMessage; attempt: number; isDisposed: () => boolean }
 export interface AssistantChatsClient {

@@ -122,10 +122,11 @@ export interface AssistantChatsClientPorts {
  */
 export type SaveOutcome = "saved" | "exhausted" | "permanent" | "missing";
 
-/** How saving one message ended. A failure carries the store's own words and code. */
+/** How saving one message ended. A failure carries the store's own words and code when supplied.
+ * When reasonUnavailable is true, reason is a generic fallback rather than text from the store. */
 export type MessageSaveResult =
   | { outcome: "saved" }
-  | { outcome: Exclude<SaveOutcome, "saved">; reason: string; code: string };
+  | { outcome: Exclude<SaveOutcome, "saved">; reason: string; code: string; reasonUnavailable?: true };
 
 export interface MessageSaveReport {
   conversationId: string;

@@ -147,7 +147,7 @@ function updateMessageSaveFailures({ previous, conversationId, messageId, result
 
   const messages = new Map(existing);
   if (result.outcome === "saved") messages.delete(messageId);
-  else messages.set(messageId, result.reason);
+  else messages.set(messageId, result.reasonUnavailable ? "" : result.reason);
 
   const updated = new Map(previous);
   if (messages.size) updated.set(conversationId, messages);

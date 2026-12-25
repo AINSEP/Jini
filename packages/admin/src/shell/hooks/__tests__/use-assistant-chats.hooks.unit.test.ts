@@ -54,6 +54,8 @@ it("keeps the pane state and action identities while forwarding action arguments
   expect(result.current.messageSaveFailures).toBeUndefined();
   act(() => report?.({ conversationId: "c7", messageId: "m7", result: failure }));
   expect(result.current.messageSaveFailures?.get("m7")).toBe("Storage unavailable");
+  act(() => report?.({ conversationId: "c7", messageId: "m7", result: { ...failure, reasonUnavailable: true } }));
+  expect(result.current.messageSaveFailures?.get("m7")).toBe("");
   act(() => report?.({ conversationId: "c7", messageId: "m7", result: { outcome: "saved" } }));
   expect(result.current.messageSaveFailures).toBeUndefined();
 

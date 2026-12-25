@@ -675,10 +675,12 @@ function describeSave(ports: AssistantChatsClientPorts, outcome: SaveOutcome, er
   const failure = error as { message?: unknown; code?: unknown } | undefined;
   const status = ports.statusOf({ error }, {});
   const fallback = status === undefined ? "CHAT_SAVE_FAILED" : `HTTP_${status}`;
+  const reason = typeof failure?.message === "string" ? failure.message : "";
   return {
     outcome,
-    reason: typeof failure?.message === "string" && failure.message ? failure.message : "",
+    reason: reason || "The message could not be saved.",
     code: typeof failure?.code === "string" ? failure.code : fallback,
+    ...(reason ? {} : { reasonUnavailable: true as const }),
   };
 }
 
