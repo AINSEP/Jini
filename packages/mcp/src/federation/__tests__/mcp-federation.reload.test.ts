@@ -291,16 +291,21 @@ test("a pass that throws does not wedge a queued follow-up caller behind a perma
 test("a reload requested inside either roster read gets a fresh pass", async () => {
   let reads = 0;
   const requests: Promise<unknown>[] = [];
+  const events: string[] = [];
   const coordinator = createFederationReloadCoordinator({ initiallyAdmitted: [], coordDeps: {
     registry: fakeRegistry(), deps: FEDERATION_DEPS,
     connect: async () => { throw new Error("unexpected connection"); },
     resolveConnections: async () => {
-      reads += 1;
-      if (reads <= 2) requests.push(coordinator.reload({}));
+      const pass = ++reads;
+      events.push(`start ${pass}`);
+      if (pass <= 2) requests.push(coordinator.reload({}));
+      await Promise.resolve();
+      events.push(`end ${pass}`);
       return [];
     },
   } });
   await coordinator.reload({});
   for (const request of requests) await request;
   assert.equal(reads, 3);
+  assert.deepEqual(events, ["start 1", "end 1", "start 2", "end 2", "start 3", "end 3"]);
 });
