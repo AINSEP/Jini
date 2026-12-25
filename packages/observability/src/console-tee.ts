@@ -51,7 +51,8 @@ export interface RedactedOutputSinkOptional {
   /** Formats an already redacted, bounded line (including its newline) for the retained tail.
    * If it throws, `onFailure` hears the error and the tail keeps the redacted line. */
   readonly formatTailLine?: (required: { line: string }) => string;
-  /** Nonnegative integer character count kept after a trim. Zero disables retention. Defaults to 16,384. */
+  /** Characters of tail kept after a trim; defaults to 16 KiB.
+   * Use a nonnegative integer. Zero disables retention. */
   readonly tailKeepChars?: number;
 }
 
