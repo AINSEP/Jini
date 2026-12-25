@@ -1,3 +1,7 @@
+## 0.7.54
+
+- A metadata probe that times out or is aborted now stops the helper processes it started, not only the CLI itself (POSIX).
+
 ## 0.7.53
 
 - Run each Antigravity one-shot with its own embedded server: `--no-server` is passed when the installed `agy` lists it in `--help`. An older `agy` runs as before.

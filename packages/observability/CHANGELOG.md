@@ -1,3 +1,21 @@
+## 0.7.54
+
+- Masking secrets in long text is faster again: rules for values inside brackets are skipped when the text has none, and rule patterns are built once instead of on every call. What is masked does not change.
+
+- The memory warning also watches the JavaScript heap. A heap that grows by `memoryGrowthMb` within an hour is now warned of (`memoryValue: 'heap_added'`), even when the process's resident memory stays under its own thresholds. There is still one memory warning at a time. `createMemoryGrowthDetector` judges the heap only with the new `judgeHeap` option; without it the results are unchanged. `tick` takes an optional `heapUsedBytes`, which the server part now passes.
+
+- Stop list masking at the end of the labeled value, preserving separate entries in the surrounding list.
+
+- Mask strings inside an additional level of nested objects under a secret field.
+
+- Secret masking: mask more list shapes.
+
+- Show which process is growing in memory: a new optional `readProcessMemory` read, with a route, the `observability_read_process_memory` tool and a "Memory growth" list on the Resources tab. It has one row per process and compares its lowest early and late readings for total memory, the JavaScript heap, external memory, buffers and SQLite. The resource series also gives the lowest reading of each stretch.
+
+- Keep the copied error name readable as an Error property and out of enumerable keys.
+
+- Give tool search more weight to authored intent and exact vocabulary fragments, keep relevant plugin guides from dropping behind three competing tools, and restore audit search terms.
+
 ## 0.7.53
 
 - Secret masking now hides a whole quoted value when brackets stand between the label and the quote, including every string of a list, also in indented code. Strict observability masking also hides signed-URL signature parameters and long hexadecimal `key=` values; text a person typed in chat keeps those. Observability also masks such a value after a colon: header names, JSON keys and cookie headers, including `set-cookie` as a list or a single string. A validation message listed under a secret label, such as `{"password":["This field is required."]}`, is now masked too. Nested objects stay readable. An entry of `pageSecretRedactionRules` may carry a `within` pattern; `redactPageSecretText` honours it, so pass the rules to it whole. `@jini-ai/core/redaction` additionally exports `VALUE_OPENERS` and `SIGNED_QUERY_RE`.
