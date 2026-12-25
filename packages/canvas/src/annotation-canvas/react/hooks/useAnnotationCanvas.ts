@@ -850,12 +850,13 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
       }
       const kind = markKind();
       const payload = buildSubmitPayload({ file, note: noteTrimmed, action, filePath, captureTarget, markKind: kind, bounds: annotationBounds(), extraFiles });
+      let timeout: ReturnType<typeof setTimeout> | undefined;
       const result = await Promise.race([
         port.onSubmit(payload),
-        new Promise<{ ok: boolean; message?: string }>((resolve) =>
-          setTimeout(() => resolve({ ok: false, message: t('Timed out waiting to submit this annotation.') }), SUBMIT_TIMEOUT_MS),
-        ),
-      ]);
+        new Promise<{ ok: boolean; message?: string }>((resolve) => {
+          timeout = setTimeout(() => resolve({ ok: false, message: t('Timed out waiting to submit this annotation.') }), SUBMIT_TIMEOUT_MS);
+        }),
+      ]).finally(() => clearTimeout(timeout));
       if (!result.ok) {
         setCaptureWarning({ action, message: describeSubmitFailure(result, t) });
         return;
