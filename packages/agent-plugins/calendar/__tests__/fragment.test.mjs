@@ -384,6 +384,8 @@ test('day and week views place events on an hour axis, month cells fold extras a
     id: String(hour), title: 'Sync', start: `2026-03-08T${hour + 7}:30:00Z`, end: `2026-03-08T${hour + 8}:00:00Z`, allDay: false,
   }));
   const render = (options) => JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'de-DE', events, ...options }));
+  const defaults = render({ view: 'week', weekStart: 0, viewLabels: { list: 'Liste' } });
+  assert.deepEqual([...defaults.querySelectorAll('option')].map(option => option.textContent), ['Tag', 'Woche', 'Monat', 'Liste']);
   const week = render({ view: 'week', weekStart: 0, viewLabels: { list: 'Liste' },
     translateView: view => ({ week: 'Kalenderwoche', list: 'Terminliste' })[view] });
   assert.equal(week.querySelectorAll('.jini-calendar__axis .jini-calendar__tick').length, 24);
