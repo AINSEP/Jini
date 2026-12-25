@@ -192,10 +192,11 @@ test("review #6: repeated private clients deliver, close and release only their 
         // Sentry 11.6's constructor adds log/metric flush listeners even without init().
         // Those client-owned hooks must leave the host's listeners intact and close must
         // release both; init() would also replace the host's async-context strategy.
+        // Sentry 11.22 dispatches both flushes through a single client-owned listener.
         const listeners = process.listeners("beforeExit");
         assert.deepEqual(listeners.slice(0, baseline.length), baseline);
-        assert.equal(listeners.length, baseline.length + 2);
-        assert.equal(new Set(listeners.slice(baseline.length)).size, 2);
+        assert.equal(listeners.length, baseline.length + 1);
+        assert.equal(new Set(listeners).size, new Set(baseline).size + 1);
         port.reportError({ error: Object.assign(new Error('failure'), { code: `lifecycle-${i}` }), context: { operation: 'fixture.lifecycle' } });
       } finally { await dispose(); }
       assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.tags['error.code']), [`lifecycle-${i}`]);
