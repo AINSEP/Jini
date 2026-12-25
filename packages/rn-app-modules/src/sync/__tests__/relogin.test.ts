@@ -3,6 +3,17 @@ import { createSyntheticSyncFixture } from '../testing/index.js';
 import { note } from './support.js';
 
 describe('re-login isolation', () => {
+  it('does not report the previous grant checkpoint on an empty or successful push', async () => {
+    const fixture = createSyntheticSyncFixture();
+    await fixture.signIn();
+    await fixture.client.write({ id: 'first', value: note({ title: 'first' }) });
+    expect((await fixture.client.syncNow()).pull.cursor).not.toBeNull();
+    await fixture.signIn();
+    expect((await fixture.client.push()).cursor).toBeNull();
+    await fixture.client.write({ id: 'second', value: note({ title: 'second' }) });
+    expect((await fixture.client.push()).cursor).toBeNull();
+  });
+
   it('issues a fresh non-reusable epoch for a same-account re-login', async () => {
     const fixture = createSyntheticSyncFixture();
     const first = await fixture.signIn();

@@ -111,8 +111,8 @@ function createReplication<T>({ required, scope, activeGrant }: ActiveSession<T>
       const queue = await required.local.listQueue({ scope });
       const pending = queue.filter(entry => entry.status === 'pending');
       if (pending.length === 0) {
-        const stored = await required.local.readCursor({ scope });
-        return { results: [], cursor: stored.cursor, discarded: false };
+        const cursor = await resumableCursor({ current, requested: undefined });
+        return { results: [], cursor, discarded: false };
       }
       // Freeze each payload before it leaves the device. A dispatched payload is never rewritten.
       const dispatched: QueuedMutation<T>[] = [];
@@ -120,8 +120,8 @@ function createReplication<T>({ required, scope, activeGrant }: ActiveSession<T>
       const answer = await required.server.push({ grant: current, mutations: dispatched });
       // A push acknowledges only this batch. Its high-water may include changes we never pulled.
       const applied = await required.local.applyPush({ grant: current, results: answer.results });
-      const stored = await required.local.readCursor({ scope });
-      return { results: answer.results, cursor: stored.cursor, discarded: !applied };
+      const cursor = await resumableCursor({ current, requested: undefined });
+      return { results: answer.results, cursor, discarded: !applied };
     },
     async pull(request = {}): Promise<PullResult<T>> {
       const current = activeGrant();
