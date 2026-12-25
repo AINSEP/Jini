@@ -303,6 +303,10 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
   // Last value emitted, compared by value: when the resolver drops part of a request for good (an
   // effort the model does not offer), `selection` is a new object every render but the same value.
   const lastEmittedRef = useRef<ChatPaneAgentSelection | null>(null);
+  // A pending write belongs to the conversation and host value that produced it.
+  useEffect(() => {
+    lastEmittedRef.current = null;
+  }, [options.conversationId, requestedSelection.agentId, requestedSelection.model, requestedSelection.reasoning, selectionControlled]);
   useEffect(() => {
     // Provisional rows can omit the saved model. Only a settled catalog can replace it.
     if (!selection.agentId || readiness.reason === 'model-resolving') return;
@@ -321,6 +325,7 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
     options.onSelectionChange?.(selection);
   }, [
     setComposerAgent,
+    options.conversationId,
     readiness.reason,
     selectedAgent?.discoveryPending,
     options.onSelectionChange,
