@@ -1,6 +1,6 @@
 import type { ExecutionProfile } from './types.js';
 import type { AcpNativeToolCall } from './session-native-tools.js';
-import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
+import type { AcpToolFrameReading, RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 import type { JsonRpcId, UnknownRecord, AcpChildProcess } from './types.js';
 import { type AcpMcpServerInput } from './session-params.js';
@@ -93,6 +93,8 @@ export interface AttachAcpSessionOptions {
   /** Every permission request is refused, no handler is asked, and the refusal is shown in the chat.
    * For one-shot runs that keep a non-interactive CLI's own rules. */
   refusePermissions?: boolean;
+  /** The definition's reading of the CLI's own tool frames; absent, a call's ACP kind names it. */
+  readToolFrame?: (frame: UnknownRecord) => AcpToolFrameReading | undefined;
   clientName?: string;
   clientVersion?: string;
   stageTimeoutMs?: number;
@@ -221,6 +223,7 @@ export interface AcpSessionEffects {
   effectiveCwd: string;
   mcpServers?: AcpMcpServerInput[] | undefined;
   envFormat: 'array' | 'map';
+  readToolFrame?: AttachAcpSessionOptions['readToolFrame'] | undefined;
 }
 
 /** `AttachAcpSessionOptions` fields resolved to their defaults. Extracted so `attachAcpSession`'s own signature carries no default-value branches. */

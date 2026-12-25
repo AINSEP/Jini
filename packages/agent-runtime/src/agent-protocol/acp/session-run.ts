@@ -399,6 +399,7 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
     effectiveCwd: run.effectiveCwd,
     mcpServers: options.mcpServers,
     envFormat: resolved.envFormat,
+    readToolFrame: options.readToolFrame,
   };
 }
 

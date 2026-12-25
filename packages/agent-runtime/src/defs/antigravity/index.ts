@@ -1,6 +1,7 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { hasCliParity } from '../../native-tool-policy.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { readAntigravityAcpToolFrame } from './acp-tool-frames.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -316,6 +317,7 @@ export const antigravityAgentDef = {
   // and keeps streaming per chunk; aider's and deepseek's own comments call
   // that live cadence out as deliberate.
   stdoutPolicy: { buffering: 'line', sanitize: sanitizeAntigravityWireLine },
+  readAcpToolFrame: readAntigravityAcpToolFrame,
   installUrl: 'https://antigravity.google/cli',
   docsUrl: 'https://antigravity.google/docs/cli-overview',
   // `externalMcpInjection: 'acp-merge'` — `agy acp` accepts MCP servers in `session/new`, each with

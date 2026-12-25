@@ -35,6 +35,8 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly coldStartContext?: string | undefined;
   /** Answers every permission request without asking a handler; see the ACP session option. */
   readonly refusePermissions?: boolean | undefined;
+  /** The definition's `readAcpToolFrame`, bound to this run's host server name. */
+  readonly readToolFrame?: NonNullable<Parameters<AgentRuntimePort['sessions']['attachAcp']>[1]>['readToolFrame'];
   /** Applied to stdout and to reported events before either leaves this module. */
   readonly redaction?: AcpRedaction | undefined;
   readonly shouldWarnUnsupportedModel?: (sessionId: string) => boolean;
@@ -80,9 +82,11 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
 
-/** Who answers the agent's permission requests; absent handlers leave the default policy. */
-function acpPermissionOptions({ onPermissionRequest, personalToolPermission }: WireAcpLifecycleContext) {
+/** Who answers the agent's permission requests; absent handlers leave the default policy.
+ * Also carries the reader of the agent's own tool frames, when its definition declares one. */
+function acpCallbackOptions({ onPermissionRequest, personalToolPermission, readToolFrame }: WireAcpLifecycleContext) {
   return {
+    ...(readToolFrame !== undefined ? { readToolFrame } : {}),
     ...(onPermissionRequest !== undefined ? { onPermissionRequest } : {}),
     ...(personalToolPermission !== undefined ? { personalToolPermission } : {}),
   };
@@ -102,7 +106,7 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
     // to before this field existed.
     ...(ctx.mcpServers !== undefined && ctx.mcpServers.length > 0 ? { mcpServers: [...ctx.mcpServers] } : {}),
     ...(ctx.refusePermissions ? { refusePermissions: true } : {}),
-    ...acpPermissionOptions(ctx),
+    ...acpCallbackOptions(ctx),
     ...acpRepairOptions({ ctx, state }),
   };
 }
@@ -272,7 +276,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
   'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
   'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live' |
-  'refusePermissions' | 'redaction'
+  'refusePermissions' | 'redaction' | 'readToolFrame'
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,

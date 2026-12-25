@@ -208,6 +208,23 @@ export type RuntimePromptBudgetError = {
   limit: number;
 };
 
+/** How to record one of a CLI's own ACP tool calls when its ACP `kind` alone would record it wrongly. */
+export interface AcpToolFrameReading {
+  /** The tool name and input to record instead of the ones taken from the frame's kind and arguments. */
+  name: string;
+  input: Record<string, unknown>;
+  /** Record nothing unless the call fails or is refused: the host already records it, or it is the
+   * CLI's own housekeeping. */
+  quietUnlessFailed?: boolean;
+}
+
+/** Reads one ACP `tool_call`/`tool_call_update` frame; undefined leaves the call to its ACP kind.
+ * `hostMcpServerName` is the name of the MCP server the host gave this run, if it gave one. */
+export type AcpToolFrameReader = (required: {
+  frame: Readonly<Record<string, unknown>>;
+  hostMcpServerName: string | undefined;
+}) => AcpToolFrameReading | undefined;
+
 /**
  * How the caller should treat an adapter's raw stdout before text forwarding or structured parsing.
  *
@@ -751,6 +768,9 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // byte buffering. Structured errors can also contain sign-in URLs, so child stdout honors
   // this before parsing. ACP/pi-rpc still own their transport framing.
   stdoutPolicy?: RuntimeStdoutPolicy;
+  // Set when this CLI's ACP frames carry more than their `kind` says, so the run record would be
+  // wrong without reading them: see {@link AcpToolFrameReader}. `undefined` leaves every call to its kind.
+  readAcpToolFrame?: AcpToolFrameReader;
   // A mutex the caller must hold across this adapter's `buildArgs` →
   // spawn → CLI-reads-the-side-effect window — see {@link RuntimeLock} for
   // the full contract and the concrete race it exists to close. Left unset
