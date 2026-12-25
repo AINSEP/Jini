@@ -1,5 +1,5 @@
 export const VOICE_CAPTURE_FAILURES = {
-  "browser-language-unavailable": "On-device speech recognition is not available for this language.",
+  "browser-language-unavailable": "Speech recognition is not available for this language.",
   "browser-on-device-unsupported": "This browser cannot guarantee on-device speech recognition.",
   "capture-already-started": "This microphone session has already started. Start a new recording.",
   "capture-already-stopped": "This microphone recording has already stopped. Start a new recording.",
@@ -8,6 +8,7 @@ export const VOICE_CAPTURE_FAILURES = {
   "empty-recording": "No audio was captured. Hold the microphone button while speaking.",
   "invalid-recording-limits": "Use positive whole-number recording limits within the browser timer range.",
   "microphone-access-denied": "Microphone access was denied. Allow microphone access and try again.",
+  "recognition-service-denied": "The browser blocked the selected speech recognition service.",
   "recording-failed": "The browser could not record from this microphone. Check microphone access and try again.",
   "recording-too-large": "The microphone recording is too large. Try a shorter recording.",
   "recording-type-unknown": "The browser did not identify the recording format. Try a different browser.",

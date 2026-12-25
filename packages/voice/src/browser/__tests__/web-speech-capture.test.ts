@@ -74,6 +74,7 @@ describe("on-device web speech", () => {
 
 it.each([
   ["not-allowed", "microphone-access-denied"],
+  ["service-not-allowed", "recognition-service-denied"],
   ["language-not-supported", "browser-language-unavailable"],
   ["network", "recording-failed"],
 ])("preserves the browser recognition failure %s", async (error, code) => {
