@@ -112,15 +112,22 @@ export function VibecodingWorkbench({ session, documentHtml, className, style, u
     };
   }, [selectedId, readPart, parts, cachedContent]);
 
+  // The session displays replay failures through lastError and also rejects the action.
+  const replay = (action: typeof undo) => {
+    void action().catch(() => {
+      // Already reported by the session.
+    });
+  };
+
   const previewHtml = documentHtml ?? selectedContent ?? '';
 
   return (
     <div className={className} style={style ? { ...ROOT_STYLE, ...style } : ROOT_STYLE}>
       <div style={TOOLBAR_STYLE}>
-        <button type="button" style={canUndo ? BUTTON_STYLE : BUTTON_DISABLED_STYLE} disabled={!canUndo} onClick={() => void undo()}>
+        <button type="button" style={canUndo ? BUTTON_STYLE : BUTTON_DISABLED_STYLE} disabled={!canUndo} onClick={() => replay(undo)}>
           Undo
         </button>
-        <button type="button" style={canRedo ? BUTTON_STYLE : BUTTON_DISABLED_STYLE} disabled={!canRedo} onClick={() => void redo()}>
+        <button type="button" style={canRedo ? BUTTON_STYLE : BUTTON_DISABLED_STYLE} disabled={!canRedo} onClick={() => replay(redo)}>
           Redo
         </button>
         {lastError ? <span style={ERROR_STYLE}>{lastError}</span> : null}
