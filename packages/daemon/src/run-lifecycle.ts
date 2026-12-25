@@ -1,6 +1,7 @@
 import { createRunFailureTrace } from './run-failure-trace.js';
 import { guardedSecretsRead, MASK_RUN_TEXT, type ExactSecretsReader, type MaskingLifecycle, type RunTextMask } from './run-exact-secrets.js';
-import { redactSecrets } from '@jini-ai/core/redaction';
+import { redactSecrets, type FailureRecord } from '@jini-ai/core/redaction';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `RunLifecycle` — start/stream/cancel/resume a run keyed on an opaque
@@ -112,6 +113,7 @@ export interface FinishRunInput {
   readonly sessionRef?: string;
   /** Specific terminal reason carried onto the durable end entry, e.g. `max_tool_turns`. */
   readonly reason?: string;
+  readonly failure?: FailureRecord;
 }
 
 export interface ResumeRunResult {
@@ -140,7 +142,7 @@ export interface RunLifecycle {
   /** The local failure-only trace of a retained run. Optional on custom lifecycle implementations. */
   readFailureTrace?: ReturnType<typeof createRunFailureTrace>['readFailureTrace'];
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */
-  rehydrate(_args: Record<string, never>): Promise<void>;
+  rehydrate(_args: Record<string, never>, options?: { reporter?: Pick<ErrorReporter, 'record'> | undefined }): Promise<void>;
   /**
    * Permanently removes the stored events of runs that ended before `endedBefore` (epoch ms). Nothing
    * calls it by itself: a host that shows saved chats or usage from stored events would lose them.
@@ -172,7 +174,7 @@ export interface RunLifecycle {
    * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
    * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
    */
-  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason">): Promise<RunStatus>;
+  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason" | "failure">): Promise<RunStatus>;
   resume(args: { readonly runId: string }): Promise<ResumeRunResult>;
   /**
    * Suspends the slow-run watchdog for `runId` while a daemon-managed operation of legitimately

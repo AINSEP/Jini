@@ -111,6 +111,23 @@ describe('RunLifecycle — start', () => {
     expect(events[0]?.payload).toMatchObject({ contextRef: 'ctx-restart' });
   });
 
+  it('links an incident to the end of a restored interrupted run', async () => {
+    const eventLog = createInMemoryEventLog({});
+    const { run } = await createRunLifecycle({ eventLog }).start({ contextRef: 'conversation' });
+    const record = vi.fn(() => ({ errorId: 'ERR-1234-5678-90AB-CDEF' }));
+    const recovered = createRunLifecycle({ eventLog });
+
+    await recovered.rehydrate({}, { reporter: { record } });
+    await recovered.rehydrate({}, { reporter: { record } });
+
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(await recovered.get({ runId: run.id })).toMatchObject({
+      state: 'failed', endedAt: expect.any(Number), failure: {
+        code: 'RUN_INTERRUPTED', vendorMessage: 'Interrupted (error ERR-1234-5678-90AB-CDEF)',
+      },
+    });
+  });
+
   it('marks an active run interrupted by a restart as a resumable failure instead of leaving a dead driver running', async () => {
     const eventLog = createInMemoryEventLog({});
     const first = createRunLifecycle({ eventLog });

@@ -275,7 +275,7 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
 
     const journal = createRunByteJournal({ eventLog: journalEventLog });
     const { lifecycle, disposeTracing } = tracedIfConfigured({ lifecycle: createKernelLifecycle({ eventLog, options }), aiTrace: options.aiTrace, errors: options.errors });
-    await lifecycle.rehydrate({});
+    await lifecycle.rehydrate({}, { reporter: options.errors?.reporter });
     return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection, opened });

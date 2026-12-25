@@ -124,6 +124,7 @@ function reportedFailureLine({ failure }: { failure: SavedFailure }): string | u
 
 /** The one line that says what went wrong, from whatever the record has. */
 function visibleFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
+  if (failure.code === 'RUN_INTERRUPTED') return 'Interrupted';
   const { status, exitCode, signal } = failure;
   const processExit = exitCode !== undefined || signal;
   const plainExit = processExit ? processExitNotice() : undefined;
@@ -142,7 +143,7 @@ export function terminalFailureParts({ message }: { message: ChatMessage }, _opt
   const reason = visibleFailureLine({ failure });
   return {
     reason: reason && !message.content.includes(reason) ? reason : null,
-    code: /^(?:AGENT_EXIT_|AGENT_SIGNAL_)/.test(failure.code) ? '' : failure.code,
+    code: /^(?:AGENT_EXIT_|AGENT_SIGNAL_|RUN_INTERRUPTED$)/.test(failure.code) ? '' : failure.code,
     details: failureReason({ failure }),
   };
 }
@@ -172,7 +173,7 @@ function failedRunNotice(events: ChatMessage['events']): string {
   const detail = (exit?.preceding ?? notice.detail)?.split('\n').filter(isDisplayDiagnostic).join('\n');
   if (exit && !detail) return exit.reason;
   const label = isDisplayDiagnostic(notice.label) ? notice.label : 'This turn failed.';
-  return terminalStatusText({ notice: { ...notice, label, ...(detail ? { detail } : { detail: '' }) }, canceled: false });
+  return terminalStatusText({ notice: { ...notice, label, detail: detail ?? '' }, canceled: false });
 }
 
 /** Cancellation is an ordinary decision; saved process diagnostics remain available to the host.
