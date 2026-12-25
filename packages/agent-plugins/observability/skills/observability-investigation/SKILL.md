@@ -24,7 +24,8 @@ offer that read; say so and use what is there.
 | What was error `ERR-…`? | `observability_read_error` with its `errorId` | |
 | It closed or restarted by itself | `observability_read_crashes` | `observability_read_launches` |
 | It hangs or stops responding | `observability_read_freezes` | `observability_read_resource_samples` around that time |
-| Is memory or processor use growing? | `observability_read_resource_series` | `observability_read_resource_samples` for exact readings |
+| Is memory or processor use high? | `observability_read_resource_series` | `observability_read_resource_samples` for exact readings |
+| Is a process leaking memory? | `observability_read_process_memory` | `observability_read_resource_series` for when it grew |
 | Background work is late or stuck | `observability_read_job_totals` | `observability_read_jobs` |
 | An agent or model is slow or uses many tokens | `observability_read_ai_totals` | `observability_read_ai_runs` |
 | Start-up is slow | `observability_read_startup_steps` | |

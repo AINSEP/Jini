@@ -158,7 +158,7 @@ const runawayWarning: Build<RunawayWarningSignal> = (signal, settings) => {
     cause: needed(known(signal.cause, ['repeat', 'cpu', 'freezes', 'memory', 'growth'] as const), 'cause'),
     call_kind: name(signal.callKind), name: name(signal.name), since: whole(signal.since),
     value: fraction(signal.value), limit_value: fraction(signal.limit),
-    memory_value: known(signal.memoryValue, ['in_use', 'added'] as const),
+    memory_value: known(signal.memoryValue, ['in_use', 'added', 'heap_added'] as const),
   })];
 };
 

@@ -8,7 +8,7 @@ import { readAiRuns, readAiTotals } from './observability-reads-ai.js';
 import { readError, readErrorGroups, readErrorOccurrences } from './observability-reads-errors.js';
 import { readJobs, readJobTotals } from './observability-reads-jobs.js';
 import {
-  readCrashes, readFreezes, readPagePaints, readPagePaintTotals, readResourceSamples, readResourceSeries, readStartupSteps,
+  readCrashes, readFreezes, readPagePaints, readPagePaintTotals, readProcessMemory, readResourceSamples, readResourceSeries, readStartupSteps,
 } from './observability-reads-process.js';
 import { readWarnings } from './observability-reads-warnings.js';
 import { createTraceTimingsReader } from './timings.js';
@@ -30,6 +30,7 @@ export function createTraceObservabilityReader(source: TraceObservabilitySource)
     readCrashes: reading(readCrashes),
     readResourceSamples: reading(readResourceSamples),
     readResourceSeries: query => read(source, context => readResourceSeries(context, query)),
+    readProcessMemory: reading(readProcessMemory),
     readFreezes: reading(readFreezes),
     readWarnings: reading(readWarnings),
     readJobs: reading((context, query) => readJobs(context, query, limits)),

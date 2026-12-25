@@ -165,7 +165,7 @@ export interface RunawayWarningSignal {
   readonly since: number | null;
   readonly value: number | null;
   readonly limit: number | null;
-  readonly memoryValue: 'in_use' | 'added' | null;
+  readonly memoryValue: 'in_use' | 'added' | 'heap_added' | null;
 }
 
 export type ObservabilitySignal =

@@ -158,13 +158,25 @@ Keywords: memory, processor, cpu, readings. Example requests: "what was memory u
     name: "observability_read_resource_series", sideEffects: "none", authorization: READ,
     purpose: "Chart memory and processor use over time, averaged and peak per stretch of time.",
     description: `Returns readings gathered into stretches of bucketMs milliseconds.
-Use when: The user asks whether memory or processor use is growing or high.
-Don't use when: You need exact single readings (use observability_read_resource_samples).
+Use when: The user asks how high memory or processor use is, or how it moved over time.
+Don't use when: You need exact single readings (use observability_read_resource_samples) or want to know which process leaks memory (use observability_read_process_memory).
 Arguments: Required: bucketMs. Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
-Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; each row has the average and peak for one process role, not a total.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; each row has the average, peak and lowest for one process role, not a total.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
-Keywords: memory over time, cpu usage, leak, growing. Example requests: "is memory use growing?"`,
+Keywords: memory over time, cpu usage, peak. Example requests: "what did memory use look like today?"`,
+  }],
+  ["readProcessMemory", {
+    name: "observability_read_process_memory", sideEffects: "none", authorization: READ,
+    purpose: "Show how much each process's memory grew, by kind of memory.",
+    description: `Returns one row per process with the growth of its total memory, JavaScript heap, external memory, buffers and SQLite memory.
+Use when: The user suspects a memory leak, or asks which process or which kind of memory keeps growing.
+Don't use when: You want a chart over time (use observability_read_resource_series) or exact readings (use observability_read_resource_samples).
+Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. Figures are bytes: growth is the lowest reading of the last third less the lowest of the first third, and null means not measured. A process also grows while it starts, so compare firstAt and lastAt.
+Side effects: None; read-only.
+Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: memory leak, growth, heap, buffers, which process. Example requests: "is anything leaking memory?"`,
   }],
   ["readFreezes", {
     name: "observability_read_freezes", sideEffects: "none", authorization: READ,
@@ -185,7 +197,7 @@ Keywords: freeze, hang, unresponsive, stuck. Example requests: "did the app free
 Use when: The user says the app is running hot, draining the battery, looping or using more and more memory, or asks what a warning was about.
 Don't use when: The user asks about one failure (use observability_read_error_groups) or one slow request (use observability_read_slowest).
 Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
-Returns: { rows, truncated, recording? }, newest first. Each row has role (the process), cause, callKind and name (what it is about), since, value and limit in the cause's unit (repeat: calls a second; cpu: processor cores; freezes: freezes in an hour; memory: bytes, where memoryValue says in_use or added), state (ongoing or ended) and interrupted. ongoing means no end was saved, also when the app stopped; those are returned whatever their age. recording: false means nothing records this.
+Returns: { rows, truncated, recording? }, newest first. Each row has role (the process), cause, callKind and name (what it is about), since, value and limit in the cause's unit (repeat: calls a second; cpu: processor cores; freezes: freezes in an hour; memory: bytes, where memoryValue says in_use, added, or heap_added for JavaScript memory added), state (ongoing or ended) and interrupted. ongoing means no end was saved, also when the app stopped; those are returned whatever their age. recording: false means nothing records this.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: warning, loop, runaway, busy, memory growth. Example requests: "why is the app using so much processor?"`,

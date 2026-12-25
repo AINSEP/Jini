@@ -169,6 +169,19 @@ describe('ObservabilityPage', () => {
     expect(screen.getByText('daemon')).toBeDefined();
   });
 
+  it('says which memory a warning is about', async () => {
+    const warning = {
+      role: 'daemon', cause: 'memory' as const, callKind: null, name: null, at: 2, state: 'ongoing' as const,
+      interrupted: false, since: 1, value: 450_000_000, limit: 300_000_000, memoryValue: 'heap_added' as const,
+    };
+    const data = { readWarnings: answer([warning]), readLosses: async () => ({ notSaved: 0, note: '' }) };
+    render(<ObservabilityPage data={data} locale="en-US" />);
+    await screen.findByText('Work that does not stop. See Resources.');
+    fireEvent.click(tab('Resources')!);
+    expect(await screen.findByText('Memory keeps growing')).toBeDefined();
+    expect(screen.getByText('450 MB JavaScript memory added in an hour')).toBeDefined();
+  });
+
   it('saves changed warning limits', async () => {
     const onSave = vi.fn();
     const value: RunawaySettings = {
@@ -233,6 +246,19 @@ describe('ObservabilityPage', () => {
       slots={{ Chart }} locale="en-US" />);
     expect(await screen.findByText('125')).toBeDefined();
     expect(screen.getByText('400')).toBeDefined();
+  });
+
+  it('shows how much each process grew, the one that grew most first', async () => {
+    const none = { earlyLow: null, lateLow: null, high: null, growth: null };
+    const row = (pid: number, growth: number) => ({
+      role: 'daemon', pid, launchId: `l${pid}`, firstAt: 1, lastAt: 2, samples: 9,
+      rss: { earlyLow: 100e6, lateLow: 100e6 + growth, high: 900e6, growth },
+      heapUsed: none, external: none, arrayBuffers: none, sqlite: none,
+    });
+    render(<ObservabilityPage data={{ readProcessMemory: answer([row(7, 20e6), row(8, 300e6)]) }} locale="en-US" />);
+    const names = (await screen.findAllByText(/^daemon \(/)).map(cell => cell.textContent);
+    expect(names).toEqual(['daemon (8)', 'daemon (7)']);
+    expect(screen.getByText('300')).toBeDefined();
   });
 
   it('shows page speed per page, and no slow figure for a measure too few views reported', async () => {

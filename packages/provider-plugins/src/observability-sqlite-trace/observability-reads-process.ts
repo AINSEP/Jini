@@ -1,7 +1,7 @@
 /** @file What the processes did: crashes, resource use, freezes, start-up steps and page paints. */
 import type {
-  AppStartupStepRow, ErrorLocation, FreezeRow, ObservabilityQuery, ObservabilityRows, PagePaintFigure, PagePaintRow,
-  PagePaintTotalsRow, ProcessCrashRow,
+  AppStartupStepRow, ErrorLocation, FreezeRow, MemoryFigure, ObservabilityQuery, ObservabilityRows, PagePaintFigure, PagePaintRow,
+  PagePaintTotalsRow, ProcessCrashRow, ProcessMemoryRow,
   ProcessQuery, ResourceSampleRow, ResourceSeriesQuery, ResourceSeriesRow, StartupStepsQuery,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
@@ -107,7 +107,8 @@ function seriesRow(row: SqliteTraceRow, bucketMs: number): ResourceSeriesRow {
   return {
     bucketStart: Number(row.bucket), bucketMs, role: String(row.role), samples: Number(row.samples),
     rssAverage: numberOf(row.rss_average), rssMax: numberOf(row.rss_max),
-    heapUsedAverage: numberOf(row.heap_average), heapUsedMax: numberOf(row.heap_max),
+    rssMin: numberOf(row.rss_min),
+    heapUsedAverage: numberOf(row.heap_average), heapUsedMax: numberOf(row.heap_max), heapUsedMin: numberOf(row.heap_min),
     cpuSamples: Number(row.cpu_samples), cpuCoresAverage: numberOf(row.cpu_average), cpuCoresMax: numberOf(row.cpu_max),
   };
 }
@@ -121,10 +122,59 @@ export function readResourceSeries(context: ReadContext, query: ResourceSeriesQu
   const samples = samplesSql(context, query);
   const width = bucketWidth(context, samples, { bucketMs: query.bucketMs, limit });
   const rows = context.query(`${samples.sql}
-    SELECT CAST(at / ? AS INTEGER) * ? AS bucket, role, count(*) AS samples, avg(rss) AS rss_average, max(rss) AS rss_max,
-      avg(heap_used) AS heap_average, max(heap_used) AS heap_max, count(cpu_cores) AS cpu_samples, avg(cpu_cores) AS cpu_average, max(cpu_cores) AS cpu_max
+    SELECT CAST(at / ? AS INTEGER) * ? AS bucket, role, count(*) AS samples, avg(rss) AS rss_average, max(rss) AS rss_max, min(rss) AS rss_min,
+      avg(heap_used) AS heap_average, max(heap_used) AS heap_max, min(heap_used) AS heap_min, count(cpu_cores) AS cpu_samples, avg(cpu_cores) AS cpu_average, max(cpu_cores) AS cpu_max
     FROM samples GROUP BY bucket, role ORDER BY bucket, role LIMIT ?`, [...samples.params, width, width, limit + 1]);
   return page(rows.map(row => seriesRow(row, width)), limit);
+}
+
+const MEMORY_VALUES = ['rss', 'heap_used', 'external', 'array_buffers', 'sqlite_memory_used'] as const;
+
+/** The readings with the launch that saved each. Only the store's own sampler reads SQLite's memory. */
+function memorySamplesSql(context: ReadContext, query: ProcessQuery): Condition {
+  const columns = 'role, pid, rss, heap_used, external, array_buffers';
+  const sampled = all(scoped(context, 'ts', query));
+  const sent = all(scoped(context, 'at', query));
+  const signals = context.tables.has('process_samples')
+    ? `UNION ALL SELECT launch_id, at, ${columns}, NULL FROM process_samples WHERE ${sent.sql}` : '';
+  // `launch_id` is added to `resource_samples` with the file's first launch.
+  return {
+    sql: `samples(launch_id, at, ${columns}, sqlite_memory_used) AS (
+      SELECT DISTINCT ${context.hasLaunches ? 'launch_id' : 'NULL'}, ts, ${columns}, sqlite_memory_used
+      FROM resource_samples WHERE ${sampled.sql} ${signals})`,
+    params: [...sampled.params, ...(signals === '' ? [] : sent.params)],
+  };
+}
+
+function memoryFigure(row: SqliteTraceRow, value: (typeof MEMORY_VALUES)[number]): MemoryFigure {
+  const earlyLow = numberOf(row[`${value}_early`]);
+  const lateLow = numberOf(row[`${value}_late`]);
+  // One moment is both the first third and the last, and says nothing about growth.
+  const measured = earlyLow !== null && lateLow !== null && row.first_at !== row.last_at;
+  return { earlyLow, lateLow, high: numberOf(row[`${value}_high`]), growth: measured ? lateLow - earlyLow : null };
+}
+
+function memoryRow(row: SqliteTraceRow): ProcessMemoryRow {
+  return {
+    role: String(row.role), pid: numberOf(row.pid), launchId: textOf(row.launch_id),
+    firstAt: Number(row.first_at), lastAt: Number(row.last_at), samples: Number(row.samples),
+    rss: memoryFigure(row, 'rss'), heapUsed: memoryFigure(row, 'heap_used'), external: memoryFigure(row, 'external'),
+    arrayBuffers: memoryFigure(row, 'array_buffers'), sqlite: memoryFigure(row, 'sqlite_memory_used'),
+  };
+}
+
+export function readProcessMemory(context: ReadContext, query: ProcessQuery): ObservabilityRows<ProcessMemoryRow> {
+  const limit = limitOf(query, 100, 1_000);
+  if (!context.tables.has('resource_samples')) return none();
+  const samples = memorySamplesSql(context, query);
+  const figures = MEMORY_VALUES.map(value => `min(CASE WHEN at <= first_at + (last_at - first_at) / 3 THEN ${value} END) AS ${value}_early,
+      min(CASE WHEN at >= last_at - (last_at - first_at) / 3 THEN ${value} END) AS ${value}_late, max(${value}) AS ${value}_high`);
+  const rows = context.query(`WITH ${samples.sql}, placed AS (
+      SELECT *, min(at) OVER process AS first_at, max(at) OVER process AS last_at
+      FROM samples WINDOW process AS (PARTITION BY launch_id, role, pid))
+    SELECT launch_id, role, pid, first_at, last_at, count(*) AS samples, ${figures.join(',\n      ')}
+    FROM placed GROUP BY launch_id, role, pid, first_at, last_at ORDER BY last_at DESC, role, pid LIMIT ?`, [...samples.params, limit + 1]);
+  return page(rows.map(memoryRow), limit);
 }
 
 function freezeRow(row: SqliteTraceRow): FreezeRow {

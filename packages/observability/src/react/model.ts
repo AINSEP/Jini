@@ -98,7 +98,8 @@ function timeScale(known: readonly number[]): ColumnScale {
 /** One unit for a whole column, so figures line up and compare. */
 export function columnScale({ unit, values }: { unit: ObservabilityColumn['unit']; values: readonly TableCell[] }): ColumnScale {
   const known = values.filter(value => typeof value === 'number');
-  const largest = known.reduce((most, value) => Math.max(most, value), 0);
+  // By size: memory growth is below zero when a process gave memory back.
+  const largest = known.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
   if (unit === 'ms') return timeScale(known);
   if (unit === 'bytes') return byteScale(largest);
   if (unit === undefined && !known.every(Number.isInteger)) return SCORE;
@@ -135,8 +136,9 @@ export function formatCell({ value, scale, locale }: { value: TableCell; scale: 
 }
 
 function digitsOf(shown: number, { digits, wholeFrom = Infinity, fineBelow = 0 }: ColumnScale): Intl.NumberFormatOptions {
-  if (shown < fineBelow) return { maximumSignificantDigits: 2 };
-  const fraction = shown >= wholeFrom ? 0 : digits;
+  const size = Math.abs(shown);
+  if (size < fineBelow) return { maximumSignificantDigits: 2 };
+  const fraction = size >= wholeFrom ? 0 : digits;
   return { minimumFractionDigits: fraction, maximumFractionDigits: fraction };
 }
 

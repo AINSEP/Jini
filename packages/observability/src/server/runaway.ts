@@ -71,7 +71,10 @@ export function createServerRunaway(
   const stop = host.every({
     intervalMs: TICK_MS,
     work: () => {
-      safely(() => { watch.tick({ cpuCores: cpuShare() }, { rssBytes: host.memoryUsage().rss, storage: storage() }); });
+      safely(() => {
+        const { rss: rssBytes, heapUsed: heapUsedBytes } = host.memoryUsage();
+        watch.tick({ cpuCores: cpuShare() }, { rssBytes, heapUsedBytes, storage: storage() });
+      });
     },
   });
   return {

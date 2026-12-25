@@ -162,9 +162,10 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
     const { record, idempotencyKey, terminalAt } = rehydratedRunRecord(runId, replay.entries);
     runs.set(runId, Object.assign(record, recordExtras(runId)));
     if (idempotencyKey !== undefined) idempotencyIndex.set(idempotencyKey, runId);
-    // A log without `listRunIdsToRestore` lists every run id it has ever seen. Without this, a
-    // restart would fill `runs` with the daemon's entire terminal run history on every boot,
-    // reproducing the same unbounded growth this module now guards against at runtime.
+    // `eventLog.listRunIds()` returns every run id the durable log has ever seen, with no bound of
+    // its own — without this, a restart would re-populate `runs` with the daemon's entire terminal
+    // run history on every boot, reproducing the same unbounded growth this module now guards
+    // against at runtime. `listRunIdsToRestore`, where a log has it, leaves the old ones out.
     if (terminalAt === undefined) return 'non-terminal';
     trackTerminalRun(runId, record, terminalAt);
     return 'terminal';

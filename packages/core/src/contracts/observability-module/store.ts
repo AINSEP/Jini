@@ -8,7 +8,7 @@ import type {
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
-  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ResourceSampleRow, ResourceSeriesRow,
+  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ProcessMemoryRow, ResourceSampleRow, ResourceSeriesRow,
   RunawayWarningRow,
 } from './rows.js';
 import type { JobRunState, ObservabilityProcessRole, ObservabilitySignalSink } from './signals.js';
@@ -109,6 +109,9 @@ export interface ObservabilityReader extends TraceTimingsReader {
   /** Single readings, for a short range. A row limit cuts a long one, so a chart uses the next read. */
   readonly readResourceSamples?: ObservabilityRead<ProcessQuery, ResourceSampleRow>;
   readonly readResourceSeries?: (query: ResourceSeriesQuery) => Promise<ObservabilityRows<ResourceSeriesRow>>;
+  /** Memory growth, one row per process, the newest reading first. Never work it out from the series,
+   * which puts processes of one role together. */
+  readonly readProcessMemory?: ObservabilityRead<ProcessQuery, ProcessMemoryRow>;
   readonly readFreezes?: ObservabilityRead<ProcessQuery, FreezeRow>;
   /** Warnings about work that does not stop, newest first. An `ongoing` one is returned for every range
    * that does not end before it began, however long ago anything was saved about it. */

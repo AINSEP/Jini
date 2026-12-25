@@ -8,11 +8,16 @@
 /** A base64 character, including the `\/` JSON writes for a slash. */
 export const KEY_CHAR = String.raw`(?:[A-Za-z0-9+\/=]|\\\/)`;
 
+/** The divider signs a file view or search prints after a line number. */
+const LINE_DIVIDER = String.raw`(?:[\t→|│:]|-(?=-----END )|-(?!----))`;
+
 /** The number and divider that file views and searches print before a line: `12<tab>`, `12→`, `12 | `,
  * `12:` or `12-`. The dash may also stand right before an END line. Two or more spaces also divide (a
  * tab copied from a terminal): they are only looked at, and left to `KEY_SEPARATOR`, which takes spaces
- * itself. Taking them here too would give each line many ways to match, and backtracking would blow up. */
-export const LINE_NUMBER = String.raw`[ \t]*\d{1,20}(?:(?= {2})| ?(?:[\t→|│:]|-(?=-----END )|-(?!----)))`;
+ * itself. Taking them here too would give each line many ways to match, and backtracking would blow up.
+ * One space divides too (`12 `, as vim and `less -N` print it) and is looked at the same way, unless
+ * another divider follows: that would again be a second way to match. */
+export const LINE_NUMBER = String.raw`[ \t]*\d{1,20}(?:(?= (?!${LINE_DIVIDER}))| ?${LINE_DIVIDER})`;
 
 /** What may sit between key lines: space, quoting and comment marks, literal `\n` escapes, line
  * numbers and placeholders such as `...` or `<body>`. */

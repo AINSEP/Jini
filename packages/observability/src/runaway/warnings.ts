@@ -18,7 +18,7 @@ interface Raised {
   since: number;
   value: number;
   limit: number;
-  memoryValue?: 'in_use' | 'added' | undefined;
+  memoryValue?: RunawayWarning['memoryValue'];
   /** Meeting its rule, or not yet below its limit for long enough. */
   active: boolean;
   /** The last thing said about it today was `end`: not shown again, and ended again only after an

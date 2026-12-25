@@ -1,6 +1,6 @@
 /** @file What the runaway watch measures, a minute at a time: how often each name is called, how busy
  * the processor is and how often the process froze. No warning is decided here beyond "at its limit". */
-import type { RunawayCallKind, RunawaySettings, RunawaySubject } from '@jini-ai/core/contracts/observability-module';
+import type { RunawayCallKind, RunawaySettings, RunawaySubject, RunawayWarning } from '@jini-ai/core/contracts/observability-module';
 
 export const MINUTE_MS = 60_000;
 /** How many names of one kind are tracked. Further names are not tracked at all, so they never raise
@@ -14,7 +14,7 @@ export interface Met {
   readonly since: number;
   readonly value: number;
   readonly limit: number;
-  readonly memoryValue?: 'in_use' | 'added' | undefined;
+  readonly memoryValue?: RunawayWarning['memoryValue'];
 }
 
 export interface Minute {

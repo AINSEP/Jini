@@ -337,7 +337,12 @@ setInterval(() => watch.tick({ cpuCores: coresUsedSinceLastTick() }), 60_000);
 - At most 500 names of each kind are tracked. Calls under further names are not tracked at all, so
   they never raise a warning.
 - A `memory` warning says in `memoryValue` whether `value` is the memory `in_use` (over
-  `memoryLimitMb`, held for 15 minutes) or the memory `added` within the hour (`memoryGrowthMb`).
+  `memoryLimitMb`, held for 15 minutes), the memory `added` within the hour (`memoryGrowthMb`), or
+  the JavaScript memory added within the hour (`heap_added`, also `memoryGrowthMb`). The last needs
+  `heapUsedBytes` on the ticks; the server part gives it.
+- There is one memory warning at a time, and `value`, `limit` and `memoryValue` say what holds now.
+  They are the process's figures while those cross a limit, and the JavaScript memory's while only it
+  keeps growing. `since` stays when the warning began.
 - A `growth` warning is about one storage: it added `storageHourlyMb` (5) or more in each of the
   last 3 hours, or `storageJumpMb` (100) within one. `value` is the bytes added. 1 MB is 1,000,000
   bytes. Give `storage` on the ticks that have a new reading; one every 10 minutes is enough.

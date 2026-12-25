@@ -139,6 +139,14 @@ describe('observability records', () => {
     expect((await reader.readWarnings({ since: 0, until: hour - 1 })).rows).toEqual([]);
   });
 
+  it('reads back that a memory warning is about the JavaScript memory', async () => {
+    const { store, reader } = open();
+    store.signals.record({ kind: 'runaway_warning', at: 1_000, role: 'daemon', state: 'shown', cause: 'memory', callKind: null, name: null,
+      since: 500, value: 450_000_000, limit: 300_000_000, memoryValue: 'heap_added' });
+
+    expect((await reader.readWarnings({ since: 0 })).rows).toMatchObject([{ cause: 'memory', memoryValue: 'heap_added' }]);
+  });
+
   it('keeps the warnings of two processes apart', async () => {
     const { store, reader } = open();
     const about = { kind: 'runaway_warning', cause: 'cpu', callKind: null, name: null, memoryValue: null } as const;
@@ -176,6 +184,35 @@ describe('observability records', () => {
 
     expect((await reader.readResourceSamples({ since: 0 })).rows).toMatchObject([{ rss: 400 }, { rss: 100 }]);
     expect((await reader.readResourceSeries({ since: 0, bucketMs: 1_000 })).rows).toMatchObject([{ samples: 2, rssAverage: 250 }]);
+  });
+
+  it('measures the growth of each process from its lowest readings, never across two', async () => {
+    const { store, reader } = open();
+    // Pid 1 swings but holds on to 300 more by the end; pid 2 only swings.
+    const heap = { 1: [100, 900, 500, 800, 400, 950, 420], 2: [600, 100, 500, 800, 700, 100, 600] };
+    for (const pid of [1, 2] as const) {
+      heap[pid].forEach((heapUsed, index) => store.signals.record({
+        kind: 'resource_sample', at: 1_000 + index * 100 + pid, role: 'daemon', pid, rss: heapUsed * 2, heapUsed,
+        external: null, arrayBuffers: null, cpuCores: null,
+      }));
+    }
+    const { rows } = await reader.readProcessMemory({ since: 0 });
+    expect(rows.map(({ pid, samples, heapUsed, external }) => ({ pid, samples, heapUsed, external: external.growth }))).toEqual([
+      { pid: 2, samples: 7, heapUsed: { earlyLow: 100, lateLow: 100, high: 800, growth: 0 }, external: null },
+      { pid: 1, samples: 7, heapUsed: { earlyLow: 100, lateLow: 400, high: 950, growth: 300 }, external: null },
+    ]);
+    expect(rows.map(row => row.rss.growth)).toEqual([0, 600]);
+    expect((await reader.readResourceSeries({ since: 0, bucketMs: 10_000 })).rows).toMatchObject([{ heapUsedMin: 100, heapUsedMax: 950 }]);
+  });
+
+  it('reads the memory SQLite holds, and says nothing about growth from one reading', async () => {
+    const { store, reader } = open();
+    const reading = { ts: 1_000, role: 'daemon', pid: 1, rss: 100, sqliteMemoryUsed: 40 } as const;
+    store.recordResourceSample({ ...reading, traceId: 't1' });
+    store.recordResourceSample({ ...reading, traceId: 't2' });
+    expect((await reader.readProcessMemory({ since: 0 })).rows).toMatchObject([
+      { samples: 1, sqlite: { earlyLow: 40, lateLow: 40, high: 40, growth: null }, heapUsed: { high: null, growth: null } },
+    ]);
   });
 
   it('clears only what is from before the given time', async () => {
