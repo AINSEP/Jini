@@ -174,6 +174,7 @@ it.each([[0, 'pptx'], [1, 'pdf'], [2, 'png']] as const)('exports menu entry %i a
   await press(thumbnails()[1]!);
   await press(button('Export'));
   await press(menuItems()[index]!);
+  await vi.dynamicImportSettled();
   await vi.waitFor(() => expect(fake.downloads).toEqual([`deck.${format}`]));
   await settle();
   expect(fake.requests).toMatchObject([{ type: 'export', id: uuid(1), revision: 1, format }]);
@@ -444,12 +445,16 @@ type PackagedPageOptions = {
   root: HTMLElement; invoke(tool: string, input: object): Promise<unknown>; initialHash: string;
   deleteDeck?: OfficeBridge['deleteDeck']; onRequestDelete?(deck: SlideDeck): Promise<boolean>;
 };
+// Load the packaged page during collection so its first transform does not consume a test's time limit.
+// A variable path keeps the plugin's page source out of this package's type check.
+const packagedPageSource = '../../agent-plugins/office/slides/mount.tsx';
+const { mountSlides } = await import(/* @vite-ignore */ packagedPageSource) as {
+  mountSlides(options: PackagedPageOptions): { destroy(): void };
+};
+
 async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 'onRequestDelete'> = {}) {
   // jsdom has no CSS.escape, which the sorter uses to find the moved row.
   vi.stubGlobal('CSS', { escape: (value: string) => value });
-  // A variable path keeps the plugin's page source out of this package's type check.
-  const source = '../../agent-plugins/office/slides/mount.tsx';
-  const { mountSlides } = await import(/* @vite-ignore */ source) as { mountSlides(options: PackagedPageOptions): { destroy(): void } };
   const fake = fakeHost();
   const sent: string[] = [];
   const invoke = async (tool: string, input: object) => {
