@@ -1,3 +1,4 @@
+import { RosterLoadFailure } from "../RosterLoadFailure.js";
 import { useId, type Dispatch, type SetStateAction } from "react";
 import type { AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import { InfoTip, SecretInput } from "../kit.js";
@@ -211,7 +212,7 @@ function UsersContent({ controller, renderServerLabel }: {
   controller: UsersController; renderServerLabel: UsersBaseProps['renderServerLabel'];
 }) {
   const { users, roles, policies, canGrant, error, formOpen, setFormOpen, toggleError, notice, t, translate } = controller;
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <RosterLoadFailure title={t("Users")} detail={error} retry={controller.listRetry} t={t} />;
   if (!users || !roles || !policies) return <div className="notice">{t("Loading users…")}</div>;
   return (
     <div className="page">

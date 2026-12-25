@@ -48,6 +48,7 @@ export interface MembersController {
   /** `null` until the initial load settles — the caller renders a loading state. */
   members: AdminMember[] | null;
   error: string | null;
+  listRetry?: { run: () => void; pending: boolean };
 
   /** Per-row action state (Disable/Resend in-flight, error, notice), falling back to the empty
    *  state for a row with no action taken yet. */
@@ -155,7 +156,7 @@ function useMemberList(port: MembersPort, translate: Translate, queryScope: stri
     loadMoreError: describeIfError(list.data?.moreError, translate("failed to load members")),
     loadMore: () => readOneMore(list.data?.pages ?? 1, () => listLoader.load()),
   };
-  return { scopeRef, describeError, describeIfError, listKey, detailRoot, invalidate, members, error, listLoader, disable, resend, paging };
+  return { scopeRef, describeError, describeIfError, listKey, detailRoot, invalidate, members, error, listLoader, disable, resend, paging, listRetry: { run: list.refetch, pending: list.isFetching } };
 }
 
 function useMemberPanelState(port: MembersPort, queryScope: string, detailRoot: readonly string[]) {
@@ -294,6 +295,7 @@ export function useMembers({ port, translate, queryScope = "members" }: MembersD
   return {
     members,
     error,
+    listRetry: listState.listRetry,
 
     stateFor,
     onResendSignInLink,

@@ -72,7 +72,7 @@ export function useUsersRoster({ port, translate, queryScope, describeError }: U
   const { users, roles, policies, canGrant } = selectUsersList({ data: list.data });
   const error = list.error ? describeError(list.error, translate("failed to load users")) : null;
 
-  return { portRef, users, roles, policies, canGrant, error };
+  return { portRef, users, roles, policies, canGrant, error, listRetry: { run: list.refetch, pending: list.isFetching } };
 }
 
 export function useUsersCallerState({ portRef }: { portRef: ReturnType<typeof useUsersRoster>["portRef"] }, _optional: Record<string, never> = {}) {

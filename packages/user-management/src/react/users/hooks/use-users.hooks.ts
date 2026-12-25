@@ -85,6 +85,7 @@ export interface UsersController {
    */
   canGrant: boolean;
   error: string | null;
+  listRetry?: { run: () => void; pending: boolean };
 
   /** Whether the "New user" form is expanded. */
   formOpen: boolean;
