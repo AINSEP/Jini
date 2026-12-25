@@ -19,19 +19,23 @@ export function useBoardSnapshot({ board, store, onSaveFailure }: BoardCanvasPro
 function useThumbnails({ board, sync, onSaveFailure }: {
   board: CanvasSnapshot; sync: BoardSync; onSaveFailure: BoardCanvasProps['onSaveFailure'];
 }): void {
-  const captured = useRef(new Map<string, string>());
+  const captured = useMemo(() => new Map<string, string>(), [board.id, sync]);
   useEffect(() => {
+    const screenIds = new Set(board.screens.map(screen => screen.id));
+    for (const id of captured.keys()) {
+      if (!screenIds.has(id)) captured.delete(id);
+    }
     const controller = new AbortController();
     for (const screen of board.screens) {
       const signature = thumbnailSignature({ screen, board });
-      if (captured.current.get(screen.id) === signature) continue;
+      if (captured.get(screen.id) === signature) continue;
       void sync.thumbnail({ screenId: screen.id }, { signal: controller.signal })
-        .then(saved => { if (saved) captured.current.set(screen.id, signature); }, () => {
+        .then(saved => { if (saved && !controller.signal.aborted) captured.set(screen.id, signature); }, () => {
           if (!controller.signal.aborted) onSaveFailure?.('thumbnail');
         });
     }
     return () => controller.abort();
-  }, [board, sync, onSaveFailure]);
+  }, [board, captured, sync, onSaveFailure]);
 }
 
 function useSceneProjection({ controller, projected, live, board, sync, autoFit }: {
