@@ -48,7 +48,7 @@ function usePresentationDrop(ui: DocumentsUi, library?: LibraryBridge, open?: Of
       return summary;
     }
     const accepted = files.filter(({ name }) => /\.pptx$/iu.test(name));
-    if (!accepted.length) throw new Error('Drop PowerPoint (.pptx) files');
+    if (!accepted.length) throw new Error('Drop .pptx files');
     const summary = importMessage(await dropLibraryFiles(library!, accepted), t, locale);
     return [summary, accepted.length !== files.length ? t('Skipped unsupported files.') : ''].filter(Boolean).join(' ');
   } });
@@ -69,7 +69,7 @@ function DeckImportArea({ ui, drop, templates }: { templates: boolean; ui: Docum
   const { useT, FileDropHint } = ui;
   const t = useT();
   return <div className="jini-office-deck-drop" data-over={drop.over || undefined}>
-    <FileDropHint label={templates ? t('Drop PowerPoint (.pptx or .potx) files') : t('Drop PowerPoint (.pptx) files')} over={drop.over} busy={drop.busy} />
+    <FileDropHint label={templates ? t('Drop .pptx or .potx files') : t('Drop .pptx files')} over={drop.over} busy={drop.busy} />
   </div>;
 }
 
