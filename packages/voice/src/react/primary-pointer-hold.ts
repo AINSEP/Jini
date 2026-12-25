@@ -5,9 +5,9 @@ const POINTER = { trigger: "pointer" };
 
 export interface PointerHoldHandlers {
   onPointerDown(event: PointerEvent<Element>): void;
-  onPointerUp(): void;
-  onPointerCancel(): void;
-  onLostPointerCapture(): void;
+  onPointerUp(event?: PointerEvent<Element>): void;
+  onPointerCancel(event?: PointerEvent<Element>): void;
+  onLostPointerCapture(event?: PointerEvent<Element>): void;
 }
 
 /** Spread onto a hold-to-talk button: a primary-button hold lasts until release, even off the button. */
