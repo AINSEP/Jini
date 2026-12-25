@@ -1,6 +1,6 @@
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import type { IdentityRefreshPort } from "../../ports.js";
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 import { describeMembersError, emptyRowState, type RowActionState } from "../rules.js";
@@ -159,7 +159,7 @@ function useMemberList(port: MembersPort, translate: Translate, queryScope: stri
 }
 
 function useMemberPanelState(port: MembersPort, queryScope: string, detailRoot: readonly string[]) {
-  const resending = useMemo(() => new Set<string>(), [queryScope]);
+  const resending = useRef(new Map<string, Set<string>>());
   const [rowState, setRowState] = useState<Record<string, RowActionState>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [detailById, setDetailById] = useState<Record<string, AdminMember>>({});
@@ -185,7 +185,8 @@ function useMemberPanelState(port: MembersPort, queryScope: string, detailRoot: 
     setExpandedId(null);
     setDetailGeneration(0);
     setDetailById({});
-    setRowState({});
+    const pending = resending.current.get(queryScope) ?? [];
+    setRowState(Object.fromEntries(Array.from(pending, id => [id, { ...emptyRowState({}), resending: true }])));
     setConfirmingDisable(null);
   }, [queryScope]);
   return { rowState, setRowState, resending, expandedId, setExpandedId, detailById, setDetailById, confirmingDisable, setConfirmingDisable, expandedIdRef, detailGenerations, setDetailGeneration, detail, detailLoader };
@@ -218,9 +219,12 @@ function createMemberRowHandlers(ctx: MemberHandlersContext) {
   }
 
   async function onResendSignInLink(member: AdminMember) {
-    if (resending.has(member.id)) return;
+    if (scopeRef.current !== requestedScope) return;
+    const pending = resending.current.get(requestedScope) ?? new Set<string>();
+    if (pending.has(member.id)) return;
     // A second activation can arrive before the pending state renders.
-    resending.add(member.id);
+    pending.add(member.id);
+    resending.current.set(requestedScope, pending);
     patchRowState(member.id, { resending: true, error: null, notice: null });
     try {
       await resend.mutate({ input: member.email });
@@ -230,7 +234,8 @@ function createMemberRowHandlers(ctx: MemberHandlersContext) {
       if (scopeRef.current !== requestedScope) return;
       patchRowState(member.id, { resending: false, error: describeError(e, translate("Failed to send sign-in link.")) });
     } finally {
-      resending.delete(member.id);
+      pending.delete(member.id);
+      if (!pending.size) resending.current.delete(requestedScope);
     }
   }
 
