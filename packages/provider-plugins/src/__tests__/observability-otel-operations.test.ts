@@ -103,6 +103,26 @@ test('otel: a tagged incident inside an operation exports its label, ID, code an
   for (const hidden of ['jo@example.com', '415 555 0134', 'private-home']) assert.ok(!JSON.stringify(span).includes(hidden), hidden);
 });
 
+test.each([true, false])("otel: exports only allowed exception text (includeExceptionText=%s)", includeExceptionText => {
+  const exporter = new InMemorySpanExporter();
+  const port = createPort(CONFIG, exporter, { includeExceptionText });
+  const exact = "private phrase";
+  const deployment = "dep-tok-" + "Ab1".repeat(8);
+  const shortPrefix = "sk-" + "z9B".repeat(6);
+  const error = Object.assign(new Error(`Request failed: ${exact} ${deployment} ${shortPrefix} ${SECRET}`), { code: "ENOENT" });
+  port.reportError({ error, context: { operation: "tool.call", exactSecrets: [exact] } });
+  const attributes = exporter.getFinishedSpans()[0]?.events[0]?.attributes;
+  assert.equal(attributes?.["error.code"], "ENOENT");
+  for (const key of ["exception.message", "exception.stacktrace"]) {
+    if (includeExceptionText) {
+      assert.match(String(attributes?.[key]), /Request failed:/);
+      for (const secret of [exact, deployment, shortPrefix, SECRET]) assert.ok(!String(attributes?.[key]).includes(secret));
+    } else {
+      assert.ok(!Object.hasOwn(attributes!, key));
+    }
+  }
+});
+
 test("otel: reportError outside any tracker is its own ended root span", () => {
   const exporter = new InMemorySpanExporter();
   createPort(CONFIG, exporter, { scope: createAsyncScope() }).reportError({ error: Object.assign(new Error("x"), { code: "ECONNRESET" }), context: { operation: "backup.run", attributes: { jobName: "nightly", "backup.kind": "full" } } });
