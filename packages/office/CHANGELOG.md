@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.52
+
+- The optional peers accept more versions, so a host no longer gets an install warning for them: `parse5` is now `^8.0.0` (was exactly `8.1.1`) and `electron` also allows 44 and 45.
+
 ## 0.7.51
 
 - The document editor now sends every text it shows through `translate`, including the link, find, page setup, footnote, comment and slash menu texts, the word count and the page break label. The loading text of a library image shows the image name. Some keys carry `{names}`, such as `{count} words` and `Heading {level}`. The editor fills any that `translate` leaves in its result.

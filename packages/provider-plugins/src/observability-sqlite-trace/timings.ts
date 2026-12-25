@@ -137,16 +137,20 @@ function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, lau
   const diagnostic = hasAiDiagnostics ? "nullif(diagnostic_message, ''), " : '';
   const modelReason = `coalesce(${diagnostic}nullif(error_code, ''), NULL)`;
   const toolReason = `coalesce(${diagnostic}failure_stage, error_class)`;
-  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}${candidates?.definitions ?? ''}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id) AS (
-    SELECT kind, ${SPAN_NAME}, started_at, max(ended_at - started_at, 0), failed, outcome, attributes, trace_id,
-      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id
+  // A folded span stands for `calls` calls that spent `spent` milliseconds in all.
+  const repeated = (path: string, single: string) => `coalesce(json_extract(${ATTRIBUTES}, '$."${path}"'), ${single})`;
+  const elapsed = 'max(ended_at - started_at, 0)';
+  return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}${candidates?.definitions ?? ''}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id, calls, spent) AS (
+    SELECT kind, ${SPAN_NAME}, started_at, ${elapsed}, failed, outcome, attributes, trace_id,
+      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id,
+      ${repeated('repeat.count', '1')}, ${repeated('repeat.total_ms', elapsed)}
       FROM spans WHERE ${selected('spans')} AND kind <> 'budget'
-    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at, app, scenario, "commit", 'tool_calls:' || tool_call_id
+    UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at, app, scenario, "commit", 'tool_calls:' || tool_call_id, 1, ${elapsed}
       FROM tool_calls WHERE ${selected('tool_calls')}${hasAbandoned ? ' AND abandoned = 0' : ''}
     UNION ALL SELECT 'turn', coalesce(nullif(model, ''), 'model'), started_at, max(ended_at - started_at, 0),
-      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch}, started_at, app, scenario, "commit", 'turns:' || turn_id FROM turns WHERE ${selected('turns')}
+      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch}, started_at, app, scenario, "commit", 'turns:' || turn_id, 1, ${elapsed} FROM turns WHERE ${selected('turns')}
     UNION ALL SELECT 'run', coalesce(nullif(agent_id, ''), nullif(model, ''), 'run'), started_at, max(ended_at - started_at, 0),
-      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch}, ${aiSettlement}, app, scenario, "commit", 'runs:' || trace_id FROM runs WHERE ${selected('runs')}
+      coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch}, ${aiSettlement}, app, scenario, "commit", 'runs:' || trace_id, 1, ${elapsed} FROM runs WHERE ${selected('runs')}
   )`;
 }
 
@@ -210,7 +214,8 @@ export async function withTraceFile<T>(
   }
 }
 
-const percentile = (share: number) => `min(CASE WHEN position * 100 >= total * ${share} THEN duration END)`;
+/** Nearest rank over calls, not rows: a folded row counts as its `calls` at their mean duration. */
+const percentile = (share: number) => `min(CASE WHEN position * 100 >= total * ${share} THEN typical END)`;
 
 // Keep the same newest rows in the counts, percentiles and failure reasons, including tied starts.
 const SAMPLE_ORDER = 'started_at DESC, app, scenario, "commit", trace_id, sample_id';
@@ -270,15 +275,16 @@ export async function readTraceTimings(source: TraceTimingSource, query: TraceTi
     ${groups.newest} recent AS (
       SELECT * FROM eligible ORDER BY ${SAMPLE_ORDER} LIMIT ?
     ), ranked AS (
-      SELECT kind, name, started_at, duration, failed,
-        row_number() OVER (PARTITION BY kind, name ORDER BY duration) AS position,
-        count(*) OVER (PARTITION BY kind, name) AS total
-      FROM (SELECT * FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
+      SELECT kind, name, started_at, duration, failed, calls, spent, typical,
+        sum(calls) OVER (PARTITION BY kind, name ORDER BY typical) AS position,
+        sum(calls) OVER (PARTITION BY kind, name) AS total
+      FROM (SELECT *, CASE WHEN calls = 1 THEN duration ELSE CAST(round(spent * 1.0 / calls) AS INTEGER) END AS typical
+        FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
     ), grouped AS (
-      SELECT kind, name, count(*) AS total_count, sum(failed) AS failed_count,
+      SELECT kind, name, sum(calls) AS total_count, sum(failed) AS failed_count,
         ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
-        max(duration) AS max_ms, sum(duration) AS total_ms, max(started_at) AS last_seen
-      FROM ranked GROUP BY kind, name HAVING count(*) >= ?
+        max(duration) AS max_ms, sum(spent) AS total_ms, max(started_at) AS last_seen
+      FROM ranked GROUP BY kind, name HAVING sum(calls) >= ?
     ), groups AS (
       SELECT grouped.*${groups.age} FROM grouped ${groups.join} ORDER BY ${groups.order} LIMIT ?
     )

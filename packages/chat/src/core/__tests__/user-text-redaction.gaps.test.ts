@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { redactUserMessage, redactUserText } from '../user-text-redaction.js';
 
 describe('redactUserText', () => {
+  it('removes quoted values inside brackets, keeping placeholders and signed links', () => {
+    const input = 'password={"correct horse"} apiKey={ "abc123def456" } token=["aaaa1111","bbbb2222"]';
+    expect(redactUserText({ text: input })).toMatchObject({
+      text: 'password={"[token removed]"} apiKey={ "[token removed]" } token=["[token removed]","[token removed]"]',
+      secretRedacted: true, count: 4,
+    });
+    const kept = 'password={"{pwd}"} https://x.test/a?X-Amz-Signature=3f9c2a7d4b1e8c6a5d0f9e2b7c4a1d8e '
+      + 'key=3f9c2a7d4b1e8c6a5d0f9e2b7c4a1d8e';
+    expect(redactUserText({ text: kept }).text).toBe(kept);
+  });
+
   it('still removes Slack tokens through the shared base rules', () => {
     const token = 'xox' + 'p-' + 'abcdefghijklmnopqrstu';
     const result = redactUserText({ text: `use ${token} please` });
