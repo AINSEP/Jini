@@ -122,13 +122,18 @@ export function startWebhookDeliveryWorker(
 
   const tick = (): Promise<void> => {
     if (controller.signal.aborted) return Promise.resolve();
-    running ??= runPass().then(
+    if (running) return running;
+    // Publish the shared promise before calling host code, which may reenter tick or stop.
+    let start!: (pass: Promise<unknown>) => void;
+    const pending = new Promise<unknown>((resolve) => { start = resolve; });
+    running = pending.then(
       () => undefined,
       (error: unknown) => {
         if (log) log(describeWebhookTickError({ error }));
         else logger.error({ message: WEBHOOK_DELIVERY_FAILED_LINE }, { error });
       },
     ).finally(() => { running = undefined; });
+    start(runPass());
     return running;
   };
 

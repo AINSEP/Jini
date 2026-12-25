@@ -176,3 +176,19 @@ test("the node scheduler fires its interval and timeout and cancels them", async
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(fired, 1);
 });
+
+test("a synchronous nested tick joins the current pass", async () => {
+  let calls = 0;
+  let nested: Promise<void> | undefined;
+  const worker = startWebhookDeliveryWorker({
+    processDue: (): Promise<void> => {
+      if (++calls === 1) nested = worker.tick();
+      return Promise.resolve();
+    },
+  }, { scheduler: fakeScheduler().scheduler });
+  const first = worker.tick();
+  assert.equal(nested, first);
+  await first;
+  assert.equal(calls, 1);
+  await worker.stop();
+});
