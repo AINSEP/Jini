@@ -1,13 +1,13 @@
 import type { AddressInfo } from "node:net";
 
 import express from "express";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { productCheckoutWhenReady } from "@jini-ai/cms/public-http/routes/site/product-checkout";
 import { serveStorefrontProduct, serveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
 import { mountJsonRoute } from "@jini-ai/http-kit";
 import { registerCommerceStorefront } from "../storefront.js";
-import type { CommerceRuntime, CommerceStorefrontStatus } from "../types.js";
+import type { CommerceCatalogReader, CommerceRuntime, CommerceStorefrontStatus } from "../types.js";
 import type { CommerceStorefrontWeb } from "../web.js";
 
 const READY: CommerceStorefrontStatus = { active: true, ready: true, reason: null, checkoutOrigin: "https://shop.example" };
@@ -18,7 +18,11 @@ const servers: Array<{ close(): void }> = [];
 afterEach(() => { for (const server of servers.splice(0)) server.close(); });
 
 async function mount(
-  { status = async () => READY, web = {} }: { status?: () => Promise<CommerceStorefrontStatus>; web?: Partial<CommerceStorefrontWeb> } = {},
+  { status = async () => READY, web = {}, catalog = { listProducts: async () => [], findProduct: async () => null } }: {
+    status?: () => Promise<CommerceStorefrontStatus>;
+    web?: Partial<CommerceStorefrontWeb>;
+    catalog?: CommerceCatalogReader;
+  } = {},
 ) {
   let statusReads = 0;
   const warnings: string[] = [];
@@ -35,8 +39,7 @@ async function mount(
   const app = express();
   app.use(express.json());
   registerCommerceStorefront({
-    router: app, workspaceId: "ws", runtime,
-    catalog: { listProducts: async () => [], findProduct: async () => null },
+    router: app, workspaceId: "ws", runtime, catalog,
     ports: { newId: () => "ref-1", logger: {
       info: () => {}, error: () => {},
       warn: ({ message }, { error } = {}) => { warnings.push(message); causes.push(error); },
@@ -145,6 +148,24 @@ describe("commerce product pages", () => {
     reportFault: () => ({ errorId: "ref-2" }),
     sendFault: (html) => { res.status(500).send(html); },
     faultHtml: ({ errorId }, { message }) => `${message} ${errorId}`,
+  });
+
+  test("reuses the gate's readiness for the product lookup and checkout decoration", async () => {
+    const findProduct = vi.fn<CommerceCatalogReader["findProduct"]>(async () => ({
+      id: "p1", slug: "mug", title: "Mug", priceId: "price-1", price: 1200, currency: "USD",
+    }));
+    const decorate = vi.fn<typeof productCheckoutWhenReady>(async ({ html }) => html + "<button>Buy</button>");
+    const { get, statusReads } = await mount({
+      catalog: { listProducts: async () => [], findProduct },
+      web: { productPages, productServing: { serveStorefrontProducts, serveStorefrontProduct, productCheckoutWhenReady: decorate } },
+    });
+
+    expect(await get("/products/mug")).toEqual({ status: 200, body: "<main>product</main><button>Buy</button>" });
+    expect(statusReads()).toBe(1);
+    expect(findProduct).toHaveBeenCalledExactlyOnceWith({ idOrSlug: "mug" }, { readiness: READY });
+    expect(decorate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ priceId: "price-1", productSlug: "mug" }), { readiness: READY },
+    );
   });
 
   test("render through the host's page ports and answer a missing product", async () => {
