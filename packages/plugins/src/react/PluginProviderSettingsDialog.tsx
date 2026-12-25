@@ -2,7 +2,7 @@ import { agentHandle, type AgentHandleProps } from "@jini-ai/core/agent-handles"
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import { interpolate, type Translate } from '@jini-ai/core/text';
 
-import { useEffect, useId, useRef, type ComponentType, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 /**
  * @file A provider plugin's secure settings card (2026-10-26): Plugins → Installed (or Downloaded) →
@@ -140,6 +140,8 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
   const { card, values, setValue, save, useSavedKey: selectSavedKey, saving, error, t } = useSettings({ pluginId: plugin.id });
   const fieldId = useId();
   const applying = useRef(false);
+  const [applyFailed, setApplyFailed] = useState(false);
+  const message = applyFailed ? t("failed to save plugin settings") : error;
   const fields = card?.fields ?? [];
   // Presence only: a saved alternate secret satisfies the same manifest rule as an entered value.
   const effectiveValues = Object.fromEntries(fields.map(field => [field.name,
@@ -149,11 +151,17 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
   async function applySettings(apply: () => Promise<boolean>): Promise<void> {
     if (!card || saving || applying.current) return;
     applying.current = true;
+    setApplyFailed(false);
+    let accepted: boolean;
     try {
-      if (await apply()) onSaved();
+      accepted = await apply();
+    } catch {
+      setApplyFailed(true);
+      return;
     } finally {
       applying.current = false;
     }
+    if (accepted) onSaved();
   }
 
   return (
@@ -171,7 +179,7 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
               onChange={(value) => { if (!saving && !applying.current) setValue({ name: field.name, value }); }} handle={`${agentHandleBase}-setting-${handleWords({ name: field.name })}`} pluginName={plugin.name} t={t} />
           ))}
         </fieldset>
-        {error ? <p className="save-error" role="alert">{error}</p> : null}
+        {message ? <p className="save-error" role="alert">{message}</p> : null}
         <SettingsFooter shown={card !== null} saving={saving} pluginName={plugin.name} agentHandleBase={agentHandleBase} onClose={onClose} t={t} Button={Button} />
       </form>
     </Dialog>

@@ -148,6 +148,22 @@ describe('PluginProviderSettingsDialog', () => {
     expect(active.events).toContainEqual(['set', { name: 'region', value: 'retry' }]);
   });
 
+  it('allows a retry after a rejected request without reporting success for it', async () => {
+    let attempts = 0;
+    const rendered = render({ card: card(), save: async () => {
+      if (++attempts === 1) throw new Error('offline');
+      return true;
+    } });
+    const submit = formOf(rendered.dialogs[0]!.children).props.onSubmit;
+    submit({ preventDefault() {} });
+    await flush();
+    expect(rendered.events).not.toContain('saved');
+    submit({ preventDefault() {} });
+    await flush();
+    expect(attempts).toBe(2);
+    expect(rendered.events).toContain('saved');
+  });
+
   it('while saving: pending dialog, disabled Cancel and saved-key action, disabled spinner Save; shows the error line', async () => {
     const rendered = render({ card: card({ store: 'project', keyId: 'k1', usedByThisSite: false }), saving: true, error: 'Bad key' });
     expect(rendered.dialogs[0]!.pending).toBe(true);
