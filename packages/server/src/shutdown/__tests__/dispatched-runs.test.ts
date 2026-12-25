@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryEventLog, createRunLifecycle, type AgentExecutor } from '@jini-ai/daemon';
 import { createDispatchedRuns } from '../dispatched-runs.js';
 
@@ -38,6 +38,29 @@ describe('createDispatchedRuns', () => {
     await runs.end({ signal: new AbortController().signal });
 
     expect(await lifecycle.get({ runId: run.id })).toMatchObject({ state: 'running' });
+  });
+
+  it.each(['external finish', 'dispatch rejection'] as const)('forgets a dispatch after %s', async (outcome) => {
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const get = vi.spyOn(lifecycle, 'get');
+    const runs = createDispatchedRuns({ lifecycle });
+    const error = new Error('Could not dispatch');
+    const executor = runs.track({ executor: {
+      async run(): Promise<void> {
+        if (outcome === 'dispatch rejection') throw error;
+      },
+    } as unknown as AgentExecutor });
+    const { run } = await lifecycle.start({ contextRef: 'shutdown' });
+    const dispatch = executor.run({ runId: run.id, agentId: 'stub', prompt: 'work', cwd: '/' });
+    if (outcome === 'dispatch rejection') {
+      await expect(dispatch).rejects.toBe(error);
+    } else {
+      await dispatch;
+      await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+    await runs.end({ signal: AbortSignal.abort() });
+    expect(get).not.toHaveBeenCalled();
   });
 
   it('records a run that has not stopped by the deadline without waiting further', async () => {

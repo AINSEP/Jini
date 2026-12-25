@@ -53,7 +53,7 @@ export const WRAPPED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before
 ));
 // The second and later strings of a list. A whole labelled list is found first, from its label forward,
 // so text with no such list costs nothing more. A last string with no closing quote runs to the line end.
-// One match holds a bounded number of items, far beyond a real list, so a huge one cannot overflow.
+// One match holds a bounded number of strings, far beyond a real list, so a huge one cannot overflow.
 // An item is a string or a word such as `null` or `1`; a string before `:` is a key and ends the list. Brackets may open or close around a comma, at any
 // nesting; depth is not counted, because a pattern that nests could overflow on a huge list.
 // Only an item after a comma may be unclosed: before the first comma it would be tried against every
@@ -76,7 +76,8 @@ export const LISTED_STARTS: readonly NamedStart[] = WRAPPED_NAMES.map(({ before,
 // Strings held in an object under a label that names a secret, one object inside it included. A schema
 // describes the secret and holds none.
 const SCHEMA = String.raw`[^{}]{0,256}?(?<![\w$])type\\?["']?\s{0,8}:\s{0,8}\\?["'](?:string|number|integer|boolean|object|array|null)\\?["']`;
-const OBJECT_PART = String.raw`${LISTED_STRING}|[^{}"'\\]{1,256}|\\(?!["'])|\{[^{}]{0,2048}\}`;
+const INNER_OBJECT = String.raw`\{[^{}]{0,2048}(?:\{[^{}]{0,2048}\}[^{}]{0,2048}){0,64}\}`;
+const OBJECT_PART = String.raw`${LISTED_STRING}|[^{}"'\\]{1,256}|\\(?!["'])|${INNER_OBJECT}`;
 const OBJECT_NAME = String.raw`(?<![A-Za-z0-9])(?:${LABELED_SECRET_LABELS})${KEY_END}\s{0,64}[:=]\s{0,64}\{`;
 export const OBJECT_START: NamedStart = {
   start: String.raw`()([:\[(,]\s{0,64})`,
