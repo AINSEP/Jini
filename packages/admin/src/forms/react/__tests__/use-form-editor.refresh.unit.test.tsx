@@ -38,11 +38,13 @@ function deferred<T>() {
 }
 
 function mount({ port, events, formId = "f1" }: { port: AdminFormsPort; events?: FormsEventsPort; formId?: string }) {
-  return renderHook(({ id }: { id: string }) => {
+  const navigate = vi.fn();
+  const hook = renderHook(({ id }: { id: string }) => {
     const invalidate = useInvalidate();
-    const editor = useFormEditor({ formId: id, tab: "fields", port, catalog: fakeFormsCatalog(), navigate: vi.fn(), t: (key: string) => key, ...(events ? { events } : {}) });
+    const editor = useFormEditor({ formId: id, tab: "fields", port, catalog: fakeFormsCatalog(), navigate, t: (key: string) => key, ...(events ? { events } : {}) });
     return { editor, invalidate };
   }, { initialProps: { id: formId } });
+  return { ...hook, navigate };
 }
 
 describe("useFormEditor — version-aware refresh", () => {
