@@ -274,11 +274,22 @@ function createStopRecorder({ queue, appendEvent, reportInternalError }: {
   reportInternalError: (context: RunLifecycleInternalErrorContext) => void;
 }) {
   return (record: RunRecord, runId: string): void => {
-    const pending = queue.enqueue(record, async () => {
+    // Finish can seal the queue while media preparation still blocks this task.
+    // Whichever path claims this attempt's write first consumes it exactly once.
+    const write = async (): Promise<void> => {
+      if (record.pendingStop !== write) return;
+      delete record.pendingStop;
+      try {
+        await appendEvent({ record, runId, event: 'stop-requested', data: {} });
+      } catch (error) {
+        reportInternalError({ source: 'stop-request', runId, error });
+      }
+    };
+    record.pendingStop = write;
+    void queue.enqueue(record, async () => {
       if (queue.isSealed(record) || isTerminalRunState({ state: record.status.state })) return;
-      await queue.appending(record, () => appendEvent({ record, runId, event: 'stop-requested', data: {} }));
-    });
-    void pending.catch(error => reportInternalError({ source: 'stop-request', runId, error }));
+      await queue.appending(record, write);
+    }).catch(error => reportInternalError({ source: 'stop-request', runId, error }));
   };
 }
 

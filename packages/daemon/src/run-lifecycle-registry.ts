@@ -26,6 +26,7 @@ export interface RunRecord {
   };
   resumable: boolean;
   /** The most recent cancellation request, if any — replayed to a listener that subscribes after `cancel()` already fired (see `onCancelRequested`). */
+  pendingStop?: () => Promise<void>;
   lastCancelRequest: RunCancelRequest | undefined;
   cancelListeners: Set<(request: RunCancelRequest) => void>;
   subscribers: Set<(event: RunProtocolEvent) => void>;

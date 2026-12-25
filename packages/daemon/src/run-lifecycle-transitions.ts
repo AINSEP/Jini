@@ -105,6 +105,8 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
   // No queue, no extra tick: 'end' is appended exactly as it was before the offload existed.
   const unseal = sealEmits === undefined ? undefined : await sealEmits(record);
   try {
+    // A bounded queue drain can leave the stop request behind a slow emit.
+    if (record.pendingStop) await record.pendingStop();
     // Only when something is held, so a run without held stderr gets no extra tick.
     if (record.heldStderr !== undefined) await flushHeldStderr({ runId: finishInput.runId, record, eventLog });
     const endPayload: RunEndPayload = {
