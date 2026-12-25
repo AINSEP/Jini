@@ -251,6 +251,16 @@ it('trims the shared tail to the latest tailKeepChars only once it grows past tw
   expect(tails).toEqual(['aa\n', 'aa\nbb\n', '\ncc\n', '\ncc\ndd\n']);
 });
 
+it('clears a disabled tail even without output and skips formatting discarded lines', async () => {
+  const retain = { outputTail: 'previous' };
+  const formatTailLine = vi.fn(({ line }: { line: string }) => line);
+  const options = { retain, tailKeepChars: 0, formatTailLine };
+  await pump(() => undefined, options);
+  expect(retain.outputTail).toBe('');
+  expect(await pump(write => write('next'), options)).toEqual(['next\n']);
+  expect(formatTailLine).not.toHaveBeenCalled();
+});
+
 it('keeps an empty tail if the host sets the retained length to zero', async () => {
   const retain = { outputTail: '' };
   const output = await pump(write => write('first\nsecond'), { retain, tailKeepChars: 0 });

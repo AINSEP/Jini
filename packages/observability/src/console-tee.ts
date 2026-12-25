@@ -74,10 +74,6 @@ function retainTail(
   { retain, line }: { retain: RetainedOutputTail; line: string },
   { tailKeepChars = DEFAULT_TAIL_KEEP_CHARS }: { tailKeepChars?: number } = {},
 ): void {
-  if (tailKeepChars === 0) {
-    retain.outputTail = "";
-    return;
-  }
   retain.outputTail += line;
   // Amortize tail copies across small log lines: trim only once the tail doubles, then keep the latest window.
   if (retain.outputTail.length > 2 * tailKeepChars) retain.outputTail = retain.outputTail.slice(-tailKeepChars);
@@ -101,6 +97,8 @@ export function createRedactedOutputSink(
     tailKeepChars = DEFAULT_TAIL_KEEP_CHARS, formatTailLine,
   }: RedactedOutputSinkOptional = {},
 ): Writable {
+  // Clear stale output even if this child emits no lines.
+  if (retain && tailKeepChars === 0) retain.outputTail = "";
   const decoder = new StringDecoder("utf8");
   let pending = "";
   let oversized = false;
@@ -113,7 +111,7 @@ export function createRedactedOutputSink(
       if (long || oversized) onCut?.();
       const shown = long ? `${safe.slice(0, Math.max(0, maxLength - CUT_MARKER.length))}${CUT_MARKER}`.slice(0, maxLength) : safe;
       const line = `${shown}\n`;
-      if (retain) {
+      if (retain && tailKeepChars !== 0) {
         retainTail({ retain, line: formatRetainedLine(line, formatTailLine, onFailure) }, { tailKeepChars });
       }
       sink.write(line);
