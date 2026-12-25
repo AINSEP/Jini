@@ -5,6 +5,7 @@ import type { KitChatPaneProps, KitChatSettingsDialogProps, KitJiniChatProviderP
 import type { ConfirmDialog } from "../../../react/index.js";
 import type { SkillInstallConfirmation } from "../../../screens/skills/SkillInstallConfirmation.js";
 import type { DockCleanupHeaderProps, DockChatCleanup, DockChatCleanupPanel, UseDockChatCleanup } from "./DockCleanupHeader.js";
+import type { AssistantDockProps } from "./AssistantDock.js";
 import type { AssistantDockState } from "./AssistantDock.state.hooks.js";
 import type { FailureSurfaceContext } from "./AgentFailureCard.hooks.js";
 import type { DockLeadingAccessory } from "./DockLeadingAccessory.js";
@@ -17,7 +18,7 @@ import { chatPaneSessionProps, chatPaneChromeProps, chatPaneComposerProps } from
 import { KeptPaneHeader } from "./KeptPaneHeader.js";
 
 type DockState = AssistantDockState;
-type PaneProps = DockHeaderSlots & {
+type PaneProps = DockHeaderSlots & Pick<AssistantDockProps, "behaviorSettings"> & {
   dock: DockState;
   kit: {
     FailureSurfaceProvider: ComponentType<ComponentProps<typeof FailureSurfaceContext.Provider>>;
@@ -82,7 +83,7 @@ export function bindDockChatPane({ kit, hooks, deps }: {
    */
   const midRunMessagePoster = createMidRunMessagePoster({ baseUrl, fetch }, { onSecretRedacted });
   const paneDeps = { ...deps, typedAnswerPoster, midRunMessagePoster };
-  return function BoundDockChatPane(props: Pick<PaneProps, "dock"> & DockHeaderSlots, _optional = {}) {
+  return function BoundDockChatPane(props: Pick<PaneProps, "dock" | "behaviorSettings"> & DockHeaderSlots, _optional = {}) {
     return <DockChatPane {...props} kit={kit} hooks={hooks} deps={paneDeps} />;
   };
 }
@@ -109,14 +110,14 @@ function useMessageSaveNotices(failures: ReadonlyMap<string, string> | undefined
 }
 
 /** The dock's view: providers, the failure/skill surfaces, the drop zone around the chat pane, and its dialogs. */
-function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): ReactElement {
+function DockChatPaneContents({ dock, kit, hooks, deps, behaviorSettings, ...slots }: PaneProps): ReactElement {
   const { JiniChatProvider, FailureSurfaceProvider, SkillInstallConfirmation, ConfirmDialog, ChatSettingsDialog, ChatCleanupPanel } = kit;
   const { skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, dockSettingsMenuSections, toolCallOptions, replyLengthOptions } = deps;
   const { ChatPaneView, renderers, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, chatSettings, agentPermissions, executionPolicy, pageActivationError, chats, skillInstall, discoveryDraft, captureComposerClick, folderDrop, failureSurface } = dock;
   // One cleanup per dock, here rather than in the header: its toggle lives in the More settings
   // dialog while its ticking and pins drive the header's switcher, so both must read one state.
   const chatCleanup = hooks.useDockChatCleanup({ t, locale, untitled: chatI18n.t("Untitled") });
-  const { header, ...chrome } = chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots });
+  const { header, ...chrome } = chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots, ...(behaviorSettings ? { behaviorSettings } : {}) });
   const paneKey = dockPaneKey(chats);
   const messageNotices = useMessageSaveNotices(chats.messageSaveFailures, chatI18n);
   const conversationFailure = { title: t({ key: "The assistant conversation could not open." }),
@@ -156,7 +157,7 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
       </AdminRecoveryBoundary>}
       </KeptPaneHeader>
       <ConfirmDialog {...conversationDelete.dialog} />
-      <ChatSettingsDialog open={chatSettings.open} onClose={chatSettings.close} t={(key) => t({ key })}
+      <ChatSettingsDialog {...behaviorSettings} open={chatSettings.open} onClose={chatSettings.close} t={(key) => t({ key })}
         displaySections={dockSettingsMenuSections({ t: (key) => t({ key }), toolCallOptions, replyLengthOptions }, { display: chatDisplay, agentPlugins })} permissions={agentPermissions}
         displayExtra={<ChatCleanupPanel cleanup={chatCleanup} confirm={conversationDelete.confirm} />} />
       </div>

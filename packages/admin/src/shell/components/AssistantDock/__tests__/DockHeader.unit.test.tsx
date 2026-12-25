@@ -219,6 +219,13 @@ describe("DockHeader subagents indicator and delete gate", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("omits the subagents indicator when the preference moved to behavior settings", () => {
+    const useSubagentsSettingsHook = vi.fn(() => ({ tooltipKey: "Subagents are on" }));
+    render(<DockHeader {...headerProps({ useSubagentsSettingsHook, hideSubagentsIndicator: true })} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(useSubagentsSettingsHook).not.toHaveBeenCalled();
+  });
+
   it("gates a conversation delete behind the admin's danger confirm dialog, naming the conversation", async () => {
     const seen: KitConversationListProps[] = [];
     const listKit = fakeAdminKit({ chat: { ConversationList: (props: KitConversationListProps) => { seen.push(props); return null; } } });
