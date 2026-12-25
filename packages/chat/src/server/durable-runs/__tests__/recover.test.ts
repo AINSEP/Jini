@@ -289,6 +289,17 @@ describe("durable recovery: terminal failure details", () => {
       .toBe(`The assistant could not continue within its recovery limits. Saved work is above. ${reason}`);
   });
 
+  it("uses the recovery limit when only startup chatter and raw events were saved", async () => {
+    const h = harness({ probe: "dead", run: { recoveryCount: RECOVERY_LIMIT }, events: [
+      { kind: "raw", line: "Reading prompt from stdin..." },
+      { kind: "raw", line: JSON.stringify({ type: "init" }) },
+    ] });
+    expect(await h.recovery.recover({ messageId: "answer", trigger: "boot" }, {})).toBe("finalized");
+    expect(h.settlements[0]!.events.at(-1)).toEqual({
+      kind: "status", code: "run_terminal_recovery_exhausted", label: EXHAUSTED_NOTICE, detail: `Tried ${RECOVERY_LIMIT} times`,
+    });
+  });
+
   it("does not duplicate the exit when it is already the last diagnostic", async () => {
     const detail = "exit code 2, signal none, resumable no";
     const h = harness({ probe: "dead", run: { recoveryCount: RECOVERY_LIMIT }, events: [

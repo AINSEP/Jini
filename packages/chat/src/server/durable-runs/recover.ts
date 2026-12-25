@@ -1,3 +1,4 @@
+import { isDisplayDiagnostic } from "../../core/run-events/display-diagnostic.js";
 import { durableLaunch } from "./accept.js";
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { recoveredRunEvents } from "../../core/index.js";
@@ -135,7 +136,7 @@ function lastDiagnosticLine({ diagnostics }: { diagnostics: string }, _optional 
   // complete stage/cause block; a last-line/300-character tail erased its useful context.
   const startup = diagnostics.lastIndexOf('Startup stage:');
   if (startup >= 0) return startupFailureMessage({ stage: 'saved startup failure', error: diagnostics.slice(startup) }, {});
-  return diagnostics.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).at(-1)?.slice(0, 300);
+  return diagnostics.split(/\r?\n/).map((line) => line.trim()).findLast(isDisplayDiagnostic)?.slice(0, 300);
 }
 
 function exclusion({ run }: { run: DurableRun }, _options = {}): boolean {

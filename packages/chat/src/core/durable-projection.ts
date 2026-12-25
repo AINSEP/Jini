@@ -1,3 +1,4 @@
+import { isDisplayDiagnostic } from './run-events/display-diagnostic.js';
 import { processExitNotice } from './run-events/process-exit.js';
 import { failureReason, fromThrown } from '@jini-ai/core/redaction';
 import { CONTINUATION_DIVIDER } from "./durable-runs/continuation.js";
@@ -115,13 +116,10 @@ const VISIBLE_REASON_LIMIT = 200;
 
 type SavedFailure = NonNullable<ReturnType<typeof savedFailureRecord>>;
 
-/** What a CLI prints as it starts, not why it failed: often the last stderr line when it dies early. */
-const STARTUP_NOTICE = /^Reading (?:prompt|additional input) from stdin\b/;
-
 function reportedFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
   const { vendorMessage, stderrTail } = failure;
-  return vendorMessage?.split('\n', 1)[0]?.trim()
-    || stderrTail?.split('\n').map((entry) => entry.trim()).findLast((entry) => entry && !STARTUP_NOTICE.test(entry));
+  return vendorMessage?.split('\n').map(line => line.trim()).find(isDisplayDiagnostic)
+    ?? stderrTail?.split('\n').map(line => line.trim()).findLast(isDisplayDiagnostic);
 }
 
 /** The one line that says what went wrong, from whatever the record has. */
@@ -171,8 +169,10 @@ function failedRunNotice(events: ChatMessage['events']): string {
   const notice = lastTerminalNotice(events);
   if (notice?.kind !== 'status') return 'This turn failed.';
   const exit = savedProcessExit(notice);
-  if (!exit) return terminalStatusText({ notice, canceled: false });
-  return exit.preceding ? terminalStatusText({ notice: { ...notice, detail: exit.preceding }, canceled: false }) : exit.reason;
+  const detail = (exit?.preceding ?? notice.detail)?.split('\n').filter(isDisplayDiagnostic).join('\n');
+  if (exit && !detail) return exit.reason;
+  const label = isDisplayDiagnostic(notice.label) ? notice.label : 'This turn failed.';
+  return terminalStatusText({ notice: { ...notice, label, ...(detail ? { detail } : { detail: '' }) }, canceled: false });
 }
 
 /** Cancellation is an ordinary decision; saved process diagnostics remain available to the host.
