@@ -59,8 +59,8 @@ function focusedRegion({ document, regions }: { document: Document; regions: Rea
   return undefined;
 }
 
-function activeRegion({ regions, focused }: { regions: ReadonlyMap<Element, ContextRegion>; focused: ContextRegion | undefined }) {
-  const rendered = [...regions.values()].filter(region => region.element.getRootNode() === region.element.ownerDocument && renderedElement({ element: region.element }));
+function activeRegion({ document, regions, focused }: { document: Document; regions: ReadonlyMap<Element, ContextRegion>; focused: ContextRegion | undefined }) {
+  const rendered = [...regions.values()].filter(region => region.element.getRootNode() === document && renderedElement({ element: region.element }));
   // A visible private modal must still suppress the background publication.
   const modal = rendered.findLast(region => region.modal);
   if (modal) return modal;
@@ -106,7 +106,7 @@ export function createDomPageContextReader(
     readContext(): PageContext {
       if (disposed || document.visibilityState === 'hidden') return emptyContext();
       if (document.activeElement?.closest(PRIVATE_CONTEXT)) return emptyContext();
-      const region = activeRegion({ regions, focused });
+      const region = activeRegion({ document, regions, focused });
       return region && isPublicContext(region.element) ? boundedContext(region) : emptyContext();
     },
     dispose,

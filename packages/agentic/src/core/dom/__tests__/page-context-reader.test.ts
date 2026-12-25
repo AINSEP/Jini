@@ -69,3 +69,19 @@ it('bounds identifiers and filters private, hidden and unrelated item elements',
     reader.dispose();
   }
 });
+
+it('stops reading a published region moved to another document', () => {
+  const root = document.createElement('main');
+  document.body.append(root);
+  const reader = createDomPageContextReader({ document });
+  const read = vi.fn(() => ({ route: '/records' }));
+  try {
+    reader.publish({ element: root, read });
+    expect(reader.readContext().route).toBe('/records');
+    document.implementation.createHTMLDocument().body.append(root);
+    expect(reader.readContext().route).toBe('');
+    expect(read).toHaveBeenCalledTimes(1);
+  } finally {
+    reader.dispose();
+  }
+});
