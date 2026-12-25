@@ -78,7 +78,12 @@ it('accepts the other spellings of the search and describe arguments', async () 
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
     ...Array(4).fill(origin + 'posts.read'), origin + 'search?q=posts&limit=3', origin + 'search?q=posts&limit=8',
   ]);
-  expect(await call({ name: 'describe_tool', input: { id: 'posts.read', name: 'posts.write' } })).toMatchObject({ isError: true });
+  expect(await call({ name: 'describe_tool', input: { id: 'posts.read', name: 'posts.write' } })).toEqual({
+    isError: true, code: 'INVALID_TOOL_INPUT', error: 'Expected one value for id',
+  });
+  expect(await call({ name: 'search_tools', input: {} })).toEqual({
+    isError: true, code: 'INVALID_TOOL_INPUT', error: 'Expected search query',
+  });
   expect(fetcher).toHaveBeenCalledTimes(6);
 });
 
