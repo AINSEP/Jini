@@ -118,6 +118,16 @@ export function startWebhookDeliveryWorker(
   const controller = new AbortController();
   let running: Promise<void> | undefined;
 
+  // A host reporter can return a promise despite the void callback contract.
+  // Observe failures without delaying retries or shutdown on that promise.
+  const reportBestEffort = async (report: () => void): Promise<void> => {
+    try {
+      await report();
+    } catch {
+      // Timer callbacks cannot propagate reporting errors.
+    }
+  };
+
   const runPass = async () => required.processDue({ signal: controller.signal });
 
   const tick = (): Promise<void> => {
@@ -128,13 +138,10 @@ export function startWebhookDeliveryWorker(
     const pending = new Promise<unknown>((resolve) => { start = resolve; });
     running = pending.then(
       () => undefined,
-      async (error: unknown) => {
-        try {
-          if (log) await log(describeWebhookTickError({ error }));
-          else await logger.error({ message: WEBHOOK_DELIVERY_FAILED_LINE }, { error });
-        } catch {
-          // Reporting is best effort. Timer-driven ticks have no rejection handler.
-        }
+      (error: unknown) => {
+        void reportBestEffort(() => log
+          ? log(describeWebhookTickError({ error }))
+          : logger.error({ message: WEBHOOK_DELIVERY_FAILED_LINE }, { error }));
       },
     ).finally(() => { running = undefined; });
     start(runPass());
@@ -152,8 +159,9 @@ export function startWebhookDeliveryWorker(
     const outcome = await Promise.race([running, late]);
     grace.cancel();
     if (outcome === "late") {
-      if (log) log(WEBHOOK_DELIVERY_STOP_LATE_LINE);
-      else logger.warn({ message: WEBHOOK_DELIVERY_STOP_LATE_LINE });
+      void reportBestEffort(() => log
+        ? log(WEBHOOK_DELIVERY_STOP_LATE_LINE)
+        : logger.warn({ message: WEBHOOK_DELIVERY_STOP_LATE_LINE }));
     }
   };
 

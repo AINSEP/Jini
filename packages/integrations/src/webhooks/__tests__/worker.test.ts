@@ -215,3 +215,18 @@ test("a failed reporter cannot reject a scheduled pass or prevent retries", asyn
   assert.equal(reports, 2);
   await worker.stop();
 });
+
+test("a pending report does not keep a completed delivery pass running", async () => {
+  const pending = deferred();
+  let calls = 0;
+  const worker = startWebhookDeliveryWorker({
+    processDue: async () => { if (++calls === 1) throw new Error("failed"); },
+  }, { scheduler: fakeScheduler().scheduler, log: () => pending.promise });
+  const first = worker.tick();
+  await flush();
+  const second = worker.tick();
+  pending.resolve();
+  await Promise.all([first, second]);
+  assert.equal(calls, 2);
+  await worker.stop();
+});
