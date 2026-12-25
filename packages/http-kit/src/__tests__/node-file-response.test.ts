@@ -309,3 +309,21 @@ it('does not cache a rejected range as an immutable asset', async () => {
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect((await finished()).error).toBeUndefined();
 });
+
+it.each(['identity;q=0, gzip', '*;q=0'])('rejects unavailable representations for %s', async accept => {
+  const { url, finished } = await serve(await open(path, 'r'), { builtAsset: { openCompressed: async () => undefined } });
+  const response = await fetch(url, { headers: { 'accept-encoding': accept } });
+  expect(response.status).toBe(406);
+  expect(response.headers.get('vary')).toBe('Accept-Encoding');
+  expect(await response.text()).toBe('');
+  expect((await finished()).error).toBeUndefined();
+});
+
+it('respects a higher explicit preference for identity', async () => {
+  const openCompressed = vi.fn(async () => undefined);
+  const { url, finished } = await serve(await open(path, 'r'), { builtAsset: { openCompressed } });
+  const response = await fetch(url, { headers: { 'accept-encoding': 'identity, gzip;q=0.5' } });
+  expect(await response.text()).toBe('0123456789');
+  expect(openCompressed).not.toHaveBeenCalled();
+  expect((await finished()).error).toBeUndefined();
+});

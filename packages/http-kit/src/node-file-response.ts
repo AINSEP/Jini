@@ -90,27 +90,33 @@ async function regularFileSize({ file, admittedByteLength }: FileResponseInput):
   return size;
 }
 
-function acceptsEncoding(header: string, encoding: AssetEncoding): number {
+function encodingPreferences(header: string) {
   const choices = new Map(header.split(',').map((entry) => {
     const [coding = '', ...parameters] = entry.trim().toLowerCase().split(';');
     const quality = parameters.find((parameter) => /^\s*q=/u.test(parameter));
     const value = quality === undefined ? '1' : quality.trim().slice(2).trim();
     return [coding.trim(), /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(value) ? Number(value) : 0] as const;
   }));
-  return choices.get(encoding) ?? choices.get('*') ?? 0;
+  return {
+    identity: choices.get('identity') ?? (choices.get('*') === 0 ? 0 : undefined),
+    quality: (encoding: AssetEncoding) => choices.get(encoding) ?? choices.get('*') ?? 0,
+  };
 }
 
-async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOptions | undefined) {
-  // Range offsets refer to the original file. Keep those requests on the identity representation.
-  if (!asset?.openCompressed || request.headers.range !== undefined) return undefined;
-  const accept = request.headers['accept-encoding'] ?? '';
-  const candidates: AssetEncoding[] = ['br', 'gzip'];
-  for (const encoding of candidates.sort((a, b) => acceptsEncoding(accept, b) - acceptsEncoding(accept, a))) {
-    if (acceptsEncoding(accept, encoding) === 0) continue;
-    const file = await asset.openCompressed(encoding);
-    if (file) return { encoding, file };
+async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOptions | undefined, signal: AbortSignal) {
+  if (!asset?.openCompressed) return undefined;
+  const { identity, quality } = encodingPreferences(request.headers['accept-encoding'] ?? '');
+  // Range offsets refer to the original file.
+  if (request.headers.range === undefined) {
+    const candidates: AssetEncoding[] = ['br', 'gzip'];
+    for (const encoding of candidates.sort((a, b) => quality(b) - quality(a))) {
+      if (quality(encoding) === 0 || quality(encoding) < (identity ?? 0)) continue;
+      signal.throwIfAborted();
+      const file = await asset.openCompressed(encoding);
+      if (file) return { encoding, file };
+    }
   }
-  return undefined;
+  return identity === 0 ? null : undefined;
 }
 
 function assetHeaders(input: FileResponseInput, asset: BuiltAssetOptions | undefined): Record<string, string> {
@@ -141,7 +147,12 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
   if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
     throw new TypeError('Invalid file disposition');
   }
-  const compressed = await openCompressedAsset(request, options.builtAsset);
+  const compressed = await openCompressedAsset(request, options.builtAsset, signal);
+  if (compressed === null) {
+    signal.throwIfAborted();
+    response.writeHead(406, { ...assetHeaders(input, options.builtAsset), 'cache-control': 'no-store', 'content-length': 0 }).end();
+    return;
+  }
   try {
     const selected = compressed ? { ...input, file: compressed.file, admittedByteLength: undefined } : input;
     const headers = assetHeaders(input, options.builtAsset);
