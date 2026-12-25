@@ -109,7 +109,8 @@ export function createFederationReloadCoordinator({ coordDeps, initiallyAdmitted
   function reload(_required: Record<string, never>): Promise<FederationReloadResult> {
     if (!inFlight) {
       inFlight = runOnePass(state).finally(() => {
-        inFlight = null;
+        // Keep the active slot reserved until the queued pass takes it.
+        if (!queuedNext) inFlight = null;
       });
       return inFlight;
     }
@@ -123,7 +124,7 @@ export function createFederationReloadCoordinator({ coordDeps, initiallyAdmitted
       const runningPass = inFlight;
       queuedNext = runningPass.catch(() => undefined).then(() => {
         const nextPass = runOnePass(state).finally(() => {
-          inFlight = null;
+          if (!queuedNext) inFlight = null;
         });
         inFlight = nextPass;
         queuedNext = null;
