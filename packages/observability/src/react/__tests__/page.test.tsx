@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
 import { createObservabilityClient } from '../../client/index.js';
-import type { ObservabilityExportSettings, ObservabilityToolGap } from '@jini-ai/core/contracts/observability-module';
+import type { ObservabilityExportSettings, ObservabilityToolGap, RunawaySettings } from '@jini-ai/core/contracts/observability-module';
 import { useState } from 'react';
 import { ObservabilityPage } from '../index.js';
 
@@ -171,7 +171,7 @@ describe('ObservabilityPage', () => {
 
   it('saves changed warning limits', async () => {
     const onSave = vi.fn();
-    const value = {
+    const value: RunawaySettings = {
       enabled: true, repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
       cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, storageHourlyMb: 5, storageJumpMb: 100, interruptAfterMinutes: 30,
     };
@@ -185,7 +185,7 @@ describe('ObservabilityPage', () => {
   });
 
   it('says the warning limits were saved when the host updates them while saving', async () => {
-    const first = {
+    const first: RunawaySettings = {
       enabled: true, repeatPerSecond: 3, repeatMinutes: 15, repeatEvenness: 0.7, repeatTimesUsual: 5, expected: [], cpuCores: 0.7, cpuMinutes: 13,
       cpuWindowMinutes: 15, freezesPerHour: 20, memoryGrowthMb: 300, memoryLimitMb: 2000, storageHourlyMb: 5, storageJumpMb: 100, interruptAfterMinutes: 30,
     };
