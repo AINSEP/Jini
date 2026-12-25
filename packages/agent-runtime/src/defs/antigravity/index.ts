@@ -1,4 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
+import { agentCapabilities } from '../../runtime-state.js';
 import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type {
   RuntimeAgentDef,
@@ -162,12 +163,23 @@ function logFileArgs({ runtimeContext }: { runtimeContext: RuntimeContext }): st
   return runtimeContext.agentLogFilePath ? ['--log-file', runtimeContext.agentLogFilePath] : [];
 }
 
+const NO_SERVER_FLAG = '--no-server';
+
+// Run each one-shot with its own embedded server. An agy that does not know the flag exits on it, so
+// it is passed only when that binary's `--help` lists it.
+function ownServerArgs({ options }: { options: RuntimeBuildOptions }): string[] {
+  const capabilities = options.capabilities ?? agentCapabilities.get('antigravity');
+  return capabilities?.noServer ? [NO_SERVER_FLAG] : [];
+}
+
 export const antigravityAgentDef = {
   ...createAgentModelDiscovery('antigravity', { fallbackModels: (): readonly RuntimeModelOption[] => antigravityAgentDef.fallbackModels, ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] }),
   id: 'antigravity',
   name: 'Antigravity',
   bin: 'agy',
   versionArgs: ['--version'],
+  helpArgs: ['--help'],
+  capabilityFlags: { [NO_SERVER_FLAG]: 'noServer' },
   // Keep separate mutable arrays for the public release probe and discovery.
   listModels: { ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] },
   // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
@@ -274,7 +286,7 @@ export const antigravityAgentDef = {
     // same way — relative order between `--model` and `--log-file` doesn't
     // matter (each independently consumes exactly the one token after it),
     // only that both precede `-p`.
-    return ['--output-format', 'stream-json', ...skipPermissionsArgs({ options }), ...nonDefaultFlag({ flag: '--model', value: options.model }), ...logFileArgs({ runtimeContext }), '-p', prompt];
+    return ['--output-format', 'stream-json', ...skipPermissionsArgs({ options }), ...ownServerArgs({ options }), ...nonDefaultFlag({ flag: '--model', value: options.model }), ...logFileArgs({ runtimeContext }), '-p', prompt];
   },
   // agy takes its prompt on argv (see `buildArgs`), so this def is
   // argv-budgeted like the other plain-stream argv adapters (aider,
