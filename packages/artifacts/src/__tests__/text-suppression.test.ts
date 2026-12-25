@@ -250,3 +250,12 @@ it('releases unrelated tag prefixes immediately while retaining possible longer 
   expect(s.strip({ text: '>visible<artifact-item id="1"' })).toBe('>visible');
   expect(s.strip({ text: '>hidden</artifact-item>end' })).toBe('end');
 });
+
+it('resumes visible text immediately after a self-closing XML tag at every split', () => {
+  const text = 'a<artifact/>b<artifact id="1" />c<artifact>hidden</artifact>d';
+  for (let split = 0; split <= text.length; split += 1) {
+    const s = createXmlTagTextSuppressor({ tagNames: ['artifact'] });
+    expect(s.strip({ text: text.slice(0, split) }) + s.strip({ text: text.slice(split) })).toBe('abcd');
+    expect(s.stats()).toMatchObject({ openedBlocks: 3, closedBlocks: 3, suppressing: false });
+  }
+});
