@@ -501,6 +501,16 @@ function selectedPackages(registry: Registry, argv: string[]) {
   return { order, excluded };
 }
 
+function recordUnconfirmedPackages({ registry, pending, rows }: {
+  registry: Registry; pending: readonly string[]; rows: Array<[string, string]>;
+}): void {
+  const reported = new Set(rows.map(([specifier]) => specifier));
+  for (const name of pending) {
+    const specifier = `${name}@${registry.get(name)!.pkg.version}`;
+    if (!reported.has(specifier)) rows.push([specifier, 'unconfirmed: release stopped before recording an outcome']);
+  }
+}
+
 /** Execute the selected release or read-only plan and retain its step summary.
  * @throws Registry, package validation or publication failures after recording a stopped result.
  * @complexity O(p + e) package planning plus one pack/publication per pending package.
@@ -535,6 +545,7 @@ export async function main(): Promise<void> {
     const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, options);
     await uploadLevels(registry, tarballs, rows);
   } catch (error) {
+    recordUnconfirmedPackages({ registry, pending, rows });
     rows.push(['Release', 'stopped before completion; see the step log']);
     throw error;
   } finally {

@@ -232,6 +232,9 @@ it('drains a failed level and resumes from registry state without repeating succ
   expect(active).toBe(0);
   expect(peak).toBe(4);
   expect(attempts).not.toContain('last');
+  const stopped = readFileSync(summary, 'utf8');
+  expect(stopped).toContain('`@jini-ai/a@1.0.1` | published');
+  expect(stopped).toContain('`@jini-ai/last@1.0.1` | unconfirmed: release stopped');
   await main();
   expect(attempts.sort()).toEqual([...names, 'b'].sort());
   expect(readFileSync(summary, 'utf8')).toContain('skipped: already on npm');
