@@ -7,8 +7,8 @@ import { publicElement } from './publication-filter.js';
 /** How the marker is drawn. Inline styles, so no stylesheet or CSP allowance is needed. */
 const HIGHLIGHT_STYLE = {
   outline: '3px solid #e11d48',
-  outlineOffset: '2px',
-  borderRadius: '4px',
+  'outline-offset': '2px',
+  'border-radius': '4px',
 } as const;
 
 /**
@@ -24,17 +24,27 @@ export function revealDomElement({ element }: { element: Element }): void {
   if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-/**
- * Drivers can share a page. Key active markers by element, so re-highlighting the same element restarts rather than
- * stacks — and carrying the styling to put back, which must be captured once, on the first
- * highlight. Re-reading the element on a restart would snapshot the marker itself, and the
- * element would keep it forever: a capability classified `read` precisely because it is
- * transient would permanently change how someone's page looks.
- */
+// Drivers can share a page. Finish the previous marker before capturing the next baseline.
 const highlights = new WeakMap<HTMLElement, {
   timer: ReturnType<typeof setTimeout>;
-  restore: { outline: string; outlineOffset: string; borderRadius: string };
+  restore: () => void;
 }>();
+
+function markElement({ style }: HTMLElement): () => void {
+  const changes = Object.entries(HIGHLIGHT_STYLE).map(([property, value]) => {
+    const previous = style.getPropertyValue(property);
+    const priority = style.getPropertyPriority(property);
+    style.setProperty(property, value);
+    // Read back the browser's serialization, which may normalize colors.
+    const marker = style.getPropertyValue(property);
+    return () => {
+      if (style.getPropertyValue(property) === marker && !style.getPropertyPriority(property)) {
+        style.setProperty(property, previous, priority);
+      }
+    };
+  });
+  return () => { for (const restore of changes) restore(); };
+}
 
 export function createDomVisualOperations(
   { find }: { find: (handle: string, action: string) => Element },
@@ -75,19 +85,13 @@ export function createDomVisualOperations(
       // Scroll before touching the previous timer or styles in case scrolling throws.
       revealDomElement({ element });
       const active = highlights.get(element);
-      if (active !== undefined) clearTimeout(active.timer);
-
-      // Reuse the first capture on a restart; see the map's own doc for what re-reading would cost.
-      const restore = active?.restore ?? {
-        outline: element.style.outline,
-        outlineOffset: element.style.outlineOffset,
-        borderRadius: element.style.borderRadius,
-      };
-      Object.assign(element.style, HIGHLIGHT_STYLE);
-
+      if (active !== undefined) {
+        clearTimeout(active.timer);
+        active.restore();
+      }
+      const restore = markElement(element);
       const timer = setTimeout(() => {
-        // Restore what was there rather than clearing: the element may have had its own outline.
-        Object.assign(element.style, restore);
+        restore();
         highlights.delete(element);
       }, durationMs);
       highlights.set(element, { timer, restore });
