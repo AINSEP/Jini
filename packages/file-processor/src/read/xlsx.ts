@@ -17,7 +17,8 @@ function readRow({ row, limits }: { row: Row; limits: FileReadLimits }): string[
   // Use cached display values. Never evaluate formulas or follow hyperlinks from a workbook.
   return Array.from({ length: row.cellCount }, (_, index) => {
     const cell = row.getCell(index + 1);
-    const result = cell.master.result;
+    // The declared result type omits booleans returned by the runtime.
+    const result: unknown = cell.master.result;
     // ExcelJS's formula text getter treats these cached results as blank.
     return result === 0 || result === false ? String(result) : cell.text;
   });
