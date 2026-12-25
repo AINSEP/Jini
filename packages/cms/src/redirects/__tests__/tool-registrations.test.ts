@@ -160,6 +160,14 @@ test("redirects_create: a duplicate active rule is REDIRECTS_CONFLICT", async ()
   assert.equal(await rejectionMessage(create(deps, "/dup", "/two")), "REDIRECTS_CONFLICT: an active exact rule for '/dup' already exists");
 });
 
+test("redirects_update: a stale expectedVersion is REDIRECTS_CONFLICT and leaves the rule as it is", async () => {
+  const { deps, redirectRepo } = makeFixture();
+  await create(deps, "/old", "/new");
+  await handler(deps, "redirects_update")(ctx({ id: "redirect-1", priority: 5 }));
+  assert.match(await rejectionMessage(handler(deps, "redirects_update")(ctx({ id: "redirect-1", priority: 9, expectedVersion: 1 }))), /^REDIRECTS_CONFLICT: /);
+  assert.equal((await redirectRepo.findById({ workspaceId: WORKSPACE_ID, id: "redirect-1" }))?.priority, 5);
+});
+
 test("redirects_create: a cycle is REDIRECTS_LOOP naming the rule that would close it", async () => {
   const { deps } = makeFixture();
   await create(deps, "/b", "/a");
