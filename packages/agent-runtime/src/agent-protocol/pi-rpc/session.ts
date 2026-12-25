@@ -431,9 +431,14 @@ function handlePiAgentEnd(run: PiRun): void {
   }
   // Grace period before SIGTERM lets resource-constrained machines drain a slow event loop.
   // The host supplies timing explicitly, resolving PI_GRACEFUL_SHUTDOWN_MS at composition.
-  setTimeout(() => {
+  // Closing stdout can flush the final event after the child's exit.
+  if (child.exitCode != null || child.signalCode != null) return;
+  const onExit = () => clearTimeout(timer);
+  const timer = setTimeout(() => {
+    child.off('exit', onExit);
     if (!child.killed) child.kill('SIGTERM');
   }, gracefulShutdownMs);
+  child.once('exit', onExit);
 }
 
 function handlePiMessage({ run, raw: value }: { run: PiRun; raw: unknown }): void {
