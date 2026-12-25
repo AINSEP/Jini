@@ -33,7 +33,7 @@ interface AgentPluginDetailsModalDependencies {
   readonly t: Translate;
   readonly rules: Pick<PluginRules, "describeApiError" | "packageFilesRead" | "packageFilesViewState">;
   /** Records a failed read and puts its error id in the message. */
-  readonly reporter?: Pick<ErrorReporter, "record">;
+  readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
 }
 
 /**
