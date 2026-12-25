@@ -28,6 +28,7 @@ export function AddConnectorDialog({ save, kit: { Dialog }, copy, errorText }: A
           open
           title={labels.addConnectorAction}
           closeLabel={labels.closeAction}
+          closeIcon
           className="jini-connectors-dialog"
           // Keep the result visible while a file write is outstanding.
           pending={saving}
