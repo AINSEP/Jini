@@ -483,3 +483,14 @@ it('retains exclusions and unconfirmed packages when registry discovery stops', 
   expect(notes).toContain('selected@1.0.0` | unconfirmed: release stopped');
   expect(notes).toContain('excluded@1.0.0` | skipped: outside the release selection');
 });
+
+it('summarizes a selection stopped by peer validation before registry access', async () => {
+  const name = '@jini-ai/selected';
+  process.argv.push('--plan', '--only', name);
+  release.registry.mockReturnValue(new Map([[name, {
+    dir: scratch, pkg: { name, version: '1.0.0', peerDependencies: { peer: 'invalid' } },
+  }]]));
+  await expect(main()).rejects.toThrow('invalid peer range');
+  expect(release.registryView).not.toHaveBeenCalled();
+  expect(readFileSync(summary, 'utf8')).toContain('selected@1.0.0` | unconfirmed: release stopped');
+});

@@ -519,19 +519,17 @@ export async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const planOnly = argv.includes('--plan');
   const registry = discoverJiniPackages({ workspaceRoot: repoRoot });
-  // Check the full public release set, including already-published and optional peer declarations.
-  assertCompatiblePeerRanges({ packages: [...registry.values()].map(entry => entry.pkg) });
-  assertDistributionPeersCurrent({ packages: [...registry.values()].map(entry => entry.pkg) });
   const { order, excluded } = selectedPackages(registry, argv);
-
-  if (argv.includes('--dry-run')) {
-    preflight({ registry, order });
-    return;
-  }
-
+  const dryRun = argv.includes('--dry-run');
   const rows: Array<[string, string]> = [];
   for (const name of excluded) rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'skipped: outside the release selection']);
   try {
+    // Check the full public release set, including already-published and optional peer declarations.
+    const packages = [...registry.values()].map(entry => entry.pkg);
+    assertCompatiblePeerRanges({ packages });
+    assertDistributionPeersCurrent({ packages });
+    if (dryRun) return preflight({ registry, order });
+
     const changesets = readReleaseChangesets({ repoRoot });
     const { pending, states } = publicationStates({ registry, order, changesets, rows });
     console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
@@ -550,7 +548,7 @@ export async function main(): Promise<void> {
     rows.push(['Release', 'stopped before completion; see the step log']);
     throw error;
   } finally {
-    writeSummary(rows);
+    if (!dryRun) writeSummary(rows);
   }
 }
 
