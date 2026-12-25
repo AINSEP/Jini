@@ -12,12 +12,15 @@ import { ReportingContext, type Reporting } from './report-actions.js';
 import { TabRow } from './tabs.js';
 import { ReadAllAgain } from './use-read.js';
 import { useVersions, VersionFailure, VersionSelect } from './version-filter.js';
+import { WarningSettingsContext, type WarningSettingsControl } from './warning-settings.js';
 
 export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, 'slots'> & {
   /** Any of the host's own parts; the rest are the package's plain ones. */
   readonly slots?: Partial<ObservabilityUiSlots<ReactNode>> | undefined;
   /** Given, the export tab holds the settings form. */
   readonly exportSettings?: ExportSettingsControl | undefined;
+  /** Given, the resources tab holds the form for the warning limits. */
+  readonly warningSettings?: WarningSettingsControl | undefined;
   /** Where a failure can be reported to. Without it there is only "Copy details". */
   readonly reporting?: Reporting | undefined;
 };
@@ -56,7 +59,7 @@ function RangeControls({ time, translate }: { time: ReturnType<typeof useScope>;
   );
 }
 
-function settingsControl(control: ObservabilityPageProps['exportSettings'], translate: (key: string) => string) {
+function settingsControl<Control extends object>(control: Control | undefined, translate: (key: string) => string) {
   return control === undefined ? undefined : { ...control, translate };
 }
 
@@ -77,7 +80,9 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
   const { data, locale } = props;
   const slots = pageSlots(props.slots);
   const { translate } = slots;
-  const tabs = resolveTabs(moduleTabs({ data, translate, settings: props.exportSettings !== undefined }), props);
+  const tabs = resolveTabs(moduleTabs({
+    data, translate, settings: props.exportSettings !== undefined, warningLimits: props.warningSettings !== undefined,
+  }), props);
   const [address, openTab] = useAddressHook(props);
   const time = useScopeHook(props);
   const ids = useId();
@@ -89,10 +94,12 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
   const split = tab.split === true && tab.panels.length > 1;
   const shown = tab.split === true ? [panel] : tab.panels;
   const settings = settingsControl(props.exportSettings, translate);
+  const limits = settingsControl(props.warningSettings, translate);
   return (
     <TranslateContext.Provider value={translate}>
       <LocaleContext.Provider value={locale}>
       <ExportSettingsContext.Provider value={settings}>
+      <WarningSettingsContext.Provider value={limits}>
       <ReadAllAgain.Provider value={time.refresh}>
       <RowRequestContext.Provider value={rowRequest}>
       <ReportingContext.Provider value={props.reporting}>
@@ -114,6 +121,7 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
       </ReportingContext.Provider>
       </RowRequestContext.Provider>
       </ReadAllAgain.Provider>
+      </WarningSettingsContext.Provider>
       </ExportSettingsContext.Provider>
       </LocaleContext.Provider>
     </TranslateContext.Provider>

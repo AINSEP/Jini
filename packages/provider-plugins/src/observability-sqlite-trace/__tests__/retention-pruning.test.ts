@@ -75,6 +75,19 @@ test('size pressure removes the oldest rows of a signal table too', async () => 
   expect(await count('errors')).toBe(1);
 });
 
+test('saved warnings are held to the age limit and the size limit', async () => {
+  for (const statement of createSignalTable('runaway_warnings')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO runaway_warnings (app, scenario, "commit", at, role, state, cause)
+    VALUES ('test', 'pruning', 'one', 10, 'main', 'shown', 'cpu'), ('test', 'pruning', 'one', 60, 'main', 'shown', 'cpu'),
+      ('test', 'pruning', 'one', 61, 'main', 'ended', 'cpu')` });
+  // The limit is 50 old at 100, so only the first row has expired.
+  expect(await pruneCompletedTraces(retention())).toEqual({ removed: 1, overBudget: false });
+  let measured = 0;
+  await pruneCompletedTraces({ ...retention(), usedBytes: async () => (measured++ === 0 ? 2_000_000 : 0) });
+  const rows = await db.query({ sql: 'SELECT at FROM runaway_warnings' });
+  expect(rows.map(row => Number(row.at))).toEqual([61]);
+});
+
 test('candidates are searched for outside the write transaction', async () => {
   await errors(3);
   const { query, transaction } = db;

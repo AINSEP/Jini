@@ -10,6 +10,7 @@ import { readJobs, readJobTotals } from './observability-reads-jobs.js';
 import {
   readCrashes, readFreezes, readPagePaints, readPagePaintTotals, readResourceSamples, readResourceSeries, readStartupSteps,
 } from './observability-reads-process.js';
+import { readWarnings } from './observability-reads-warnings.js';
 import { createTraceTimingsReader } from './timings.js';
 
 export type { TraceObservabilitySource } from './observability-read-context.js';
@@ -30,6 +31,7 @@ export function createTraceObservabilityReader(source: TraceObservabilitySource)
     readResourceSamples: reading(readResourceSamples),
     readResourceSeries: query => read(source, context => readResourceSeries(context, query)),
     readFreezes: reading(readFreezes),
+    readWarnings: reading(readWarnings),
     readJobs: reading((context, query) => readJobs(context, query, limits)),
     readJobTotals: reading((context, query) => readJobTotals(context, query, limits)),
     readStartupSteps: reading(readStartupSteps),

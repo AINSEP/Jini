@@ -14,6 +14,7 @@ import type { LaunchOptions } from './launch.js';
 import type { OpenTraceReadConnection } from './timings.js';
 
 export type { SqliteTraceDiagnostic, SqliteTraceFailureFields, SqliteTraceFailureKind, SqliteTraceFailureObservability } from './failures.js';
+export { createSqliteStorageProbe, sqliteUsedBytes } from './used-bytes.js';
 
 const require = createRequire(import.meta.url);
 const manifestEntry = '@jini-ai/provider-plugins/observability-sqlite-trace';

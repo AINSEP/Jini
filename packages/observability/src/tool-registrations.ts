@@ -1,9 +1,10 @@
 import { adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError, ToolPermissionDeniedError as ForbiddenError, type AgentToolSideEffect, type AgentToolDefinition, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { TraceClearRequest, TraceClearResult } from "@jini-ai/core/contracts/observability";
-import type { ObservabilityPageData, ObservabilityReader } from "@jini-ai/core/contracts/observability-module";
+import type { ObservabilityPageData, ObservabilityReader, RunawaySettingsStore } from "@jini-ai/core/contracts/observability-module";
 import { readToolCatalog, readToolNames, readToolRunners } from "./read-tools.js";
 import { clearTraceTool, runClearTraceTool, runTimingTool, timingToolCatalog } from "./timing-tools.js";
+import { readWarningSettingsTool, runReadWarningSettingsTool, runWarningSettingsTool, warningSettingsTool } from "./warning-settings-tool.js";
 import type { ObservabilitySelfTestResult } from "./self-test-result.js";
 import type { TelemetryTestResult } from "./telemetry-test.js";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -28,6 +29,8 @@ export interface ObservabilityToolDeps {
   serverLogs?: ServerLogSourcePort;
   /** Clears the host's local trace, e.g. `openAppTrace(...).clear`. Without it the clear tool says it is unavailable. */
   clearTrace?: (query: TraceClearRequest) => Promise<TraceClearResult>;
+  /** The warning limits the app keeps. Without it there are no tools to show or change them. */
+  warningSettings?: RunawaySettingsStore;
 }
 export interface ObservabilityCatalogArgs {
   /** @deprecated Ignored: the self-test saves its own fixed message. */
@@ -47,11 +50,13 @@ Fails when: Input is not an object or contains any keys (ToolInputError), the se
 Keywords: self-test, test error saving, verify observability. Examples: "Check that error tracking is working." / "Are secrets masked in saved errors?"`,
     sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  }, ...timingToolCatalog, clearTraceTool, ...readToolCatalog];
+  }, ...timingToolCatalog, clearTraceTool, readWarningSettingsTool, warningSettingsTool,
+    ...readToolCatalog];
 }
 export const observabilityDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   ["observability_run_self_test", "mutates-durable-state"], ["observability_read_timings", "none"], ["observability_read_slowest", "none"],
-  ["observability_clear_trace", "deletes-durable-state"],
+  ["observability_clear_trace", "deletes-durable-state"], [warningSettingsTool.name, "mutates-durable-state"],
+  [readWarningSettingsTool.name, "none"],
   ...readToolNames.map(name => [name, "none"] as const),
 ]);
 
@@ -77,10 +82,26 @@ function readHandlers({ deps }: { deps: ObservabilityToolDeps }): Record<string,
   }]));
 }
 
-/** A read the host cannot serve has no entry: an entry without a handler is refused. */
+/** A tool the host cannot serve has no entry: an entry without a handler is refused. */
 function catalogFor({ served }: { served: Record<string, unknown> }) {
+  const optional: readonly string[] = [...readToolNames, readWarningSettingsTool.name, warningSettingsTool.name];
   const catalog = createObservabilityAgentToolCatalog({});
-  return indexCatalogById({ catalog: catalog.filter(tool => !readToolNames.includes(tool.name) || tool.name in served) });
+  return indexCatalogById({ catalog: catalog.filter(tool => !optional.includes(tool.name) || tool.name in served) });
+}
+
+function warningSettingsHandlers({ deps }: { deps: ObservabilityToolDeps }): Record<string, ToolRegistration["handler"]> {
+  const store = deps.warningSettings;
+  if (store === undefined) return {};
+  const tools = [
+    { tool: readWarningSettingsTool, permission: "system.read", run: runReadWarningSettingsTool },
+    { tool: warningSettingsTool, permission: "system.write", run: runWarningSettingsTool },
+  ] as const;
+  return Object.fromEntries(tools.map(({ tool, permission, run }) => [tool.name, async ctx => {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+      principalId: ctx.principal.id, permission }, { entityType: "observability" });
+    ctx.signal.throwIfAborted();
+    return run({ input: ctx.input, store });
+  }]));
 }
 
 function clearHandler({ deps }: { deps: ObservabilityToolDeps }): ToolRegistration["handler"] {
@@ -106,8 +127,9 @@ function askFirst(registration: ToolRegistration): ToolRegistration {
  */
 export function buildObservabilityRegistrations(deps: ObservabilityToolDeps & ObservabilityCatalogArgs, _options = {}): ToolRegistration[] {
   const reads = readHandlers({ deps });
+  const settings = warningSettingsHandlers({ deps });
   const registrations = buildDomainRegistrations({ metadata: toolMetadata, domain: "observability",
-    catalogModule: "observability/tool-registrations.ts", catalog: catalogFor({ served: reads }), derivedRisk: observabilityDerivedRisk,
+    catalogModule: "observability/tool-registrations.ts", catalog: catalogFor({ served: { ...reads, ...settings } }), derivedRisk: observabilityDerivedRisk,
     handlers: withModelFacingErrors({ handlers: {
       observability_run_self_test: async ctx => {
         const input = ctx.input === undefined ? {} : requireInputRecord({ input: ctx.input });
@@ -121,6 +143,7 @@ export function buildObservabilityRegistrations(deps: ObservabilityToolDeps & Ob
       observability_read_timings: timingHandler({ deps, name: "observability_read_timings" }),
       observability_read_slowest: timingHandler({ deps, name: "observability_read_slowest" }),
       observability_clear_trace: clearHandler({ deps }),
+      ...settings,
       ...reads,
     }, rules: [forbiddenRule({ domainPrefix: "OBSERVABILITY", error: ForbiddenError })] }),
   });

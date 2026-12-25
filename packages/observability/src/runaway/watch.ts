@@ -1,20 +1,32 @@
 /** @file Warns when work does not stop. The host reports calls and freezes as they happen and ticks
  * the watch once a minute; the watch decides when to show a warning, when to interrupt and when the
  * warning is over. It reads no clock but the one given, starts no timer and saves nothing. */
-import type { RunawayCallKind, RunawaySettings, RunawaySubject, RunawayWarningSink } from '@jini-ai/core/contracts/observability-module';
-import { createRunawayMeters, subjectKey } from './meters.js';
+import type {
+  RunawayCallKind, RunawaySettings, RunawaySubject, RunawayWarningSink, StorageSize,
+} from '@jini-ai/core/contracts/observability-module';
+import { createRunawayGrowth } from './growth.js';
+import { createRunawayMemory } from './memory.js';
+import { createRunawayMeters, subjectKey, withHeld } from './meters.js';
 import { changedRunawaySettings, DEFAULT_RUNAWAY_SETTINGS } from './settings.js';
 import { createRunawayWarnings } from './warnings.js';
 
 /** A later tick than this means the process was stopped or asleep, so its minute says nothing. */
 const LONGEST_TICK_MS = 120_000;
 
+const finite = (value: number | null | undefined): number | undefined =>
+  (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+
 export interface RunawayWatch {
   /** `calls` of one name have finished: 1, or as many as one folded record stands for. */
   count(required: { kind: RunawayCallKind; name: string; calls: number }): void;
   freeze(required: Record<string, never>): void;
-  /** Once a minute. `cpuCores` is the share of one core used since the last tick; `null` when unknown. */
-  tick(required: { cpuCores: number | null }): void;
+  /** Once a minute. `cpuCores` is the share of one core used since the last tick; `null` when unknown.
+   * `rssBytes` is the memory the process holds; without it memory is not judged. `storage` is a new
+   * reading of the storage sizes, given on the ticks that have one. */
+  tick(
+    required: { cpuCores: number | null },
+    optional?: { rssBytes?: number | undefined; storage?: readonly StorageSize[] | undefined },
+  ): void;
   /** Takes effect at the next tick.
    * @throws {InvalidRunawaySetting} A value is outside its range; nothing changes. */
   configure(required: { settings: Partial<RunawaySettings> }): void;
@@ -40,22 +52,36 @@ export function createRunawayWatch(
   let settings = changedRunawaySettings(DEFAULT_RUNAWAY_SETTINGS, optional.settings ?? {});
   const meters = createRunawayMeters();
   const warnings = createRunawayWarnings(sink);
+  const memory = createRunawayMemory({ now });
+  const growth = createRunawayGrowth();
   let last = now();
 
   return {
-    count: required => meters.count(required),
-    freeze: () => meters.freeze(),
-    tick({ cpuCores }): void {
+    count: required => { if (settings.enabled) meters.count(required); },
+    freeze: () => { if (settings.enabled) meters.freeze(); },
+    tick({ cpuCores }, { rssBytes, storage } = {}): void {
       const at = now();
       const passed = at - last;
       last = at;
+      if (!settings.enabled) {
+        meters.clear();
+        growth.clear();
+        warnings.stop({ at });
+        return;
+      }
       if (!(passed > 0 && passed <= LONGEST_TICK_MS)) {
         meters.clear();
+        growth.clear();
         warnings.gap();
         return;
       }
-      const known = cpuCores !== null && Number.isFinite(cpuCores) ? cpuCores : null;
-      warnings.minute(meters.minute({ at, seconds: passed / 1_000, cpuCores: known, settings }), { at, settings });
+      const minute = meters.minute({ at, seconds: passed / 1_000, cpuCores: finite(cpuCores) ?? null, settings });
+      if (storage !== undefined) growth.read({ sizes: storage, at });
+      const held = growth.held({ at, settings });
+      const knownRss = finite(rssBytes);
+      const used = knownRss === undefined ? undefined : memory({ rssBytes: knownRss, at, settings });
+      if (used !== undefined) held.set(subjectKey(used.subject), used);
+      warnings.minute(withHeld({ minute, held }), { at, settings });
     },
     configure({ settings: changes }): void {
       settings = changedRunawaySettings(settings, changes);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { aggregateProcessMemory } from '../../memory-growth.js';
+import { aggregateProcessMemory } from '../../../memory-growth.js';
 
 it('aggregates partial heap observations before rounding and ignores duplicate process samples', () => {
   expect(aggregateProcessMemory({ processes: [

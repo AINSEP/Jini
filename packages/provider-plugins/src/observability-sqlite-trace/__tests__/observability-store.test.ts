@@ -11,7 +11,8 @@ import { openTestTraceDatabase, V1_SCHEMA } from './trace-database.js';
 const tags = { app: 'test', scenario: 'unit', commit: 'abc' };
 const NOW = 100_000_000;
 const SIGNAL_TABLES = [
-  'error_facts', 'freezes', 'job_runs', 'page_paints', 'process_samples', 'run_retries', 'run_timings', 'startup_steps',
+  'error_facts', 'freezes', 'job_runs', 'page_paints', 'process_samples', 'run_retries', 'run_timings', 'runaway_warnings',
+  'startup_steps',
 ];
 
 const job = {
@@ -28,6 +29,8 @@ const signals: readonly ObservabilitySignal[] = [
   { kind: 'resource_sample', at: 1_000, role: 'daemon', pid: 1, rss: 100, heapUsed: 50, external: null, arrayBuffers: null, cpuCores: null },
   { kind: 'ai_run_timing', traceId: 't1', runId: 'r1', waitedMs: 20, firstReplyMs: null },
   { kind: 'ai_run_retry', traceId: 't1', runId: 'r1', at: 1_000, attempt: 1, errorCode: null, delayMs: null },
+  { kind: 'runaway_warning', at: 1_000, role: 'daemon', state: 'shown', cause: 'cpu', callKind: null, name: null, since: 500, value: 2,
+    limit: 1, memoryValue: null },
 ];
 
 let folder: string;
@@ -105,6 +108,62 @@ describe('observability records', () => {
     for (const name of SIGNAL_TABLES.filter(name => name !== 'error_facts')) {
       expect(await trace.db.query({ sql: `SELECT count(*) AS rows FROM ${name}` })).toMatchObject([{ rows: 0 }]);
     }
+    expect(failures).toEqual([]);
+  });
+
+  it('reads the events of one warning as one row', async () => {
+    const { store, reader } = open();
+    const about = { kind: 'runaway_warning', role: 'daemon', cause: 'repeat', callKind: 'request', name: 'GET /a/:id', memoryValue: null } as const;
+    store.signals.record({ ...about, at: 1_000, state: 'shown', since: 500, value: 12, limit: 5 });
+    store.signals.record({ ...about, at: 2_000, state: 'interrupted', since: 500, value: 14, limit: 5 });
+    store.signals.record({ ...about, at: 3_000, state: 'ended', since: null, value: null, limit: null });
+
+    // The range holds only the end; when it began still comes back.
+    expect((await reader.readWarnings({ since: 2_500 })).rows).toEqual([{
+      role: 'daemon', cause: 'repeat', callKind: 'request', name: 'GET /a/:id', at: 3_000, state: 'ended', interrupted: true,
+      since: 500, value: 14, limit: 5, memoryValue: null,
+    }]);
+    expect((await reader.readWarnings({ since: 3_500 })).rows).toEqual([]);
+  });
+
+  it('lists a warning still going on in a range that starts after anything was saved about it', async () => {
+    const { store, reader } = open();
+    const hour = 3_600_000;
+    const about = { kind: 'runaway_warning', role: 'daemon', callKind: null, name: null, memoryValue: null, since: 500 } as const;
+    store.signals.record({ ...about, cause: 'cpu', at: hour, state: 'shown', value: 2, limit: 1 });
+    store.signals.record({ ...about, cause: 'freezes', at: hour, state: 'ended', value: null, limit: null });
+
+    // Two hours on, the last hour is asked for.
+    expect((await reader.readWarnings({ since: 2 * hour })).rows).toMatchObject([{ cause: 'cpu', state: 'ongoing' }]);
+    // A range that ends before it began does not hold it.
+    expect((await reader.readWarnings({ since: 0, until: hour - 1 })).rows).toEqual([]);
+  });
+
+  it('keeps the warnings of two processes apart', async () => {
+    const { store, reader } = open();
+    const about = { kind: 'runaway_warning', cause: 'cpu', callKind: null, name: null, memoryValue: null } as const;
+    store.signals.record({ ...about, role: 'site-server', at: 1_000, state: 'shown', since: 500, value: 2, limit: 1 });
+    store.signals.record({ ...about, role: 'daemon', at: 2_000, state: 'ended', since: null, value: null, limit: null });
+
+    expect((await reader.readWarnings({ since: 0 })).rows).toMatchObject([
+      { role: 'daemon', state: 'ended' }, { role: 'site-server', state: 'ongoing' },
+    ]);
+  });
+
+  it('adds the warnings table to a file written without it', async () => {
+    // Version 0.7.51 wrote the same schema version and every table but this one.
+    const older = open();
+    older.store.signals.record(job);
+    expect((await older.reader.readWarnings({ since: 0 })).rows).toEqual([]);
+    await older.store.close({});
+    expect(await tableNames()).not.toContain('runaway_warnings');
+
+    const { store, reader } = open();
+    store.signals.record({ kind: 'runaway_warning', at: 1_000, role: 'daemon', state: 'shown', cause: 'cpu', callKind: null, name: null,
+      since: 500, value: 2, limit: 1, memoryValue: null });
+
+    expect((await reader.readWarnings({ since: 0 })).rows).toMatchObject([{ cause: 'cpu', state: 'ongoing' }]);
+    expect((await reader.readJobs({ since: 0 })).rows).toMatchObject([{ jobId: 'j1' }]);
     expect(failures).toEqual([]);
   });
 

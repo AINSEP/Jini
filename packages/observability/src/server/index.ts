@@ -12,15 +12,17 @@ import {
 import type {
   FatalCrashReporter, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityLosses,
   ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink, ObservabilityStore,
-  ObservabilityStoreOpener, ObservabilityStoreOptions, StoredErrorText,
+  ObservabilityStoreOpener, ObservabilityStoreOptions, RunawaySettings, StoredErrorText,
 } from '@jini-ai/core/contracts/observability-module';
 import { createServerExport, type ServerExport } from './export/index.js';
 import { waitForStoreClose } from './export/pipeline.js';
 import { createOffReader } from './off-reader.js';
 import {
-  createProcessWatch, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatch, type ProcessWatchHost,
+  createProcessWatch, nodeHost, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatch, type ProcessWatchHost,
 } from './process-watch.js';
 import { combineObservabilityPorts } from '../fanout.js';
+import type { ObservabilityWarningOptions, ServerRunaway } from './runaway.js';
+import { createServerWarnings, type ServerWarnings } from './warnings.js';
 import { runObservabilitySelfTest } from './self-test.js';
 import type { ObservabilitySelfTestResult } from '../self-test-result.js';
 
@@ -30,6 +32,8 @@ export {
   InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
 } from './process-watch.js';
 export { InvalidObservabilityExportTarget } from './export/index.js';
+export type { ObservabilityWarningOptions } from './runaway.js';
+export { InvalidRunawaySetting } from '../runaway/settings.js';
 export { createStartupStepRecorder, type StartupStepRecorderOptions, type StartupStepRecorderRequired } from './startup-steps.js';
 
 export interface ObservabilityServerDependencies {
@@ -57,6 +61,9 @@ export interface ObservabilityServerOptions {
   readonly exportSettings?: ObservabilityExportSettings | undefined;
   /** Reads a secret the settings name, when the exporter needs it. */
   readonly resolveCredential?: ((ref: string) => Promise<string | undefined>) | undefined;
+  /** Warns when work does not stop, and saves each warning. On by default when the store can save and
+   * read them. `false` counts nothing and starts no timer for it. */
+  readonly warnings?: ObservabilityWarningOptions | false | undefined;
 }
 
 /** What an app records into. Every member is always safe to call. */
@@ -86,6 +93,9 @@ export interface ObservabilityServer {
   /** Changes what is sent while running. Throws, and changes nothing, when the settings are refused.
    * Ignored after closing starts. Absent without an exporter. */
   readonly applyExportSettings?: (settings: ObservabilityExportSettings) => void;
+  /** Changes the warning limits while running; what was counted is kept. Throws, and changes nothing,
+   * when a value is refused. Ignored after closing starts. Absent when warnings are off. */
+  readonly applyWarningSettings?: (settings: Partial<RunawaySettings>) => void;
   /** Stops sampling, sends what is waiting and closes the store. */
   close(): Promise<void>;
 }
@@ -158,8 +168,36 @@ function notifyFailure(onFailure: ObservabilityStoreOptions['onFailure'], error:
   void new Promise(resolve => resolve(onFailure?.({ error: failure }))).catch(() => {});
 }
 
+/** What one server is made of. */
+interface ServerParts {
+  readonly store: ObservabilityStore | undefined;
+  readonly watch: ProcessWatch;
+  readonly sending: ServerExport | undefined;
+  readonly warnings: ServerWarnings | undefined;
+}
+
+type RecordingPorts = Pick<ObservabilityRecorder, 'observability' | 'aiTraceSink'>;
+
+/** The store's own ports. A record that cannot be saved is reported and never reaches the caller. */
+function storedBy(store: ObservabilityStore | undefined, failed: (error: unknown) => void): RecordingPorts {
+  const port = store?.observability ?? createNoopObservabilityPort({});
+  const guarded = combineObservabilityPorts({ ports: [port] }, {
+    onFailure: () => failed(new Error('Observability port could not record')),
+  });
+  return {
+    observability: port.crashUpload === undefined ? guarded : { ...guarded, crashUpload: port.crashUpload.bind(port) },
+    aiTraceSink: store === undefined ? noopAiTraceSink : guardAiSink(store.aiTraceSink, failed),
+  };
+}
+
+/** The same ports, seen first by the export or the warnings when there are any. */
+function seenBy(by: { port: ServerExport['port']; aiTraceSink: ServerExport['aiTraceSink'] } | undefined, ports: RecordingPorts): RecordingPorts {
+  if (by === undefined) return ports;
+  return { observability: by.port(ports.observability), aiTraceSink: by.aiTraceSink(ports.aiTraceSink) };
+}
+
 function recorderOver(
-  { store, watch, sending }: { store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined },
+  { store, watch, sending, warnings }: ServerParts,
   { countLost }: Required<Pick<ObservabilityRecorder, 'countLost'>>,
   onFailure: ObservabilityStoreOptions['onFailure'],
 ): ObservabilityRecorder {
@@ -167,16 +205,12 @@ function recorderOver(
     countLost({ count: 1 });
     notifyFailure(onFailure, error);
   };
-  const port = store?.observability ?? createNoopObservabilityPort({});
-  const guarded = combineObservabilityPorts({ ports: [port] }, {
-    onFailure: () => failed(new Error('Observability port could not record')),
-  });
-  const observability = port.crashUpload === undefined ? guarded : { ...guarded, crashUpload: port.crashUpload.bind(port) };
-  const aiTraceSink = store === undefined ? noopAiTraceSink : guardAiSink(store.aiTraceSink, failed);
+  const runaway = warnings?.runaway;
   return {
-    observability: sending?.port(observability) ?? observability,
-    aiTraceSink: sending?.aiTraceSink(aiTraceSink) ?? aiTraceSink,
+    // Counting goes outermost, ahead of anything that folds or drops a record.
+    ...seenBy(runaway, seenBy(sending, storedBy(store, failed))),
     record: signal => {
+      runaway?.signal(signal);
       try { store?.signals?.record(signal); } catch (error) { failed(error); }
     },
     countLost,
@@ -264,24 +298,55 @@ function selfTestAccess(store: ObservabilityStore | undefined): Pick<Observabili
   return { selfTest: () => runObservabilitySelfTest({ reportError, readError }) };
 }
 
-function watchFor(store: ObservabilityStore | undefined, options: ObservabilityServerOptions): ProcessWatch {
-  return createProcessWatch(
-    { signals: store?.signals, role: options.role ?? 'main' },
-    { sampling: store?.samplesResources === true ? false : options.sampling, freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
+function warningsFor(
+  { warnings, host, role, store: asked }: ObservabilityServerOptions, store: ObservabilityStore | undefined,
+): ServerWarnings | undefined {
+  return createServerWarnings(
+    { options: warnings, store, host: nodeHost(host ?? {}), role: role ?? 'main' }, { onFailure: asked?.onFailure },
   );
 }
 
-function liveServer({ store, watch, sending }: {
-  store: ObservabilityStore | undefined; watch: ProcessWatch; sending: ServerExport | undefined;
-}, onFailure: ObservabilityStoreOptions['onFailure']): ObservabilityServer {
+/** Where the process watch saves. With warnings on they are told of each freeze too, so freezes are
+ * watched even when the store has nowhere to put one. */
+function watchSignals(store: ObservabilityStore | undefined, runaway: ServerRunaway | undefined): ObservabilitySignalSink | undefined {
+  if (runaway === undefined) return store?.signals;
+  return {
+    record: signal => {
+      runaway.freeze(signal);
+      store?.signals?.record(signal);
+    },
+  };
+}
+
+function watchFor(
+  store: ObservabilityStore | undefined, runaway: ServerRunaway | undefined, options: ObservabilityServerOptions,
+): ProcessWatch {
+  // Samples are only for saving: the warnings read the processor and memory themselves.
+  const unsampled = store?.samplesResources === true || store?.signals === undefined;
+  return createProcessWatch(
+    { signals: watchSignals(store, runaway), role: options.role ?? 'main' },
+    { sampling: unsampled ? false : options.sampling, freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
+  );
+}
+
+function warningAccess(runaway: ServerRunaway | undefined, isClosing: () => boolean): Pick<ObservabilityServer, 'applyWarningSettings'> {
+  if (runaway === undefined) return {};
+  return { applyWarningSettings: settings => { if (!isClosing()) runaway.configure(settings); } };
+}
+
+function liveServer(parts: ServerParts, onFailure: ObservabilityStoreOptions['onFailure']): ObservabilityServer {
+  const { store, watch, sending, warnings } = parts;
+  const runaway = warnings?.runaway;
   const losses = countLosses(store);
   // A lazy store opens now so recording status reflects reality. If it cannot open it reports that
   // itself, on the first record it loses.
   const opening = store?.open?.().catch(() => {});
+  void Promise.resolve(opening).then(() => warnings?.restore());
   let closing: Promise<void> | undefined;
   const close = async () => {
     try {
       watch.stop();
+      runaway?.stop();
     } finally {
       const storeClosing = (async () => {
         await opening;
@@ -293,10 +358,11 @@ function liveServer({ store, watch, sending }: {
   };
   return {
     get recording() { return closing === undefined && store !== undefined && (store.opened?.() ?? true); },
-    recorder: recorderOver({ store, watch, sending }, losses, onFailure),
+    recorder: recorderOver(parts, losses, onFailure),
     readLosses: losses.readLosses,
     ...storeAccess(store),
     ...exportAccess(sending, () => closing !== undefined),
+    ...warningAccess(runaway, () => closing !== undefined),
     ...selfTestAccess(store),
     close: () => closing ??= Promise.resolve().then(close),
   };
@@ -311,6 +377,7 @@ function releaseStartup(close: () => unknown): void {
  * Opens the store and starts watching the process.
  * @throws {ObservabilityErrorTextMismatch} The store does not apply the `errorText` that was asked for.
  * @throws {InvalidObservabilityInterval} A sampling or freeze setting is not a usable delay.
+ * @throws {InvalidRunawaySetting} A warning setting is outside its range.
  */
 export function createObservabilityServer(
   required: ObservabilityServerDependencies,
@@ -319,14 +386,17 @@ export function createObservabilityServer(
   const { appName, dataDir, openStore } = required;
   let store: ObservabilityStore | undefined;
   let watch: ProcessWatch | undefined;
+  let warnings: ServerWarnings | undefined;
   const sending = exportFor(optional, () => savesErrorText(store, optional.store));
   try {
     store = openStore({ appName, dataDir }, storeOptions(optional, sending));
     if (store !== undefined) requireErrorText(store, optional.store?.errorText);
-    watch = watchFor(store, optional);
-    return liveServer({ store, watch, sending }, optional.store?.onFailure);
+    warnings = warningsFor(optional, store);
+    watch = watchFor(store, warnings?.runaway, optional);
+    return liveServer({ store, watch, sending, warnings }, optional.store?.onFailure);
   } catch (error) {
     releaseStartup(() => watch?.stop());
+    releaseStartup(() => warnings?.runaway.stop());
     releaseStartup(() => sending?.pipeline.close());
     releaseStartup(() => store?.close());
     throw error;

@@ -303,7 +303,8 @@ reads the page shows. Pass the server's `reader` as `traceTimings`, `clear` as `
 ## Work that does not stop
 
 `createRunawayWatch` warns about a call that keeps repeating at a steady rate, a processor that
-stays busy and a process that keeps freezing. The host reports and ticks it; it reads only the clock
+stays busy, a process that keeps freezing, memory that is over its limit or keeps growing (when
+the tick is given `rssBytes`) and storage that keeps growing (when it is given `storage` sizes). The host reports and ticks it; it reads only the clock
 it is given, starts no timer and saves nothing. A warning holds names your code owns, counts and
 times, so pass names like a route pattern or an operation name, never a URL with ids in it.
 
@@ -335,6 +336,63 @@ setInterval(() => watch.tick({ cpuCores: coresUsedSinceLastTick() }), 60_000);
 - A tick more than 2 minutes after the last one (sleep, a stopped process) starts the windows again.
 - At most 500 names of each kind are tracked. Calls under further names are not tracked at all, so
   they never raise a warning.
+- A `memory` warning says in `memoryValue` whether `value` is the memory `in_use` (over
+  `memoryLimitMb`, held for 15 minutes) or the memory `added` within the hour (`memoryGrowthMb`).
+- A `growth` warning is about one storage: it added `storageHourlyMb` (5) or more in each of the
+  last 3 hours, or `storageJumpMb` (100) within one. `value` is the bytes added. 1 MB is 1,000,000
+  bytes. Give `storage` on the ticks that have a new reading; one every 10 minutes is enough.
+
+### In the server part
+
+`createObservabilityServer` does the reporting and the ticking. Warnings are on by default when the
+store can save and read them (the SQLite trace can). Pass `sink` to also tell the app's notifier:
+
+```ts
+const server = createObservabilityServer(dependencies, {
+  warnings: { sink, settings: { expected: ["GET /health"] } },
+});
+server.applyWarningSettings?.({ memoryLimitMb: 4000 }); // while running; what was counted is kept
+```
+
+- It counts the finished requests, operations, outbound calls, database writes, tool calls and job
+  attempts that go through `server.recorder`, before anything folds or drops a record.
+- It reads this process's processor and memory once a minute, whether or not samples are saved, and
+  counts the freezes it watches for, so `freezes: false` also means no freeze warnings.
+- Only this process is watched, not child processes or a browser's renderer. What a page reports to
+  the `ingest` route of `mountObservabilityRoutes` is saved and not counted, so a page cannot raise or
+  crowd out a warning. It is counted if you first wrap `server.recorder.observability` in another port,
+  as with `combineObservabilityPorts`, or give it to the older browser route in `@jini-ai/http-kit`.
+- A failure to count never reaches your work and is reported once through `store.onFailure`.
+- Each warning is saved as a `runaway_warning` signal, before the sink is told. The `/warnings` route
+  and the `observability_read_warnings` tool read them; they are not exported. One that holds again
+  after its end is saved again, though the sink is not told again.
+- Warnings are saved under the server's `role`. After a restart a process reads back only its own: those
+  of today, so the same one is not raised twice in a day, and every one still going on, so that it is
+  ended when it does not hold again.
+- The `enabled` setting turns the warnings off while the app runs: from the next tick nothing is
+  counted or raised, and what is going on is over.
+- With `warnings: false`, or with a store that cannot keep warnings and no `sink`, nothing is counted
+  and no timer is started for it. `close` stops the tick.
+- To watch storage, give `warnings.storage` a `StorageProbe`. It is asked every 10 minutes, so keep
+  it cheap. Each name must be a label from your code, such as `records`, never a path; other names
+  are not watched. A read that fails is reported once. For SQLite databases there is
+  `createSqliteStorageProbe` (`@jini-ai/provider-plugins/observability-sqlite-trace/load`):
+
+  ```ts
+  const storage = createSqliteStorageProbe({
+    databases: [{ name: "records", db: { query: ({ sql }) => database.prepare(sql).all() } }],
+  });
+  createObservabilityServer(app, { warnings: { storage } });
+  ```
+
+  The trace file itself has a size budget, so a runaway there shows as a repeat warning instead.
+
+To let people and the assistant change the limits while the app runs, keep them in the app and apply
+them with `server.applyWarningSettings`. Pass `warningSettings={{ value, onSave }}` to
+`ObservabilityPage` for a form under Resources, and `warningSettings: { read, save }` to the
+observability tools for `observability_read_warning_settings` (`system.read`) and
+`observability_change_warning_settings` (`system.write`).
+The page's `onSave` is given all the settings; the tools' `save` is given only the ones changed.
 
 ## Local log capture
 

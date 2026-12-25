@@ -4,10 +4,12 @@ export interface MemoryKindSummary { kind: string; count: number; rssBytes: numb
 interface Point { at: number; rssMb: number }
 export interface MemoryGrowthWarning { kind: string; reason: 'rss-limit' | 'sustained-growth'; series: readonly Point[] }
 interface MemoryGrowthDetector {
-  observe(required: { processes: readonly ProcessMemoryReading[] }, options?: Record<string, never>): MemoryGrowthWarning[];
+  /** `growthMb` and `limitMb` replace the detector's own for this reading; the history is kept. */
+  observe(required: { processes: readonly ProcessMemoryReading[] }, options?: { growthMb?: number; limitMb?: number }): MemoryGrowthWarning[];
   reset(required?: Record<string, never>, options?: { keepRateLimits?: boolean }): void;
 }
 const MB = 1_000_000;
+const DEFAULT_FLOOR_MS = 15 * 60_000;
 
 function indexProcessRows<T extends { pid: number; ppid: number }>(rows: readonly T[]) {
   const byPid = new Map<number, T>();
@@ -79,6 +81,17 @@ function floorMb({ series, from, to }: { series: readonly Point[]; from: number;
   return floor;
 }
 
+/** The floors a warning compares: the lowest reading in the first and in the last `floorMs` of a
+ * series. @complexity O(w). No effects.
+ */
+export function memorySeriesFloorsMb(
+  { series, at }: { series: readonly Point[]; at: number },
+  { floorMs = DEFAULT_FLOOR_MS }: { floorMs?: number } = {},
+): { earlyMb: number; lateMb: number } {
+  const from = series[0]!.at;
+  return { earlyMb: floorMb({ series, from, to: from + floorMs }), lateMb: floorMb({ series, from: at - floorMs, to: at }) };
+}
+
 /** Floors, never raw readings: RSS peaks are mostly uncollected V8 garbage (GC sawtooth), so a GC
  * drop never raises an alarm and a real leak shows as a rising post-GC floor. The limit needs a
  * full floor span above it; growth compares the late floor with the early floor of a full window.
@@ -89,10 +102,10 @@ function growthReason({ series, at, windowMs, floorMs, growthMb, limitMb }: {
 }, _options = {}): MemoryGrowthWarning['reason'] | undefined {
   const first = series[0]!;
   if (at - first.at < floorMs) return;
-  const late = floorMb({ series, from: at - floorMs, to: at });
-  if (late > limitMb) return 'rss-limit';
+  const { earlyMb, lateMb } = memorySeriesFloorsMb({ series, at }, { floorMs });
+  if (lateMb > limitMb) return 'rss-limit';
   if (at - first.at < windowMs) return;
-  return late - floorMb({ series, from: first.at, to: first.at + floorMs }) >= growthMb ? 'sustained-growth' : undefined;
+  return lateMb - earlyMb >= growthMb ? 'sustained-growth' : undefined;
 }
 
 /** Stay within `maxSamples` without shortening the history: fold the two neighbours that leave the
@@ -120,7 +133,7 @@ function thin({ series, maxSamples }: { series: Point[]; maxSamples: number }, _
  * @complexity O(p*w) per observation; O(min(p,maxProcesses)*maxSamples) retained state.
  */
 export function createMemoryGrowthDetector({ now }: { now: () => number }, {
-  windowMs = 60 * 60_000, floorMs = 15 * 60_000, growthMb = 300, limitMb = 2000, rateLimitMs = 24 * 60 * 60_000,
+  windowMs = 60 * 60_000, floorMs = DEFAULT_FLOOR_MS, growthMb = 300, limitMb = 2000, rateLimitMs = 24 * 60 * 60_000,
   maxSamples = 64, maxProcesses = 512, maxGapMs = 10 * 60_000,
 }: { windowMs?: number; floorMs?: number; growthMb?: number; limitMb?: number; rateLimitMs?: number; maxSamples?: number; maxProcesses?: number; maxGapMs?: number } = {}): MemoryGrowthDetector {
   type History = { kind: string; series: Point[]; warnedAt?: number };
@@ -150,8 +163,9 @@ export function createMemoryGrowthDetector({ now }: { now: () => number }, {
       if (!keepRateLimits) { histories.clear(); return; }
       for (const history of histories.values()) history.series = [];
     },
-    observe({ processes }: { processes: readonly ProcessMemoryReading[] }, _options = {}): MemoryGrowthWarning[] {
+    observe({ processes }: { processes: readonly ProcessMemoryReading[] }, limits: { growthMb?: number; limitMb?: number } = {}): MemoryGrowthWarning[] {
       const at = now();
+      const inForce = { growthMb, limitMb, ...limits };
       const selected = [...new Map(processes.map(row => [row.id, row])).values()].slice(0, maxProcesses);
       const live = new Set(selected.map(row => row.id));
       for (const id of histories.keys()) if (!live.has(id)) histories.delete(id);
@@ -159,7 +173,7 @@ export function createMemoryGrowthDetector({ now }: { now: () => number }, {
       for (const row of selected) {
         const history = historyFor({ row, at });
         append({ history, at, rssBytes: row.rssBytes });
-        const reason = growthReason({ series: history.series, at, windowMs, floorMs, growthMb, limitMb });
+        const reason = growthReason({ series: history.series, at, windowMs, floorMs, ...inForce });
         if (!reason || at - (history.warnedAt ?? -Infinity) < rateLimitMs) continue;
         history.warnedAt = at;
         warnings.push({ kind: row.kind, reason, series: history.series.map(point => ({ at: point.at, rssMb: Math.round(point.rssMb) })) });
