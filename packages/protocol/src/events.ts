@@ -61,6 +61,14 @@ export interface RunChunkPayload {
 }
 
 export interface RunEndPayload {
+  /** Bounded timings captured by the lifecycle for this attempt, when enabled. */
+  timing?: {
+    readonly startedAt: number;
+    readonly firstTokenAt?: number;
+    readonly approvalWaitMs?: number;
+    readonly tools: readonly { readonly name: string; readonly durationMs: number }[];
+    readonly toolsTruncated?: true;
+  };
   failure?: NonNullable<RunErrorPayload['failure']>;
   code: number | null;
   signal?: string | null;

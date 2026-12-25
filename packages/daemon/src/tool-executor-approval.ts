@@ -6,13 +6,20 @@ import type { createExecutionOperationalFailure, createExecutionTerminal } from 
 
 export const APPROVAL_TIMEOUT_MESSAGE = `The approval expired. The action was not done because nobody approved it within ${APPROVAL_WAIT_TIMEOUT_MS / 60_000} minutes. Ask again and approve it in the chat, or do it in the admin.`;
 
-export function createExecutionApprovalStateChange({ approvalWaits }: { approvalWaits: Map<string, Map<string, string>> }) {
+export function createExecutionApprovalStateChange({ approvalWaits, onApprovalWait }: {
+  approvalWaits: Map<string, Map<string, string>>;
+  onApprovalWait?: ((args: { runId: string; id: string; pending: boolean }) => void) | undefined;
+}) {
+  function observeWait(args: { runId: string; id: string; pending: boolean }): void {
+    try { onApprovalWait?.(args); } catch { /* Timing never decides an approval. */ }
+  }
   /** Records only actual human waits; terminal decisions and aborts release the run's write block.
    * @complexity O(1) time/space per pending execution; empty run entries are removed. */
   function approvalStateChange(
     { run, executionId, toolId, pending }: { run: RunRef; executionId: string; toolId: string; pending: boolean },
     _optional = {},
   ): void {
+    observeWait({ runId: run.id, id: executionId, pending });
     if (pending) {
       const waits = approvalWaits.get(run.id) ?? new Map<string, string>();
       waits.set(executionId, toolId);

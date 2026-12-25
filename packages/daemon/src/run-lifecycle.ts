@@ -196,6 +196,8 @@ export interface RunLifecycle {
    * `suspendSlowRunNotice`.
    */
   resumeSlowRunNotice(args: { readonly runId: string }): void;
+  /** A confirmation gate opened or closed for this run. */
+  noteApprovalWait?(args: { runId: string; id: string; pending: boolean }): void;
   /** Resolves once `runId` reaches a terminal state; resolves immediately if it already has.
    * Aborting `signal` rejects with its reason and unregisters the waiter (a caller tearing down). */
   waitForTerminal(args: { readonly runId: string }, optional?: { readonly signal?: AbortSignal }): Promise<RunStatus>;
@@ -216,6 +218,8 @@ export interface CreateRunLifecycleInput {
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** Persist the first stop request of each attempt as a replayable run event. */
   readonly recordStopRequests?: boolean;
+  /** Attach a bounded timing summary to the durable end event. */
+  readonly recordRunTiming?: boolean;
   readonly eventLog: EventLog;
   /** Host-owned sink for asynchronous lifecycle failures that cannot be returned to a caller. Defaults to `console.error`. */
   readonly onInternalError?: (context: RunLifecycleInternalErrorContext) => void;
@@ -366,7 +370,7 @@ function secretReads({ read, runs, reportInternalError }: { readonly read: Exact
  * @complexity Per-call complexities documented on each method; the registry itself is a `Map` keyed by `runId` (O(1) lookup). Memory is bounded: non-terminal runs are O(n) in concurrently-live runs, and terminal runs are capped at `maxTerminalRuns` (each additionally bounded in retention time by `terminalRetentionMs`) rather than growing for the life of the process.
  * @overallScore 100/100
  */
-export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia" | "readExactSecrets" | "recordStopRequests"> = {}): RunLifecycle {
+export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia" | "readExactSecrets" | "recordStopRequests" | "recordRunTiming"> = {}): RunLifecycle {
   const input: CreateRunLifecycleInput = { ...requiredArgs, ...optionalArgs };
   const { eventLog, terminalRetentionMs, maxTerminalRuns, slowRunThresholdMs, runs, idempotencyIndex, terminalRunOrder } = createRunRegistry(input);
   const requireRun = createRunLookup({ runs });
@@ -395,6 +399,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const recordStop = input.recordStopRequests && queue ? createStopRecorder({ queue, appendEvent, reportInternalError }) : undefined;
   const lifecycle: RunLifecycle = {
     readFailureTrace,
+    ...(input.recordRunTiming ? { noteApprovalWait: ({ runId, id, pending }) => runs.get(runId)?.timing?.approval({ id, pending }) } : {}),
     rehydrate: createRunRehydrateMethod({ eventLog, terminalRetentionMs, dropEventsOnEviction: input.dropEventsOnEviction, rehydrateOne, getLifecycle: () => lifecycle }),
     dropStoredRuns: createDropStoredRunsMethod({ eventLog, runs, terminalRetentionMs }),
     start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice, recordExtras }),
@@ -406,7 +411,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
     finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, ...(sealEmits === undefined ? {} : { sealEmits }) }),
     settleEmits,
     ...exposed,
-    resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }),
+    resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice, recordRunTiming: input.recordRunTiming }),
     suspendSlowRunNotice: createRunSuspendSlowRunNoticeMethod({ runs }),
     resumeSlowRunNotice: createRunResumeSlowRunNoticeMethod({ runs, slowRunThresholdMs, handleSlowRunNotice }),
     waitForTerminal: createRunWaitForTerminalMethod({ requireRun }),

@@ -65,6 +65,7 @@ import { useExtEventGroups, type ExtEventGroup } from '../hooks/useExtEventGroup
 import { useRunActivity } from '../hooks/useRunActivity.js';
 import { useAnsweredCards } from '../hooks/useAnsweredCards.js';
 import { interleaveMessageBlocks, splitMidRunBlocks, type MessageBlock } from '../message-blocks.js';
+import { RunTiming } from './RunTiming.js';
 import { useT, useExtEventRendererRegistry } from '../hooks/context.js';
 import type { ExtEventRendererRegistry } from '../ext-event-renderer-registry.js';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
@@ -263,7 +264,20 @@ export function AssistantMessageFooter(
 ) {
   const t = useTHook();
   return <>
-      {!pending && !runInProgress ? (
+      {pending || runInProgress ? null : <FinishedMessageDetails {...{ message, visibleContent, renderMessageActions, onFork, t }} />}
+      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
+        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
+      {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
+      {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
+        sending={runSending} sendingLabel={sendingLabel} /> : null}
+  </>;
+}
+
+function FinishedMessageDetails({ message, visibleContent, renderMessageActions, onFork, t }: {
+  message: ChatMessage; visibleContent: string; renderMessageActions: MessageRowProps['renderMessageActions'];
+  onFork: MessageRowProps['onFork']; t: ReturnType<typeof useT>;
+}) {
+  return <>
         <div className="jini-message-actions jini-message-actions--assistant">
           <CopyMessageButton text={visibleContent} label={t('Copy message')} />
           <ForkMessageButton messageId={message.id} onFork={onFork} />
@@ -273,12 +287,7 @@ export function AssistantMessageFooter(
               Feedback stays unbuilt until its storage exists; hosts can add their own controls here. */}
           {renderMessageActions?.(message)}
         </div>
-      ) : null}
-      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
-        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
-      {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
-      {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
-        sending={runSending} sendingLabel={sendingLabel} /> : null}
+    <RunTiming message={message} />
   </>;
 }
 

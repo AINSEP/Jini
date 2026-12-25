@@ -100,6 +100,7 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
     if (stderr !== undefined) commitStderr(record, stderr);
     const runEvent = toRunEvent({ runId, entry });
     if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
+    record.timing?.observe(runEvent, record.readSecrets);
     notifySubscribers(record, runEvent);
     return runEvent;
   };

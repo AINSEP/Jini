@@ -1,3 +1,4 @@
+import { createRunTiming } from './run-timing.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
 import type { RunStartPayload } from '@jini-ai/protocol';
@@ -130,6 +131,7 @@ function buildNewRunRecord({ startInput, runId, now }: {
 export function createRunStartAppender({ runs, input, idempotencyIndex, appendEvent }: { input: CreateRunLifecycleInput; runs: Map<string, RunRecord>; idempotencyIndex: Map<string, string>; appendEvent: ReturnType<typeof createRunEventWriter> }) {
   /** `start()`'s phase 2: appends the durable `'start'` entry, rolling back the in-memory record and idempotency-index entry on failure. */
   return async function appendStartOrRollback(runId: string, record: RunRecord, startInput: StartRunInput): Promise<void> {
+    if (input.recordRunTiming) record.timing = createRunTiming(record.status.startedAt);
     const startPayload = buildStartPayload({ runId: runId, startInput: startInput });
     const startPromise = appendEvent({ runId, record, event: 'start', data: startPayload }).then(() => undefined);
     record.startPromise = startPromise;

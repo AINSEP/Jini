@@ -7,6 +7,7 @@ import type { EventLogEntry } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle } from './run-lifecycle.js';
 
 export interface RunRecord {
+  timing?: ReturnType<typeof import('./run-timing.js').createRunTiming>;
   failureTrace?: import('@jini-ai/core/contracts/ai-trace').AiTraceRunFinished;
   lastFailure?: import('@jini-ai/core/redaction').FailureRecord;
   stderrTail?: string;

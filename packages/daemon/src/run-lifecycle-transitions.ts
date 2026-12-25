@@ -1,3 +1,4 @@
+import { createRunTiming } from './run-timing.js';
 import { reasonEvidence, terminalEvidence } from './run-failure.js';
 import { isTerminalRunState } from '@jini-ai/protocol';
 import type { RunCancelRequest, RunEndPayload, RunStatus } from '@jini-ai/protocol';
@@ -109,7 +110,9 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
     if (record.pendingStop) await record.pendingStop();
     // Only when something is held, so a run without held stderr gets no extra tick.
     if (record.heldStderr !== undefined) await flushHeldStderr({ runId: finishInput.runId, record, eventLog });
+    const timing = record.timing?.finish(Date.now());
     const endPayload: RunEndPayload = {
+      ...(timing === undefined ? {} : { timing }),
       ...terminalEvidence(record, finishInput),
       code: finishInput.code,
       signal: finishInput.signal,
@@ -130,6 +133,7 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
     record.resumable = finishInput.resumable;
     record.terminalEndEntry = endEntry;
     delete record.lastFailure;
+    delete record.timing;
     delete record.stderrTail;
     trackTerminalRun(finishInput.runId, record, endEntry.recordedAt);
     const endEvent = toRunEvent({ runId: finishInput.runId, entry: endEntry });
@@ -166,7 +170,7 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, 
   };
 }
 
-export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }: { requireRun: ReturnType<typeof createRunLookup>; untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["resume"] {
+export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice, recordRunTiming }: { requireRun: ReturnType<typeof createRunLookup>; untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler>; recordRunTiming: boolean | undefined }): RunLifecycle["resume"] {
   return async function resume({ runId }: { readonly runId: string }): Promise<ResumeRunResult> {
     const record = requireRun(runId);
     const eligible = isTerminalRunState({ state: record.status.state }) && record.resumable;
@@ -175,6 +179,7 @@ export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunT
     }
     untrackTerminalRun(runId, record);
     const now = Date.now();
+    if (recordRunTiming) record.timing = createRunTiming(now);
     record.status.state = 'running';
     record.status.updatedAt = now;
     record.status.endedAt = undefined;

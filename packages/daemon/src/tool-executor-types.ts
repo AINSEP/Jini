@@ -140,6 +140,8 @@ export interface ToolOutputValidation {
 }
 
 export interface CreateToolExecutorOptions {
+  /** Observe actual confirmation waits without changing the gate's decision. */
+  readonly onApprovalWait?: (args: { runId: string; id: string; pending: boolean }) => void;
   /** Opt-in reversible command lifecycle. Its journal owns the transaction and replay state. */
   readonly commandLifecycle?: CommandLifecycleOptions;
   /** Report original faults before projecting their safe result and audit detail. */
