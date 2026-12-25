@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import { observeNativeSqlite, type SqliteDb } from '@jini-ai/core/contracts/storage';
+import { createSqliteObservabilityProvider } from '../index.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { readTraceTimeline } from '../reader.js';
 import { createSqliteTraceStore } from '../store.js';
@@ -119,17 +120,15 @@ it.each([
 }) => {
   using database = openTestTraceDatabase();
   const { db } = database;
-  const store = createSqliteTraceStore({
-    open: () => db, path: ':memory:', tags: { app: 'test', scenario: 'outbound', commit: 'one' }, errorText,
-  });
-  const port = createSqliteTraceObservabilityPort({ store }, { recordOutboundFailureText });
+  const { port, dispose } = createSqliteObservabilityProvider({
+    path: ':memory:', app: 'test', scenario: 'outbound', commit: 'one', errorText, recordOutboundFailureText,
+  }, { open: () => ({ ...db, close: () => {} }) });
   port.trackOutboundCall({ method: 'GET', url: 'https://example.invalid/' }).end({
     error: new TypeError('connection reset'),
   });
 
-  await store.flush({});
+  await dispose({});
   expect(await db.query({ sql: 'SELECT error_type, error_message FROM spans' })).toEqual([
     { error_type: 'TypeError', error_message: keepsText ? 'connection reset' : null },
   ]);
-  await store.close({});
 });

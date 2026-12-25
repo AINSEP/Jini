@@ -49,6 +49,8 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
   recordDbQueries?: 'all' | 'failed' | number;
+  /** Keep redacted outbound exception messages if the error-text policy allows them. */
+  recordOutboundFailureText?: boolean | undefined;
   /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
    * stack. `'type'` keeps no message text, even in a `full` capture. */
   errorText?: TraceErrorText | undefined;
@@ -228,7 +230,9 @@ function openLocalTrace(
       storedLosses: () => store.storedLosses({}),
       open: store.open,
       opened: store.opened,
-      observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
+      observability: createSqliteTraceObservabilityPort({ store }, {
+        recordDbQueries: settings.recordDbQueries, recordOutboundFailureText: options.recordOutboundFailureText === true,
+      }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       clear: (request: TraceClearRequest) => store.clear(request),
       close: () => store.close({}),
