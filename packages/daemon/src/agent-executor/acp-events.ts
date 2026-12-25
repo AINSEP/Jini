@@ -82,8 +82,8 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
 
-/** Who answers the agent's permission requests, and how its own tool frames are read; an absent
- * one leaves the session's default. */
+/** Who answers the agent's permission requests; absent handlers leave the default policy.
+ * Also carries the reader of the agent's own tool frames, when its definition declares one. */
 function acpCallbackOptions({ onPermissionRequest, personalToolPermission, readToolFrame }: WireAcpLifecycleContext) {
   return {
     ...(readToolFrame !== undefined ? { readToolFrame } : {}),
