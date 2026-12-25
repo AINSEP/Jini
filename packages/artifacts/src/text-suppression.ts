@@ -195,9 +195,11 @@ export function createXmlTagTextSuppressor({ tagNames }: { tagNames: readonly st
   const closeRe = new RegExp(`(?:<\\/(?:${namesPattern})>|<\\s*\\|?\\s*\\/\\s*(?:${namesPattern})\\s*\\|?\\s*>)`, 'i');
 
   function isPossibleOpen(text: string): boolean {
-    const compact = compactTagCandidate(text, /[<|,\s]/g);
-    if (compact === null || canonicals.length === 0) return false;
-    return compact.length === 0 || canonicals.some((c) => c.startsWith(compact) || compact.startsWith(c));
+    if (text.includes('>') || canonicals.length === 0) return false;
+    const tail = text.replace(/^<\s*\|?\s*/, '').toLowerCase();
+    return canonicals.some((name) =>
+      name.startsWith(tail) || (tail.startsWith(name) && /[\s|/]/.test(tail.charAt(name.length))),
+    );
   }
 
   function isPossibleClose(text: string): boolean {

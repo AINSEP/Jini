@@ -241,3 +241,12 @@ describe('createTaggedTextSuppressor (raw factory)', () => {
     expect(s.strip({ text: 'a [hide]b[/hide] c' })).toBe('a  c');
   });
 });
+
+it('releases unrelated tag prefixes immediately while retaining possible longer names', () => {
+  const s = createXmlTagTextSuppressor({ tagNames: ['artifact', 'artifact-item'] });
+  expect(s.strip({ text: '<artifact-' })).toBe('');
+  expect(s.strip({ text: 'extra' })).toBe('<artifact-extra');
+  expect(s.hasPendingCandidate()).toBe(false);
+  expect(s.strip({ text: '>visible<artifact-item id="1"' })).toBe('>visible');
+  expect(s.strip({ text: '>hidden</artifact-item>end' })).toBe('end');
+});
