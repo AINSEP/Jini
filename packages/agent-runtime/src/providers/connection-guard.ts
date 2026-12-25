@@ -311,11 +311,13 @@ function pinnedConnectionOptions({ pinnedAddress }: { pinnedAddress: DnsLookupAd
 /** Aborts the in-flight request when the caller's signal fires (immediately if it already has). */
 function bindAbortSignal({ req, signal }: { req: ClientRequest; signal: AbortSignal | undefined }): void {
   if (!signal) return;
+  const abort = () => req.destroy(new Error('The operation was aborted'));
   if (signal.aborted) {
-    req.destroy(new Error('The operation was aborted'));
-  } else {
-    signal.addEventListener('abort', () => req.destroy(new Error('The operation was aborted')), { once: true });
+    abort();
+    return;
   }
+  signal.addEventListener('abort', abort, { once: true });
+  req.once('close', () => signal.removeEventListener('abort', abort));
 }
 
 /** Response handling for {@link pinnedFetch}: refuse compressed bodies and redirects, else resolve. */
