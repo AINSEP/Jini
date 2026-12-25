@@ -191,7 +191,7 @@ function compactTagCandidate(text: string, stripChars: RegExp): string | null {
 export function createXmlTagTextSuppressor({ tagNames }: { tagNames: readonly string[] }, _optional: Record<string, never> = {}): ArtifactTextSuppressor {
   const canonicals = tagNames.map((t) => t.toLowerCase());
   const namesPattern = canonicals.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  const openRe = new RegExp(`(?:<\\s*\\|?\\s*(?:${namesPattern})\\b[^>]*>)`, 'i');
+  const openRe = new RegExp(`(?:<\\s*\\|?\\s*(?:${namesPattern})(?=[\\s|/>])[^>]*>)`, 'i');
   const closeRe = new RegExp(`(?:<\\/(?:${namesPattern})>|<\\s*\\|?\\s*\\/\\s*(?:${namesPattern})\\s*\\|?\\s*>)`, 'i');
 
   function isPossibleOpen(text: string): boolean {
