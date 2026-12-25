@@ -61,7 +61,9 @@ async function launch(vendor: 'claude' | 'codex' | 'opencode', failHttp = false,
   const runError: unknown = await executor.run({ runId: run.id, agentId: vendor, cwd: '/fixture', prompt: 'Hello' }, {
     permissionMode: 'bypass',
     // On the pinned win32 `.cmd` shim an argument with a line break is refused by the command planner.
-    ...(failure === 'invocation' ? { model: 'bad\nmodel' } : {}), ...(locked ? { nativeToolAccess: false, resumeSessionId: locked.resume ? 'session-fixture' : null,
+    ...(failure === 'invocation' ? { model: 'bad\nmodel' } : {}),
+    ...(locked?.resume ? { liveChat: { workspaceId: 'workspace', principalId: 'owner', chatId: 'chat' } } : {}),
+    ...(locked ? { nativeToolAccess: false, resumeSessionId: locked.resume ? 'session-fixture' : null,
       // A staged config cannot isolate Codex's plugin/App MCP sources; approve that independent
       // dimension while keeping the native shell/file policy and host tool approval restricted.
       nativeCapabilities: { shell: false, fileWrite: false, userMcp: true, subagents: false, userSettings: false, web: false, workflows: false, loginEnvironment: false },
