@@ -444,6 +444,7 @@ describe("createTransport", () => {
       await donePromise;
 
       assert.deepEqual(errors.map(error => error.message), ["rate limited (error incident-1)"]);
+      assert.deepEqual(errors[0], Object.assign(new Error("rate limited (error incident-1)"), { code: "RATE_LIMITED" }));
     });
 
     it("falls back to a status-coded message when a non-ok response body is not JSON", async () => {
@@ -791,6 +792,12 @@ describe('settlement races (boundary pins)', () => {
   });
 
   it('falls back to the stream-error copy when an error frame carries an empty message', () => {
+    const typed = mapJsonChatSseFrame({
+      frame: { event: 'error', data: '{"error":{"code":"RATE_LIMITED","message":"slow down"}}' },
+      directiveEventName: 'page',
+      streamError: 'stream failure',
+    });
+    assert.deepEqual(typed.error, Object.assign(new Error('slow down'), { code: 'RATE_LIMITED' }));
     const mapped = mapJsonChatSseFrame({ frame: { event: 'error', data: '{"message":""}' }, directiveEventName: 'page', streamError: 'stream failure' });
     assert.equal(mapped.error!.message, 'stream failure');
   });
