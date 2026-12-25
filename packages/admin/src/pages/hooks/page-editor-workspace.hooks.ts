@@ -35,8 +35,9 @@ function canFollowTitle(page: AdminPost | null, edited: boolean, slug: string): 
 
 /** The host's title-to-address rule when this address should follow the title; otherwise `undefined`. */
 function followingSlugRule(rules: Pick<PageEditorDependencies, "derivePostSlugBase" | "isAutomaticPostSlug">, page: AdminPost | null, edited: boolean, slug: string) {
-  const { derivePostSlugBase, isAutomaticPostSlug } = rules;
-  if (!derivePostSlugBase || !isAutomaticPostSlug) return undefined;
+  // The server makes the same automatic-address check, so a host without these rules still follows:
+  // the address then changes on save instead of while the title is typed.
+  const { derivePostSlugBase = () => slug, isAutomaticPostSlug = () => true } = rules;
   if (!canFollowTitle(page, edited, slug)) return undefined;
   // Older reads lack a publication history flag. Their placeholder addresses can still follow a title.
   return (page.everPublished === false || /^untitled(?:-\d+)?$/.test(page.slug)) && isAutomaticPostSlug(page)

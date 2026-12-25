@@ -18,7 +18,7 @@ export class InMemorySpanExporter {
 export function createAsyncScope(): SpanScopePort {
  return createAsyncLocalSpanScope({});
 }
-export function createPort(config: ObservabilityConfigEnabled, exporter: InMemorySpanExporter, options: { scope?: SpanScopePort; aiFields?: { model?: boolean; toolNames?: boolean; tokens?: boolean } } = {}) {
+export function createPort(config: ObservabilityConfigEnabled, exporter: InMemorySpanExporter, options: { scope?: SpanScopePort; includeExceptionText?: boolean; aiFields?: { model?: boolean; toolNames?: boolean; tokens?: boolean } } = {}) {
  const records = new WeakMap<TraceSpanPort, FinishedSpan>();
  const { errorType, redactOperationAttributes, redactLabel } = observabilityProviderContract.context;
  return createOtelObservabilityPort({ config,

@@ -51,6 +51,8 @@ async function run() {
   assert.equal(config.mcp.jini.type, 'remote');
   let prompt = '';
   for await (const chunk of process.stdin) prompt += chunk;
+  // A turn that never ends by itself, for the shutdown case.
+  if (prompt.trim() === 'Wait for shutdown') return new Promise(() => setInterval(() => {}, 1_000));
   assert.equal(prompt.trim(), 'Run the scoped fixture lookup');
   emit({ type: 'step_start', sessionID: 'fixture-opencode-session' });
   const output = await callScopedTool(config.mcp.jini);

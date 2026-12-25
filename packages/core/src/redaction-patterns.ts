@@ -204,9 +204,9 @@ const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])key`;
 export const SECRET_FIELD_ENDING_RE = new RegExp(`(?:${SERIALIZED_SECRET_LABELS}|key)$`, 'gi');
 // A label may end a longer name, so there is no boundary test here: every match must be passed to
 // secretNamePosition. An opening quote is taken only when the same quote closes the label, so that
-// `"password=x` is still read from the label itself.
+// `"password=x` is still read from the label itself. A quoted name may sit in brackets (`h["cookie"]`).
 export const MASK_AWARE_LABELED_SECRET_RE = new RegExp(
-  `(?:(["'])(?=(?:${RUNTIME_SECRET_LABELS})\\1))?(${RUNTIME_SECRET_LABELS})(["']?)\\s*[:=]\\s*`
+  `(?:(["'])(?=(?:${RUNTIME_SECRET_LABELS})\\1))?(${RUNTIME_SECRET_LABELS})(["']?)(?:(?<=["'])\\]|\\\\["']\\])?\\s*[:=]\\s*`
     + `(?!Bearer\\s+\\S)(?!${GENERATED_MARKER}[;&])((?!&)\\S)`,
   'gi',
 );
@@ -239,6 +239,9 @@ export const COOKIE_HEADER_RE = /\bcookie\s*:\s*([^\r\n]+)/gi;
 // The same under a longer name (`session_cookie`), where the value must open with a `name=` pair so
 // that code and settings stay readable. Every match must be passed to secretNamePosition.
 export const LONGER_COOKIE_HEADER_RE = /cookie\s*:\s*([^\s=;,{}()[\]<>"'`]{1,128}=(?![=>])[^\r\n]*)/gi;
+// The quote of a cookie header's value in a flat `name, value` list. The value must open with a
+// `name=` pair, so that a list of header names stays readable.
+export const COOKIE_PAIR_RE = /["'](?:set-)?cookie\\?["']\s{0,64},\s{0,64}(?=\\?["'][^\s=;,"'\\]{1,128}=(?![=>]))/gi;
 export const PROVIDER_API_KEY_QUERY = /([?&]key=)([^&\s"']+)/gi;
 // URL userinfo and signed query values have explicit credential context; unlike opaque runs,
 // they are safe to recognize in the conservative policy. Keep scheme/host and query names

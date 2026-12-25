@@ -2333,6 +2333,9 @@ importers:
       '@jini-ai/plugins':
         specifier: workspace:^
         version: link:../plugins
+      '@jini-ai/protocol':
+        specifier: workspace:^
+        version: link:../protocol
       '@jini-ai/registry':
         specifier: workspace:^
         version: link:../registry
@@ -2346,9 +2349,6 @@ importers:
       '@jini-ai/mcp':
         specifier: workspace:^
         version: link:../mcp
-      '@jini-ai/protocol':
-        specifier: workspace:*
-        version: link:../protocol
       '@jini-ai/provider-plugins':
         specifier: workspace:^
         version: link:../provider-plugins
