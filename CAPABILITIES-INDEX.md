@@ -3418,7 +3418,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 
 | Entry point | Capability |
 |---|---|
-| `@jini-ai/http-kit/node-bridge` | `sendFileResponse` supports admitted file lengths, optional disposition, custom 416 headers and a success CSP. |
+| `@jini-ai/http-kit/node-bridge` | `sendFileResponse` supports admitted file lengths, optional disposition, custom 416 headers, a success CSP, and opt-in build-manifest caching and precompressed files. |
 | `@jini-ai/http-kit/local-access` | `createLocalAccessPairing` issues expiring one-use links and `decideLocalAccess` applies credential, duplicate-header and refusal policies. |
 | `@jini-ai/http-kit/local-access` | `createLocalAccessSecretStore().clearCookie` expires the shell cookie with its configured name and path. |
 | `@jini-ai/http-kit` | `createSseChannel` sets outbound SSE headers and closes stalled streams at a hard deadline. |

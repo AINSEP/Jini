@@ -108,8 +108,7 @@ function builtCacheControl({ name, contentHash }: BuiltFileOptions): string {
   return embedded ? 'private, max-age=31536000, immutable' : 'no-store';
 }
 
-async function compressedFile(input: FileResponseInput, openCompressed: NonNullable<BuiltFileOptions['openCompressed']>) {
-  const qualities = encodingQualities(input.request.headers['accept-encoding']);
+async function compressedFile(qualities: Map<string, number>, openCompressed: NonNullable<BuiltFileOptions['openCompressed']>) {
   const wildcard = qualities.get('*') ?? 0;
   const minimum = qualities.get('identity') ?? 0;
   const candidates = (['br', 'gzip'] as const).map(encoding => ({
@@ -148,22 +147,39 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
     'x-content-type-options': 'nosniff',
     ...(builtFile && { 'cache-control': builtCacheControl(builtFile) }),
   };
-  const openCompressed = builtFile?.openCompressed;
-  if (openCompressed) {
-    headers.vary = varyAcceptEncoding(response);
-    const variant = await compressedFile(input, openCompressed);
-    if (variant) {
-      try {
-        const size = await regularFileSize({ file: variant.file });
-        signal.throwIfAborted();
-        headers['content-encoding'] = variant.encoding;
-        await sendFileRange({ ...input, file: variant.file }, options, headers, size, signal);
-        return;
-      } finally {
-        await variant.file.close();
-      }
-    }
+  if (builtFile?.openCompressed) {
+    await sendBuiltRepresentation(input, options, headers, signal, builtFile.openCompressed);
+    return;
   }
+  await sendOpenedFile(input, options, headers, signal);
+}
+
+async function sendBuiltRepresentation(input: FileResponseInput, options: FileResponseOptions, headers: Record<string, string | number>,
+  signal: AbortSignal, openCompressed: NonNullable<BuiltFileOptions['openCompressed']>): Promise<void> {
+  headers.vary = varyAcceptEncoding(input.response);
+  const qualities = encodingQualities(input.request.headers['accept-encoding']);
+  const identityAllowed = (qualities.get('identity') ?? qualities.get('*')) !== 0;
+  const preferIdentityRange = input.request.headers.range !== undefined && identityAllowed;
+  const variant = preferIdentityRange ? undefined : await compressedFile(qualities, openCompressed);
+  if (variant) {
+    try {
+      headers['content-encoding'] = variant.encoding;
+      const { admittedByteLength: _identityLength, ...compressed } = input;
+      await sendOpenedFile({ ...compressed, file: variant.file }, options, headers, signal);
+    } finally {
+      await variant.file.close();
+    }
+    return;
+  }
+  signal.throwIfAborted();
+  if (!identityAllowed) {
+    input.response.writeHead(406, { vary: headers.vary, 'cache-control': 'no-store', 'content-length': 0 }).end();
+    return;
+  }
+  await sendOpenedFile(input, options, headers, signal);
+}
+
+async function sendOpenedFile(input: FileResponseInput, options: FileResponseOptions, headers: Record<string, string | number>, signal: AbortSignal): Promise<void> {
   const size = await regularFileSize(input);
   signal.throwIfAborted();
   await sendFileRange(input, options, headers, size, signal);
@@ -182,6 +198,11 @@ async function sendFileRange(input: FileResponseInput, options: FileResponseOpti
   if (range.kind === 'unsatisfiable') {
     const refusalHeaders = Object.fromEntries(Object.entries(options.rangeRefusalHeaders ?? headers)
       .map(([name, value]) => [name.toLowerCase(), value]));
+    if (options.builtFile) {
+      delete refusalHeaders['content-encoding'];
+      refusalHeaders['cache-control'] = 'no-store';
+      if (headers.vary) refusalHeaders.vary = headers.vary;
+    }
     response.writeHead(416, { ...refusalHeaders, 'content-range': `bytes */${size}`, 'content-length': 0 }).end();
     return;
   }
