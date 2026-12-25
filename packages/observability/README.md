@@ -361,8 +361,11 @@ server.applyWarningSettings?.({ memoryLimitMb: 4000 }); // while running; what w
   as with `combineObservabilityPorts`, or give it to the older browser route in `@jini-ai/http-kit`.
 - A failure to count never reaches your work and is reported once through `store.onFailure`.
 - Each warning is saved as a `runaway_warning` signal, before the sink is told. The `/warnings` route
-  and the `observability_read_warnings` tool read them; they are not exported. Today's saved warnings
-  are read after a restart, so the same one is not raised twice in a day.
+  and the `observability_read_warnings` tool read them; they are not exported. One that holds again
+  after its end is saved again, though the sink is not told again.
+- Warnings are saved under the server's `role`. After a restart a process reads back only its own: those
+  of today, so the same one is not raised twice in a day, and every one still going on, so that it is
+  ended when it does not hold again.
 - With `warnings: false`, or with a store that cannot keep warnings and no `sink`, nothing is counted
   and no timer is started for it. `close` stops the tick.
 

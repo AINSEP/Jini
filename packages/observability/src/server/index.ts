@@ -288,9 +288,11 @@ function selfTestAccess(store: ObservabilityStore | undefined): Pick<Observabili
 }
 
 function warningsFor(
-  { warnings, host, store: asked }: ObservabilityServerOptions, store: ObservabilityStore | undefined,
+  { warnings, host, role, store: asked }: ObservabilityServerOptions, store: ObservabilityStore | undefined,
 ): ServerWarnings | undefined {
-  return createServerWarnings({ options: warnings, store, host: nodeHost(host ?? {}) }, { onFailure: asked?.onFailure });
+  return createServerWarnings(
+    { options: warnings, store, host: nodeHost(host ?? {}), role: role ?? 'main' }, { onFailure: asked?.onFailure },
+  );
 }
 
 /** Where the process watch saves. With warnings on they are told of each freeze too, so freezes are

@@ -46,6 +46,7 @@ export function warningColumns(context: ColumnContext): readonly ColumnSpec<Runa
       short: row => (row.since === null ? '' : formatShortTime({ at: row.since, now: Date.now(), locale })) },
     { label: 'Lasted', unit: 'ms', measure: 'job', dropOrder: 2,
       value: row => (row.state === 'ended' && row.since !== null ? row.at - row.since : null) },
+    { label: 'Process', value: row => row.role },
     { label: 'What to do', dropOrder: 1, value: row => translate(WHAT_TO_DO[row.cause]) },
   ];
 }
@@ -54,7 +55,7 @@ export function Warnings(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
   const state = useReadHook(() => context.data.readWarnings!(timeQuery(context.scope)), context.scope);
   return <RowList state={state} context={context} specs={warningColumns(columnContext(context))}
-    rowKey={row => `${row.cause}/${row.callKind}/${row.name}/${row.since}/${row.at}`}
+    rowKey={row => `${row.role}/${row.cause}/${row.callKind}/${row.name}/${row.since}/${row.at}`}
     text={{ caption: 'Warnings', empty: 'Nothing has kept running or growing in this time range.' }} />;
 }
 

@@ -156,7 +156,7 @@ describe('ObservabilityPage', () => {
 
   it('lists warnings and counts the ones still going on in a card', async () => {
     const warning = {
-      cause: 'repeat' as const, callKind: 'tool_call' as const, name: 'search', at: 2, state: 'ongoing' as const,
+      role: 'daemon', cause: 'repeat' as const, callKind: 'tool_call' as const, name: 'search', at: 2, state: 'ongoing' as const,
       interrupted: false, since: 1, value: 4, limit: 1, memoryValue: null,
     };
     const data = { readWarnings: answer([warning]), readLosses: async () => ({ notSaved: 0, note: '' }) };
@@ -165,6 +165,7 @@ describe('ObservabilityPage', () => {
     fireEvent.click(tab('Resources')!);
     expect(await screen.findByText('Repeats without stopping: search')).toBeDefined();
     expect(screen.getByText('4 calls a second')).toBeDefined();
+    expect(screen.getByText('daemon')).toBeDefined();
   });
 
   it('saves changed warning limits', async () => {

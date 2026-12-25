@@ -9,7 +9,7 @@ import {
 function rowOf(event: SqliteTraceRow, before: RunawayWarningRow | undefined): RunawayWarningRow {
   const ended = event.state === 'ended';
   return {
-    cause: String(event.cause) as RunawayWarningRow['cause'],
+    role: String(event.role), cause: String(event.cause) as RunawayWarningRow['cause'],
     callKind: textOf(event.call_kind), name: textOf(event.name),
     at: Number(event.at), state: ended ? 'ended' : 'ongoing',
     interrupted: event.state === 'interrupted' || (before?.interrupted ?? false),
@@ -25,7 +25,7 @@ function warningsOf(events: readonly SqliteTraceRow[]): RunawayWarningRow[] {
   const warnings: RunawayWarningRow[] = [];
   const latest = new Map<string, number>();
   for (const event of events) {
-    const key = JSON.stringify([event.cause, event.call_kind, event.name]);
+    const key = JSON.stringify([event.role, event.cause, event.call_kind, event.name]);
     const index = event.state === 'shown' ? undefined : latest.get(key);
     if (index === undefined) latest.set(key, warnings.push(rowOf(event, undefined)) - 1);
     else warnings[index] = rowOf(event, warnings[index]);

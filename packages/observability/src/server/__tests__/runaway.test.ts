@@ -181,7 +181,7 @@ describe('createObservabilityServer warnings', () => {
     expect(saved[0]).toMatchObject({ kind: 'runaway_warning', state: 'shown', cause: 'repeat', callKind: 'operation', name: 'load' });
 
     rows = [{
-      cause: 'repeat', callKind: 'operation', name: 'load', at: 1_000, state: 'ongoing', interrupted: true,
+      role: 'main', cause: 'repeat', callKind: 'operation', name: 'load', at: 1_000, state: 'ongoing', interrupted: true,
       since: 1_000, value: 11, limit: 5, memoryValue: null,
     }];
     saved.length = 0;
@@ -192,7 +192,7 @@ describe('createObservabilityServer warnings', () => {
   it('ends a warning left going on days ago once it does not hold again', async () => {
     const saved: ObservabilitySignal[] = [];
     const old: RunawayWarningRow = {
-      cause: 'cpu', callKind: null, name: null, at: -3 * 86_400_000, state: 'ongoing', interrupted: false,
+      role: 'main', cause: 'cpu', callKind: null, name: null, at: -3 * 86_400_000, state: 'ongoing', interrupted: false,
       since: -3 * 86_400_000, value: 2, limit: 1, memoryValue: null,
     };
     const store = {
@@ -205,6 +205,32 @@ describe('createObservabilityServer warnings', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     times(60, () => { state.at += MINUTE; works[0]!(); });
     expect(saved).toMatchObject([{ kind: 'runaway_warning', state: 'ended', cause: 'cpu' }]);
+    await server.close();
+  });
+
+  it('saves under its role and leaves the warnings of another process alone', async () => {
+    const saved: ObservabilitySignal[] = [];
+    const other: RunawayWarningRow = {
+      role: 'site-server', cause: 'cpu', callKind: null, name: null, at: 500, state: 'ongoing', interrupted: false,
+      since: 500, value: 2, limit: 1, memoryValue: null,
+    };
+    const store = {
+      observability: { trackOperation: () => ({ end: () => {} }) }, aiTraceSink: { record: () => {} }, close: async () => {},
+      signals: { record: (signal: ObservabilitySignal) => { if (signal.kind === 'runaway_warning') saved.push(signal); } },
+      timings: { readWarnings: async () => ({ rows: [other], truncated: false }) },
+    } as unknown as ObservabilityStore;
+    const { host, works, state } = fakeHost();
+    const server = createObservabilityServer({ ...app, openStore: () => store }, {
+      host, role: 'daemon', sampling: false, freezes: false, warnings: { settings: QUICK },
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const minute = (): void => { state.at += MINUTE; works[0]!(); };
+    times(60, minute);
+    // Nothing of the other process is ended here.
+    expect(saved).toEqual([]);
+    times(60, () => server.recorder.observability.trackOperation({ name: 'load' }).end({ outcome: 'success', failed: false }));
+    minute();
+    expect(saved).toMatchObject([{ role: 'daemon', state: 'shown', name: 'load' }]);
     await server.close();
   });
 

@@ -154,6 +154,8 @@ export interface RunawayWarningSignal {
   readonly kind: 'runaway_warning';
   readonly at: number;
   readonly state: 'shown' | 'interrupted' | 'ended';
+  /** The process that watches: one warning is one subject in one role. */
+  readonly role: ObservabilityProcessRole;
   readonly cause: RunawayCause;
   /** `repeat` only. */
   readonly callKind: RunawayCallKind | null;

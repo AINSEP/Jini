@@ -152,7 +152,7 @@ const runawayWarning: Build<RunawayWarningSignal> = (signal, settings) => {
   const name = (value: unknown): string | null => (typeof value === 'string'
     ? label(mask({ text: value, secrets: settings.secrets }), 256) : null);
   return [...createSignalTable('runaway_warnings'), insert('runaway_warnings', {
-    ...settings.tags, launch_id: settings.launchId, at: needed(whole(signal.at), 'at'),
+    ...settings.tags, launch_id: settings.launchId, at: needed(whole(signal.at), 'at'), role: needed(text(signal.role), 'role'),
     state: needed(known(signal.state, ['shown', 'interrupted', 'ended'] as const), 'state'),
     cause: needed(known(signal.cause, ['repeat', 'cpu', 'freezes', 'memory', 'growth'] as const), 'cause'),
     call_kind: name(signal.callKind), name: name(signal.name), since: whole(signal.since),

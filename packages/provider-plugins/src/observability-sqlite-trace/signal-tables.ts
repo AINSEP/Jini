@@ -37,7 +37,7 @@ const TABLES = {
   },
   runaway_warnings: {
     time: 'at',
-    columns: `at INTEGER NOT NULL, state TEXT NOT NULL, cause TEXT NOT NULL, call_kind TEXT, name TEXT, since INTEGER,
+    columns: `at INTEGER NOT NULL, role TEXT NOT NULL, state TEXT NOT NULL, cause TEXT NOT NULL, call_kind TEXT, name TEXT, since INTEGER,
       value REAL, limit_value REAL, memory_value TEXT`,
   },
   page_paints: {

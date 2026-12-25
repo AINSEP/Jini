@@ -186,6 +186,7 @@ export interface ResourceSeriesRow {
 
 /** One warning about work that does not stop: what was saved about it, from `shown` to its end. */
 export interface RunawayWarningRow {
+  readonly role: ObservabilityProcessRole;
   readonly cause: RunawayCause;
   readonly callKind: RunawayCallKind | null;
   readonly name: string | null;
