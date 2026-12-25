@@ -193,6 +193,7 @@ function createSectionRenderer({
   renderers: Pick<AssistantMessageRenderers, 'renderBlock' | 'renderExtGroup'> & { renderTextSegments: RenderTextSegments; renderTools: RenderTools };
 }): AssistantMessageRenderers['renderAssistantSection'] {
   const finished = !pending && !runInProgress;
+  const noticeElement = notice ? <div className="jini-message-notice" role="status">{notice}</div> : null;
   // The live footer follows the run as transcript sections split; its clock must not remount.
   return ({ section, key, footer }) => (
     <div
@@ -215,8 +216,10 @@ function createSectionRenderer({
             {fallback && fallback.extGroups.length > 0 ? <div className="jini-message-ext-events">{fallback.extGroups.map(renderExtGroup)}</div> : null}
           </>
         )}
-      {footer && notice ? <div className="jini-message-notice" role="status">{notice}</div> : null}
-      {footer && <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, renderMessageActions, onFork, isAnsweredCard: answeredCards.isAnsweredCard }} />}
+      {footer && <>
+        {noticeElement}
+        <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, renderMessageActions, onFork, isAnsweredCard: answeredCards.isAnsweredCard }} />
+      </>}
     </div>
   );
 }

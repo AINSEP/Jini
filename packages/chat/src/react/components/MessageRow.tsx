@@ -118,7 +118,7 @@ export interface MessageRowProps {
   /** Host-supplied renderer for a `ChatAttachment` chip. Falls back to a plain filename chip. */
   renderAttachment?: (attachment: ChatAttachment) => ReactNode;
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
-  /** A short host notice for this message. */
+  /** A short host notice for this message; shown on user messages. */
   notice?: string | undefined;
   /** Shows a fork button beside Copy; omit it and no button renders. Bound to the conversation by
    * the caller (`ChatPane`'s `onForkFromMessage` adds the session id). */
