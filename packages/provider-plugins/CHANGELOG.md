@@ -1,3 +1,7 @@
+## 0.7.52
+
+- Publish `dist/telemetry-reporter`, which the shipped OpenTelemetry contract types import. A host's type check no longer fails on the missing module or silently reads the type as `any`.
+
 ## 0.7.51
 
 - Screen operation attributes before browser delivery, server admission and SQLite storage. Keep labels and measurements, alias conversation identifiers and discard private fields without dropping the record.

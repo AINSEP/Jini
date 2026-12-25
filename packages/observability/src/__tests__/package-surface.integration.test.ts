@@ -58,7 +58,7 @@ describe("published observability surface", () => {
     const surfaces = [
       [root, ["redactText", "maskLocalPaths", "aggregateProcessMemory", "createMemoryGrowthDetector"]],
       [secrets, ["redactSecretShapes"]],
-      [observability, ["resolveObservabilityConfig", "instrumentStorageKernel", "trackHttpClient", "trackFetch", "describeQueryNode", "errorType"]],
+      [observability, ["resolveObservabilityConfig", "instrumentStorageKernel", "trackHttpClient", "trackFetch", "describeQueryNode", "errorType", "createRunawayWatch"]],
       [observabilityNode, ["createAsyncLocalSpanScope"]],
       [evidence, ["collectPageEvidence", "collectPageStructure", "normalizeSitePath", "verifiedOriginToBaseUrl", "resolveSameOriginUrl", "isSameOriginUrl"]],
       [browser, ["openPlaywrightSiteEvidenceBrowser"]],

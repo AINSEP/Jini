@@ -1,0 +1,68 @@
+/** @file Warnings about work that does not stop: the same call over and over, a processor or event
+ * loop that stays busy, storage or memory that keeps growing. Draft, see `./index.ts`.
+ *
+ * A warning carries names the code owns, counts and times. Never arguments, ids or text. */
+
+/** What a counted call is. */
+export type RunawayCallKind =
+  | 'request' | 'operation' | 'outbound' | 'db_write' | 'tool_call' | 'job_run' | (string & {});
+
+/** What a warning is about. At most one of each is raised in a local day. */
+export type RunawaySubject =
+  | { readonly cause: 'repeat'; readonly kind: RunawayCallKind; readonly name: string }
+  | { readonly cause: 'cpu' | 'freezes' | 'memory' }
+  /** `name` is the storage that grows. */
+  | { readonly cause: 'growth'; readonly name: string };
+
+export type RunawayCause = RunawaySubject['cause'];
+
+export type RunawayWarning = RunawaySubject & {
+  /** When it began, epoch milliseconds. */
+  readonly since: number;
+  /** When this was raised. */
+  readonly at: number;
+  /** What was seen, in the unit of `limit`: calls a second for `repeat`, processor cores for `cpu`,
+   * freezes in the last hour for `freezes`, bytes added for `growth` and `memory`. */
+  readonly value: number;
+  readonly limit: number;
+};
+
+/** Where warnings go. It has two levels, so that a person is interrupted rarely. A method that throws
+ * is ignored: it reaches neither the caller nor the other methods. */
+export interface RunawayWarningSink {
+  /** A limit was crossed. Show it and keep it readable; do not interrupt. */
+  show(required: { warning: RunawayWarning }): void;
+  /**
+   * Get the person's attention once, for everything listed, longest-lasting first. Called when one
+   * cause has lasted `interruptAfterMinutes`, or as soon as two different `cause` values hold at once.
+   * One loop often repeats as a request, an operation and a database write together: that is one
+   * cause, `repeat`, and does not interrupt early. While anything already interrupted for still holds,
+   * a later warning is only shown.
+   */
+  interrupt(required: { warnings: readonly RunawayWarning[] }): void;
+  /**
+   * A warning is over: below its limit for 5 minutes. Sent once after a `show`, and once more after a
+   * later `interrupt`. A subject that starts again the same day is not shown again; if it was never
+   * interrupted for, it can still interrupt once.
+   */
+  end(required: { subject: RunawaySubject; at: number }): void;
+}
+
+export interface RunawaySettings {
+  /** `repeat`: calls of one name a second, at the least, in every one of `repeatMinutes`. */
+  readonly repeatPerSecond: number;
+  readonly repeatMinutes: number;
+  /** `repeat`: the quietest minute over the busiest, at the least. */
+  readonly repeatEvenness: number;
+  /** `repeat`: how many times the name's usual rate earlier in this launch. */
+  readonly repeatTimesUsual: number;
+  /** Names that are meant to repeat. Silences `repeat` only. */
+  readonly expected: readonly string[];
+  /** `cpu`: this many cores or more, in `cpuMinutes` of the last `cpuWindowMinutes`. */
+  readonly cpuCores: number;
+  readonly cpuMinutes: number;
+  readonly cpuWindowMinutes: number;
+  readonly freezesPerHour: number;
+  /** How long one cause holds before it interrupts on its own. */
+  readonly interruptAfterMinutes: number;
+}

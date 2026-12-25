@@ -1,3 +1,9 @@
+## 0.7.52
+
+- Mask a cut-off private key whose lines are numbered and divided by two or more spaces, as `cat -n` output looks after a terminal turns its tabs into spaces.
+
+- A host can name its MCP tool server in a CLI settings file that other apps share (Antigravity). The new `mcpServerName` executor option sets the name the run's permission grant is written for, and `createInheritedMcpPreparation` takes the matching `serverName` option for the registration. Both default to `jini`, so nothing changes for a host that sets neither. `assertMcpServerName` is the shared check.
+
 ## 0.7.51
 
 - Screen operation attributes before browser delivery, server admission and SQLite storage. Keep labels and measurements, alias conversation identifiers and discard private fields without dropping the record.

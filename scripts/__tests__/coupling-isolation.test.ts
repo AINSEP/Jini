@@ -86,18 +86,24 @@ describe('model-discovery policy import isolation', () => {
     const agentConfigs = ['aider', 'amr', 'antigravity', 'claude', 'codebuddy', 'codex', 'crush', 'cursor-agent', 'deepseek',
       'droid', 'grok-build', 'mimo', 'opencode', 'pi', 'qoder', 'qwen'].map(agent => `packages/agent-runtime/src/defs/${agent}/model-discovery.ts`);
     expect(entry?.files).toEqual([
+      // 8e2e6ffc4 checks the chosen agent first: turn order, catalog place and probe clock. Of Node they load only node:async_hooks.
+      'packages/agent-runtime/src/agent-turns.ts',
+      'packages/agent-runtime/src/catalog-place.ts',
       'packages/agent-runtime/src/core/model-discovery-shared.ts',
       ...agentConfigs,
       'packages/agent-runtime/src/model-discovery-config-types.ts',
       'packages/agent-runtime/src/model-discovery-config.ts',
       'packages/agent-runtime/src/model-discovery-yaml.ts',
       'packages/agent-runtime/src/model-discovery.ts',
+      'packages/agent-runtime/src/probe-clock.ts',
       // The barrel re-exports shortAgentVersion, a pure leaf with no imports.
       'packages/core/src/contracts/agents/agent-version.ts',
       // 1945f053c moved the agent vocabulary (RuntimeSelectionError, model catalog) to core/contracts/agents.
       'packages/core/src/contracts/agents/index.ts',
       // Always on: the barrel re-exports resolveLiveChatCapability, a pure leaf with no imports.
       'packages/core/src/contracts/agents/live-chat.ts',
+      // fc2b72ca7: the barrel re-exports assertMcpServerName, a pure leaf with no imports.
+      'packages/core/src/contracts/agents/mcp-server-name.ts',
       'packages/core/src/contracts/agents/model-catalog.ts',
       // 1a5965e6e: the barrel re-exports personalMcpExplicitlyOff, a pure leaf with no imports.
       'packages/core/src/contracts/agents/native-tool-policy.ts',

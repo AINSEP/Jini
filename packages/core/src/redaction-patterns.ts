@@ -137,8 +137,13 @@ export const GENERATED_MARKER_RE = new RegExp(GENERATED_MARKER, 'g');
 export const CARD_CANDIDATE = /\b(?:\d[ -]?){12,18}\d\b/g;
 // Inspect/JSON credentials can contain spaces and escaped quotes; consume the entire value.
 export const QUOTED_SECRET_VALUE = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'`;
+/** Brackets, spaces and line breaks that may stand between a separator and a quoted value
+ * (`={"x"}`, `=[ "x" ]`). Bounded, so a long run of them costs each label a fixed amount. */
+export const VALUE_OPENERS = String.raw`(?:[\[({]\s{0,64}){1,6}`;
+// The label rule reads a wrapped value; a rule that stops at the quote would take only a bracket.
+const WRAPPED_QUOTE = `${VALUE_OPENERS}\\\\?["']`;
 export const API_KEY_HEADER =
-  new RegExp(`(^|[^?&\\w])(["']?)(x-api-key|api-key|x-goog-api-key)\\2(\\s*[:=]\\s*)(${QUOTED_SECRET_VALUE}|[^\\s,;"'#}]+)`, 'gi');
+  new RegExp(`(^|[^?&\\w])(["']?)(x-api-key|api-key|x-goog-api-key)\\2(\\s*[:=]\\s*)(${QUOTED_SECRET_VALUE}|(?!${WRAPPED_QUOTE})[^\\s,;"'#}]+)`, 'gi');
 export const API_KEY_QUERY = /([?&](?:key|api_key|api-key)=)[^&#\s,;"']+/gi;
 
 /** Optional caller-owned secrets and named lexical rules, without ambient credential lookup. */
@@ -227,7 +232,7 @@ export const NON_BEARER_AUTH_RE = new RegExp(
 );
 // Only credential-named custom headers carry authority; X-Request-Id and other labels stay readable.
 export const CUSTOM_AUTH_HEADER_RE = new RegExp(
-  `(?<![\\w-])(["']?)(${CUSTOM_AUTH_HEADER_NAME})\\1\\s*[:=]\\s*(${QUOTED_SECRET_VALUE}|[^\\s,"';}]+)`, 'gi',
+  `(?<![\\w-])(["']?)(${CUSTOM_AUTH_HEADER_NAME})\\1\\s*[:=]\\s*(${QUOTED_SECRET_VALUE}|(?!${WRAPPED_QUOTE})[^\\s,"';}]+)`, 'gi',
 );
 // Cookie pairs belong to one header value, including pairs after a semicolon and a space.
 export const COOKIE_HEADER_RE = /\bcookie\s*:\s*([^\r\n]+)/gi;
@@ -286,7 +291,7 @@ export const SIGNED_QUERY_RE = /([?&](?:signature|sig|x-amz-signature|x-goog-sig
 const URL_SECRET_WORDS = 'token|key|secret|signature|sig|password|passwd|pwd|auth|authorization|credential';
 const URL_CODE_NAME = '(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code';
 export const URL_SECRET_PARAM_RE = new RegExp(
-  `[?&#;]([\\w.-]{0,128}?(?:${URL_SECRET_WORDS})s?(?=[._=-])[\\w.-]{0,128}|${URL_CODE_NAME})=[^&;\\s"'<>()]+`,
+  `[?&#;]([\\w.-]{0,128}?(?:${URL_SECRET_WORDS})s?(?=[._=-])[\\w.-]{0,128}|${URL_CODE_NAME})=(?!${WRAPPED_QUOTE})[^&;\\s"'<>()]+`,
   'gi',
 );
 // A parameter the labeled rule already names (password, client_secret, ...) keeps that category.
