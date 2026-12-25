@@ -484,6 +484,8 @@ describe('PreviewModalShell — stage measurement', () => {
 
       const scaler = document.querySelector('[data-preview-modal-stage-scaler]') as HTMLElement;
       expect(scaler.style.transform).toBe('scale(0.5)');
+      expect(scaler.style.transformOrigin).toBe('top left');
+      expect(scaler.querySelector('iframe')).toHaveStyle({ width: '100%', height: '100%' });
     });
   });
 

@@ -498,9 +498,10 @@ function ContentStage({
   // a defined view with a string `html` (see rules.ts) — `view!`/`.html`
   // (no `??`) is safe by that invariant, not a runtime guess.
   return (
-    <div style={scalerStyle} data-preview-modal-stage-scaler="">
+    <div style={{ ...scalerStyle, transformOrigin: 'top left' }} data-preview-modal-stage-scaler="">
       <SrcDocSandbox
         key={view!.id}
+        style={{ display: 'block', width: '100%', height: '100%', border: 0 }}
         html={view!.html as string}
         options={srcDocOptions}
         title={`${title} ${view!.label}`}
