@@ -45,7 +45,7 @@ const newUserFieldStyle = { display: "grid", gap: "var(--jini-space-1, 0.25rem)"
 
 /** The "New user" form — extracted from `Users` verbatim; own scope for `formError`/`saving`. */
 function NewUserForm({ controller }: { controller: NewUserFormController }) {
-  const { username, setUsername, email, setEmail, password, setPassword, saving, formError, onCreate, setFormOpen, t } = controller;
+  const { username, setUsername, email, setEmail, password, setPassword, formError, onCreate, t } = controller;
   const passwordInputId = useId();
   return (
     <form onSubmit={onCreate} className="notice integrations-form form-measure"
@@ -85,15 +85,22 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
           })}
         </p>
       </div>
-      <div className="editor-actions" style={{ display: "flex", flexWrap: "wrap", gap: "var(--jini-space-2, 0.5rem)" }}>
-        <button type="submit" disabled={saving}
-          {...agentHandle({ handle: "users-new-submit" }, { role: "button", label: "Create this operator account" })}
-        >
-          {saving ? t("Creating…") : t("Create user")}
-        </button>
-        <NewUserToggle formOpen setFormOpen={setFormOpen} t={t} />
-      </div>
+      <NewUserFormActions controller={controller} />
     </form>
+  );
+}
+
+function NewUserFormActions({ controller }: { controller: Pick<NewUserFormController, 'saving' | 'setFormOpen' | 't'> }) {
+  const { saving, setFormOpen, t } = controller;
+  return (
+    <div className="editor-actions" style={{ display: "flex", flexWrap: "wrap", gap: "var(--jini-space-2, 0.5rem)" }}>
+      <button type="submit" disabled={saving}
+        {...agentHandle({ handle: "users-new-submit" }, { role: "button", label: "Create this operator account" })}
+      >
+        {saving ? t("Creating…") : t("Create user")}
+      </button>
+      <NewUserToggle formOpen setFormOpen={setFormOpen} t={t} />
+    </div>
   );
 }
 
