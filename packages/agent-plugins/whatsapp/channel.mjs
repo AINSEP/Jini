@@ -92,9 +92,9 @@ async function send({ request, peer, signal, content }) {
     return await deliveryResult(await request({ path: '/messages', signal, body: {
       ...content, messaging_product: 'whatsapp', recipient_type: 'individual', to: peer.chatId,
     } }));
-  } catch {
+  } catch (error) {
     // A dropped or malformed response may follow an already accepted send.
-    return uncertain;
+    return { kind: 'uncertain', errorClass: error instanceof Error ? error.constructor.name : 'UnknownError' };
   }
 }
 
