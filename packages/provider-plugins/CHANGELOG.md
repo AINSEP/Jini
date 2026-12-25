@@ -1,3 +1,11 @@
+## 0.7.53
+
+- Warnings about storage that keeps growing. Give `createObservabilityServer` a `warnings.storage` probe and each storage it names is warned about when it adds 5 MB or more in each of 3 hours in a row, or 100 MB within one. Both limits are warning settings, `storageHourlyMb` and `storageJumpMb`, which a host that builds a whole `RunawaySettings` value now has to fill in. `createSqliteStorageProbe` is a ready probe for SQLite databases.
+
+- Warnings about work that does not stop are now saved. There is a new signal kind, `runaway_warning`, an optional store read, `readWarnings`, a `/warnings` route and a read tool, `observability_read_warnings`. The SQLite trace keeps them in a new table, `runaway_warnings`, which is made with its first row and cleared and aged like the other signal tables. A store without these keeps working as before. Warnings are not exported. Warnings in `createObservabilityServer` are now on by default when the store can save and read them, and the `sink` option is optional. Pass `warnings: false` to turn them off. The observability page lists them under Resources, and its first tab shows a warning card while one is still going on. The warning limits can be changed while the app runs. Pass `warningSettings` to the page for a form under Resources, and to the observability tools for `observability_read_warning_settings` and `observability_change_warning_settings`. A new `enabled` setting, on by default, turns the warnings off while the app runs.
+
+- The SQLite trace no longer writes a row for every one of a flood of identical quick successes. It saves the first 10 a minute, then one span that carries their count, total and longest time. A saved trace stays complete: what runs inside a request is saved or folded with it, and repeats inside one request are only counted under that request. Failed and slow work, AI runs, tool calls, budget cuts and errors are always saved, with the whole trace they happen in. Timing reports keep the same counts and totals. A span with a `repeat.count` attribute stands for that many calls, so count it that way when querying the file directly.
+
 ## 0.7.52
 
 - Publish `dist/telemetry-reporter`, which the shipped OpenTelemetry contract types import. A host's type check no longer fails on the missing module or silently reads the type as `any`.
