@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { readApprovalCardRequest, type ApprovalCardRequest } from '../../../core/ag-ui/approval-cards.js';
+import { MessageList } from '../MessageList.js';
 import { ApprovalCard, type ApprovalCardProps } from '../ApprovalCard.js';
 
 const batch = { kind: 'batch', id: 'first', items: [{ id: 'item', target: 'archive_draft',
@@ -64,4 +65,18 @@ it('carries danger through validation and marks only approval controls', () => {
   expect(screen.getByRole('button', { name: 'Approve: Archive draft' })).toHaveClass('jini-approval-danger');
   expect(screen.getByRole('button', { name: 'Approve all' })).toHaveClass('jini-approval-danger');
   expect(screen.getByRole('button', { name: 'Deny: Archive draft' })).not.toHaveClass('jini-approval-danger');
+});
+
+it('shows the answerable copy in the assigned transcript even before an assistant row exists', () => {
+  const pending = { card: batch, onAnswer: vi.fn(async () => true) };
+  render(<MessageList messages={[
+    { id: 'older', role: 'assistant', content: 'Earlier turn' },
+    { id: 'question', role: 'user', content: 'Review the draft' },
+  ]} approvalCardsByMessageId={{
+    older: [{ card: batch, expired: true }],
+    question: [pending, pending],
+    'other-thread': [{ card: { ...batch, id: 'foreign' }, onAnswer: pending.onAnswer }],
+  }} />);
+  expect(screen.getAllByRole('group', { name: 'Review actions' })).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Approve all' })).toBeEnabled();
 });

@@ -91,10 +91,42 @@ function renderMessageRow(
   );
 }
 
+/** Use the host's message binding in this transcript and prefer the copy that can still be answered. */
+function approvalCardsForTranscript({ messages, cardsByMessageId }: {
+  messages: ChatMessage[];
+  cardsByMessageId: MessageListProps['approvalCardsByMessageId'];
+}): MessageListProps['approvalCardsByMessageId'] {
+  if (!cardsByMessageId) return undefined;
+  type Card = NonNullable<MessageRowProps['approvalCards']>[number];
+  const cards = new Map<string, { messageId: string; card: Card }>();
+  for (const { id } of messages) {
+    const row = Object.hasOwn(cardsByMessageId, id) ? cardsByMessageId[id] : undefined;
+    for (const card of row ?? []) {
+      const existing = cards.get(card.card.id);
+      if (!existing || (canAnswerCard(card) && !canAnswerCard(existing.card))) {
+        cards.set(card.card.id, { messageId: id, card });
+      }
+    }
+  }
+  const byMessage = new Map<string, Card[]>();
+  for (const { messageId, card } of cards.values()) {
+    const row = byMessage.get(messageId);
+    if (row) row.push(card);
+    else byMessage.set(messageId, [card]);
+  }
+  return Object.fromEntries(byMessage);
+}
+
+function canAnswerCard(card: NonNullable<MessageRowProps['approvalCards']>[number]): boolean {
+  return Boolean(card.onAnswer && !card.expired);
+}
+
 function renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps }: {
   messages: ChatMessage[]; isStreaming: boolean; usageByMessage: Map<string, ChatUsageSummary>; rowProps: TranscriptRowProps;
 }, _options = {}) {
   const accessNoticeId = firstAccessNotice({ messages });
+  const cards = approvalCardsForTranscript({ messages, cardsByMessageId: rowProps.approvalCardsByMessageId });
+  const transcriptProps = cards === undefined ? rowProps : { ...rowProps, approvalCardsByMessageId: cards };
   return messages.map((message, index) => renderMessageRow({
     message,
     showAccessNotice: message.id === accessNoticeId,
@@ -104,7 +136,7 @@ function renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowPr
     sending: message.runId === undefined && messages[index - 1]?.inputPending === true,
     isStreaming,
     usageSummary: usageByMessage.get(message.id),
-  }, rowProps));
+  }, transcriptProps));
 }
 
 function firstAccessNotice({ messages }: { messages: ChatMessage[] }, _options = {}) {

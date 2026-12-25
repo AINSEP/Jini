@@ -303,9 +303,11 @@ export const MessageRow = memo(function MessageRow({
   const message = useMemo(() => props.message.events === undefined ? props.message : {
     ...props.message, events: projectAcceptedInputEvents({ events: props.message.events }, answerContexts),
   }, [props.message, answerContexts]);
-  if (message.role === 'user') return <UserMessageRow {...props} message={message} />;
+  const row = message.role === 'user'
+    ? <UserMessageRow {...props} message={message} />
+    : <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />;
   return <>
-    <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />
+    {row}
     {props.approvalCards?.map(card => <ApprovalCard key={card.card.id} {...card} />)}
   </>;
 });
