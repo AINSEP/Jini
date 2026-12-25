@@ -1,3 +1,4 @@
+import { canonicalJson } from "@jini-ai/core/records";
 import { nowIso as kernelNowIso, type UUID } from "@jini-ai/core/primitives";
 import { assertEntityLive } from "../core/entity-liveness.js";
 import { describeMediaHtmlAttributeError, parseMediaHtmlAttributes } from "./html-attributes.js";
@@ -88,7 +89,7 @@ function resolveCssClassEdit(value: string | null | undefined, current: string |
 
 /** Builds the edited record from already-validated edits. */
 function applyMetadataEdits(
-  { existing, input, slug, htmlAttributes, updatedAt }: { existing: MediaRecord; input: UpdateMediaMetadataRequired["input"]; slug: string; htmlAttributes: string | null; updatedAt: string },
+  { existing, input, slug, htmlAttributes }: { existing: MediaRecord; input: UpdateMediaMetadataRequired["input"]; slug: string; htmlAttributes: string | null },
 ): MediaRecord {
   return {
     ...existing,
@@ -105,8 +106,6 @@ function applyMetadataEdits(
     height: editedOr(input.height, existing.height),
     cssClass: resolveCssClassEdit(input.cssClass, existing.cssClass),
     htmlAttributes,
-    updatedAt,
-    version: existing.version + 1,
   };
 }
 
@@ -152,8 +151,14 @@ async function assertCaptionTypes({ readContentType, video, track }: {
   }
 }
 
+function matchesMetadata({ current, edited }: { current: MediaRecord; edited: MediaRecord }): boolean {
+  const keys = ["title", "slug", "alt", "caption", "credit", "description", "width", "height", "cssClass", "htmlAttributes"] as const;
+  return keys.every(key => current[key] === edited[key])
+    && canonicalJson({ value: current.captions ?? null }) === canonicalJson({ value: edited.captions ?? null });
+}
+
 /** Reads the asset, validates every edit against it and builds the next record (no write). */
-export async function buildMetadataEdit(required: UpdateMediaMetadataRequired): Promise<MediaRecord> {
+export async function buildMetadataEdit(required: UpdateMediaMetadataRequired): Promise<{ media: MediaRecord; changed: boolean }> {
   const { deps, input } = required;
   const existing = await deps.mediaRepo.findById({ workspaceId: input.workspaceId, id: input.id });
   if (!existing) throw new MediaNotFoundError({ message: `media '${input.id}' was not found` });
@@ -172,6 +177,8 @@ export async function buildMetadataEdit(required: UpdateMediaMetadataRequired): 
   // IntegerOrThrow` above already follows) — an invalid value must never reach a write.
   const htmlAttributes = resolveHtmlAttributesEdit(input.htmlAttributes, existing.htmlAttributes);
   const captions = await resolveCaptionEdit(required, existing);
-  const edited = applyMetadataEdits({ existing, input, slug, htmlAttributes, updatedAt: kernelNowIso({ clock: deps.clock }) });
-  return captions === undefined ? edited : { ...edited, captions };
+  const fields = applyMetadataEdits({ existing, input, slug, htmlAttributes });
+  const edited = captions === undefined ? fields : { ...fields, captions };
+  if (matchesMetadata({ current: existing, edited })) return { media: existing, changed: false };
+  return { media: { ...edited, updatedAt: kernelNowIso({ clock: deps.clock }), version: existing.version + 1 }, changed: true };
 }

@@ -31,11 +31,23 @@ test.each(["Human description", ""])("a stale observed version preserves a newer
   expect(await deps.mediaRepo.findById(input)).toStrictEqual(before);
 });
 
-test.each([undefined, "", "A path through roses"])("a matching observed version saves %j without changing identity or provenance", async description => {
+test.each(["", "A path through roses"])("a matching observed version saves %j without changing identity or provenance", async description => {
   const { deps, media, input } = fixture();
   const { media: saved } = await updateMediaMetadata({ deps, input: { ...input, expectedVersion: media.version, description } });
-  expect(saved).toStrictEqual({ ...media, ...(description === undefined ? {} : { description }), version: 8, updatedAt: "2026-11-29T00:00:00.000Z" });
+  expect(saved).toStrictEqual({ ...media, description, version: 8, updatedAt: "2026-11-29T00:00:00.000Z" });
   expect(await deps.mediaRepo.findById(input)).toStrictEqual(saved);
+});
+
+test("empty and unchanged metadata patches preserve the full record without saving", async () => {
+  const { deps, media, input } = fixture();
+  const save = vi.spyOn(deps.mediaRepo, "saveIfVersion");
+  const basis = { ...input, expectedVersion: media.version };
+  for (const patch of [{}, { title: `  ${media.title}  ` }]) {
+    const result = await updateMediaMetadata({ deps, input: { ...basis, ...patch } });
+    expect(result.media).toStrictEqual(media);
+  }
+  expect(await deps.mediaRepo.findById(input)).toStrictEqual(media);
+  expect(save).not.toHaveBeenCalled();
 });
 
 test.each([

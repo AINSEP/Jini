@@ -732,7 +732,8 @@ export async function updateMediaMetadata(
 ): Promise<{ media: MediaRecord }> {
   parseOptionalMediaVersion({ raw: required.input.expectedVersion });
   for (let attempt = 0; attempt < METADATA_EDIT_ATTEMPTS; attempt += 1) {
-    const media = await buildMetadataEdit(required);
+    const { media, changed } = await buildMetadataEdit(required);
+    if (!changed) return { media };
     const { applied } = await required.deps.mediaRepo.saveIfVersion({ record: media, ifVersion: media.version - 1 });
     if (applied) return { media };
     if (required.input.expectedVersion !== undefined) {
