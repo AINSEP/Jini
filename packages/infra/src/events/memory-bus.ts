@@ -52,27 +52,27 @@ export class InMemoryEventBus implements EventBusPort {
   async subscribe<TPayload>(
     { eventName, handler }: { eventName: string; handler: (event: DomainEvent<TPayload>) => Promise<void> }
   ): Promise<() => Promise<void>> {
+    const subscription = (event: DomainEvent) => handler(event as DomainEvent<TPayload>);
     const list = this.handlers.get(eventName) ?? [];
-    list.push(handler as (event: DomainEvent) => Promise<void>);
+    list.push(subscription);
     this.handlers.set(eventName, list);
 
     return async () => {
-      // `subscribe` set this key above and nothing ever deletes a key from `handlers` (unsubscribing
-      // replaces the list with a filtered copy), so the list is always present here.
-      const current = this.handlers.get(eventName) as Array<(event: DomainEvent) => Promise<void>>;
-      this.handlers.set(
-        eventName,
-        current.filter((h) => h !== (handler as (event: DomainEvent) => Promise<void>))
-      );
+      const current = this.handlers.get(eventName);
+      if (!current) return;
+      const remaining = current.filter((entry) => entry !== subscription);
+      if (remaining.length === 0) this.handlers.delete(eventName);
+      else this.handlers.set(eventName, remaining);
     };
   }
 
   /** Register a handler for every event; returns an async unsubscriber (C-009). */
   async subscribeAll({ handler }: { handler: (event: DomainEvent) => Promise<void> }): Promise<() => Promise<void>> {
-    this.allHandlers.push(handler);
+    const subscription = (event: DomainEvent) => handler(event);
+    this.allHandlers.push(subscription);
 
     return async () => {
-      this.allHandlers = this.allHandlers.filter((h) => h !== handler);
+      this.allHandlers = this.allHandlers.filter((entry) => entry !== subscription);
     };
   }
 }
