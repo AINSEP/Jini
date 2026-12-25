@@ -292,8 +292,8 @@ export function usePaneComposerState({ options, state, controllers }: Pick<PaneE
 }
 
 /** Agent, model and reasoning compared by value; the resolver returns a fresh object each render. */
-function sameSelection({ a, b }: { a: Pick<ChatPaneAgentSelection, 'agentId' | 'model' | 'reasoning'>; b: ChatPaneAgentSelection }): boolean {
-  return a.agentId === b.agentId && a.model === b.model && a.reasoning === b.reasoning;
+function sameSelection({ a, b }: { a: Pick<ChatPaneAgentSelection, 'agentId' | 'model' | 'reasoning'> | null; b: ChatPaneAgentSelection }): boolean {
+  return a !== null && a.agentId === b.agentId && a.model === b.model && a.reasoning === b.reasoning;
 }
 
 function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 'options' | 'controllers'>, _optional = {}): PaneComposerState['setSelection'] {
@@ -309,8 +309,7 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
     setComposerAgent(selection);
     // A pane can send while the catalog is still pending. Nothing is written back until it settles.
     if (selectedAgent?.discoveryPending) return;
-    const last = lastEmittedRef.current;
-    const alreadyEmitted = last !== null && sameSelection({ a: last, b: selection });
+    const alreadyEmitted = sameSelection({ a: lastEmittedRef.current, b: selection });
     if (sameSelection({ a: requestedSelection, b: selection })) {
       // The host now holds the resolved value, so a later identical normalization is a real change.
       if (alreadyEmitted) lastEmittedRef.current = null;
@@ -332,7 +331,7 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
     selection,
   ]);
 
-  const setSelection = useCallback((next: ChatPaneAgentSelection) => {
+  return useCallback((next: ChatPaneAgentSelection) => {
     const validated = pickedSelection({ agents: options.agents, requested: next });
     const previous = lastEmittedRef.current ?? requestedSelection;
     if (sameSelection({ a: previous, b: validated })) return;
@@ -341,7 +340,6 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
     composer.setAgent(validated);
     options.onSelectionChange?.(validated);
   }, [composer, options.agents, options.onSelectionChange, requestedSelection, setInternalSelection]);
-  return setSelection;
 }
 
 function useAttachmentAndAnswerLifetime({ options, composer, state }: {
