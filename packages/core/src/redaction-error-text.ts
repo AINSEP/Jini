@@ -4,6 +4,7 @@
  * names and line numbers. Reads no environment: the host passes its home folder.
  */
 import { redactSecrets } from './redact.js';
+import type { SecretRedactionPattern } from './redaction-patterns.js';
 import { keepTextStart } from './redaction-cut.js';
 import { textAt, thrownOwnStack, thrownStack } from './redaction-error-chain.js';
 import { collectMatches, mergeSpans, type Span } from './redaction-spans.js';
@@ -14,6 +15,8 @@ export interface ErrorTextRedactionOptions {
   homeDir?: string | undefined;
   /** Values the host knows to be secret. */
   exactSecrets?: ReadonlyArray<string | undefined | null> | undefined;
+  /** Additional credential shapes for the sink receiving this error text. */
+  extraPatterns?: readonly SecretRedactionPattern[] | undefined;
 }
 
 /** Longer input is cut at a word before masking, which bounds the work. */
@@ -78,7 +81,7 @@ export function redactErrorText({ text }: { text: string }, options: ErrorTextRe
   try {
     const kept = keepTextStart({ text, max: MAX_CHARS });
     // Secrets first: an exact secret must be matched against the text as written.
-    const masked = redactSecrets({ input: kept }, { exactSecrets: options.exactSecrets ?? [] });
+    const masked = redactSecrets({ input: kept }, { exactSecrets: options.exactSecrets ?? [], extraPatterns: options.extraPatterns ?? [] });
     return hideUserFolders({ text: masked, homeDir: options.homeDir });
   } catch {
     return UNREADABLE;

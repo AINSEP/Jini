@@ -130,7 +130,7 @@ const safeText: Readonly<Record<string, string>> = {
   'runs.outcome': 'Closed set of AI run states.',
   'job_runs.state': 'Validated set of job states.',
   'resource_samples.role': 'Closed set of process roles on resource samples.',
-  'withheld_traces.owner_token': 'Random provider-generated token, never supplied by a report.',
+  'withheld_traces.owner_token': 'Authenticated, encrypted rule; key stays outside the database.',
 };
 
 it('classifies every real schema text column on a trace-linked table', async () => {

@@ -116,8 +116,8 @@
 .jini-connectors-badge--verified { border-color: var(--jini-success, var(--jini-connectors-border)); }
 .jini-connectors-badge--community { border-color: var(--jini-warning, var(--jini-connectors-border)); }
 
-.jini-connectors-page :is(button:not(.jini-connectors-tabs__tab), input:not([type='checkbox']), textarea),
-.jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea) {
+.jini-connectors-page :is(button:not(.jini-connectors-tabs__tab), input:not([type='checkbox']), textarea, a.jini-connectors-card__action),
+.jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea, a.jini-connectors-card__action) {
   max-width: 100%;
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--jini-connectors-border);
@@ -126,6 +126,8 @@
   color: inherit;
   font: inherit;
 }
+/* A sign-in link stands in a row of buttons, so it takes their box instead of reading as plain text. */
+a.jini-connectors-card__action { display: inline-block; text-decoration: none; }
 .jini-connectors-page button:not(:disabled),
 .jini-connectors-dialog button:not(:disabled) { cursor: pointer; }
 .jini-connectors-page .jini-connectors-add,
