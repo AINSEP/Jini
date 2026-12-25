@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { quoteImageCost } from '../catalog.js';
 
 describe('quoteImageCost', () => {
+    const flux = { provider: 'deepinfra', model: 'black-forest-labs/FLUX-2-pro', size: '1024x1024' };
+
     it('quotes published rates with their source, and says unknown for the rest', () => {
-        const flux = { provider: 'deepinfra', model: 'black-forest-labs/FLUX-2-pro', size: '1024x1024' };
         expect(quoteImageCost(flux)).toEqual({
             status: 'quoted', minUsd: 0.03, maxUsd: 0.045,
             source: { url: 'https://deepinfra.com/black-forest-labs/FLUX-2-pro', checkedOn: '2026-12-22' },
@@ -15,5 +16,21 @@ describe('quoteImageCost', () => {
         expect(quoteImageCost(gpt)).toMatchObject({ minUsd: 0.212, maxUsd: 0.212, excludes: 'prompt input tokens' });
         expect(quoteImageCost({ ...gpt, quality: 'auto' })).toMatchObject({ status: 'unknown' });
         expect(quoteImageCost({ ...gpt, model: 'gpt-image-1.5' })).toMatchObject({ status: 'unknown' });
+    });
+
+    it('includes reference images with valid dimensions in the quote', () => {
+        expect(quoteImageCost({ ...flux, referenceImages: [{ width: 1024, height: 1024 }] }))
+            .toMatchObject({ status: 'quoted', minUsd: 0.045, maxUsd: 0.075 });
+    });
+
+    it.each([
+        { width: -1024, height: 1024 },
+        { width: 1024, height: Infinity },
+        { width: 1024.5, height: 1024 },
+    ])('leaves reference image cost unknown for invalid dimensions %o', dimensions => {
+        expect(quoteImageCost({ ...flux, referenceImages: [dimensions] })).toEqual({
+            status: 'unknown',
+            reason: 'Reference image dimensions are needed to price its input.',
+        });
     });
 });
