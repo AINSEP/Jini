@@ -15,6 +15,7 @@
  */
 import type { PersonalCliToolsSettings } from '@jini-ai/daemon/chat-settings';
 import { createPersonalCliToolsSetting } from './personal-cli-tools.js';
+import { createDispatchedRuns } from './shutdown/dispatched-runs.js';
 import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { observeNativeSqlite, type NativeSqliteObservability, type SqliteClient, type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
@@ -91,6 +92,8 @@ export interface JiniKernelBase {
   readonly sqlite: KernelSqliteAccess | null;
   /** Closes every handle this base opened, in the same order the standalone daemon always has. */
   close(): Promise<void>;
+  /** Stops the runs handed to `agentExecutor` and waits for them until `signal` aborts. Call before {@link JiniKernelBase.close}. */
+  endDispatchedRuns?(input: { signal: AbortSignal }): Promise<void>;
 }
 
 /** The preset delegates native policies to the runtime adapter and passes the executor a bound port. */
@@ -426,13 +429,14 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
   try {
     const hostedRuntime = createKernelAgentRuntime({ options });
     agentRuntime = hostedRuntime.runtime;
-    const services = createDaemonRunServices({ lifecycle }, kernelRunServiceOptions({ options, sqlite }));
+    const dispatched = createDispatchedRuns({ lifecycle });
+    const services = createDaemonRunServices({ lifecycle: dispatched.lifecycle }, kernelRunServiceOptions({ options, sqlite }));
     const { executor, personalCliTools } = bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlite });
     const tracking = new AbortController();
     const observability = options.errors?.observability;
-    const agentExecutor = instrumentAgentExecutor({ executor, lifecycle, signal: tracking.signal }, {
+    const agentExecutor = dispatched.track({ executor: instrumentAgentExecutor({ executor, lifecycle, signal: tracking.signal }, {
       trackAgentRun: observability?.trackAgentRun?.bind(observability),
-    });
+    }) });
     const toolResultMedia = options.lifecycle?.toolResultMedia;
     return {
       eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
@@ -441,6 +445,7 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
       toolExecutor: services.toolExecutor,
       ...(toolResultMedia === undefined ? {} : { toolResultMedia }),
       close: kernelCloser({ agentRuntime, storage, tracking, agentExecutor }),
+      endDispatchedRuns: input => dispatched.end(input),
     };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection: sqlite?.connection, opened: [eventLog, journalEventLog] }, { agentRuntime, disposeTracing });

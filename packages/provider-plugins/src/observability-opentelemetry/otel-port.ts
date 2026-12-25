@@ -5,7 +5,7 @@
  * No prompt, reply or cost is sent: a closed list of attribute names, values that look like names
  * from code, and AI details only as `aiFields` allows. An error does go with its message and stack,
  * masked by core's `redactThrownText`: keys, emails, phone numbers and home folders are hidden, but
- * input a library quotes inside its own error message is still sent. */
+ * input a library quotes inside its own error message is still sent. Hosts can omit both fields. */
 import type {
  ExporterFactory, ObservabilityConfigEnabled, ObservabilityHelpers, SpanScopePort,
  TraceSpanKind, TraceSpanPort, TracerPort, TracerProviderFactory,
@@ -23,7 +23,7 @@ export type { ExporterFactory, TraceSpanKind, TracerPort, TracerProviderFactory 
 interface OtelAdapterDependencies {
  config: ObservabilityConfigEnabled; exporterFactory: ExporterFactory; tracerProviderFactory: TracerProviderFactory;
 }
-interface OtelAdapterOptions { scope?: SpanScopePort; helpers: ObservabilityHelpers; metric?: ObservabilityPort["metric"]; aiFields?: AllowedAiFields | undefined; }
+interface OtelAdapterOptions { scope?: SpanScopePort; helpers: ObservabilityHelpers; metric?: ObservabilityPort["metric"]; aiFields?: AllowedAiFields | undefined; includeExceptionText?: boolean | undefined; }
 type Attributes = Record<string, string | number>;
 
 /** Names the engine itself writes on finished work, beyond the list every adapter shares. */
@@ -86,7 +86,7 @@ function once<O>(handler: (outcome: O) => void): (outcome: O) => void {
 
 interface OtelCtx {
  readonly tracer: TracerPort; readonly scope: SpanScopePort | undefined; readonly helpers: ObservabilityHelpers; readonly reportedSpans: WeakSet<TraceSpanPort>;
- readonly metric: ObservabilityPort["metric"] | undefined; readonly aiFields: AllowedAiFields;
+ readonly metric: ObservabilityPort["metric"] | undefined; readonly aiFields: AllowedAiFields; readonly includeExceptionText: boolean;
 }
 
 /** What of a caller's attributes goes on a span. */
@@ -109,9 +109,16 @@ function outcomeLabel({ ctx, outcome }: { ctx: OtelCtx; outcome: string }): stri
  return exportName(ctx.helpers.redactLabel({ text: outcome })) ?? 'error';
 }
 
+const EXCEPTION_TOKEN = {
+ name: 'prefixed_token',
+ regex: /(?<![\w-])(?:(?:[a-z][a-z0-9]{1,15}[-_])?(?:tok(?:en)?|key|secret)[-_]|gh[pousr]_|sk[-_])(?=[\w-]*[a-z])(?=[\w-]*[0-9])[\w-]{12,}/gi,
+};
+
 /** What a failure says about itself: its type, its code, and its message and stack masked. */
-function exceptionAttributes({ error, type }: { error: unknown; type: string }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Attributes {
- const { message, stack } = redactThrownText({ error }, { exactSecrets });
+function exceptionAttributes({ ctx, error, type }: { ctx: OtelCtx; error: unknown; type: string }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Attributes {
+ const { message, stack } = ctx.includeExceptionText
+  ? redactThrownText({ error }, { exactSecrets, extraPatterns: [EXCEPTION_TOKEN] })
+  : { message: null, stack: null };
  const code = exportName((error as { code?: unknown } | null | undefined)?.code, { exactSecrets });
  return {
   'exception.type': type, ...(code === undefined ? {} : { 'error.code': code }),
@@ -126,7 +133,7 @@ function finish({ ctx, span, attributes }: { ctx: OtelCtx; span: TraceSpanPort; 
  if (failure !== undefined && !ctx.reportedSpans.has(span)) {
   span.setAttribute({ name: 'error.type', value: failure });
   span.setStatus({ code: 'error', description: failure });
-  if (error !== undefined) span.addEvent({ name: 'exception', attributes: exceptionAttributes({ error, type: failure }) });
+  if (error !== undefined) span.addEvent({ name: 'exception', attributes: exceptionAttributes({ ctx, error, type: failure }) });
  }
  span.end(endTime === undefined ? {} : { endTime });
 }
@@ -271,7 +278,7 @@ function reportError({ ctx, error, context }: { ctx: OtelCtx; error: unknown; co
    attributes: spanAttributes({ ctx, attributes: context.attributes ?? {} }, { exactSecrets: context.exactSecrets }),
   }, { root: true, ...(link ? { link } : {}) });
   span.addEvent({ name: 'exception', attributes: {
-   ...exceptionAttributes({ error, type }, { exactSecrets: context.exactSecrets }),
+   ...exceptionAttributes({ ctx, error, type }, { exactSecrets: context.exactSecrets }),
    'operation.name': operation, ...(incidentId ? { 'incident.id': incidentId } : {}),
   } });
   span.setAttribute({ name: 'error.type', value: type });
@@ -317,10 +324,10 @@ function trackAgentRun({ ctx, runId, agentName, traceparent }: { ctx: OtelCtx; r
  * @returns One adapter whose spans end once, with final names, listed attributes and error status.
  * @throws Provider/exporter errors propagate during setup. No globals or SDK imports are used.
  */
-export function createOtelObservabilityPort({ config, exporterFactory, tracerProviderFactory }: OtelAdapterDependencies, { scope, helpers, metric, aiFields = {} }: OtelAdapterOptions): ObservabilityPort {
+export function createOtelObservabilityPort({ config, exporterFactory, tracerProviderFactory }: OtelAdapterDependencies, { scope, helpers, metric, aiFields = {}, includeExceptionText = true }: OtelAdapterOptions): ObservabilityPort {
  const exporter = exporterFactory.create({ endpoint: config.endpoint });
  const provider = tracerProviderFactory.create({ serviceName: config.serviceName, exporter });
- const ctx: OtelCtx = { tracer: provider.getTracer({ name: config.tracerName }), scope, helpers, metric, aiFields, reportedSpans: new WeakSet<TraceSpanPort>() };
+ const ctx: OtelCtx = { tracer: provider.getTracer({ name: config.tracerName }), scope, helpers, metric, aiFields, includeExceptionText, reportedSpans: new WeakSet<TraceSpanPort>() };
  return {
   supportsMetric: false,
   activeTraceIds: (_required = {}, _optional = {}) => scope?.active()?.ids?.(),

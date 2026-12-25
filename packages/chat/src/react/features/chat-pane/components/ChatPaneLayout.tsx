@@ -31,7 +31,7 @@ function defaultHeader(
   t: (key: string) => string,
 ): ReactNode {
   return (
-    <div className="jini-chat-pane__header">
+    <div className="jini-chat-pane__header" data-jini-chat-header="">
       <div className="jini-chat-pane__heading">
         <span className="jini-chat-pane__eyebrow">{t('Workspace chat')}</span>
         <h1 className="jini-chat-pane__title">{title ?? t('Chat')}</h1>

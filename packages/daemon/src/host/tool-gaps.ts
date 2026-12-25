@@ -32,7 +32,7 @@ export function registerToolGapList(
       ].join('\n'),
       usageNotes: description,
       metadata: { title: 'Review missing assistant tools', search: {
-        keywords: 'audit tool gaps missing unavailable fallback capability assistant history review tools',
+        keywords: 'audit tool gaps missing unavailable fallback capability assistant history review tools bash shell file direct edit write',
         queries: [
           'Show where the assistant was missing a tool.',
           'Review recent tasks that needed a fallback.',

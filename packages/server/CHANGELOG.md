@@ -1,3 +1,9 @@
+## 0.7.54
+
+- Release shutdown tracking when a dispatched run ends or dispatch fails.
+
+- `stop()` on the local daemon now stops the runs its built-in agent executor is still driving, waits up to `runStopTimeoutMs` (default 4000) for them, and records each as failed and resumable, the same way a restart records an unfinished run. Before, a one-shot agent CLI kept working until the process exited. Runs with no executor behind them are not waited for.
+
 ## 0.7.51
 
 - `createErrorReporter` takes an optional `randomHex` source. It mints a separate reference for each failure when the ID port fails; core no longer reads the runtime's random source itself.

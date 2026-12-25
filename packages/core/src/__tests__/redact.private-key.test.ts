@@ -126,6 +126,11 @@ describe('private key headers', () => {
     expect(shown + stream.flush()).toBe('[REDACTED:private_key]\ndone and dusted');
   });
 
+  it.each([`Comment: ${BEGIN}`, `<${BEGIN}>`])('masks a whole later block quoted by %j after a BEGIN line', quote => {
+    const text = [BEGIN, `7 ${quote}`, 'name: value', END].join('\n');
+    expect(redactVendorKeys({ text })).toBe('[REDACTED:private_key]');
+  });
+
   it('does not let a mention swallow later lines', () => {
     const lines = createPrivateKeyLineRedactor({});
     expect(lines.redact({ text: mentions[0]! })).toBe(mentions[0]);
