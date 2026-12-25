@@ -115,3 +115,22 @@ test("acceptBatch() appends every row in order after previously accepted hits", 
   assert.deepEqual(sink.all({}).map((hit) => hit.path), ["/first", "/b1", "/b2"]);
   assert.deepEqual((await sink.list({}, { limit: 2 })).map((hit) => hit.path), ["/b2", "/b1"]);
 });
+
+test("acceptBatch() retains every hit when the batch exceeds the runtime argument limit", async () => {
+  const sink = new LocalBufferSink({});
+  const occurredAt = "2026-07-10T12:00:00.000Z";
+  const first = makeHit("/first", occurredAt);
+  const middle = makeHit("/middle", occurredAt);
+  const last = makeHit("/last", occurredAt);
+  const hits = Array<NormalizedHit>(200_000).fill(middle);
+  hits[0] = first;
+  hits[hits.length - 1] = last;
+
+  await sink.acceptBatch({ hits });
+
+  const stored = sink.all({});
+  assert.equal(stored.length, hits.length);
+  assert.equal(stored[0], first);
+  assert.equal(stored[1], middle);
+  assert.equal(stored.at(-1), last);
+});
