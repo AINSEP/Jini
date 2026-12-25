@@ -356,8 +356,14 @@ describe('PreviewModalShell — content stage states', () => {
         onClose={vi.fn()}
       />,
     );
-    expect(screen.getByText('custom node')).toBeInTheDocument();
-    expect(screen.getByLabelText('Fullscreen')).toBeInTheDocument();
+    const content = screen.getByText('custom node');
+    const fullscreen = screen.getByRole('button', { name: 'Fullscreen' });
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(content).toBeInTheDocument();
+    expect(fullscreen).toBeInTheDocument();
+    expect(content.closest('[data-preview-modal-stage-frame]')).not.toContainElement(fullscreen);
+    expect(fullscreen.style.minBlockSize).toContain('--jini-preview-modal-control-size');
+    expect(close.style.minBlockSize).toBe(fullscreen.style.minBlockSize);
   });
 
   it('renders the unavailable message', () => {
