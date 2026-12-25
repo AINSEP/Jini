@@ -105,16 +105,36 @@ function announce({ call, effects, id, terminal }: { call: AcpNativeToolCall; ef
   effects.send({ event: 'agent', payload: { type: 'tool_use', id, name: call.name, input, ...fold } });
 }
 
+const nameOf = ({ reading, update }: { reading: AcpToolFrameReading | undefined; update: UnknownRecord }): string | undefined =>
+  reading?.name ?? TOOL_NAMES[String(update.kind)];
+
+/** The call this frame is about. Nothing when it is recorded elsewhere or already closed. */
+function openCall({ state, update, toolCallId, reading }: {
+  state: AcpSessionState; update: UnknownRecord; toolCallId: string; reading: AcpToolFrameReading | undefined;
+}): AcpNativeToolCall | undefined {
+  // Artifact writes have their own mirror.
+  if (state.acpArtifactRunEventState.has(toolCallId)) return;
+  const call = tracked({ state, toolCallId, name: nameOf({ reading, update }) });
+  return call?.done ? undefined : call;
+}
+
+/** Takes a call over from the artifact mirror. False when that mirror has already shown it. */
+function takeFromArtifacts({ state, id }: { state: AcpSessionState; id: string }): boolean {
+  const artifact = state.acpArtifactRunEventState.get(id);
+  if (artifact?.emitted) return false;
+  if (artifact) artifact.emitted = true;
+  return true;
+}
+
 export function mirrorNativeToolEvent({ state, effects, update, toolCallId }: {
   state: AcpSessionState;
   effects: AcpSessionEffects;
   update: UnknownRecord;
   toolCallId: string | null;
 }, { reading }: { reading?: AcpToolFrameReading | undefined } = {}): void {
-  // Artifact writes have their own mirror.
-  if (!toolCallId || state.acpArtifactRunEventState.has(toolCallId)) return;
-  const call = tracked({ state, toolCallId, name: reading?.name ?? TOOL_NAMES[String(update.kind)] });
-  if (!call || call.done) return;
+  if (!toolCallId) return;
+  const call = openCall({ state, update, toolCallId, reading });
+  if (!call) return;
   collect({ call, update, reading });
   const failed = isAcpTerminalFailureStatus({ update });
   const terminal = failed || isAcpCompletedStatus({ update });
@@ -141,10 +161,8 @@ export function showRefusedToolCall({ state, effects, toolCall, fallbackId }: {
   const id = text(update.toolCallId) ?? fallbackId;
   // A refused call never ran, so it is shown even when a reading would otherwise keep it quiet.
   const reading = effects.readToolFrame?.(update);
-  const call = state.acpNativeToolCalls.get(id) ?? newCall(reading?.name ?? TOOL_NAMES[String(update.kind)] ?? 'Tool');
-  const artifact = state.acpArtifactRunEventState.get(id);
-  if (call.done || artifact?.emitted) return;
-  if (artifact) artifact.emitted = true;
+  const call = state.acpNativeToolCalls.get(id) ?? newCall(nameOf({ reading, update }) ?? 'Tool');
+  if (call.done || !takeFromArtifacts({ state, id })) return;
   collect({ call, update, reading });
   state.acpNativeToolCalls.set(id, call);
   if (!call.started) effects.send({ event: 'agent', payload: { type: 'tool_use', id, name: call.name, input: inputOf(call) } });
