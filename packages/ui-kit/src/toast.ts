@@ -28,8 +28,12 @@ export function createToastService(_required: Record<string, never>, optional: {
   return Object.freeze({
     push(input: Omit<ToastMessage, 'id'>, opts: { id?: string } = {}) {
       if (disposed) throw new Error('Toast service is disposed');
-      if (opts.id == null) sequence += 1;
-      const id = opts.id ?? `toast-${sequence}`;
+      let id = opts.id;
+      if (id == null) {
+        do {
+          id = `toast-${++sequence}`;
+        } while (messages.some(message => message.id === id));
+      }
       dismiss({ id }); messages = Object.freeze([...messages, Object.freeze({ ...input, id })]); emit();
       const delayMs = input.durationMs ?? optional.durationMs ?? 5000;
       if (delayMs > 0) timers.set(id, scheduler.schedule({ delayMs, run: () => dismiss({ id }) }));
