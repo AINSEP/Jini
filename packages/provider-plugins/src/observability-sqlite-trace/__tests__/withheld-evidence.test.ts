@@ -59,7 +59,7 @@ it('keeps a second store from writing queued secret text after the report commit
     await resume;
     return transact({ work });
   });
-  span(second.store);
+  span(second.store, 'queued', target, 'step ' + secret);
   const flushed = second.store.flush({});
   await waiting;
   try {
@@ -69,7 +69,7 @@ it('keeps a second store from writing queued secret text after the report commit
     release();
     await flushed;
   }
-  expect(await first.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: '' }]);
+  expect(await first.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: 'step [REDACTED:exact_secret]' }]);
   await first.store.close({});
   await second.store.close({});
 }));
@@ -83,23 +83,29 @@ it('can open a second store while the first has a report queued', inFile(async p
   report(first.store);
   await second.store.open();
   await first.store.flush({});
-  span(second.store, 'later');
+  span(second.store, 'later', target, 'later ' + secret);
+  second.store.recordAiTrace({ event: { kind: 'run_started', traceId: target, runId: 'shared-run', at: 3,
+    agentId: 'agent', model: 'model-v1', provider: null, sessionId: null,
+    input: { text: 'request ' + secret, chars: 8 + secret.length }, tags: [] } });
   await second.store.flush({});
   expect(await second.db.query({ sql: 'SELECT span_id, name FROM spans ORDER BY span_id' }))
-    .toEqual([{ span_id: 'early', name: expect.any(String) }, { span_id: 'later', name: '' }]);
+    .toEqual([{ span_id: 'early', name: expect.any(String) }, { span_id: 'later', name: 'later [REDACTED:exact_secret]' }]);
   expect(JSON.stringify(await second.db.query({ sql: 'SELECT name FROM spans' }))).not.toContain(secret);
+  expect(await second.db.query({ sql: 'SELECT model, input_text FROM runs' }))
+    .toEqual([{ model: 'model-v1', input_text: 'request [REDACTED:exact_secret]' }]);
+  expect(JSON.stringify(await second.db.query({ sql: 'SELECT owner_token FROM withheld_traces' }))).not.toContain(secret);
   await first.store.close({});
   await second.store.close({});
 }));
 
-it('blanks subsequent writes when a rule has left memory', inFile(async path => {
+it('reads the committed rule even after many other traces report secrets', inFile(async path => {
   using trace = writer(path);
   report(trace.store);
   await trace.store.flush({});
   for (let i = 0; i < 129; i++) report(trace.store, 'other-' + i);
   span(trace.store);
   await trace.store.flush({});
-  expect(await trace.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: '' }]);
+  expect(await trace.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: '[REDACTED:exact_secret]' }]);
   await trace.store.close({});
 }));
 
@@ -138,16 +144,18 @@ it('applies both secrets from successive reports on a trace', inFile(async path 
   await trace.store.close({});
 }));
 
-it('blanks subsequent writes after restarting the owner', inFile(async path => {
+it.each(['legacy-token', 'v1:broken'])('blanks subsequent writes with an unreadable rule (%s)', (token) => inFile(async path => {
   using first = writer(path);
   report(first.store);
+  await first.store.flush({});
+  await first.db.run({ sql: 'UPDATE withheld_traces SET owner_token = ?', params: [token] });
   await first.store.close({});
   using second = writer(path);
   span(second.store);
   await second.store.flush({});
   expect(await second.db.query({ sql: 'SELECT name FROM spans' })).toEqual([{ name: '' }]);
   await second.store.close({});
-}));
+})());
 
 it('keeps large traces out of reads without rewriting them at report time', inFile(async path => {
   using trace = writer(path);
@@ -238,7 +246,7 @@ it('protects crash text written by a second store on a withheld trace', inFile(a
   });
   await second.store.flush({});
   const [crash] = await first.db.query({ sql: 'SELECT * FROM crashes' });
-  expect(crash).toMatchObject({ crash_id: 'crash', role: '', reason: '', last_operation: '', app_version: '', occurred_at: 3 });
+  expect(crash).toMatchObject({ crash_id: 'crash', role: 'main', reason: '[REDACTED:exact_secret]', last_operation: '[REDACTED:exact_secret]', app_version: '[REDACTED:exact_secret]', occurred_at: 3 });
   expect(JSON.stringify(await first.db.query({ sql: "SELECT message FROM errors WHERE error_id = 'crash'" }))).not.toContain(secret);
   await first.store.close({});
   await second.store.close({});
@@ -343,7 +351,7 @@ it('masks a second secret from earlier evidence after its first report rolled ba
   await trace.store.close({});
 }));
 
-it('masks a report that lost its place in memory while it was queued, instead of blanking it', inFile(async path => {
+it('masks an earlier queued report when many traces report secrets', inFile(async path => {
   using trace = writer(path);
   const failed = { operation: 'test', message: 'step ' + secret, occurredAt: 2, exactSecrets: [secret] };
   trace.store.recordError({ ...failed, errorId: target, traceId: target });

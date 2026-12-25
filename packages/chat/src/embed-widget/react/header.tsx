@@ -20,7 +20,7 @@ export interface EmbedChatHeaderArgs {
 /** Two-step reset with safe initial focus, Cancel and host-wide Escape. O(1) state and listeners. */
 export function EmbedChatHeader({ title, hasMessages, onReset, copy, keyboard, closeAction, useEmbedChatHeaderHook = useEmbedChatHeader }: EmbedChatHeaderArgs & { useEmbedChatHeaderHook?: typeof useEmbedChatHeader }) {
   const { confirming, cancel, requestReset, confirmReset, headerRef, resetButtonRef } = useEmbedChatHeaderHook({ hasMessages, onReset, keyboard });
-  return <div className="jini-chat-pane__header" ref={headerRef}>
+  return <div className="jini-chat-pane__header" data-jini-chat-header="" ref={headerRef}>
     <div className="jini-chat-pane__heading">
       {copy.eyebrow && <span className="jini-chat-pane__eyebrow">{copy.eyebrow}</span>}
       <h2 className="jini-chat-pane__title">{title}</h2>

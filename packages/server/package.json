@@ -122,7 +122,6 @@
     "express": "^4.21.0",
     "@jini-ai/db": "workspace:*",
     "@jini-ai/registry": "workspace:*",
-    "@jini-ai/protocol": "workspace:*",
     "kysely": "^0.29.6"
   },
   "dependencies": {
@@ -137,7 +136,8 @@
     "@jini-ai/registry": "workspace:^",
     "@jini-ai/sidecar": "workspace:^",
     "@jini-ai/node-adapters": "workspace:^",
-    "@jini-ai/platform": "workspace:^"
+    "@jini-ai/platform": "workspace:^",
+    "@jini-ai/protocol": "workspace:^"
   },
   "peerDependencies": {
     "@jini-ai/chat": "workspace:^",

@@ -212,6 +212,11 @@ The SSE transport takes an injected decoder; browser hosts must supply a browser
 
 ## React integration boundaries
 
+Use `[data-jini-chat-header]` to find the header controls or scope selectors in the built-in pane and
+admin dock. The dock keeps the controls mounted across conversation changes through a direct
+`.jini-chat-pane__header` slot. Apply styles that need a layout box to the rendered header row
+inside that slot. Custom headers can put `data-jini-chat-header` on their own root.
+
 `ChatPane` accepts an optional `sendingLabel?: string` for host-localized startup feedback,
 for example `<ChatPane transport={transport} sendingLabel="Connecting to the assistant…" />`.
 The active, sending activity line displays it verbatim until run acceptance. Omitting the prop

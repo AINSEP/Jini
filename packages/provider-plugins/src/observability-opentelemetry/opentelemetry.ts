@@ -61,6 +61,8 @@ export interface OtelAdapterOptions extends ProviderTelemetryOptions {
   resourceAttributes?: Readonly<Record<string, string>>;
   /** What may be sent about AI work: model, tool names, tokens. Absent sends none of them. */
   aiFields?: AllowedAiFields | undefined;
+  /** Defaults to true. Disable to omit exception messages and stacks from exported spans. */
+  includeExceptionText?: boolean | undefined;
 }
 
 /**
@@ -322,7 +324,7 @@ export function createOtelObservabilityAdapter({ config, context, scope }: { con
   const reporter = createProviderTelemetryReporter({ endpoint: config.endpoint, describeTelemetryFailure: context.describeTelemetryFailure }, options);
   const { shutdown, ...factories } = createOtelFactories({ describeTelemetryFailure: context.describeTelemetryFailure }, options);
   const metrics = createMetrics({ config, context }, options);
-  const port = { ...createOtelObservabilityPort({ config, ...factories }, { scope, aiFields: options.aiFields, helpers: { errorType: context.errorType, redactOperationAttributes: context.redactOperationAttributes, redactLabel: context.redactLabel }, ...(options.exportEnabled === true ? { metric: metrics.metric } : {}) }), metric: metrics.metric, supportsMetric: true };
+  const port = { ...createOtelObservabilityPort({ config, ...factories }, { scope, aiFields: options.aiFields, includeExceptionText: options.includeExceptionText, helpers: { errorType: context.errorType, redactOperationAttributes: context.redactOperationAttributes, redactLabel: context.redactLabel }, ...(options.exportEnabled === true ? { metric: metrics.metric } : {}) }), metric: metrics.metric, supportsMetric: true };
   reporter.initialized({ message: options.exportEnabled === true ? "OpenTelemetry exporting" : "OpenTelemetry export disabled" });
   return { port, dispose: async () => {
     try { await Promise.all([shutdown(), metrics.shutdown()]); reporter.result({ phase: "shutdown", outcome: "ok" }); }
