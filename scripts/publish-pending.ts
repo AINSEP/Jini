@@ -490,13 +490,15 @@ function workflowSelection(): string[] {
   return ['--only', PACKAGES ?? ''];
 }
 
-function selectedPackages(registry: Registry, argv: string[]): string[] {
+function selectedPackages(registry: Registry, argv: string[]) {
   const staged = argv.includes('--stage') || argv.includes('--from-stage');
   const publicNames = publishOrder({ registry, names: [...registry.keys()] }).filter(
     (name) => registry.get(name)!.pkg.private !== true,
   );
   const only = parseOnly(staged ? workflowSelection() : argv, new Set(publicNames));
-  return only ? publicNames.filter((name) => only.has(name)) : publicNames;
+  const order = only ? publicNames.filter((name) => only.has(name)) : publicNames;
+  const excluded = only ? publicNames.filter((name) => !only.has(name)) : [];
+  return { order, excluded };
 }
 
 /** Execute the selected release or read-only plan and retain its step summary.
@@ -510,7 +512,7 @@ export async function main(): Promise<void> {
   // Check the full public release set, including already-published and optional peer declarations.
   assertCompatiblePeerRanges({ packages: [...registry.values()].map(entry => entry.pkg) });
   assertDistributionPeersCurrent({ packages: [...registry.values()].map(entry => entry.pkg) });
-  const order = selectedPackages(registry, argv);
+  const { order, excluded } = selectedPackages(registry, argv);
 
   if (argv.includes('--dry-run')) {
     preflight({ registry, order });
@@ -519,6 +521,7 @@ export async function main(): Promise<void> {
 
   const changesets = readReleaseChangesets({ repoRoot });
   const { rows, pending, states } = publicationStates({ registry, order, changesets });
+  for (const name of excluded) rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'skipped: outside the release selection']);
   console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
   try {
     const blocked = unpublishedDependencies({ registry, pending, states, changesets });

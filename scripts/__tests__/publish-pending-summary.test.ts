@@ -57,6 +57,22 @@ it('writes the step summary for a read-only publication plan', async () => {
   expect(release.check).not.toHaveBeenCalled();
 });
 
+it('reports packages excluded from a selective release plan', async () => {
+  const selected = '@jini-ai/selected';
+  const excluded = '@jini-ai/excluded';
+  const version = '1.0.0';
+  process.argv.push('--plan', '--only', selected);
+  release.registry.mockReturnValue(new Map([selected, excluded].map(name => [name, { dir: scratch, pkg: { name, version } }])));
+  release.registryView.mockReturnValue({ status: 0, stdout: JSON.stringify({ version, versions: [version] }) });
+
+  await main();
+
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain(`${selected}@${version}\` | skipped: already on npm`);
+  expect(notes).toContain(`${excluded}@${version}\` | skipped: outside the release selection`);
+  expect(release.registryView).toHaveBeenCalledTimes(1);
+});
+
 it('writes a stopped result when release consistency fails before any upload', async () => {
   release.check.mockRejectedValue(new Error('Catalog fixture mismatch'));
   await expect(main()).rejects.toThrow('Catalog fixture mismatch');
