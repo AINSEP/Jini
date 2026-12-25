@@ -45,9 +45,12 @@ function settingsOf(draft: Draft, before: RunawaySettings): RunawaySettings {
   return { ...before, ...numbers, expected };
 }
 
-function SettingsForm({ value, onSave, translate }: WarningSettingsControl & { translate: (key: string) => string }) {
+/** `saving` is held above the keyed form, so what became of a save still shows when it changes `value`. */
+function SettingsForm({ value, translate, saving }: Pick<WarningSettingsControl, 'value'> & {
+  translate: (key: string) => string; saving: ReturnType<typeof useSave<RunawaySettings>>;
+}) {
   const [draft, setDraft] = useState(() => draftOf(value));
-  const { state, save, reset } = useSave<RunawaySettings>(onSave, 'observability_warning_settings_save_failed');
+  const { state, save, reset } = saving;
   const change = (part: Partial<Draft>) => {
     setDraft(current => ({ ...current, ...part }));
     reset();
@@ -78,7 +81,8 @@ function SettingsForm({ value, onSave, translate }: WarningSettingsControl & { t
 
 /** The form starts again when the settings in force change. */
 export function WarningSettingsCard({ value, onSave, translate = key => key }: WarningSettingsCardProps) {
-  return <SettingsForm key={JSON.stringify(value)} value={value} onSave={onSave} translate={translate} />;
+  const saving = useSave<RunawaySettings>(onSave, 'observability_warning_settings_save_failed');
+  return <SettingsForm key={JSON.stringify(value)} value={value} translate={translate} saving={saving} />;
 }
 
 export const WarningSettingsContext = createContext<(WarningSettingsControl & { translate: (key: string) => string }) | undefined>(undefined);

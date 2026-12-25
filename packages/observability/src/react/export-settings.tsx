@@ -138,11 +138,13 @@ export function useSave<Settings = ObservabilityExportSettings>(
   return { state, save, reset: () => setState({ busy: false }) };
 }
 
-function SettingsForm({ value, onSave, translate, useSaveHook = useSave }: ExportSettingsControl & {
-  translate: Translate; useSaveHook?: typeof useSave<ObservabilityExportSettings> | undefined;
+/** `saving` is held above the keyed form: a host that updates `value` in `onSave` starts the form again,
+ * and what became of the save must still show. */
+function SettingsForm({ value, translate, saving }: Pick<ExportSettingsControl, 'value'> & {
+  translate: Translate; saving: ReturnType<typeof useSave<ObservabilityExportSettings>>;
 }) {
   const [draft, setDraft] = useState(() => draftOf(value));
-  const { state, save, reset } = useSaveHook(onSave);
+  const { state, save, reset } = saving;
   const change = (part: Partial<Draft>) => {
     setDraft(current => ({ ...current, ...part }));
     reset();
@@ -171,8 +173,11 @@ function SettingsForm({ value, onSave, translate, useSaveHook = useSave }: Expor
 }
 
 /** The form starts again when the settings in force change. */
-export function ExportSettingsCard({ value, onSave, translate = key => key }: ExportSettingsCardProps) {
-  return <SettingsForm key={JSON.stringify(value)} value={value} onSave={onSave} translate={translate} />;
+export function ExportSettingsCard({ value, onSave, translate = key => key, useSaveHook = useSave }: ExportSettingsCardProps & {
+  useSaveHook?: typeof useSave<ObservabilityExportSettings> | undefined;
+}) {
+  const saving = useSaveHook(onSave);
+  return <SettingsForm key={JSON.stringify(value)} value={value} translate={translate} saving={saving} />;
 }
 
 export const ExportSettingsContext = createContext<(ExportSettingsControl & { translate: Translate }) | undefined>(undefined);
