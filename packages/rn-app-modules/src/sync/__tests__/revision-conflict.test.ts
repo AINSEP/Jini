@@ -17,6 +17,21 @@ describe('two writes against one revision', () => {
     expect((await fixture.client.status()).pending).toBe(1);
   });
 
+  it('chains overlapping implicit bases while capturing both edits immediately', async () => {
+    const fixture = createSyntheticSyncFixture();
+    await fixture.signIn();
+    fixture.barrier.arm('local.commitWrite');
+    const first = fixture.client.write({ id: 'note-1', value: note({ title: 'first' }) });
+    await fixture.barrier.whenSuspended();
+    const input = { title: 'second', body: '' };
+    const second = fixture.client.write({ id: 'note-1', value: input });
+    input.title = 'changed';
+    fixture.barrier.release();
+    await first;
+    expect((await second).record).toMatchObject({ revision: 2, value: { title: 'second' } });
+    expect((await fixture.client.push()).results.map(result => result.status)).toEqual(['applied', 'applied']);
+  });
+
   it('queues a second edit on the same base and yields a typed server conflict', async () => {
     const fixture = createSyntheticSyncFixture();
     await fixture.signIn();
