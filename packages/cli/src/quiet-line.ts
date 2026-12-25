@@ -23,15 +23,26 @@ export async function readQuietLine(
     return lineEnd === -1 ? text : text.slice(0, lineEnd);
   }
   output.write(prompt);
+  if ('readableEnded' in input && input.readableEnded === true) {
+    output.write('\n');
+    return '';
+  }
+  if ('closed' in input && input.closed === true) {
+    output.write('\n');
+    throw new Error('Terminal closed before the read completed.');
+  }
   const muted = new Writable({ write: (_chunk, _encoding, done) => done() });
   const rl = createInterface({ input, output: muted, terminal: true });
+  const onClose = (): void => { rl.emit('error', new Error('Terminal closed before the read completed.')); };
   try {
     return await new Promise<string>((resolve, reject) => {
-      rl.once('error', reject);
+      rl.on('error', reject);
+      input.once('close', onClose);
       rl.once('line', resolve);
       rl.once('close', () => resolve(''));
     });
   } finally {
+    input.off('close', onClose);
     rl.close();
     output.write('\n');
   }
