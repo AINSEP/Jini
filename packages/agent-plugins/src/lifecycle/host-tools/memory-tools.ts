@@ -78,7 +78,7 @@ function memoryToolDefinition(
         "Use when: You need previously learned account facts for this plugin or want to list its saved learned entries.",
         `Don't use when: You want to save or update learned account facts — use ${source.id}__memory_write instead; or you need the plugin's operating instructions — use load_agent_plugin instead.`,
         "Arguments: Optional entryPath (relative path of one learned account entry); omit entryPath to list all saved learned entries.",
-        "Returns: { pluginId, entries } when entryPath is omitted, { pluginId, entryPath, text } when the entry exists, or { pluginId, entryPath, exists: false } when the entry is absent (ENOENT).",
+        "Returns: { pluginId, entries } when entryPath is omitted, { pluginId, entryPath, text } when the entry exists, or { pluginId, entryPath, exists: false } when the entry is absent (ENOENT). Never credentials or permissions.",
         "Side effects: None; reads learned account knowledge without changing stored files.",
         "Fails when: The plugin is no longer callable (policy returns 'deny'), input is not an object or entryPath is empty (ToolInputError), unexpected keys are passed (Error: 'Memory tool accepts no plugin id, kind, or other fields'), or storage rejects an invalid path or filesystem error other than ENOENT.",
       ].join("\n"),
