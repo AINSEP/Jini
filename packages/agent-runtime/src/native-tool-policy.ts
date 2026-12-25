@@ -1,5 +1,6 @@
 import type { NativeCapabilities, NativeToolPolicyInput, RuntimeBuildOptions, RunConsentKey, RunPlan, RunPlanHost } from '@jini-ai/core/contracts/agents';
 import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
+import { hasCliParity } from './cli-parity.js';
 /** Native fallback tools, independent of a host's catalog and identity policy. */
 export const NATIVE_FALLBACK_TOOLS: readonly string[] = Object.freeze([
   'Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'BashOutput', 'KillShell',
@@ -106,18 +107,6 @@ function nativeToolPolicyRefusal({ cliName, offSwitches }: { cliName: string; of
   const pronoun = switches.length === 1 ? 'it' : 'them';
   const action = switches.length === 0 ? `Turn on 'Full CLI access'` : `Turn ${pronoun} on`;
   return `${cliName} can't run ${blocked}. ${action} in gear → More settings → Agent permissions, or choose an available agent that supports these limits.`;
-}
-
-/** The owner's Full CLI grant: the one rule under which a CLI may approve its own tool calls.
- * Every launch form of a CLI asks here, so one form can't allow what another refuses. O(1), pure.
- * @example hasCliParity({ cliParity: true, permissionMode: 'bypass' }); // true
- */
-export function hasCliParity(policy: {
-  cliParity?: boolean | undefined;
-  permissionMode?: NativeToolPolicyInput['permissionMode'] | undefined;
-  nativeToolAccess?: boolean | undefined;
-}, _options: Record<string, never> = {}): boolean {
-  return policy.cliParity === true && policy.permissionMode === 'bypass' && policy.nativeToolAccess !== false;
 }
 
 /** The same fail-closed assessment at selection and spawn; no CLI-name allowlist.

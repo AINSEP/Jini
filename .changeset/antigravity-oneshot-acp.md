@@ -13,4 +13,4 @@ Antigravity (`agy`) one-shot runs now use `agy acp`, the same protocol as its li
 - Tool cards record what print mode recorded: a shell command by its command line. A call to the host's own tool server adds no second card unless it fails or is refused (a failed one that reached the host shows once in the chat, as the host's row), and neither does `agy` reading that tool's schema file; calls to other MCP servers show as `mcp__<server>__<tool>`. This applies to live chat too.
 - `agy`'s ACP sign-in error is recognised by `isAntigravityAuthFailureText`, so hosts still show sign-in guidance.
 
-Adds `hasCliParity`, the `refusePermissions` and `readToolFrame` ACP session options, the `readAcpToolFrame` agent definition field and a `headlessOneShot` runtime strategy.
+Adds the `refusePermissions` and `readToolFrame` ACP session options, the `readAcpToolFrame` agent definition field and a `headlessOneShot` runtime strategy.
