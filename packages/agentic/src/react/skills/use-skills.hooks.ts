@@ -79,11 +79,20 @@ function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, use
   // The skills API publishes SKILLS_CHANGED_EVENT after accepted writes; that notification
   // already invalidates the list. A second mutation invalidation would restart that fresh read.
   const write = useFetchMutation({ run: ({ input }: { input: () => Promise<unknown> }) => input() });
-  const [removing, setRemoving] = useState<InstalledSkill | null>(null);
+  const [request, setRequest] = useState<{ skill: InstalledSkill } | null>(null);
+  const activeRequest = useRef<typeof request>(null);
+  const removing = request?.skill ?? null;
   const [busy, setBusy] = useState(false);
   const changeLock = useRef(false);
 
-  async function change({ work }: { work: () => Promise<unknown> }, _optional = {}) {
+  const setRemoving = useCallback((skill: InstalledSkill | null) => {
+    if (changeLock.current) return;
+    const next = skill ? { skill } : null;
+    activeRequest.current = next;
+    setRequest(next);
+  }, []);
+
+  async function change({ work, removal }: { work: () => Promise<unknown>; removal?: boolean }, _optional = {}) {
     if (changeLock.current) return;
     changeLock.current = true;
     setError(null);
@@ -91,7 +100,10 @@ function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, use
     try {
       await write.mutate({ input: work });
       await loader.load().catch(() => {}); // The query exposes refresh failures separately from accepted writes.
-      if (mounted.current) setRemoving(null);
+      if (removal) {
+        activeRequest.current = null;
+        if (mounted.current) setRequest(null);
+      }
     } catch (e) {
       if (mounted.current) {
         setActionCause(e);
@@ -103,12 +115,12 @@ function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, use
     }
   }
 
-  const onCancelRemove = useCallback(() => { if (!changeLock.current) setRemoving(null); }, []);
+  const onCancelRemove = useCallback(() => setRemoving(null), [setRemoving]);
   const confirmation = useSkillConfirmationHook({ active: removing !== null, onCancel: onCancelRemove });
   function onConfirmRemove() {
-    if (removing) {
-      const toolId = removing.toolId;
-      void change({ work: () => port.removeSkill({ toolId }) });
+    if (request && request === activeRequest.current) {
+      const toolId = request.skill.toolId;
+      void change({ removal: true, work: () => port.removeSkill({ toolId }) });
     }
   }
   const toggleEnabled = (skill: InstalledSkill) => { void change({ work: () => port.enableSkill({ toolId: skill.toolId, enabled: !skill.enabled }) }); };

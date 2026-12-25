@@ -113,13 +113,18 @@ describe("useSkills", () => {
     const view = await mount(useSkills, harness.props);
     await act(async () => { view.current().rows[0]!.onRemove(); });
     expect(view.current().removing).toBe(uploaded);
+    const cancelled = view.current().onConfirmRemove;
     await act(async () => { view.current().onCancelRemove(); });
     expect(view.current().removing).toBeNull();
     // Confirming with nothing pending writes nothing.
     await act(async () => { view.current().onConfirmRemove(); });
     expect(harness.port.removeSkill).not.toHaveBeenCalled();
     await act(async () => { view.current().rows[0]!.onRemove(); });
+    await act(async () => { cancelled(); });
+    expect(harness.port.removeSkill).not.toHaveBeenCalled();
+    const confirmed = view.current().onConfirmRemove;
     await act(async () => { view.current().onConfirmRemove(); });
+    await act(async () => { confirmed(); });
     expect(harness.port.removeSkill).toHaveBeenCalledExactlyOnceWith({ toolId: "skill_notes" });
     expect(view.current().removing).toBeNull();
     expect(view.current().busy).toBe(false);
