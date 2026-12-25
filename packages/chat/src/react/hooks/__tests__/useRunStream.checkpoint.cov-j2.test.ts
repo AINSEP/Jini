@@ -73,6 +73,23 @@ describe('useRunStream onCheckpoint', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('keeps notices adopted from another observer when the current observer recovers', async () => {
+    const first = await startedRun();
+    act(() => first.transport.fail(new Error('Earlier connection failed')));
+    const history = first.result.current.events;
+    expect(history).toHaveLength(1);
+
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useRunStream({ transport }));
+    await act(() => result.current.reattach('other-run', history));
+    act(() => {
+      transport.fail(new Error('Current connection failed'));
+      transport.reattachCalls[0]!.handlers.onCheckpoint?.(checkpoint({ runStatus: 'running' }));
+    });
+    expect(result.current.events).toEqual(history);
+    expect(result.current.error).toBeNull();
+  });
+
   it('ignores a checkpoint delivered to a superseded run generation', async () => {
     const { transport, result } = await startedRun();
     await act(async () => {

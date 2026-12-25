@@ -21,7 +21,7 @@ import { observedRunHandlers, createConsoleLogger, type Logger } from '@jini-ai/
  * transport's promise resolves with the real id).
  */
 import { normalizeOperationError } from './useLatestOperation.js';
-import { applyRunCheckpoint, localFailureNotice } from './run-stream-checkpoint.js';
+import { applyRunCheckpoint } from './run-stream-checkpoint.js';
 import { createAwaitableRunCancellation, createRunAcceptance } from './await-run-cancellation.js';
 import { mergeRunEvents } from '../../core/durable-projection.js';
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
@@ -108,6 +108,7 @@ interface RunStreamRefs {
   cancelAbort: AbortController | null;
   generation: number;
   canceledGenerations: Set<number>;
+  localFailures: WeakSet<AgentEvent>;
 }
 interface RunStreamSession extends UseRunStreamOptions {
   transport: ChatTransport;
@@ -120,7 +121,7 @@ export function useRunStream({ transport }: { transport: ChatTransport }, option
   const [state, setState] = useState<RunStreamState>(INITIAL_STATE);
   // Mutable ownership must be visible before React commits acceptance or a checkpoint.
   const refs = useRef<RunStreamRefs>({ acceptance: null, awaitCancellation: null, canceling: null, finishCancellation: null, terminalOutcome: null,
-    runId: null, subscriptionAbort: null, cancelAbort: null, generation: 0, canceledGenerations: new Set<number>() }).current;
+    runId: null, subscriptionAbort: null, cancelAbort: null, generation: 0, canceledGenerations: new Set<number>(), localFailures: new WeakSet<AgentEvent>() }).current;
   const observer = useChatObserver();
   const session: RunStreamSession = { observer, transport, refs, setState, ...options };
   useEffect(() => () => { refs.generation += 1; teardownSubscription({ refs }); }, []);
@@ -179,7 +180,9 @@ function makeHandlers({ session, generation }: { session: RunStreamSession; gene
     },
     onError: err => {
       if (isStale()) return;
-      setState(previous => ({ ...previous, status: 'error', error: err, events: [...previous.events, localFailureNotice(err)] }));
+      const notice: AgentEvent = { kind: 'status', code: 'run_terminal', label: err.message };
+      refs.localFailures.add(notice);
+      setState(previous => ({ ...previous, status: 'error', error: err, events: [...previous.events, notice] }));
     },
     onDone: finalEvents => {
       if (isStale()) return;
@@ -252,7 +255,7 @@ function acceptRunCheckpoint({ session, message }: { session: RunStreamSession; 
     refs.awaitCancellation = createAwaitableRunCancellation({ transport, acceptance: Promise.resolve({ runId: message.runId }) },
       cancellationOptions({ timeoutMs: cancellationTimeoutMs }));
   }
-  setState(previous => applyRunCheckpoint({ previous, message }));
+  setState(previous => applyRunCheckpoint({ previous, message, localFailures: refs.localFailures }));
 }
 
 function finishRunStartFailure({ session, generation, stream, error }: {
