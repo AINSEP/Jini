@@ -99,6 +99,15 @@ function dockPaneKey({ paneKey, openingDraft }: Pick<DockState["chats"], "paneKe
   return paneKey === "new" ? openingDraft?.id ?? paneKey : paneKey;
 }
 
+function useMessageSaveNotices(failures: ReadonlyMap<string, string> | undefined, i18n: DockState["chatI18n"]) {
+  return useMemo(() => {
+    if (!failures) return undefined;
+    return Object.fromEntries(Array.from(failures, ([id, reason]) => [id, reason
+      ? i18n.t("Couldn't save this message: {reason}", { reason })
+      : i18n.t("Couldn't save this message")]));
+  }, [failures, i18n]);
+}
+
 /** The dock's view: providers, the failure/skill surfaces, the drop zone around the chat pane, and its dialogs. */
 function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): ReactElement {
   const { JiniChatProvider, FailureSurfaceProvider, SkillInstallConfirmation, ConfirmDialog, ChatSettingsDialog, ChatCleanupPanel } = kit;
@@ -109,13 +118,7 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
   const chatCleanup = hooks.useDockChatCleanup({ t, locale, untitled: chatI18n.t("Untitled") });
   const { header, ...chrome } = chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots });
   const paneKey = dockPaneKey(chats);
-  const { messageSaveFailures } = chats;
-  const messageNotices = useMemo(() => {
-    if (!messageSaveFailures) return undefined;
-    return Object.fromEntries(Array.from(messageSaveFailures, ([id, reason]) => [id, reason
-      ? chatI18n.t("Couldn't save this message: {reason}", { reason })
-      : chatI18n.t("Couldn't save this message")]));
-  }, [messageSaveFailures, chatI18n]);
+  const messageNotices = useMessageSaveNotices(chats.messageSaveFailures, chatI18n);
   const conversationFailure = { title: t({ key: "The assistant conversation could not open." }),
     incident: { step: "Open assistant conversation", operation: "admin.assistant.render" } };
   return (
