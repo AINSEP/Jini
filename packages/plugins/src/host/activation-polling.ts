@@ -60,8 +60,14 @@ export async function reconcilePluginActivationsOnce(
 
   for (const [pluginId, activeVersion] of enabledVersions) {
     const loadedVersion = deps.pluginLoadedVersion?.({ id: pluginId }, {});
-    const current = attachedIds.has(pluginId) && (!deps.pluginLoadedVersion || loadedVersion === activeVersion);
-    if (current || shouldWaitBeforeRetry(failures.get(pluginId), activeVersion)) continue;
+    const current = deps.pluginLoadedVersion ? loadedVersion === activeVersion : attachedIds.has(pluginId);
+    if (current) {
+      // An admin request can attach the plugin directly between polling passes.
+      attachedIds.add(pluginId);
+      failures.delete(pluginId);
+      continue;
+    }
+    if (shouldWaitBeforeRetry(failures.get(pluginId), activeVersion)) continue;
     await attachActivatedPlugin({ deps, attachedIds, failures, pluginId, version: activeVersion });
   }
 
