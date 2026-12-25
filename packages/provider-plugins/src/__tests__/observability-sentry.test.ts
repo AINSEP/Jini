@@ -189,6 +189,10 @@ test("review #6: repeated private clients deliver, close and release only their 
       const { items, transport } = recordingTransport();
       const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
       try {
+        // Sentry 11.6's constructor adds log/metric flush listeners even without init().
+        // Those client-owned hooks must leave the host's listeners intact and close must
+        // release both; init() would also replace the host's async-context strategy.
+
         // The constructor registers one flush listener even without init(). Closing
         // must remove it without disturbing the host listeners.
         const listeners = process.listeners("beforeExit");
