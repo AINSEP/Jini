@@ -79,7 +79,7 @@ describe("commerce host worker", () => {
       setStage("inbox");
       throw new Error("provider unreachable");
     };
-    const { worker, warnings } = start({ run }, { observability: { trackOperation }, reporter: { record } as never });
+    const { worker, warnings } = start({ run }, { traceDiscoveredWork: true, observability: { trackOperation }, reporter: { record } as never });
     await worker.kick();
     await worker.close();
     expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: "commerce.settlement" });
@@ -118,6 +118,41 @@ describe("commerce host worker", () => {
     await worker.kick();
     await worker.close();
     expect(order).toEqual(["trace start", "work start inside trace", "work end", "trace end"]);
+  });
+
+  test("an empty batch leaves no trace and discovered work runs inside its trace until it finishes", async () => {
+    const order: string[] = [];
+    let inside = false;
+    const trackOperation = vi.fn(() => {
+      order.push("trace start");
+      return {
+        run: <T>(work: () => T): T => {
+          inside = true;
+          const result = work();
+          inside = false;
+          return result;
+        },
+        end: () => { order.push("trace end"); },
+      };
+    });
+    const options = { traceDiscoveredWork: true, observability: { trackOperation } };
+    const idle = start({}, options);
+    await idle.worker.kick();
+    await idle.worker.close();
+    expect(trackOperation).not.toHaveBeenCalled();
+
+    const run: CommerceHostWorkerRequired["run"] = async ({ traceWork }) => {
+      order.push("batch read");
+      await traceWork(async () => {
+        order.push(inside ? "work start inside trace" : "work start outside trace");
+        await tick();
+        order.push("work end");
+      });
+    };
+    const { worker } = start({ run }, options);
+    await worker.kick();
+    await worker.close();
+    expect(order).toEqual(["batch read", "trace start", "work start inside trace", "work end", "trace end"]);
   });
 
   test("a supplied ownership replaces the lock file", async () => {

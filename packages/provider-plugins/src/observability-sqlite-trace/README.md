@@ -443,8 +443,9 @@ const { errorId } = reporter.record({ error, step, operation, tracker });
 - `capture` — `off`, `metadata` or `full` (default `full`).
 - `errorText` — `redacted` (default) or `type`. `type` keeps no message even in `full`. The settings
   form also offers `capture`, which follows the capture level: only `full` keeps error messages.
-- `recordDbQueries` (observability entry) — `all` (default), `failed`, or a number of milliseconds: record
-  only failed database queries and those slower than that. The rest are never written.
+- `recordDbQueries` (observability entry) — `all` (default) keeps all queries within a trace and
+  standalone queries that fail or take over 50 ms. `failed` keeps only failures. A number keeps
+  failures and queries that exceed that many milliseconds.
 
 **Error messages are kept whatever `capture` is,** with secrets removed; a message can still hold
 text from someone's request. With `errorText: 'type'`, a reported error keeps only its type, its code,

@@ -27,7 +27,7 @@
  */
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { runTracedOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import type { ObservabilityPort, OperationTracker } from "@jini-ai/core/contracts/observability";
+import type { ObservabilityPort, OperationTracker, TrackerScope } from "@jini-ai/core/contracts/observability";
 import type { PaymentEvidence, RefundEvidence } from "../contract/evidence.js";
 import type { PaymentProvider } from "../contract/provider.js";
 import type { LedgerKeyScope, ScanCursor } from "../ledger/repo.js";
@@ -71,6 +71,8 @@ export interface ReconcileOptions {
   readonly scope?: LedgerKeyScope;
   /** Resume after a previous pass's `cursor`; default: from the least recently updated rows. */
   readonly cursor?: ReconcileCursor;
+  /** Scope row processing once the scan finds work. */
+  readonly traceWork?: TrackerScope["run"];
 }
 
 type ReconcileObservation = {
@@ -220,7 +222,7 @@ async function scanReconcileRows(
   }) });
   const due = unconfirmed.filter(payment => sessionDue({ payment, now: deps.now(), checked }));
   const unconfirmedCursor = nextCursor({ rows: unconfirmed, limit });
-  return {
+  const processBatch = async (): Promise<ReconcileReport> => ({
     payments: await tally({ rows: [...payments, ...due], report, judge: (payment) => reconcilePayment({ deps, payment, checked }) }),
     refunds: await tally({ rows: refunds, report, judge: (refund) => reconcileRefund({ deps, refund }) }),
     attempts: await tally({ rows: attempts, report, judge: (attempt) => reconcileAttempt({ deps, attempt }) }),
@@ -228,7 +230,9 @@ async function scanReconcileRows(
       payments: nextCursor({ rows: payments, limit }), refunds: nextCursor({ rows: refunds, limit }), attempts: nextCursor({ rows: attempts, limit }),
       ...(unconfirmedCursor ? { unconfirmed: unconfirmedCursor } : {}),
     },
-  };
+  });
+  const hasRows = payments.length + due.length + refunds.length + attempts.length > 0;
+  return hasRows && optional.traceWork ? optional.traceWork(processBatch) : processBatch();
 }
 
 /**
