@@ -172,6 +172,7 @@ async function respondWithFile(
   if (range.kind === 'unsatisfiable') {
     const refusalHeaders = Object.fromEntries(Object.entries(options.rangeRefusalHeaders ?? headers)
       .map(([name, value]) => [name.toLowerCase(), value]));
+    if (options.builtAsset && !options.rangeRefusalHeaders) refusalHeaders['cache-control'] = 'no-store';
     response.writeHead(416, { ...refusalHeaders, 'content-range': `bytes */${size}`, 'content-length': 0 }).end();
     return;
   }

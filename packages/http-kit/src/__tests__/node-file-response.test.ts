@@ -301,3 +301,11 @@ it.each([
   expect(await response.text()).toBe('0123456789');
   expect((await finished()).error).toBeUndefined();
 });
+
+it('does not cache a rejected range as an immutable asset', async () => {
+  const { url, finished } = await serve(await open(path, 'r'), { builtAsset: { contentHashed: true }, invalidRange: 'reject' });
+  const response = await fetch(url, { headers: { range: 'bytes=20-' } });
+  expect(response.status).toBe(416);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect((await finished()).error).toBeUndefined();
+});
