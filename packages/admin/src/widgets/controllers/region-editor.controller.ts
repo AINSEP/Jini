@@ -50,7 +50,13 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
   }
   return {
     getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, save, addPlacement,
-    setRegionKey({ regionKey: next }: { regionKey: string }, _optional: Record<string, never> = {}) { regionKey = next; void load(); },
+    setRegionKey({ regionKey: next }: { regionKey: string }, _optional: Record<string, never> = {}) {
+      if (next !== regionKey) {
+        regionKey = next;
+        store.set({ patch: { area: null, placements: [], message: null } });
+      }
+      void load();
+    },
     removeAt({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: store.getSnapshot().placements.filter(p => p.placementId !== placementId) } }); },
     moveAt({ index, direction }: { index: number; direction: -1 | 1 }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: movePlacement({ items: store.getSnapshot().placements, index, direction }) } }); },
     toggleEnabled({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: store.getSnapshot().placements.map(p => p.placementId === placementId ? { ...p, enabled: !p.enabled } : p) } }); },
