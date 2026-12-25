@@ -71,7 +71,13 @@ export function mount(
       </ProviderBoundary>);
     });
   }
-  const ready = render(input);
+  let ready: Promise<void>;
+  try {
+    ready = render(input);
+  } catch (error) {
+    root.unmount();
+    throw error;
+  }
   return {
     ready,
     update(next, _options = {}) { return render(next); },
