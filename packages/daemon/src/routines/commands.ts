@@ -134,7 +134,8 @@ async function approveChange(input: {
 }): Promise<RoutineRefusal | undefined> {
   const { actor, draft, previous, service, agent } = input;
   if (!agent || !routineApprovalRequired(draft, service, previous)) return;
-  const decision = await agent.approve({ actor, draft, ...(previous ? { previous } : {}) });
+  // The card and the pending write must not share mutable job input.
+  const decision = await agent.approve(structuredClone({ actor, draft, ...(previous ? { previous } : {}) }));
   if (typeof decision !== 'object' || decision === null) {
     return decision === true ? undefined : approvalDenied();
   }
@@ -185,7 +186,8 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
     async create({ actor, draft }: { actor: RoutineActor; draft: Draft }, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
       if (denial) return denial;
-      const { name, prompt, schedule, ...fields } = pick(draft, DRAFT_FIELDS);
+      const selected = pick(draft, DRAFT_FIELDS);
+      const { name, prompt, schedule, ...fields } = options.agent ? structuredClone(selected) : selected;
       const input = withRoutineWarnings(configuredRoutine({ name, prompt, schedule, target, ...fields, ...commandJobFields(fields) } as RoutineCreateInput), service);
       const approval = await approveChange({ actor, draft: input, service, agent: options.agent });
       if (approval) return approval;
@@ -208,7 +210,8 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       // Check the caller's precondition before asking about this snapshot.
       assertRoutineRevision(previous, options.expectedRevision);
       const revision = previous.revision;
-      const picked = pick(patch, CONFIG_FIELDS);
+      const selected = pick(patch, CONFIG_FIELDS);
+      const picked = options.agent ? structuredClone(selected) : selected;
       const changes = { ...picked, ...commandJobFields(picked) } as RoutineUpdateInput;
       const updated = withUpdatedWarnings(changes, previous, service);
       const approval = await approveChange({ actor, draft: changes, previous, service, agent: options.agent });

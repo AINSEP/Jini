@@ -53,6 +53,18 @@ it('creates an agent reminder immediately and holds an agent job until its appro
   expect(await store.list()).toContainEqual(expect.objectContaining({ job: agentRun, createdByKind: 'agent' }));
 });
 
+it('saves the job input presented for approval even when the caller edits it while waiting', async () => {
+  const { commands, store } = createFixture();
+  const job = { kind: 'agent-run', input: { prompt: 'Original' } };
+  await commands.create({ actor, draft: { ...draft, job } }, {
+    agent: { approve: async () => {
+      job.input.prompt = 'Changed';
+      return true;
+    } },
+  });
+  expect(await store.list()).toMatchObject([{ job: { input: { prompt: 'Original' } } }]);
+});
+
 it('requires approval for grants changes and raised limits from agents only', async () => {
   const { commands, store, approve, agent } = createFixture();
   const { id } = await store.create({ ...draft, job: agentRun, prompt: '', target });
