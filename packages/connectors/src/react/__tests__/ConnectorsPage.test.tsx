@@ -268,6 +268,18 @@ describe('ConnectorsPage', () => {
     await waitFor(() => expect(within(card).getByRole('link', { name: copy.needsAuthStatus }).getAttribute('href')).toBe('https://auth.example/start'));
   });
 
+  it('gives the pasted-address sign-in link the button style', async () => {
+    const installer = fakeInstaller({
+      connect: vi.fn(async () => ({ status: 'needs_auth' as const, serverId: 'docs-server', authUrl: 'https://auth.example/start' })),
+    });
+    page({ installer });
+    const input = within(addDialog()).getByLabelText(copy.pasteUrlLabel);
+    fireEvent.change(input, { target: { value: 'https://mcp.example/sse' } });
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+    const link = await within(addDialog()).findByRole('link', { name: copy.needsAuthStatus });
+    expect(link.className).toBe('jini-connectors-card__action');
+  });
+
   it('shows the empty state for an empty page', async () => {
     page({ catalog: fakeCatalog({ list: vi.fn(async () => ({ listings: [], nextCursor: null, dropped: 0, stale: false })) }) });
     expect(await screen.findByText(copy.emptyState)).toBeDefined();

@@ -7,7 +7,7 @@ never dependencies or peers of a core `@jini-ai/*` package.
 
 | plugin id | provider (`contract` / `id`) | factory `required` input | factory `optional` input |
 |---|---|---|---|
-| `observability-opentelemetry` | `observability` / `opentelemetry` | `{ serviceName, tracerName, endpoint?, tracesEndpoint?, username?, token?, headers? }` — any OTLP/HTTP endpoint; `token` (+ `username`) becomes `Authorization: Bearer` (or `Basic`), extra `headers` ride as given | `{ exportEnabled?, spanProcessors?, metricReaders? }` |
+| `observability-opentelemetry` | `observability` / `opentelemetry` | `{ serviceName, tracerName, endpoint?, tracesEndpoint?, username?, token?, headers? }` — any OTLP/HTTP endpoint; `token` (+ `username`) becomes `Authorization: Bearer` (or `Basic`), extra `headers` ride as given | `{ exportEnabled?, spanProcessors?, metricReaders?, includeExceptionText? }` |
 | `ai-trace-langfuse` | `ai_trace` / `langfuse` | `{ publicKey, secretKey, baseUrl?, environment?, release? }` | `{ client? }` (tests) |
 | `analytics-posthog` | `product_analytics` / `posthog` | `{ apiKey, host }` | `{ fetch?, flushAt? }` (tests) |
 | `observability-sentry` | `observability` / `sentry` | `{ dsn, environment?, tracesSampleRate? }` (rate default 0) | `{ exportEnabled?, client?, transport? }` (host-owned client is never closed) |

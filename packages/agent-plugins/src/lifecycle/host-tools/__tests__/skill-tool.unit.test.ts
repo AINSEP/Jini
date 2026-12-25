@@ -116,6 +116,7 @@ test('25 skills do not expand the tool description or outrank app tools, and the
     const [registration] = buildAgentPluginToolRegistrations({ sources, ports: f.ports,
       gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration });
     const descriptor = registration!.descriptor;
+    expect(descriptor.description).toMatch(/^Load guidance to use or apply /i);
     const appTools = [
       { id: 'apps.list', description: 'List installed apps.' },
       { id: 'workspace.apps.list', description: 'List workspace apps with their IDs.' },

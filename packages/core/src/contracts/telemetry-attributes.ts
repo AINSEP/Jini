@@ -15,6 +15,11 @@ const KEY = /^[A-Za-z][A-Za-z0-9_.-]{0,63}(?![\s\S])/;
 const ALIAS = /^~[A-Za-z0-9_-]{43}$/;
 const NOT_AN_IDENTIFIER = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
 const NOT_A_LABEL = /[\s@\p{Cc}\p{Cf}]/u;
+// These keys have a fixed two-part vocabulary when they contain a space.
+const COMPOUND_LABELS: ReadonlyMap<string, RegExp> = new Map([
+  ['http.route', /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE) \/[A-Za-z0-9_./:{}*~-]*(?![\s\S])/],
+  ['db.operation', /^(?:select|insert|update|delete|replace|create|alter|drop) [a-z_][a-z0-9_.-]*(?![\s\S])/i],
+]);
 const REPORTED = Symbol.for('jini.observability.boundedAttributeDiagnostics');
 
 function wordsOf(name: string): string[] {
@@ -122,6 +127,7 @@ function validLabel(name: string, value: string): boolean {
   // This exact field is an agent display name rather than an opaque label. Keep it to one
   // short line and exclude contact addresses, control characters, and directional formatting.
   if (name === 'gen_ai.agent.name') return !/[@\p{Cc}\p{Cf}\u2028\u2029]/u.test(value.replaceAll('\t', ''));
+  if (value.includes(' ')) return COMPOUND_LABELS.get(name)?.test(value) === true;
   return !NOT_A_LABEL.test(value);
 }
 

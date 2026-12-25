@@ -129,6 +129,7 @@ button.jini-connectors-card__action,
   color: inherit;
   font: inherit;
 }
+/* A sign-in link stands in a row of buttons, so it takes their box instead of reading as plain text. */
 .jini-connectors-card__action:any-link {
   box-sizing: border-box;
   overflow-wrap: anywhere;

@@ -4,6 +4,7 @@ import { secretNamePosition } from './redaction-label-names.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
+import { collectCookiePairs } from './redaction-containers.js';
 import { JSON_ESCAPED_RE, unescapeJsonText } from './redaction-escaped.js';
 
 // The length guard and the per-digit `d < 0 || d > 9` guard from the origin
@@ -258,6 +259,7 @@ function collectKeyedCredentials(pass: SpanPass & { hints: ReadonlySet<number> }
   });
   collectMatches({ pass, regex: NON_BEARER_AUTH_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
   collectCookieHeaders(pass);
+  collectCookiePairs(pass);
   collectUrlSecretParams(pass);
 }
 

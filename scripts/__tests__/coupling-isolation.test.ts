@@ -36,6 +36,9 @@ describe('platform OS helper import isolation', () => {
     ...['redact', 'redaction-collectors', 'redaction-escaped', 'redaction-exact-secrets', 'redaction-label-names',
       'redaction-labels', 'redaction-patterns', 'redaction-spans', 'private-key-shape', 'secret-shapes',
       'text/escape'].map(core),
+    // 3aa80e610d moved the bracket walk out of the label rules into its own rule file: it loads only the
+    // redaction patterns and a type.
+    core('redaction-containers'),
     // 5f12a2970 added the process runtime contract (pure process-tree helpers, no imports).
     core('contracts/runtime/process'),
     // 8f3093376 added the named error idioms (no imports), used by child-stop.
