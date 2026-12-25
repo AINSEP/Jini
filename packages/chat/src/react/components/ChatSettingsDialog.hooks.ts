@@ -42,7 +42,7 @@ export interface ChatAlwaysOnPort {
   onChange(input: { on: boolean }): void;
 }
 /**
- * The "Stop AI chat when you exit chat assistant" switch, off unless `on` is true. The host saves the
+ * The "Stop the AI when I close the chat" switch, off unless `on` is true. The host saves the
  * value and, when it is on, calls `ChatPaneComposerHandle.stopRun()` as its chat assistant closes.
  */
 export interface ChatStopOnExitPort {
@@ -106,7 +106,7 @@ export function useChatSettingsView(required: {
   const memory = memoryView({ port: required.memory, t, descriptionId: `${id}-memory` });
   const behaviorRow = permissions.capabilities.some(item => item.tab === 'behavior');
   const tabs = settingsTabs({ behavior: [alwaysOn, multipleAgents, historyCompaction, stopOnExit, memory, behaviorRow].some(Boolean), t, base: required.agentHandle });
-  return { t, permissions,
+  return { t, permissions, agentHandle: required.agentHandle,
     ...activeTab({ tab, tabs }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
     display: required.displaySections.map(section => ({ ...section,
@@ -160,7 +160,7 @@ function alwaysOnView({ port, t, descriptionId }: { port: ChatAlwaysOnPort | und
 function stopOnExitView({ port, t, descriptionId }: { port: ChatStopOnExitPort | undefined; t: (key: string) => string; descriptionId: string }) {
   if (!port) return undefined;
   const disabled = !!port.busy;
-  return { label: t('Stop AI chat when you exit chat assistant'), checked: !!port.on, disabled, descriptionId,
+  return { label: t('Stop the AI when I close the chat'), checked: !!port.on, disabled, descriptionId,
     description: t('Stops the current reply when you close the chat assistant.'), error: port.error ?? null,
     onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
 }

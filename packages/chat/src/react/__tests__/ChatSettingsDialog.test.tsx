@@ -196,11 +196,29 @@ describe('host extras in the Display tab', () => {
       stopOnExit={{ onChange: change }} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
-    const toggle = screen.getByRole('switch', { name: 'Stop AI chat when you exit chat assistant' });
+    const toggle = screen.getByRole('switch', { name: 'Stop the AI when I close the chat' });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription('Stops the current reply when you close the chat assistant.');
     await user.click(toggle);
     expect(change).toHaveBeenCalledWith({ on: true });
+  });
+  it('publishes an assistant control for each behavior setting when the host supplies a base handle', async () => {
+    const onChange = vi.fn();
+    const port = { on: false, onChange };
+    render(<ChatSettingsDialog open onClose={vi.fn()} agentHandle="chat-settings" displaySections={[]}
+      permissions={{ enabled: true, canEdit: true, capabilities: [], onChange }}
+      alwaysOn={port} multipleAgents={port} stopOnExit={port} historyCompaction={port} />);
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Agent behavior' }));
+    for (const [name, action] of [
+      ['Always on', 'always-on'],
+      ['Use multiple agents', 'multiple-agents'],
+      ['Stop the AI when I close the chat', 'stop-on-close'],
+      ['Compact chat history', 'compact-history'],
+    ] as const) {
+      const toggle = screen.getByRole('switch', { name });
+      expect(toggle).toHaveAttribute('data-agent-element', `chat-settings-behavior-${action}`);
+      expect(toggle).toHaveAttribute('data-agent-role', 'checkbox');
+    }
   });
   it('offers Use multiple agents with its explanation in an info tip', async () => {
     const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };

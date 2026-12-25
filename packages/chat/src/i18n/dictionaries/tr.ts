@@ -184,6 +184,7 @@ export const TR: ChatDictionary = {
   "Still checking the working directory.": "Çalışma dizini hâlâ denetleniyor.",
   "Still generating…": "Hâlâ oluşturuluyor…",
   "Stop AI chat when you exit chat assistant": "Sohbet asistanından çıkınca yapay zekâ sohbetini durdur",
+  "Stop the AI when I close the chat": "Sohbeti kapattığımda yapay zekâyı durdur",
   "Stop run": "Çalıştırmayı durdur",
   "Stop using": "Kullanmayı bırak",
   "Stops the current reply when you close the chat assistant.": "Sohbet asistanını kapattığınızda devam eden yanıtı durdurur.",

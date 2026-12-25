@@ -184,6 +184,7 @@ export const ZH_TW: ChatDictionary = {
   "Still checking the working directory.": "仍在檢查工作目錄。",
   "Still generating…": "仍在產生…",
   "Stop AI chat when you exit chat assistant": "離開聊天助理時停止 AI 聊天",
+  "Stop the AI when I close the chat": "關閉聊天時停止 AI",
   "Stop run": "停止執行",
   "Stop using": "停止使用",
   "Stops the current reply when you close the chat assistant.": "關閉聊天助理時停止目前的回覆。",

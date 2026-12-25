@@ -184,6 +184,7 @@ export const HI: ChatDictionary = {
   "Still checking the working directory.": "कार्य निर्देशिका की जाँच अभी जारी है।",
   "Still generating…": "अभी बनाया जा रहा है…",
   "Stop AI chat when you exit chat assistant": "चैट असिस्टेंट से बाहर निकलने पर AI चैट रोकें",
+  "Stop the AI when I close the chat": "जब मैं चैट बंद करूँ, तो एआई को रोक दें",
   "Stop run": "रन रोकें",
   "Stop using": "उपयोग बंद करें",
   "Stops the current reply when you close the chat assistant.": "चैट असिस्टेंट बंद करने पर मौजूदा जवाब रोक दिया जाता है।",

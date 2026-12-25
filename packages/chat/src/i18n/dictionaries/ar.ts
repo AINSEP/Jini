@@ -184,6 +184,7 @@ export const AR: ChatDictionary = {
   "Still checking the working directory.": "لا يزال التحقق من مجلد العمل جاريًا.",
   "Still generating…": "لا يزال التوليد جاريًا…",
   "Stop AI chat when you exit chat assistant": "إيقاف دردشة الذكاء الاصطناعي عند الخروج من مساعد الدردشة",
+  "Stop the AI when I close the chat": "أوقف الذكاء الاصطناعي عندما أغلق الدردشة",
   "Stop run": "إيقاف التشغيل",
   "Stop using": "إيقاف الاستخدام",
   "Stops the current reply when you close the chat assistant.": "يوقف الرد الجاري عند إغلاق مساعد الدردشة.",

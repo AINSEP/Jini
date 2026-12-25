@@ -184,6 +184,7 @@ export const IT: ChatDictionary = {
   "Still checking the working directory.": "La directory di lavoro è ancora in verifica.",
   "Still generating…": "Generazione ancora in corso…",
   "Stop AI chat when you exit chat assistant": "Interrompi la chat IA quando esci dall’assistente chat",
+  "Stop the AI when I close the chat": "Ferma l’IA quando chiudo la chat",
   "Stop run": "Interrompi esecuzione",
   "Stop using": "Smetti di usare",
   "Stops the current reply when you close the chat assistant.": "Interrompe la risposta in corso quando chiudi l’assistente chat.",
