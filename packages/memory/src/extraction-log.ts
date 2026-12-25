@@ -85,6 +85,7 @@ function createExtractionKeeper(optional: ExtractionLogOptions): ExtractionKeepe
   const buffer = createLogBuffer<ExtractionRecord, ExtractionEvent>({ eventName: 'attempt' }, optional);
   return {
     ...buffer, nowMs: optional.now ?? Date.now, nextId: optional.ids ?? randomUUID,
+    emit: (record) => buffer.emit(structuredClone(record)),
     findById: (id) => buffer.records.find((r) => r.id === id) ?? null,
   };
 }
