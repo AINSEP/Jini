@@ -126,6 +126,19 @@ describe('observability records', () => {
     expect((await reader.readWarnings({ since: 3_500 })).rows).toEqual([]);
   });
 
+  it('lists a warning still going on in a range that starts after anything was saved about it', async () => {
+    const { store, reader } = open();
+    const hour = 3_600_000;
+    const about = { kind: 'runaway_warning', callKind: null, name: null, memoryValue: null, since: 500 } as const;
+    store.signals.record({ ...about, cause: 'cpu', at: hour, state: 'shown', value: 2, limit: 1 });
+    store.signals.record({ ...about, cause: 'freezes', at: hour, state: 'ended', value: null, limit: null });
+
+    // Two hours on, the last hour is asked for.
+    expect((await reader.readWarnings({ since: 2 * hour })).rows).toMatchObject([{ cause: 'cpu', state: 'ongoing' }]);
+    // A range that ends before it began does not hold it.
+    expect((await reader.readWarnings({ since: 0, until: hour - 1 })).rows).toEqual([]);
+  });
+
   it('adds the warnings table to a file written without it', async () => {
     // Version 0.7.51 wrote the same schema version and every table but this one.
     const older = open();

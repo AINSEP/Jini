@@ -33,7 +33,8 @@ function warningsOf(events: readonly SqliteTraceRow[]): RunawayWarningRow[] {
   return warnings;
 }
 
-/** A warning is in the range when the last thing saved about it is. */
+/** A warning with a saved end is in the range when that end is. One still going on lasts until now, so
+ * it is in every range that does not end before it began. */
 export function readWarnings(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<RunawayWarningRow> {
   const limit = limitOf(query, 200, 2_000);
   if (!context.tables.has('runaway_warnings')) return none();
@@ -43,7 +44,7 @@ export function readWarnings(context: ReadContext, query: ObservabilityQuery): O
     [...condition.params, context.scanLimit + 1]);
   const [since] = within('at', query, context).params;
   const rows = warningsOf(events.slice(0, context.scanLimit).reverse())
-    .filter(row => row.at >= Number(since)).sort((left, right) => right.at - left.at);
+    .filter(row => row.state === 'ongoing' || row.at >= Number(since)).sort((left, right) => right.at - left.at);
   const result = page(rows, limit);
   return events.length > context.scanLimit ? { ...result, truncated: true } : result;
 }
