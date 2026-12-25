@@ -48,22 +48,28 @@ export function keyUnit({ end }: { end: boolean }, _optional: Record<string, nev
 }
 
 const HEADER = String.raw`-----BEGIN ([A-Z ]*)PRIVATE KEY-----`;
+const HEADER_SHAPE = String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----`;
 // The END search stops at another BEGIN line: an earlier mention must not reach into a later block.
-const BEFORE_NEXT_HEADER = String.raw`(?:(?!-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S])*?`;
+const BEFORE_NEXT_HEADER = String.raw`(?:(?!${HEADER_SHAPE})[\s\S])*?`;
 const WHOLE_BLOCK = String.raw`${BEFORE_NEXT_HEADER}-----END \1PRIVATE KEY-----`;
 
 // A header line or a placeholder can quote the BEGIN line of a later whole block. A cut-off match takes
 // that block, and the rest of its END line, with it; otherwise it could stop partway into the block and
 // leave the rest unmasked.
-/** A later BEGIN line with its own END line. `group` names its key type and must be unique. */
-function laterBlock(group: string): string {
-  return String.raw`-----BEGIN (?<${group}>[A-Z ]*)PRIVATE KEY-----${BEFORE_NEXT_HEADER}-----END \k<${group}>PRIVATE KEY-----`;
-}
-const QUOTED_BLOCK = String.raw`(?:(?:${KEY_HEADER_NAMES.join('|')})[ \t]*:[^\r\n\\"']*?|<[^<>\r\n]{0,80}?)${laterBlock('quoted')}(?:\\\/|[^\r\n\\"'])*`;
-// A placeholder that quotes such a block is left for `QUOTED_BLOCK` rather than skipped as a separator.
-const CUT_OFF_SEPARATOR = separator(String.raw`(?![^<>\r\n]{0,80}?${laterBlock('tagged')})`);
+const QUOTED_WHOLE_KEY = String.raw`-----BEGIN (?<quoted>[A-Z ]*)PRIVATE KEY-----${BEFORE_NEXT_HEADER}-----END \k<quoted>PRIVATE KEY-----`;
+const QUOTED_BLOCK = String.raw`(?:(?:${KEY_HEADER_NAMES.join('|')})[ \t]*:[^\r\n\\"']*?|<[^<>\r\n]{0,80}?)${QUOTED_WHOLE_KEY}(?:\\\/|[^\r\n\\"'])*`;
+// Skipping a wrapped BEGIN as a separator makes each header try every later placeholder
+// when no key body follows. Stop at the next header even when it is inside a placeholder.
+const CUT_OFF_SEPARATOR = separator(String.raw`(?![^<>\r\n]{0,80}?${HEADER_SHAPE})`);
+const KEY_UNIT = keyUnit({ end: true });
+// An earlier BEGIN can still mask content after a wrapped header with a caption. Match the
+// wrapper with its first key unit explicitly, so a bare mention cannot bridge two headers.
+const QUOTED_CUT_OFF = String.raw`<(?=[^<>\r\n]{0,80}>)[^<>\r\n]{0,80}?${HEADER_SHAPE}[^<>\r\n]{0,80}>${CUT_OFF_SEPARATOR}${KEY_UNIT}`;
+// When several wrappers are adjacent, the last one can start its own cut-off key. Skip its
+// caption only when this BEGIN is actually inside angle brackets.
+const WRAPPED_HEADER_TAIL = String.raw`(?<=<[^<>\r\n]{0,80}${HEADER_SHAPE})[^<>\r\n]{0,80}>`;
 
 // Matches a full PEM block, including a truncated one with no `-----END-----` line (the
 // `$` alternative, key-like content only). `\1` backreferences the captured key type (e.g. "RSA ") so a
 // "BEGIN RSA PRIVATE KEY" block cannot be closed by an unrelated "END EC PRIVATE KEY" line.
-export const PRIVATE_KEY_BLOCK_SOURCE = `${HEADER}(?:${WHOLE_BLOCK}|(?:${CUT_OFF_SEPARATOR}(?:${QUOTED_BLOCK}|${keyUnit({ end: true })}))+)`;
+export const PRIVATE_KEY_BLOCK_SOURCE = `${HEADER}(?:${WHOLE_BLOCK}|(?:${WRAPPED_HEADER_TAIL})?(?:${CUT_OFF_SEPARATOR}(?:${QUOTED_BLOCK}|${QUOTED_CUT_OFF}|${KEY_UNIT}))+)`;
