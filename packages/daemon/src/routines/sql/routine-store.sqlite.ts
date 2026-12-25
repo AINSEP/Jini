@@ -61,8 +61,8 @@ function routineInsertParams({ scope, id, input, creatorId, createdByKind, tenan
 }
 
 function updatedNextRunAt(row: DurableRoutine, patch: RoutineUpdateInput, now: () => number): number | null {
-  if (patch.schedule === undefined && patch.enabled === undefined) return row.nextRunAt;
   const enabled = patch.enabled ?? row.enabled;
+  if (patch.schedule === undefined && enabled === row.enabled) return row.nextRunAt;
   return enabled ? nextRunAtForSchedule({ schedule: patch.schedule ?? row.schedule }, { now: new Date(now()) })?.getTime() ?? null : null;
 }
 
