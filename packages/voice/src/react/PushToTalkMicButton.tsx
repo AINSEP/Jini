@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactElement } from "react";
+import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type ReactElement, type RefObject } from "react";
 import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
 import { primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
 import type { HoldActions } from "./push-to-talk-session.js";
@@ -61,6 +61,43 @@ function pointerBindings(actions: HoldActions, keepHoldOutside = false) {
   };
 }
 
+const KEYBOARD_HOLD = { trigger: "mic-button-keyboard" };
+
+function useKeyboardHold({ buttonRef, enabled, startHold, endHold }: Pick<HoldActions, "startHold" | "endHold"> & {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  enabled: boolean;
+}) {
+  const heldKey = useRef<string | null>(null);
+  const release = useCallback(() => {
+    if (heldKey.current === null) return;
+    heldKey.current = null;
+    endHold(KEYBOARD_HOLD);
+  }, [endHold]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    // Switching windows can lose the keyup without moving focus within the document.
+    const view = buttonRef.current?.ownerDocument.defaultView;
+    view?.addEventListener("blur", release);
+    return () => view?.removeEventListener("blur", release);
+  }, [buttonRef, enabled, release]);
+
+  return {
+    onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+      if (event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      if (event.repeat || heldKey.current !== null) return;
+      if (startHold(KEYBOARD_HOLD)) heldKey.current = event.key;
+    },
+    onKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
+      if (event.key !== heldKey.current) return;
+      event.preventDefault();
+      release();
+    },
+    onBlur: release,
+  };
+}
+
 export function PushToTalkMicButton({
   source, onTranscript, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea,
   useTHook = useIdentityTranslation,
@@ -79,6 +116,7 @@ export function PushToTalkMicButton({
     { resolveTextarea },
   );
 
+  const keyboard = useKeyboardHold({ buttonRef, enabled: available === true, startHold, endHold });
   if (view === null) return null;
 
   const label = t(view.label);
@@ -93,6 +131,7 @@ export function PushToTalkMicButton({
       aria-label={label}
       aria-describedby={hostNotice === undefined ? undefined : noticeId}
       title={hostNotice ?? label}
+      {...keyboard}
       {...pointerBindings({ startHold, endHold, cancelHold }, keepHoldOutside)}
     >
       <MicIcon />
