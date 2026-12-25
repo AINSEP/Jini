@@ -51,6 +51,12 @@ async function repairContentType({ ports, workspaceId, sha256, orFallback }: { p
   }, {});
 }
 
+/** The write drops captions this site cannot serve; the sent entity still names them. */
+function droppedCaptions({ entity, record, label }: { entity: PackedEntity; record: { captions?: unknown }; label: string }, _optional: Record<string, never> = {}): string[] {
+  if (!entity.state.captions || record.captions) return [];
+  return [`Media '${label}' was published without its captions setting, because its captions file cannot be used on this site.`];
+}
+
 /** Problems with one media item, in the order an operator would fix them; stops at the first one
  *  that makes the rest meaningless (no row, no bytes). */
 async function verifyOne(
@@ -66,7 +72,7 @@ async function verifyOne(
   if (!(await ports.blobStore.exists({ storageKey: computeBlobStorageKey({ workspaceId, sha256 }) }))) {
     return [`Media '${label}' is on the site without its file, so it cannot be shown.`];
   }
-  const problems: string[] = [];
+  const problems = droppedCaptions({ entity, record, label });
   if (!recordedTypes.has(sha256) && !(await repairContentType({ ports, workspaceId, sha256, orFallback }))) {
     problems.push(`Media '${label}': the site could not read its file type, so a video may show as a broken image.`);
   }

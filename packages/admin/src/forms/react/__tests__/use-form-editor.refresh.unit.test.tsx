@@ -113,6 +113,18 @@ describe("useFormEditor — version-aware refresh", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("returns to the list when a form with nothing unsaved is moved to Trash", async () => {
+    const port = createMemoryFormsApi({}, { forms: [definition()] });
+    const get = vi.spyOn(port, "getFormDefinition");
+    const { events, fire } = fakeEvents();
+    const navigate = vi.fn();
+    const { result } = renderHook(() => useFormEditor({ formId: "f1", tab: "fields", port, catalog: fakeFormsCatalog(), navigate, events, t: (key: string) => key }));
+    await waitFor(() => expect(result.current.name).toBe("Contact"));
+    get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+    await fire();
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/forms"));
+  });
+
   it("late result for the previous form is ignored after switching forms", async () => {
     const api = createMemoryFormsApi({}, { forms: [definition({ name: "Old A" }), definition({ id: "f2", slug: "b", name: "Form B" })] });
     const late = deferred<AdminFormDefinition>();

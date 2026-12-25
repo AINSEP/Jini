@@ -19,7 +19,7 @@ import { type Translate } from '@jini-ai/core/text';
 
 interface PluginPackageFilesDependencies {
   readonly pluginId: string;
-  readonly reporter?: Pick<ErrorReporter, "record">;
+  readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
   /** CMS and agent packages have different endpoints even when their identifiers match. */
   readonly queryRoot?: "plugins" | "agent-plugins";
   /** Any read that yields a listing — `PluginsPort.getPluginFiles`, or an adapter over

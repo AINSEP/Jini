@@ -311,3 +311,23 @@ it("a row deleted between the import and its read-back is applied without a vers
   expect(keptAudit?.items[0]).toMatchObject({ entityId: "video", entityVersionAtApply: 1 });
   expect(await f.repo.findById({ workspaceId: "site", id: "video" })).toBeNull();
 });
+
+it("publishes a video without a captions setting whose file is not on the destination, and says so", async () => {
+  const f = await boundFixture();
+  const entity = { ...f.entity, state: { ...f.entity.state, captions: { assetId: "captions", srclang: "en" } } };
+  await f.handler.apply({ entity, expectedVersion: undefined, principalId: "human", idempotencyKey: "create" });
+  expect((await f.repo.findById({ workspaceId: "site", id: "video" }))?.captions).toBeNull();
+  const verifyApplied = (f.handler as unknown as { verifyApplied: (input: { entities: unknown[] }) => Promise<unknown[]> }).verifyApplied;
+  expect(await verifyApplied({ entities: [entity] })).toEqual([
+    "Media 'video' was published without its captions setting, because its captions file cannot be used on this site.",
+  ]);
+});
+
+it("packs a caption track before the video that names it", async () => {
+  const f = await boundFixture();
+  await f.repo.save({ ...f.record, captions: { assetId: "track", srclang: "en" } });
+  await f.repo.save({ ...f.record, id: "track", slug: "track" });
+  const ids: string[] = [];
+  for await (const packed of f.handler.pack()) ids.push(packed.id);
+  expect(ids).toEqual(["track", "video"]);
+});

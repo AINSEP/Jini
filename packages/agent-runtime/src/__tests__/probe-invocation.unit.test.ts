@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { execAgentFile } from '../invocation.js';
 
 it('retains the process slot after abort rejection until the child closes', async () => {
@@ -50,4 +50,25 @@ it.each([
   const execute: NonNullable<NonNullable<Parameters<typeof execAgentFile>[1]>['execute']> = () =>
     Object.assign(Promise.resolve({ stdout: 'done', stderr: '' }), { child: child as unknown as ChildProcess });
   await expect(execAgentFile({ command: '/fake-cli', args: [] }, { execute })).resolves.toEqual({ stdout: 'done', stderr: '' });
+});
+
+// execFile's timeout and abort reach only the direct child; a helper it started would keep running.
+it.skipIf(process.platform === 'win32')('stops the whole process group of a probe that times out', async () => {
+  const signalled = vi.spyOn(process, 'kill').mockImplementation(() => true);
+  try {
+    const child = Object.assign(new EventEmitter(), { pid: 4321, exitCode: null as number | null, signalCode: null });
+    const seen: Array<Record<string, unknown>> = [];
+    const execute: NonNullable<NonNullable<Parameters<typeof execAgentFile>[1]>['execute']> = (input) => {
+      seen.push(input.options as Record<string, unknown>);
+      const pending = new Promise<{ stdout: string; stderr: string }>((_resolve, fail) => {
+        setTimeout(() => { child.exitCode = 1; child.emit('close'); fail(new Error('timed out')); }, 20);
+      });
+      return Object.assign(pending, { child: child as unknown as ChildProcess });
+    };
+    await expect(execAgentFile({ command: '/fake-cli', args: ['models'] }, { execute, options: { timeout: 5 } })).rejects.toThrow('timed out');
+    expect(seen[0]).toMatchObject({ detached: true });
+    expect(signalled).toHaveBeenCalledWith(-4321, 'SIGKILL');
+  } finally {
+    signalled.mockRestore();
+  }
 });

@@ -159,7 +159,7 @@ export function useFormEditor(
   const refresh = useFormEditorRefresh({ stateController, formId: props.formId, isNew, list, events: props.events, generation });
   const mutations = useFormEditorMutations({ port, formId: props.formId });
   const actions = useFormEditorActions({ isNew, state, stateController, setters, mutations, navigate, t, clipboard, generation, refresh });
-  const leave = useFormEditorLeave({ state, isNew, navigate });
+  const leave = useFormEditorLeave({ state, isNew, inTrash: refresh.inTrash, navigate });
   const { saving, error, fieldErrors } = useFormEditorOutcome({ mutations, list, form, t });
   const tabs = useFormEditorTabs({ tab, formId: props.formId, navigate });
 
