@@ -38,7 +38,7 @@ export const toolMetadata = {
   "page.screenshot": { approval: { class: 'read', confirmation: 'direct' } },
   "page.navigate": {
     search: {
-      keywords: "open page navigate to page by name go to screen bring up panel show editor take me to page plugin screen",
+      keywords: "open page navigate to page by name go to screen bring up panel show me a page show editor take me to page plugin screen",
       queries: ["Open this page.", "Open a page by name.", "Open the settings page.", "Open the home page."],
     },
     approval: { class: 'edit', confirmation: 'direct' },
