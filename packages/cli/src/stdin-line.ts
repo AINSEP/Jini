@@ -51,15 +51,16 @@ export function readStdinRequestLine(
         resolve(received.subarray(0, newline).toString('utf8'));
       }
     });
-    const ended = () => {
+    let terminated = false;
+    const finish = (failure?: { error: unknown }): void => {
+      if (terminated) return;
+      terminated = finishedReading = true;
       if (lineSeen) stop.abort(stopped());
+      else if (failure) reject(failure.error);
       else resolve(received.toString('utf8'));
     };
-    input.once('end', ended);
-    input.once('close', ended);
-    input.once('error', (error: Error) => {
-      if (lineSeen) ended();
-      else reject(error);
-    });
+    input.once('end', () => finish());
+    input.once('close', () => finish({ error: new Error('Input closed before the request completed.') }));
+    input.once('error', (error: Error) => finish({ error }));
   });
 }
