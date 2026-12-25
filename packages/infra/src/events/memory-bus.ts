@@ -57,13 +57,11 @@ export class InMemoryEventBus implements EventBusPort {
     this.handlers.set(eventName, list);
 
     return async () => {
-      // `subscribe` set this key above and nothing ever deletes a key from `handlers` (unsubscribing
-      // replaces the list with a filtered copy), so the list is always present here.
-      const current = this.handlers.get(eventName) as Array<(event: DomainEvent) => Promise<void>>;
-      this.handlers.set(
-        eventName,
-        current.filter((h) => h !== (handler as (event: DomainEvent) => Promise<void>))
-      );
+      const current = this.handlers.get(eventName);
+      if (!current) return;
+      const remaining = current.filter((h) => h !== (handler as (event: DomainEvent) => Promise<void>));
+      if (remaining.length === 0) this.handlers.delete(eventName);
+      else this.handlers.set(eventName, remaining);
     };
   }
 
