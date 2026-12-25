@@ -216,6 +216,9 @@ export interface AcpToolFrameReading {
   /** Record nothing unless the call fails or is refused: the host already records it, or it is the
    * CLI's own housekeeping. */
   quietUnlessFailed?: boolean;
+  /** For a call to the host's own tool server, the tool's name there. A card shown for a failed call
+   * then carries it, so the chat folds the card into the row the host saved for the same call. */
+  hostToolName?: string;
 }
 
 /** Reads one ACP `tool_call`/`tool_call_update` frame; undefined leaves the call to its ACP kind.
