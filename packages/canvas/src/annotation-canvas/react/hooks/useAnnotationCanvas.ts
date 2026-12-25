@@ -828,6 +828,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
     onToolbarClick?.('annotation_submit', action);
     setCaptureWarning(null);
     setPendingAction(action);
+    let submitTimeout: ReturnType<typeof setTimeout> | undefined;
     try {
       let file: File | null = null;
       if (shouldCapture) {
@@ -852,9 +853,9 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
       const payload = buildSubmitPayload({ file, note: noteTrimmed, action, filePath, captureTarget, markKind: kind, bounds: annotationBounds(), extraFiles });
       const result = await Promise.race([
         port.onSubmit(payload),
-        new Promise<{ ok: boolean; message?: string }>((resolve) =>
-          setTimeout(() => resolve({ ok: false, message: t('Timed out waiting to submit this annotation.') }), SUBMIT_TIMEOUT_MS),
-        ),
+        new Promise<{ ok: boolean; message?: string }>((resolve) => {
+          submitTimeout = setTimeout(() => resolve({ ok: false, message: t('Timed out waiting to submit this annotation.') }), SUBMIT_TIMEOUT_MS);
+        }),
       ]);
       if (!result.ok) {
         setCaptureWarning({ action, message: describeSubmitFailure(result, t) });
@@ -865,7 +866,11 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
       setNote('');
       setExtraFiles([]);
       setPreviewIndex(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : undefined;
+      setCaptureWarning({ action, message: describeSubmitFailure({ ok: false, message }, t) });
     } finally {
+      clearTimeout(submitTimeout);
       setPendingAction(null);
     }
   }
