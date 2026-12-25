@@ -1,5 +1,5 @@
 import { RosterLoadFailure } from "../RosterLoadFailure.js";
-import { useId, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useId, useRef, type Dispatch, type Ref, type SetStateAction } from "react";
 import type { AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import { InfoTip, SecretInput } from "../kit.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
@@ -53,7 +53,7 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
       {formError ? <span className="save-error">{formError}</span> : null}
       <label style={newUserFieldStyle}>
         {t("Username")}
-        <input value={username} onChange={(e) => setUsername(e.target.value)} required
+        <input value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus
           {...agentHandle({ handle: "users-new-username" }, { role: "field", label: "The new user's username" })}
         />
       </label>
@@ -103,13 +103,14 @@ interface UsersPageHeaderProps {
   t: (key: string) => string;
 }
 
-function NewUserToggle({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
+function NewUserToggle({ formOpen, setFormOpen, t, buttonRef }: UsersPageHeaderProps & { buttonRef?: Ref<HTMLButtonElement> }) {
   /* Same toggle button throughout — reads "New user" (the page's one primary action) when
      closed, "Cancel" (a dismiss, not a create) once the form is open, so the tone follows
      the label instead of a second button competing with the form's own "Create user". */
   return (
     <button
       type="button"
+      ref={buttonRef}
       className={formOpen ? "btn-secondary" : undefined}
       onClick={() => setFormOpen((v) => !v)}
       {...agentHandle({ handle: "users-new-toggle" }, { role: "button", label: "Open or close the new-user form" })}
@@ -122,6 +123,13 @@ function NewUserToggle({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
 /** The page title plus the "New user"/"Cancel" toggle button — extracted from `Users` verbatim so
  *  its two `formOpen` ternaries (class, label) count against this function, not `Users`'. */
 function UsersPageHeader({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
+  const openButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(formOpen);
+  useEffect(() => {
+    // Closing removes the focused form control. Give focus back to the button that opened it.
+    if (wasOpen.current && !formOpen) openButton.current?.focus();
+    wasOpen.current = formOpen;
+  }, [formOpen]);
   return (
     <div
       className="page-header"
@@ -151,7 +159,7 @@ function UsersPageHeader({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
         </p>
       </div>
       <div className="page-actions">
-        {formOpen ? null : <NewUserToggle formOpen={false} setFormOpen={setFormOpen} t={t} />}
+        {formOpen ? null : <NewUserToggle formOpen={false} setFormOpen={setFormOpen} t={t} buttonRef={openButton} />}
       </div>
     </div>
   );

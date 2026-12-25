@@ -167,6 +167,19 @@ describe("UsersPageHeader", () => {
     expect(updater(true)).toBe(false);
   });
 
+  it("moves keyboard focus into the form and restores it after Cancel", () => {
+    const port = createFakeUsersPort({}, {});
+    function useControlledUsers() {
+      const [formOpen, setFormOpen] = useState(false);
+      return fakeController({ formOpen, setFormOpen });
+    }
+    render(<Users useUsersHook={useControlledUsers} port={port} translate={t} queryScope="w" />);
+    fireEvent.click(screen.getByRole("button", { name: "New user" }));
+    expect(screen.getByRole("textbox", { name: "Username" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "New user" })).toHaveFocus();
+  });
+
   it("reads Cancel, styled secondary, while the form is open", () => {
     const setFormOpen = vi.fn();
     renderUsers(fakeController({ formOpen: true, setFormOpen }));
