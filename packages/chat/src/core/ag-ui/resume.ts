@@ -204,7 +204,7 @@ function auditCardAnswer<State>({ audit, claim, card, nowMs }: {
   const decision = auditableDecision({ card, answer: claim.answer });
   // Audit is observe-only. Its sink cannot take away an accepted answer.
   try {
-    void Promise.resolve(record({ cardId, threadId, parentRunId, actorId, answeredAtMs: nowMs(), decision })).catch(() => {});
+    void Promise.resolve(record({ cardId, threadId, parentRunId, actorId, answeredAtMs: nowMs(), decision: structuredClone(decision) })).catch(() => {});
   } catch { /* Keep the accepted answer. */ }
 }
 
