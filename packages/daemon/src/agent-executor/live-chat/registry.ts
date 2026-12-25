@@ -24,6 +24,7 @@ export interface LiveChatRunInput extends LiveChatIdentity {
 /** Three unexpected exits inside ten minutes stop a chat from keeping a process until it is closed. */
 export const LIVE_CHAT_CRASH_LIMIT = 3;
 export const LIVE_CHAT_CRASH_WINDOW_MS = 10 * 60_000;
+const MAX_CRASH_HISTORIES = 4096;
 
 function adapterFor(state: RegistryState, def: RuntimeAgentDef, transport: LiveChatTransport) {
   // Explicit adapters define the full registry, including transports the host chooses to leave disabled.
@@ -123,9 +124,25 @@ async function closeChats(state: RegistryState, input: CloseInput) {
 }
 
 function crashLooping(state: RegistryState, key: string) {
-  const recent = (state.crashes.get(key) ?? []).filter(at => at > state.now() - LIVE_CHAT_CRASH_WINDOW_MS);
-  state.crashes.set(key, recent);
+  const cutoff = state.now() - LIVE_CHAT_CRASH_WINDOW_MS;
+  const recent = (state.crashes.get(key) ?? []).filter(at => at > cutoff);
+  if (recent.length === 0) state.crashes.delete(key);
   return recent.length >= LIVE_CHAT_CRASH_LIMIT;
+}
+
+function recordCrash(state: RegistryState, key: string) {
+  const { crashes } = state;
+  const now = state.now();
+  const cutoff = now - LIVE_CHAT_CRASH_WINDOW_MS;
+  // Histories are ordered by their most recent crash.
+  for (const [oldestKey, times] of crashes) {
+    if (times[times.length - 1]! > cutoff) break;
+    crashes.delete(oldestKey);
+  }
+  const recent = (crashes.get(key) ?? []).filter(at => at > cutoff);
+  crashes.delete(key);
+  if (crashes.size >= MAX_CRASH_HISTORIES) crashes.delete(crashes.keys().next().value!);
+  crashes.set(key, [...recent, now].slice(-LIVE_CHAT_CRASH_LIMIT));
 }
 
 function awakeStatus({ status, launch, input, transport }: {
@@ -221,7 +238,7 @@ async function startReserved(state: RegistryState, { entry, spawn, input, launch
 function createEntry(state: RegistryState, { scope, chat, adapter, launch }: {
   scope: ExecutorScope; chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch;
 }) {
-  const { entries, crashes, live, relay, logger, now } = state;
+  const { entries, live, relay, logger } = state;
   const { key } = launch;
   const { startupTrace: _trace, ...sessionScope } = scope;
   const entry = adapter.createSession({ scope: sessionScope, chat, address: launch.name, config: launch.config, setOwner: launch.setOwner, live,
@@ -229,7 +246,7 @@ function createEntry(state: RegistryState, { scope, chat, adapter, launch }: {
     forget: ({ crashed }) => {
       if (entries.get(key) === entry) entries.delete(key);
       live.pool.release(entry);
-      if (crashed) crashes.set(key, [...(crashes.get(key) ?? []), now()]);
+      if (crashed && !state.disposed) recordCrash(state, key);
       if (!state.disposed) void relay?.sleep({ address: launch.name }).catch(() => logger.warn({ message: 'The chat’s peer address could not be marked asleep. Peers may see it as awake until it renews.' }));
     } });
   entries.set(key, entry);
