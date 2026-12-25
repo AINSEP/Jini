@@ -1,3 +1,4 @@
+import { reportSafely } from "../diagnostics.js";
 import {
   cacheAnalyticsProviderLoad, composeBeforeIngestHooks, DEFAULT_ANALYTICS_PROVIDERS_TTL_MS, LOCAL_ANALYTICS_SINK_ID,
   type AnalyticsForwarderCredential, type AnalyticsForwarderModule, type AnalyticsHooks as EngineAnalyticsHooks,
@@ -46,7 +47,7 @@ export function cacheAnalyticsProviders(
   const { ttlMs = ANALYTICS_PROVIDERS_TTL_MS } = optional;
   return cacheAnalyticsProviderLoad({ load, clock }, {
     ttlMs,
-    onLoad: (set) => { for (const refusal of set.refusals) warn(refusal); },
+    onLoad: (set) => { for (const refusal of set.refusals) reportSafely(warn, refusal); },
   });
 }
 
@@ -70,12 +71,12 @@ async function resolveForwarders<R>({ required, request }: { required: Analytics
   if (sink === "" || sink === LOCAL_ANALYTICS_SINK_ID) return [];
   const { forwarders } = await required.loadProviders();
   const entry = forwarders.get({ id: sink });
-  if (!entry) required.warn(`analytics sink '${sink}' is not installed; hits stay in the built-in sink only`);
+  if (!entry) reportSafely((message: string) => required.warn(message), `analytics sink '${sink}' is not installed; hits stay in the built-in sink only`);
   if (!entry || !(await required.consentAllowsAnalytics({ request }))) return [];
   const label = entry.provider.credentialLabel;
   const credential = label === undefined ? null : await required.resolveCredential({ label });
   if (label !== undefined && credential === null) {
-    required.warn(`analytics sink '${entry.id}' has no saved "${label}" credential; hits stay in the built-in sink only`);
+    reportSafely((message: string) => required.warn(message), `analytics sink '${entry.id}' has no saved "${label}" credential; hits stay in the built-in sink only`);
     return [];
   }
   const forwarder = entry.provider.create({ credential, kit: { httpClient: required.httpClient } });
@@ -97,7 +98,7 @@ export function createAnalyticsForwarding<R>(
       return await resolveForwarders({ required, request });
     } catch (error) {
       // Fixed text: a vendor constructor or credential read may throw with the key in its message.
-      required.warn(`vendor forwarding skipped: resolution failed Cause: ${describeErrorForLog({ err: error })}`);
+      reportSafely((message: string) => required.warn(message), `vendor forwarding skipped: resolution failed Cause: ${describeErrorForLog({ err: error })}`);
       return [];
     }
   };

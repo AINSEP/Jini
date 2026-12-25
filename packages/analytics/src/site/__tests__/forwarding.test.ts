@@ -220,3 +220,14 @@ test("createPluginAnalyticsHooks: no handlers or a failed load pass the hit unch
     "beforeIngest hook #0 failed and was skipped: beforeIngest handler threw",
   ]);
 });
+
+test("warning failures cannot reject local-only forwarding or discard loaded providers", async () => {
+  for (const warn of [() => { throw new Error("offline"); }, async () => { throw new Error("offline"); }]) {
+    const providers = providerSet({}, [], ["unavailable"]);
+    const loadProviders = cacheAnalyticsProviders({ load: async () => providers, clock: { nowMs: () => 0 }, warn });
+    expect(await loadProviders()).toBe(providers);
+    expect(await forwarding({ warn, loadProviders }).resolve({ request: "req" })).toEqual([]);
+    const failed = forwarding({ warn, loadProviders: async () => { throw new Error("unavailable"); } });
+    expect(await failed.resolve({ request: "req" })).toEqual([]);
+  }
+});
