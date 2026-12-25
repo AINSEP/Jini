@@ -72,6 +72,15 @@ describe('describeToolCallDetail', () => {
     },
   );
 
+  it('keeps the reference when translating a wrapped disconnected-page refusal', () => {
+    const reference = '(error ERR-1234-5678-90AB-CDEF)';
+    const raw = 'Error: HTTP 422: TOOL_EXECUTION_FAILED: frontend_disconnected (retryable): retry. ' + reference;
+    const required = { input: {}, result: { content: raw, isError: true } };
+    expect(describeToolCallDetail(required).outputText).toBe(
+      'The page this step needed was not connected, so the step may not have finished. If this keeps happening, reload the page. ' + reference);
+    expect(describeToolCallDetail(required, { resultPresentation: 'copy-diagnostic' }).outputText).toBe(raw);
+  });
+
   it('leaves a successful or merely mentioning result with the disconnect code unchanged', () => {
     const success = 'frontend_disconnected (retryable): quoted in a log file';
     expect(describeToolCallDetail({ input: {}, result: { content: success, isError: false } }).outputText).toBe(success);

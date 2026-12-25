@@ -102,7 +102,10 @@ function resultText(
 
 function plainWordsFor(content: string, redact: RedactUserText): string | undefined {
   if (isRefusedArgumentsError(content)) return `${REFUSED_ARGUMENTS_SENTENCE}\n${refusedArgumentsLine(content, redact)}`;
-  if (FRONTEND_DISCONNECTED.test(content)) return FRONTEND_DISCONNECTED_SENTENCE;
+  if (FRONTEND_DISCONNECTED.test(content)) {
+    const reference = /\(error ERR-[a-f0-9]{4}(?:-[a-f0-9]{4}){3}\)\s*$/i.exec(content)?.[0].trim();
+    return reference ? `${FRONTEND_DISCONNECTED_SENTENCE} ${reference}` : FRONTEND_DISCONNECTED_SENTENCE;
+  }
   return HTTP_REFUSAL.exec(content)?.[1]?.trim() || undefined;
 }
 
@@ -139,7 +142,7 @@ function cutArgumentContract(line: string): string {
  * instructions). The stored result is usually that message alone; the optional prefixes are the ones
  * a provider tool loop, a stringified `Error`, and the daemon's HTTP error formatter put in front.
  */
-const FRONTEND_DISCONNECTED = /^\s*(?:\[tool error\] |Error: |HTTP \d{3}: TOOL_EXECUTION_FAILED: )?frontend_disconnected \(retryable\):/;
+const FRONTEND_DISCONNECTED = /^\s*(?:\[tool error\] |Error: )?(?:HTTP \d{3}: TOOL_EXECUTION_FAILED: )?frontend_disconnected \(retryable\):/;
 const FRONTEND_DISCONNECTED_SENTENCE = 'The page this step needed was not connected, so the step may not have finished. If this keeps happening, reload the page.';
 
 const HTTP_REFUSAL = /^\s*(?:\[tool error\] |Error: )?HTTP 4\d{2}: (?:[A-Z][A-Z0-9_]*: )?([\s\S]+)$/;
