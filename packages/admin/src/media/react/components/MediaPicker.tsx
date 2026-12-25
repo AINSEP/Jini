@@ -4,9 +4,12 @@ import { useMediaMessages } from '../hooks/MediaPorts.hooks.js';
 import { useMediaPicker } from '../hooks/MediaPicker.hooks.js';
 import type { MediaPickerProps } from '../hooks/MediaPicker.hooks.js';
 import { MediaGrid } from './MediaGrid.js';
-export function MediaPicker({ useMediaPickerHook = useMediaPicker, ...props }: MediaPickerProps & { useMediaPickerHook?: typeof useMediaPicker }) {
+export function MediaPicker({ useMediaPickerHook = useMediaPicker, useMediaMessagesHook = useMediaMessages, ...props }: MediaPickerProps & {
+  useMediaPickerHook?: typeof useMediaPicker;
+  useMediaMessagesHook?: typeof useMediaMessages;
+}) {
   const vm = useMediaPickerHook(props);
-  const messages = useMediaMessages();
+  const messages = useMediaMessagesHook();
   return (
     <MediaDialog className="jini-media-picker-dialog"
       attrs={{ 'data-jini-part': 'media.picker' }}
