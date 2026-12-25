@@ -73,6 +73,7 @@ export function createTarget({ credential, config, kit, targetId, upload }, _opt
      * variant's own platform address. Why a custom domain was passed over is kept for this publish's result. */
     resolvePublicUrl: async ({ projectName }, _options = {}) => {
       const name = resourceName({ projectName, config, kit });
+      /** Read-only address resolution, sharing each variant's existing address owner. */
       const fallbackUrl = () => targetId === WORKERS_TARGET_ID ? workersAddress({ api, kit, resourceName: name }) : pagesAddress({ resourceName: name });
       const address = await resolvePublicAddress({ api, kit, targetId, resourceName: name, customDomain: config.customDomain, fallbackUrl });
       addressNotes = address.notes;
