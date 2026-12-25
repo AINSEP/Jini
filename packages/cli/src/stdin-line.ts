@@ -57,6 +57,9 @@ export function readStdinRequestLine(
     };
     input.once('end', ended);
     input.once('close', ended);
-    input.once('error', ended);
+    input.once('error', (error: Error) => {
+      if (lineSeen) ended();
+      else reject(error);
+    });
   });
 }
