@@ -58,6 +58,14 @@ export async function reconcilePluginActivationsOnce(
   const records = await deps.pluginActivationRepo.listAll();
   const enabledVersions = new Map(records.filter(record => record.workspaceId === deps.workspaceId && record.enabled).map(record => [record.pluginId, record.version]));
 
+  // A direct attachment can be disabled elsewhere before we ever see its enabled row.
+  if (deps.pluginLoadedVersion) {
+    for (const { workspaceId, pluginId } of records) {
+      if (workspaceId !== deps.workspaceId || enabledVersions.has(pluginId) || attachedIds.has(pluginId)) continue;
+      if (deps.pluginLoadedVersion({ id: pluginId }, {}) !== undefined) attachedIds.add(pluginId);
+    }
+  }
+
   for (const [pluginId, activeVersion] of enabledVersions) {
     const loadedVersion = deps.pluginLoadedVersion?.({ id: pluginId }, {});
     const current = deps.pluginLoadedVersion ? loadedVersion === activeVersion : attachedIds.has(pluginId);
