@@ -185,6 +185,7 @@ export class WebSocketRealtimeProvider implements RealtimeProvider {
       if (unsubscribed) return;
       unsubscribed = true;
       handlers.delete(handler as RealtimeHandler);
+      if (handlers.size === 0) this.handlersByChannel.delete(channel);
     };
   }
 }
