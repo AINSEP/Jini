@@ -59,12 +59,16 @@ function missingAs<T>(fallback: T) {
 
 interface Held { row: TrashItem; source: FileTrashSource; filePath: string; value: unknown }
 
+function hasExpiry(row: FileTrashRow): row is TrashItem {
+  return row.purgeAfter !== undefined;
+}
+
 async function readHeld(source: FileTrashSource, filePath: string, options: FileTrashRepoOptions): Promise<Held[]> {
   try {
     const value: unknown = JSON.parse(await readFile(filePath, "utf8"));
     const rows = await source.read({ value, filePath });
     return rows.map((row) => ({
-      row: { ...row, purgeAfter: row.purgeAfter ?? TRASH_KEEP_FOREVER }, source, filePath, value,
+      row: hasExpiry(row) ? row : { ...row, purgeAfter: TRASH_KEEP_FOREVER }, source, filePath, value,
     }));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") options.onUnreadable?.({ filePath, error });
