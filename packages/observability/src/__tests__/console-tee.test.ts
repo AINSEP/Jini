@@ -25,6 +25,27 @@ function fakeBuffer() {
 
 const redactSecrets = ({ text }: { text: string }) => redactText({ text });
 
+it('keeps the other masked identifiers when one metadata field fails redaction', () => {
+  const { target } = fakeConsole();
+  const { buffer, lines } = fakeBuffer();
+  const error = new Error('unavailable');
+  const onFailure = vi.fn();
+  const uninstall = installConsoleTee({ buffer }, {
+    target, onFailure,
+    correlate: () => ({ traceId: 'trace', release: 'bad', environment: 'test' }),
+    redact: ({ text }) => {
+      if (text === 'bad') throw error;
+      return 'masked-' + text;
+    },
+  });
+  target.info('line');
+  uninstall();
+  expect(lines).toStrictEqual([{
+    level: 'info', source: 'server', message: 'masked-line', traceId: 'masked-trace', environment: 'masked-test',
+  }]);
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith({ stage: 'correlate', error });
+});
+
 it('hands the original console method the formatted string that is captured', () => {
   const { target, calls } = fakeConsole();
   const { buffer, lines } = fakeBuffer();

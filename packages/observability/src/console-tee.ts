@@ -195,7 +195,15 @@ function correlated(
 ): ServerLogMetadata {
   if (!correlate) return {};
   try {
-    return logMetadataOf(correlate(), text => redact({ text }));
+    return logMetadataOf(correlate(), text => {
+      try {
+        return redact({ text });
+      } catch (error) {
+        // One unavailable field must not discard the other masked identifiers.
+        onFailure({ stage: "correlate", error });
+        return undefined;
+      }
+    });
   } catch (error) {
     onFailure({ stage: "correlate", error });
     return {};

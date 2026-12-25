@@ -50,11 +50,16 @@ export function redactLogText(text: string): string {
 /** Only the ids that are there, each passed through `masked`.
  * The same rule applies to release and environment metadata. */
 export function logMetadataOf(
-  { errorId, runId, traceId, spanId, release, environment }: ServerLogMetadata, masked: (text: string) => string,
+  { errorId, runId, traceId, spanId, release, environment }: ServerLogMetadata, masked: (text: string) => string | undefined,
 ): ServerLogMetadata {
   const present = Object.entries({ errorId, runId, traceId, spanId, release, environment })
     .filter((entry): entry is [string, string] => entry[1] !== undefined);
-  return Object.fromEntries(present.map(([name, value]) => [name, masked(value)]));
+  const result: Record<string, string> = {};
+  for (const [name, value] of present) {
+    const safe = masked(value);
+    if (safe !== undefined) result[name] = safe;
+  }
+  return result;
 }
 
 export function redactLogInput(input: LogInput): LogInput {
