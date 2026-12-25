@@ -3,14 +3,14 @@ import { createPluginStdioCaller } from '../plugin-stdio.js';
 
 const revision = { pluginId: 'sample', packageRoot: '/installed/digest', archiveDigest: 'digest', entries: { local: 'server.mjs' } };
 const scope = { workspaceId: 'workspace', pluginId: 'sample', server: 'local', tool: 'read', archiveDigest: 'digest' };
-function fixture() {
+function fixture(canReuseReadOnly?: (candidate: typeof scope) => boolean) {
   const session = { callTool: vi.fn(async () => ({ content: 'ok' })), close: vi.fn(async () => {}) };
   const resolveRevision = vi.fn(async () => revision);
   const credentialEnv = vi.fn(async () => ({ API_KEY: 'private-token' }));
   const open = vi.fn(async (_input: unknown) => session);
   const assertContained = vi.fn(async ({ entryPath }: { packageRoot: string; entryPath: string }) => `/installed/digest/${entryPath}`);
   const api = createPluginStdioCaller({ resolveRevision, credentialEnv, open, assertContained,
-    runtime: { command: '/runtime/node', launchEnv: { ELECTRON_RUN_AS_NODE: '1' } } });
+    runtime: { command: '/runtime/node', launchEnv: { ELECTRON_RUN_AS_NODE: '1' } } }, canReuseReadOnly ? { canReuseReadOnly } : {});
   const request = { ...scope, arguments: { city: 'LA' }, signal: new AbortController().signal };
   return { api, request, session, resolveRevision, credentialEnv, open, assertContained };
 }
@@ -156,4 +156,46 @@ it('denies undeclared servers before credential resolution or spawning', async (
   await expect(f.api.call({ ...f.request, server: 'undeclared' })).rejects.toThrow('Plugin request failed');
   expect(f.credentialEnv).not.toHaveBeenCalled();
   expect(f.open).not.toHaveBeenCalled();
+});
+
+it('reuses an admitted read only with a fresh matching grant and keeps writes isolated', async () => {
+  const f = fixture(candidate => candidate.tool === 'read');
+  const read = () => f.api.call(f.request, { grant: f.api.issueCredentialGrant({ scope, credentialRef: 'vault-row' }) });
+  await read();
+  await read();
+  expect(f.open).toHaveBeenCalledTimes(1);
+  expect(f.credentialEnv).toHaveBeenCalledTimes(2);
+  expect(f.session.close).not.toHaveBeenCalled();
+
+  const write = { ...f.request, tool: 'write' };
+  await f.api.call(write, { grant: f.api.issueCredentialGrant({ scope: write, credentialRef: 'vault-row' }) });
+  expect(f.open).toHaveBeenCalledTimes(2);
+  expect(f.session.close).toHaveBeenCalledTimes(1);
+
+  f.credentialEnv.mockResolvedValue({ API_KEY: 'rotated' });
+  await read();
+  expect(f.open).toHaveBeenCalledTimes(3);
+  expect(f.session.close).toHaveBeenCalledTimes(2);
+  await f.api.closeIdleSession();
+  expect(f.session.close).toHaveBeenCalledTimes(3);
+});
+
+it('expires an idle read child and discards a failed one without retrying the call', async () => {
+  vi.useFakeTimers();
+  try {
+    const f = fixture(() => true);
+    await f.api.call(f.request);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(f.session.close).toHaveBeenCalledTimes(1);
+    await f.api.call(f.request);
+    f.session.callTool.mockRejectedValueOnce(new Error('child exited'));
+    await expect(f.api.call(f.request)).rejects.toThrow('Plugin request failed');
+    expect(f.open).toHaveBeenCalledTimes(2);
+    expect(f.session.close).toHaveBeenCalledTimes(2);
+    await f.api.call(f.request);
+    expect(f.open).toHaveBeenCalledTimes(3);
+    await f.api.closeIdleSession();
+  } finally {
+    vi.useRealTimers();
+  }
 });
