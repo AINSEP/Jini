@@ -24,6 +24,9 @@ export async function readPluginInstallArchive(
   const { request, ownerId, runId, maxBytes, files, messages } = required;
   if (request.attachmentRef) {
     const result = await optional.readAttachment?.({ ref: request.attachmentRef, ownerId, runId }, { maxBytes });
+    if (result?.ok === false && result.refusal === "too-large") {
+      throw new ToolInputError({ message: messages.tooLarge });
+    }
     if (!result?.ok) throw new ToolInputError({ message: messages.attachmentUnavailable });
     requireArchiveSize({ size: result.bytes.byteLength, maxBytes, tooLarge: messages.tooLarge });
     return result.bytes;
