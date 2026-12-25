@@ -303,17 +303,27 @@ function acpApiError(error: Record<string, unknown> | null, fallback: string): P
  */
 export function translateAcpError({ payload }: { payload: unknown }, _optional: Record<string, never> = {}): RunErrorPayload {
   const candidate = { value: payload };
-  if (!isRecord(candidate)) return { message: asString({ value: payload }, { fallback: 'ACP agent failed' }) };
+  if (!isRecord(candidate)) {
+    const message = asString({ value: payload }, { fallback: 'ACP agent failed' });
+    return { message, failure: acpFallbackFailure(message) };
+  }
   const message = asString({ value: candidate.value.message }, { fallback: 'ACP agent failed' });
   const error = isRecord({ value: candidate.value.error }) ? candidate.value.error as Record<string, unknown> : null;
   const cause = processExitCause(candidate.value.cause);
+  const processFailure = streamFailure({ ...candidate.value, ...error });
+  const apiError = acpApiError(error, message);
+  const failure = processFailure.failure ?? (cause || apiError.error ? undefined : acpFallbackFailure(message));
   return {
     message,
     ...(candidate.value.messageIsOutput === true ? { messageIsOutput: true } : {}),
     ...(cause ? { cause } : {}),
-    ...streamFailure({ ...candidate.value, ...error }),
-    ...acpApiError(error, message),
+    ...(failure ? { failure } : {}),
+    ...apiError,
   };
+}
+
+function acpFallbackFailure(message: string): NonNullable<RunErrorPayload['failure']> {
+  return { code: 'ACP_AGENT_FAILED', vendorMessage: message };
 }
 
 /** The side-effect signals {@link applyAgentTranslationSideEffects} reports through, one callback per signal so a caller only wires the ones it actually tracks. */
