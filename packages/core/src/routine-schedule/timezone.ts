@@ -94,10 +94,13 @@ export function tzWallToUtcCandidates({ timezone, year, month, day, hour, minute
     const seen = new Set<number>();
     const out: Date[] = [];
     for (const dms of probeOffsetsMs) {
-      const off = tzOffsetMinutes(timezone, new Date(tentative + dms));
+      const probe = new Date(tentative + dms);
+      // A probe beyond the Date range must not discard matches from the other probes.
+      if (Number.isNaN(probe.getTime())) continue;
+      const off = tzOffsetMinutes(timezone, probe);
       const cand = new Date(tentative - off * 60_000);
       const t = cand.getTime();
-      if (seen.has(t)) continue;
+      if (Number.isNaN(t) || seen.has(t)) continue;
       if (matchesWallClock(timezone, cand, year, month, day, hour, minute)) {
         seen.add(t);
         out.push(cand);
