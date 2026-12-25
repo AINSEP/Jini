@@ -22,6 +22,8 @@ export async function startQueuedDaemonRun(
     // A non-JSON conflict is returned unchanged for the caller to handle.
     const refusal = await ports.readRefusal({ response }, {});
     if (readAdminErrorBody(refusal).code !== "CHAT_RUN_BUSY") return response;
+    // The refusal reader inspects a clone. Release the original body before retrying.
+    if (!response.bodyUsed) void response.body?.cancel().catch(() => {});
     await ports.wait({ signal }, {});
   }
 }
