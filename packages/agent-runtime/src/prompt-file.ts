@@ -20,7 +20,12 @@ export async function preparePromptFileForAgent({ def, prompt, label }: { def: R
   const safeLabel = label.replace(/[^a-zA-Z0-9_.-]/g, '-').slice(0, 80) || 'prompt';
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), `agent-runtime-${def.id}-${safeLabel}-`));
   const filePath = path.join(dir, 'prompt.md');
-  await fs.writeFile(filePath, prompt, { encoding: 'utf8', mode: 0o600 });
+  try {
+    await fs.writeFile(filePath, prompt, { encoding: 'utf8', mode: 0o600 });
+  } catch (error) {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
 
   return {
     path: filePath,
