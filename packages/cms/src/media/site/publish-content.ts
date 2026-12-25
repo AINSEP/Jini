@@ -13,6 +13,7 @@ import { createHostBlobWriteBindings } from "./blob-write-bindings.js";
 import type { MediaRecord } from "../index.js";
 import { verifyPublishedMedia } from "@jini-ai/cms/media/site/verify-published-media";
 import { orFallback } from "@jini-ai/core/errors/idioms";
+import { resolveMediaCaptionsTrack } from "./public-path.js";
 
 
 /** The slice of the host's publish bag this file reads. The host registry (`features/publish-content/type-registry.ts`) is
@@ -205,6 +206,32 @@ function assertPublishedSourceHash({ ports, id, record }: { ports: MediaPorts; i
   if (sha256 && !ports.sha256.isValidSha256Hex({ value: sha256 })) throw new MediaApplyBlockedError({ code: "blocked:precondition", message: `media '${id}' cannot be applied — malformed source sha256 '${sha256}'` });
 }
 
+/** Caption tracks first: a video's captions are checked as it is written, so their file must already be there. */
+function captionTracksFirst({ rows }: { rows: readonly MediaRecord[] }, _options = {}): readonly MediaRecord[] {
+  const tracks = new Set(rows.map((row) => row.captions?.assetId));
+  return [...rows].sort((a, b) => Number(tracks.has(b.id)) - Number(tracks.has(a.id)));
+}
+
+/** A track this site cannot serve would be a captions setting that shows nothing, so it is dropped
+ *  rather than refusing the whole item; `verifyApplied` tells the person. */
+async function withUsableCaptions<R extends Pick<MediaRecord, "captions">>(
+  { ports, workspaceId, record }: { ports: MediaPorts; workspaceId: string; record: R },
+  _options = {}
+): Promise<R> {
+  if (!record.captions) return record;
+  const track = await resolveMediaCaptionsTrack({ deps: { mediaRepo: ports.repo, mediaContentTypeStore: ports.contentTypeStore }, input: { workspaceId, captions: record.captions } });
+  return track ? record : { ...record, captions: null };
+}
+
+/** A row that differs from what was sent is returned too, so the sync baseline hashes the row itself. */
+function writeResult({ blobWritten, saved, rowDiffersFromSent }: { blobWritten: boolean; saved: MediaRecord | null; rowDiffersFromSent: boolean }, _options = {}) {
+  return {
+    blobWritten,
+    ...(saved?.version === undefined ? {} : { version: saved.version }),
+    ...(rowDiffersFromSent && saved ? { storedRow: saved } : {}),
+  };
+}
+
 const writePublishedMedia: Parameters<typeof createRepoPublishHandler<MediaRecord, MediaBag["media"], MediaBag>>[0]['write'] = async ({ ports, deps, workspaceId, id, state, existing, expectedVersion, principalId, sourceReplacement }) => {
       await assertPublishableMedia({ ports, workspaceId, state, existing });
       const { repo: mediaRepo, assetBlobRepo, blobStore, contentTypeStore } = ports;
@@ -214,12 +241,13 @@ const writePublishedMedia: Parameters<typeof createRepoPublishHandler<MediaRecor
       // Same shape check as `validate`, again here: apply must not trust that precheck ran.
       assertPublishedSourceHash({ ports, id, record });
       const bytes = await stagedBytes({ blobStore, workspaceId, record });
+      const writable = await withUsableCaptions({ ports, workspaceId, record: publishedRecord });
       const outcome = importedOrThrow({ id, outcome: await importMediaEntity({
         deps: { createHash: ports.createHash, mediaRepo, assetBlobRepo, blobStore, ...ports.createBlobWriteBindings({ blobStore, bytesMatchSha256: ports.sha256.bytesMatchSha256 }), clock: { nowIso: () => clockNowIso({ clock: deps.clock }) }, idGen: deps.idGen,
           sha256: ports.sha256, outwardErrorMessage: ({ error }) => error.message, ...ports.uploadCaps },
         input: {
           workspaceId,
-          record: destinationFolderId === undefined ? publishedRecord : { ...publishedRecord, folderId: destinationFolderId },
+          record: destinationFolderId === undefined ? writable : { ...writable, folderId: destinationFolderId },
           bytes,
           // Only a brand-new blob row takes the importing operator; an existing one is never re-stamped.
           blobCreatedByPrincipal: principalId,
@@ -235,7 +263,7 @@ const writePublishedMedia: Parameters<typeof createRepoPublishHandler<MediaRecor
       const saved = await mediaRepo.findById({ workspaceId, id });
       // `blobWritten`: true when this import created the `asset_blobs` row, false when the bytes were
       // already there (a normal dedup, not a conflict). Passed through on `apply()`'s result.
-      return { blobWritten: outcome.blobWritten, ...(saved?.version === undefined ? {} : { version: saved.version }) };
+      return writeResult({ blobWritten: outcome.blobWritten, saved, rowDiffersFromSent: writable !== publishedRecord });
     };
 const validatePublishedMedia: Parameters<typeof createRepoPublishHandler<MediaRecord, MediaBag["media"], MediaBag>>[0]['validate'] = async ({ ports, workspaceId, entity, existing }) => {
       if (isLibraryDocument({ kind: entity.state.kind, existing })) return LIBRARY_DOCUMENT_REFUSAL;
@@ -264,6 +292,7 @@ export const contributeMediaPublish = (required: { createRepoPublishHandler: typ
     // Library sharing has its own private archive flow. Ordinary publishing never carries documents.
     include: ({ row }, _optional = {}) => row.kind !== "document",
     list: ({ ports: p, workspaceId }, _optional = {}) => p.repo.list({ workspaceId }),
+    packOrder: captionTracksFirst,
     find: ({ ports: p, workspaceId, id }, _optional = {}) => p.repo.findById({ workspaceId, id }),
     fields: MEDIA_FIELDS,
     // Packed exactly as the row holds it: an absent field stays absent rather than becoming `null`.

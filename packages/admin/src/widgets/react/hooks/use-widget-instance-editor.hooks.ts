@@ -42,6 +42,7 @@ import { widgetsEnglish } from '../../messages.en.js';
 import { WIDGETS_LIBRARY_RESOURCE, widgetEntityKey } from '../../rules.js';
 import { useWidgetsPorts, useWidgetsOptions } from './WidgetsPorts.hooks.js';
 import { useWidgetsNavigate } from './navigation.hooks.js';
+import { useLeaveWhenTrashed } from '../../../core/react/use-leave-when-trashed.js';
 export function useWidgetInstanceEditor(
   { params, api, defaultConfig }: { params: WidgetEditorParams; api: AdminWidgetsPort; defaultConfig: (type: AdminWidgetType) => Record<string, unknown> },
   { t = widgetsEnglish, navigate, slugRedirectPath, events }: { events?: WidgetsEventsPort | undefined; t?: Translate | undefined; navigate?: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath?: WidgetSlugRedirectPath | undefined } = {},
@@ -65,7 +66,8 @@ export function useWidgetInstanceEditor(
   }, [controller, events, params.widgetId]);
   const state = snapshot ?? createWidgetEditorState({ params, defaultConfig });
   // New unsaved widgets have no original to compare with and leave without a prompt.
-  const { confirmLeave } = useDirtyGuard({ current: { title: state.title, config: state.config }, original: state.widget ? { title: state.widget.title, config: state.widget.config } : null }, { host: window, translate: t });
+  const { isDirty, confirmLeave } = useDirtyGuard({ current: { title: state.title, config: state.config }, original: state.widget ? { title: state.widget.title, config: state.widget.config } : null }, { host: window, translate: t });
+  useLeaveWhenTrashed({ inTrash: state.inTrash, leaveIfClean: () => { if (!isDirty) latest.current.navigate?.('/widgets', { replace: true }); } });
   return { ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, reload: () => controller?.load(), confirmLeave, t };
 }
 export function useWiredWidgetInstanceEditor(params: WidgetEditorParams): WidgetInstanceEditorController {

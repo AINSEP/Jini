@@ -9,6 +9,7 @@ import { formView, type AdminFormDefinition, type AdminFormField, type AdminForm
 import { FORM_TABS, KEYS, nextTabIndex, formFieldErrors, visibleFormEditorError } from "../../rules.js";
 import { useRef, useState } from "react";
 import { useDirtyGuard, useFetchMutation, useFetchQuery } from "../../../react/kit.js";
+import { useLeaveWhenTrashed } from "../../../core/react/use-leave-when-trashed.js";
 
 /**
  * @file The sub-hooks `useFormEditor` is assembled from: query loading (the version-aware refresh
@@ -188,11 +189,12 @@ export function useFormEditorActions(deps: EditorActionDeps, _optional = {}) {
 }
 
 /** The unsaved-changes confirmation behind the in-app Back link. */
-export function useFormEditorLeave({ state, isNew, navigate }: { state: FormEditorSnapshot; isNew: boolean; navigate: Navigate }, _optional = {}) {
+export function useFormEditorLeave({ state, isNew, inTrash, navigate }: { state: FormEditorSnapshot; isNew: boolean; inTrash: boolean; navigate: Navigate }, _optional = {}) {
   const { form, name, slug, fields, mode, html, provider } = state;
   // Same guard as the post and widget editors (reload/close prompt included); the in-app Back
   // gets the admin's confirm modal rather than `confirmLeave`'s `window.confirm`.
   const { isDirty } = useDirtyGuard({ current: formEditorDraft({ name, slug, fields, mode, html, provider }), original: formEditorBaseline({ form, isNew }) });
+  useLeaveWhenTrashed({ inTrash, leaveIfClean: () => { if (!isDirty) navigate("/forms"); } });
   const [confirmOpen, setConfirmOpen] = useState(false);
   return {
     confirmOpen,

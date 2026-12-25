@@ -132,6 +132,15 @@ describe("initial load — existing widget (widgetId set)", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("returns to the list when a widget with nothing unsaved is moved to Trash", async () => {
+    const get = vi.spyOn(api, "getWidget").mockResolvedValue({ widget: EXISTING_WIDGET, whereUsed: WHERE_USED });
+    const { result } = renderHook(() => useWiredWidgetInstanceEditor({ widgetId: "w1", widgetType: null }));
+    await waitFor(() => expect(result.current.title).toBe("Hero banner"));
+    get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+    await act(async () => { await result.current.reload?.(); });
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/widgets", { replace: true }));
+  });
+
   it("reloads when widgetId changes across a rerender", async () => {
     const getWidget = vi
       .spyOn(api, "getWidget")

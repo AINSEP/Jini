@@ -67,3 +67,17 @@ it("reads a names-only file through the host's content reader", async () => {
   await waitFor(() => expect(result.current.selectedFile).toEqual({ relativePath: "plugin.json", content: "{}" }));
   expect(getAgentPluginFileContent).toHaveBeenCalledWith({ pluginId: "notes", relativePath: "plugin.json" });
 });
+
+it("records a failed file read and shows its error id", async () => {
+  const getAgentPluginFiles = vi.fn(async () => ({ pluginId: "notes", truncated: false,
+    limits: { maxFiles: 200, maxEntries: 200, maxFileBytes: 65536, maxTotalBytes: 1048576 }, files: [
+    { relativePath: "plugin.json", sizeBytes: 2, content: null, omitted: "unreadable" as const },
+  ] }));
+  const getAgentPluginFileContent = vi.fn(async () => { throw new Error("disk read failed"); });
+  const port = { getAgentPluginFiles, getAgentPluginFileContent };
+  const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0002"], iso: "2026-01-01T00:00:00.000Z" });
+  const { result } = renderHook(() => useAgentPluginDetailsModal({ pluginId: "notes", port, t: english, rules, reporter }), { wrapper: PluginQueryHarness });
+  await waitFor(() => expect(result.current.selectedFile).toEqual({ relativePath: "plugin.json", content: null,
+    unavailableReason: "This file could not be read. (error ERR-1111-1111-1111-0002)" }));
+  expect(reports).toHaveLength(1);
+});

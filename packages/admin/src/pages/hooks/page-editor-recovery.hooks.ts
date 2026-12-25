@@ -1,4 +1,5 @@
 import { isReadNotFound } from "../../core/load-error.js";
+import { useLeaveWhenTrashed } from "../../core/react/use-leave-when-trashed.js";
 import { useCallback } from "react";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
 
@@ -62,6 +63,15 @@ export function usePageEditorRecovery(input: ReturnType<typeof usePageEditorPrev
     },
     [confirmLeave, flushInteractiveSafely, savedHtml, navigate]
   );
+  useLeaveWhenTrashed({
+    inTrash: input.inTrash,
+    // An edit still open on the canvas is unsaved work too, so flush before deciding.
+    leaveIfClean: async () => {
+      if (dirty) return;
+      const flushed = await flushInteractiveSafely();
+      if (flushed.ok && (flushed.html === undefined || flushed.html === savedHtml)) navigate("/pages", { replace: true });
+    },
+  });
   return { ...input, externalRefresh, confirmLeave, onBackLinkClick };
 }
 

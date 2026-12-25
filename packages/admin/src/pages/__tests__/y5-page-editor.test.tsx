@@ -965,6 +965,15 @@ test("a page that disappears on refresh keeps its draft and rejects further save
   expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
 });
 
+test("a page moved to Trash with nothing unsaved returns to the list", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page?.id).toBe(editorPage.id));
+  vi.mocked(binding.port.getPage).mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(binding.deps.navigate).toHaveBeenCalledWith("/pages", { replace: true }));
+});
+
 test("a fresh read of a restored page clears the save block", async () => {
   const binding = editorBinding();
   const { result, rerender } = renderHook(
