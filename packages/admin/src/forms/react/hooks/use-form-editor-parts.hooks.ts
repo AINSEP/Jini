@@ -21,7 +21,7 @@ import { useLeaveWhenTrashed } from "../../../core/react/use-leave-when-trashed.
 export type FormEditorStateValue<K extends keyof FormEditorState> = FormEditorState[K] | ((current: FormEditorState[K]) => FormEditorState[K]);
 export type EditorStateController = ReturnType<typeof createFormEditorController> | null;
 type Translate = (key: string) => string;
-type Navigate = (path: string) => void;
+type Navigate = (path: string, options?: { readonly replace?: boolean }) => void;
 type Authoring = { provider?: AdminFormProviderSelection; mode?: "builder" | "html"; html?: string | undefined };
 type SaveInput = { id?: string | undefined; patch: AdminFormUpdatePatch };
 type FormEditorSnapshot = Pick<FormEditorState, "form" | "mode" | "html" | "name" | "slug" | "fields" | "notify" | "provider">;
@@ -194,7 +194,7 @@ export function useFormEditorLeave({ state, isNew, inTrash, navigate }: { state:
   // Same guard as the post and widget editors (reload/close prompt included); the in-app Back
   // gets the admin's confirm modal rather than `confirmLeave`'s `window.confirm`.
   const { isDirty } = useDirtyGuard({ current: formEditorDraft({ name, slug, fields, mode, html, provider }), original: formEditorBaseline({ form, isNew }) });
-  useLeaveWhenTrashed({ inTrash, leaveIfClean: () => { if (!isDirty) navigate("/forms"); } });
+  useLeaveWhenTrashed({ inTrash, leaveIfClean: () => { if (!isDirty) navigate("/forms", { replace: true }); } });
   const [confirmOpen, setConfirmOpen] = useState(false);
   return {
     confirmOpen,
