@@ -12,6 +12,10 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
   let regionKey = initialKey, generation = 0;
   const isLiveRead = ({ ticket }: { ticket: number }) => ticket === generation && !store.signal.aborted;
   async function load(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
+    if (store.getSnapshot().saving) return;
+    await readRegion();
+  }
+  async function readRegion() {
     const ticket = ++generation;
     store.set({ patch: { loading: true, error: null, saving: false } });
     try {
@@ -40,18 +44,16 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
     const { area, placements, loading, saving } = store.getSnapshot();
     if (!area || loading || saving) return;
     const ticket = generation;
-    store.set({ patch: { saving: true, message: null, error: null } }); let stale = false;
+    store.set({ patch: { saving: true, message: null, error: null } });
     try {
       const { area: saved } = await api.mutateWidgetRegionPlacements({ regionKey, baseVersion: area.version, placements: placements.map(p => ({ placementId: p.placementId, widgetEntryId: p.widgetEntryId, enabled: p.enabled })) }, { signal: store.signal });
-      stale = !isLiveRead({ ticket });
-      if (stale) return;
+      if (!isLiveRead({ ticket })) return;
       store.set({ patch: { area: saved, message: t('Saved · version {version}').replace('{version}', String(saved.version)) } });
       // A stale save must never mint a read generation that supersedes the new region's load.
-      void load();
+      if (isLiveRead({ ticket })) await readRegion();
     } catch (error) {
-      stale = !isLiveRead({ ticket });
-      if (!stale) store.set({ patch: { error: resolveWidgetRegionSaveError({ error }, { t }) } });
-    } finally { if (!stale) store.set({ patch: { saving: false } }); }
+      if (isLiveRead({ ticket })) store.set({ patch: { error: resolveWidgetRegionSaveError({ error }, { t }) } });
+    } finally { if (isLiveRead({ ticket })) store.set({ patch: { saving: false } }); }
   }
   return {
     getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, save, addPlacement,
@@ -59,8 +61,10 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
       if (next !== regionKey) {
         regionKey = next;
         store.set({ patch: { area: null, placements: [], message: null } });
+        void readRegion();
+      } else {
+        void load();
       }
-      void load();
     },
     removeAt({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { if (!canEdit()) return; store.set({ patch: { placements: store.getSnapshot().placements.filter(p => p.placementId !== placementId) } }); },
     moveAt({ index, direction }: { index: number; direction: -1 | 1 }, _optional: Record<string, never> = {}) { if (!canEdit()) return; store.set({ patch: { placements: movePlacement({ items: store.getSnapshot().placements, index, direction }) } }); },
