@@ -733,7 +733,17 @@ export async function updateMediaMetadata(
   parseOptionalMediaVersion({ raw: required.input.expectedVersion });
   for (let attempt = 0; attempt < METADATA_EDIT_ATTEMPTS; attempt += 1) {
     const { media, changed } = await buildMetadataEdit(required);
-    if (!changed) return { media };
+    if (!changed) {
+      // Slug and track validation await other reads. Recheck the snapshot in place of a write.
+      const { workspaceId, id, slug, captions, expectedVersion } = required.input;
+      if (slug === undefined && captions == null) return { media };
+      const current = await required.deps.mediaRepo.findById({ workspaceId, id });
+      if (current?.version === media.version) return { media: current };
+      if (expectedVersion !== undefined) {
+        throw new MediaVersionConflictError({ id }, { currentVersion: current?.version ?? null });
+      }
+      continue;
+    }
     const { applied } = await required.deps.mediaRepo.saveIfVersion({ record: media, ifVersion: media.version - 1 });
     if (applied) return { media };
     if (required.input.expectedVersion !== undefined) {

@@ -50,6 +50,32 @@ test("empty and unchanged metadata patches preserve the full record without savi
   expect(save).not.toHaveBeenCalled();
 });
 
+test("a matching slug cannot hide a concurrent change during validation", async () => {
+  const { deps, media, input } = fixture();
+  const winner = { ...media, version: 8, slug: "another-garden" };
+  vi.spyOn(deps.mediaRepo, "findBySlug").mockImplementationOnce(async () => {
+    await deps.mediaRepo.save(winner);
+    return null;
+  });
+  const save = vi.spyOn(deps.mediaRepo, "saveIfVersion");
+  const pending = updateMediaMetadata({ deps, input: { ...input, slug: media.slug, expectedVersion: media.version } });
+  await expect(pending).rejects.toBeInstanceOf(MediaVersionConflictError);
+  await expect(pending).rejects.toMatchObject({ currentVersion: 8 });
+  expect(save).not.toHaveBeenCalled();
+  expect(await deps.mediaRepo.findById(input)).toStrictEqual(winner);
+});
+
+test("an unguarded edit retries if the slug changed during validation", async () => {
+  const { deps, media, input } = fixture();
+  vi.spyOn(deps.mediaRepo, "findBySlug").mockImplementationOnce(async () => {
+    await deps.mediaRepo.save({ ...media, version: 8, slug: "another-garden", title: "New title" });
+    return null;
+  });
+  const saved = await updateMediaMetadata({ deps, input: { ...input, slug: media.slug } });
+  expect(saved.media).toMatchObject({ version: 9, slug: media.slug, title: "New title" });
+  expect(await deps.mediaRepo.findById(input)).toStrictEqual(saved.media);
+});
+
 test.each([
   { change: "human description", patch: { description: "Human edit during inspection" } },
   { change: "explicit clear", patch: { description: "" } },
