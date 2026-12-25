@@ -45,7 +45,9 @@ const navPageManifest = z.object({
     icon: z.string().trim().min(1).optional(),
     group: z.string().trim().min(1).optional(),
     order: z.number().optional(),
-    html: z.string().refine(html => html.trim().length > 0),
+    // Match the fragment reader's package-relative HTML entry grammar.
+    html: z.string().refine(path => path.endsWith('.html')
+      && path.split('/').every(part => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(part))),
   }) }) }),
 });
 

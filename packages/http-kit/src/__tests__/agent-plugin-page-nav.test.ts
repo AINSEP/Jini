@@ -9,6 +9,8 @@ it('reads only valid active trusted navigation declarations and orders them by p
   const findTrustedPluginPackages = vi.fn(async () => [
     plugin('library', { ...page, order: 10 }),
     { refusal: 'inactive' },
+    plugin('absolute', { ...page, html: '/ui/index.html' }),
+    plugin('script', { ...page, html: 'ui/index.js' }),
     plugin('legacy', { html: page.html }),
     plugin('external', { ...page, route: '//example.com' }),
     plugin('overview', { ...page, label: 'Overview', route: '/overview' }),
