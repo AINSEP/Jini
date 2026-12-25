@@ -351,7 +351,11 @@ export function createPdfViewerReader(
         const doc = await opened.promise;
         const refusal = await viewerRefusal(doc, bytes);
         if (refusal) {
-          await close();
+          try {
+            await close();
+          } catch {
+            // Preserve the specific refusal if worker teardown also fails.
+          }
           return refusal;
         }
         return { kind: 'ok', value: viewerSession(doc, close, limits,
