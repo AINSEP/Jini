@@ -115,6 +115,8 @@ function changesSpend(previous: Routine, next: Routine): boolean {
   return next.spend?.autoPay === true && scheduleZone(previous.schedule) !== scheduleZone(next.schedule);
 }
 
+const allowsContentChanges = ({ grants }: Pick<RoutineUpdateInput, 'grants'>) => grants?.allowContentChanges ?? true;
+
 const approvesActions = ({ grants }: Pick<RoutineUpdateInput, 'grants'>) => (grants?.actions?.length ?? 0) > 0;
 
 /** The person approved these actions for one job at one time, so changing either needs a new decision. */
@@ -125,8 +127,9 @@ function changesApprovedActions(previous: Routine, next: Routine): boolean {
 
 /** An agent's proposed change needs approval only for a protected job, changed spending authority or pre-approved actions. */
 export function routineApprovalRequired(input: RoutineCreateInput | RoutineUpdateInput, scheduler: ValidationScheduler, previous?: Routine): boolean {
-  if (!previous) return input.spend?.autoPay === true || approvesActions(input) || protectedHandler(scheduler, input.job) !== undefined;
+  if (!previous) return input.spend?.autoPay === true || approvesActions(input) || !allowsContentChanges(input) || protectedHandler(scheduler, input.job) !== undefined;
   const next = { ...previous, ...input };
+  if (allowsContentChanges(previous) !== allowsContentChanges(next)) return true;
   if (changesSpend(previous, next) || changesApprovedActions(previous, next)) return true;
   const handler = protectedHandler(scheduler, next.job);
   return handler !== undefined && changesRunningJob(previous, next, handler);

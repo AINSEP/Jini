@@ -142,3 +142,14 @@ it('validates the per-run limit and persists the owner-reviewed varying-content 
   await expect(create(2)).resolves.toMatchObject({ ok: true, routine: { grants } });
   expect(approve).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ draft: expect.objectContaining({ grants }) }));
 });
+
+it('requires the owner to approve a change to the content setting even without active action grants', async () => {
+  const { commands, store, approve, agent } = createFixture();
+  const grants = { allowContentChanges: false };
+  const { id } = await store.create({ ...draft, job: reminder, prompt: '', target, grants });
+  approve.mockResolvedValue(false);
+  expect(await commands.update({ actor, id, patch: { grants: null } }, { agent })).toMatchObject({ reason: 'ROUTINE_APPROVAL_REQUIRED' });
+  expect((await store.get({ id }))?.grants).toEqual(grants);
+  expect(await commands.update({ actor, id, patch: { grants: null } })).toMatchObject({ ok: true, routine: { grants: null } });
+  expect(approve).toHaveBeenCalledOnce();
+});
