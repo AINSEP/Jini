@@ -79,7 +79,12 @@ async function mountReceipts(input: {
           store: input.store, policy: () => config.policyVersion, now: input.now,
           // Receipt ids must be unguessable; the site's time-ordered id generator is not.
           ids: input.ids,
-        } }, { regionMode: config.regionMode === 'opt-in' ? 'opt-in' : 'auto', allow: input.allow });
+        } }, { regionMode: config.regionMode === 'opt-in' ? 'opt-in' : 'auto', allow: input.allow,
+          reportRetirementFailure: error => {
+            try { input.failure.report(error); }
+            catch { input.failure.diagnosticFailure(); }
+          },
+        });
         input.write({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
       } catch (error) {
         respondToConsentFailure({ failure: input.failure, error });
