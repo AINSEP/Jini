@@ -225,6 +225,23 @@ it('retains each emitted (redacted, bounded) line on the shared tail before mirr
   expect(output).toEqual(['boot [REDACTED]\n', `${'y'.repeat(14)} [cut]\n`]);
 });
 
+it('formats only the retained copy after redaction and uses the safe line if formatting fails', async () => {
+  const retain = { outputTail: '' };
+  const onFailure = vi.fn();
+  const error = new Error('format failed');
+  const formatTailLine = vi.fn(({ line }: { line: string }) => {
+    if (line === 'next\n') throw error;
+    return `stderr: ${line}`;
+  });
+  const secret = ['ghp', '_', 'x'.repeat(36)].join('');
+  const output = await pump(write => write(`boot ${secret}\nnext`), { retain, formatTailLine, onFailure });
+
+  expect(formatTailLine.mock.calls).toEqual([[{ line: 'boot [REDACTED]\n' }], [{ line: 'next\n' }]]);
+  expect(retain.outputTail).toBe('stderr: boot [REDACTED]\nnext\n');
+  expect(output).toEqual(['boot [REDACTED]\n', 'next\n']);
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith({ stage: 'format', error });
+});
+
 it('trims the shared tail to the latest tailKeepChars only once it grows past twice that', async () => {
   const retain = { outputTail: '' };
   const tails: string[] = [];
@@ -232,6 +249,13 @@ it('trims the shared tail to the latest tailKeepChars only once it grows past tw
     for (const line of ['aa\n', 'bb\n', 'cc\n', 'dd\n']) { write(line); tails.push(retain.outputTail); }
   }, { retain, tailKeepChars: 4 }, ({ text }) => text);
   expect(tails).toEqual(['aa\n', 'aa\nbb\n', '\ncc\n', '\ncc\ndd\n']);
+});
+
+it('keeps an empty tail if the host sets the retained length to zero', async () => {
+  const retain = { outputTail: '' };
+  const output = await pump(write => write('first\nsecond'), { retain, tailKeepChars: 0 });
+  expect(retain.outputTail).toBe('');
+  expect(output).toEqual(['first\n', 'second\n']);
 });
 
 it('interleaves every sink that shares one retained tail, in emission order', async () => {

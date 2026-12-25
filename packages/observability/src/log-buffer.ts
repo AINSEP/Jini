@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { ConsoleTeeBuffer } from "./console-tee.js";
-import type { ServerLogCorrelation } from "@jini-ai/core/contracts/site/platform-server-logs";
+import type { ServerLogMetadata } from "@jini-ai/core/contracts/site/platform-server-logs";
 import { redactErrorText } from "@jini-ai/core/redaction";
 import { redactSecretShapes } from "./core/secrets-only.js";
 
@@ -47,17 +47,19 @@ export function redactLogText(text: string): string {
   return shaped.length > MASKED_CHARS ? `${masked} [cut]` : masked;
 }
 
-/** Only the ids that are there, each passed through `masked`. */
-export function correlationOf(
-  { errorId, runId, traceId }: ServerLogCorrelation, masked: (text: string) => string = text => text,
-): ServerLogCorrelation {
-  const present = Object.entries({ errorId, runId, traceId }).filter((entry): entry is [string, string] => entry[1] !== undefined);
+/** Only the ids that are there, each passed through `masked`.
+ * The same rule applies to release and environment metadata. */
+export function logMetadataOf(
+  { errorId, runId, traceId, spanId, release, environment }: ServerLogMetadata, masked: (text: string) => string,
+): ServerLogMetadata {
+  const present = Object.entries({ errorId, runId, traceId, spanId, release, environment })
+    .filter((entry): entry is [string, string] => entry[1] !== undefined);
   return Object.fromEntries(present.map(([name, value]) => [name, masked(value)]));
 }
 
 export function redactLogInput(input: LogInput): LogInput {
   const { level, source, message } = input;
-  return { level, source: redactLogText(source), message: redactLogText(message), ...correlationOf(input, redactLogText) };
+  return { level, source: redactLogText(source), message: redactLogText(message), ...logMetadataOf(input, redactLogText) };
 }
 
 export interface EncodedLogEntry {

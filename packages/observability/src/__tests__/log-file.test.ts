@@ -178,6 +178,22 @@ describe("installConsoleLogFile", () => {
     expect(readFileSync(filePath)).toEqual(Buffer.from(jsonl(stored)));
   });
 
+  it("keeps redacted metadata on both captured and directly written records", () => {
+    const target = { debug: vi.fn(), log: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const metadata = { traceId: "trace-1", spanId: "span-2", release: "1.2.3", environment: "owner@example.com" };
+    const expected = { ...metadata, environment: "[REDACTED:email]" };
+    const capture = installConsoleLogFile({ filePath }, { target, correlate: () => metadata });
+
+    target.log("captured");
+    expect(capture.buffer.entries()).toEqual([expect.objectContaining(expected)]);
+    expect(capture.file.write({ entry: { ...entry(2), ...metadata } })).toBe(true);
+    expect(readLogFileIncidents({ filePath }).incidents).toEqual([
+      expect.objectContaining({ ...expected, message: "captured" }),
+      expect.objectContaining({ ...expected, seq: 2 }),
+    ]);
+    capture.uninstall();
+  });
+
   it("keeps the original console and bounded ring working when the disk fails", () => {
     writeFileSync(filePath, "not a directory");
     const original = vi.fn();
@@ -239,10 +255,11 @@ describe("plain lines and host fields", () => {
 
   it("reads incidents back parsed, counting a half-written line", async () => {
     const sink = createDurableIncidentFileSink({ filePath });
-    await sink.write({ entry: entry(1), metadata: { errorId: "err-1" }, fields: { code: "disk_full" } });
+    const metadata = { errorId: "err-1", ingressId: "ingress-2", spanId: "span-3", release: "1.2.3" };
+    await sink.write({ entry: { ...entry(1), traceId: "trace-4", environment: "test" }, metadata, fields: { code: "disk_full" } });
     appendFileSync(filePath, '{"seq":2,"at":"');
     const { incidents, skipped } = readLogFileIncidents({ filePath });
-    expect(incidents).toEqual([{ ...entry(1), errorId: "err-1", fields: { code: "disk_full" } }]);
+    expect(incidents).toEqual([{ ...entry(1), ...metadata, traceId: "trace-4", environment: "test", fields: { code: "disk_full" } }]);
     expect(skipped).toBe(1);
   });
 });
