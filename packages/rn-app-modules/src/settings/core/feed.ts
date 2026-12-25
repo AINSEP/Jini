@@ -82,9 +82,10 @@ export interface SettingsFeedReadRequest {
  */
 export async function readSettingsFeed(required: SettingsFeedReadRequest): Promise<{ namespaces: string[]; nextSeq: number; hasMore: boolean }> {
   const limit = boundedFeedLimit({ limit: required.limit });
-  const revisions = await required.repo.listRevisionsSince({
-    sinceSeq: required.sinceSeq, limit, workspaceId: required.workspaceId,
+  const candidates = await required.repo.listRevisionsSince({
+    sinceSeq: required.sinceSeq, limit: limit + 1, workspaceId: required.workspaceId,
   });
+  const revisions = candidates.slice(0, limit);
   const namespaces = new Set<string>();
   const viewer = { workspaceId: required.workspaceId, principalId: required.viewerPrincipalId };
   for (const revision of revisions) {
@@ -96,6 +97,6 @@ export async function readSettingsFeed(required: SettingsFeedReadRequest): Promi
   return {
     namespaces: [...namespaces],
     nextSeq: last === undefined ? required.sinceSeq : last.seq,
-    hasMore: revisions.length === limit,
+    hasMore: candidates.length > limit,
   };
 }
