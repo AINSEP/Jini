@@ -114,13 +114,15 @@ describe("PushToTalkMicButton", () => {
 
   it.each([
     { key: " ", releaseBy: "keyup" },
-    { key: "Enter", releaseBy: "blur" },
+    { key: "Enter", releaseBy: "window blur" },
   ])("holds the focused microphone with $key until $releaseBy", async ({ key, releaseBy }) => {
     const capture = fakeCapture();
     const createCapture = vi.fn(() => capture);
     render(<PushToTalkMicButton onTranscript={vi.fn()} source={fakeSource({ createCapture })} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });
     button.focus();
+    fireEvent.keyDown(button, { key, ctrlKey: true });
+    expect(createCapture).not.toHaveBeenCalled();
 
     await act(async () => {
       fireEvent.keyDown(button, { key });
@@ -131,7 +133,7 @@ describe("PushToTalkMicButton", () => {
     expect(createCapture).toHaveBeenCalledTimes(1);
     await act(async () => {
       if (releaseBy === "keyup") fireEvent.keyUp(button, { key });
-      else button.blur();
+      else fireEvent.blur(window);
     });
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);

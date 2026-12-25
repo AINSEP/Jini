@@ -63,6 +63,10 @@ function pointerBindings(actions: HoldActions, keepHoldOutside = false) {
 
 const KEYBOARD_HOLD = { trigger: "mic-button-keyboard" };
 
+function isUnmodifiedKey(event: KeyboardEvent<HTMLButtonElement>): boolean {
+  return !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.nativeEvent.isComposing;
+}
+
 function useKeyboardHold({ buttonRef, enabled, startHold, endHold }: Pick<HoldActions, "startHold" | "endHold"> & {
   buttonRef: RefObject<HTMLButtonElement | null>;
   enabled: boolean;
@@ -79,12 +83,16 @@ function useKeyboardHold({ buttonRef, enabled, startHold, endHold }: Pick<HoldAc
     // Switching windows can lose the keyup without moving focus within the document.
     const view = buttonRef.current?.ownerDocument.defaultView;
     view?.addEventListener("blur", release);
-    return () => view?.removeEventListener("blur", release);
+    return () => {
+      view?.removeEventListener("blur", release);
+      release();
+    };
   }, [buttonRef, enabled, release]);
 
   return {
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       if (event.key !== " " && event.key !== "Enter") return;
+      if (!isUnmodifiedKey(event)) return;
       event.preventDefault();
       if (event.repeat || heldKey.current !== null) return;
       if (startHold(KEYBOARD_HOLD)) heldKey.current = event.key;
