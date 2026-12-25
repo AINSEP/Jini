@@ -951,6 +951,17 @@ test("without the host's address rule the address stays as stored", async () => 
   expect(result.current.slug).toBe("untitled");
 });
 
+test("without the host's address rule a save still asks for the title's address", async () => {
+  const binding = editorBinding({ page: { ...editorPage, title: "Untitled", slug: "untitled" } });
+  Reflect.deleteProperty(binding.deps, "derivePostSlugBase");
+  Reflect.deleteProperty(binding.deps, "isAutomaticPostSlug");
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "untitled" }));
+  await waitFor(() => expect(result.current.page?.slug).toBe("untitled"));
+  act(() => result.current.setTitle("A new page"));
+  await act(async () => { await result.current.save(); });
+  expect(binding.port.updatePost).toHaveBeenCalledWith({ target: { id: editorPage.id }, patch: expect.objectContaining({ slug: "untitled", pageSlugFromTitle: true }) });
+});
+
 test("a page that disappears on refresh keeps its draft and rejects further saves", async () => {
   const binding = editorBinding();
   const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
