@@ -30,20 +30,27 @@ export function createToastService(_required: Record<string, never>, optional: {
       if (disposed) throw new Error('Toast service is disposed');
       if (opts.id == null) sequence += 1;
       const id = opts.id ?? `toast-${sequence}`;
-      dismiss({ id }); messages = Object.freeze([...messages, Object.freeze({ ...input, id })]); emit();
+      if (timers.has(id)) {
+        scheduler.cancel({ ticket: timers.get(id) });
+        timers.delete(id);
+      }
+      messages = Object.freeze([...messages.filter(message => message.id !== id), Object.freeze({ ...input, id })]);
       const delayMs = input.durationMs ?? optional.durationMs ?? 5000;
       if (delayMs > 0) timers.set(id, scheduler.schedule({ delayMs, run: () => dismiss({ id }) }));
+      emit();
       return id;
     },
     dismiss,
     snapshot(_required: Record<string, never>, _optional: Record<string, never> = {}) { return messages; },
     subscribe({ listener }: { listener: (required: Record<string, never>, optional?: Record<string, never>) => void }, _optional: Record<string, never> = {}) {
+      if (disposed) return () => {};
       listeners.add(listener); return () => { listeners.delete(listener); };
     },
     dispose(_required: Record<string, never>, _optional: Record<string, never> = {}) {
       disposed = true;
       for (const ticket of timers.values()) scheduler.cancel({ ticket });
-      timers.clear(); messages = Object.freeze([]); emit(); listeners.clear();
+      timers.clear(); messages = Object.freeze([]);
+      try { emit(); } finally { listeners.clear(); }
     },
   });
 }
