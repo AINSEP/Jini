@@ -168,8 +168,14 @@ describe("UsersPageHeader", () => {
   });
 
   it("reads Cancel, styled secondary, while the form is open", () => {
-    renderUsers(fakeController({ formOpen: true }));
-    expect(screen.getAllByRole("button", { name: "Cancel" })[0]).toHaveClass("btn-secondary");
+    const setFormOpen = vi.fn();
+    renderUsers(fakeController({ formOpen: true, setFormOpen }));
+    const form = screen.getByRole("button", { name: "Create user" }).closest("form")!;
+    const cancel = within(form).getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveClass("btn-secondary");
+    expect(cancel).toHaveAttribute("type", "button");
+    fireEvent.click(cancel);
+    expect(setFormOpen.mock.calls[0]![0](true)).toBe(false);
     expect(screen.queryByRole("button", { name: "New user" })).toBeNull();
   });
 });

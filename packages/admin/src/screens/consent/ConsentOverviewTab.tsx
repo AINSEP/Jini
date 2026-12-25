@@ -68,7 +68,7 @@ function DeclarationsCard({ readiness, t }: Pick<ConsentOverviewTabProps, "readi
       <h2 id="consent-declarations-title" className="jini-card-title">{t("Declared scripts")}</h2>
       <p className="jini-card-lead">{t("Declarations describe managed loading. They do not protect unmanaged page content.")}</p>
       {readiness.declarations.length === 0 && <p>{t("No script declarations were found in this sample.")}</p>}
-      <ul>{readiness.declarations.map((script, index) => <li key={`${script.src}:${index}`}><code>{script.src}</code> — {script.consent?.length ? script.consent.join(", ") : t("Automatic")}</li>)}</ul>
+      <ul className="jini-consent-declared-scripts">{readiness.declarations.map((script, index) => <li key={`${script.src}:${index}`}><code>{script.src}</code> — {script.consent?.length ? script.consent.join(", ") : t("Automatic")}</li>)}</ul>
       {readiness.truncated && <p className="jini-consent-note">{t("Only the first 200 items were checked.")}</p>}
     </section>
   );

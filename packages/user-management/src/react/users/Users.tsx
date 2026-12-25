@@ -38,22 +38,25 @@ export type UsersProps = UsersBaseProps & (
 
 type NewUserFormController = Pick<UsersController,
   'username' | 'setUsername' | 'email' | 'setEmail' | 'password' | 'setPassword' |
-  'saving' | 'formError' | 'onCreate' | 't'>;
+  'saving' | 'formError' | 'onCreate' | 'setFormOpen' | 't'>;
+
+const newUserFieldStyle = { display: "grid", gap: "var(--jini-space-1, 0.25rem)", minWidth: 0 } as const;
 
 /** The "New user" form — extracted from `Users` verbatim; own scope for `formError`/`saving`. */
 function NewUserForm({ controller }: { controller: NewUserFormController }) {
-  const { username, setUsername, email, setEmail, password, setPassword, saving, formError, onCreate, t } = controller;
+  const { username, setUsername, email, setEmail, password, setPassword, saving, formError, onCreate, setFormOpen, t } = controller;
   const passwordInputId = useId();
   return (
-    <form onSubmit={onCreate} className="notice integrations-form form-measure">
+    <form onSubmit={onCreate} className="notice integrations-form form-measure"
+      style={{ display: "grid", gap: "var(--jini-space-3, 0.75rem)" }}>
       {formError ? <span className="save-error">{formError}</span> : null}
-      <label>
+      <label style={newUserFieldStyle}>
         {t("Username")}
         <input value={username} onChange={(e) => setUsername(e.target.value)} required
           {...agentHandle({ handle: "users-new-username" }, { role: "field", label: "The new user's username" })}
         />
       </label>
-      <label>
+      <label style={newUserFieldStyle}>
         {t("Email (optional)")}
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
           {...agentHandle({ handle: "users-new-email" }, { role: "field", label: "The new user's email address" })}
@@ -61,12 +64,13 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
       </label>
       {/* A sibling label keeps the eye toggle's "Show password" name out of the input's own
           accessible name, and keeps the interactive toggle outside the label. */}
-      <div>
+      <div style={newUserFieldStyle}>
         <label htmlFor={passwordInputId}>{t("Password")}</label>
         {/* Chrome ignores `off` on credential fields; `new-password` prevents filling the
             signed-in admin's saved credentials into a different user's account. */}
         <SecretInput
           label={t("Password")} toggleLabels={{ show: t("Show password"), hide: t("Hide password") }}
+          style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
           id={passwordInputId} autoComplete="new-password" aria-describedby={`${passwordInputId}-hint`}
           value={password} onChange={(e) => setPassword(e.target.value)} required minLength={MIN_PASSWORD_LENGTH}
           {...agentHandle({ handle: "users-new-password" }, {
@@ -80,11 +84,14 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
           })}
         </p>
       </div>
-      <button type="submit" disabled={saving}
-        {...agentHandle({ handle: "users-new-submit" }, { role: "button", label: "Create this operator account" })}
-      >
-        {saving ? t("Creating…") : t("Create user")}
-      </button>
+      <div className="editor-actions" style={{ display: "flex", flexWrap: "wrap", gap: "var(--jini-space-2, 0.5rem)" }}>
+        <button type="submit" disabled={saving}
+          {...agentHandle({ handle: "users-new-submit" }, { role: "button", label: "Create this operator account" })}
+        >
+          {saving ? t("Creating…") : t("Create user")}
+        </button>
+        <NewUserToggle formOpen setFormOpen={setFormOpen} t={t} />
+      </div>
     </form>
   );
 }
@@ -93,6 +100,22 @@ interface UsersPageHeaderProps {
   formOpen: boolean;
   setFormOpen: Dispatch<SetStateAction<boolean>>;
   t: (key: string) => string;
+}
+
+function NewUserToggle({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
+  /* Same toggle button throughout — reads "New user" (the page's one primary action) when
+     closed, "Cancel" (a dismiss, not a create) once the form is open, so the tone follows
+     the label instead of a second button competing with the form's own "Create user". */
+  return (
+    <button
+      type="button"
+      className={formOpen ? "btn-secondary" : undefined}
+      onClick={() => setFormOpen((v) => !v)}
+      {...agentHandle({ handle: "users-new-toggle" }, { role: "button", label: "Open or close the new-user form" })}
+    >
+      {formOpen ? t("Cancel") : t("New user")}
+    </button>
+  );
 }
 
 /** The page title plus the "New user"/"Cancel" toggle button — extracted from `Users` verbatim so
@@ -127,16 +150,7 @@ function UsersPageHeader({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
         </p>
       </div>
       <div className="page-actions">
-        {/* Same toggle button throughout — reads "New user" (the page's one primary action) when
-            closed, "Cancel" (a dismiss, not a create) once the form is open, so the tone follows
-            the label instead of a second button competing with the form's own "Create user". */}
-        <button
-          className={formOpen ? "btn-secondary" : undefined}
-          onClick={() => setFormOpen((v) => !v)}
-          {...agentHandle({ handle: "users-new-toggle" }, { role: "button", label: "Open or close the new-user form" })}
-        >
-          {formOpen ? t("Cancel") : t("New user")}
-        </button>
+        {formOpen ? null : <NewUserToggle formOpen={false} setFormOpen={setFormOpen} t={t} />}
       </div>
     </div>
   );
