@@ -1,3 +1,7 @@
+## 0.7.52
+
+- A host can name its MCP tool server in a CLI settings file that other apps share (Antigravity). The new `mcpServerName` executor option sets the name the run's permission grant is written for, and `createInheritedMcpPreparation` takes the matching `serverName` option for the registration. Both default to `jini`, so nothing changes for a host that sets neither. `assertMcpServerName` is the shared check.
+
 ## 0.7.51
 
 - `createErrorReporter` takes an optional `randomHex` source. It mints a separate reference for each failure when the ID port fails; core no longer reads the runtime's random source itself.
