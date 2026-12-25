@@ -12,6 +12,11 @@ it('shows the size and upload date together on a media card', async () => {
   expect(screen.getByText('Oct 4, 2026')).toBeVisible();
   expect(screen.getByText('Oct 4, 2026').closest('p')).toHaveTextContent('1.2 MB · Oct 4, 2026');
   expect(screen.getByText('Oct 4, 2026')).toHaveAttribute('datetime', '2026-10-04T23:30:00Z');
+  const details = screen.getByText('Oct 4, 2026').closest('p')!;
+  expect(details).not.toHaveAttribute('title');
+  Object.defineProperties(details, { clientWidth: { value: 80 }, scrollWidth: { value: 120 } });
+  fireEvent(window, new Event('resize'));
+  expect(details).toHaveAttribute('title', '1.2 MB · Oct 4, 2026');
 });
 it('offers a title tooltip only while the name overflows', async () => {
   const api = createMemoryMediaApi({});
