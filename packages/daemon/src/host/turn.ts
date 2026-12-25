@@ -169,8 +169,7 @@ async function recoverStart<Scope>(
 }
 
 /**
- * The turn's live chat, always under the host's own principal. Left unsaid for a turn without a
- * conversation, the executor would derive `local-owner` from its session id: a second principal.
+ * Bind the conversation or host-planned native session to the host principal.
  */
 function liveChatFor(
   { principalId, auditWorkspaceId, conversationId, plan, hostAllow }: {
@@ -181,7 +180,6 @@ function liveChatFor(
   if (conversationId) {
     return { liveChat: { workspaceId: auditWorkspaceId, principalId, chatId: conversationId, alwaysOn: resolveAlwaysOn({ hostAllow }).value } };
   }
-  // Same workspace and chat ids the executor would derive, and only where it would derive them.
   // The host supplies the same id as newSessionId on creation and resumeSessionId on continuation.
   const chatId = plan.runOptions.resumeSessionId || plan.runOptions.newSessionId;
   return hostAllow && chatId ? { liveChat: { workspaceId: plan.cwd, principalId, chatId } } : {};

@@ -316,8 +316,8 @@ export interface AgentExecutor {
    * `lifecycle.emit()`, and resolves once the child process is confirmed
    * spawned (fire-and-forget from there — see index.ts module doc). Callers await
    * `lifecycle.waitForTerminal(runId)` separately for completion.
-   * On a local single-principal executor, omitting `liveChat` defaults the chat identity
-   * to `cwd` and the host-supplied `resumeSessionId` or `newSessionId`; `liveChat: false` opts out.
+   * Supply a trusted `liveChat` identity or its legacy `warmChat` alias for live reuse.
+   * Native session IDs alone resume CLI history in a fresh process.
    * @throws {@link AgentExecutorError} on every failure path — the
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
