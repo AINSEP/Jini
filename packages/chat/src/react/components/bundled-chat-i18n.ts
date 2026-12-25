@@ -41,13 +41,12 @@ function createBundledChatI18n(locale: string, dictionary: ChatDictionary | unde
   };
 }
 
-export function useBundledChatI18n(requestedLocale: string | undefined): I18nAdapter | undefined {
-  const locale = requestedLocale === undefined ? undefined : bundledLocale(requestedLocale);
+function useChatDictionary(locale: TranslatedLocale | 'en' | undefined) {
   const [loaded, setLoaded] = useState<Partial<Record<TranslatedLocale, ChatDictionary>>>({});
   const dictionary = locale && locale !== 'en' ? loaded[locale] : undefined;
 
   useEffect(() => {
-    if (!locale || locale === 'en' || dictionary) return;
+    if (!locale || locale === 'en' || dictionary) return undefined;
     let active = true;
     void chatDictionaryLoaders[locale]().then(translation => {
       if (active) setLoaded(previous => ({ ...previous, [locale]: translation }));
@@ -57,5 +56,12 @@ export function useBundledChatI18n(requestedLocale: string | undefined): I18nAda
     return () => { active = false; };
   }, [locale, dictionary]);
 
-  return useMemo(() => locale && createBundledChatI18n(locale, dictionary), [locale, dictionary]);
+  return dictionary;
+}
+
+export function useChatI18n(adapter: I18nAdapter | undefined, requestedLocale: string | undefined): I18nAdapter | undefined {
+  const locale = adapter || requestedLocale === undefined ? undefined : bundledLocale(requestedLocale);
+  const dictionary = useChatDictionary(locale);
+  const bundled = useMemo(() => locale && createBundledChatI18n(locale, dictionary), [locale, dictionary]);
+  return adapter ?? bundled;
 }
