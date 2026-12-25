@@ -119,24 +119,22 @@ function accepted(request: DownloadRequest, response: Response) {
 async function save(request: DownloadRequest, response: Response & { body: ReadableStream<Uint8Array> }, watch: Watch) {
   const hash = createHash('sha256');
   const reader = response.body.getReader();
+  let file: Awaited<ReturnType<typeof open>> | undefined;
   let bytes = 0;
   try {
-    const file = await open(request.target, 'wx', 0o600);
-    try {
-      for (let chunk = await next(reader, watch); chunk; chunk = await next(reader, watch)) {
-        bytes += chunk.byteLength;
-        if (bytes > request.size) throw wrongSize();
-        hash.update(chunk);
-        await writeAll(file, chunk);
-        request.progress(bytes);
-      }
-    } finally {
-      await file.close();
+    file = await open(request.target, 'wx', 0o600);
+    for (let chunk = await next(reader, watch); chunk; chunk = await next(reader, watch)) {
+      bytes += chunk.byteLength;
+      if (bytes > request.size) throw wrongSize();
+      hash.update(chunk);
+      await writeAll(file, chunk);
+      request.progress(bytes);
     }
   } finally {
     // A slow upstream cancellation must not hold the staging file or its cleanup open.
     void reader.cancel().catch(() => undefined);
     reader.releaseLock();
+    await file?.close();
   }
   if (bytes !== request.size) throw wrongSize();
   return hash.digest('hex');
