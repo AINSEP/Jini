@@ -86,7 +86,7 @@ function UrlConnectStatus({ context, target }: { context: ConnectorsTabContext; 
       {authUrl === undefined ? null : (
         <a className="jini-connectors-card__action" href={authUrl} target="_blank" rel="noreferrer noopener">{copy.needsAuthStatus}</a>
       )}
-      <button type="button" className="jini-connectors-card__action" disabled={busy} onClick={resume}>
+      <button type="button" disabled={busy} onClick={resume}>
         {authUrl === undefined ? copy.needsAuthStatus : copy.checkSignInAction}
       </button>
     </div>

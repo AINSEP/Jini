@@ -119,12 +119,11 @@
 
 .jini-connectors-page :is(button:not(.jini-connectors-tabs__tab), input:not([type='checkbox']), textarea),
 .jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea),
-.jini-connectors-card .jini-connectors-card__action,
-.jini-connectors-dialog .jini-connectors-card__action {
+.jini-connectors-card__action:any-link {
   max-width: 100%;
   padding: 0.4rem 0.75rem;
-  border: 1px solid var(--jini-connectors-border);
-  border-radius: var(--jini-connectors-radius);
+  border: 1px solid var(--jini-connectors-border, var(--jini-border, color-mix(in srgb, currentColor 18%, transparent)));
+  border-radius: var(--jini-connectors-radius, var(--jini-radius, 8px));
   background: transparent;
   color: inherit;
   font: inherit;
