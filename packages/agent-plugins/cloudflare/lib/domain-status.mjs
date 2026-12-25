@@ -44,8 +44,13 @@ function hostnameMessage({ hostname, verified, state, plan }, _options = {}) {
   return `${hostname} is awaiting domain validation, certificate or deployed content. Recheck in Cloudflare, then preview and publish again to resume.`;
 }
 
-function workerHostnameState({ workers, plan, hostname }, _options = {}) {
-  const active = workers.bindings.some(binding => binding.hostname === hostname && binding.service === plan.resourceName && binding.environment === 'production' && binding.enabled !== false);
+/** A binding that routes its hostname to this Worker's production script and is switched on. */
+export function isOwnBinding({ binding, resourceName }, _options = {}) {
+  return binding.service === resourceName && binding.environment === 'production' && binding.enabled !== false;
+}
+/** A Worker hostname is live only with an own, enabled binding AND an active certificate covering it. */
+export function workerHostnameState({ workers, plan, hostname }, _options = {}) {
+  const active = workers.bindings.some(binding => binding.hostname === hostname && isOwnBinding({ binding, resourceName: plan.resourceName }));
   const certificate = workers.certificates.find(pack => pack.status === 'active' && pack.hosts?.some(host => certificateMatches({ host, hostname })));
   return { active: active && Boolean(certificate), domainStatus: active ? 'active' : 'pending', certificateStatus: certificate ? 'active' : 'pending' };
 }
@@ -55,6 +60,10 @@ function certificateMatches({ host, hostname }, _options = {}) {
 }
 async function pagesHostnameState({ api, plan, hostname }, _options = {}) {
   const domain = await api.request({ path: `${api.accountPath}/pages/projects/${segment({ value: plan.resourceName })}/domains/${segment({ value: hostname })}` });
+  return pagesDomainState({ domain });
+}
+/** A Pages domain row (from the single read or the project's list) is live only when Cloudflare says `active`. */
+export function pagesDomainState({ domain }, _options = {}) {
   return { active: domain.status === 'active', domainStatus: domain.status ?? 'pending', certificateStatus: domain.status === 'active' ? 'active' : 'pending', errorMessage: domainErrorMessage({ domain }) };
 }
 
