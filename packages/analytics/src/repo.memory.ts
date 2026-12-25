@@ -10,12 +10,8 @@ import type { NormalizedHit } from "./types.js";
 /** Default number of rows `list()` returns when the caller does not request a specific count. */
 const DEFAULT_LIST_LIMIT = 50;
 
-/**
- * Hard ceiling on rows a single `list()` call can return, independent of what a caller requests.
- * The in-memory buffer itself is unbounded (no TTL/prune wired at this ingest-only stage — see
- * file header), so the read accessor is the one place that must not trust caller-supplied size
- * (resource-bounds discipline: a caller cannot force an unbounded array copy through this seam).
- */
+/** Bound both retained history and the number of rows returned by a list call. */
+const MAX_RETAINED_HITS = 10_000;
 const MAX_LIST_LIMIT = 500;
 
 /**
@@ -37,10 +33,12 @@ function clampListLimit(requested: number | undefined): number {
  * @complexity O(1) amortized per accept; O(n) per n-hit batch.
  */
 export class LocalBufferSink implements AnalyticsSinkPort {
-  private hits: NormalizedHit[];
+  private readonly hits: NormalizedHit[];
+  private next = 0;
 
   constructor(_required: Record<string, never>, optional: { initialHits?: readonly NormalizedHit[] } = {}) {
-    this.hits = [...(optional.initialHits ?? [])];
+    this.hits = optional.initialHits?.slice(-MAX_RETAINED_HITS) ?? [];
+    this.next = this.hits.length % MAX_RETAINED_HITS;
   }
 
   capabilities(_required: Record<string, never>): AnalyticsSinkCapabilities {
@@ -50,16 +48,23 @@ export class LocalBufferSink implements AnalyticsSinkPort {
   }
 
   async accept({ hit }: { hit: NormalizedHit }): Promise<void> {
-    this.hits.push(hit);
+    this.append(hit);
   }
 
   async acceptBatch({ hits }: { hits: readonly NormalizedHit[] }): Promise<void> {
-    this.hits.push(...hits);
+    for (let index = Math.max(0, hits.length - MAX_RETAINED_HITS); index < hits.length; index++) {
+      this.append(hits[index]!);
+    }
+  }
+
+  private append(hit: NormalizedHit): void {
+    this.hits[this.next] = hit;
+    this.next = (this.next + 1) % MAX_RETAINED_HITS;
   }
 
   /** Test/inspection accessor. Returns a defensive copy so callers cannot mutate internal state. */
   all(_required: Record<string, never>): NormalizedHit[] {
-    return [...this.hits];
+    return this.latest(this.hits.length).reverse();
   }
 
   /**
@@ -70,10 +75,16 @@ export class LocalBufferSink implements AnalyticsSinkPort {
    * @param optional.limit - Desired row count; clamped via {@link clampListLimit} to
    *   `[1, MAX_LIST_LIMIT]`, defaulting to {@link DEFAULT_LIST_LIMIT}.
    * @returns A newest-first defensive-copy slice; callers cannot mutate internal state.
-   * @complexity O(limit) — a bounded tail slice plus reverse, not a scan of the full buffer.
+   * @complexity O(limit) — reads only the requested tail of the buffer.
    */
   async list(_required: Record<string, never>, optional: { limit?: number } = {}): Promise<NormalizedHit[]> {
     const limit = clampListLimit(optional.limit);
-    return this.hits.slice(-limit).reverse();
+    return this.latest(limit);
+  }
+
+  private latest(limit: number): NormalizedHit[] {
+    return Array.from({ length: Math.min(limit, this.hits.length) }, (_, offset) =>
+      this.hits[(this.next + MAX_RETAINED_HITS - 1 - offset) % MAX_RETAINED_HITS]!,
+    );
   }
 }
