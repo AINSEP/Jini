@@ -3,6 +3,8 @@ import type { ChatDictionary } from './en.js';
 export const HU: ChatDictionary = {
   "Approve: {target}": "Jóváhagyás: {target}",
   "Deny: {target}": "Elutasítás: {target}",
+  "Couldn't save this message": "Az üzenetet nem sikerült menteni",
+  "Couldn't save this message: {reason}": "Az üzenetet nem sikerült menteni: {reason}",
   "Could not send your decision for {target}.": "Nem sikerült elküldeni a(z) {target} ügyében hozott döntésedet.",
   "The agent continued with its current model because the chosen model could not be applied.": "Az ügynök a jelenlegi modellel folytatta, mert a kiválasztott modellt nem sikerült alkalmazni.",
   "Reply length limit reached": "A válasz elérte a megengedett hosszúságot",

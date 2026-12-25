@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import type { AssistantChatsClient as KitAssistantChatsClient, ChatMessage, UseAssistantChats as KitUseAssistantChats } from "../../react/kit.js";
+import { useCallback, useMemo, useState } from "react";
+import type { AssistantChatsClient as KitAssistantChatsClient, ChatMessage, MessageSaveResult, UseAssistantChats as KitUseAssistantChats } from "../../react/kit.js";
 import type { AssistantChatsPort, AssistantConversation } from "./assistant-chats-port.hooks";
 
 /** Structural slice of the chat library's last-conversation store (admin takes no dependency on the chat package). */
@@ -62,6 +62,7 @@ export interface UseAssistantChats {
   hydrateInitialMessages?: true;
   openingDraft?: KitUseAssistantChats['openingDraft'];
   conversationLoading?: boolean;
+  messageSaveFailures?: ReadonlyMap<string, string>;
   loadFailure?: { detail: string; retry: () => void };
   select: (required: { id: string }) => void;
   create: () => Promise<void>;
@@ -111,8 +112,14 @@ export function useAssistantChats(
   { port, client, lastConversation, pickConversation }: { port: AssistantChatsPort; client: AssistantChatsClient; lastConversation?: LastConversationStore; pickConversation?: PickConversation },
   _optional: Record<string, never> = {},
 ): UseAssistantChats {
+  const [failures, setFailures] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
+  const onMessageSave = useCallback<NonNullable<NonNullable<Parameters<AssistantChatsClient["useAssistantChats"]>[1]>["onMessageSave"]>>(
+    ({ conversationId, messageId, result }) => {
+      setFailures(previous => updateMessageSaveFailures({ previous, conversationId, messageId, result }));
+    }, []);
   const chats = client.useAssistantChats({ port: sharedPort(port) }, {
     keepPaneOnRestore: true,
+    onMessageSave,
     ...(lastConversation ? { lastConversation } : {}),
     ...(pickConversation ? { pickConversation } : {}),
   });
@@ -126,5 +133,25 @@ export function useAssistantChats(
     ensureConversationId: () => chats.ensureConversationId({}, {}),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options = {}) => chats.persistUserTurn({ conversationId, message }, {}),
   }), [chats.select, chats.create, chats.remove, chats.rename, chats.onMessagesChange, chats.ensureConversationId, chats.persistUserTurn]);
-  return { ...chats, ...actions };
+  const messageSaveFailures = failures.get(chats.activeId ?? "");
+  return { ...chats, ...actions, ...(messageSaveFailures ? { messageSaveFailures } : {}) };
+}
+
+function updateMessageSaveFailures({ previous, conversationId, messageId, result }: {
+  previous: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  conversationId: string;
+  messageId: string;
+  result: MessageSaveResult;
+}) {
+  const existing = previous.get(conversationId);
+  if (result.outcome === "saved" && !existing?.has(messageId)) return previous;
+
+  const messages = new Map(existing);
+  if (result.outcome === "saved") messages.delete(messageId);
+  else messages.set(messageId, result.reason);
+
+  const updated = new Map(previous);
+  if (messages.size) updated.set(conversationId, messages);
+  else updated.delete(conversationId);
+  return updated;
 }

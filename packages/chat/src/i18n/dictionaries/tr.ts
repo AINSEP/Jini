@@ -3,6 +3,8 @@ import type { ChatDictionary } from './en.js';
 export const TR: ChatDictionary = {
   "Approve: {target}": "Onayla: {target}",
   "Deny: {target}": "Reddet: {target}",
+  "Couldn't save this message": "Bu mesaj kaydedilemedi",
+  "Couldn't save this message: {reason}": "Bu mesaj kaydedilemedi: {reason}",
   "Could not send your decision for {target}.": "{target} için kararınız gönderilemedi.",
   "The agent continued with its current model because the chosen model could not be applied.": "Seçilen model uygulanamadığı için aracı mevcut modeliyle devam etti.",
   "Reply length limit reached": "Yanıt uzunluğu sınırına ulaşıldı",

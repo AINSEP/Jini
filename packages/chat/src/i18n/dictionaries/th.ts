@@ -3,6 +3,8 @@ import type { ChatDictionary } from './en.js';
 export const TH: ChatDictionary = {
   "Approve: {target}": "อนุมัติ: {target}",
   "Deny: {target}": "ปฏิเสธ: {target}",
+  "Couldn't save this message": "บันทึกข้อความนี้ไม่ได้",
+  "Couldn't save this message: {reason}": "บันทึกข้อความนี้ไม่ได้: {reason}",
   "Could not send your decision for {target}.": "ไม่สามารถส่งการตัดสินใจของคุณสำหรับ {target} ได้",
   "The agent continued with its current model because the chosen model could not be applied.": "เอเจนต์ใช้โมเดลปัจจุบันต่อ เนื่องจากไม่สามารถใช้โมเดลที่เลือกได้",
   "Reply length limit reached": "คำตอบยาวถึงขีดจำกัดแล้ว",

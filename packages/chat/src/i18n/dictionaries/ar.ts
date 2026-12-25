@@ -3,6 +3,8 @@ import type { ChatDictionary } from './en.js';
 export const AR: ChatDictionary = {
   "Approve: {target}": "الموافقة: {target}",
   "Deny: {target}": "الرفض: {target}",
+  "Couldn't save this message": "تعذر حفظ هذه الرسالة",
+  "Couldn't save this message: {reason}": "تعذر حفظ هذه الرسالة: {reason}",
   "Could not send your decision for {target}.": "تعذّر إرسال قرارك بشأن {target}.",
   "The agent continued with its current model because the chosen model could not be applied.": "تابع الوكيل العمل بنموذجه الحالي لتعذّر تطبيق النموذج المختار.",
   "Reply length limit reached": "بلغ الرد الحد الأقصى للطول",

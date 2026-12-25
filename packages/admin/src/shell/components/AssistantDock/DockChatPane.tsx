@@ -1,6 +1,6 @@
 import { LoadFailure } from "../../../react/components/LoadFailure.js";
 import { AdminRecoveryBoundary } from '../../../core/react/bind-react.js';
-import type { ComponentProps, ComponentType, ReactElement } from "react";
+import { useMemo, type ComponentProps, type ComponentType, type ReactElement } from "react";
 import type { KitChatPaneProps, KitChatSettingsDialogProps, KitJiniChatProviderProps } from "../../../react/kit.js";
 import type { ConfirmDialog } from "../../../react/index.js";
 import type { SkillInstallConfirmation } from "../../../screens/skills/SkillInstallConfirmation.js";
@@ -109,6 +109,13 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
   const chatCleanup = hooks.useDockChatCleanup({ t, locale, untitled: chatI18n.t("Untitled") });
   const { header, ...chrome } = chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots });
   const paneKey = dockPaneKey(chats);
+  const { messageSaveFailures } = chats;
+  const messageNotices = useMemo(() => {
+    if (!messageSaveFailures) return undefined;
+    return Object.fromEntries(Array.from(messageSaveFailures, ([id, reason]) => [id, reason
+      ? chatI18n.t("Couldn't save this message: {reason}", { reason })
+      : chatI18n.t("Couldn't save this message")]));
+  }, [messageSaveFailures, chatI18n]);
   const conversationFailure = { title: t({ key: "The assistant conversation could not open." }),
     incident: { step: "Open assistant conversation", operation: "admin.assistant.render" } };
   return (
@@ -140,6 +147,7 @@ function DockChatPaneContents({ dock, kit, hooks, deps, ...slots }: PaneProps): 
         {...chatPaneSessionProps({ dock, kit, hooks, deps })}
         {...chrome}
         {...chatPaneComposerProps({ dock, kit, hooks, deps })}
+        {...(messageNotices ? { messageNotices } : {})}
         header={headerSlot}
       />
       </AdminRecoveryBoundary>}

@@ -60,6 +60,7 @@ export interface KitChatPaneProps {
   openingDraft?: { id: string; text?: { draft: string; origin: 'composer' | 'programmatic'; typed: string };
     folders?: string[]; attachments?: ChatAttachment[]; batchId?: string; boundConversationId?: string } | undefined;
   conversationLoading?: boolean;
+  messageNotices?: Readonly<Record<string, string>>;
   refreshSignal?: { loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget };
   conversationId?: string | null; queueMemory?: KitChatQueueMemory; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: KitChatPaneRunContext; agentControl?: KitChatPaneAgentControlOptions; onMessagesChange?: (messages: ChatMessage[]) => void;

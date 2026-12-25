@@ -3,6 +3,8 @@ import type { ChatDictionary } from './en.js';
 export const ZH_TW: ChatDictionary = {
   "Approve: {target}": "核准：{target}",
   "Deny: {target}": "拒絕：{target}",
+  "Couldn't save this message": "無法儲存這則訊息",
+  "Couldn't save this message: {reason}": "無法儲存這則訊息：{reason}",
   "Could not send your decision for {target}.": "無法傳送你對 {target} 的決定。",
   "The agent continued with its current model because the chosen model could not be applied.": "無法套用所選模型，代理程式繼續使用目前的模型。",
   "Reply length limit reached": "回覆已達長度上限",

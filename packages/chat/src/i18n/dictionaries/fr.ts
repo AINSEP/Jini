@@ -3,6 +3,8 @@ import type { ChatDictionary } from './en.js';
 export const FR: ChatDictionary = {
   "Approve: {target}": "Approuver : {target}",
   "Deny: {target}": "Refuser : {target}",
+  "Couldn't save this message": "Impossible d’enregistrer ce message",
+  "Couldn't save this message: {reason}": "Impossible d’enregistrer ce message : {reason}",
   "Could not send your decision for {target}.": "Impossible d’envoyer votre décision concernant {target}.",
   "The agent continued with its current model because the chosen model could not be applied.": "L’agent a continué avec son modèle actuel, car le modèle choisi n’a pas pu être appliqué.",
   "Reply length limit reached": "Limite de longueur de la réponse atteinte",
