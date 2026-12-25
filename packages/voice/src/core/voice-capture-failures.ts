@@ -1,4 +1,6 @@
 export const VOICE_CAPTURE_FAILURES = {
+  "browser-language-unavailable": "This browser has no on-device recognition for this language.",
+  "microphone-permission-denied": "Microphone access was denied. Allow microphone access and try again.",
   "browser-on-device-unsupported": "This browser cannot guarantee on-device speech recognition.",
   "capture-already-started": "This microphone session has already started. Start a new recording.",
   "capture-already-stopped": "This microphone recording has already stopped. Start a new recording.",
