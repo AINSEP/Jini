@@ -80,8 +80,10 @@ State what you read, what it shows and what it does not show. Name the time rang
   the user asks to test.
 - `observability_clear_trace` deletes recorded data and cannot be undone. The app asks the person to
   approve it. Never clear to "start fresh" unless they asked for it.
-- `observability_change_warning_settings` shows or changes when the app warns about work that does
-  not stop. Change a limit only when the user asks, and say what you changed.
+- `observability_read_warning_settings` shows when the app warns about work that does not stop, and
+  whether these warnings are on.
+- `observability_change_warning_settings` changes those limits, or turns the warnings on or off.
+  Change a setting only when the user asks, and say what you changed.
 
 ## Setting up export
 

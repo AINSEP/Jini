@@ -19,4 +19,6 @@ The observability page lists them under Resources, and its first tab shows a war
 still going on.
 
 The warning limits can be changed while the app runs. Pass `warningSettings` to the page for a form
-under Resources, and to the observability tools for `observability_change_warning_settings`.
+under Resources, and to the observability tools for `observability_read_warning_settings` and
+`observability_change_warning_settings`. A new `enabled` setting, on by default, turns the warnings off
+while the app runs.
