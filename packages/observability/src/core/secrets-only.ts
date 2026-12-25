@@ -515,15 +515,15 @@ function rememberSignificantCodeToken(
  * Regexes, references and interpolation syntax never reach it; nested literals do.
  * O(r*n) time and O(n) space for fixed strict rule count r and source length n. */
 function redactCodeLiterals(
-  { source, rules }: { source: string; rules: readonly (RedactionRule | BuiltInRule)[] },
-  { jsx = true }: { jsx?: boolean } = {},
+  { source, rules, tokens }: {
+    source: string; rules: readonly (RedactionRule | BuiltInRule)[]; tokens: Iterable<CodeToken>;
+  },
 ): SecretRedaction & { usedJsx: boolean } {
   const parts: string[] = [];
   let redactions = 0;
   let offset = 0;
   let copiedThrough = 0;
   let usedJsx = false;
-  const tokens = jsx ? jsTokens(source, { jsx: true }) : jsTokens(source);
   const previous: { type: string; value: string }[] = [];
   for (const token of tokens) {
     const tokenStart = offset;
@@ -549,16 +549,17 @@ function redactCodeLiterals(
   return { text, redactions, usedJsx };
 }
 
-/** Some angle syntax is ambiguous. JSX mode can consume an angle assertion as JSX text,
- * while JS mode can take a closing JSX tag for a regex. When neither JSX nor a rewrite
- * occurred, another built-in scan would read the same source with the same tokenization. */
 function redactCode({ source, policy }: { source: string; policy: RedactionPolicy }): SecretRedaction {
   const rules = [...strictRedactionRules(policy), ...CODE_VENDOR_RULES];
-  const first = redactCodeLiterals({ source, rules });
+  // The flag covers both TS and TSX, whose angle syntax is ambiguous to a tokenizer:
+  // JSX mode consumes <T>'key' as JSX text; JS mode consumes closing JSX tags as regexes.
+  // Both library modes are needed; the second pass cannot re-count redacted literals.
+  const first = redactCodeLiterals({ source, rules, tokens: jsTokens(source, { jsx: true }) });
+  // An unchanged script for which the first pass never entered JSX would tokenize the same way again.
   if (!first.usedJsx && first.redactions === 0 && !policy.additionalRules?.length) {
     return { text: first.text, redactions: 0 };
   }
-  const second = redactCodeLiterals({ source: first.text, rules }, { jsx: false });
+  const second = redactCodeLiterals({ source: first.text, rules, tokens: jsTokens(first.text) });
   return { text: second.text, redactions: first.redactions + second.redactions };
 }
 
