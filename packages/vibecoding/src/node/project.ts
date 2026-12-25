@@ -293,9 +293,16 @@ async function applyTurn(context: ProjectContext, input: { expectedRevision: Rev
 
 async function commitFiles(context: ProjectContext, { files, label }: { files: ReadonlyMap<string, Uint8Array>; label: string | undefined }): Promise<TurnResult> {
   const { store } = context;
-  const revisionId = await store.prepare({ files });
-  if (revisionId === selected(context).revision) return { status: 'unchanged', revision: revisionToken({ current: selected(context) }), diagnostics: [] };
-  await record(context, { revisionId, ...(label === undefined ? {} : { label }) });
+  try {
+    const revisionId = await store.prepare({ files });
+    if (revisionId === selected(context).revision) return { status: 'unchanged', revision: revisionToken({ current: selected(context) }), diagnostics: [] };
+    await record(context, { revisionId, ...(label === undefined ? {} : { label }) });
+  } catch (cause) {
+    // Preparation can write objects before preflight fails. Collect under the project lock,
+    // using the durable journal as a root if selection already started.
+    await collect(context).catch(() => undefined);
+    throw cause;
+  }
   await collect(context);
   return { status: 'committed', revision: revisionToken({ current: selected(context) }), diagnostics: [] };
 }
