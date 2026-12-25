@@ -215,8 +215,8 @@ async function writeCheckpoint<Watch extends CheckpointWatch, Saved>(
   watch.checkpointRetryAt = undefined;
   watch.checkpointPending = true;
   // Best effort: a failed checkpoint only loses what a restart would keep; the stream goes on.
-  await ports.ledger
-    .checkpoint({ watch, content, events })
+  // Start the write in this turn and send synchronous port failures through the same retry path.
+  await new Promise<boolean>((resolve) => { resolve(ports.ledger.checkpoint({ watch, content, events })); })
     .then((written) => {
       if (!written) return;
       watch.checkpointedTextCharacters = progress.textCharacters;
