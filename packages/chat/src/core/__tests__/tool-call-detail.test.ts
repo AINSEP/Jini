@@ -79,6 +79,14 @@ describe('describeToolCallDetail', () => {
     expect(describeToolCallDetail({ input: {}, result: { content: mention, isError: true } }).outputText).toBe(mention);
   });
 
+  it('shows the message and reference of a refusal and keeps the protocol code for copying', () => {
+    const message = 'The record could not be found. (error ERR-1234-5678-90AB-CDEF)';
+    const raw = `HTTP 400: BAD_REQUEST: ${message}`;
+    const required = { input: undefined, result: { content: raw, isError: true } };
+    expect(describeToolCallDetail(required).outputText).toBe(message);
+    expect(describeToolCallDetail(required, { resultPresentation: 'copy-diagnostic' }).outputText).toBe(raw);
+  });
+
   it('keeps an error result visible as the output', () => {
     const detail = describeToolCallDetail({ input: { url: 'https://x.test' }, result: { content: 'fetch failed: 404', isError: true } });
     expect(detail.outputText).toBe('fetch failed: 404');
