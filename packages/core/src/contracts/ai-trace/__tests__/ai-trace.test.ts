@@ -9,6 +9,19 @@ function runScenario(sink: AiTraceSink, capture: 'off' | 'metadata' | 'full' = '
   recorder.finish({ outcome: 'succeeded' });
 }
 
+it('retains a provider-reported total across partial usage snapshots without deriving it from input and output', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'run', agentId: 'agent' });
+  recorder.observe({ type: 'status', label: 'requesting' });
+  recorder.observe({ type: 'usage', usage: { input_tokens: 10, totalTokenCount: 22 } });
+  recorder.observe({ type: 'usage', usage: { output_tokens: 5 } });
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.find(event => event.kind === 'model_turn')).toMatchObject({
+    usage: { inputTokens: 10, outputTokens: 5, totalTokens: 22 },
+    costUsd: null,
+  });
+});
+
 it('records the awake process model without changing its host session identity', () => {
   const sink = createRecordingAiTraceSink();
   const recorder = createAiTraceRecorder({ sink, runId: 'run', agentId: 'agent' }, { sessionId: 'conversation' });

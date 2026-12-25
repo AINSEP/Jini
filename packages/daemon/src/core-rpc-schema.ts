@@ -26,7 +26,7 @@ const traceFailure = z.object({
 const aiTraceEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("run_started"), traceId: id, runId: id, at: z.number(), agentId: id, provider: z.string().nullable(), model: z.string().nullable(), sessionId: z.string().nullable(), input: captured, tags: z.array(z.string()) }),
   z.object({ kind: z.literal("model_turn"), traceId: id, turnId: id, index: z.number(), startedAt: z.number(), endedAt: z.number(), model: z.string().nullable(),
-    input: captured, output: captured, reasoning: captured, usage: z.object({ inputTokens: nullableNumber, outputTokens: nullableNumber, cacheReadTokens: nullableNumber, cacheWriteTokens: nullableNumber, reasoningTokens: nullableNumber }).nullable(),
+    input: captured, output: captured, reasoning: captured, usage: z.object({ inputTokens: nullableNumber, outputTokens: nullableNumber, cacheReadTokens: nullableNumber, cacheWriteTokens: nullableNumber, reasoningTokens: nullableNumber, totalTokens: z.number().int().nonnegative().optional() }).nullable(),
     costUsd: nullableNumber, costSource: z.enum(["provider", "estimated"]).nullable(), ttftMs: nullableNumber, firstEventMs: nullableNumber.optional(), stopReason: z.string().nullable(), error: z.string().nullable(),
     errorContent: captured.optional(), errorCode: z.string().nullable().optional(), toolCallCount: z.number().optional(), errorIsOutput: z.literal(true).optional() }),
   z.object({ kind: z.literal("tool_call"), traceId: id, toolCallId: id, turnId: id, name: z.string(), input: captured, output: captured, isError: z.boolean(),

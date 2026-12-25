@@ -171,6 +171,7 @@ export type RunAgentPayload =
         cache_read_input_tokens?: number;
         cache_creation_input_tokens?: number;
         reasoning_tokens?: number;
+        total_tokens?: number;
       };
       stopReason?: string;
       costUsd?: number; cumulativeCostUsd?: number; costSessionId?: string; durationMs?: number;

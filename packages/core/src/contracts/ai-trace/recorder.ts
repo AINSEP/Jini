@@ -241,8 +241,10 @@ function updateUsage(c: RecorderCtx, { event }: { event: AgentEvent }): void {
   const open = ensureTurn(c);
   const usage = normalizeAiUsage({ usage: event.usage });
   if (usage) {
-    const merged = { ...usage };
-    for (const key of Object.keys(merged) as Array<keyof AiTokenUsage>) merged[key] ??= open.usage?.[key] ?? null;
+    const merged = { ...open.usage, ...usage };
+    for (const key of Object.keys(usage) as Array<keyof AiTokenUsage>) {
+      if (key !== 'totalTokens') merged[key] ??= open.usage?.[key] ?? null;
+    }
     open.usage = merged;
   }
   open.reportedCost = num(event.costUsd) ?? open.reportedCost;

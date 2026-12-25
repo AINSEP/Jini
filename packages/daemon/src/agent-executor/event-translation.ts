@@ -44,7 +44,7 @@ export function extractUsageTokens({ rawUsage }: { readonly rawUsage: Record<str
 ): Extract<RunAgentPayload, { type: 'usage' }>['usage'] {
   const normalized = normalizeAiUsage({ usage: rawUsage });
   if (!normalized) return undefined;
-  const fields = { input_tokens: normalized.inputTokens, output_tokens: normalized.outputTokens, cache_read_input_tokens: normalized.cacheReadTokens, cache_creation_input_tokens: normalized.cacheWriteTokens, reasoning_tokens: normalized.reasoningTokens };
+  const fields = { input_tokens: normalized.inputTokens, output_tokens: normalized.outputTokens, cache_read_input_tokens: normalized.cacheReadTokens, cache_creation_input_tokens: normalized.cacheWriteTokens, reasoning_tokens: normalized.reasoningTokens, total_tokens: normalized.totalTokens ?? null };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null));
 }
 

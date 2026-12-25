@@ -100,7 +100,7 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
     reasoning_chars: reasoning.chars, reasoning_text: reasoning.text,
     input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
-    reasoning_tokens: usage.reasoningTokens,
+    reasoning_tokens: usage.reasoningTokens, total_tokens: usage.totalTokens ?? null,
     ttft_ms: whole(event.ttftMs), first_event_ms: whole(event.firstEventMs ?? null), stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
     error_message: messageText({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
     diagnostic_message: diagnosticMessage({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),

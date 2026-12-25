@@ -17,6 +17,13 @@ function feed(kind: string, lines: unknown[]) {
   return events;
 }
 
+it('keeps an explicit step total and treats ambiguous zero cost as unknown', () => {
+  const events = feed('opencode', [
+    { type: 'step_finish', part: { tokens: { input: 4, output: 2, total: 8 }, cost: 0 } },
+  ]);
+  expect(events).toEqual([{ type: 'usage', usage: { input_tokens: 4, output_tokens: 2, total_tokens: 8 } }]);
+});
+
 describe('createJsonEventStreamHandler (codex)', () => {
   it('surfaces direct file patches as one native tool event, with paths and no diff content', () => {
     const patch = { type: 'item.completed', item: { id: 'patch-1', type: 'file_change', status: 'completed',

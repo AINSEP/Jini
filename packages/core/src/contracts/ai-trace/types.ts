@@ -40,6 +40,8 @@ export interface AiCapturedText {
 
 /** Token counters; `null` means the provider did not report that counter, not zero. */
 export interface AiTokenUsage {
+  /** Provider-reported total. Its accounting can include tokens outside the input/output counters. */
+  readonly totalTokens?: number;
   readonly inputTokens: number | null;
   readonly outputTokens: number | null;
   readonly cacheReadTokens: number | null;

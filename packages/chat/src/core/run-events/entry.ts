@@ -97,6 +97,10 @@ function tokenCountScope({ payload }: { payload: RunAgentPayload }): Pick<Extrac
   };
 }
 
+function reportedTokenTotal(total: unknown): { totalTokens?: number } {
+  return typeof total === 'number' && Number.isSafeInteger(total) && total >= 0 ? { totalTokens: total } : {};
+}
+
 /** Keep numeric usage and the model's stop reason; omit absent or malformed fields. */
 export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _options: Record<string, never> = {}): AgentEvent {
   const usage = (payload.usage ?? {}) as Record<string, unknown>;
@@ -109,7 +113,7 @@ export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _opti
     ...(typeof payload.costSessionId === "string" ? { costSessionId: payload.costSessionId } : {}),
     ...(typeof payload.durationMs === "number" ? { durationMs: payload.durationMs } : {}),
     ...(typeof payload.stopReason === "string" ? { stopReason: payload.stopReason } : {}),
-    ...tokenCountScope({ payload }),
+    ...tokenCountScope({ payload }), ...reportedTokenTotal(usage.total_tokens),
   };
 }
 /**
