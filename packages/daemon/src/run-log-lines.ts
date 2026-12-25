@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import type { McpBridgeProbeResult } from './agent-executor/mcp-bridge-probe.js';
 import type { RunLifecycle } from './run-lifecycle.js';
+import { sliceWholeChars } from './tool-result-diagnostics.js';
 
 type RunFrame = Parameters<Parameters<RunLifecycle['stream']>[0]['onEvent']>[0];
 type RunLogInput =
@@ -47,10 +48,10 @@ export function formatRunLogLine(
   const text = assembleLine(entry, includeStderr);
   try {
     // Redact before folding or truncating so the redactor sees complete multiline credentials.
-    return stripVTControlCharacters(redact({ text }))
+    const clean = stripVTControlCharacters(redact({ text }))
       .replace(/\r\n|[\r\n\u0085\u2028\u2029]/g, ' | ')
-      .replace(/\p{Cc}/gu, '')
-      .slice(0, 2048);
+      .replace(/\p{Cc}/gu, '');
+    return sliceWholeChars(clean, 2048);
   } catch {
     // A redactor failure must not expose the original line or the redactor's error.
     return '[redacted]';
