@@ -132,6 +132,22 @@ describe('PluginProviderSettingsDialog', () => {
     }
   });
 
+  it('blocks edits while a request owns the current field values', async () => {
+    const loaded = card({ fields: [field({ name: 'region' })] });
+    const pending = render({ card: loaded, saving: true });
+    expect(pending.html).toContain('class="jini-dialog-body" inert');
+    pending.fields[0]!.onChange('lost');
+    expect(pending.events).toEqual([['use', 'maps']]);
+
+    const active = render({ card: loaded, save: async () => false });
+    formOf(active.dialogs[0]!.children).props.onSubmit({ preventDefault() {} });
+    active.fields[0]!.onChange('lost');
+    expect(active.events).toEqual([['use', 'maps']]);
+    await flush();
+    active.fields[0]!.onChange('retry');
+    expect(active.events).toContainEqual(['set', { name: 'region', value: 'retry' }]);
+  });
+
   it('while saving: pending dialog, disabled Cancel and saved-key action, disabled spinner Save; shows the error line', async () => {
     const rendered = render({ card: card({ store: 'project', keyId: 'k1', usedByThisSite: false }), saving: true, error: 'Bad key' });
     expect(rendered.dialogs[0]!.pending).toBe(true);
