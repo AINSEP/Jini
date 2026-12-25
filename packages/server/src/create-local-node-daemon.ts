@@ -57,6 +57,8 @@ import type { CapabilityId, JiniProfileId } from './feature.js';
 import { closeHttpServer, normalizeDaemonBindHost } from './host-bootstrap.js'; import { createLocalRouteErrors, PRESET_JSON_PARSER_LIMIT_BYTES, presetRouteHost } from './route-host.js';
 
 const DEFAULT_BIND_HOST_ENV_VAR = 'JINI_BIND_HOST';
+/** Leaves room for the listener to close inside `installGracefulShutdown`'s 10s forced exit. */
+const DEFAULT_RUN_STOP_TIMEOUT_MS = 4_000;
 
 // Re-exported from their new home so this module's long-standing public surface is unchanged.
 export { buildDaemonDbOperations, projectDetectedAgent } from './builtin-features.js';
@@ -156,6 +158,11 @@ export interface CreateLocalNodeDaemonConfig<
   security?: Omit<Extract<JiniKernelSecurity, { readonly mode: 'sidecar-strict' }>, 'host'>;
   /** Invoked once the HTTP listener has fully closed, before the durable `EventLog` is closed. */
   onShutdown?: () => Promise<void> | void;
+  /**
+   * How long `stop()` waits for the runs it started through the built-in agent executor to end.
+   * One still going after that is recorded as failed and resumable. Defaults to 4000ms.
+   */
+  runStopTimeoutMs?: number;
   /** Snapshotted per daemon; defaults to `process.env`. The caller's object is never mutated. */
   env?: NodeJS.ProcessEnv;
   /** Bind the preset and custom run handlers to the same owned runtime and explicit policies. */
@@ -247,7 +254,8 @@ export interface LocalNodeDaemon {
   readonly url: string;
   readonly server: Server;
   /**
-   * Gracefully shuts the daemon down: closes the HTTP listener, disposes every composed feature
+   * Gracefully shuts the daemon down: stops the runs the built-in agent executor is driving (each is
+   * recorded as failed and resumable), closes the HTTP listener, disposes every composed feature
    * (releasing whatever a feature or caller pack holds open), removes the discovery record, runs
    * the caller's `onShutdown` hook, then closes the durable sqlite handles. Idempotent and safe to
    * call more than once, or concurrently.
@@ -459,13 +467,16 @@ async function startLocalDaemonListener({ kernel, host, registryPath, writer, cl
 }
 
 async function teardownLocalDaemon(
-  { server, kernel, registryPath, reporter, onShutdown }: {
+  { server, kernel, registryPath, reporter, onShutdown, runStopTimeoutMs }: {
     server: Server; kernel: Awaited<ReturnType<typeof composeJiniKernel>>;
     registryPath: string | null; reporter: ErrorReporter; onShutdown: LocalPresetConfig['onShutdown'];
+    runStopTimeoutMs: number;
   },
   _optional: Record<string, never> = {},
 ): Promise<void> {
   const steps = [
+    // Before the listener closes, so open event streams receive each run's end.
+    { step: 'End dispatched runs', work: async () => { await kernel.base.endDispatchedRuns?.({ signal: AbortSignal.timeout(runStopTimeoutMs) }); } },
     { step: 'Close daemon listener', work: () => closeHttpServer(server) },
     { step: 'Dispose daemon features', work: () => kernel.disposeFeatures() },
     { step: 'Dispose caller packs', work: () => kernel.disposeCallerPacks() },
@@ -563,6 +574,7 @@ export async function createLocalNodeDaemon(
     shuttingDown = true;
     return stopPromise ??= teardownLocalDaemon({
       server, kernel, registryPath, reporter: errors.reporter, onShutdown: config.onShutdown,
+      runStopTimeoutMs: config.runStopTimeoutMs ?? DEFAULT_RUN_STOP_TIMEOUT_MS,
     });
   }
 

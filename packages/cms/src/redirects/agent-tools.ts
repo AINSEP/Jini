@@ -163,6 +163,7 @@ const UPDATE_SCHEMA = {
     },
     override: OVERRIDE_PROPERTY,
     priority: PRIORITY_PROPERTY,
+    expectedVersion: { type: "integer", minimum: 1, description: "The rule's version from redirects_list or redirects_get. The change is refused if the rule was edited since." },
   },
 } as const;
 
@@ -237,7 +238,7 @@ const REDIRECTS_UPDATE_TOOL: AgentToolDefinition = defineTool({
   description: `Change an existing URL redirect rule.
 Use when: You want to change a destination, status code, or whether a redirect is switched on.
 Don't use when: You want to add a new rule or move a rule to the Trash. Use redirects_create or redirects_tombstone.
-Arguments: Get the rule id from redirects_list. Supply only the fields you want to change.
+Arguments: Get the rule id from redirects_list. Supply only the fields you want to change, plus expectedVersion so a newer edit is not overwritten.
 Returns: Read rule for the updated source, destination, and status.
 Side effects: Saves the fields you provide. Omitted fields stay as they were.
 Fails when: The rule is missing, the proposed redirect is invalid or unsafe, or you lack permission.`,

@@ -72,8 +72,11 @@ test('ranks each compatibility action under the combined tool and keeps exact de
   expect(assertToolCatalogFindability(args)).toEqual({ queriesChecked: 2, misses: [], confusablePairs: [] });
   expect(catalog.describe({ id: 'restore' })).toMatchObject({ id: 'restore', description: 'Recover a comment.' });
   const hits = catalog.search({ query: 'restore a hidden comment' }, { limit: 3 });
-  expect(hits.map(hit => hit.id)).toEqual(['review', 'history']);
+  // `history` shares one word of three with this query, a weak tail behind the complete `restore` match.
+  expect(hits.map(hit => hit.id)).toEqual(['review']);
   expect(hits[0]?.description).toBe('Review a comment.');
+  // Where the tail is strong enough to stay, the folded actions take one place beside the other tool.
+  expect(catalog.search({ query: 'comment history' }, { limit: 3 }).map(hit => hit.id)).toEqual(['history', 'review']);
   const scoped = buildToolCatalogQuery({ ...args, source: { list: () => args.source.list().slice(1) } });
   expect(scoped.search({ query: 'restore a hidden comment' })[0]?.id).toBe('restore');
 });
