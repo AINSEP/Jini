@@ -135,9 +135,11 @@ async function approveChange(input: {
   const { actor, draft, previous, service, agent } = input;
   if (!agent || !routineApprovalRequired(draft, service, previous)) return;
   const decision = await agent.approve({ actor, draft, ...(previous ? { previous } : {}) });
-  if (decision === true || (decision && decision.approved === true)) return;
-  const reason = decision === false ? undefined : decision?.reason;
-  return reason ? approvalRefusal(reason, agent.locale ?? 'en') : approvalDenied();
+  if (typeof decision !== 'object' || decision === null) {
+    return decision === true ? undefined : approvalDenied();
+  }
+  if (decision.approved === true) return;
+  return decision.reason === undefined ? approvalDenied() : approvalRefusal(decision.reason, agent.locale ?? 'en');
 }
 
 function approvalRefusal(reason: 'declined' | 'expired', locale: string): RoutineRefusal {
