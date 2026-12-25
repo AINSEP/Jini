@@ -137,6 +137,9 @@ describe('RunLifecycle — start', () => {
     await recovered.rehydrate({});
 
     expect(await recovered.get({ runId: run.id })).toMatchObject({ state: 'failed' });
+    expect((await recovered.get({ runId: run.id }))?.failure).toMatchObject({
+      code: 'RUN_INTERRUPTED', vendorMessage: 'The server restarted before the run finished.',
+    });
     expect(await recovered.resume({ runId: run.id })).toEqual({ run: expect.objectContaining({ state: 'running' }), resumed: true });
     const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
     expect(replay.kind).toBe('ok');

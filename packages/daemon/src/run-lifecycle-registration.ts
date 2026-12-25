@@ -168,7 +168,11 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
     // its own — without this, a restart would re-populate `runs` with the daemon's entire terminal
     // run history on every boot, reproducing the same unbounded growth this module now guards
     // against at runtime. `listRunIdsToRestore`, where a log has it, leaves the old ones out.
-    if (terminalAt === undefined) return 'non-terminal';
+    if (terminalAt === undefined) {
+      // The restart itself is known even when no incident reporter is configured.
+      record.lastFailure = interruptionEvidence(runId, undefined).failure;
+      return 'non-terminal';
+    }
     trackTerminalRun(runId, record, terminalAt);
     return 'terminal';
   };
@@ -185,11 +189,10 @@ function runIdsToRestore({ eventLog, terminalRetentionMs, dropEventsOnEviction }
 }
 
 function interruptionEvidence(runId: string, reporter: NonNullable<Parameters<RunLifecycle['rehydrate']>[1]>['reporter']) {
-  if (!reporter) return {};
   const message = 'The server restarted before the run finished.';
   const code = 'RUN_INTERRUPTED';
   const step = 'Close interrupted run after restart';
-  const id = orFallbackSync({
+  const id = reporter && orFallbackSync({
     work: () => reporter.record({ error: { code, message, runId }, step, operation: 'daemon.run.rehydrate' },
       { attributes: { 'agent.run.id': runId } }).errorId,
     fallback: undefined, step,
