@@ -13,8 +13,9 @@ export type ChatAgentPlugins = 'auto' | 'ask' | 'off';
 export const DEFAULT_CHAT_AGENT_PLUGINS: ChatAgentPlugins = 'auto';
 const MAX_AUTOMATIC_GUIDANCE_BYTES = 8 * 1024;
 const MAX_QUERY_GUIDANCE_BYTES = 24 * 1024;
-/** Full catalog rows stop here; remaining space is shared by ids and a discovery hint. */
+/** Full catalog rows stop here; later plugins are named by id only, so none drops out of reach. */
 const MAX_CATALOG_ROW_BYTES = 8 * 1024;
+/** The rest of the note fits as many IDs as it can and points to search for any omitted IDs. */
 const MAX_CATALOG_NOTE_BYTES = 12 * 1024;
 const CATALOG_HEADING = 'Enabled agent plugins (load one before acting on its part):';
 const CATALOG_ID_PREFIX = 'Also enabled (load by id the same way): ';
