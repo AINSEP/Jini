@@ -180,7 +180,7 @@ Keywords: freeze, hang, unresponsive, stuck. Example requests: "did the app free
   }],
   ["readWarnings", {
     name: "observability_read_warnings", sideEffects: "none", authorization: READ,
-    purpose: "List warnings about work that does not stop: repeating calls, a busy processor, freezes or growing memory.",
+    purpose: "List warnings about work that does not stop: repeating calls, a busy processor, freezes or growing memory or storage.",
     description: `Returns the warnings about work that does not stop.
 Use when: The user says the app is running hot, draining the battery, looping or using more and more memory, or asks what a warning was about.
 Don't use when: The user asks about one failure (use observability_read_error_groups) or one slow request (use observability_read_slowest).
