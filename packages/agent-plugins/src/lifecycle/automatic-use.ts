@@ -73,14 +73,15 @@ function appendCatalogIds({ lines, ids, encoder }: { lines: string[]; ids: reado
   let countWithHint = 0;
   for (const [index, id] of ids.entries()) {
     used += encoder.encode(id).length + (index > 0 ? 2 : 0);
-    if (used > budget) {
-      if (countWithHint) lines.push(CATALOG_ID_PREFIX + ids.slice(0, countWithHint).join(', '));
-      lines.push(CATALOG_MORE);
-      return;
-    }
+    if (used > budget) break;
     if (used + hintBytes <= budget) countWithHint = index + 1;
   }
-  lines.push(CATALOG_ID_PREFIX + ids.join(', '));
+  if (used <= budget) {
+    lines.push(CATALOG_ID_PREFIX + ids.join(', '));
+    return;
+  }
+  if (countWithHint) lines.push(CATALOG_ID_PREFIX + ids.slice(0, countWithHint).join(', '));
+  lines.push(CATALOG_MORE);
 }
 
 function catalogRow({ ctx, plugin }: { ctx: UseContext; plugin: AgentPluginSearchCandidate }, _options = {}): string {
