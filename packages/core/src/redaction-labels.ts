@@ -11,8 +11,9 @@ const OPENERS_RE = new RegExp(`${VALUE_OPENERS}(?=\\\\?["'])`, 'y');
  * scan resumes at the value, so `api-key=x;password=y` and `?password=x&page=2` keep the following
  * field instead of masking it beside the first value. A masked value resumes the scan past its end.
  * A quoted value inside brackets (`={"a b"}`, `=["a", "b"]`) is read as if the quote followed the
- * separator, and so is every further string of its list, at any depth and between items that are not
- * strings. Under a whole secret name (not `key` or a cookie) objects in the value are read too.
+ * separator, and so is every further string of its list.
+ * The list may contain nested brackets and non-string items.
+ * Under a whole secret name (not `key` or a cookie) objects in the value are read too.
  * @complexity O(n + k) for n chars and k earlier spans; each skip resumes past the label and value
  * ends come from forward-only finders, so no run is rescanned. */
 export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & { hints: ReadonlySet<number>; earlier: readonly Span[] }, _options = {}): void {
