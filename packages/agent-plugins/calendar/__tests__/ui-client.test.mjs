@@ -256,6 +256,40 @@ const pointer = (window, target, type) => target.dispatchEvent(
 // A drawing held back by a press is made just after the release.
 const released = () => new Promise((resolve) => setTimeout(resolve, 5));
 
+test('host requests settle when a held panel allows the requested drawing', { timeout: 10_000 }, async (t) => {
+  const { app, action, find, window } = await mount(t, undefined, 'UTC', {
+    sources: [{ id: 'external', name: 'External' }],
+  });
+  action('new').click();
+  const cancel = find('form [data-action="cancel"]');
+  pointer(window, cancel, 'pointerdown');
+
+  const completed = [];
+  const hidden = app.setSourceVisible('workspace', false).then(result => completed.push(['source', result]));
+  const next = app.next().then(result => completed.push(['next', result]));
+  await setImmediate();
+  assert.deepEqual(completed, []);
+  assert.ok(action('select'));
+
+  pointer(window, cancel, 'pointerup');
+  await Promise.all([hidden, next]);
+  assert.deepEqual(completed, [['source', true], ['next', true]]);
+  assert.ok(find('[data-day="2026-03-10"]'));
+  assert.equal(find('[data-action="source"][data-source="workspace"]').getAttribute('aria-pressed'), 'false');
+  assert.equal(find('form [data-action="cancel"]'), cancel);
+
+  pointer(window, cancel, 'pointerdown');
+  const overtaken = app.setSourceVisible('workspace', true);
+  const final = app.setSourceVisible('workspace', false);
+  pointer(window, cancel, 'pointerup');
+  assert.deepEqual(await Promise.all([overtaken, final]), [false, true]);
+
+  pointer(window, cancel, 'pointerdown');
+  const abandoned = app.setSourceVisible('workspace', true);
+  app.destroy();
+  assert.equal(await abandoned, false);
+});
+
 test('a press held while a save is drawn keeps its button, and clicks when released', async (t) => {
   const { action, find, window, updates, answer } = await slowStore(t);
   action('end-later').click();
