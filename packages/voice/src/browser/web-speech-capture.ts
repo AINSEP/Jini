@@ -2,6 +2,16 @@ import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.j
 import type { TranscriptionAvailability, TranscriptionResult } from "../contracts/speech-transcription.js";
 import { DEFAULT_DURATION_MS, VoiceCaptureError } from "./capture-support.js";
 
+function recognitionFailure(error: string, onDevice: boolean): VoiceCaptureError {
+  if (error === "not-allowed" || error === "service-not-allowed" || error === "NotAllowedError") {
+    return new VoiceCaptureError("microphone-permission-denied", { cause: error });
+  }
+  if (onDevice && error === "language-not-supported") {
+    return new VoiceCaptureError("browser-language-unavailable", { cause: error });
+  }
+  return new VoiceCaptureError("recording-failed", { cause: error });
+}
+
 interface RecognitionResult {
   readonly isFinal: boolean;
   readonly 0?: { readonly transcript: string };
@@ -49,7 +59,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit?: () => void) {
+function startRecognition(recognition: BrowserSpeechRecognition, onDevice: boolean, onDurationLimit?: () => void) {
   const ready = deferred<VoiceCaptureError | undefined>();
   const finished = deferred<Outcome>();
   let ended = false;
@@ -79,7 +89,7 @@ function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit
   recognition.onerror = event => {
     // The no-speech event is a valid empty transcription.
     if (event.error === "no-speech") return;
-    finish({ error: new VoiceCaptureError("recording-failed") });
+    finish({ error: recognitionFailure(event.error, onDevice) });
   };
 
   function cancel(): void {
@@ -115,11 +125,13 @@ function createCapture(Constructor: Recognizer | undefined, language: string | u
       // Browser support can disappear between the availability probe and the hold.
       if (!Constructor) throw new VoiceCaptureError("capture-unavailable");
       const recognition = createRecognition(Constructor, language, onDevice);
-      session = startRecognition(recognition, onDurationLimit);
+      session = startRecognition(recognition, onDevice, onDurationLimit);
       try {
         recognition.start();
       } catch (cause) {
-        const error = new VoiceCaptureError("recording-failed", { cause });
+        const error = cause instanceof DOMException && cause.name === "NotAllowedError"
+          ? recognitionFailure(cause.name, onDevice)
+          : new VoiceCaptureError("recording-failed", { cause });
         session.finish({ error });
         throw error;
       }

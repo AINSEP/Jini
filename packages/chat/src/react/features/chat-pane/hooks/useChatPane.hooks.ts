@@ -156,9 +156,9 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
   typedAnswerNotice: TypedAnswerNotice | null;
   /**
    * Sends the composer draft as an ordinary next turn (queued behind a running run, as {@link send}
-   * does), bypassing typed-answer routing.
+   * does), bypassing typed-answer routing. Explicit text is sent without taking the draft or files.
    */
-  sendAsNewMessage: () => Promise<void>;
+  sendAsNewMessage: (text?: string) => Promise<void>;
   /**
    * @deprecated Use send and let Composer apply sendDisabled to keyboard shortcuts.
    * Legacy name for the modifier-key send shortcut; uses {@link send} and keeps the run going.

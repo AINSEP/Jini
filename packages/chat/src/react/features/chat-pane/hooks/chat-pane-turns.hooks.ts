@@ -15,6 +15,7 @@ export interface PaneTurns {
   answerWaitingQuestion: ReturnType<typeof useAnswerWaitingQuestion>;
   sendIntoRunningTurn: ReturnType<typeof useSendIntoRunningTurn>;
   sendOrdinaryTurn: ReturnType<typeof useSendOrdinaryTurn>;
+  enqueueTextTurn: (turn: UserTextRedaction) => void;
 }
 
 type StopMark = ReturnType<typeof stopMark>;
@@ -29,31 +30,48 @@ export function usePaneTurns({ environment, prompt }: { environment: PaneEnviron
     retainAcceptedMidRunInput, clearDeliveredDraft, consumeDeliveredAttachments });
   const sendIntoRunningTurn = useSendIntoRunningTurn({ ...environment, finishMidRunSend });
   const sendOrdinaryTurn = useSendOrdinaryTurn({ ...environment, enqueueTurn, sendComposerPrompt, sendIntoRunningTurn });
-  return { answerWaitingQuestion, sendIntoRunningTurn, sendOrdinaryTurn };
+  const enqueueTextTurn = useCallback((turn: UserTextRedaction) => {
+    enqueueTurn({ turn, preserveComposer: true, afterStop: stopMark(environment.state) });
+  }, [enqueueTurn, environment.state]);
+  return { answerWaitingQuestion, sendIntoRunningTurn, sendOrdinaryTurn, enqueueTextTurn };
 }
 
 // Every queue path retains per-message receipts; appendQueuedTurn owns their one-turn delivery.
 function useEnqueueTurn({ state, controllers, composerState, options, recordAcceptedInput }: PaneEnvironment & Pick<PanePrompt, 'recordAcceptedInput'>, _optional = {}) {
-  const { queuedConversationIdRef, activeUploadsRef, queuedUploadOwnersRef, setQueuedInputs } = state;
+  const { queuedConversationIdRef, setQueuedInputs } = state;
   const { composer } = controllers;
   const { latestComposerRef } = composerState;
   return useCallback((
-    { turn, inputs, origin, provenance, attachments = composer.attachments, afterStop }: {
-      turn: UserTextRedaction; inputs?: QueuedChatInput[]; provenance?: ChatInputProvenance | undefined; origin?: ChatMessageOrigin | undefined; attachments?: ChatAttachment[]; afterStop?: StopMark | undefined;
+    { turn, inputs, origin, provenance, attachments = composer.attachments, afterStop, preserveComposer = false }: {
+      turn: UserTextRedaction; inputs?: QueuedChatInput[]; provenance?: ChatInputProvenance | undefined; origin?: ChatMessageOrigin | undefined; attachments?: ChatAttachment[]; afterStop?: StopMark | undefined; preserveComposer?: boolean;
     }, _options = {},
   ) => {
-    const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin, provenance, afterStop })];
+    const accepted = inputs ?? (preserveComposer
+      ? [{ ...newQueuedInput({ turn, attachments: [], folders: [] }, { afterStop }), preserveComposer }]
+      : [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin, provenance, afterStop })]);
+    if (!preserveComposer) claimComposerUploads(state, accepted.at(-1)!.id);
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
-    for (const controller of activeUploadsRef.current.keys()) {
-      if (!queuedUploadOwnersRef.current.has(controller)) queuedUploadOwnersRef.current.set(controller, accepted.at(-1)!.id);
-    }
-    recordAcceptedInput({ inputs: accepted });
+    recordAcceptedInput({ inputs: accepted }, { preserveComposer });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
-    // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
-    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
-    for (const path of composer.folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
-  }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput]);
+    if (preserveComposer) return;
+    takeQueuedComposerFiles({ latestComposerRef, attachments, folders: composer.folders });
+  }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput, state]);
+}
+
+function takeQueuedComposerFiles({ latestComposerRef, attachments, folders }: {
+  latestComposerRef: PaneEnvironment['composerState']['latestComposerRef'];
+  attachments: ChatAttachment[]; folders: readonly string[] | undefined;
+}): void {
+  // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
+  for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
+  for (const path of folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
+}
+
+function claimComposerUploads({ activeUploadsRef, queuedUploadOwnersRef }: PaneEnvironment['state'], inputId: string): void {
+  for (const controller of activeUploadsRef.current.keys()) {
+    if (!queuedUploadOwnersRef.current.has(controller)) queuedUploadOwnersRef.current.set(controller, inputId);
+  }
 }
 
 function useAnswerWaitingQuestion({ state, composerState, enqueueTurn, recordAcceptedInput }: PaneEnvironment & Pick<PanePrompt, 'recordAcceptedInput'> & {

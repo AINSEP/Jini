@@ -32,3 +32,18 @@ describe("browser speech synthesis", () => {
     expect(synthesis.cancel).toHaveBeenCalledTimes(1);
   });
 });
+
+it("prefers a local voice for the browser's language and honors explicit selection", async () => {
+  const english = { voiceURI: "local-en", lang: "en-US", default: true, localService: true };
+  const french = { voiceURI: "local-fr", lang: "fr-FR", default: false, localService: true };
+  const speak = vi.fn((utterance: FakeUtterance) => utterance.onend?.());
+  vi.stubGlobal("navigator", { language: "fr-CA" });
+  vi.stubGlobal("speechSynthesis", { getVoices: () => [english, french], speak });
+  vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+  const speech = createBrowserSpeechSynthesis();
+
+  await speech.speak({ text: "bonjour" });
+  await speech.speak({ text: "hello" }, { voiceId: english.voiceURI });
+  expect(speak).toHaveBeenNthCalledWith(1, expect.objectContaining({ voice: french }));
+  expect(speak).toHaveBeenNthCalledWith(2, expect.objectContaining({ voice: english }));
+});

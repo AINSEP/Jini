@@ -66,15 +66,19 @@ function receipt({ status, data }, channel) {
   return { kind: 'uncertain' };
 }
 
+function deliveryInput({ peer, text, context, requestReply }) {
+  // Approval and delivery must use the same target and message even if the caller changes its input.
+  return Object.freeze({
+    peer: Object.freeze({ ...peer }),
+    text,
+    ...(context === undefined ? {} : { context }),
+    ...(requestReply === undefined ? {} : { requestReply }),
+  });
+}
+
 function bindDelivery({ credentials, approveDelivery, request }) {
-  return async ({ peer, text, context, requestReply }, signal) => {
-    // Approval and delivery must use the same target and message even if the caller changes its input.
-    const input = Object.freeze({
-      peer: Object.freeze({ ...peer }),
-      text,
-      ...(context === undefined ? {} : { context }),
-      ...(requestReply === undefined ? {} : { requestReply }),
-    });
+  return async (delivery, signal) => {
+    const input = deliveryInput(delivery);
     let config;
     try { config = await credentials(); } catch { return { kind: 'permanent-failure' }; }
     const channel = targetChannel(input, config.channelIds);
@@ -89,9 +93,9 @@ function bindDelivery({ credentials, approveDelivery, request }) {
       const outcome = await request({ config, path: `/channels/${channel}/messages`, signal,
         body: sendBody(input.text, input.context, channel) });
       return receipt(outcome, channel);
-    } catch {
+    } catch (error) {
       // A transport failure can happen after the provider accepted the message.
-      return { kind: 'uncertain' };
+      return { kind: 'uncertain', errorClass: error instanceof Error ? error.constructor.name : 'UnknownError' };
     }
   };
 }
