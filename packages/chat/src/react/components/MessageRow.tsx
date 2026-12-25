@@ -118,7 +118,7 @@ export interface MessageRowProps {
   /** Host-supplied renderer for a `ChatAttachment` chip. Falls back to a plain filename chip. */
   renderAttachment?: (attachment: ChatAttachment) => ReactNode;
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
-  /** A short host notice for this message; shown on user messages. */
+  /** A short host notice for this message. */
   notice?: string | undefined;
   /** Shows a fork button beside Copy; omit it and no button renders. Bound to the conversation by
    * the caller (`ChatPane`'s `onForkFromMessage` adds the session id). */
@@ -410,6 +410,7 @@ type AssistantMessageRowHooks = typeof defaultAssistantMessageRowHooks;
 
 function AssistantMessageRow({
   showAccessNotice = true,
+  notice,
   message,
   usageSummary,
   showUsageTotal,
@@ -456,7 +457,7 @@ function AssistantMessageRow({
     toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
     questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,
-    visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
+    visibleContent, fallback, notice, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
   }, { report });
   // The lossless fallback keeps the host's text intact; user receipts still own separate rows,
   // in their original receipt order, outside the assistant's actions and usage footer.

@@ -33,7 +33,7 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
   questionFormSubmittedAnswersByMessageId?: Record<string, Record<string, string | string[]>>;
   onQuestionFormSubmit?: (messageId: string, text: string, answers: Record<string, string | string[]>) => void;
   approvalCardsByMessageId?: Readonly<Record<string, NonNullable<MessageRowProps['approvalCards']>>>;
-  /** Host text shown under the named user messages, keyed by message id. Remove a key to clear it. */
+  /** Host text shown under the named messages, keyed by message id. Remove a key to clear it. */
   messageNotices?: Readonly<Record<string, string>> | undefined;
   /**
    * MOVE: Pending inputs render as the newest transcript entries, never persisted ChatMessages.
