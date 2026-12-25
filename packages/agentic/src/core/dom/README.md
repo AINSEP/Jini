@@ -31,7 +31,7 @@ binds all of these. See `docs/decisions/DR-005-portable-package-boundaries.md`.
 
 Use `createDomPageContextReader({ document }, { signal })` to provide
 `NavigationPorts.readContext`. Publish the root element and a synchronous reader
-for each active view. The reader accepts host-approved route, tab, record and
+for each active view in the document’s light DOM. The reader accepts host-approved route, tab, record and
 selection identifiers plus visible item IDs and positions. Associate record,
 selection, and item IDs with their DOM elements so the reader can exclude hidden
 and private descendants. Identifiers are capped at 256 characters and the first

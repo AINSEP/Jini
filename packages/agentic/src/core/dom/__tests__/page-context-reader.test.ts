@@ -19,6 +19,9 @@ it('hands context off on focus, retains it outside the view, and clears it after
   first!.focus();
   composer!.focus();
   expect(reader.readContext().route).toBe('/first');
+  reader.publish({ element: first!, read: () => ({ route: '/updated' }) });
+  reader.publish({ element: second!, read: () => ({ route: '/second' }) });
+  expect(reader.readContext().route).toBe('/updated');
   second!.focus();
   expect(reader.readContext().route).toBe('/second');
 
