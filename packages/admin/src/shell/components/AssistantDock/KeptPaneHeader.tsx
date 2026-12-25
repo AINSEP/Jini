@@ -54,5 +54,5 @@ export function KeptPaneHeader({ header, children, useKeptHeader = useKeptHeader
   useKeptHeader?: typeof useKeptHeaderElement;
 }) {
   const { host, adopt } = useKeptHeader();
-  return <>{children(<div ref={adopt} style={{ display: "contents" }} />)}{createPortal(header, host)}</>;
+  return <>{children(<div ref={adopt} className="jini-chat-pane__header" data-jini-chat-header="" style={{ display: "contents" }} />)}{createPortal(header, host)}</>;
 }
