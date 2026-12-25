@@ -47,7 +47,7 @@ async function initialize(
     if (lease) return lease;
   } catch (error) {
     // Use only the listed error class and numeric status because provider exceptions can carry credentials.
-    const { errorClass, statusCode } = describeTelemetryFailure({ error });
+    const { errorClass = 'Error', statusCode } = describeTelemetryFailure({ error });
     detail = statusCode === undefined ? errorClass : errorClass + ' (HTTP ' + statusCode + ')';
   }
   try { createConsoleLogger({ prefix: '' }).warn({ message: `OBSERVABILITY_PROVIDER_UNAVAILABLE: Could not initialize ${contract}/${id}. ${detail} Check the provider installation and settings.` }); }
