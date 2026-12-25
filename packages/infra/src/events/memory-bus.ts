@@ -79,6 +79,11 @@ export class InMemoryEventBus implements EventBusPort {
   }
 }
 
+/** Reject unreadable due times before storing a row that no claim can select. */
+function validateDueTime(value: string): void {
+  if (!Number.isFinite(Date.parse(value))) throw new RangeError("Invalid outbox due time");
+}
+
 /** A row is claimable when it is due and was either never claimed or is held by an expired claim lease. */
 function isClaimable({ row, nowMs }: { row: OutboxRecord; nowMs: number }, _options = {}): boolean {
   return (row.status === "pending" || row.status === "processing") && Date.parse(row.nextAttemptAt) <= nowMs;
@@ -104,6 +109,7 @@ export class InMemoryOutbox implements OutboxPort {
    *  `event.id` is a no-op, like `SqlOutboxAdapter.enqueue`. */
   async enqueue(event: DomainEvent): Promise<void> {
     if (this.records.some((record) => record.id === event.id)) return;
+    validateDueTime(event.occurredAt);
     this.records.push({
       id: event.id,
       event,
@@ -157,6 +163,7 @@ export class InMemoryOutbox implements OutboxPort {
   ): Promise<void> {
     const row = this.records.find((r) => r.id === id);
     if (row?.status !== "processing") return;
+    if (nextStatus === "pending") validateDueTime(nextAttemptAt);
     row.status = nextStatus;
     row.lastError = error;
     row.nextAttemptAt = nextAttemptAt;

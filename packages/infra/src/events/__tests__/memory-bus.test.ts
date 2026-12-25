@@ -242,3 +242,17 @@ test("a late failure cannot requeue an event delivered after lease expiry", asyn
   await outbox.markFailed({ id, error: "late failure", nextAttemptAt: now, nextStatus: "pending" });
   assert.deepEqual(await claim(now), []);
 });
+
+test("invalid due times cannot strand an event or replace its lease", async () => {
+  const outbox = new InMemoryOutbox({ claimLeaseMs: 100 });
+  const event = { id: "invalid-time", name: "entry.published", occurredAt: "invalid", workspaceId: "workspace-1", payload: {} };
+  await assert.rejects(outbox.enqueue(event), RangeError);
+  const nowIso = "2026-02-21T00:00:00.000Z";
+  await outbox.enqueue({ ...event, occurredAt: nowIso });
+  assert.equal((await outbox.claimPending({ batchSize: 1, nowIso })).length, 1);
+  await assert.rejects(outbox.markFailed({
+    id: event.id, error: "retry", nextAttemptAt: "invalid", nextStatus: "pending",
+  }), RangeError);
+  const rows = await outbox.claimPending({ batchSize: 1, nowIso: "2026-02-21T00:00:00.100Z" });
+  assert.equal(rows[0]?.attempts, 2);
+});
