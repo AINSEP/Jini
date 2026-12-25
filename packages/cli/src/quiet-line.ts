@@ -26,7 +26,8 @@ export async function readQuietLine(
   const muted = new Writable({ write: (_chunk, _encoding, done) => done() });
   const rl = createInterface({ input, output: muted, terminal: true });
   try {
-    return await new Promise<string>((resolve) => {
+    return await new Promise<string>((resolve, reject) => {
+      rl.once('error', reject);
       rl.once('line', resolve);
       rl.once('close', () => resolve(''));
     });
