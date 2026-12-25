@@ -31,6 +31,17 @@ import { createGithubSender } from './providers/github-http.js';
 
 type JsonObject = Record<string, unknown>;
 
+class RegistryResponseFormatError extends Error {
+  readonly code = 'REGISTRY_RESPONSE_NOT_JSON';
+
+  constructor(readonly status: number) {
+    const message = 'GitHub returned a non-JSON response.';
+    // JSON.parse can quote response contents. Preserve the failure class without the body.
+    super(isOk(status) ? message : message + ' HTTP ' + status + '.', { cause: new SyntaxError('Response body is not valid JSON.') });
+    this.name = 'RegistryResponseFormatError';
+  }
+}
+
 /** Auth/endpoint config for {@link GithubApiRegistryClient}. */
 export interface GithubApiRegistryClientOptions {
   /**
@@ -294,7 +305,8 @@ async function readGithubJson<T>(resp: HttpResponse): Promise<T> {
   try {
     return JSON.parse(resp.bodyText) as T;
   } catch (cause) {
-    throw new Error('GitHub returned a non-JSON response.', { cause });
+    if (!(cause instanceof SyntaxError)) throw cause;
+    throw new RegistryResponseFormatError(resp.status);
   }
 }
 
