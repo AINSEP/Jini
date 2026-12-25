@@ -574,6 +574,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
   const lastTextTapRef = useRef<{ id: number; time: number } | null>(null);
 
   function onTextPointerDown(e: ReactPointerEvent, mark: TextMark) {
+    if (submitInFlight.current) return;
     if (editingTextId === mark.id) return;
     e.preventDefault();
     e.stopPropagation();
@@ -827,6 +828,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
     });
     if (submitInFlight.current || !canAttemptSend({ sending, canSubmitNow, action, sendDisabled })) return;
     submitInFlight.current = true;
+    textDragRef.current = null;
     setCaptureWarning(null);
     setPendingAction(action);
     let submitTimeout: ReturnType<typeof setTimeout> | undefined;
