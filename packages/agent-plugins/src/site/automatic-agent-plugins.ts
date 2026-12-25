@@ -8,6 +8,8 @@ import type { AgentPluginPreferencesPort } from './service-ports.js';
 import type { AgentPluginWorkspaceLayout } from '@jini-ai/core/contracts/headless/plugin-host';
 import type { AgentPluginGuidanceSelectionOptions } from '../lifecycle/resolve-agent-plugin-refs.js';
 
+const MAX_LATE_ANSWERS = 256;
+
 export interface AutomaticPluginDeps {
   createAutomaticAgentPluginUse: typeof createAutomaticAgentPluginUse;
   readChatAgentPluginState: typeof readChatAgentPluginState;
@@ -170,7 +172,13 @@ type HostGuidanceOptions = Pick<AgentPluginGuidanceSelectionOptions, 'isEnabled'
         ...(approvedPreferenceRevisionSeq !== undefined && { expectedRevisionSeq: approvedPreferenceRevisionSeq }) }),
       publish: async value => {
         if (abort.signal.aborted) return;
-        if (!entry.attempts.size) lateAnswers.set(chatKey(context), value.state);
+        if (!entry.attempts.size) {
+          const key = chatKey(context);
+          lateAnswers.delete(key);
+          lateAnswers.set(key, value.state);
+          const oldest = lateAnswers.keys().next();
+          if (lateAnswers.size > MAX_LATE_ANSWERS && !oldest.done) lateAnswers.delete(oldest.value);
+        }
         await entry.context.publish({ conversationId: context.conversationId, ...value });
       },
     } });
