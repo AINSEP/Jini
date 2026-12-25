@@ -83,11 +83,15 @@ export function createEmbedSendAgentControl(
   let pending: { resolve: () => void; reject: (error: Error) => void } | null = null;
   return { enabled: true, bridgeAccess: {
     subscribe: onAction => {
+      let disposed = false;
       const dispose = installEmbedSendBridge({ root, enabled: true, requestEventName, readyMessageType, send: ({ text }) => new Promise<void>((resolve, reject) => {
+        if (disposed) { reject(new Error(unmountedMessage)); return; }
         pending = { resolve, reject };
         onAction({ invocationId, capabilityId, input: { prompt: text } });
       }) }, _optional.busyMessage === undefined ? {} : { busyMessage: _optional.busyMessage });
       return () => {
+        if (disposed) return;
+        disposed = true;
         dispose();
         pending?.reject(new Error(unmountedMessage));
         pending = null;
