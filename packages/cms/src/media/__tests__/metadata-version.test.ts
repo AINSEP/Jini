@@ -42,7 +42,7 @@ test("empty and unchanged metadata patches preserve the full record without savi
   const { deps, media, input } = fixture();
   const save = vi.spyOn(deps.mediaRepo, "saveIfVersion");
   const basis = { ...input, expectedVersion: media.version };
-  for (const patch of [{}, { title: `  ${media.title}  ` }]) {
+  for (const patch of [{}, { description: undefined }, { title: `  ${media.title}  ` }]) {
     const result = await updateMediaMetadata({ deps, input: { ...basis, ...patch } });
     expect(result.media).toStrictEqual(media);
   }
