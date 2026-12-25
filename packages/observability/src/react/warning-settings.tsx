@@ -86,8 +86,10 @@ function SettingsForm({ value, translate, saving }: Pick<WarningSettingsControl,
 }
 
 /** The form starts again when the settings in force change. */
-export function WarningSettingsCard({ value, onSave, translate = key => key }: WarningSettingsCardProps) {
-  const saving = useSave<RunawaySettings>(onSave, 'observability_warning_settings_save_failed');
+export function WarningSettingsCard({ value, onSave, translate = key => key, useSaveHook = useSave }: WarningSettingsCardProps & {
+  useSaveHook?: typeof useSave<RunawaySettings> | undefined;
+}) {
+  const saving = useSaveHook(onSave, 'observability_warning_settings_save_failed');
   return <SettingsForm key={JSON.stringify(value)} value={value} translate={translate} saving={saving} />;
 }
 
