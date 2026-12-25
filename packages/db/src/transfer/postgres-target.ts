@@ -119,15 +119,33 @@ const spawnPsql: PsqlSpawn = (args, { env }) =>
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- Operator-installed psql intentionally resolves through the trusted host PATH; connection input supplies PG fields, never the executable or PATH.
   spawn("psql", args, { env, stdio: ["pipe", "pipe", "pipe"] });
 
+const MAX_QUERY_OUTPUT_CHARS = 16 * 1024 * 1024;
+const MAX_DIAGNOSTIC_CHARS = 64 * 1024;
+
 function runPsql(env: Record<string, string>, args: readonly string[], chunks: Iterable<string> | null, launch: PsqlSpawn): Promise<TargetResult<string>> {
   return new Promise((resolve) => {
     const child = launch(["-X", "-q", "-v", "ON_ERROR_STOP=1", ...args], { env });
     let stdout = "";
     let stderr = "";
-    child.stdout.setEncoding("utf8").on("data", (data: string) => (stdout += data));
-    child.stderr.setEncoding("utf8").on("data", (data: string) => (stderr += data));
+    let outputExceeded = false;
+    child.stdout.setEncoding("utf8").on("data", (data: string) => {
+      if (chunks !== null || outputExceeded) return;
+      if (stdout.length + data.length > MAX_QUERY_OUTPUT_CHARS) {
+        outputExceeded = true;
+        stdout = "";
+      } else {
+        stdout += data;
+      }
+    });
+    child.stderr.setEncoding("utf8").on("data", (data: string) => {
+      if (stderr.length < MAX_DIAGNOSTIC_CHARS) stderr += data.slice(0, MAX_DIAGNOSTIC_CHARS - stderr.length);
+    });
     child.on("error", () => resolve({ ok: false, error: "psql could not be started" }));
-    child.on("close", (code) => resolve(code === 0 ? { ok: true, value: stdout } : failureFrom({ stderr })));
+    child.on("close", (code) => {
+      if (code !== 0) resolve(failureFrom({ stderr }));
+      else if (outputExceeded) resolve({ ok: false, error: "psql query output exceeded the size limit" });
+      else resolve({ ok: true, value: stdout });
+    });
     child.stdin.on("error", () => undefined);
     void (async () => {
       for (const chunk of chunks ?? []) {
