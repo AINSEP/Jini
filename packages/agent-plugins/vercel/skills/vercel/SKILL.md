@@ -41,8 +41,18 @@ This file is what is particular to Vercel.
   updates the same project.
 - **Security headers:** this plugin writes them into a root `vercel.json`; a `vercel.json` in the site
   itself is replaced.
-- **Production, every time:** each publish is a production deployment, so it updates the live
-  `<project>.vercel.app` address, not a preview.
+- **Production, every time:** each publish is a production deployment, so it updates the live site
+  (its custom domain, or `<project>.vercel.app`), not a preview.
+- **Public address:** the canonical link, `og:url` and sitemap use the site's own custom domain when it
+  is attached to the Vercel project, verified, and Vercel reports its DNS as set up. Otherwise they use
+  `<project>.vercel.app`. With several such domains the shortest name wins (`example.com` before
+  `www.example.com`), then alphabetical order. A domain that is verified but whose DNS is not set up yet
+  is skipped, so after the person fixes the DNS they publish again to switch the address. If Vercel
+  cannot be asked (a rate limit, an outage, a timeout) the check is retried once after a short wait, and
+  if that fails too the publish still succeeds with `<project>.vercel.app`: publishing again retries.
+  Whenever a custom domain is passed over this way, the publish result carries plain-words notes in
+  `providerMetadata.publicAddressNotes` (which domain, which address was used instead, what to do);
+  tell the person what they say. Redirecting, wildcard, branch-only and unverified domains are never used.
 - **Only changed files upload.** Files go up one by one, keyed by their fingerprint. If Vercel says some
   are missing when the deployment is created, the host sends exactly those and tries once more.
 - **Deployment Protection:** new Vercel projects often require a Vercel login to view. The host detects that

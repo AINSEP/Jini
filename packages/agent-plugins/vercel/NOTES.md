@@ -7,6 +7,27 @@ behaviours generically; the vendor detail lives here.
 - **Project name.** The publish label seeds the Vercel project name (sanitized by `safeVercelProjectName`).
 - **Security headers.** Rendered into a root `vercel.json` from the publish's `responseHeaders`
   (`targets/vercel.mjs`).
+- **Public address.** `resolvePublicUrl` (`targets/vercel.mjs`) reads the project's verified, production,
+  non-redirecting domains (`GET /v9/projects/<name>/domains`; refuses more than 100, or none). It drops
+  branch and wildcard domains, then prefers a custom domain over `<project>.vercel.app`. Custom domains
+  are tried shortest name first, then alphabetically (never in API order), and one wins only if
+  `GET /v6/domains/<domain>/config` says `misconfigured: false`: `verified` on the domains list means
+  ownership, not that DNS points at Vercel, and an unconfirmed domain would put another host's address in
+  canonical, `og:url` and the sitemap. At most 5 domains are checked, stopping at the first that passes.
+  A check has three answers. Live and not live are Vercel's verdict (`misconfigured` false or true); a
+  refusal or a missing domain (403, 404, any other 4xx) or a redirect also counts as not live, because
+  asking again would not change it, and the next domain is tried. Unknown is a rate limit (429), 408, a
+  5xx, a timeout, a network error, or a body with no verdict: it is asked once more after
+  `VERCEL_DNS_RETRY_WAIT_MS` (through the kit's `sleep`), and if it is still unknown the checks stop
+  there, so one bad moment cannot move a live site to another domain's address by luck. No check ever
+  fails the publish. Nothing confirmed: `<project>.vercel.app`, else the first custom domain (no new
+  refusal). A domain behind a proxy that Vercel reports as misconfigured stays on `<project>.vercel.app`.
+- **Public address notes.** When a custom domain was passed over for `<project>.vercel.app`, `resolvePublicUrl`
+  keeps plain-words notes (which host, which address was used instead, publish again) and `publish()`
+  adds them as `providerMetadata.publicAddressNotes` on every result it returns. The host passes
+  `providerMetadata` through to the publish tool result, so the assistant sees them; the host's own
+  publish message and card do not show it. The notes never change `status` or `statusMessage`. A site with
+  no `<project>.vercel.app` name gets no note: it uses its custom domain as before, so nothing switched.
 - **Base path.** Served at the root, so no base path is set.
 - **Deploy poll.** A publish blocks on Vercel's deployment poll (up to about a minute).
 - **Errors.** No code path puts `credential.token` into a `DeployError` message (verified when core's

@@ -3332,6 +3332,10 @@
     {
       "id": "11ab610dd95b",
       "reason": "Shared admission now filters generic attributes. The new join comment keeps the rule for known identity fields."
+    },
+    {
+      "id": "3f86ea85ecc6",
+      "reason": "Rewritten in place on resolveVercelPublicUrl. Its first sentence (actual domain evidence, never a name-derived hostname; preparation stays inside this provider) is still there word for word. The old complexity line is no longer true: the lookup now also makes a few capped DNS checks for custom domains, and only inventory errors propagate. The new comment states both."
     }
   ]
 }
