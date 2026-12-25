@@ -4,7 +4,9 @@ import { SECRET_PATTERNS, redactSecretShapes } from '../redaction/secrets-only.j
 import { redactText } from '../redaction.js';
 
 // PARITY: reviewed credential sources; PEM consumes complete or truncated bodies, not only headers,
-// and leaves a bare mention alone. A key printed with line numbers counts as one body.
+// and leaves a bare mention alone. A key printed with line numbers counts as one body, whether the number
+// is followed by a divider sign or by spaces alone, a single one included. A header line or placeholder
+// that quotes a later key's BEGIN line takes that whole block with it.
 it('pins all eleven credential regex sources byte for byte', () => {
   const expected = [
   "(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])",
@@ -17,7 +19,7 @@ it('pins all eleven credential regex sources byte for byte', () => {
   "(?<![A-Za-z0-9-])xox[baprs]-[A-Za-z0-9-]{12,}",
   "(?<![0-9A-Z])AKIA[0-9A-Z]{16}(?![0-9A-Z])",
   "(?<![A-Za-z0-9+/=])fm2_[A-Za-z0-9+/=]{20,}",
-  "-----BEGIN ([A-Z ]*)PRIVATE KEY-----(?:(?:(?!-----BEGIN [A-Z ]*PRIVATE KEY-----)[\\s\\S])*?-----END \\1PRIVATE KEY-----|(?:(?:(?:\\n|\\\\+n)[ \\t]*\\d{1,20}(?:(?= {2})| ?(?:[\\t→|│:]|-(?=-----END )|-(?!----)))|[\\s\"'\\x60,>|#*;.…]|\\\\+[nrt\"]|<[^<>\\r\\n]{0,80}>|\\+(?=[ \\t])|\\/\\/(?=[ \\t])|-(?!----))*(?:(?:Proc-Type|DEK-Info|Version|Comment|Charset|Hash|MessageID|Subject)[ \\t]*:[^\\r\\n\\\\\"']*(?=[\\r\\n\\\\\"']|$)|-----END [A-Z ]*-----|(?:(?:MI|MH|MC|b3Bl)(?:[A-Za-z0-9+\\/=]|\\\\\\/)*(?!(?:[A-Za-z0-9+\\/=]|\\\\\\/))|(?:[A-Za-z0-9+\\/=]|\\\\\\/){16,}(?!(?:[A-Za-z0-9+\\/=]|\\\\\\/))|(?:[A-Za-z0-9+\\/=]|\\\\\\/)+(?=[ \\t]*(?:[\\r\\n\"'\\x60…]|\\\\(?=[^\\/])|\\.\\.|-----|$)))(?:\\.\\.\\.|…)?))+)"
+  "-----BEGIN ([A-Z ]*)PRIVATE KEY-----(?:(?:(?!-----BEGIN [A-Z ]*PRIVATE KEY-----)[\\s\\S])*?-----END \\1PRIVATE KEY-----|(?:(?:(?:\\n|\\\\+n)[ \\t]*\\d{1,20}(?:(?= (?!(?:[\\t→|│:]|-(?=-----END )|-(?!----))))| ?(?:[\\t→|│:]|-(?=-----END )|-(?!----)))|[\\s\"'\\x60,>|#*;.…]|\\\\+[nrt\"]|<(?![^<>\\r\\n]{0,80}?-----BEGIN (?<tagged>[A-Z ]*)PRIVATE KEY-----(?:(?!-----BEGIN [A-Z ]*PRIVATE KEY-----)[\\s\\S])*?-----END \\k<tagged>PRIVATE KEY-----)[^<>\\r\\n]{0,80}>|\\+(?=[ \\t])|\\/\\/(?=[ \\t])|-(?!----))*(?:(?:(?:Proc-Type|DEK-Info|Version|Comment|Charset|Hash|MessageID|Subject)[ \\t]*:[^\\r\\n\\\\\"']*?|<[^<>\\r\\n]{0,80}?)-----BEGIN (?<quoted>[A-Z ]*)PRIVATE KEY-----(?:(?!-----BEGIN [A-Z ]*PRIVATE KEY-----)[\\s\\S])*?-----END \\k<quoted>PRIVATE KEY-----(?:\\\\\\/|[^\\r\\n\\\\\"'])*|(?:(?:Proc-Type|DEK-Info|Version|Comment|Charset|Hash|MessageID|Subject)[ \\t]*:[^\\r\\n\\\\\"']*(?=[\\r\\n\\\\\"']|$)|-----END [A-Z ]*-----|(?:(?:MI|MH|MC|b3Bl)(?:[A-Za-z0-9+\\/=]|\\\\\\/)*(?!(?:[A-Za-z0-9+\\/=]|\\\\\\/))|(?:[A-Za-z0-9+\\/=]|\\\\\\/){16,}(?!(?:[A-Za-z0-9+\\/=]|\\\\\\/))|(?:[A-Za-z0-9+\\/=]|\\\\\\/)+(?=[ \\t]*(?:[\\r\\n\"'\\x60…]|\\\\(?=[^\\/])|\\.\\.|-----|$)))(?:\\.\\.\\.|…)?)))+)"
 ];
   expect(SECRET_SHAPE_PATTERNS.map(({ pattern }) => pattern.source)).toEqual(expected);
   expect(SECRET_PATTERNS.map(({ pattern }) => pattern.source)).toEqual(expected);
