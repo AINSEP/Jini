@@ -15,13 +15,15 @@ import { useChangeUsername as useChangeUsernameDefault } from "./use-change-user
  * @complexity O(1) requests (two, concurrent).
  */
 async function loadGrantOptions(port: UsersPort): Promise<{ roles: AdminRole[]; policies: AdminPolicy[] } | null> {
-  function forbiddenOrThrow(error: unknown): null {
-    if (error && typeof error === "object" && "status" in error && error.status === 403) return null;
-    throw error;
+  async function lookup<T>(read: () => Promise<T>): Promise<T | null> {
+    try { return await read(); } catch (error) {
+      if (error && typeof error === "object" && "status" in error && error.status === 403) return null;
+      throw error;
+    }
   }
   const [roles, policies] = await Promise.all([
-    port.listRoles({}).catch(forbiddenOrThrow),
-    port.listPolicies({}).catch(forbiddenOrThrow),
+    lookup(() => port.listRoles({})),
+    lookup(() => port.listPolicies({})),
   ]);
   return roles && policies ? { roles: roles.roles, policies: policies.policies } : null;
 }
