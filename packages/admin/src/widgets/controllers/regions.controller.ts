@@ -20,15 +20,18 @@ export function createWidgetRegionsController({ api }: { api: AdminWidgetsPort }
     }
   }
   async function bind(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
-    const regionKey = store.getSnapshot().newRegionKey.trim();
+    const { newRegionKey } = store.getSnapshot();
+    const regionKey = newRegionKey.trim();
+    const isCurrent = () => !store.signal.aborted && store.getSnapshot().newRegionKey === newRegionKey;
     if (!regionKey) return;
     store.set({ patch: { binding: true, error: null } });
     try {
       await api.bindWidgetRegion({ regionKey }, { signal: store.signal });
+      if (!isCurrent()) return;
       store.set({ patch: { newRegionKey: '' } });
       navigate?.(`/widgets/regions/${encodeURIComponent(regionKey)}`);
     } catch (error) {
-      store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('bind failed') }) } });
+      if (isCurrent()) store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('bind failed') }) } });
     } finally { store.set({ patch: { binding: false } }); }
   }
   return {

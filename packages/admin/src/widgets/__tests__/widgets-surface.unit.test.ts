@@ -188,3 +188,18 @@ it("writes a trimmed region key to the in-memory service, clears it and navigate
   expect(controller.getSnapshot()).toMatchObject({ error: null, newRegionKey: "", binding: false });
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/widgets/regions/footer-widgets");
 });
+
+it('preserves a newer region draft and skips stale navigation', async () => {
+  const navigate = vi.fn();
+  const controller = createWidgetRegionsController({ api: createMemoryWidgetsApi() }, { navigate });
+  controller.setNewRegionKey({ value: 'footer' });
+  const first = controller.bind();
+  controller.setNewRegionKey({ value: 'header' });
+  await first;
+  expect(controller.getSnapshot()).toMatchObject({ newRegionKey: 'header', binding: false });
+  expect(navigate).not.toHaveBeenCalled();
+  const second = controller.bind();
+  controller.dispose();
+  await second;
+  expect(navigate).not.toHaveBeenCalled();
+});
