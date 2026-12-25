@@ -7,7 +7,7 @@ import { asRecord, readManifest, type ThemeFont } from '../manifest.js';
 import { imageMimeType, readBackdrop, type ThemeBackdrop } from '../images.js';
 import { checkThemePackage, exportPackage, toBase64, type CheckedPackage, type ExportedTheme, type LookOptions } from '../package.js';
 import { decodeFonts, decodeImages, readFonts, readImages } from './font-data.js';
-import { appearanceState, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
+import { appearanceState, awaitThemeReads, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
   type AppearanceStore, type StoreContext, type Stored } from './storage.js';
 
 export { createAppearanceToolRegistrations } from './tools.js';
@@ -121,7 +121,7 @@ async function persistPackageFiles(store: AppearanceStore, theme: ImportedTheme,
 }
 
 async function deleteThemeFiles(store: AppearanceStore, theme: ImportedTheme): Promise<Rollback> {
-  const backups = await Promise.all(themeFileKeys(theme).map(async key => ({ key, bytes: (await store.read(key))?.slice() })));
+  const backups = await awaitThemeReads(themeFileKeys(theme).map(async key => ({ key, bytes: (await store.read(key))?.slice() })));
   const restore = async (): Promise<void> => {
     // Keep the original removal or settings error if restoration also encounters a storage fault.
     await Promise.allSettled(backups.flatMap(({ key, bytes }) => bytes ? [store.write(key, bytes)] : []));

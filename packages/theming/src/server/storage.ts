@@ -13,6 +13,16 @@ export type AppearanceStore = {
   remove(key: string): Promise<void>;
 };
 
+/** A failed read must not release the store lock while sibling reads are still in flight. */
+export async function awaitThemeReads<T>(reads: Promise<T>[]): Promise<T[]> {
+  try {
+    return await Promise.all(reads);
+  } catch (error) {
+    await Promise.allSettled(reads);
+    throw error;
+  }
+}
+
 export type StoreContext = {
   store: AppearanceStore; themes: readonly BuiltInTheme[]; defaults: AppearanceSettings;
   options: ThemeCssOptions & {
