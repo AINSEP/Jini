@@ -51,6 +51,13 @@ describe('AttachmentPreviewModal', () => {
     render(<AttachmentPreviewModal attachment={attachment} onClose={vi.fn()} />);
   }
 
+  it('announces loading and an empty file in the preview', async () => {
+    openText('empty.txt', '');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(await screen.findByText('This file is empty.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('region', { name: 'Scrollable text preview' })).not.toBeInTheDocument();
+  });
+
   it('renders CSV column headers and preserves quoted commas, newlines, and escaped quotes', async () => {
     openText('Rows.CSV', 'Name,Notes\r\n"Ada, Jr.","line 1\r\nline ""2"""\r\n');
     const table = await screen.findByRole('table', { name: 'Rows.CSV' });
