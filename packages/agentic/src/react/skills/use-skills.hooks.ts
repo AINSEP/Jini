@@ -81,8 +81,11 @@ function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, use
   const write = useFetchMutation({ run: ({ input }: { input: () => Promise<unknown> }) => input() });
   const [removing, setRemoving] = useState<InstalledSkill | null>(null);
   const [busy, setBusy] = useState(false);
+  const changeLock = useRef(false);
 
   async function change({ work }: { work: () => Promise<unknown> }, _optional = {}) {
+    if (changeLock.current) return;
+    changeLock.current = true;
     setError(null);
     setBusy(true);
     try {
@@ -95,11 +98,12 @@ function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, use
         setError(describeFailure({ error: e, message: "Could not change skill.", t }).message);
       }
     } finally {
+      changeLock.current = false;
       if (mounted.current) setBusy(false);
     }
   }
 
-  const onCancelRemove = useCallback(() => { if (!busy) setRemoving(null); }, [busy]);
+  const onCancelRemove = useCallback(() => { if (!changeLock.current) setRemoving(null); }, []);
   const confirmation = useSkillConfirmationHook({ active: removing !== null, onCancel: onCancelRemove });
   function onConfirmRemove() {
     if (removing) {
