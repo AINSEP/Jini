@@ -1,7 +1,7 @@
 /** @file The memory of this one process, judged by the support bundle's growth detector. It says on
  * every reading whether memory is still past a limit; showing it once a day is the watch's job. */
 import type { RunawaySettings } from '@jini-ai/core/contracts/observability-module';
-import { createMemoryGrowthDetector, memorySeriesFloorsMb } from '../support-bundle/memory-growth.js';
+import { createMemoryGrowthDetector, memorySeriesFloorsMb } from '../memory-growth.js';
 import type { Met } from './meters.js';
 
 const MB = 1_000_000;

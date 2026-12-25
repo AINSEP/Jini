@@ -43,7 +43,7 @@ export const warningSettingsTool: AgentToolDefinition = {
   description: `Changes when this app warns about repeating calls, a busy processor, freezes or growing memory or storage.
 Use when: The user says the app warns too often or too late, wants these warnings on or off, or says that some repeated work is meant to run.
 Don't use when: You only want to see the limits (use observability_read_warning_settings) or the warnings themselves (use observability_read_warnings). This does not stop any work.
-Arguments: Give at least one field; only those given change. ${Object.keys(properties).join(", ")}. expected replaces the whole list, so read it with observability_read_warning_settings first and pass it with the added name.
+Arguments: Give at least one field; only those given change. enabled, repeatPerSecond, repeatMinutes, repeatEvenness, repeatTimesUsual, expected, cpuCores, cpuMinutes, cpuWindowMinutes, freezesPerHour, memoryGrowthMb, memoryLimitMb, storageHourlyMb, storageJumpMb, interruptAfterMinutes. expected replaces the whole list, so read it with observability_read_warning_settings first and pass it with the added name.
 Returns: { settings }, the limits now in force.
 Side effects: Saves the changed limits in the app and applies them at once. It sends nothing outside.
 Fails when: No field is given, a field is unknown or a value is out of range, so nothing changes (ToolInputError), or the caller lacks system.write permission (OBSERVABILITY_FORBIDDEN).

@@ -107,6 +107,8 @@ test("the warning limits tools show and change what the host keeps, and refuse w
     warningSettings: { read: () => DEFAULT_RUNAWAY_SETTINGS, save: changes => { saved.push(changes); } } });
   const read = registrations.find(entry => entry.descriptor.id === "observability_read_warning_settings")!;
   const tool = registrations.find(entry => entry.descriptor.id === "observability_change_warning_settings")!;
+  // The description is one whole literal, so a new setting must be written into it by hand.
+  for (const name of Object.keys(DEFAULT_RUNAWAY_SETTINGS)) assert.match(tool.descriptor.description ?? "", new RegExp(`\\b${name}\\b`));
   assert.deepEqual(read.descriptor.metadata?.approval, { class: "read", confirmation: "direct" });
   assert.deepEqual(await read.handler(context(undefined)), { settings: DEFAULT_RUNAWAY_SETTINGS });
   await assert.rejects(() => read.handler(context({ freezesPerHour: 5 })), /takes no arguments/);
