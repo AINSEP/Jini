@@ -13,7 +13,8 @@ export function useNativeDialog(required: DialogProps, optional: {
 } = {}) {
   const dialogRef = useRef<HTMLDialogElement>(null), opener = useRef<Element | null>(null), titleId = useId();
   const attrs = useControlAttrs(required, { part: 'dialog' });
-  const closeAttrs = childControlAttrs({ parent: required, attrs, action: 'close' }, { label: required.closeLabel ?? 'Close' });
+  const closeLabel = required.closeIcon && !required.closeLabel?.trim() ? 'Close' : required.closeLabel ?? 'Close';
+  const closeAttrs = childControlAttrs({ parent: required, attrs, action: 'close' }, { label: closeLabel });
   const frameAttrs = required.agentHandle === false || required.attrs?.['data-agent-private'] !== undefined ? attrs : required.attrs;
   useImperativeHandle(required.ref, () => dialogRef.current!, []);
   useLayoutEffect(() => {
@@ -36,7 +37,7 @@ export function useNativeDialog(required: DialogProps, optional: {
     };
     // Open is the transition boundary: editing content must not recapture the original trigger.
   }, [required.open]);
-  return { title: required.title, children: required.children, titleId, closeLabel: required.closeLabel ?? 'Close',
+  return { title: required.title, children: required.children, titleId, closeLabel,
     closeProps: { ...(required.agentHandle === false ? { agentHandle: false as const } : {}), className: 'jini-dialog-close', variant: 'secondary' as const, attrs: { ...closeAttrs, 'data-jini-part': 'kit.dialog-close' }, disabled: !!required.pending, onPress: () => { if (!required.pending) required.onClose({}); } },
     props: { 'aria-labelledby': titleId, 'data-jini-part': 'kit.dialog', ...frameAttrs, className: `jini-dialog ${required.className ?? ''}`.trim(), ref: dialogRef, tabIndex: -1,
       'aria-busy': required.pending,
