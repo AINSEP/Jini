@@ -81,7 +81,12 @@ const PREVIEW_PANE_STYLE: CSSProperties = { flex: 1, minWidth: 0, minHeight: 0 }
  */
 export function VibecodingWorkbench({ session, documentHtml, className, style, useVibecodingSessionHook = useVibecodingSession }: VibecodingWorkbenchProps & { useVibecodingSessionHook?: typeof useVibecodingSession }) {
   const { parts, partContent, canUndo, canRedo, lastError, readPart, undo, redo } = useVibecodingSessionHook({ session });
-  const [selectedId, setSelectedId] = useState<PartId | null>(null);
+  const [selection, setSelection] = useState<{ session: VibecodingSession; id: PartId } | null>(null);
+  const selectedId = selection?.session === session && parts.some(part => part.id === selection.id)
+    ? selection.id : null;
+  useEffect(() => {
+    if (selectedId === null) setSelection(null);
+  }, [selectedId]);
   const [selectedContent, setSelectedContent] = useState<string | undefined>(undefined);
   const [contentLoading, setContentLoading] = useState(false);
 
@@ -137,7 +142,7 @@ export function VibecodingWorkbench({ session, documentHtml, className, style, u
           <PartsViewer
             parts={parts}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={id => setSelection({ session, id })}
             // Conditionally spread rather than `content={selectedContent}`: this workspace's
             // `exactOptionalPropertyTypes` treats an explicit `undefined` value as distinct from an
             // omitted key, and `PartsViewerProps.content` means the latter. Mirrors the same
