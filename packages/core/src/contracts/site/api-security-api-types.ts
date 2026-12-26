@@ -83,8 +83,10 @@ export interface AdminPublishCredentialVerification {
 /** The body a create/update sends to configure ONE provider's connection: its id plus the flat
  *  string fields that host's credential descriptor declares ({@link AdminPublishTargetCredentialSpec}).
  *  The server validates them against the descriptor and drops undeclared keys. */
-/** An update can use null to remove a declared optional secret. */
-export type AdminPublishConnectionInput = { providerId: AdminPublishCredentialProviderId } & Readonly<Record<string, string | null>>;
+export type AdminPublishConnectionInput = { providerId: AdminPublishCredentialProviderId } & Readonly<Record<string, string>>;
+
+/** A connection update can use null to remove a declared optional secret. */
+export type AdminPublishConnectionUpdateInput = { providerId: AdminPublishCredentialProviderId } & Readonly<Record<string, string | null>>;
 
 /**
  * The server's own execution capability for THIS instance — never derived client-side from

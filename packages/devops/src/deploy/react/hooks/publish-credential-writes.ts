@@ -3,7 +3,7 @@ import type { AdminPublishCredentialProviderId, AdminPublishCredentialSummary, A
 import type { AdminPublishTargetCredentialSpec } from "../rules.js";
 import type { Translate } from "@jini-ai/core/text";
 import type { usePublishCredentials, RowFormState } from "./use-publish-credentials.hooks.js";
-import { defaultCredentialForProvider, credentialFormReadyToSave, buildCredentialConnectionInput, PUBLISH_CREDENTIAL_ROW_LABEL } from "../rules.js";
+import { defaultCredentialForProvider, credentialFormReadyToSave, buildCredentialConnectionInput, buildCredentialConnectionUpdate, PUBLISH_CREDENTIAL_ROW_LABEL } from "../rules.js";
 import { patchRow, rowFormStateFor, rowFormStateAfterSave } from "./publish-credential-draft.js";
 
 /** Translates a rejected create/update into the exact string {@link usePublishCredentials}'s `save`
@@ -61,10 +61,10 @@ export async function save(state: Pick<Parameters<typeof usePublishCredentials>[
 
     patchRow({ setFormStates, providerId, patch: (current) => ({ ...current, saving: true, error: null }) });
     try {
-      const connection = buildCredentialConnectionInput({ providerId, spec, values, updating: existing !== undefined });
+      const draft = { providerId, spec, values };
       const { verification, ...saved } = existing
-        ? await port.updateCredential({ id: existing.id, input: { connection } })
-        : await port.createCredential({ label: PUBLISH_CREDENTIAL_ROW_LABEL, connection });
+        ? await port.updateCredential({ id: existing.id, input: { connection: buildCredentialConnectionUpdate(draft) } })
+        : await port.createCredential({ label: PUBLISH_CREDENTIAL_ROW_LABEL, connection: buildCredentialConnectionInput(draft) });
       // The response's summary predates the server's own `healAccountLabel` write in the same request.
       const result = verifiedCredentialSummary({ saved, verification });
       setCredentials((prev) => {

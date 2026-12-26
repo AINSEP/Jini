@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
-import type { AdminPublishCredentialProviderId, AdminPublishCredentialSummary, AdminPublishCredentialVerification, AdminPublishExecutionMode, AdminPublishConnectionInput } from "@jini-ai/core/contracts/site/api-security-api-types";
+import type { AdminPublishCredentialProviderId, AdminPublishCredentialSummary, AdminPublishCredentialVerification, AdminPublishExecutionMode, AdminPublishConnectionInput, AdminPublishConnectionUpdateInput } from "@jini-ai/core/contracts/site/api-security-api-types";
 import type { AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor } from "../rules.js";
 import type { Translate } from "@jini-ai/core/text";
 import { credentialsForProvider } from "../rules.js";
@@ -170,7 +170,7 @@ export function usePublishCredentials({ port, t, locale, targets, hooks, deps }:
   port: {
     listCredentials: () => Promise<{ credentials: AdminPublishCredentialSummary[]; executionMode: AdminPublishExecutionMode }>;
     createCredential: (required: { label: string; connection: AdminPublishConnectionInput; isDefault?: boolean }) => Promise<AdminPublishCredentialSummary & { verification?: AdminPublishCredentialVerification }>;
-    updateCredential: (required: { id: string; input: { label?: string; connection?: AdminPublishConnectionInput; isDefault?: boolean } }) => Promise<AdminPublishCredentialSummary & { verification?: AdminPublishCredentialVerification }>;
+    updateCredential: (required: { id: string; input: { label?: string; connection?: AdminPublishConnectionUpdateInput; isDefault?: boolean } }) => Promise<AdminPublishCredentialSummary & { verification?: AdminPublishCredentialVerification }>;
     deleteCredential: (required: { id: string }) => Promise<void>;
     verifyCredential: (required: { id: string }) => Promise<AdminPublishCredentialVerification>;
   };

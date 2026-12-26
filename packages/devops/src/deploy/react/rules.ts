@@ -1,4 +1,4 @@
-import type { AdminPublishConnectionInput, AdminPublishCredentialProviderId, AdminPublishCredentialSummary, AdminPublishCredentialVerification, AdminPublishExecutionMode } from "@jini-ai/core/contracts/site/api-security-api-types";
+import type { AdminPublishConnectionInput, AdminPublishConnectionUpdateInput, AdminPublishCredentialProviderId, AdminPublishCredentialSummary, AdminPublishCredentialVerification, AdminPublishExecutionMode } from "@jini-ai/core/contracts/site/api-security-api-types";
 import type { DeploymentEnvVarStatus, DeploymentOverviewSnapshot } from "@jini-ai/core/contracts/site/cms-system-deploy";
 import type { ExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run";
 
@@ -165,20 +165,26 @@ export function credentialFormReadyToSave(
   return (values[spec.tokenField] ?? "").trim() !== "" && requiredFieldsFilled({ fields: spec.fields, values });
 }
 
-/** The wire connection includes declared values and explicit removals on update. */
+/** The wire connection contains only declared, non-blank values. */
 export function buildCredentialConnectionInput(
-  { providerId, spec, values, updating = false }: { providerId: AdminPublishCredentialProviderId; spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string | null>>; updating?: boolean },
+  { providerId, spec, values }: { providerId: AdminPublishCredentialProviderId; spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string | null>> },
   _options = {},
 ): AdminPublishConnectionInput {
-  const fields: Record<string, string | null> = declaredFieldValues({ fields: spec.fields, values });
+  const fields = declaredFieldValues({ fields: spec.fields, values });
   // tokenField is authoritative even for a descriptor that omitted its secret flag.
   const token = values[spec.tokenField] ?? "";
   if (token === "") delete fields[spec.tokenField];
   else fields[spec.tokenField] = token;
-  if (updating) {
-    for (const field of clearedCredentialFields(spec, values)) fields[field.name] = null;
-  }
   return { ...fields, providerId };
+}
+
+/** An update keeps blank secrets and sends null for explicitly removed optional secrets. */
+export function buildCredentialConnectionUpdate(
+  required: Parameters<typeof buildCredentialConnectionInput>[0], _optional: Record<string, never> = {},
+): AdminPublishConnectionUpdateInput {
+  const connection = buildCredentialConnectionInput(required);
+  const removed = clearedCredentialFields(required.spec, required.values);
+  return { ...connection, ...Object.fromEntries(removed.map(field => [field.name, null])) };
 }
 
 /** The project-name field's label and help. The same wire field means a different thing per host
