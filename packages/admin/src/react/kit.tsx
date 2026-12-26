@@ -31,7 +31,7 @@ import type { ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/exec
 import type { QueryKey } from '@jini-ai/core/fetch';
 
 import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorTarget, Locale, SettingsDialogTab, AdminKitComponents, KitCodeHighlighter } from './kit-components.js';
-import { resolveAdminKit, type AdminKitInput } from './kit-validation.js';
+import { resolveAdminKit, scopeAdminKit, type AdminKitInput } from './kit-validation.js';
 export type * from './kit-components.js';
 
 /* ---------- hooks ---------- */
@@ -469,6 +469,13 @@ export function useAdminKit(): AdminKit {
   if (!kit) throw new Error('@jini-ai/admin screens need <AdminKitProvider kit={...}> above them. '
     + 'The host builds the kit from its UI library and mounts it once at its root.');
   return kit;
+}
+
+/** Override component bindings within a screen. Remount the provider to change bindings. */
+export function AdminScreenKitProvider(required: { components: Partial<AdminKitComponents>; children: ReactNode }) {
+  const inherited = useAdminKit();
+  const [kit] = useState(() => scopeAdminKit(inherited, required.components));
+  return <AdminKitContext.Provider value={kit}>{required.children}</AdminKitContext.Provider>;
 }
 
 /** For a slot with a built-in fallback: null instead of a throw when nothing provides a kit. */
