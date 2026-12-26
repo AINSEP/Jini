@@ -83,6 +83,23 @@ it('masks secrets and contact details by default, and keeps ids, times, ports an
   expect(calls).toEqual([['log', [message]]]);
 });
 
+it.each(['password=', 'password: ', 'Authorization: ', 'password=['])(
+  'masks every word of a multiply escaped %s value before printing or capturing it',
+  (label) => {
+    const { target, calls } = fakeConsole();
+    const { buffer, lines } = fakeBuffer();
+    installConsoleTee({ buffer }, { target });
+    const quote = String.fromCharCode(92).repeat(15) + '"';
+    const first = ['b7', 'willow'].join('');
+    const second = ['h4', 'maple'].join('');
+    const close = label.endsWith('[') ? ']' : '';
+    target.warn(`connection rejected ${label}${quote}${first} ${second}${quote}${close} status=failed`);
+    const expected = `connection rejected ${label}${quote}[REDACTED:labeled_secret]${quote}${close} status=failed`;
+    expect(lines[0]!.message).toBe(expected);
+    expect(calls).toEqual([['warn', [expected]]]);
+  },
+);
+
 it('emits only the fixed placeholder when the redactor throws, and never throws', () => {
   const { target, calls } = fakeConsole();
   const { buffer, lines } = fakeBuffer();

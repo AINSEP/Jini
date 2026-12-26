@@ -64,6 +64,7 @@ export function createCommerceModule<Kernel extends PaymentsMigrationKernel>(
     active: parts.isActive, warn: parts.warn,
     ...createSettlement({ parts, bindings }),
   }, {
+    traceDiscoveredWork: true,
     ownership: optional.ownership,
     reporter: optional.reporter,
     observability: optional.trackOperation && { trackOperation: optional.trackOperation },
