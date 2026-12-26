@@ -32,14 +32,20 @@ async function allocateForcedPort(port: number, label: string, host: string, res
   if (reserved.has(port)) {
     throw new Error(`forced ${label} port ${port} conflicts with another managed port`);
   }
+  reserved.add(port);
   let server: Server;
   try {
     server = await listenOnPort({ port, host });
   } catch (error) {
+    reserved.delete(port);
     throw new Error(`forced ${label} port ${port} is not available (${errorCodeOf({ error }) ?? errorMessageOf({ error })})`);
   }
-  await closeServer({ server });
-  reserved.add(port);
+  try {
+    await closeServer({ server });
+  } catch (error) {
+    reserved.delete(port);
+    throw error;
+  }
   return { port, source: "forced" };
 }
 
