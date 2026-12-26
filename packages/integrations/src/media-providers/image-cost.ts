@@ -107,7 +107,7 @@ export function quoteImageCost(request: ImageCostRequest): ImageCostQuote {
   const size = parseSize(request.size);
   const count = request.count ?? 1;
   if (!size) return unknown('An exact image size is needed.');
-  if (!Number.isInteger(count) || count < 1) return unknown('The image count must be a positive integer.');
+  if (!Number.isSafeInteger(count) || count < 1) return unknown('The image count must be a positive integer.');
   const price = rule.price(request, size);
   if (typeof price === 'string') return unknown(price);
   return {

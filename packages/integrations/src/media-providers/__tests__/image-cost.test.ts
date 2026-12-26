@@ -23,6 +23,10 @@ describe('quoteImageCost', () => {
             .toMatchObject({ status: 'quoted', minUsd: 0.045, maxUsd: 0.075 });
     });
 
+    it('rejects an unsafe image count before rounding can produce an infinite quote', () => {
+        expect(quoteImageCost({ ...flux, count: Number.MAX_VALUE })).toMatchObject({ status: 'unknown' });
+    });
+
     it.each([
         { width: -1024, height: 1024 },
         { width: 1024, height: Infinity },
