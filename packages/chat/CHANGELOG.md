@@ -1,3 +1,9 @@
+## 0.7.55
+
+- Allow hosts to pass text to the chat pane’s send-as-new-message action. The text sends as a new turn or queues behind the active reply and leaves the composer draft and staged files in place.
+
+- Report embedded send callback failures through the shared logger. Chat redaction also masks explicitly labeled session values.
+
 ## 0.7.54
 
 - Restore the dock header selector and add a stable marker for built-in chat headers.

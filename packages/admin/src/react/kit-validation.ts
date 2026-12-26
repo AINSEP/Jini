@@ -8,7 +8,7 @@ type DefaultedHook = keyof typeof defaultAdminKitHooks;
 
 export type AdminKitInput = Omit<AdminKit, 'hooks' | OmittableSection> & {
   readonly hooks: Omit<AdminKitHooks, DefaultedHook> & Partial<Pick<AdminKitHooks, DefaultedHook>>;
-} & { readonly [K in OmittableSection]: AdminKit[K] | false };
+} & { readonly [K in OmittableSection]?: AdminKit[K] | false | undefined };
 
 type Kind = 'function' | 'component' | 'string' | 'number' | 'boolean' | 'number[]' | 'string[]' | 'dictionaries';
 type Member = Kind | { readonly members: Members } | { readonly optional: Member };
@@ -153,6 +153,22 @@ function inspectMember(value: unknown, member: Member, path: string, issues: Adm
   inspectMembers(value, member.members, path, issues);
 }
 
+function hasGetter(value: object, name: string): boolean {
+  for (let owner: object | null = value; owner !== null; owner = Object.getPrototypeOf(owner) as object | null) {
+    const descriptor = Object.getOwnPropertyDescriptor(owner, name);
+    if (descriptor) return descriptor.get !== undefined;
+  }
+  return false;
+}
+
+function isOmitted(value: unknown): value is false | undefined {
+  return value === false || value === undefined;
+}
+
+function isOmittedSection(path: string, name: string, value: unknown): boolean {
+  return path === '' && isOmitted(value) && omittableSections.some(section => section === name);
+}
+
 function inspectMembers(value: unknown, members: Members, path: string, issues: AdminKitIssue[]): void {
   const input = { value };
   if (!isNonArrayRecord(input)) {
@@ -160,9 +176,13 @@ function inspectMembers(value: unknown, members: Members, path: string, issues: 
     return;
   }
   for (const [name, child] of Object.entries(members)) {
+    // Some hosts defer bindings until the screen that needs them reads the getter.
+    if (hasGetter(input.value, name)) continue;
     const childValue = input.value[name];
-    if (childValue === false && path === '' && omittableSections.some(section => section === name)) continue;
-    inspectMember(childValue, child, path ? `${path}.${name}` : name, issues);
+    const childPath = path ? `${path}.${name}` : name;
+    if (!isOmittedSection(path, name, childValue)) {
+      inspectMember(childValue, child, childPath, issues);
+    }
   }
 }
 
@@ -177,7 +197,7 @@ function withOverrides(source: Record<string, unknown>, overrides: Record<string
 function inspectAdminKit(input: unknown) {
   const original = { value: input };
   let kit = input;
-  if (isNonArrayRecord(original)) {
+  if (isNonArrayRecord(original) && !hasGetter(original.value, 'hooks')) {
     const hooks = { value: original.value.hooks };
     if (isNonArrayRecord(hooks)) {
       const defaults = Object.entries(defaultAdminKitHooks).filter(([name]) => !(name in hooks.value));
@@ -207,16 +227,16 @@ export function assertAdminKit(input: unknown): asserts input is AdminKitInput {
   throwForIssues(validateAdminKit(input));
 }
 
-function omittedSection(section: OmittableSection, members: Members, path: string): Record<string, unknown> {
+function omittedSection(section: OmittableSection, members: Members, path: string, reason: string): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [name, member] of Object.entries(members)) {
     const memberPath = `${path}.${name}`;
     const shape = typeof member === 'object' && 'optional' in member ? member.optional : member;
     if (typeof shape === 'object' && 'members' in shape) {
-      Object.defineProperty(result, name, { enumerable: true, value: omittedSection(section, shape.members, memberPath) });
+      Object.defineProperty(result, name, { enumerable: true, value: omittedSection(section, shape.members, memberPath, reason) });
     } else {
       Object.defineProperty(result, name, { enumerable: true, get() {
-        throw new Error(`AdminKit member ${memberPath} requires the ${section} section. The host set ${section}: false.`);
+        throw new Error(`AdminKit member ${memberPath} requires the ${section} section. ${reason}`);
       } });
     }
   }
@@ -226,12 +246,17 @@ function omittedSection(section: OmittableSection, members: Members, path: strin
 export function resolveAdminKit(input: AdminKitInput): AdminKit {
   const { kit, issues } = inspectAdminKit(input);
   throwForIssues(issues);
+  const checked = kit as Record<string, unknown>;
   const overrides: Record<string, unknown> = {};
   for (const section of omittableSections) {
-    if (input[section] === false) overrides[section] = omittedSection(section, kitMembers[section].members, section);
+    if (hasGetter(checked, section)) continue;
+    const binding = checked[section];
+    if (isOmitted(binding)) {
+      const reason = binding === false ? `The host set ${section}: false.` : 'The host did not supply this section.';
+      overrides[section] = omittedSection(section, kitMembers[section].members, section, reason);
+    }
   }
-  // Validation covers the complete kit shape. Each omitted section now throws on member access.
-  const checked = kit as Record<string, unknown>;
+  // Each omitted section now throws on member access.
   return (Object.keys(overrides).length ? withOverrides(checked, overrides) : checked) as unknown as AdminKit;
 }
 

@@ -132,8 +132,9 @@ both `(required, optional?)`), `useBootScope`, the host's `useFetchQuery`/`useIn
 mount whose required `useAdminLocaleHook` prop needs it. There is no default hook in this package.
 
 **Admin kit validation.** Declare host bindings with `satisfies AdminKitInput` from
-`@jini-ai/admin/react/kit`. `AdminKitProvider` validates the first kit before rendering its
-children and reports missing or invalid bindings together by dotted path.
+`@jini-ai/admin/react/kit`. `AdminKitProvider` validates eager bindings in the first kit before
+rendering its children and reports missing or invalid bindings together by dotted path. Bindings
+supplied through getters are read by the screens that use them.
 
 ```ts
 import { assertAdminKit } from '@jini-ai/admin/react/kit';
@@ -147,13 +148,13 @@ For diagnostics without throwing, `validateAdminKit(kit)` returns an array of is
 The provider supplies built-in `hooks.useConfirmController`, `hooks.useNativeDialog`, and
 `hooks.useFocusTrap` when those properties are absent. Any supplied hook takes precedence.
 The host still supplies the styled `components.ConfirmDialog` and `components.Dialog` slots.
-Use `chat: false` if the host does not mount the assistant dock or other chat surfaces, and
-`mediaProviders: false` if it does not mount the media-provider editor. If a mounted screen reads
-a binding from an omitted section, the error names that binding.
+Hosts can omit `chat` when they do not mount chat surfaces and `mediaProviders` when they do
+not mount the media-provider editor. Both sections also accept an explicit `false`. If a mounted
+screen reads a binding from an omitted section, the error names that binding.
 
-When upgrading a host that force-casts a partial kit, replace the cast with `satisfies AdminKitInput`,
-provide the required bindings, and explicitly omit any unused sections listed above. Adding a new
-required kit member with no safe built-in default is a breaking change.
+When upgrading a host that force-casts a partial kit, replace the cast with `satisfies AdminKitInput`
+and provide the required bindings. Adding a new required kit member with no safe built-in default
+is a breaking change.
 
 **Settings-dialog tabs.** `SettingsDialogTab<TId>` (`@jini-ai/admin/react/kit`) is the kit's
 structural mirror of the UI library's tab type (`id`, `label`, `navHint`, `title`, `subtitle`,

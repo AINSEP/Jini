@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/devops",
-  "version": "0.7.54",
+  "version": "0.7.55",
   "description": "DevOps capabilities for deployment, source control, and CI/CD, exposed through independent subpaths.",
   "license": "Apache-2.0",
   "repository": {
@@ -1124,6 +1124,7 @@
   "files": [
     "capabilities.json",
     "jini-first-action",
+    "workflow-policy/deployment-runners.json",
     "dist",
     "README.md",
     "CHANGELOG.md",

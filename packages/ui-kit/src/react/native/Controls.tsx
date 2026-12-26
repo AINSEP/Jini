@@ -25,7 +25,8 @@ export const NativeTextArea = forwardRef<HTMLTextAreaElement, TextAreaProps & { 
 });
 function addSelectedContent(select: HTMLSelectElement): (() => void) | undefined {
   const document = select.ownerDocument;
-  if (!document.defaultView?.CSS?.supports('appearance', 'base-select')) return;
+  const css = document.defaultView?.CSS;
+  if (typeof css?.supports !== 'function' || !css.supports('appearance', 'base-select')) return;
   const button = document.createElement('button');
   button.type = 'button';
   const selected = document.createElement('selectedcontent');

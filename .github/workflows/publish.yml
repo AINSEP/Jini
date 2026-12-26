@@ -141,7 +141,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: npm
       - id: build
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.build.result == 'success' && (matrix.check != 'content') }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.build.result == 'success' }}
         uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}

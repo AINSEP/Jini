@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inspectWorkflow } from '../dist/ci-workflow/workflow.js';
+import deploymentRunners from '../workflow-policy/deployment-runners.json' with { type: 'json' };
 
 const file = '.github/workflows/check.yml';
 const runAfterFailure = '!cancelled()';
@@ -86,6 +87,16 @@ for (const run of ['npm publish', 'pnpm exec changeset publish', 'pnpm deploy', 
     assert.deepEqual(fixture([lint, step(run)]), []);
     assert.deepEqual(fixture([lint, step(run, 'always() && success()')]), []);
     assert.equal(fixture([lint, step(run, runAfterFailure)])[0].rule, 'release-after-failure');
+  });
+}
+
+for (const runner of deploymentRunners) {
+  test(`requires success for the packaged deploy runner ${runner}`, () => {
+    for (const prefix of ['', 'npx ', 'pnpm exec ', 'npm exec ']) {
+      const run = `${prefix}${runner} deploy`;
+      assert.equal(fixture([lint, step(run, runAfterFailure)])[0].rule, 'release-after-failure');
+      assert.deepEqual(fixture([lint, step(`${run} --dry-run`, runAfterFailure)]), []);
+    }
   });
 }
 
