@@ -25,7 +25,7 @@ export function createInMemoryStorageProvider(_required: Record<string, never>, 
         updatedAt: now(),
         ...(options.contentType !== undefined ? { contentType: options.contentType } : {}),
       };
-      objects.set(key, { data: data.slice(), meta });
+      objects.set(key, { data: new Uint8Array(data), meta });
       return meta;
     },
 

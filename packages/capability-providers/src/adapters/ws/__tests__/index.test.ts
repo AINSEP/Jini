@@ -70,6 +70,23 @@ describe('WebSocketRealtimeProvider — in-process subscribe/publish (no sockets
     await expect(provider.publish({ channel: 'empty', event: 'event' })).resolves.toBeUndefined();
   });
 
+  it('keeps repeated registrations independent when a channel is reused', async () => {
+    const provider = new WebSocketRealtimeProvider({ server: new FakeServer() });
+    const handler = vi.fn();
+    const first = provider.subscribe({ channel: 'room', handler });
+    const second = provider.subscribe({ channel: 'room', handler });
+    first();
+    await provider.publish({ channel: 'room', event: 1 });
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    const next = vi.fn();
+    provider.subscribe({ channel: 'room', handler: next });
+    second();
+    await provider.publish({ channel: 'room', event: 2 });
+    expect(next).toHaveBeenCalledWith({ event: 2 });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it('unsubscribe stops further delivery and is idempotent', async () => {
     const provider = new WebSocketRealtimeProvider({ server: new FakeServer() });
     const handler = vi.fn();
