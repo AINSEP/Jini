@@ -486,9 +486,8 @@ export async function sendTestCampaign(required: {
 
   // Render once so every test recipient sees the same editorial content. The preheader
   // remains the legacy text fallback for hosts that have yet to bind the renderer.
-  const body = deps.renderTestCampaignBody
-    ? await deps.renderTestCampaignBody({ campaign })
-    : campaign.preheader == null ? {} : { text: campaign.preheader };
+  const preheader = campaign.preheader == null ? {} : { text: campaign.preheader };
+  const body = deps.renderTestCampaignBody ? await deps.renderTestCampaignBody({ campaign }) : preheader;
   const results: { email: string; outcome: "sent" | "failed"; error: string | null; errorCode?: string }[] = [];
   for (const email of input.testAddresses) {
     const result = await deps.mailer.send(

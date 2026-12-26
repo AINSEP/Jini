@@ -19,38 +19,35 @@
 export function countWords({ bodyJson }: { bodyJson: unknown }, _optional = {}): number {
   const texts: string[] = [];
 
-  // Depth-first walk. Every node's own `text` is collected before its `content` children are
-  // visited, so the collected order is document order. Non-object nodes, nodes without `text`,
-  // and nodes without `content` are all simply skipped — never an error (RT-005: an image node
-  // contributes nothing rather than throwing).
-  const visit = ({ node }: { node: unknown }, _optional = {}): void => {
-    if (typeof node !== "object" || node === null) return;
-
-    if (Array.isArray(node)) {
-      for (const child of node) visit({ node: child });
-      return;
-    }
-
-    const { text, content } = node as { text?: unknown; content?: unknown };
-    if (typeof text === "string") texts.push(text);
-    if (Array.isArray(content)) {
-      let previous: ReturnType<typeof inlineText>;
-      for (const child of content) {
-        const inline = inlineText(child);
-        if (inline && previous && (inline.marked || previous.marked)) {
-          texts[texts.length - 1] += inline.text;
-        } else {
-          visit({ node: child });
-        }
-        previous = inline;
-      }
-    }
-  };
-
-  visit({ node: bodyJson });
+  collectTextRuns({ node: bodyJson, texts });
 
   const joined = texts.join(" ").trim();
   return joined === "" ? 0 : joined.split(/\s+/).length;
+}
+
+/** Collect a node's own text first. Skip malformed values without losing later siblings. */
+function collectTextRuns({ node, texts }: { node: unknown; texts: string[] }): void {
+  if (typeof node !== "object" || node === null) return;
+  if (Array.isArray(node)) {
+    for (const child of node) collectTextRuns({ node: child, texts });
+    return;
+  }
+  const { text, content } = node as { text?: unknown; content?: unknown };
+  if (typeof text === "string") texts.push(text);
+  if (Array.isArray(content)) collectChildTextRuns({ content, texts });
+}
+
+function collectChildTextRuns({ content, texts }: { content: unknown[]; texts: string[] }): void {
+  let previous: ReturnType<typeof inlineText>;
+  for (const child of content) {
+    const inline = inlineText(child);
+    if (inline && previous && (inline.marked || previous.marked)) {
+      texts[texts.length - 1] += inline.text;
+    } else {
+      collectTextRuns({ node: child, texts });
+    }
+    previous = inline;
+  }
 }
 
 /** TipTap splits a text run when its marks change. Other siblings still separate text runs. */
