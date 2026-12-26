@@ -7,6 +7,7 @@ import { buildMemoryRegistrations } from './tools.js';
 import { createMemoryLessons } from './lessons.js';
 import { createMemoryProfiles } from './profile.js';
 import { createMemoryTidy, type MemoryTidyReport } from './tidy.js';
+import { createMemorySharing, type MemorySharingOutlet } from './sharing.js';
 import { createMemorySettings } from './settings.js';
 import { createSqliteMemoryStore, type MemorySqliteDb } from './sqlite.js';
 
@@ -43,8 +44,9 @@ function recallQuery(message: string): string {
 }
 
 /** Run this in host composition. Disabled plugins return no binding or prompt data. */
-export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRecall, chatsFor, sources, toolSchema, now }: {
+export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRecall, chatsFor, sources, toolSchema, now, outlet }: {
   db: MemorySqliteDb; enabled?: boolean; timeZone?: string;
+  outlet?: MemorySharingOutlet;
   toolSchema?: (toolId: string) => unknown; now?: () => number;
   chatsFor?: (owner: MemoryAccess & { userId: string }) => MemoryChatSource; sources?: readonly ExtraMemorySource[];
   onRecall?: (event: RecallEvent) => void;
@@ -54,6 +56,7 @@ export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRec
   const profiles = createMemoryProfiles(db);
   const settings = createMemorySettings(db);
   const lessons = createMemoryLessons(db, { ...(now ? { now } : {}) });
+  const share = createMemorySharing({ db, settings, outlet });
   const tidy = createMemoryTidy({ db, settings, lessons, ...(toolSchema ? { toolSchema } : {}), ...(now ? { now } : {}) });
   const chats = chatsFor && createMemoryChats({ db, chatsFor, timeZone });
   const search = createUnifiedMemorySearch({ store, ...(chats ? { chats } : {}), ...(sources ? { sources } : {}) });
@@ -82,7 +85,7 @@ export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRec
 
   const binding = {
     store, instructions: MEMORY_CHAT_INSTRUCTIONS, recall, lessonForToolFailure: lessons.lessonForToolFailure,
-    profileForChat, profiles, settings, lessons, chats, search, tidy,
+    profileForChat, profiles, settings, lessons, chats, search, tidy, share,
     scheduledTidy: () => ({ everyMs: settings.get().tidyIntervalHours * 3_600_000, run: (): MemoryTidyReport => tidy.run() }),
     registrations: (appId: string | null = null) => buildMemoryRegistrations({ store, appId, search }),
   } satisfies MemoryHostBinding & Record<string, unknown>;
