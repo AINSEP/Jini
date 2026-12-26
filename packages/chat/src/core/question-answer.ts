@@ -27,14 +27,15 @@ function optionLabel({ group, value }: { group: unknown; value: string }, _optio
 }
 
 function selectedAnswerText(
-  { result, input }: { result: Record<string, unknown>; input: unknown }, _options = {},
+  { result, input, customText }: { result: Record<string, unknown>; input: unknown; customText?: string }, _options = {},
 ): string | undefined {
   const question = record(input);
   const labels: string[] = [];
-  if (typeof result.choice === 'string') labels.push(optionLabel({ group: question.singleSelect ?? question, value: result.choice }));
+  if (customText === undefined && typeof result.choice === 'string') labels.push(optionLabel({ group: question.singleSelect ?? question, value: result.choice }));
   if (Array.isArray(result.selections)) {
     for (const label of selectionLabels({ selections: result.selections, question })) labels.push(label);
   }
+  if (customText !== undefined) labels.push(customText);
   if (labels.length > 0) return labels.join(', ');
   return Array.isArray(result.selections) && result.selections.length === 0 ? 'None selected' : undefined;
 }
@@ -60,8 +61,12 @@ export function questionAnswerText(
   if ((result.submitted === false && result.reason === 'cancelled') || result.__dismissed === true) return 'Declined';
   if (result.submitted === false) return undefined;
   const freeText = result.freeText ?? result.__typedAnswer;
-  if (typeof freeText === 'string' && freeText.trim()) return freeText.trim();
-  return selectedAnswerText({ result, input });
+  const customText = typeof freeText === 'string' ? freeText.trim() : '';
+  if (!customText) return selectedAnswerText({ result, input });
+  // A saved custom multi-select answer can still contain picks. The raw typed callback
+  // has no such receipt and can carry stale selection fields.
+  if (typeof result.freeText === 'string') return selectedAnswerText({ result, input, customText });
+  return customText;
 }
 
 /** Decode the persisted JSON result; failed tools and non-answer payloads never become user text.

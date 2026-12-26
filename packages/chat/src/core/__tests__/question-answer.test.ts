@@ -47,6 +47,11 @@ describe('readable question answers', () => {
     expect(questionAnswerText({ input, answer: { __typedAnswer: '  Custom  ' } })).toBe('Custom');
   });
 
+  it('shows saved multi-select labels alongside a custom answer', () => {
+    const content = JSON.stringify({ submitted: true, selections: ['events', 'news'], freeText: '  Local announcements  ' });
+    expect(questionAnswerFromResult({ input, result: { content, isError: false } })).toBe('Events, News, Local announcements');
+  });
+
   it('renders a decline even when a dismissed form still carries a selection or typed draft', () => {
     expect(questionAnswerText({ input, answer: { __dismissed: true, choice: 'ucla', __typedAnswer: 'draft' } })).toBe('Declined');
     expect(questionAnswerFromResult({ input, result: { content: '{"submitted":false,"reason":"cancelled"}', isError: false } })).toBe('Declined');
