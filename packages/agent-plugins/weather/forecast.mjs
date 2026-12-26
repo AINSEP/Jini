@@ -113,21 +113,7 @@ async function globalForecast({ place, units, days, fetchResponse, signal }) {
   };
 }
 
-/**
- * @param {{ city: string, state?: string, countryCode?: string, units?: string, days?: number }} input
- * @param {{ fetchResponse?: (url: URL, options: RequestInit) => Promise<Response>, signal?: AbortSignal }} [options]
- */
-export async function getForecast({ city, state, countryCode = 'US', units = 'F', days = 5 }, { fetchResponse = fetch, signal } = {}) {
-  const country = countryCode.toUpperCase();
-  const name = city.trim();
-  // The geocoder does not reliably resolve this common city abbreviation.
-  const query = country === 'US' && /^la$/iu.test(name) ? 'Los Angeles' : name;
-  const geocoder = new URL(geocodingUrl);
-  geocoder.search = new URLSearchParams({ name: query, count: '20', countryCode: country, language: 'en' }).toString();
-  const locations = await readJson(fetchResponse, geocoder, signal);
-  const place = selectPlace(locations.results ?? [], state);
-  if (!place) throw new Error(`No matching ${country} city was found.`);
-  if (country !== 'US') return globalForecast({ place, units, days, fetchResponse, signal });
+async function usForecast({ place, units, days, fetchResponse, signal }) {
   const coordinates = [place.latitude, place.longitude].map(value => value.toFixed(4)).join(',');
   const { properties } = await readJson(fetchResponse, new URL(`/points/${coordinates}`, forecastOrigin), signal);
   const source = forecastUrl(properties.forecast);
@@ -138,4 +124,27 @@ export async function getForecast({ city, state, countryCode = 'US', units = 'F'
     city: place.name, state: place.admin1, timeZone: properties.timeZone,
     updated: forecast.updated, source: source.href, units, days: dates,
   };
+}
+
+async function geocode({ city, state, country, fetchResponse, signal }) {
+  const name = city.trim();
+  // The geocoder does not reliably resolve this common city abbreviation.
+  const query = country === 'US' && /^la$/iu.test(name) ? 'Los Angeles' : name;
+  const geocoder = new URL(geocodingUrl);
+  geocoder.search = new URLSearchParams({ name: query, count: '20', countryCode: country, language: 'en' }).toString();
+  const locations = await readJson(fetchResponse, geocoder, signal);
+  const place = selectPlace(locations.results ?? [], state);
+  if (!place) throw new Error(`No matching ${country} city was found.`);
+  return place;
+}
+
+/**
+ * @param {{ city: string, state?: string, countryCode?: string, units?: string, days?: number }} input
+ * @param {{ fetchResponse?: (url: URL, options: RequestInit) => Promise<Response>, signal?: AbortSignal }} [options]
+ */
+export async function getForecast({ city, state, countryCode = 'US', units = 'F', days = 5 }, { fetchResponse = fetch, signal } = {}) {
+  const country = countryCode.toUpperCase();
+  const place = await geocode({ city, state, country, fetchResponse, signal });
+  const forecast = country === 'US' ? usForecast : globalForecast;
+  return forecast({ place, units, days, fetchResponse, signal });
 }
