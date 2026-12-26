@@ -58,3 +58,16 @@ it('separates question labels, badges and buttons that sit on one line', () => {
   expect(rule({ css: reference, selector: '.qf-chip' })).toMatch(/gap:/);
   expect(rule({ css: reference, selector: '.jini-question-form-head,\n.jini-question-form-foot' })).toMatch(/gap:/);
 });
+
+describe('runtime popover palette', () => {
+  it('is set only by selectors of no weight, so a host class replaces it', () => {
+    const plain = CHAT_PANE_STYLES.replace(/\/\*[\s\S]*?\*\//g, '');
+    const weighted = [...plain.matchAll(/([^{}]*)\{([^}]*)\}/g)]
+      .filter((entry) => entry[2]!.includes('--jini-chat-'))
+      .flatMap((entry) => entry[1]!.trim().split(/,\n/))
+      .filter((selector) => selector.includes('.jini-runtime-popover'))
+      .filter((selector) => selector.replace(/:where\([^()]*\)/g, '').trim() !== '');
+    expect(weighted).toEqual([]);
+    expect(plain).toContain(':where(.jini-runtime-popover) {');
+  });
+});
