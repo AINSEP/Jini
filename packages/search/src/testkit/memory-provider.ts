@@ -216,6 +216,8 @@ function writeEntries({ state, ctx, entries }: {
 
 /** Settle every queued task up to and including `taskId`, in write order. */
 function settleThrough(state: MemoryProviderState, through: number): void {
+  // awaitTask calls this only when `taskId` is queued, so indexOf is never -1 in the earlier slicing version.
+  // The ordered scan uses the same guarantee to stop at the requested sequence.
   const { queued, indexes } = state;
   for (const [queuedId, task] of queued) {
     const index = indexes.get(task.indexName);
