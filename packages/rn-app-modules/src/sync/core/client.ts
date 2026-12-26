@@ -111,15 +111,17 @@ function createReplication<T>({ required, scope, activeGrant }: ActiveSession<T>
       const queue = await required.local.listQueue({ scope });
       const pending = queue.filter(entry => entry.status === 'pending');
       if (pending.length === 0) {
-        const stored = await required.local.readCursor({ scope });
-        return { results: [], cursor: stored.cursor, discarded: false };
+        const cursor = await resumableCursor({ current, requested: undefined });
+        return { results: [], cursor, discarded: false };
       }
       // Freeze each payload before it leaves the device. A dispatched payload is never rewritten.
       const dispatched: QueuedMutation<T>[] = [];
       for (const entry of pending) dispatched.push(await required.local.markDispatched({ grant: current, mutationId: entry.mutationId }));
       const answer = await required.server.push({ grant: current, mutations: dispatched });
-      const applied = await required.local.applyPush({ grant: current, results: answer.results, cursor: answer.cursor });
-      return { results: answer.results, cursor: answer.cursor, discarded: !applied };
+      // A push acknowledges only this batch. Its high-water may include changes we never pulled.
+      const applied = await required.local.applyPush({ grant: current, results: answer.results });
+      const cursor = await resumableCursor({ current, requested: undefined });
+      return { results: answer.results, cursor, discarded: !applied };
     },
     async pull(request = {}): Promise<PullResult<T>> {
       const current = activeGrant();
@@ -130,38 +132,51 @@ function createReplication<T>({ required, scope, activeGrant }: ActiveSession<T>
 }
 
 function createWriter<T>({ required, scope, activeGrant }: ActiveSession<T>): DataSync<T>['write'] {
+  const writes = new Map<string, Promise<void>>();
   return async function write(request: LocalWrite<T>): Promise<SyncWriteResult<T>> {
     const current = activeGrant();
     const id = requiredText({ value: request.id, field: 'id' });
-    const head = await required.local.readRecord({ scope, id });
-    const headRevision = head?.revision ?? 0;
-    const baseRevision = requiredBase({ value: request.baseRevision === undefined ? head?.revision ?? null : request.baseRevision });
-    // Only a base ahead of the optimistic head is impossible locally. A base at or below it is
-    // queued on purpose: the server owns the authoritative revision and answers a stale base with
-    // a typed conflict, which is exactly the scenario a single client must be able to produce.
-    if (baseRevision > headRevision) {
-      throw new SyncInputError({ message: `baseRevision ${baseRevision} is ahead of the local revision ${headRevision}` });
-    }
-    // Snapshot before committing: the caller keeps its object, but the queued mutation and the
-    // optimistic head hold a frozen deep copy, so a later caller mutation cannot rewrite a
-    // payload whose fingerprint was already taken.
+    const requestedBase = request.baseRevision;
+    // Capture the edit before a slow storage read lets the caller change its input.
     const value = snapshotValue({ value: request.value });
     const fingerprint = syncMutationFingerprint({ value });
-    const mutationId = requiredText({ value: required.newId.newId(), field: 'mutationId' });
-    // The optimistic head always advances from the local head, never backwards to a stale base.
-    const record: SyncRecord<T> = {
-      id, value, revision: headRevision + 1, deleted: false,
-    };
-    const mutation: QueuedMutation<T> = {
-      mutationId, scope, grantEpoch: current.epoch, id, value,
-      baseRevision, fingerprint, dispatched: false, status: 'pending', message: null,
-    };
-    const commit = await required.local.commitWrite({ grant: current, record, mutation });
-    return Object.freeze({
-      mutationId,
-      status: commit.mutation.status,
-      record: snapshotRecord({ record: commit.record }),
-    });
+    // Serialize read-through-commit for one record, keeping unrelated ids independent.
+    const previous = writes.get(id);
+    const pending = (async () => {
+      if (previous) await previous;
+      const head = await required.local.readRecord({ scope, id });
+      const headRevision = head?.revision ?? 0;
+      const baseRevision = requiredBase({ value: requestedBase === undefined ? head?.revision ?? null : requestedBase });
+      // Only a base ahead of the optimistic head is impossible locally. A base at or below it is
+      // queued on purpose: the server owns the authoritative revision and answers a stale base with
+      // a typed conflict, which is exactly the scenario a single client must be able to produce.
+      if (baseRevision > headRevision) {
+        throw new SyncInputError({ message: `baseRevision ${baseRevision} is ahead of the local revision ${headRevision}` });
+      }
+      const mutationId = requiredText({ value: required.newId.newId(), field: 'mutationId' });
+      // The optimistic head always advances from the local head, never backwards to a stale base.
+      const record: SyncRecord<T> = {
+        id, value, revision: headRevision + 1, deleted: false,
+      };
+      const mutation: QueuedMutation<T> = {
+        mutationId, scope, grantEpoch: current.epoch, id, value,
+        baseRevision, fingerprint, dispatched: false, status: 'pending', message: null,
+      };
+      const commit = await required.local.commitWrite({ grant: current, record, mutation });
+      return Object.freeze({
+        mutationId,
+        status: commit.mutation.status,
+        record: snapshotRecord({ record: commit.record }),
+      });
+    })();
+    // A failed write must release the next edit without hiding the error from its caller.
+    const settled = pending.then(() => undefined, () => undefined);
+    writes.set(id, settled);
+    try {
+      return await pending;
+    } finally {
+      if (writes.get(id) === settled) writes.delete(id);
+    }
   };
 }
 

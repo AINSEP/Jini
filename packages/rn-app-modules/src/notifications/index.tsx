@@ -163,6 +163,9 @@ function emptyState({ inbox, visible, styles }: {
   inbox: ListPage<InboxItem>; visible: readonly InboxItem[]; styles: ResolvedStyles;
 }): ReactElement | null {
   if (visible.length > 0) return null;
+  if (inbox.nextCursor !== null) {
+    return <Text style={styles.empty}>No notifications to show on this page.</Text>;
+  }
   return <Text style={styles.empty}>{inbox.items.length === 0 ? 'No notifications yet.' : 'No unread notifications.'}</Text>;
 }
 
