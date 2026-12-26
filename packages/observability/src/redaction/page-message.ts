@@ -14,11 +14,16 @@ export function redactPageMessage({ text, limit }: { text: string; limit: number
   // Without a closing quote the entire remaining input belongs to the value.
   const quoted = /(["'\x60])(?:\\[\s\S]|(?!\1)[^\\])*(?:\1|\\?$)/.source;
   const location = /(?:(?<![\w+.-])[\w+.-]+:\/\/|(?:data|blob|file|mailto):|[a-z]:[\\/]|\\\\|\/)/.source;
-  const label = /(?<![\w.-])(?:[\w.-]*?(?:password|passwd|pwd|secret|token|credentials?|key|signature|passphrase|auth)|sig|session(?:_?id)?)/.source;
+  const label = /(?<![\w.-])(?:[\w.-]*?(?:password|passwd|pwd|secret|token|credentials?|key|signature|passphrase|auth)|sig|session_?id|session(?=\\?["'\x60]))/.source;
   // JS whitespace already covers tab through carriage return.
   const gap = /[\s\x00-\x08\x0e-\x1f\x7f-\x9f]/.source;
   const labelQuote = /(?:\\?["'\x60])?/.source;
-  const assignment = labelQuote + label + labelQuote + gap + '*[:=]' + gap + '*';
+  const separator = gap + '*[:=]' + gap + '*';
+  const assignment = labelQuote + label + labelQuote + separator;
+  // A bare session label can introduce prose. Keep this token shape in sync with
+  // the shared secret-only rules while keeping the page script self-contained.
+  const sessionToken = /(?:\\?["'\x60])?(?=[a-z\d._+/~-]*[a-z])(?=[a-z\d._+/~-]*\d)[a-z\d._+/~-]{16,}={0,2}(?:[\s"'\\&,;}\])\x60]|$)/.source;
+  const bareSession = /(?<![\w.-])session/.source + separator + '(?=' + sessionToken + ')';
   // Data URLs and headers can contain multiple spaced parameters, even on continuation lines.
   const remainder = /\bdata:|(?:(?:proxy-)?authorization|(?:set-)?cookie)["'\x60]?\s*[:=]|-----BEGIN [A-Z ]*PRIVATE KEY-----/.source;
   const scheme = /\b(?:bearer|basic|token)\s+/.source;
@@ -37,7 +42,7 @@ export function redactPageMessage({ text, limit }: { text: string; limit: number
   const start = '(?=(?<![\\w.])' + location + '|' + quote + location + '|' + prefixBoundary + '(?:' + keyPrefix + '|' + tokenPrefix + '))';
   const sensitive = new RegExp([
     tail,
-    '(?:' + assignment + '|' + scheme + '|' + start + ')' + value,
+    '(?:' + assignment + '|' + bareSession + '|' + scheme + '|' + start + ')' + value,
   ].join('|'), 'gi');
   return bounded.replace(sensitive, '[REDACTED]')
     .replace(new RegExp(gap + '+', 'g'), ' ')

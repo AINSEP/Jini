@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "24dda48937c2",
+      "reason": "Obsolete: the coverage diff no longer requires both tiers to report the same branch total, because V8 totals depend on which code ran. The helper that enforced it was removed."
+    },
+    {
       "id": "a45a765129f4",
       "reason": "A rejected transcript load now leaves the current pane selected and exposes a retry. The former reason for switching to an empty pane no longer applies."
     },

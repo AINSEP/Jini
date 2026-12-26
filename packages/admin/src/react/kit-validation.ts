@@ -256,7 +256,7 @@ export function resolveAdminKit(input: AdminKitInput): AdminKit {
       overrides[section] = omittedSection(section, kitMembers[section].members, section, reason);
     }
   }
-  // Each omitted section now throws on member access.
+  // Validation covers the complete kit shape. Each omitted section now throws on member access.
   return (Object.keys(overrides).length ? withOverrides(checked, overrides) : checked) as unknown as AdminKit;
 }
 
