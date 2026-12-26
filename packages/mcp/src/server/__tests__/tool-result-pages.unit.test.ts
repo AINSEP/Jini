@@ -47,7 +47,10 @@ it('saved results stay isolated to one run and become unavailable after cleanup'
     tools: new Map([[pages.tool.name, pages.tool]]), ctx: { baseUrl: 'http://unused', fetchImpl: fetch } },
   { rawArgs: { resultId: 'saved-a' } });
   expect((await read(first)).isError).not.toBe(true);
-  expect((await read(second)).isError).toBe(true);
+  const retried = await read(second);
+  expect(retried.isError).toBe(true);
+  expect(text(retried)).toContain('Discard this result ID. Only use IDs returned in the current run.');
+  expect(text(retried)).toContain('Do not repeat a write. Use a narrower read-only command.');
   first.clear({});
   expect((await read(first)).isError).toBe(true);
 });
