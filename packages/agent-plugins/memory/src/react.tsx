@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { NOTE_KINDS } from './index.js';
+import { FieldsEditor, MemoryQueryControls, fieldDrafts, savedFields } from './field-ui.js';
+import type { MemoryTidyReport } from './tidy.js';
 import type {
-  BrowseMemory, MemoryProcedure, MemoryRecord, MemoryRef, MemorySummary, SaveMemory,
+  BrowseMemory, MemoryField, MemoryFieldDefinition, MemoryProcedure, MemoryRecord, MemoryRef, MemorySummary, SaveMemory,
 } from './index.js';
 
 type Result<T> = T | Promise<T>;
@@ -10,7 +12,9 @@ type Result<T> = T | Promise<T>;
 /** Browser transport supplied by the host. List and read may include soft-deleted records. */
 export interface MemoryAdminApi {
   list(query: BrowseMemory): Result<readonly MemorySummary[]>;
-  read(record: MemoryRef): Result<MemoryRecord>;
+  read(record: MemoryRef, options?: { includeDeleted: boolean }): Result<MemoryRecord>;
+  listFields?(): Result<readonly MemoryFieldDefinition[]>;
+  lastTidyReport?(): Result<MemoryTidyReport>;
   save(input: SaveMemory): Result<unknown>;
   delete(record: MemoryRef): Result<unknown>;
   restore(record: MemoryRef): Result<unknown>;
@@ -103,12 +107,12 @@ function EditFields({ draft, setDraft, tagText, setTagText, locked, kit }: {
   </>;
 }
 
-function toSave(draft: MemoryRecord, tagText: string): SaveMemory {
+function toSave(draft: MemoryRecord, tagText: string, fields: readonly MemoryField[]): SaveMemory {
   const { id, title, appId } = draft;
-  const fields = { id, title, appId: appId?.trim() || null, tags: tagText.split('\n').map(tag => tag.trim()).filter(Boolean) };
+  const common = { id, title, fields, appId: appId?.trim() || null, tags: tagText.split('\n').map(tag => tag.trim()).filter(Boolean) };
   return draft.type === 'note'
-    ? { ...fields, type: 'note', kind: draft.kind, body: draft.body }
-    : { ...fields, type: 'procedure', whenToUse: draft.whenToUse, steps: draft.steps, watchFor: draft.watchFor };
+    ? { ...common, type: 'note', kind: draft.kind, body: draft.body }
+    : { ...common, type: 'procedure', whenToUse: draft.whenToUse, steps: draft.steps, watchFor: draft.watchFor };
 }
 
 function Editor({ record, api, onChange, kit }: {
@@ -116,6 +120,7 @@ function Editor({ record, api, onChange, kit }: {
 }) {
   const { Button, Notice } = kit;
   const [draft, setDraft] = useState(record);
+  const [customFields, setCustomFields] = useState(() => fieldDrafts(record.fields));
   const [tagText, setTagText] = useState(record.tags.join('\n'));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -137,10 +142,11 @@ function Editor({ record, api, onChange, kit }: {
 
   return <form onSubmit={event => {
     event.preventDefault();
-    if (!pending && !deleted) void run(() => api.save(toSave(draft, tagText)));
+    if (!pending && !deleted) void run(() => api.save(toSave(draft, tagText, savedFields(customFields))));
   }}>
     <h2>{record.title}</h2>
     <EditFields kit={kit} draft={draft} setDraft={setDraft} tagText={tagText} setTagText={setTagText} locked={pending || deleted}/>
+    <FieldsEditor fields={customFields} change={setCustomFields} kit={kit} locked={pending || deleted}/>
     {error && <Notice tone="danger">{error}</Notice>}
     {deleted
       ? <Button type="button" pending={pending} onPress={() => void run(() => api.restore(ref))}>Restore</Button>
@@ -151,11 +157,11 @@ function Editor({ record, api, onChange, kit }: {
   </form>;
 }
 
-function RecordDetail({ record, api, onChange, kit }: {
-  record: MemoryRef; api: MemoryAdminApi; onChange: () => void; kit: MemoryAdminKit;
+function RecordDetail({ record, api, onChange, kit, trash }: {
+  record: MemoryRef; trash: boolean; api: MemoryAdminApi; onChange: () => void; kit: MemoryAdminKit;
 }) {
   const { Notice, Spinner } = kit;
-  const load = useCallback(() => api.read(record), [api, record]);
+  const load = useCallback(() => api.read(record, { includeDeleted: trash }), [api, record, trash]);
   const state = useLoad(load);
   if (state.status === 'loading') return <Spinner label="Loading record"/>;
   if (state.status === 'error') return <Notice tone="danger">{state.message}</Notice>;
@@ -190,10 +196,21 @@ export function MemoryRecordsPage({ api, kit }: { api: MemoryAdminApi; kit: Memo
   const { Select } = kit;
   const [view, setView] = useState('active');
   const [offset, setOffset] = useState(0);
+  const [query, setQuery] = useState<BrowseMemory>({});
   const [selected, setSelected] = useState<MemoryRef>();
   const [revision, setRevision] = useState(0);
-  const load = useCallback(() => api.list({ deleted: view === 'trash', limit: PAGE_SIZE + 1, offset }), [api, view, offset]);
+  const load = useCallback(() => api.list({ ...query, deleted: view === 'trash', limit: PAGE_SIZE + 1, offset }), [api, query, view, offset]);
   const records = useLoad(load, revision);
+  const loadFields = useCallback(() => api.listFields?.() ?? [], [api]);
+  const fieldDefs = useLoad(loadFields, revision);
+  const loadReport = useCallback(() => api.lastTidyReport?.() ?? { removed: [], capped: [] }, [api]);
+  const report = useLoad(loadReport, revision);
+  useEffect(() => {
+    if (offset > 0 && records.status === 'ready' && records.data.length === 0) {
+      setOffset(Math.max(0, offset - PAGE_SIZE));
+      setSelected(undefined);
+    }
+  }, [offset, records]);
 
   function showPage(next: number) {
     setOffset(next);
@@ -204,11 +221,27 @@ export function MemoryRecordsPage({ api, kit }: { api: MemoryAdminApi; kit: Memo
     <h1>Memory</h1>
     <Select label="View" value={view} options={[{ value: 'active', label: 'Active' }, { value: 'trash', label: 'Trash' }]}
       onValueChange={({ value }) => { setView(value); showPage(0); }}/>
-    <RecordList kit={kit} state={records} offset={offset} setOffset={showPage} onSelect={setSelected}/>
-    {selected && <RecordDetail kit={kit} key={`${selected.type}:${selected.id}`} record={selected} api={api}
+    <MemoryQueryControls kit={kit} definitions={fieldDefs.status === 'ready' ? fieldDefs.data : []}
+      apply={next => { setQuery(next); showPage(0); }}/>
+    <TidyReport state={report}/>
+    <RecordList kit={kit} state={records} offset={offset} setOffset={showPage} onSelect={next => setSelected(current => sameRecord(current, next) ? current : next)}/>
+    {selected && <RecordDetail trash={view === 'trash'} kit={kit} key={`${selected.type}:${selected.id}`} record={selected} api={api}
       onChange={() => {
         setSelected(current => current === selected ? undefined : current);
         setRevision(value => value + 1);
       }}/>}
   </section>;
+}
+
+function sameRecord(first: MemoryRef | undefined, next: MemoryRef): boolean {
+  return first?.id === next.id && first.type === next.type;
+}
+
+function TidyReport({ state }: { state: LoadState<MemoryTidyReport> }) {
+  if (state.status !== 'ready' || (!state.data.removed.length && !state.data.capped.length)) return null;
+  return <details>
+    <summary>Latest memory cleanup</summary>
+    <ul>{state.data.removed.map((record, index) => <li key={index}>{record.title} · {record.reason}</li>)}</ul>
+    {state.data.capped.length > 0 && <p>Protected content keeps {state.data.capped.length} tables above their limits.</p>}
+  </details>;
 }

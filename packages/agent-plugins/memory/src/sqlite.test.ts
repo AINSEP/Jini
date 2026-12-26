@@ -47,7 +47,8 @@ describe.each(['note', 'procedure'] as const)('%s index', type => {
     expect(() => store.read(ref)).toThrow('Memory record not found.');
     expect(store.read(ref, { includeDeleted: true }).id).toBe(first.id);
     expect(() => store.save({ ...ref, title: 'Changed' }, author)).toThrow('Restore a deleted record before editing it.');
-    expect(db.prepare('SELECT title FROM mem_search').all()).toEqual([]);
+    expect(store.search({ query: 'tea' })).toEqual([]);
+    expect(store.search({ query: 'tea', deleted: true }).map(hit => hit.id)).toEqual([first.id]);
     expect(store.restore(ref)).toEqual({ ...first, updatedAt: expect.any(Number) });
     expect(store.search({ query: 'tea' }).map(hit => hit.id)).toEqual([first.id]);
     expect(store.list({ deleted: true })).toEqual([]);
@@ -148,7 +149,7 @@ it('migrates legacy memory by its owned trigger and keeps host schema versions i
     expect(legacy.prepare('SELECT host_data FROM procedures').get()).toEqual({ host_data: 'host content' });
     expect(legacy.pragma('user_version', { simple: true })).toBe(73);
     migrateMemory(legacy);
-    expect(legacy.prepare('SELECT id FROM mem_migrations').all()).toEqual([{ id: 1 }, { id: 2 }, { id: 6 }]);
+    expect(legacy.prepare('SELECT id FROM mem_migrations').all()).toEqual([{ id: 1 }, { id: 2 }, { id: 6 }, { id: 7 }]);
   } finally {
     legacy.close();
   }

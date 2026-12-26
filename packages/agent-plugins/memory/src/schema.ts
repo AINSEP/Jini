@@ -39,7 +39,7 @@ const INSERT_INDEX = `
     CASE WHEN new.type = 'procedure' THEN new.when_to_use || char(10) || new.steps || char(10) || new.watch_for ELSE new.body END,
     (SELECT group_concat(value, ' ') FROM json_each(new.tags)),
     (SELECT group_concat(value, ' ') FROM json_each(new.aliases))
-  WHERE new.deleted_at IS NULL;
+  ;
 `;
 
 const TRIGGERS = `
@@ -100,5 +100,18 @@ export function migrateMemory(db: MigrationDb): void {
       connection.exec(RECORDS + TRIGGERS);
       migrateLegacy(connection);
     },
-  }, FIELD_MIGRATION, TRUST_MIGRATION]);
+  }, FIELD_MIGRATION, TRUST_MIGRATION, {
+    id: 7,
+    run(connection) {
+      connection.exec(`
+        DROP TRIGGER mem_records_insert;
+        DROP TRIGGER mem_records_delete;
+        DROP TRIGGER mem_records_update;
+        ${TRIGGERS}
+        ${INSERT_INDEX.replaceAll('new.', 'n.').trimEnd().slice(0, -1)}
+        FROM mem_records n WHERE n.deleted_at IS NOT NULL
+          AND n.record_key NOT IN (SELECT rowid FROM mem_search);
+      `);
+    },
+  }]);
 }
