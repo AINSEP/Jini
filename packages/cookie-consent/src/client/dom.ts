@@ -103,12 +103,40 @@ function syncInputs(root: HTMLElement, s: ConsentState): void {
 /** A durable grant that is still waiting for its receipt keeps the banner open with its alert. */
 export const waiting = ({ state }: { state: ConsentState }, _optional: Record<string, never> = {}) => OPTIONAL.some(c => state.choices[c] && !state.allowed[c]);
 
+// A click need not focus its target. The delegated opener dispatches the
+// open event synchronously during bubbling, even across separate bundles.
+function trackBannerOpener(doc: Document, signal: AbortSignal): () => Element | null {
+  let activation: MouseEvent | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  doc.addEventListener('click', event => {
+    if (!(event.target as Element | null)?.closest?.(OPENERS)) return;
+    activation = event;
+    clearTimeout(timer);
+    timer = setTimeout(() => { activation = undefined; }, 0);
+  }, { capture: true, signal });
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    activation = undefined;
+  }, { once: true });
+  return () => activation?.eventPhase
+    ? (activation.target as Element).closest<HTMLElement>(OPENERS)
+    : doc.activeElement;
+}
+
 /** Wire #jini-consent (renderBanner's markup) to the public API. @complexity O(1) per click. */
 export function bindBanner({ api, doc }: { api: JiniConsentApi; doc: Document }): (() => void) | undefined {
   const root = doc.getElementById('jini-consent');
   if (!root) return;
   const alert = root.querySelector<HTMLElement>('[data-consent-error]');
-  const show = (open: boolean) => { root.hidden = !open; api.setOpen({ open }); };
+  let opener: HTMLElement | undefined;
+  const show = (open: boolean) => {
+    // This dialog is non-modal. Leave focus alone if the visitor has already moved away.
+    const returnFocus = !open && root.contains(doc.activeElement);
+    root.hidden = !open;
+    api.setOpen({ open });
+    if (returnFocus) opener?.focus();
+    if (!open) opener = undefined;
+  };
   const settle = (s: ConsentState) => {
     if (alert) alert.hidden = !waiting({ state: s });
     if (!waiting({ state: s })) show(false);
@@ -124,7 +152,14 @@ export function bindBanner({ api, doc }: { api: JiniConsentApi; doc: Document })
     });
   }, { signal });
   root.addEventListener('keydown', event => { if (event.key === 'Escape' && api.get().status === 'set') show(false); }, { signal });
-  doc.addEventListener(OPEN_EVENT, () => { syncInputs(root, api.get()); show(true); root.querySelector('button')?.focus(); }, { signal });
+  const currentOpener = trackBannerOpener(doc, signal);
+  doc.addEventListener(OPEN_EVENT, () => {
+    const trigger = currentOpener();
+    if (trigger && !root.contains(trigger) && 'focus' in trigger) opener = trigger as HTMLElement;
+    syncInputs(root, api.get());
+    show(true);
+    root.querySelector('button')?.focus();
+  }, { signal });
   const unsubscribe = api.subscribe({ listener: s => { syncInputs(root, s); if (alert && !alert.hidden && !waiting({ state: s })) settle(s); } });
   syncInputs(root, api.get());
   show(api.get().status === 'pending');
