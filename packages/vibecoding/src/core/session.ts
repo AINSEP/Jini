@@ -113,7 +113,7 @@ const READY_ERROR = undefined;
 
 type SessionContext = {
   target: EditTarget; history: EditHistory; applyTurn: VibecodingSessionOptions['applyTurn'];
-  listVersion: number; parts: readonly PartRef[];
+  listVersion: number; errorVersion: number; parts: readonly PartRef[];
   pendingReads: Map<PartId, symbol>;
   listeners: Set<() => void>; partContent: Map<PartId, string>; current: VibecodingSessionSnapshot;
 };
@@ -147,7 +147,7 @@ export function createVibecodingSession(
     lastError: READY_ERROR,
   };
 
-  const context: SessionContext = { target, history, applyTurn, listeners, partContent, current, parts: current.parts, listVersion: 0, pendingReads: new Map() };
+  const context: SessionContext = { target, history, applyTurn, listeners, partContent, current, parts: current.parts, listVersion: 0, errorVersion: 0, pendingReads: new Map() };
   const session: VibecodingSessionWithTurns = {
     target, history,
     getSnapshot: () => context.current,
@@ -223,11 +223,14 @@ function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapsho
  * `useSyncExternalStore` subscriber re-rendering on every commit.
  */
 async function run<T>(context: SessionContext, work: () => Promise<{ result: T; patch: Partial<VibecodingSessionSnapshot> }>, current = () => true): Promise<T> {
+  const errorVersion = context.errorVersion;
   commit(context, { status: 'loading' });
   try {
     const { result, patch } = await work();
     if (!current()) return result;
-    commit(context, { ...patch, status: 'ready', lastError: READY_ERROR });
+    // An operation can finish after a newer failure. Publish its data without clearing that error.
+    const ready = context.errorVersion === errorVersion;
+    commit(context, ready ? { ...patch, status: 'ready', lastError: READY_ERROR } : patch);
     return result;
   } catch (thrown) {
     if (current()) commitOperationError(context, thrown);
@@ -243,6 +246,7 @@ function commitOperationError(context: SessionContext, thrown: unknown): void {
     // A rejected replay proves those cached values are no longer safe to serve.
     for (const id of thrown.conflicts) invalidateContent(context, id);
   }
+  context.errorVersion += 1;
   commit(context, { status: 'error', lastError: message, partContent });
 }
 
@@ -282,7 +286,7 @@ async function restoredPatch(context: SessionContext, entry: HistoryEntry): Prom
 }
 
 function refresh(context: SessionContext): Promise<void> {
-  const { applyTurn, partContent } = context;
+  const { applyTurn, partContent, parts: previousParts } = context;
   const version = ++context.listVersion;
   const current = () => version === context.listVersion;
   return run(context, async () => {
@@ -292,7 +296,9 @@ function refresh(context: SessionContext): Promise<void> {
     const known = new Set(context.parts.map((p) => p.id));
     // Drop cached content for parts the host no longer lists — stale content for an
     // unaddressable id would otherwise linger forever with nothing to invalidate it.
-    for (const id of [...partContent.keys(), ...context.pendingReads.keys()]) {
+    // Only a previously known part can disappear. A read of an unlisted id can still
+    // report the host's diagnostic when the initial listing completes first.
+    for (const id of [...partContent.keys(), ...previousParts.map(part => part.id)]) {
       if (!known.has(id)) invalidateContent(context, id);
     }
     return {
