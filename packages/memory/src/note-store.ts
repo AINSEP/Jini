@@ -541,9 +541,10 @@ async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string
   const filePath = await containedEntryPath(s, { dataDir, id, create: false });
   await s.assertHeld?.();
   try {
-    // Only a missing entry at unlink time counts as already deleted.
+    // Unlink removes the directory entry itself if it becomes a symlink after validation.
     await fsp.unlink(filePath);
   } catch (error) {
+    // Only a missing entry counts as already deleted. Other errors leave the index intact.
     if (!isMissingFile(error)) throw error;
   }
   await removeIndexLine(s, { dataDir, id });

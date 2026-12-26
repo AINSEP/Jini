@@ -60,6 +60,8 @@ export class InMemoryEventBus implements EventBusPort {
     this.handlers.set(eventName, list);
 
     return async () => {
+      // The last unsubscribe releases the event key. Filtering the registration also keeps
+      // a repeated unsubscribe safe after another subscriber has reused the key.
       const current = this.handlers.get(eventName);
       if (!current) return;
       const remaining = current.filter((entry) => entry !== subscription);

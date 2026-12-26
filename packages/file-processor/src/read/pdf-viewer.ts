@@ -332,6 +332,7 @@ async function viewerRefusal(doc: PdfViewerDocument, bytes: Uint8Array): Promise
   }
 }
 
+/** A broken worker can reject its close promise as well as its loading promise. */
 async function closeFailedTask(task: ReturnType<PdfViewerLoader> | undefined): Promise<void> {
   try {
     await task?.destroy();

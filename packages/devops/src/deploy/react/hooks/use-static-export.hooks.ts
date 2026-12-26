@@ -211,6 +211,8 @@ function useStaticExportState(
   // still true. Restart the stopped timer on external snapshots, never on poll ticks.
   const [pollEpoch, setPollEpoch] = useState(0);
   const statusOrder = useRef({ issued: 0, applied: 0 });
+  // The shared scheduler counts up to three consecutive failures without triggering renders.
+  // An accepted refresh or a new trigger resets the count. Only the displayed error needs state.
   const pollFailuresRef = useRef(0);
   const triggerRefresh = useCallback(() => {
     void (async () => {

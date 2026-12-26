@@ -24,7 +24,10 @@ export type AppearanceOptions = LookOptions & {
   uniqueThemeNames?: boolean;
   /** Leave the color mode out of the settings file until the user or `migrateMode` chooses one. */
   keepModeUnset?: boolean;
-  /** Wraps mutations and reads of theme files when a store is shared between processes. */
+  /**
+   * Wraps each read-modify-write, for a store shared between processes (for example a file lock).
+   * Theme-file reads use the same lock to see a consistent revision of the settings and assets.
+   */
   lock?: <T>(run: () => Promise<T>) => Promise<T>;
 };
 type Input = Record<string, unknown>;
@@ -237,6 +240,7 @@ function discardCandidateFiles(store: AppearanceStore, candidate: ImportedTheme)
 type Lock = NonNullable<AppearanceOptions['lock']>;
 
 function createStoreQueue(lock: Lock = run => run()): Lock {
+  // Serialize read/modify/write for one service instance; atomic writes alone do not prevent lost updates.
   // Theme file reads must see the same stored revision as their settings lookup.
   let previous: Promise<unknown> = Promise.resolve();
   return work => {

@@ -141,6 +141,8 @@ export function buildParseFailureResult({ parsed, raw }: { parsed: ParseFailure;
       code: 'INVALID_FUNCTION_CALL', message: parsed.message, target: { functionCallId: raw.functionCallId },
     })] };
   }
+  // Match the known message keys so unrelated envelope fields cannot misattribute an error.
+  // The surface operations carry a surfaceId even when another field failed validation.
   // Calls and action responses have no surface target, even if malformed input
   // supplies a field named surfaceId inside their bodies.
   const surfaceId = AGENT_TO_RENDERER_MESSAGE_KEYS

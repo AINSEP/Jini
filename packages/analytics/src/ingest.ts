@@ -441,6 +441,7 @@ function buildNormalizedHit(required: {
 }, _optional: Record<string, never> = {}): NormalizedHit {
   const { beacon, context, deps, workspaceId, eventProps, hash } = required;
   const occurredDate = new Date(context.receivedAt);
+  // `YYYY-MM-DD` slice of an ISO timestamp — the salt-rotation boundary (24h).
   const utcDate = occurredDate.toISOString().split("T", 1)[0]!;
   const dailySalt = hash.deriveDailySalt({ rootKeySeed: deps.rootKeySeed, workspaceId, utcDate, saltContext: deps.saltContext });
   const normalized = normalizeIngestContext({
