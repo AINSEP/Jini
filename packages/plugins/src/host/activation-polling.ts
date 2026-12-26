@@ -171,16 +171,19 @@ export function startPluginActivationPolling(
       return false;
     });
 
-  const timer = setInterval(() => {
+  async function poll(): Promise<void> {
     if (stopped || running) return;
     running = true;
-    void seeded
-      .then((ready) => ready && !stopped ? reconcilePluginActivationsOnce({ deps: pollingDeps, attachedIds, failures }) : undefined)
-      .catch((error: unknown) => {
-        deps.logger.warn({ message: "[plugin-runtime] plugin activation poll failed" }, { error });
-      })
-      .finally(() => { running = false; });
-  }, intervalMs);
+    try {
+      if (await seeded && !stopped) await reconcilePluginActivationsOnce({ deps: pollingDeps, attachedIds, failures });
+    } catch (error) {
+      deps.logger.warn({ message: "[plugin-runtime] plugin activation poll failed" }, { error });
+    } finally {
+      running = false;
+    }
+  }
+
+  const timer = setInterval(() => void poll(), intervalMs);
   (timer as unknown as { unref?: () => void }).unref?.();
 
   return {
