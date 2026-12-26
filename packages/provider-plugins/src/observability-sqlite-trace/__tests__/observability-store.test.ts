@@ -265,6 +265,25 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('reads tool failure reasons and recovery for the owning run', async () => {
+    const { store, reader } = open();
+    store.recordAiTrace({ event: { kind: 'run_started', traceId: 't1', runId: 'r1', at: 1000, agentId: 'agent',
+      provider: null, model: null, sessionId: null, input: null, tags: [] } });
+    await store.flush({});
+    using trace = openTestTraceDatabase(path);
+    await trace.db.run({
+      sql: `INSERT INTO tool_calls (app, scenario, "commit", trace_id, tool_call_id, turn_id, name,
+        started_at, ended_at, is_error, failure_stage) VALUES
+        ('test', 'unit', 'abc', 't1', 'c1', 'turn', 'read', 1100, 1200, 1, 'validation'),
+        ('test', 'unit', 'abc', 't1', 'c2', 'turn', 'read', 1200, 1300, 0, NULL),
+        ('other', 'unit', 'abc', 't1', 'c3', 'turn', 'read', 1300, 1400, 1, 'outside')`,
+    });
+    expect((await reader.readAiRuns({ since: 0 })).rows).toMatchObject([{
+      toolCalls: 2, toolErrors: 1,
+      toolFailure: { lastFailedAt: 1200, stillFailing: false, reasons: [{ text: 'validation', count: 1, lastAt: 1200 }] },
+    }]);
+  });
+
   it('lists the errors of one group newest first, with their stacks', async () => {
     const { store, reader } = open();
     store.recordError({ errorId: 'e1', operation: 'save', message: 'first', stack: 'Error: first', occurredAt: 1_000 });
