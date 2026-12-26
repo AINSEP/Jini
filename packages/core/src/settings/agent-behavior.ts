@@ -15,6 +15,11 @@ export const AGENT_BEHAVIOR_SWITCHES = [
     label: "Let the AI use its own built-in tools",
     defaultValue: true,
   },
+  {
+    key: "allowDesktopControl",
+    label: "Let agents control the desktop app",
+    defaultValue: false,
+  },
 ] as const;
 
 export type AgentBehaviorKey = typeof AGENT_BEHAVIOR_SWITCHES[number]["key"];
@@ -32,6 +37,11 @@ export async function readAgentBehaviorSettings({ repo, scopeContext }: {
     key: "allowBuiltInTools",
     label: "Let the AI use its own built-in tools",
     defaultValue: true,
+  },
+  {
+    key: "allowDesktopControl",
+    label: "Let agents control the desktop app",
+    defaultValue: false,
   },
 ] as const;
   }));

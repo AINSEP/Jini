@@ -7183,7 +7183,7 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
 
 it('turns off native tools in the launch when the user disables built-in tools', async () => {
   const probe = await probeOverlayDelivery(registryDef('claude'), {
-    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false }),
+    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false }),
   });
   const toolsIndex = probe.argv.indexOf('--tools');
   expect(toolsIndex).toBeGreaterThanOrEqual(0);

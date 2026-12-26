@@ -13,6 +13,7 @@ export interface AgentSettingWriteRule {
 export const AGENT_WRITE_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
   { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "askBeforeBrowserPosting", reason: "Browser posting approval is a user permission" },
   { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "allowBuiltInTools", reason: "Built-in tool access is a user permission" },
+  { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "allowDesktopControl", reason: "Desktop control is a user permission" },
   { namespace: "core.privacy", reason: "Telemetry consent must record a human decision" },
   { namespace: "core.instructions", key: "custom", reason: "The assistant's own standing instructions are self-modification" },
 ];
