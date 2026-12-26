@@ -27,25 +27,35 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        id: install
       - name: Build and pack
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           PACKAGES: ${{ inputs.packages }}
         run: |
           mkdir -p "$RUNNER_TEMP/packs"
+          failed=0
           filters=()
+          valid=()
           IFS=',' read -ra names <<< "$PACKAGES"
           for n in "${names[@]}"; do
             n="$(echo "$n" | tr -d ' ')"
-            [[ -f "packages/$n/package.json" ]] || { echo "::error::No package at packages/$n"; exit 1; }
+            if [[ ! -f "packages/$n/package.json" ]]; then
+              echo "::error::No package at packages/$n"
+              failed=1
+              continue
+            fi
+            valid+=("$n")
             filters+=(--filter "@jini-ai/$n...")
           done
-          pnpm "${filters[@]}" run build
+          if (( ${#valid[@]} == 0 )); then exit 1; fi
+          pnpm -r --no-bail "${filters[@]}" run build
           find packages/*/dist -name '*.map' -delete
-          for n in "${names[@]}"; do
-            n="$(echo "$n" | tr -d ' ')"
-            (cd "packages/$n" && pnpm pack --pack-destination "$RUNNER_TEMP/packs")
+          for n in "${valid[@]}"; do
+            pnpm --dir "packages/$n" pack --pack-destination "$RUNNER_TEMP/packs" || failed=1
           done
           ls -la "$RUNNER_TEMP/packs"
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         with:
           name: first-publish-packs

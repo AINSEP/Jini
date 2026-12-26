@@ -1144,7 +1144,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:node": "node --test test/package-lock-cli.test.mjs",
+    "test:node": "node --test test/package-lock-cli.test.mjs test/ci-workflow-node.mjs",
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
@@ -1173,7 +1173,8 @@
     "@typescript-eslint/parser": "8.73.0",
     "eslint": "10.15.0",
     "eslint-plugin-sonarjs": "4.2.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "yaml": "2.9.0"
   },
   "peerDependencies": {
     "oxlint": "^1.95.0",

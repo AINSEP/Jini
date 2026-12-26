@@ -261,3 +261,17 @@ paths, refs, file contents, policy and when to write baseline updates.
 | Check caught errors and failure copy | Pass files to `scanErrorSource` with optional overrides for vague copy, property names, copy sinks and trusted calls. `checkErrorRatchet` uses the historic adoption source when the trusted baseline is absent and also checks proposed rows against the HEAD baseline. Prepare mode returns candidate rows for the host to write after inspecting the reports. |
 | Read debt from an integration base | Resolve trusted ancestry with `resolveTrustedDebtBase`, then use `debtAtBase` with a parser. Its missing-file callback reads only from that resolved tree. |
 | Compare weighted allowances | Read a saved baseline with `parseFindingBaseline`, or just its rows with `readFindingRows`. Pass actual, proposed and trusted rows to `compareDebt`, optionally with `exactRenames` to carry primary and related paths forward. The report includes regressions, raised allowances, missing rows and stale rows. |
+
+### Check GitHub Actions for fail-fast behavior
+
+With `@jini-ai/devops` installed as a dev dependency, run this from the repository root and make it a required CI check.
+
+```sh
+pnpm exec jini-host-checks ci-workflow
+```
+
+The command reports all findings with the workflow file, job and step. It checks whether a prior failure can skip a check step, requires `strategy.fail-fast: false` on matrices, and flags `--bail`, recursive `pnpm run` without `--no-bail`, and `&&` between checks. It follows statically named scripts in repository package manifests, including workspace-filtered calls.
+
+Checkout, toolchain and install steps can use normal setup gating. Checks may explicitly require a setup step to have succeeded. Publish, deploy, release, tag and push steps may stop on failure and must be gated on success. The guard analyzes workflow and package script text, so it cannot see commands generated at runtime or hidden in external actions or shell scripts.
+
+To document a deliberate exception, put `# ci-guard-exception <rule>: <reason>` on the affected YAML property. Use the rule identifier from the finding.

@@ -6,7 +6,7 @@ const workflow = readFileSync(new URL('../../.github/workflows/publish.yml', imp
 const sha = '1234567890abcdef1234567890abcdef12345678';
 
 function gate(candidateUrl: string) {
-  const step = workflow.match(/^      - name: Require a successful release candidate\n        if: \$\{\{ inputs\.force != true \}\}\n        run: \|\n((?:^ {10}.*\n)+)/m);
+  const step = workflow.match(/^      - name: Require a successful release candidate\n        if: \$\{\{ !cancelled\(\) \}\}\n        run: \|\n((?:^ {10}.*\n)+)/m);
   if (!step?.[1]) throw new Error('The release-candidate gate step is missing');
   const script = step[1].replace(/^ {10}/gm, '');
   return spawnSync('bash', ['-ec', `
@@ -21,6 +21,10 @@ function gate(candidateUrl: string) {
 
 it('requires a successful candidate for the selected commit without re-running nightly', () => {
   expect(workflow).not.toContain('uses: ./.github/workflows/nightly.yml');
+  expect(workflow).not.toContain('inputs.force');
+  const upload = workflow.split('\n  publish:\n')[1]!;
+  expect(upload).toContain('needs: [release-candidate, build, checks, prepare]');
+  expect(upload).not.toMatch(/continue-on-error|^\s+if:/m);
   const missing = gate('');
   expect(missing.status).toBe(1);
   expect(missing.stdout).toContain(sha);

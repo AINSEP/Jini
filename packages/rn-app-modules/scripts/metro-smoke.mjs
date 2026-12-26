@@ -202,28 +202,33 @@ function findExecutable({ from, name }) {
   }
 }
 
-/** The review's known build path: `expo export` from mobile/ for both platforms. */
-function runExpoExport({ mobileRoot, outputDirectory }) {
+function runExpoExport({ mobileRoot, outputDirectory, platform }) {
   const expo = findExecutable({ from: mobileRoot, name: 'expo' });
   execFileSync(expo, [
-    'export', '--platform', 'android', '--platform', 'ios', '--output-dir', outputDirectory,
+    'export', '--platform', platform, '--output-dir', outputDirectory,
   ], { cwd: mobileRoot, stdio: 'inherit' });
 }
 
-function assertResolutions({ mobileRoot, installedRoot }) {
+function assertResolutions({ mobileRoot, installedRoot, platform }) {
   const expected = realpathSync(join(installedRoot, 'dist', 'notifications', 'index.js'));
   const recordFile = join(mobileRoot, 'metro-smoke', 'resolutions.json');
   const records = JSON.parse(readFileSync(recordFile, 'utf8'));
-  for (const platform of PLATFORMS) {
-    const matches = records.filter(record => record.platform === platform);
-    if (!matches.length) throw new Error(`Metro never resolved ${NATIVE_ENTRY} for ${platform}`);
-    for (const record of matches) {
-      const actual = record.filePath === undefined ? '(no file path)' : realpathSync(record.filePath);
-      if (actual !== expected) {
-        throw new Error(`Metro resolved ${NATIVE_ENTRY} to ${actual} on ${platform}; expected the installed dist target ${expected}`);
-      }
+  const matches = records.filter(record => record.platform === platform);
+  if (!matches.length) throw new Error(`Metro never resolved ${NATIVE_ENTRY} for ${platform}`);
+  for (const record of matches) {
+    const actual = record.filePath === undefined ? '(no file path)' : realpathSync(record.filePath);
+    if (actual !== expected) {
+      throw new Error(`Metro resolved ${NATIVE_ENTRY} to ${actual} on ${platform}; expected the installed dist target ${expected}`);
     }
   }
+}
+
+function checkPlatform({ mobileRoot, installedRoot, platform }) {
+  // Outside the Metro project root so the export's own files never join the bundle graph.
+  const outputDirectory = mkdtempSync(join(tmpdir(), 'jini-metro-export-'));
+  runExpoExport({ mobileRoot, outputDirectory, platform });
+  assertResolutions({ mobileRoot, installedRoot, platform });
+  if (readdirSync(outputDirectory).length === 0) throw new Error(`expo export wrote nothing to ${outputDirectory}`);
 }
 
 function main() {
@@ -236,11 +241,15 @@ function main() {
   const installedRoot = installedPackage({ roots: [mobileRoot, fixtureRoot], name: nativeName });
   instrumentMetro({ mobileRoot });
   writeSmokeApp({ mobileRoot });
-  // Outside the Metro project root so the export's own files never join the bundle graph.
-  const outputDirectory = mkdtempSync(join(tmpdir(), 'jini-metro-export-'));
-  runExpoExport({ mobileRoot, outputDirectory });
-  assertResolutions({ mobileRoot, installedRoot });
-  if (readdirSync(outputDirectory).length === 0) throw new Error(`expo export wrote nothing to ${outputDirectory}`);
+  const failures = [];
+  for (const platform of PLATFORMS) {
+    try {
+      checkPlatform({ mobileRoot, installedRoot, platform });
+    } catch (error) {
+      failures.push(new Error(platform + ': ' + error.message));
+    }
+  }
+  if (failures.length) throw new Error(failures.map(error => error.message).join('\n'));
   console.log(`Metro smoke passed: ${PLATFORMS.join(' and ')} resolved ${NATIVE_ENTRY} to the installed dist target.`);
 }
 
