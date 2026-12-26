@@ -20,6 +20,11 @@ export const AGENT_BEHAVIOR_SWITCHES = [
     label: "Let agents control the desktop app",
     defaultValue: false,
   },
+  {
+    key: "reuseExistingItem",
+    label: "Reuse an existing item instead of making a new one",
+    defaultValue: true,
+  },
 ] as const;
 
 export type AgentBehaviorKey = typeof AGENT_BEHAVIOR_SWITCHES[number]["key"];
@@ -42,6 +47,11 @@ export async function readAgentBehaviorSettings({ repo, scopeContext }: {
     key: "allowDesktopControl",
     label: "Let agents control the desktop app",
     defaultValue: false,
+  },
+  {
+    key: "reuseExistingItem",
+    label: "Reuse an existing item instead of making a new one",
+    defaultValue: true,
   },
 ] as const;
   }));

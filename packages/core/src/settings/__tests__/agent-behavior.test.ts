@@ -18,6 +18,7 @@ const cases: [AgentBehaviorKey, boolean, boolean][] = [
   ["askBeforeBrowserPosting", true, true],
   ["allowBuiltInTools", true, true],
   ["allowDesktopControl", false, true],
+  ["reuseExistingItem", true, false],
 ];
 
 test.each(cases)("%s defaults to %s and persists a caller-only tool write", async (key, defaultValue, needsApproval) => {

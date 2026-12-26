@@ -7183,11 +7183,29 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
 
 it('turns off native tools in the launch when the user disables built-in tools', async () => {
   const probe = await probeOverlayDelivery(registryDef('claude'), {
-    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false }),
+    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false, reuseExistingItem: true }),
   });
   const toolsIndex = probe.argv.indexOf('--tools');
   expect(toolsIndex).toBeGreaterThanOrEqual(0);
   expect(probe.argv[toolsIndex + 1]).toBe('');
+});
+
+it.each([true, false])('includes browser and reuse guidance according to the user settings (%s)', async enabled => {
+  const probe = await probeOverlayDelivery(registryDef('claude'), {
+    capabilities: { appendSystemPrompt: true },
+    readAgentBehavior: async () => ({
+      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, reuseExistingItem: enabled,
+    }),
+  });
+  const launch = probe.argv.join(' ');
+  expect(launch).toContain(OVERLAY_TEXT);
+  if (enabled) {
+    expect(launch).toContain('ask the user for confirmation');
+    expect(launch).toContain('look for an existing item');
+  } else {
+    expect(launch).toContain('Follow all approval prompts from the tool');
+    expect(launch).not.toContain('look for an existing item');
+  }
 });
 
 /**

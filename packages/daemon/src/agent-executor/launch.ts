@@ -343,9 +343,13 @@ function overlayWithRuntimeGuidance(hostOverlay: string | null | undefined, def:
 
 function agentBehaviorGuidance(settings: AgentBehaviorSettings | undefined): string | undefined {
   if (!settings) return undefined;
-  return settings.askBeforeBrowserPosting
+  const browser = settings.askBeforeBrowserPosting
     ? 'Before posting or publishing through your own browser, explain what you intend to post and ask the user for confirmation.'
     : 'You do not need a separate conversational confirmation to post through your own browser. Follow all approval prompts from the tool.';
+  const reuse = settings.reuseExistingItem
+    ? 'Before creating an item, look for an existing item that fits. Reuse it unless the user asks for a new item.'
+    : undefined;
+  return [browser, reuse].filter(Boolean).join('\n\n');
 }
 
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
