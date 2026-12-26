@@ -51,7 +51,11 @@ function customAnswerText({ result, input, text }: { result: Record<string, unkn
   // A saved custom multi-select answer can still contain picks. The raw typed callback
   // has no such receipt and can carry stale selection fields.
   if (typeof result.freeText !== 'string' || !Array.isArray(result.selections)) return text;
-  const labels = selectionLabels({ selections: result.selections, question: record(input) });
+  const question = record(input);
+  const labels = selectionLabels({ selections: result.selections, question });
+  if (result.submitted === true && typeof result.choice === 'string') {
+    labels.unshift(optionLabel({ group: question.singleSelect ?? question, value: result.choice }));
+  }
   labels.push(text);
   return labels.join(', ');
 }
