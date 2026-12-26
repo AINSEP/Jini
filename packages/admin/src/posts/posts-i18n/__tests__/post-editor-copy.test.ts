@@ -8,7 +8,7 @@ import { createPostsDictionary } from "../create-posts-dictionary.js";
 
 function sourceFiles(directory: URL): URL[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name.startsWith("__")) return [];
+    if (entry.name.startsWith("__") || entry.name === "posts-i18n") return [];
     if (entry.isDirectory()) return sourceFiles(new URL(`${entry.name}/`, directory));
     return /\.tsx?$/.test(entry.name) && !/\.(?:test|spec|d)\.tsx?$/.test(entry.name)
       ? [new URL(entry.name, directory)]
@@ -21,7 +21,13 @@ function translationKeys(expression: ts.Expression): string[] {
   if (ts.isConditionalExpression(expression)) {
     return [...translationKeys(expression.whenTrue), ...translationKeys(expression.whenFalse)];
   }
-  // Dynamic keys are checked by the feature tests that supply their runtime values.
+  if (ts.isObjectLiteralExpression(expression)) {
+    const key = expression.properties.find(
+      (property) => ts.isPropertyAssignment(property) && property.name.getText() === "key",
+    );
+    if (key && ts.isPropertyAssignment(key)) return translationKeys(key.initializer);
+  }
+  // Values supplied to a translator at runtime require a test of the caller that supplies them.
   return [];
 }
 
@@ -39,9 +45,8 @@ function readTranslationKeys(url: URL): string[] {
 }
 
 it.each([
-  "../../editor/",
-  "../../../../../cms/src/react/posts/editor/",
-  "../../../../../cms/src/react/posts/hooks/",
+  "../../",
+  "../../../../../cms/src/react/posts/",
 ])("provides the literal translation keys used in %s", (path) => {
   const files = sourceFiles(new URL(path, import.meta.url));
   const keysByFile = files.map((file) => ({ file, keys: readTranslationKeys(file) }));
