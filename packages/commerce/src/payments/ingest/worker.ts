@@ -19,6 +19,7 @@
  * same rows (harmless to money — the writer is idempotent and serialized by the payment lock — but
  * double attempts and alerts). A multi-worker host needs a lease column / `SKIP LOCKED` first.
  */
+import type { TrackerScope } from "@jini-ai/core/contracts/observability";
 import { noopAlertPort, type PaymentsAlert, type PaymentsAlertPort } from "../contract/alerts.js";
 import type { PaymentEvidence, WebhookFact } from "../contract/evidence.js";
 import type { PaymentProvider } from "../contract/provider.js";
@@ -55,7 +56,7 @@ export interface InboxRunCounts {
 }
 
 export interface InboxWorker {
-  runOnce(required: { limit: number }, optional?: Record<string, never>): Promise<InboxRunCounts>;
+  runOnce(required: { limit: number }, optional?: { traceWork?: TrackerScope["run"] }): Promise<InboxRunCounts>;
   /**
    * Operator recovery: reopens a dead letter from its kept fact, due now. False (nothing changed)
    * for a missing, open or applied row, or a dead letter with no fact to replay (wait for the
@@ -250,16 +251,19 @@ export function createInboxWorker(deps: InboxWorkerDeps, optional: InboxWorkerOp
     deps, alerts: optional.alerts ?? noopAlertPort, maxAttempts: optional.maxAttempts ?? DEFAULT_MAX_ATTEMPTS, backoff: optional.backoff ?? defaultBackoff,
   };
   return {
-    runOnce: async ({ limit }) => {
+    runOnce: async ({ limit }, { traceWork } = {}) => {
       const due = await deps.ledger.transaction({ fn: (tx) => tx.listDueInbox({ now: deps.now(), limit }) });
-      const counts = { seen: due.length, applied: 0, parked: 0, dead: 0, quarantined: 0 };
-      for (const row of due) {
-        const settled = await processRow(env, row);
-        counts[settled.state] += 1;
-        if (settled.quarantined) counts.quarantined += 1;
-        await raiseAll(env.alerts, settled.alerts);
-      }
-      return counts;
+      const processBatch = async (): Promise<InboxRunCounts> => {
+        const counts = { seen: due.length, applied: 0, parked: 0, dead: 0, quarantined: 0 };
+        for (const row of due) {
+          const settled = await processRow(env, row);
+          counts[settled.state] += 1;
+          if (settled.quarantined) counts.quarantined += 1;
+          await raiseAll(env.alerts, settled.alerts);
+        }
+        return counts;
+      };
+      return due.length > 0 && traceWork ? traceWork(processBatch) : processBatch();
     },
     requeue: ({ id }) => deps.ledger.transaction({ fn: async (tx) => {
       const row = await tx.getInbox({ id });
