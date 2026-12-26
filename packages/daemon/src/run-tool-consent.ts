@@ -73,7 +73,7 @@ async function consentAttempt({ ports, preview, stale, keys }: {
 }): Promise<RunToolConsentResult | { status: 'stale' }> {
   if (!(await ports.isLive())) return { status: 'cancelled' };
   const canContinue = await canRunWithoutPersonalTools({ ports, keys, snapshot: preview });
-  if (ports.planWithoutPersonalTools && !(await ports.isLive())) return { status: 'cancelled' };
+  if (!(await ports.isLive())) return { status: 'cancelled' };
   const answer = await ports.ask({ snapshot: preview, stale, ...(canContinue ? { continueAction: withoutPersonalToolsAction } : {}) });
   if (!answer.confirmed || !(await ports.isLive())) return { status: 'cancelled' };
   if (answer.choice === withoutPersonalToolsAction.id) {
