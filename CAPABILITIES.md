@@ -71,6 +71,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Decide which native tools and permissions a CLI run gets | `@jini-ai/agent-runtime/native-tool-policy` | `resolveNativeToolPolicy`, `assessNativeToolPolicy` |
 | Offer the Full CLI access (Agent permissions) switches in chat settings | `@jini-ai/chat/react` | `useAgentPermissions` over your `load`/`save` store; do not write your own labels or port |
 | Turn the saved Agent permissions into run options | `@jini-ai/agent-runtime/agent-permissions` | `agentPermissionRunOptions` |
+| Show approval cards before personal send/post/spend/delete tools and native deletes | `@jini-ai/mcp/federation/approvals` | `createAgentPermissionApprovals` over your `humanConfirm` card port; spread into `createAgentExecutor` options |
 | Run a chat turn with tools through a local daemon (CLI or API key) | `@jini-ai/server` | `createLocalNodeDaemon` |
 | Drive a test chat from Codex Cloud without a model key | `@jini-ai/agent-runtime` | `createNativeAgentRuntime`, `createAgentRuntimeBindings`, the [external driver host guide](packages/agent-runtime/docs/external-driver.md), and [Codex Cloud setup](packages/agent-runtime/README.md#running-ai-tests-in-codex-cloud) |
 | Run one tool-calling turn on an API key, no CLI | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
