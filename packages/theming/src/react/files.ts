@@ -1,4 +1,4 @@
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { unzipSync, zipSync } from 'fflate';
 import { decodeUtf8, type ThemeCssOptions } from '../css.js';
 import { asRecord, fail, isThemeFontPath, readManifest, type PackageResult } from '../manifest.js';
@@ -79,7 +79,12 @@ async function readFolder(files: readonly File[], limits: ThemePackageLimits, lo
   // The aggregate budget also applies when picking files without an archive.
   const fontBytes = wanted.reduce((total, { item, name }) => total + (isThemeFontPath(name) ? item.size : 0), 0);
   if (fontBytes > limits.maxPackageTotalFontBytes) return fail(totalFontSizeError(limits.maxPackageTotalFontBytes));
-  return { ok: true, value: await Promise.all(wanted.map(({ item, name }) => fileArray(item, name))) };
+  const entries = await orFallback({
+    work: () => Promise.all(wanted.map(({ item, name }) => fileArray(item, name))),
+    step: 'read theme folder files',
+    fallback: undefined,
+  });
+  return entries ? { ok: true, value: entries } : fail('Choose readable theme files.');
 }
 
 function parseManifest(bytes: Uint8Array): Record<string, unknown> | undefined {
@@ -118,11 +123,20 @@ function packageFromEntries(entries: [string, Uint8Array][], options: UploadOpti
     value: { manifest, css: checked.value.css, fonts, ...(checked.value.images.length ? { images } : {}) } };
 }
 
+async function readZipFile(zip: File, limits: ThemePackageLimits): Promise<PackageResult<[string, Uint8Array][]>> {
+  const bytes = await orFallback({
+    work: () => zip.arrayBuffer(),
+    step: 'read theme archive file',
+    fallback: undefined,
+  });
+  return bytes ? readZip(new Uint8Array(bytes), limits) : fail('Choose a readable theme zip file.');
+}
+
 export async function readThemeUpload(files: readonly File[], options: UploadOptions = {}): Promise<UploadResult> {
   const limits = resolveThemePackageLimits(options.packageLimits);
   const zip = files.length === 1 && /\.zip$/i.test(files[0]!.name) ? files[0] : undefined;
   if (zip && zip.size > limits.maxZipBytes) return fail('The theme zip is larger than the package allows.');
-  const entries = zip ? readZip(new Uint8Array(await zip.arrayBuffer()), limits) : await readFolder(files, limits, options.looseFiles === true);
+  const entries = zip ? await readZipFile(zip, limits) : await readFolder(files, limits, options.looseFiles === true);
   return entries.ok ? packageFromEntries(entries.value, options, limits) : entries;
 }
 
