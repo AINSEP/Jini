@@ -213,8 +213,8 @@ export function createProjectStore({ root, stateDir, paths, limits, filesystem }
     writeCurrent: (current: Current) => filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: current }),
     readCurrent: () => readCurrent(context), manifest: (input: { revisionId: string }) => manifest(context, input),
     object: (input: { file: ManifestFile }) => object(context, input),
-    prepare: (input: { files: ReadonlyMap<string, Uint8Array>; verified?: ReadonlySet<string> }) => prepare(context, input),
-    scan: (input: { current: Current | null }) => scan(context, input),
+    prepare: (input: Parameters<typeof prepare>[1]) => prepare(context, input),
+    scan: (input: Parameters<typeof scan>[1]) => scan(context, input),
     select: (input: { current: Current | null; revisionId: string; captured?: Readonly<Record<string, Fingerprint>> | undefined }) => select(context, input),
     collect: (input: { revisions: ReadonlySet<string> }) => collect(context, input),
     preflight: (input: { current: Current | null; revisionId: string }) => preflight(context, input),
@@ -252,16 +252,15 @@ async function object(context: StoreContext, { file }: { file: ManifestFile }): 
   } finally { await handle.close(); }
 }
 /** Prepare every durable dependency before publishing a pending selection. */
-async function prepare(context: StoreContext, { files, verified }: {
+async function prepare(context: StoreContext, { files, verified, capturedEntries }: {
   files: ReadonlyMap<string, Uint8Array>; verified?: ReadonlySet<string>;
+  capturedEntries?: readonly ManifestFile[];
 }): Promise<string> {
   const { paths, limits, filesystem, manifestPath, checkpoint } = context;
-  assertCandidatePaths({ paths: [...files.keys()] });
-  const entries: ManifestFile[] = [];
-  for (const [path, bytes] of [...files].sort(([a], [b]) => compareCodeUnits(a, b))) {
-    const file = { path, hash: digest({ bytes }), size: bytes.byteLength };
-    entries.push(file);
-  }
+  const entries = capturedEntries
+    ? [...capturedEntries]
+    : [...files].map(([path, bytes]) => ({ path, hash: digest({ bytes }), size: bytes.byteLength }));
+  entries.sort((a, b) => compareCodeUnits(a.path, b.path));
   const value = checkManifest({ value: { version: 1, files: entries }, paths, limits });
   for (const file of entries) {
     if (!verified?.has(file.hash)) await writeObject(context, { file, bytes: files.get(file.path)! });
@@ -295,8 +294,9 @@ async function observations(context: StoreContext, { files }: Manifest): Promise
   return result;
 }
 /** Capture hashes only files whose disk fingerprint changed; unchanged bytes reuse objects. */
-async function scan(context: StoreContext, { current }: { current: Current | null }): Promise<{
-  files: Map<string, Uint8Array>; observed: Record<string, Fingerprint>; verified: Set<string>; skipped: readonly SkippedProjectFile[];
+async function scan(context: StoreContext, { current, metadataOnly }: { current: Current | null; metadataOnly?: boolean }): Promise<{
+  files: Map<string, Uint8Array>; entries: ManifestFile[]; observed: Record<string, Fingerprint>;
+  verified: Set<string>; skipped: readonly SkippedProjectFile[];
 }> {
   const { paths, limits } = context;
   const listed = paths.reader.list({});
@@ -309,36 +309,59 @@ async function scan(context: StoreContext, { current }: { current: Current | nul
   const base = current ? await manifest(context, { revisionId: current.revision }) : { files: [] };
   const previous = new Map(base.files.map(file => [file.path, file]));
   const files = new Map<string, Uint8Array>();
+  const entries: ManifestFile[] = [];
+  const reused = new Set<string>();
   let total = 0;
   const observed: Record<string, Fingerprint> = Object.create(null);
   // Objects already read and digest-checked here; prepare need not read them again.
   const verified = new Map<string, Uint8Array>();
   for (const path of names) {
-    const scanned = await scanFile(context, { path, previous: previous.get(path), observed: current?.observed[path], verified });
-    total += scanned.bytes.byteLength;
-    if (total > limits.maxTreeBytes || files.size >= limits.maxFiles) throw new ProjectError({ code: 'LIMIT', message: 'tree exceeds project limits' });
-    files.set(path, scanned.bytes);
+    const scanned = await scanFile(context, { path, previous: previous.get(path), observed: current?.observed[path], verified }, metadataOnly);
+    total += scanned.file.size;
+    if (total > limits.maxTreeBytes || entries.length >= limits.maxFiles) throw new ProjectError({ code: 'LIMIT', message: 'tree exceeds project limits' });
+    entries.push(scanned.file);
+    if (scanned.bytes) files.set(path, scanned.bytes);
     observed[path] = scanned.observed;
-    if (scanned.fromStore) verified.set(scanned.fromStore, scanned.bytes);
+    if (scanned.stored) reused.add(scanned.file.hash);
+    if (scanned.stored && scanned.bytes) verified.set(scanned.file.hash, scanned.bytes);
   }
-  return { files, observed, verified: new Set(verified.keys()), skipped };
+  return { files, entries, observed, verified: reused, skipped };
 }
 async function scanFile(context: StoreContext, { path, previous, observed, verified }: {
   path: string; previous: ManifestFile | undefined; observed: Fingerprint | undefined; verified: ReadonlyMap<string, Uint8Array>;
-}): Promise<{ bytes: Uint8Array; observed: Fingerprint; fromStore: string | undefined }> {
+}, metadataOnly = false): Promise<{ bytes?: Uint8Array; file: ManifestFile; observed: Fingerprint; stored: boolean }> {
   const { paths, limits } = context;
   paths.check({ relativePath: path });
   const absolute = await regularPath({ paths, path });
   const info = await fs.stat(absolute);
   const stored = previous && observed && sameFingerprint(info, observed) ? previous : undefined;
-  const bytes = stored
-    ? verified.get(stored.hash) ?? await object(context, { file: stored })
-    : await paths.reader.readBytes({ relativePath: path, maxBytes: limits.maxFileBytes });
-  if (stored && bytes.byteLength !== stored.size) corrupt('object digest/size mismatch');
+  const source = stored && metadataOnly
+    ? await reuseObjectMetadata(context, stored)
+    : await readScanBytes(context, { path, stored, verified });
   const after = await fs.stat(absolute);
   if (!sameFingerprint(info, after)) throw new ProjectError({ code: 'CONFLICT', message: `file changed while capturing: ${path}` });
-  return { bytes, observed: fingerprint(info), fromStore: stored?.hash };
+  return { ...source, observed: fingerprint(info), stored: stored !== undefined };
 }
+/** A metadata capture trusts the unchanged fingerprint already bound to the manifest.
+ * Exact content reads still authenticate object bytes against that manifest. */
+async function reuseObjectMetadata(context: StoreContext, file: ManifestFile): Promise<{ file: ManifestFile }> {
+  const info = await statIfPresent(context.objectPath(file.hash));
+  if (!info?.isFile() || info.size !== file.size) corrupt('referenced object is missing or has the wrong size');
+  return { file };
+}
+
+async function readScanBytes(context: StoreContext, { path, stored, verified }: {
+  path: string; stored: ManifestFile | undefined; verified: ReadonlyMap<string, Uint8Array>;
+}): Promise<{ file: ManifestFile; bytes: Uint8Array }> {
+  if (stored) {
+    const bytes = verified.get(stored.hash) ?? await object(context, { file: stored });
+    if (bytes.byteLength !== stored.size) corrupt('object digest/size mismatch');
+    return { bytes, file: stored };
+  }
+  const bytes = await context.paths.reader.readBytes({ relativePath: path, maxBytes: context.limits.maxFileBytes });
+  return { bytes, file: { path, hash: digest({ bytes }), size: bytes.byteLength } };
+}
+
 /** Read a published live file without scanning/re-hashing the whole project for every viewer read. */
 async function readWorkingFile(context: StoreContext, { relativePath }: { relativePath: string }): Promise<Uint8Array> {
   const { paths, limits } = context;
