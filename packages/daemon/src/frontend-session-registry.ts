@@ -135,9 +135,12 @@ export interface FrontendSessionRegistry {
    * Registers a surface and the function that pushes invocations to it (an SSE write, a WebSocket
    * send, an in-process call for a browser-resident caller that needs no relay at all).
    *
+   * For an authenticated surface, `resumeBindToken` restores its existing run bindings only.
+   * Matching the original workspace, principal and tab is required even with the prior token.
+   * `close` lets a replacement close a prior transport if its disconnect has not arrived yet.
    * @throws If `sessionId` is already attached.
    */
-  attach(args: { readonly descriptor: FrontendSessionDescriptor; readonly deliver: (invocation: FrontendInvocation) => void; readonly cancel?: (args: { invocationId: string }) => void }
+  attach(args: { readonly descriptor: FrontendSessionDescriptor; readonly resumeBindToken?: string; readonly close?: () => void; readonly deliver: (invocation: FrontendInvocation) => void; readonly cancel?: (args: { invocationId: string }) => void }
   ): FrontendSessionHandle;
   /**
    * Associates a started run with the surface that originated it, so capability calls made by that
@@ -224,13 +227,16 @@ interface PendingInvocation {
   readonly dispose: () => void;
 }
 
-/** One run's binding. Compared by identity so a rebind (even to the same tab) is a new claim scope. */
+/** One run’s binding. Its lifetime belongs to the run, even when its owned stream reconnects. */
 interface RunBinding {
-  readonly session: AttachedSession;
+  session: AttachedSession | undefined;
+  recovery?: { readonly owner: FrontendSessionOwner; readonly bindToken: string };
   readonly deliverInvocation?: FrontendInvocationDelivery;
 }
 
 interface AttachedSession {
+  readonly bindToken: string;
+  readonly close?: () => void;
   readonly cancel?: (args: { invocationId: string }) => void;
   readonly descriptor: FrontendSessionDescriptor;
   readonly deliver: (invocation: FrontendInvocation) => void;
@@ -276,7 +282,7 @@ function createFrontendRegistryState() {
    * live surface that replaced it.
    */
   const runBindings = new Map<string, RunBinding>();
-  /** bind token → session id. Cleared on detach, so a token dies with the surface it proves. */
+  /** Live bind token → session id. A detached token can resume eligible runs but cannot bind new ones. */
   const bindTokens = new Map<string, string>();
 
   return { sessions, runBindings, bindTokens };
@@ -305,19 +311,19 @@ export function coversCapability(claims: readonly string[], capabilityId: string
 }
 
 /** Resolves the surface that may serve this call, or explains precisely what is missing. */
-function resolveTarget(runId: string, capabilityId: string, runBindings: ReadonlyMap<string, RunBinding>): RunBinding {
+function resolveTarget(runId: string, capabilityId: string, runBindings: ReadonlyMap<string, RunBinding>) {
   const binding = runBindings.get(runId);
-  if (binding === undefined) {
+  const session = binding?.session;
+  if (!binding || !session) {
     throw new Error(`no frontend is bound to run "${runId}", so "${capabilityId}" cannot be executed`);
   }
-  const { session } = binding;
   if (!coversCapability(session.descriptor.capabilities, capabilityId)) {
     throw new Error(
       `the frontend bound to run "${runId}" does not offer "${capabilityId}" `
       + `(it offers: ${session.descriptor.capabilities.join(', ') || 'nothing'})`,
     );
   }
-  return binding;
+  return { binding, session };
 }
 
 function begin({ state, session, runId, invocationId }: {
@@ -333,45 +339,80 @@ function begin({ state, session, runId, invocationId }: {
   return true;
 }
 
-function createSessionAttachment(state: ReturnType<typeof createFrontendRegistryState>, options: CreateFrontendSessionRegistryOptions, newBindToken: () => string) {
-  const { sessions, runBindings, bindTokens } = state;
-  function attach({ descriptor, deliver, cancel }: { readonly descriptor: FrontendSessionDescriptor; readonly deliver: (invocation: FrontendInvocation) => void; readonly cancel?: (args: { invocationId: string }) => void }
-  ): FrontendSessionHandle {
-    assertSessionCapacity({ sessions, descriptor, options });
-    if (sessions.has(descriptor.sessionId)) {
-      throw new Error(`FrontendSessionRegistry: session "${descriptor.sessionId}" is already attached`);
-    }
-    const session: AttachedSession = { descriptor, deliver, ...(cancel ? { cancel } : {}), pending: new Map() };
-    sessions.set(descriptor.sessionId, session);
-    const bindToken = newBindToken();
-    bindTokens.set(bindToken, descriptor.sessionId);
+type RegistryState = ReturnType<typeof createFrontendRegistryState>;
+type AttachmentInput = Parameters<FrontendSessionRegistry['attach']>[0];
 
+function detachSession({ state, session }: { state: RegistryState; session: AttachedSession }): void {
+  const { descriptor, bindToken, pending } = session;
+  // A late close from the old stream must never remove a replacement that reused its session id.
+  if (state.sessions.get(descriptor.sessionId) !== session) return;
+  state.sessions.delete(descriptor.sessionId);
+  state.bindTokens.delete(bindToken);
+  for (const [runId, binding] of state.runBindings) {
+    if (binding.session !== session) continue;
+    if (binding.recovery) {
+      binding.session = undefined;
+    } else state.runBindings.delete(runId);
+  }
+  for (const entry of pending.values()) {
+    entry.dispose();
+    entry.onApprovalStateChange?.({ pending: false });
+    entry.reject(new Error(`frontend session "${descriptor.sessionId}" detached before answering`));
+  }
+  pending.clear();
+}
+
+function recoverBindings({ state, session, previousToken }: { state: RegistryState; session: AttachedSession; previousToken: string }): void {
+  const owner = session.descriptor.owner;
+  if (!owner) return;
+  for (const binding of state.runBindings.values()) {
+    const recovery = binding.recovery;
+    if (recovery?.bindToken !== previousToken || !sameFrontendOwner({ expected: recovery.owner, actual: owner })) continue;
+    binding.session = session;
+    binding.recovery = { owner: { ...owner }, bindToken: session.bindToken };
+  }
+}
+
+/** A matching live stream is replaced even if the browser's old connection has not closed yet. */
+function previousAttachment({ state, descriptor, resumeBindToken }: Pick<AttachmentInput, 'descriptor' | 'resumeBindToken'> & { state: RegistryState }): AttachedSession | undefined {
+  if (!descriptor.owner || !resumeBindToken) return undefined;
+  const sessionId = state.bindTokens.get(resumeBindToken);
+  const session = sessionId === undefined ? undefined : state.sessions.get(sessionId);
+  return sameFrontendOwner({ expected: session?.descriptor.owner, actual: descriptor.owner }) ? session : undefined;
+}
+
+function admitAttachment({ state, options, descriptor, previous }: {
+  state: RegistryState; options: CreateFrontendSessionRegistryOptions; descriptor: FrontendSessionDescriptor; previous: AttachedSession | undefined;
+}): void {
+  const counted = previous ? new Map(state.sessions) : state.sessions;
+  if (previous) counted.delete(previous.descriptor.sessionId);
+  assertSessionCapacity({ sessions: counted, descriptor, options });
+  if (counted.has(descriptor.sessionId)) {
+    throw new Error(`FrontendSessionRegistry: session "${descriptor.sessionId}" is already attached`);
+  }
+}
+
+function createSessionAttachment(state: RegistryState, options: CreateFrontendSessionRegistryOptions, newBindToken: () => string) {
+  const { sessions, bindTokens } = state;
+  return function attach({ descriptor, deliver, cancel, close, resumeBindToken }: AttachmentInput): FrontendSessionHandle {
+    const previous = previousAttachment({ state, descriptor, ...(resumeBindToken ? { resumeBindToken } : {}) });
+    admitAttachment({ state, options, descriptor, previous });
+    const bindToken = newBindToken();
+    const session: AttachedSession = { descriptor, bindToken, deliver, ...(cancel ? { cancel } : {}), ...(close ? { close } : {}), pending: new Map() };
+    if (previous) {
+      detachSession({ state, session: previous });
+      previous.close?.();
+    }
+    sessions.set(descriptor.sessionId, session);
+    bindTokens.set(bindToken, descriptor.sessionId);
+    if (resumeBindToken) recoverBindings({ state, session, previousToken: resumeBindToken });
     return {
       sessionId: descriptor.sessionId,
       bindToken,
       begin: ({ runId, invocationId }, _optional: Record<string, never> = {}) => begin({ state, session, runId, invocationId }),
-      detach(_args: Record<string, never>): void {
-        // Only tear down state this attachment still owns. A stale handle — one whose attachment
-        // already detached and whose session id has since been re-attached — must not remove the
-        // replacement or its bindings; the replacement's own token/pending state is not this
-        // handle's to invalidate. `bindTokens` is safe to delete unconditionally: `bindToken` is
-        // minted per attachment, so this entry can only ever be this attachment's own.
-        const current = sessions.get(descriptor.sessionId);
-        bindTokens.delete(bindToken);
-        if (current === session) sessions.delete(descriptor.sessionId);
-        for (const [runId, boundTo] of runBindings) {
-          if (boundTo.session === session) runBindings.delete(runId);
-        }
-        for (const [, entry] of session.pending) {
-          entry.dispose();
-          entry.onApprovalStateChange?.({ pending: false });
-          entry.reject(new Error(`frontend session "${descriptor.sessionId}" detached before answering`));
-        }
-        session.pending.clear();
-      },
+      detach: () => detachSession({ state, session }),
     };
-  }
-  return attach;
+  };
 }
 
 function createRunBindings(state: ReturnType<typeof createFrontendRegistryState>) {
@@ -400,14 +441,18 @@ function createRunBindings(state: ReturnType<typeof createFrontendRegistryState>
     if (sessionId === undefined || !sameFrontendOwner({ expected: sessions.get(sessionId)?.descriptor.owner, actual: owner })) {
       throw new FrontendBindingRefusal({ runId });
     }
-    return bindRun({ runId: runId, sessionId: sessionId }, optional);
+    const release = bindRun({ runId, sessionId }, optional);
+    // Keep only the proof for an authenticated run when its stream closes.
+    const binding = runBindings.get(runId);
+    if (owner && binding && !optional.deliverInvocation) binding.recovery = { owner: { ...owner }, bindToken };
+    return release;
   }
   return { bindRun: (args: { readonly runId: string; readonly sessionId: string }) => bindRun(args), bindRunByToken };
 }
 
-function deliverTo({ binding, runId, invocation }: { readonly binding: RunBinding; readonly runId: string; readonly invocation: FrontendInvocation }): void {
+function deliverTo({ binding, session, runId, invocation }: { readonly binding: RunBinding; readonly session: AttachedSession; readonly runId: string; readonly invocation: FrontendInvocation }): void {
   if (binding.deliverInvocation) binding.deliverInvocation({ runId, invocation });
-  else binding.session.deliver(invocation);
+  else session.deliver(invocation);
 }
 
 function createFrontendInvoker(state: ReturnType<typeof createFrontendRegistryState>, newInvocationId: () => string) {
@@ -418,8 +463,7 @@ function createFrontendInvoker(state: ReturnType<typeof createFrontendRegistrySt
   // registry exists to report.
   async function invoke({ runId, capabilityId, input }: { readonly runId: string; readonly capabilityId: string; readonly input: Record<string, unknown> }, { signal, toolCallId, onApprovalStateChange }: { readonly toolCallId?: string; readonly signal?: AbortSignal; readonly onApprovalStateChange?: ToolExecutionOptions["onApprovalStateChange"] } = {}
   ): Promise<unknown> {
-    const binding = resolveTarget(runId, capabilityId, runBindings);
-    const target = binding.session;
+    const { binding, session: target } = resolveTarget(runId, capabilityId, runBindings);
     const invocationId = newInvocationId();
 
     return new Promise<unknown>((resolve, reject) => {
@@ -443,7 +487,7 @@ function createFrontendInvoker(state: ReturnType<typeof createFrontendRegistrySt
 
       try {
         // One destination, and only after the pending record exists so the receiver can claim it at once.
-        deliverTo({ binding, runId, invocation: { invocationId, capabilityId, input } });
+        deliverTo({ binding, session: target, runId, invocation: { invocationId, capabilityId, input } });
       } catch (error) {
         // A dead channel must fail the call rather than leave it pending until the tool times out.
         target.pending.delete(invocationId);
@@ -489,7 +533,7 @@ function createFrontendSessionAccess(state: ReturnType<typeof createFrontendRegi
   }
 
   function sessionFor({ runId }: { readonly runId: string }): FrontendSessionDescriptor | undefined {
-    return runBindings.get(runId)?.session.descriptor;
+    return runBindings.get(runId)?.session?.descriptor;
   }
 
   function capabilitiesFor({ runId }: { readonly runId: string }): readonly string[] {
@@ -518,7 +562,7 @@ function createFrontendSessionAccess(state: ReturnType<typeof createFrontendRegi
  * so it cannot outlive the process that holds it, and a restart correctly presents as "nothing
  * attached" rather than as a stale route to a tab that is long gone.
  *
- * @complexity `attach` checks O(s × k) live sessions/quota keys when limits are configured;
+ * @complexity `attach` checks O(s × k) session/quota keys and O(b + p) on resume;
  * `detach` is O(p + b) in pending invocations and bound runs. Other addressing operations are O(1).
  */
 export function createFrontendSessionRegistry(requiredArgs: Record<string, never>, optionalArgs: Pick<CreateFrontendSessionRegistryOptions, "newInvocationId" | "newBindToken" | "maxSessions" | "maxSessionsPerKey"> = {}
