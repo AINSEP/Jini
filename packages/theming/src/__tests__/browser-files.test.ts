@@ -1,5 +1,5 @@
 import { zipSync } from 'fflate';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createJiniFallbackCss, createThemeSheet, themeBridgeCss } from '../fallback.js';
 import { maxManifestBytes } from '../index.js';
 import { readThemeUpload } from '../react/index.js';
@@ -42,6 +42,16 @@ it('reads only bounded zip entries and rejects oversized manifest or ambiguous d
   for (const zip of [large, ambiguous]) {
     await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'design.zip')])).resolves.toEqual(fail);
   }
+});
+
+it.each([
+  ['folder', 'manifest.json', 'Choose readable theme files.'],
+  ['archive', 'theme.zip', 'Choose a readable theme zip file.'],
+])('reports an unreadable %s through the upload result', async (_kind, name, error) => {
+  const file = new File(['unreadable'], name);
+  vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new DOMException('File unavailable', 'NotReadableError'));
+
+  await expect(readThemeUpload([file])).resolves.toEqual({ ok: false, error });
 });
 
 it('refuses an archive above the total upload budget', async () => {
