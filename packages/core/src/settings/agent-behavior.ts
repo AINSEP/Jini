@@ -38,22 +38,7 @@ export async function readAgentBehaviorSettings({ repo, scopeContext }: {
   const entries = await Promise.all(AGENT_BEHAVIOR_SWITCHES.map(async ({ key, defaultValue }) => {
     const setting = await getEffective({ deps: { repo }, namespace: AGENT_BEHAVIOR_NAMESPACE, key, scopeContext });
     const value = setting?.value;
-    return [key, typeof value === "boolean" ? value : defaultValue  {
-    key: "allowBuiltInTools",
-    label: "Let the AI use its own built-in tools",
-    defaultValue: true,
-  },
-  {
-    key: "allowDesktopControl",
-    label: "Let agents control the desktop app",
-    defaultValue: false,
-  },
-  {
-    key: "reuseExistingItem",
-    label: "Reuse an existing item instead of making a new one",
-    defaultValue: true,
-  },
-] as const;
+    return [key, typeof value === "boolean" ? value : defaultValue] as const;
   }));
   return Object.fromEntries(entries) as AgentBehaviorSettings;
 }
