@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { AdminMediaDto } from "@jini-ai/core/contracts/site/cms-media";
@@ -64,8 +65,9 @@ export const MEDIA_CONFLICT: MediaErrorMapping = { matches: ({ err }, _o = {}) =
 /** A full disk answers 507 with the error's own sizes-only sentence; any other error is left alone. @complexity O(1). */
 export function rejectMediaDiskSpace({ err }: { err: unknown }, _optional: Record<string, never> = {}): void {
   if (!(err instanceof MediaDiskSpaceError)) return;
-  const { status, message, code } = err;
-  rejectRoute({ status, error: message, code });
+  const { status, code } = err;
+  // The upload refusal contains only the storage size figures.
+  rejectRoute({ status, error: errorMessageOf({ error: err }), code });
 }
 
 /**

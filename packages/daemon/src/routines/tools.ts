@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { buildDomainRegistrations, indexCatalogById, ToolInputError, type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolExecutionOptions, type ToolRegistration } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
@@ -259,8 +260,8 @@ async function createHandler(tools: Tools, { ctx, options }: Call) {
   if (invalid) return { created: false, error: invalid };
   const fields = parseJobFields(input);
   if (!fields.ok) {
-    const { message, code } = fields.error;
-    return { created: false, error: message, code };
+    // The tool result carries the authored input validation message.
+    return { created: false, error: errorMessageOf({ error: fields.error }), code: fields.error.code };
   }
   const draft = { ...fields.value, name, prompt: prompt ?? "", schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
   return commitCreation({ tools, ctx, options, draft, actor: checked.actor });
