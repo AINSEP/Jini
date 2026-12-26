@@ -93,6 +93,8 @@ export function renderOAuthCallbackPage<Reason extends string>(
 <style>
   :root { color-scheme: light dark; }
   body {
+    /* Include the padding in the viewport height so short messages fit without scrolling. */
+    box-sizing: border-box;
     margin: 0; min-height: 100vh; display: grid; place-items: center;
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     text-align: center; padding: 24px;

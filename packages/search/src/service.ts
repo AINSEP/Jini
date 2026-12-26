@@ -31,7 +31,16 @@ const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
 const TIMED_OUT: unique symbol = Symbol('timed-out');
 
-const defaultDelay = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
+async function withDeadline<T>(result: Promise<T>, timeoutMs: number, delay: SearchServiceOptional['delay']): Promise<T | typeof TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const deadline = delay?.(timeoutMs) ?? new Promise<void>(resolve => { timer = setTimeout(resolve, timeoutMs); });
+    return await Promise.race([result, deadline.then((): typeof TIMED_OUT => TIMED_OUT)]);
+  } finally {
+    // A fast provider response should release its timer immediately.
+    clearTimeout(timer);
+  }
+}
 
 /** The provider's answer as a service result, or the page to revalidate. */
 function pageOrFailure(result: ProviderResult<SearchPage> | typeof TIMED_OUT): SearchPage | SearchServiceResult {
@@ -59,7 +68,7 @@ function readLimit(limit: number | undefined): number | SearchServiceResult {
  */
 export function createSearchService(required: SearchServiceRequired, optional: SearchServiceOptional = {}): SearchService {
   const { registry, targets, state, access } = required;
-  const { timeoutMs = 3000, delay = defaultDelay } = optional;
+  const { timeoutMs = 3000, delay } = optional;
   const resolve = createProviderContextResolver({ registry, contextFor: input => required.contextFor(input) });
 
   /** The active target's provider and context, or null when search is not configured. */
@@ -88,10 +97,11 @@ export function createSearchService(required: SearchServiceRequired, optional: S
       delete rest.audiences;
       const effective = provider.capabilities.acceptsRestricted ? (audiences ?? []) : [];
       const providerQuery: SearchQuery = { ...rest, text, limit, ...(provider.capabilities.acceptsRestricted ? { audiences: effective } : {}) };
-      const raced = await Promise.race([
+      const raced = await withDeadline(
         guarded({ call: () => provider.query(ctx, { query: providerQuery }) }),
-        delay(timeoutMs).then((): typeof TIMED_OUT => TIMED_OUT),
-      ]);
+        timeoutMs,
+        delay,
+      );
       const answered = pageOrFailure(raced);
       if ('status' in answered) return answered;
       const page = await revalidate({ siteId, workspaceId, page: answered, audiences: effective });
