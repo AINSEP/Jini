@@ -130,6 +130,7 @@ export const KO: ChatDictionary = {
   "No tools": "도구 없음",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "사용 가능한 CLI가 선택되지 않았습니다. 자체 API 키를 쓰려면 BYOK로 전환하세요.",
   "No usable CLI is selected.": "사용 가능한 CLI가 선택되지 않았습니다.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "목록의 코딩 CLI 중 준비된 것이 없습니다. 하나를 설치하고 로그인한 다음 에이전트 선택기에서 다시 검색하세요.",
   "Not found on PATH": "PATH에서 찾을 수 없음",
   "Not sent:": "전송되지 않음:",
   "More actions": "추가 작업",

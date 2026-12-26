@@ -130,6 +130,7 @@ export const TH: ChatDictionary = {
   "No tools": "ไม่มีเครื่องมือ",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "ยังไม่ได้เลือก CLI ที่ใช้ได้ เปลี่ยนเป็น BYOK เพื่อใช้คีย์ API ของคุณ",
   "No usable CLI is selected.": "ยังไม่ได้เลือก CLI ที่ใช้ได้",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "ยังไม่มี CLI สำหรับเขียนโค้ดในรายการที่พร้อมใช้งาน ติดตั้งและลงชื่อเข้าใช้สักหนึ่งรายการ แล้วสแกนใหม่ในตัวเลือกเอเจนต์",
   "Not found on PATH": "ไม่พบใน PATH",
   "Not sent:": "ไม่ได้ส่ง:",
   "More actions": "การดำเนินการเพิ่มเติม",

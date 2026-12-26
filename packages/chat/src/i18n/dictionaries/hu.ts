@@ -130,6 +130,7 @@ export const HU: ChatDictionary = {
   "No tools": "Nincsenek eszközök",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "Nincs használható CLI kiválasztva. Saját API-kulcshoz válts BYOK-ra.",
   "No usable CLI is selected.": "Nincs használható CLI kiválasztva.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "A felsorolt kódoló CLI-k egyike sem áll készen. Telepíts egyet, jelentkezz be, majd keress újra az ügynökválasztóban.",
   "Not found on PATH": "Nem található a PATH-ban",
   "Not sent:": "Nem lett elküldve:",
   "More actions": "További műveletek",

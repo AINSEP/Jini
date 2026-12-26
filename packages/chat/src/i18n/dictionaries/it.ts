@@ -130,6 +130,7 @@ export const IT: ChatDictionary = {
   "No tools": "Nessuno strumento",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "Nessuna CLI utilizzabile selezionata. Passa a BYOK per usare la tua chiave API.",
   "No usable CLI is selected.": "Nessuna CLI utilizzabile selezionata.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "Nessuna delle CLI di programmazione elencate è pronta. Installane una, accedi, poi ripeti la scansione dal selettore degli agenti.",
   "Not found on PATH": "Non trovato nel PATH",
   "Not sent:": "Non inviato:",
   "More actions": "Altre azioni",

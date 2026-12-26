@@ -130,6 +130,7 @@ export const UR: ChatDictionary = {
   "No tools": "کوئی ٹول نہیں",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "قابل استعمال CLI منتخب نہیں۔ اپنی API کلید کے لیے BYOK پر جائیں۔",
   "No usable CLI is selected.": "قابل استعمال CLI منتخب نہیں۔",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "فہرست میں کوئی بھی کوڈنگ CLI تیار نہیں ہے۔ ایک انسٹال کریں، اس میں سائن ان کریں، پھر ایجنٹ منتخب کنندہ میں دوبارہ اسکین کریں۔",
   "Not found on PATH": "PATH میں نہیں ملا",
   "Not sent:": "نہیں بھیجا گیا:",
   "More actions": "مزید کارروائیاں",

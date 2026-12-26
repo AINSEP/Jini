@@ -130,6 +130,7 @@ export const AR: ChatDictionary = {
   "No tools": "لا توجد أدوات",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "لم تُحدَّد واجهة CLI قابلة للاستخدام. انتقل إلى BYOK لاستخدام مفتاح API الخاص بك.",
   "No usable CLI is selected.": "لم تُحدَّد واجهة CLI قابلة للاستخدام.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "لا توجد أي واجهة سطر أوامر برمجية جاهزة ضمن القائمة. ثبّت واحدة وسجّل الدخول إليها، ثم أعد الفحص من منتقي الوكلاء.",
   "Not found on PATH": "غير موجود في PATH",
   "Not sent:": "لم يُرسل:",
   "More actions": "إجراءات أخرى",

@@ -130,6 +130,7 @@ export const ID: ChatDictionary = {
   "No tools": "Tidak ada alat",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "Tidak ada CLI yang bisa digunakan. Beralih ke BYOK untuk memakai kunci API sendiri.",
   "No usable CLI is selected.": "Tidak ada CLI yang bisa digunakan.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "Belum ada CLI pengodean dalam daftar yang siap. Pasang salah satu, masuk ke akunnya, lalu pindai ulang di pemilih agen.",
   "Not found on PATH": "Tidak ditemukan di PATH",
   "Not sent:": "Tidak terkirim:",
   "More actions": "Tindakan lainnya",

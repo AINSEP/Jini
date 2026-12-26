@@ -130,6 +130,7 @@ export const UK: ChatDictionary = {
   "No tools": "Немає інструментів",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "Не вибрано придатної CLI. Перейдіть на BYOK, щоб скористатися власним ключем API.",
   "No usable CLI is selected.": "Не вибрано придатної CLI.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "Жоден CLI для програмування зі списку не готовий. Установіть один із них, увійдіть у нього та повторіть пошук у вікні вибору агента.",
   "Not found on PATH": "Не знайдено в PATH",
   "Not sent:": "Не надіслано:",
   "More actions": "Інші дії",

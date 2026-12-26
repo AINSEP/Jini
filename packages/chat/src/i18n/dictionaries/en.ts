@@ -129,6 +129,7 @@ export const EN = {
   "No tools": "No tools",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "No usable CLI is selected — switch to BYOK to use your own API key.",
   "No usable CLI is selected.": "No usable CLI is selected.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.",
   "Not found on PATH": "Not found on PATH",
   "Not sent:": "Not sent:",
   "More actions": "More actions",

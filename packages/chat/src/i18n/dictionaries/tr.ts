@@ -130,6 +130,7 @@ export const TR: ChatDictionary = {
   "No tools": "Araç yok",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "Kullanılabilir CLI seçilmedi. Kendi API anahtarınız için BYOK’a geçin.",
   "No usable CLI is selected.": "Kullanılabilir CLI seçilmedi.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "Listedeki kodlama CLI'larından hiçbiri hazır değil. Birini kurup oturum açın, ardından ajan seçicide yeniden tarayın.",
   "Not found on PATH": "PATH içinde bulunamadı",
   "Not sent:": "Gönderilmedi:",
   "More actions": "Diğer işlemler",

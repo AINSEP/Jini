@@ -130,6 +130,7 @@ export const BN: ChatDictionary = {
   "No tools": "কোনো টুল নেই",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "ব্যবহারযোগ্য CLI বেছে নেওয়া হয়নি। নিজের API কী ব্যবহারে BYOK-তে যান।",
   "No usable CLI is selected.": "ব্যবহারযোগ্য CLI বেছে নেওয়া হয়নি।",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "তালিকার কোনো কোডিং CLI প্রস্তুত নেই। একটি ইনস্টল করে সাইন ইন করুন, তারপর এজেন্ট পিকারে আবার স্ক্যান করুন।",
   "Not found on PATH": "PATH-এ পাওয়া যায়নি",
   "Not sent:": "পাঠানো হয়নি:",
   "More actions": "আরও অ্যাকশন",

@@ -500,6 +500,7 @@ export const CHAT_PANE_STYLES = `
   overflow-wrap: anywhere;
   user-select: text;
 }
+.jini-chat-pane__error-hint { display: block; margin-top: 4px; font-size: 11px; opacity: .85; }
 .jini-chat-pane__error-action {
   padding: 0;
   color: inherit;

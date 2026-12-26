@@ -130,6 +130,7 @@ export const ZH_TW: ChatDictionary = {
   "No tools": "沒有工具",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "未選擇可用的 CLI。切換至 BYOK 以使用自己的 API 金鑰。",
   "No usable CLI is selected.": "未選擇可用的 CLI。",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "列出的程式設計 CLI 皆尚未就緒。請安裝其中一個並登入，然後在代理選擇器中重新掃描。",
   "Not found on PATH": "在 PATH 中找不到",
   "Not sent:": "未傳送：",
   "More actions": "更多操作",

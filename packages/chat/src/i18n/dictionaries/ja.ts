@@ -130,6 +130,7 @@ export const JA: ChatDictionary = {
   "No tools": "ツールなし",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "利用可能な CLI が選択されていません。BYOK に切り替えて自分の API キーを使用してください。",
   "No usable CLI is selected.": "利用可能な CLI が選択されていません。",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "一覧のコーディング CLI はいずれも使える状態ではありません。いずれかをインストールしてサインインし、エージェント選択で再スキャンしてください。",
   "Not found on PATH": "PATH に見つかりません",
   "Not sent:": "未送信：",
   "More actions": "その他の操作",

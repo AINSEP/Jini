@@ -130,6 +130,7 @@ export const FA: ChatDictionary = {
   "No tools": "بدون ابزار",
   "No usable CLI is selected — switch to BYOK to use your own API key.": "CLI قابل استفاده‌ای انتخاب نشده است. برای استفاده از کلید API خود به BYOK بروید.",
   "No usable CLI is selected.": "CLI قابل استفاده‌ای انتخاب نشده است.",
+  "None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.": "هیچ‌یک از CLIهای برنامه‌نویسی فهرست‌شده آماده نیست. یکی را نصب کنید، وارد حساب آن شوید و سپس در انتخابگر عامل دوباره اسکن کنید.",
   "Not found on PATH": "در PATH یافت نشد",
   "Not sent:": "ارسال نشد:",
   "More actions": "اقدام‌های بیشتر",
