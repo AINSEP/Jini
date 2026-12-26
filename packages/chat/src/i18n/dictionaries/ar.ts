@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const AR: ChatDictionary = {
+  "Approval wait": "انتظار الموافقة",
+  "Attempt {n}": "المحاولة {n}",
+  "First token": "أول رمز",
+  "Run timing": "توقيت التشغيل",
+  "Started": "وقت البدء",
   "Approve: {target}": "الموافقة: {target}",
   "Deny: {target}": "الرفض: {target}",
   "Could not send your decision for {target}.": "تعذّر إرسال قرارك بشأن {target}.",

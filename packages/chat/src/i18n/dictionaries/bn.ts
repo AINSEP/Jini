@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const BN: ChatDictionary = {
+  "Approval wait": "অনুমোদনের অপেক্ষা",
+  "Attempt {n}": "প্রচেষ্টা {n}",
+  "First token": "প্রথম টোকেন",
+  "Run timing": "চালনার সময়ের হিসাব",
+  "Started": "শুরুর সময়",
   "Approve: {target}": "অনুমোদন করুন: {target}",
   "Deny: {target}": "প্রত্যাখ্যান করুন: {target}",
   "Could not send your decision for {target}.": "{target} সম্পর্কে আপনার সিদ্ধান্ত পাঠানো যায়নি।",

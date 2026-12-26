@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const HU: ChatDictionary = {
+  "Approval wait": "Jóváhagyásra várakozás",
+  "Attempt {n}": "{n}. kísérlet",
+  "First token": "Első token",
+  "Run timing": "Futási idők",
+  "Started": "Kezdés",
   "Approve: {target}": "Jóváhagyás: {target}",
   "Deny: {target}": "Elutasítás: {target}",
   "Could not send your decision for {target}.": "Nem sikerült elküldeni a(z) {target} ügyében hozott döntésedet.",

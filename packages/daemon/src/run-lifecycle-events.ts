@@ -158,7 +158,7 @@ function assertEmittable({ runId, record, event }: { readonly runId: string; rea
 
 function noteEmitActivity({ record, event, data }: { readonly record: RunRecord; readonly event: string; readonly data: unknown }): void {
   // Instrumentation does not establish that the child is alive or the provider made progress.
-  if (event === 'startup-timing') return;
+  if (event === 'startup-timing' || event === 'approval-wait') return;
   if (record.watchdog?.observe) record.watchdog.observe({ event, data });
   else record.watchdog?.noteActivity({});
   // The crash watchdog above counts ANY output (the process is alive). The slow-run notice asks

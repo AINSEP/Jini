@@ -70,7 +70,7 @@ export interface AssistantRunFinalizer {
    * Starts watching `message`'s run, if it is an in-flight daemon run not already watched. A no-op for
    * a user turn, a terminal turn, a turn with no run id, or an ID rejected by the host classifier.
    */
-  watch(input: { principalId: string; conversationId: string; message: ChatMessage }, optional?: { daemon?: RunDaemonClient; attemptBase?: AgentEvent[] }): void;
+  watch(input: { principalId: string; conversationId: string; message: ChatMessage }, optional?: { daemon?: RunDaemonClient; attemptBase?: AgentEvent[]; queuedAt?: number }): void;
   /** Resolves when every watch started so far has settled or failed to persist. For tests. */
   idle(): Promise<void>;
   /** How many runs are being watched right now. */
@@ -258,9 +258,7 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
     ledger: options.ledger, durable, now, mintRunId: options.mintRunId ?? randomUUID, daemon,
     recoveryDaemon: () => options.recoveryDaemon,
     probe: ({ run, client }) => probeRun({ timers, statusTimeoutMs: settings.statusTimeoutMs, client, run }),
-    attach: ({ principalId, conversationId, message }, { attemptBase, daemon: holder }) => {
-      finalizer.watch({ principalId, conversationId, message }, { attemptBase, daemon: holder });
-    },
+    attach: (input, optional) => finalizer.watch(input, optional),
     // No process identity is guessed from daemon PID existence. Until the executor provides a
     // verified child identity, reconstruction is the safe universal continuation path.
     verifyChildDead: options.verifyChildDead ?? (async () => false),
@@ -313,6 +311,6 @@ function createRunWatcher({ registry, daemon, now, settings, isDaemonRunId }: {
       principalId, conversationId, message, runId,
       daemon: optional.daemon ?? daemon, attemptBase: optional.attemptBase ?? [],
       now: now(), resolutionTimeoutMs: settings.resolutionTimeoutMs,
-    }) });
+    }, { queuedAt: optional.queuedAt }) });
   };
 }
