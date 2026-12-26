@@ -18,7 +18,11 @@ export interface ClientPorts {
 export interface ClientOptions { plugins?: PluginRegistry; evidence?: Evidence | undefined }
 type Run = { ctl: AbortController; result: Promise<Revoker | null> };
 type Slot = { entry: AdapterContribution; generation: number; adapter?: ConsentAdapter | undefined; run?: Run | undefined };
-const within = (p: Promise<unknown>, ms: number) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+function within(p: Promise<unknown>, ms: number): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>(resolve => { timer = setTimeout(resolve, ms); });
+  return Promise.race([p, deadline]).finally(() => clearTimeout(timer));
+}
 const quiet = (fn: () => void) => { try { fn(); } catch { /* a broken plugin or listener never blocks consent */ } };
 const durableEvidence = (evidence?: Evidence) => evidence?.mode === 'durable' ? evidence : null;
 
@@ -225,7 +229,9 @@ export async function bootWithContext({ win }: { win: Window & typeof globalThis
   const ports = options.ports ?? browserPorts({ win });
   try {
     const context: unknown = await ports.fetch(page.context, { credentials: 'same-origin', cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null);
+      .then(response => response.ok ? response.json() : null)
+      .catch(() => null);
+    if (win.jiniConsent) return win.jiniConsent;
     if (!validContext(context)) return undefined;
     // Cached copy/CSS must describe the policy being accepted; revalidation fetches the current document.
     if (context.policy !== page.policy) { reloadStalePage({ win, policy: page.policy, reload: ports.reload }); return undefined; }
