@@ -1,4 +1,4 @@
-import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import { createConsoleLogger, errorMessageOf, type Logger } from '@jini-ai/core/primitives';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import { EXPORTED_IMAGE_MIME_TYPE, SAVED_VISIBLE_MS } from '../../constants.js';
@@ -153,10 +153,10 @@ function useDrawingSvgExport({ currentScene, engine, onExportSvg, t, report }: U
         ? error
         : new DrawingSvgError('canvas.port.failed', 'Could not export drawing SVG.', { cause: error });
       // DrawingSvgError copy is authored here and carries its code; the cause is never printed.
-      // The typed failure carries authored copy and its cause stays out of the message.
+      const message = errorMessageOf({ error: failure });
       const logger = report ?? createConsoleLogger({ prefix: '[SketchEditor]' });
-      logger.warn({ message: 'Could not export drawing SVG.' }, { error: failure });
-      setToast({ message: t('Could not export drawing SVG'), details: failure.message, tone: 'error' });
+      logger.warn({ message });
+      setToast({ message: t('Could not export drawing SVG'), details: message, tone: 'error' });
     } finally {
       pending.current = false;
       setExporting(false);
