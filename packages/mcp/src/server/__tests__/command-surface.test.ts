@@ -61,6 +61,23 @@ it('uses one bound surface for MCP definitions and API-key dispatch, with signat
   expect(adapter.dispatch).toHaveBeenCalledExactlyOnceWith({ toolId: command.id, input: command.inputExample, operationId, requireReadOnly: true });
 });
 
+it('keeps structured data and sibling text and error details in a delegated result', async () => {
+  const content = [{ type: 'text', text: 'Partial result' }];
+  const structuredContent = { processed: 1 };
+  const evidence = { text: 'One record was processed.', error: { code: 'MISSING_RECORD', message: 'Second record unavailable.' } };
+  const surface = mcp.createCommandSurface({
+    ...host(),
+    dispatch: async () => ({ content, structuredContent, ...evidence, isError: true, _meta: { view: 'private' } }),
+  });
+
+  const result = await surface.call(mcp.scriptedCall(command.id, command.inputExample));
+  expect(result).toEqual({
+    content: [...content, { type: 'text', text: JSON.stringify(evidence) }],
+    structuredContent,
+    isError: true,
+  });
+});
+
 it('calls a registered write through the standard gateway and rejects unknown IDs and the read-only gateway', async () => {
   const adapter = host();
   const surface = mcp.createCommandSurface({ ...adapter, commands: [{ ...command, readOnly: false }] });
