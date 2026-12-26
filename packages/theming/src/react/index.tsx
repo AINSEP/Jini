@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ChangeEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { isAccent, modes, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type FontChoice, type ThemeCard } from '../appearance.js';
+import { isAccent, modes, type AppearancePatch, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type FontChoice, type ThemeCard } from '../appearance.js';
 import { themeTokens } from '../contract.js';
 import type { ThemeCssOptions } from '../css.js';
 import { asRecord, swatchKeys, type Scheme } from '../manifest.js';
@@ -14,7 +14,7 @@ export { defaultAppearanceCopy, type AppearanceCopy, type AppearanceCopyOverride
 export type { AppearanceHostTab, AppearanceTabControl } from './tabs.js';
 
 export type AppearanceClient = {
-  set(patch: Partial<AppearanceSettings>): Promise<void>;
+  set(patch: AppearancePatch): Promise<void>;
   importTheme(input: { package: ThemePackageUpload }): Promise<void>;
   remove(input: { id: string }): Promise<void>;
   exportActive(): Promise<ExportedTheme>;
@@ -89,7 +89,7 @@ function initialAccent(state: AppearanceState, scheme: Scheme): string {
 }
 
 function Controls({ state, resolvedScheme, fontChoices, busy, copy, set }: {
-  state: AppearanceState; resolvedScheme: Scheme; fontChoices: readonly FontChoice[]; busy: boolean; copy: AppearanceCopy; set: (patch: Partial<AppearanceSettings>) => void;
+  state: AppearanceState; resolvedScheme: Scheme; fontChoices: readonly FontChoice[]; busy: boolean; copy: AppearanceCopy; set: (patch: AppearancePatch) => void;
 }): ReactElement {
   return <fieldset className="jini-appearance-controls" disabled={busy}>
     <legend>{copy.optionsLabel}</legend>
@@ -101,8 +101,20 @@ function Controls({ state, resolvedScheme, fontChoices, busy, copy, set }: {
       {fontChoices.filter(font => font.id !== 'theme').map(font => <option key={font.id} value={font.id}>{font.label}</option>)}
     </select></label>
     <label>{copy.accentLabel} <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set({ accent: event.currentTarget.value })} /></label>
+    {state.rememberThemeOverrides !== undefined && <ThemeOverrideControls state={state} copy={copy} set={set} />}
     <button type="button" disabled={state.accent === null} onClick={() => set({ accent: null })}>{copy.resetAccent}</button>
   </fieldset>;
+}
+
+function ThemeOverrideControls({ state, copy, set }: {
+  state: AppearanceState; copy: AppearanceCopy; set: (patch: AppearancePatch) => void;
+}): ReactElement {
+  return <>
+    <label><input type="checkbox" checked={state.rememberThemeOverrides}
+      onChange={event => set({ rememberThemeOverrides: event.currentTarget.checked })} /> {copy.rememberThemeOverrides}</label>
+    <button type="button" disabled={!state.rememberThemeOverrides || (state.font === 'theme' && state.accent === null)}
+      onClick={() => set({ resetThemeOverrides: true })}>{copy.resetThemeOverrides}</button>
+  </>;
 }
 
 function applyUpload(files: File[], { client, allowedFontImports, packageLimits }: AppearanceProps, setError: (error: string) => void): () => Promise<void> {
@@ -138,7 +150,7 @@ function useAction(refusals: AppearanceCopy['refusals']) {
 
 type PanelProps = {
   page: AppearanceProps; copy: ResolvedAppearanceCopy; action: ReturnType<typeof useAction>;
-  set: (patch: Partial<AppearanceSettings>) => void;
+  set: (patch: AppearancePatch) => void;
 };
 
 function ThemesPanel({ page, copy, action: { busy, run, setError }, set }: PanelProps): ReactElement {
@@ -167,7 +179,7 @@ export function Appearance({ useActionHook = useAction, ...props }: AppearancePr
   const copy = appearanceCopy(props.copy);
   const action = useActionHook(copy.refusals);
   const dialog = useRef<HTMLDialogElement>(null);
-  const set = (patch: Partial<AppearanceSettings>) => void action.run(() => client.set(patch), copy.notSaved);
+  const set = (patch: AppearancePatch) => void action.run(() => client.set(patch), copy.notSaved);
   const panel: PanelProps = { page: props, copy, action, set };
   const builtIn: AppearanceTab[] = [
     { id: 'ui', label: copy.uiTab, content: <Controls state={state} resolvedScheme={resolvedScheme} fontChoices={fontChoices} busy={action.busy} copy={copy} set={set} /> },

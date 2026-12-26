@@ -72,7 +72,28 @@ export interface ChatMemoryPort {
   onChange(input: { on: boolean }): void;
 }
 
-/** The chat settings dialog's tabs. */
+/** A host-owned switch bound to a registered boolean setting. */
+export interface ChatSettingsHostSwitch {
+  key: string;
+  label: string;
+  help: string;
+  defaultValue: boolean;
+  /** The saved value, or undefined when the registered default applies. */
+  value?: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  error?: string | null;
+  onChange(input: { value: boolean }): void;
+}
+
+/** A host-owned tab. Use a unique id outside display, permissions and behavior. */
+export interface ChatSettingsHostTab {
+  id: string;
+  label: string;
+  switches: readonly ChatSettingsHostSwitch[];
+}
+
+/** The dialog's built-in tabs. */
 export type ChatSettingsTab = 'display' | 'permissions' | 'behavior';
 const TAB_LABELS: Record<ChatSettingsTab, string> = { display: 'Display', permissions: 'Agent permissions', behavior: 'Agent behavior' };
 
@@ -87,6 +108,7 @@ export function useChatSettingsDialog(_required: Record<string, never>, _optiona
  * @complexity O(d + c) for the bounded display rows and host capabilities; no I/O here.
  */
 export function useChatSettingsView(required: {
+  hostTabs?: readonly ChatSettingsHostTab[];
   displaySections: readonly ChatSettingsSection[]; permissions: ChatPermissionsPort; t?: (key: string) => string;
   alwaysOn?: ChatAlwaysOnPort | undefined;
   multipleAgents?: ChatMultipleAgentsPort | undefined;
@@ -97,7 +119,7 @@ export function useChatSettingsView(required: {
 }, _optional: Record<string, never> = {}) {
   const t = required.t ?? ((key: string) => key), permissions = required.permissions;
   const id = useId();
-  const [tab, setTab] = useState<ChatSettingsTab>('display');
+  const [tab, setTab] = useState('display');
   const disabled = !permissions.canEdit || !!permissions.busy;
   const alwaysOn = alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` });
   const multipleAgents = multipleAgentsView({ port: required.multipleAgents, t, descriptionId: `${id}-multiple-agents` });
@@ -105,9 +127,11 @@ export function useChatSettingsView(required: {
   const stopOnExit = stopOnExitView({ port: required.stopOnExit, t, descriptionId: `${id}-stop-on-exit` });
   const memory = memoryView({ port: required.memory, t, descriptionId: `${id}-memory` });
   const behaviorRow = permissions.capabilities.some(item => item.tab === 'behavior');
-  const tabs = settingsTabs({ behavior: [alwaysOn, multipleAgents, historyCompaction, stopOnExit, memory, behaviorRow].some(Boolean), t, base: required.agentHandle });
+  const hostTabs = uniqueHostTabs(required.hostTabs ?? []);
+  const tabs = settingsTabs({ behavior: [alwaysOn, multipleAgents, historyCompaction, stopOnExit, memory, behaviorRow].some(Boolean),
+    hostTabs, t, base: required.agentHandle });
   return { t, permissions, agentHandle: required.agentHandle,
-    ...activeTab({ tab, tabs }), tabs,
+    ...selectedSettingsTab({ tab, tabs, hostTabs }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
     display: required.displaySections.map(section => ({ ...section,
       radio: section.items[0]?.role === 'menuitemradio',
@@ -133,16 +157,34 @@ export function useChatSettingsView(required: {
   };
 }
 
-/** The behavior tab shows only when it has a row, so a host that offers none sees two tabs. */
-function settingsTabs({ behavior, t, base }: { behavior: boolean; t: (key: string) => string; base: string | undefined }) {
-  const ids: ChatSettingsTab[] = behavior ? ['display', 'permissions', 'behavior'] : ['display', 'permissions'];
-  return ids.map(id => ({ id, label: t(TAB_LABELS[id]), ...(base ? { handle: agentSubHandle({ base, action: `tab-${id}` }) } : {}) }));
+function selectedSettingsTab({ tab, tabs, hostTabs }: {
+  tab: string; tabs: readonly { id: string }[]; hostTabs: readonly ChatSettingsHostTab[];
+}) {
+  const active = tabs.find(entry => entry.id === tab)?.id ?? 'display';
+  const hostTab = hostTabs.find(entry => entry.id === active);
+  return {
+    tab: active, tabLabel: hostTab?.label ?? TAB_LABELS[active as ChatSettingsTab],
+    hostTabLabel: hostTab?.label, hostSwitches: hostTab?.switches ?? [],
+  };
 }
 
-/** Falls back to Display when the selected tab's last row went away. */
-function activeTab({ tab, tabs }: { tab: ChatSettingsTab; tabs: readonly { id: ChatSettingsTab }[] }) {
-  const active: ChatSettingsTab = tabs.some(entry => entry.id === tab) ? tab : 'display';
-  return { tab: active, tabLabel: TAB_LABELS[active] };
+function uniqueHostTabs(tabs: readonly ChatSettingsHostTab[]) {
+  // Reserve even the hidden built-in tab so it can appear when its first row is enabled.
+  const seen = new Set(Object.keys(TAB_LABELS));
+  return tabs.filter(({ id }) => {
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+/** The behavior tab shows only when it has a row, so a host that offers none sees two tabs. */
+function settingsTabs({ behavior, hostTabs, t, base }: {
+  behavior: boolean; hostTabs: readonly ChatSettingsHostTab[]; t: (key: string) => string; base: string | undefined;
+}) {
+  const ids: ChatSettingsTab[] = behavior ? ['display', 'permissions', 'behavior'] : ['display', 'permissions'];
+  return [...ids.map(id => ({ id, label: t(TAB_LABELS[id]) })), ...hostTabs.map(({ id, label }) => ({ id, label }))]
+    .map(tab => ({ ...tab, ...(base ? { handle: agentSubHandle({ base, action: `tab-${tab.id}` }) } : {}) }));
 }
 
 /** The Always on switch, absent when the host offers no port. A host lock shows it off and disabled. */

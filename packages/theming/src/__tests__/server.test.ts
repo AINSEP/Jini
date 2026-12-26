@@ -140,6 +140,27 @@ it('preserves the settings failure when candidate cleanup throws synchronously',
   await expect(appearance.importTheme({ package: uploadWithFont() })).rejects.toBe(failure);
 });
 
+it('keeps and resets font and accent per theme through the appearance tool', async () => {
+  const store = memoryStore();
+  await store.write('appearance.json', new TextEncoder().encode(JSON.stringify({ theme: 'glide', accent: '#112233' })));
+  const options = { ...themeOptions, fontChoices: [{ id: 'serif', label: 'Serif', family: 'serif' }] };
+  const appearance = createAppearance(store, options);
+  expect(await appearance.get()).toMatchObject({ rememberThemeOverrides: true, accent: '#112233' });
+  await appearance.set({ theme: 'mono', font: 'serif', accent: '#445566' });
+  await expect(appearance.set({ theme: 'glide' })).resolves.toMatchObject({ font: 'theme', accent: '#112233' });
+  await appearance.set({ rememberThemeOverrides: false });
+  await expect(appearance.set({ theme: 'mono' })).resolves.toMatchObject({ font: 'theme', accent: '#112233' });
+
+  const reopened = createAppearance(store, options);
+  await expect(reopened.set({ rememberThemeOverrides: true })).resolves.toMatchObject({ font: 'serif', accent: '#445566' });
+  const tool = createAppearanceToolRegistrations({ appearance: reopened, policy: { authorize: () => 'allow' } })
+    .find(registration => registration.descriptor.id === 'appearance.set')!;
+  const context = { input: { resetThemeOverrides: true } } as Parameters<typeof tool.handler>[0];
+  await expect(tool.handler(context, {})).resolves.toMatchObject({ font: 'theme', accent: null });
+  await expect(reopened.set({ theme: 'glide' })).resolves.toMatchObject({ accent: '#112233' });
+  await expect(reopened.set({ theme: 'mono' })).resolves.toMatchObject({ font: 'theme', accent: null });
+});
+
 it('does not leave candidate font files behind when the settings write fails', async () => {
   const store = memoryStore();
   const write = store.write;

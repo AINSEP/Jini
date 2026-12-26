@@ -16,8 +16,12 @@ export type ImportedTheme = {
 };
 
 export type AppearanceSettings = { theme: string; mode: ColorMode; font: string; accent: string | null };
+export type AppearancePatch = Partial<AppearanceSettings> & {
+  rememberThemeOverrides?: boolean;
+  resetThemeOverrides?: boolean;
+};
 export type ThemeCard = { id: string; name: string; builtIn: boolean; description?: string; preview?: Preview; layout?: ThemeLayout };
-export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[] };
+export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[]; rememberThemeOverrides?: boolean };
 
 export const appearanceRefusalText = {
   'theme-not-found': 'That theme is no longer available. Choose another one.',

@@ -31,7 +31,13 @@ export type StoreContext = {
 };
 
 /** `modeUnset` marks that no color mode has been stored yet; it is never persisted or returned. */
-export type Stored = AppearanceSettings & { imported: ImportedTheme[]; modeUnset?: true };
+type ThemeOverrides = Pick<AppearanceSettings, 'font' | 'accent'>;
+export type Stored = AppearanceSettings & {
+  imported: ImportedTheme[];
+  modeUnset?: true;
+  rememberThemeOverrides: boolean;
+  overrides: Map<string, ThemeOverrides>;
+};
 export const settingsKey = 'appearance.json';
 export const fontKey = (id: string, file: string): string => `appearance-fonts/${id}/${file.slice('fonts/'.length)}`;
 export const imageKey = (id: string, file: string): string => `appearance-images/${id}/${file.slice('images/'.length)}`;
@@ -108,19 +114,48 @@ function storedMode(mode: unknown, defaults: AppearanceSettings): Pick<Stored, '
   return isMode(mode) ? { mode } : { mode: defaults.mode, modeUnset: true };
 }
 
+function readOverrides(raw: Record<string, unknown>, context: StoreContext): ThemeOverrides {
+  return {
+    font: fontAllowed(raw.font, context.options) ? raw.font : context.defaults.font,
+    accent: isAccent(raw.accent) ? raw.accent.toLowerCase() : null,
+  };
+}
+
+function themeOverrides(raw: unknown, stored: Stored, context: StoreContext): Map<string, ThemeOverrides> {
+  const entries = asRecord(raw);
+  if (!entries) {
+    // Before overrides were stored separately, the saved font and accent described the active theme.
+    return new Map([[stored.theme, { font: stored.font, accent: stored.accent }]]);
+  }
+  const result = new Map<string, ThemeOverrides>();
+  for (const [id, value] of Object.entries(entries)) {
+    const entry = asRecord(value);
+    if (entry && themeExists(id, stored.imported, context)) result.set(id, readOverrides(entry, context));
+  }
+  return result;
+}
+
+export function effectiveOverrides(stored: Stored, defaults: AppearanceSettings): ThemeOverrides {
+  if (!stored.rememberThemeOverrides) return { font: stored.font, accent: stored.accent };
+  return stored.overrides.get(stored.theme) ?? { font: defaults.font, accent: defaults.accent };
+}
+
 export async function readSettings(context: StoreContext): Promise<Stored> {
-  const { store, defaults, options } = context;
+  const { store, defaults } = context;
   const bytes = await store.read(settingsKey);
   const raw = (bytes && parseRecord(decodeUtf8(bytes))) || {};
   // Revalidate stored CSS because it can be hand-edited outside the service.
   const imported = readImported(raw.imported, context);
-  return {
+  const stored: Stored = {
     theme: themeExists(raw.theme, imported, context) ? raw.theme : defaults.theme,
     ...storedMode(raw.mode, defaults),
-    font: fontAllowed(raw.font, options) ? raw.font : defaults.font,
-    accent: isAccent(raw.accent) ? raw.accent.toLowerCase() : null,
+    ...readOverrides(raw, context),
     imported,
+    rememberThemeOverrides: raw.rememberThemeOverrides !== false,
+    overrides: new Map(),
   };
+  stored.overrides = themeOverrides(raw.overrides, stored, context);
+  return stored;
 }
 
 function card(id: string, name: string, builtIn: boolean,
@@ -133,9 +168,10 @@ export function layeredLayout(theme: ImportedTheme | undefined, base: BuiltInThe
   return theme?.layout ?? base?.manifest.layout;
 }
 
-export function appearanceState(stored: Stored, { themes, options }: StoreContext): AppearanceState {
-  const settings: Stored = { ...stored };
-  delete settings.modeUnset;
+export function appearanceState(stored: Stored, context: StoreContext): AppearanceState {
+  const { themes, options, defaults } = context;
+  const { modeUnset: _modeUnset, overrides: _overrides, ...settings } = stored;
+  const look = effectiveOverrides(stored, defaults);
   const builtIn = themes.map(({ id, manifest }) => card(id, manifest.name, true, manifest));
   const custom = settings.imported.map(theme => {
     const base = themes.find(item => item.id === theme.base);
@@ -144,5 +180,5 @@ export function appearanceState(stored: Stored, { themes, options }: StoreContex
     const layout = layeredLayout(theme, base);
     return card(theme.id, theme.name, false, { ...theme, preview, ...(layout ? { layout } : {}) });
   });
-  return { ...settings, themes: [...builtIn, ...custom] };
+  return { ...settings, ...look, themes: [...builtIn, ...custom] };
 }
