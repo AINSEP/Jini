@@ -3,16 +3,17 @@
   "tools": [
     {
       "name": "weather_forecast",
-      "purpose": "Get a live daily weather forecast for a US city.",
-      "description": "Get a live daily weather forecast for a US city using Open-Meteo US geocoding and NOAA api.weather.gov.\nUse when: The user asks for the upcoming daily weather, highs, lows, conditions, or rain chance for a city in the United States.\nDon't use when: The location is outside the United States (geocoding filters to countryCode US only) or you need historical weather or hourly alerts.\nArguments: city (required non-blank string, 2-120 chars; 'LA' is queried as 'Los Angeles'); optional state (string up to 60 chars, full state name matched case-insensitively to disambiguate); optional days (integer 1-7, default 5); optional units ('F' default or 'C').\nReturns: { city, state, timeZone, updated, source, units, days: [{ name, date, high, low, conditions, rain }] } where low and rain (max precipitation probability) may be null.\nSide effects: None — read-only HTTPS GET requests to geocoding-api.open-meteo.com and api.weather.gov (8s timeout and 1 MB response limit per request).\nFails when: Schema validation rejects invalid arguments; throws Error `No matching US city was found.`, `Forecast provider returned HTTP <status>.`, `Forecast provider response is too large.`, `Forecast provider returned an unexpected grid URL.`, `Forecast provider returned an invalid temperature.`, `The forecast provider returned no daily data.`, JSON SyntaxError, or network/timeout errors.",
+      "purpose": "Get a live daily weather forecast for a city.",
+      "description": "Get a live daily weather forecast using Open-Meteo geocoding, NOAA for US cities, and Open-Meteo forecasts elsewhere.\nUse when: The user asks for upcoming daily weather, highs, lows, conditions, or rain chance.\nArguments: city (required, 2-120 chars); optional countryCode (two-letter ISO country code, defaults to US, pass it for cities elsewhere); optional state (full state, province, or region name matched case-insensitively); optional days (1-7, default 5); optional units ('F' default or 'C').\nReturns: { city, state, timeZone, updated, source, units, days: [{ name, date, high, low, conditions, rain }] }. The provider may omit the update time, low, or rain probability, returned as null.\nSide effects: Read-only HTTPS requests to geocoding-api.open-meteo.com, api.open-meteo.com, and api.weather.gov with an 8s timeout and 1 MB response limit per request.\nFails when: No matching city is found, the forecast contains no daily data, the provider response is invalid, or a network request fails.",
       "metadata": {
-        "title": "Get US weather forecast",
+        "title": "Get daily weather forecast",
         "search": {
           "keywords": "weather forecast temperature rain high low conditions US city noaa",
           "queries": [
             "What is the weather forecast for Seattle this week?",
             "Will it rain in Austin, Texas over the next 3 days?",
-            "Give me the local weather outlook for Denver, Colorado."
+            "Give me the local weather outlook for Denver, Colorado.",
+            "Will it rain in Paris, France tomorrow?"
           ]
         }
       },
@@ -45,6 +46,10 @@
               "C",
               "F"
             ]
+          },
+          "countryCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
           }
         }
       }
