@@ -1,10 +1,11 @@
+import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn as realSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from '@jini-ai/platform/process';
-import { createProcessControlPort, createSpawnPort, nodeCommandShell, type ProcessFunctions } from '../process.js';
+import { createProcessControlPort, createSpawnPort, nodeCommandShell, nodeSpawnPort, type ProcessFunctions } from '../process.js';
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import { createAtomicWriterPort, createFileLockPort } from '../fs.js';
 
@@ -105,6 +106,18 @@ describe('node runtime ports over the real platform functions', () => {
   const roots: string[] = [];
   afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
   const scratch = async (): Promise<string> => { const root = await mkdtemp(join(tmpdir(), 'runtime-ports-')); roots.push(root); return root; };
+
+  it('returns the native child in time to observe a launch error', async () => {
+    const root = await scratch();
+    const child = nodeSpawnPort(
+      { command: process.execPath, args: ['--version'] },
+      { cwd: join(root, 'missing'), stdio: 'ignore' },
+    );
+    const [error] = await once(child, 'error');
+
+    expect(error).toMatchObject({ code: 'ENOENT' });
+    expect(child.pid).toBeUndefined();
+  });
 
   // Moved from daemon's launch-defaults suite: daemon no longer defaults to the real stopper, so the
   // proof that the real one stops a live process lives with the binding that owns it.
