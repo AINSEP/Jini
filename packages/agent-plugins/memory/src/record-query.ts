@@ -53,7 +53,7 @@ export function buildRecordQueries(
     return db.prepare<unknown[], T>(`
       SELECT n.type, n.id, n.title, n.app_id AS appId${projection}
       FROM ${words.source} ${ordering.join.sql}
-      WHERE ${QUALIFIED_ACCESS_SQL} AND n.type IN (${types.map(() => '?').join(', ')})${deletionFilter(opts.deleted)}${words.match}${filters.sql}
+      WHERE ${QUALIFIED_ACCESS_SQL} AND n.type IN (${types.map(() => '?').join(', ')})${deletionFilter(opts.deleted)}${withSnippet ? ' AND n.replaced_by IS NULL' : ''}${words.match}${filters.sql}
       ORDER BY ${ordering.order} LIMIT ? OFFSET ?
     `).all(...ordering.join.bindings, ...accessValues(opts), ...types, ...words.bindings, ...filters.bindings, ...ordering.bindings, limit, offset);
   }

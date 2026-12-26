@@ -6,6 +6,7 @@ import type {
 import { migrateMemory } from './schema.js';
 import { buildFieldStore } from './field-store.js';
 import { buildRecordQueries } from './record-query.js';
+import { updateTrust } from './trust.js';
 import { ACCESS_SQL, accessValues, visibilityOf } from './access.js';
 import {
   authorId, invalid, memoryType, nonblank, parseSave,
@@ -25,19 +26,23 @@ function writeApp(requested: string | null | undefined, current: string | null):
 }
 
 type SqlValue = string | number | null;
-type RecordRow<T extends MemoryRecord = MemoryRecord> = T extends MemoryRecord ? Omit<T, 'tags' | 'fields' | 'aliases'> & { tags: string; aliases: string } : never;
+type RecordRow<T extends MemoryRecord = MemoryRecord> = T extends MemoryRecord ? Omit<T, 'tags' | 'fields' | 'aliases' | 'pinned' | 'replacedBy'>
+  & { tags: string; aliases: string; pinned: number; replacedBy: string | null } : never;
 
 function projection(type: MemoryType): string {
   const common = `'${type}' AS type, id, title, tags, aliases, app_id AS appId, user_id AS userId, visibility, created_by AS createdBy,
-    created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`;
+    created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt,
+    source, last_confirmed_at AS lastConfirmedAt, replaced_by AS replacedBy,
+    times_used AS timesUsed, last_used_at AS lastUsedAt, pinned`;
   const content = type === 'note' ? 'body, kind' :
-    'when_to_use AS whenToUse, steps, watch_for AS watchFor, last_used_at AS lastUsedAt';
+    'when_to_use AS whenToUse, steps, watch_for AS watchFor';
   return `${common}, ${content}`;
 }
 
 function decode(row: RecordRow | undefined, message: string): MemoryRecord {
   if (!row) return invalid(message);
-  return { ...row, fields: [], tags: JSON.parse(row.tags) as string[], aliases: JSON.parse(row.aliases) as string[] };
+  return { ...row, fields: [], pinned: Boolean(row.pinned),
+    replacedBy: row.replacedBy ? JSON.parse(row.replacedBy) as MemoryRef : null, tags: JSON.parse(row.tags) as string[], aliases: JSON.parse(row.aliases) as string[] };
 }
 
 const CONTENT_COLUMNS = {
@@ -129,6 +134,14 @@ export function createSqliteMemoryStore({ db, timeZone = 'UTC' }: { db: MemorySq
   const hydrate = (record: MemoryRecord): MemoryRecord => ({
     ...record, fields: fields.read(recordKey.get(record.type, record.id)!.key),
   });
+  function markUsed(ref: MemoryRef, access: MemoryAccess = {}): MemoryRecord {
+    const type = memoryType(ref.type);
+    return db.transaction(() => hydrate(decode(db.prepare<SqlValue[], RecordRow>(`
+      UPDATE mem_records SET last_used_at = max(COALESCE(last_used_at, 0), ?), times_used = times_used + 1
+      WHERE type = ? AND id = ? AND deleted_at IS NULL AND ${ACCESS_SQL} RETURNING ${projection(type)}
+    `).get(Date.now(), type, nonblank(ref.id, 'id', 200), ...accessValues(access)), 'Active memory record not found.'))).immediate();
+  }
+
   return {
     ...buildRecordQueries(db, fields.definition, timeZone),
     listFields: fields.listDefinitions,
@@ -140,17 +153,14 @@ export function createSqliteMemoryStore({ db, timeZone = 'UTC' }: { db: MemorySq
           ? decode(insertRecord(db, validated, randomUUID(), access, false), 'Memory record could not be created.')
           : updateRecord(db, validated, validated.id, access);
         fields.replace(recordKey.get(record.type, record.id)!.key, input.fields);
-        return hydrate(record);
+        updateTrust(db, record, input, access);
+        return hydrate(selectRecord(db, record, access));
       }).immediate();
     },
     delete: (ref: MemoryRef, access: MemoryAccess = {}) => db.transaction(() => hydrate(setDeleted(db, ref, true, access))).immediate(),
     restore: (ref: MemoryRef, access: MemoryAccess = {}) => db.transaction(() => hydrate(setDeleted(db, ref, false, access))).immediate(),
-    useProcedure(id: string, access: MemoryAccess = {}): MemoryRecord {
-      return hydrate(decode(db.prepare<SqlValue[], RecordRow>(`
-        UPDATE mem_records SET last_used_at = max(COALESCE(last_used_at, 0), ?)
-        WHERE type = 'procedure' AND id = ? AND deleted_at IS NULL AND ${ACCESS_SQL} RETURNING ${projection('procedure')}
-      `).get(Date.now(), nonblank(id, 'id', 200), ...accessValues(access)), 'Active procedure not found.'));
-    },
+    markUsed,
+    useProcedure: (id: string, access?: MemoryAccess) => markUsed({ type: 'procedure', id }, access),
     importNote(input: Omit<SaveNote, 'id'>, { id, createdBy }: { id: string; createdBy: string }): boolean {
       return db.transaction(() => {
         const record = insertRecord(db, parseSave({ ...input }), nonblank(id, 'id', 200), { createdBy }, true);

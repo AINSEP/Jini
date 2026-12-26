@@ -50,7 +50,18 @@ export interface MemoryHit extends MemorySummary {
   readonly snippet: string;
 }
 
-interface RecordMetadata extends MemorySummary {
+export type MemorySource = 'user' | 'inferred';
+
+export interface MemoryTrust {
+  readonly source: MemorySource;
+  readonly lastConfirmedAt: number | null;
+  readonly replacedBy: MemoryRef | null;
+  readonly timesUsed: number;
+  readonly lastUsedAt: number | null;
+  readonly pinned: boolean;
+}
+
+interface RecordMetadata extends MemorySummary, MemoryTrust {
   readonly userId: string | null;
   readonly visibility: MemoryVisibility;
   readonly fields: readonly MemoryField[];
@@ -73,7 +84,6 @@ export interface MemoryProcedure extends RecordMetadata {
   readonly whenToUse: string;
   readonly steps: string;
   readonly watchFor: string;
-  readonly lastUsedAt: number | null;
 }
 
 export type MemoryRecord = MemoryNote | MemoryProcedure;
@@ -82,6 +92,10 @@ interface SaveFields {
   readonly id?: string | undefined;
   readonly fields?: readonly MemoryField[] | undefined;
   readonly visibility?: MemoryVisibility | undefined;
+  readonly source?: MemorySource | undefined;
+  readonly confirmed?: boolean | undefined;
+  readonly pinned?: boolean | undefined;
+  readonly replacedBy?: MemoryRef | null | undefined;
   readonly title?: string | undefined;
   readonly tags?: readonly string[] | undefined;
   readonly aliases?: readonly string[] | undefined;
@@ -116,6 +130,7 @@ export interface MemoryRecordStore {
   save(input: SaveMemory, access: MemoryAccess & { createdBy: string }): MemoryResult<MemoryRecord>;
   delete(ref: MemoryRef, access?: MemoryAccess): MemoryResult<MemoryRecord>;
   restore(ref: MemoryRef, access?: MemoryAccess): MemoryResult<MemoryRecord>;
+  markUsed(ref: MemoryRef, access?: MemoryAccess): MemoryResult<MemoryRecord>;
 }
 
 export interface MemoryToolLesson {
