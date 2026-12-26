@@ -406,7 +406,20 @@ function upload(name: string, version: string, tarball: string): Promise<'publis
   });
 }
 
-/** npm refused these as already published; accept each only if npm holds this exact archive. */
+/** A failed upload can still become visible. Check before retrying the same archive once. */
+async function retryFailedPublish(
+  attempt: () => Promise<'published' | 'duplicate'>,
+  isVersionVisible: () => boolean,
+): Promise<'published' | 'duplicate'> {
+  try {
+    return await attempt();
+  } catch {
+    if (isVersionVisible()) return 'duplicate';
+    return attempt();
+  }
+}
+
+/** Accept an existing version only if npm holds this exact archive. */
 async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
   const missing = await waitForRegistry(duplicates, ({ name, version, tarball }) => {
     const specifier = `${name}@${version}`;
@@ -435,7 +448,11 @@ async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, s
     await forEachLimited(level, 4, async name => {
       const version = registry.get(name)!.pkg.version!;
       const tarball = tarballs.get(name)!;
-      if (await upload(name, version, tarball) === 'published') rows.push([`${name}@${version}`, 'published']);
+      const result = await retryFailedPublish(
+        () => upload(name, version, tarball),
+        () => npmView<string>({ specifier: `${name}@${version}`, fields: ['version'] }, { fresh: true }) === version,
+      );
+      if (result === 'published') rows.push([`${name}@${version}`, 'published']);
       else duplicates.push({ name, version, tarball });
     });
     await confirmDuplicates(duplicates);
