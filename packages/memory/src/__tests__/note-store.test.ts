@@ -706,11 +706,16 @@ describe('createNoteStore — filesystem safety hardening', () => {
       expect(active.map((e) => e.id)).toContain('user_evil_etc_passwd_injected');
     });
 
-    it('keeps a single physical index line for a name that is only newlines', async () => {
-      await store.upsertEntry({ dataDir: dataDir, input: { name: '\n\n\n', type: 'user' } });
-      const index = await store.readIndex({ dataDir: dataDir });
-      const bulletLines = index.split(/\r?\n/).filter((l) => l.trim().startsWith('- ['));
-      expect(bulletLines).toHaveLength(1);
+    it('keeps a single index line for a multiline name and refuses a blank name', async () => {
+      const entry = await store.upsertEntry({ dataDir, input: { name: 'First\nSecond', type: 'user' } });
+      const index = await store.readIndex({ dataDir });
+      const bulletLines = index.split(/\r?\n/).filter((line) => line.trim().startsWith('- ['));
+      expect(bulletLines).toEqual([expect.stringContaining(`[First Second](${entry.id}.md)`)]);
+
+      await expect(store.upsertEntry({ dataDir, input: { name: '\n\n\n', type: 'user' } }))
+        .rejects.toThrow('note entry requires `name` and a valid `type`');
+      expect(await store.readIndex({ dataDir })).toBe(index);
+      expect(await store.listEntries({ dataDir })).toEqual([expect.objectContaining({ id: entry.id })]);
     });
   });
 
