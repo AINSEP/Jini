@@ -1,3 +1,4 @@
+import { planRepositoryMedia, readRepositoryFile } from "./repository-media.js";
 import type { PushFailure } from "../upload.node.js";
 import { requireInputRecord } from "@jini-ai/core";
 
@@ -180,6 +181,16 @@ export async function savePlan<TSource extends SiteBackupSources, TContent exten
   });
 }
 
+async function prepareRepositoryMedia({ sources, include }: { sources: SiteBackupSources; include: SiteBackupInclude }) {
+  try {
+    const files = include.media ? await planRepositoryMedia(sources) : undefined;
+    return { ok: true as const, files };
+  } catch (error) {
+    if (error instanceof SiteShareRefusal) return { ok: false as const, code: error.code, message: error.message };
+    throw error;
+  }
+}
+
 type PreparedContent = Pick<SiteBackupPlan, "database" | "files" | "skipped" | "scopeNotes" | "totalBytes" | "credentialWarnings">;
 
 /**
@@ -223,12 +234,14 @@ export async function prepareContent<TSource extends SiteBackupSources, TContent
     database = captured.database;
     credentialWarnings.push(...captured.credentialWarnings);
   }
-  const collected = await deps.collectSiteBackupFiles({ sources, include });
-  const fitting = deps.skipOversizedFiles({ files: collected.files, host });
+  const remote = await prepareRepositoryMedia({ sources, include });
+  if (!remote.ok) return remote;
+  const collected = await deps.collectSiteBackupFiles({ sources, include: remote.files === undefined ? include : { ...include, media: false } });
+  const fitting = deps.skipOversizedFiles({ files: [...collected.files, ...(remote.files ?? [])], host });
   const limits = deps.checkSiteBackupLimits({ files: [...(database ? [{ path: deps.siteBackupDatabasePath, bytes: database.bytes.length }] : []), ...fitting.files], host });
   if (!limits.ok) return { ok: false, code: "LIMIT_EXCEEDED", message: limits.message };
   for (const file of fitting.files) {
-    const loaded = await deps.readPlannedFile(file);
+    const loaded = await readRepositoryFile(file, deps.readPlannedFile);
     if (!loaded.ok) return { ok: false, code: "PLAN_STALE", message: loaded.message };
     deps.requireShareSecretFree({ path: file.path, bytes: loaded.bytes }, { credentialWarnings });
   }

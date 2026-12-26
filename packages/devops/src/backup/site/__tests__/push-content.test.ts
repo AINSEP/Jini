@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
+import { planRepositoryMedia } from "../repository-media.js";
 import { expect, it, vi } from 'vitest';
-import type { PlannedDiskFile } from '../sources.js';
+import type { PlannedDiskFile, SiteBackupSources } from '../sources.js';
 import { commitBackupPlan, initialPushProgress, uploadBackupPlan } from '../push-content.js';
 
 const file: PlannedDiskFile = { path: 'themes/page.html', absPath: '/reviewed/page.html', root: '/reviewed', bytes: 4, mtimeMs: 1, identity: 'identity', nlink: 1, scope: 'themes' };
@@ -72,4 +74,29 @@ it('propagates a non-force commit refusal without presenting it as a successful 
   expect(await commitBackupPlan({ provider: { commitBackupTree }, target, plan, entries })).toEqual(refusal);
   expect(commitBackupTree.mock.calls).toEqual([[{ ...target, folder: 'backup', commitMessage: 'Backup', branch: 'release',
     parentCommitSha: 'reviewed', baseTreeSha: 'tree', htmlUrl: 'https://repo.example/owner/repo', entries }]]);
+});
+
+it("uploads media at its restored upload path and refuses changed object bytes", async () => {
+  const bytes = Buffer.from([1, 2, 3]);
+  const path = "uploads/media/image.png";
+  const metadata = { storageKey: "media/image.png", bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+  const read = vi.fn().mockResolvedValueOnce(bytes).mockResolvedValueOnce(Buffer.from([3, 2, 1]));
+  const sources = { mediaUploadsDir: null, repositoryMedia: { list: async () => [metadata], read } } as SiteBackupSources;
+  const files = await planRepositoryMedia(sources);
+  expect(files?.map(file => ({ path: file.path, bytes: file.bytes }))).toEqual([{ path, bytes: 3 }]);
+  const plan = { files: files ?? [], database: null, totalBytes: 3 };
+  const uploadBlob = vi.fn(async () => ({ ok: true as const, blobSha: "blob" }));
+  const readPlannedFile = vi.fn();
+  const buildManifest = vi.fn(() => ({ path: "backup.json", content: Buffer.from("{}") }));
+  const push = () => uploadBackupPlan({
+    plan, uploadBlob, signal: new AbortController().signal, progress: initialPushProgress({ plan }),
+    databasePath: "database/content.db", readPlannedFile, buildManifest,
+    cancelled: { ok: false, code: "CANCELLED", message: "stopped" },
+  });
+
+  expect((await push()).ok).toBe(true);
+  expect(uploadBlob).toHaveBeenCalledWith({ path, content: bytes });
+  expect(await push()).toMatchObject({ ok: false, code: "PLAN_STALE" });
+  expect(buildManifest).toHaveBeenCalledTimes(1);
+  expect(readPlannedFile).not.toHaveBeenCalled();
 });
