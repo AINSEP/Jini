@@ -164,6 +164,8 @@ await blobs.writeFile('documents', 'hello.txt', Buffer.from('hello'));
 const cache = createAssetCache({ cacheDir: '/var/cache/app/media' });
 ```
 
+The asset cache defaults to 2 GB total on disk, including metadata, and evicts the least recently used downloads first. Hosts can set `maxTotalBytes` in bytes. A zero budget disables disk caching while still allowing downloads within the per-file `maxBytes` limit.
+
 ## ./fs and ./fs/guarded-reader
 
 `./fs` re-exports root file helpers plus atomic writers, env transforms, strict containment, guarded reading, and durable JSON. Root exposes them through `filesystem`. All functions below have one required object unless an optional object is shown.

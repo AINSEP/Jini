@@ -142,7 +142,7 @@ export interface AssetCacheOptions {
   cacheDir: string;
   /** Hard ceiling on a single asset's size. Default 64 MiB. */
   maxBytes?: number;
-  /** Total disk budget for downloaded assets and their sidecars. Default 2 GiB. */
+  /** Total disk budget for downloaded assets and their sidecars. Default 2 GB. */
   maxTotalBytes?: number;
   /** Per-fetch timeout. Default 15s. */
   fetchTimeoutMs?: number;

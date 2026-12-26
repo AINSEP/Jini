@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import type { AssetCacheOptions, AssetCacheResult } from './asset-cache.js';
 import { withFileLock } from './fs/file-lock.js';
 
-const DEFAULT_MAX_TOTAL_BYTES = 2 * 1024 ** 3;
+const DEFAULT_MAX_TOTAL_BYTES = 2_000_000_000;
 const CACHE_KEY = /^[a-f0-9]{64}$/;
 const STAGED_ENTRY = /^\.asset-cache-[a-f0-9]{64}\.tmp(?:\.json)?$/;
 
