@@ -30,6 +30,9 @@ function pdfTool<S extends z.ZodType>({ id, description, input, risk, run }: {
     id, description, risk, input: z.preprocess(acceptIdAlias, input), inputSchema: z.toJSONSchema(input),
     output: z.json(), apply: async (data, caller: CommandCaller) => {
       caller.signal?.throwIfAborted();
+      if (caller.actor === 'agent' && !caller.chatScope?.libraryChatId) {
+        throw new CommandRefusal('INPUT', 'Use this PDF tool from a chat run.');
+      }
       return jsonResult(await run({ data, caller }));
     },
   });
