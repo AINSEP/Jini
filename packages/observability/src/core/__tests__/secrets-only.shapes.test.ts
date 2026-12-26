@@ -82,8 +82,16 @@ describe("redactSecretShapes — code-aware static escape decoding", () => {
 });
 
 it.each([
-  ['session=short', 'session=[REDACTED:labeled_secret]'],
-  ['session: short', 'session: [REDACTED:labeled_secret]'],
+  ['session=short', 'session=short'],
+  ['session: short', 'session: short'],
+  ['Training session: 5 sets', 'Training session: 5 sets'],
+  ['session: morning', 'session: morning'],
+  ['session: telecommunications', 'session: telecommunications'],
+  ['session: 1234567890123456', 'session: 1234567890123456'],
+  [`session=${value}`, 'session=[REDACTED:labeled_secret]'],
+  [`session: "${value}"`, 'session: "[REDACTED:labeled_secret]"'],
+  ['{"session":"short"}', '{"session":"[REDACTED:labeled_secret]"}'],
+  ['sessionid=short', 'sessionid=[REDACTED:labeled_secret]'],
   ['session_id=short', 'session_id=[REDACTED:labeled_secret]'],
   ['sessionId=short', 'sessionId=[REDACTED:labeled_secret]'],
   ['"session_id"="two words"', '"session_id"="[REDACTED:labeled_secret]"'],
@@ -91,5 +99,6 @@ it.each([
   [String.raw`\"session\":\"two words\"`, String.raw`\"session\":\"[REDACTED:labeled_secret]\"`],
   ['desk-1 task-2 risk-free task-session=notes', 'desk-1 task-2 risk-free task-session=notes'],
 ])('recognises explicit session labels %#', (text, expected) => {
-  expect(strict(text).text).toBe(expected);
+  expect(strict(text)).toEqual({ text: expected, redactions: text === expected ? 0 : 1 });
+  expect(strict(expected)).toEqual({ text: expected, redactions: 0 });
 });
