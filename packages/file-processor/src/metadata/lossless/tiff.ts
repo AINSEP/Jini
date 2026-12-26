@@ -158,7 +158,7 @@ function keepField(tiff: Layout, field: Field, image: boolean, allow: ReadonlySe
   return allow.has(tag);
 }
 
-function copyDirectory(tiff: Layout, output: Buffer, directory: Directory, fields: Field[]): void {
+function copyDirectory(tiff: Layout, output: Buffer, directory: Directory, fields: Field[], next: number): void {
   tiff.putShort(output, fields.length, directory.start);
   let at = directory.start + 2;
   for (const field of fields) {
@@ -167,7 +167,7 @@ function copyDirectory(tiff: Layout, output: Buffer, directory: Directory, field
     tiff.bytes.copy(output, at + 8, field.entry + 8, end);
     at += 12;
   }
-  tiff.putLong(output, directory.next, at);
+  tiff.putLong(output, next, at);
 }
 
 function verifyRanges(ranges: Range[]): void {
@@ -192,11 +192,33 @@ function plan(tiff: Layout, embedded: boolean, allow: ReadonlySet<number>) {
   }
   const values = source.flatMap(directory => directory.fields.filter(external));
   verifyRanges([...source, ...values, ...imageData]);
-  const retained = source.map(directory => ({
-    directory,
-    fields: directory.fields.filter(field => keepField(tiff, field, directory.image, allow)),
-  }));
+  const retained = pruneDirectories(tiff, source, allow);
   return { retained, payload: [...retained.flatMap(({ fields }) => fields.filter(external)), ...imageData] };
+}
+
+function pruneDirectories(tiff: Layout, source: Directory[], allow: ReadonlySet<number>) {
+  const active = new Set<number>();
+  // Children follow parents in the parsed order. Read backwards to drop pointers
+  // to empty metadata directories, including empty thumbnail and location directories.
+  const kept = source.toReversed().map(directory => {
+    const fields = directory.fields.filter(field => {
+      if (!keepField(tiff, field, directory.image, allow)) return false;
+      if (!LINKS.has(field.tag)) return true;
+      return links(tiff, field, directory.image).some(({ offset }) => active.has(offset));
+    });
+    const next = active.has(directory.next) ? directory.next : 0;
+    if (fields.length || next || directory.image) active.add(directory.start);
+    return { directory, fields, next };
+  }).reverse();
+  const reachable = new Set([tiff.long(4)]);
+  return kept.filter(({ directory, fields, next }) => {
+    if (!reachable.has(directory.start)) return false;
+    if (next) reachable.add(next);
+    for (const field of fields.filter(field => LINKS.has(field.tag))) {
+      for (const { offset } of links(tiff, field, directory.image)) reachable.add(offset);
+    }
+    return true;
+  });
 }
 
 /** Keep original offsets but write into zeroed storage so directory padding and gaps cannot carry metadata. */
@@ -210,6 +232,6 @@ export function stripTiff(bytes: Buffer, allow: ReadonlySet<number>, embedded = 
   const output = Buffer.alloc(length);
   bytes.copy(output, 0, 0, 8);
   for (const { start, end } of payload) bytes.copy(output, start, start, end);
-  for (const { directory, fields } of retained) copyDirectory(tiff, output, directory, fields);
+  for (const { directory, fields, next } of retained) copyDirectory(tiff, output, directory, fields, next);
   return output;
 }

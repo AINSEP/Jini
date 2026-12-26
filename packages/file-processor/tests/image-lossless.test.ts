@@ -218,6 +218,20 @@ it.each(['II', 'MM'] as const)('keeps expressly allowed fields in linked %s JPEG
   expect(pictureBytes(output, 'jpeg')).toEqual(pictureBytes(jpeg, 'jpeg'));
 });
 
+it('removes directory links when every field they expose is removed', async () => {
+  const jpeg = await image().jpeg().toBuffer();
+  const { bytes } = tiffFixture('II', Buffer.alloc(0), true);
+  const header = Buffer.from([0xff, 0xe1, 0, 0, 69, 120, 105, 102, 0, 0]);
+  header.writeUInt16BE(bytes.length + 8, 2);
+  const input = Buffer.concat([jpeg.subarray(0, 2), header, bytes, jpeg.subarray(2)]);
+  const output = await stripImageMetadataLosslessly({ bytes: input });
+  const exif = (await sharp(output).metadata()).exif!;
+  // TIFF header, one orientation entry, and a zero next-directory pointer.
+  expect(exif.subarray(6)).toEqual(Buffer.from([
+    73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+  ]));
+});
+
 it('rebuilds PNG EXIF CRCs, removes private chunks and refuses data after IEND', async () => {
   const png = await image().png().toBuffer();
   const { bytes } = tiffFixture('MM', Buffer.alloc(0), true);
