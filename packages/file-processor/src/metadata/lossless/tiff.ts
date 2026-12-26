@@ -1,5 +1,5 @@
 import { malformed } from './errors.js';
-import { type Scrub } from './exif.js';
+import type { Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const ORIENTATION = 274;
