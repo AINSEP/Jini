@@ -17,9 +17,15 @@ export interface CanvasNode {
 export interface CanvasDocument {
   readonly version: 1;
   readonly catalogId: string;
+  /** Host-assigned identity. Version 1 documents without this field use the legacy root. */
+  readonly rootId?: string | undefined;
   readonly title: string;
   readonly nodes: readonly CanvasNode[];
   readonly dataModel?: CanvasJsonObject | undefined;
+}
+
+export function canvasRootId(document: CanvasDocument): string {
+  return document.rootId ?? CANVAS_ROOT;
 }
 
 export interface CanvasChildSlot {
@@ -37,7 +43,7 @@ export type CanvasIssueCode =
   | 'invalid-document' | 'catalog-mismatch' | 'duplicate-id' | 'missing-root'
   | 'missing-child' | 'cycle' | 'multiple-parents' | 'unreachable-node' | 'tree-too-deep'
   | 'unknown-component' | 'invalid-child-slot' | 'invalid-props' | 'invalid-data-model'
-  | 'conflict' | 'invalid-edit';
+  | 'conflict' | 'invalid-edit' | 'invalid-binding';
 
 export interface CanvasIssue {
   readonly code: CanvasIssueCode;
@@ -77,7 +83,7 @@ export function isCanvasJsonObject(value: unknown): value is CanvasJsonObject {
 const jsonObject = z.custom<CanvasJsonObject>(isCanvasJsonObject);
 const id = z.string().min(1);
 const documentSchema = z.object({
-  version: z.literal(1), catalogId: id, title: z.string(),
+  version: z.literal(1), catalogId: id, rootId: id.optional(), title: z.string(),
   nodes: z.array(z.object({
     id, component: id, label: z.string().optional(), props: jsonObject,
     children: z.array(id).optional(),

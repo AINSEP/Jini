@@ -9,7 +9,7 @@ import type { A2uiInterpreter, ComponentInstance, SurfaceSnapshot } from '@jini-
  * the render if this particular surface's components and data model are unchanged). Descendant
  * and binding updates must render even when the root object itself is unchanged.
  *
- * Returns `undefined` when the surface doesn't exist yet, or exists but has no `'root'`
+ * Returns `undefined` when the surface doesn't exist yet, or exists but has no configured root
  * component yet (a legal, "still streaming in" state per the interpreter's own `getRoot` doc).
  * @complexity O(n) time per snapshot read and O(n) retained space for n surface components.
  */
@@ -19,7 +19,7 @@ export function useA2uiSurfaceRoot({ interpreter, surfaceId }: { interpreter: A2
     return () => unsubscribe({});
   }, [interpreter]);
   const getSnapshot = useMemo(() => {
-    let snapshot: SurfaceSnapshot | undefined;
+    let snapshot: (SurfaceSnapshot & { root: ComponentInstance | undefined }) | undefined;
     return () => {
       const current = interpreter.getSurface({ surfaceId });
       if (!current) {
@@ -36,10 +36,12 @@ export function useA2uiSurfaceRoot({ interpreter, surfaceId }: { interpreter: A2
           if (snapshot!.components.get(id) !== component) { unchanged = false; break; }
         }
       }
-      if (!unchanged) snapshot = { ...current, components: new Map(current.components) };
+      if (!unchanged) {
+        snapshot = { ...current, components: new Map(current.components), root: interpreter.getRoot({ surfaceId }) };
+      }
       return snapshot;
     };
   }, [interpreter, surfaceId]);
   // A seeded interpreter can render on the server before any subscription exists.
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)?.components.get('root');
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)?.root;
 }
