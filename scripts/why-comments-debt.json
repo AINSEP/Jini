@@ -3340,18 +3340,6 @@
     {
       "id": "3f86ea85ecc6",
       "reason": "Rewritten in place on resolveVercelPublicUrl. Its first sentence (actual domain evidence, never a name-derived hostname; preparation stays inside this provider) is still there word for word. The old complexity line is no longer true: the lookup now also makes a few capped DNS checks for custom domains, and only inventory errors propagate. The new comment states both."
-    },
-    {
-      "id": "e9d571f5e476",
-      "reason": "Rewritten in place: exception text is now off by default, so the old 'Defaults to true' line would be false. The new comment states the default and how to enable it."
-    },
-    {
-      "id": "0e962b28692b",
-      "reason": "Rewritten in place: errors no longer send message and stack unless a host opts in. The new header comment keeps the mapping description and says why the default changed."
-    },
-    {
-      "id": "0332bb9c858c",
-      "reason": "Rewritten in place: a failure now reports type and code, and masked message and stack only on explicit opt-in."
     }
   ]
 }

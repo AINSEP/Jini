@@ -19,10 +19,10 @@ import { createOtelObservabilityPort } from "../observability-opentelemetry/otel
 
 const CONFIG: ObservabilityConfigEnabled = { enabled: true, serviceName: "svc", tracerName: "svc.tracer", endpoint: "http://collector/v1/traces" };
 
-function setup({ aiFields, includeExceptionText }: { aiFields?: { tokens?: boolean }; includeExceptionText?: boolean } = {}) {
+function setup({ aiFields }: { aiFields?: { tokens?: boolean } } = {}) {
  const exporter = new InMemorySpanExporter();
  const scope = createAsyncScope();
- return { exporter, port: createPort(CONFIG, exporter, { scope, ...(aiFields ? { aiFields } : {}), ...(includeExceptionText ? { includeExceptionText } : {}) }) };
+ return { exporter, port: createPort(CONFIG, exporter, { scope, ...(aiFields ? { aiFields } : {}) }) };
 }
 
 describe("trackDbQuery", () => {
@@ -39,7 +39,7 @@ describe("trackDbQuery", () => {
  });
 
  it("omits the table when unknown and records a failure as ERROR status plus an exception event with the masked message", () => {
-  const { exporter, port } = setup({ includeExceptionText: true });
+  const { exporter, port } = setup();
   const failure = Object.assign(new Error("UNIQUE constraint failed: users.email = 'a@b.co' token=abc123"), { code: "SQLITE_CONSTRAINT" });
   port.trackDbQuery({ system: "postgresql" }).end({ operation: "transaction", error: failure });
   const [span] = exporter.getFinishedSpans();
