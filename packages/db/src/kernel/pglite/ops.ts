@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { PGlite } from "@electric-sql/pglite";
 import { sql } from "kysely";
@@ -59,7 +59,7 @@ export function pgliteOps<DB>(
         return;
       }
       await restoreDataDir(targetPath, required, async () => {
-        const tarball = `${targetPath}.${randomUUID()}.tar`;
+        const tarball = join(dirname(targetPath), `${randomUUID()}.tar`);
         try {
           await kernel.backupTo(tarball);
           return new Blob([await readFile(tarball)]);
@@ -96,7 +96,10 @@ export async function copyServedPgliteTo({ owner, targetPath, ...required }: { o
 /** Restores `dump()` into a new PGlite data dir at `targetPath`; removes a partial dir on failure. */
 async function restoreDataDir(targetPath: string, required: PgliteRestore, dump: () => Promise<Blob | File>): Promise<void> {
   if (existsSync(targetPath)) throw new Error(`storage op copyTo: ${targetPath} already exists`);
+  mkdirSync(dirname(targetPath), { recursive: true });
   const data = await dump();
+  // Claim the destination before entering the cleanup path, so a competing copy keeps its data.
+  mkdirSync(targetPath);
   try {
     const restored = await required.PGlite.create({ dataDir: targetPath, loadDataDir: data });
     await restored.close();
