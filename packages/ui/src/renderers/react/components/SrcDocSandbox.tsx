@@ -9,7 +9,7 @@
  * `DEFAULT_SRC_DOC_CSP`); and no bridge/postMessage listener is installed
  * ambiently — a host opts in via `options.bridges` (see `srcdoc/bridge.ts`).
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef } from 'react';
 import { buildSrcDoc, type BuildSrcDocOptions } from '../../srcdoc/build.js';
 import { useT } from '../i18n.js';
 
@@ -20,11 +20,12 @@ export interface SrcDocSandboxProps {
   /** Accessible iframe title. Defaults to a translated "Artifact preview". */
   title?: string | undefined;
   className?: string | undefined;
+  style?: CSSProperties | undefined;
   /** Messages posted by the sandboxed document to this window (e.g. a bridge reply). Origin is intentionally not checked — see `srcdoc/build.ts`'s selection-bridge security note in `070311a07^:packages/ui/src/renderers/source-map.md`; sandboxing contains the blast radius, not origin checks. */
   onMessage?: ((data: unknown) => void) | undefined;
 }
 
-export function SrcDocSandbox({ html, options, title, className, onMessage, useTHook = useT }: SrcDocSandboxProps & { useTHook?: typeof useT }) {
+export function SrcDocSandbox({ html, options, title, className, style, onMessage, useTHook = useT }: SrcDocSandboxProps & { useTHook?: typeof useT }) {
   const t = useTHook();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const srcDoc = useMemo(() => buildSrcDoc({ html }, options), [html, options]);
@@ -46,6 +47,7 @@ export function SrcDocSandbox({ html, options, title, className, onMessage, useT
       title={title ?? t('Artifact preview')}
       srcDoc={srcDoc}
       className={className}
+      style={style}
       sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
     />

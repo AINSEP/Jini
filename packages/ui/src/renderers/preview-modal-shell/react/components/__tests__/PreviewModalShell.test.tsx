@@ -106,7 +106,7 @@ describe('PreviewModalShell — fullscreen toggle', () => {
     expect(screen.queryByLabelText('Fullscreen')).not.toBeInTheDocument();
 
     rerender(<PreviewModalShell title="T" views={singleView} onClose={vi.fn()} />);
-    expect(screen.getByLabelText('Fullscreen')).toBeInTheDocument();
+    expect(screen.getByLabelText('Fullscreen').closest('[data-preview-modal-stage-actions]')).toBeInTheDocument();
   });
 
   it('enters fullscreen via requestFullscreen and reflects it in the fullscreen icon/label, firing onFullscreenClick', async () => {
@@ -356,8 +356,14 @@ describe('PreviewModalShell — content stage states', () => {
         onClose={vi.fn()}
       />,
     );
-    expect(screen.getByText('custom node')).toBeInTheDocument();
-    expect(screen.getByLabelText('Fullscreen')).toBeInTheDocument();
+    const content = screen.getByText('custom node');
+    const fullscreen = screen.getByRole('button', { name: 'Fullscreen' });
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(content).toBeInTheDocument();
+    expect(fullscreen).toBeInTheDocument();
+    expect(content.closest('[data-preview-modal-stage-frame]')).not.toContainElement(fullscreen);
+    expect(fullscreen.style.minBlockSize).toContain('--jini-preview-modal-control-size');
+    expect(close.style.minBlockSize).toBe(fullscreen.style.minBlockSize);
   });
 
   it('renders the unavailable message', () => {
@@ -478,7 +484,30 @@ describe('PreviewModalShell — stage measurement', () => {
 
       const scaler = document.querySelector('[data-preview-modal-stage-scaler]') as HTMLElement;
       expect(scaler.style.transform).toBe('scale(0.5)');
+      expect(scaler.style.transformOrigin).toBe('top left');
+      expect(scaler.querySelector('iframe')).toHaveStyle({ width: '100%', height: '100%' });
     });
+  });
+
+  it('remeasures after a same-view retry restores the action row without ResizeObserver', () => {
+    vi.useFakeTimers();
+    try {
+      withGlobal('ResizeObserver', undefined as unknown as typeof ResizeObserver, () => {
+        const { rerender } = render(
+          <PreviewModalShell title="T" views={[{ id: 'a', label: 'A', error: 'failed' }]} onClose={vi.fn()} />,
+        );
+        const frame = document.querySelector('[data-preview-modal-stage-frame]') as HTMLElement;
+        Object.defineProperty(frame, 'clientWidth', { value: 1280 });
+        Object.defineProperty(frame, 'clientHeight', { value: 480, configurable: true });
+        act(() => { vi.advanceTimersByTime(32); });
+        Object.defineProperty(frame, 'clientHeight', { value: 448 });
+        rerender(<PreviewModalShell title="T" views={singleView} onClose={vi.fn()} />);
+        act(() => { vi.advanceTimersByTime(32); });
+        expect(frame.querySelector('[data-preview-modal-stage-scaler]')).toHaveStyle({ height: '448px' });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('falls back to a window resize listener when ResizeObserver is unavailable', () => {
