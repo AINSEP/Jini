@@ -308,6 +308,16 @@ async function scan(context: StoreContext, { current, metadataOnly }: { current:
   assertCandidatePaths({ paths: names });
   const base = current ? await manifest(context, { revisionId: current.revision }) : { files: [] };
   const previous = new Map(base.files.map(file => [file.path, file]));
+  const result = await scanFiles(context, { names, previous, observations: current?.observed, metadataOnly });
+  return { ...result, skipped };
+}
+
+/** Enforce the aggregate bounds for both metadata-only and content captures. */
+async function scanFiles(context: StoreContext, { names, previous, observations, metadataOnly }: {
+  names: readonly string[]; previous: ReadonlyMap<string, ManifestFile>;
+  observations: Current["observed"] | undefined; metadataOnly: boolean | undefined;
+}) {
+  const { limits } = context;
   const files = new Map<string, Uint8Array>();
   const entries: ManifestFile[] = [];
   const reused = new Set<string>();
@@ -316,7 +326,7 @@ async function scan(context: StoreContext, { current, metadataOnly }: { current:
   // Objects already read and digest-checked here; prepare need not read them again.
   const verified = new Map<string, Uint8Array>();
   for (const path of names) {
-    const scanned = await scanFile(context, { path, previous: previous.get(path), observed: current?.observed[path], verified }, metadataOnly);
+    const scanned = await scanFile(context, { path, previous: previous.get(path), observed: observations?.[path], verified }, metadataOnly);
     total += scanned.file.size;
     if (total > limits.maxTreeBytes || entries.length >= limits.maxFiles) throw new ProjectError({ code: 'LIMIT', message: 'tree exceeds project limits' });
     entries.push(scanned.file);
@@ -325,12 +335,12 @@ async function scan(context: StoreContext, { current, metadataOnly }: { current:
     if (scanned.stored) reused.add(scanned.file.hash);
     if (scanned.stored && scanned.bytes) verified.set(scanned.file.hash, scanned.bytes);
   }
-  return { files, entries, observed, verified: reused, skipped };
+  return { files, entries, observed, verified: reused };
 }
 async function scanFile(context: StoreContext, { path, previous, observed, verified }: {
   path: string; previous: ManifestFile | undefined; observed: Fingerprint | undefined; verified: ReadonlyMap<string, Uint8Array>;
 }, metadataOnly = false): Promise<{ bytes?: Uint8Array; file: ManifestFile; observed: Fingerprint; stored: boolean }> {
-  const { paths, limits } = context;
+  const { paths } = context;
   paths.check({ relativePath: path });
   const absolute = await regularPath({ paths, path });
   const info = await fs.stat(absolute);
