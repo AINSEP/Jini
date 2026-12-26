@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import { migrate } from '../schema.js';
@@ -117,3 +118,24 @@ it('interleaves memory lines across pages and keeps the JSON sections intact', a
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+it('waits for a live writer to release the trace file', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'trace-cli-busy-'));
+  try {
+    const path = join(directory, 'live.sqlite');
+    await buildHistory(path, 1);
+    const writer = new DatabaseSync(path);
+    // Rollback-journal mode makes the writer's lock block readers, deterministically.
+    writer.exec('PRAGMA journal_mode = DELETE; BEGIN EXCLUSIVE');
+    const release = setTimeout(() => writer.exec('COMMIT'), 2_500);
+    try {
+      const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', cli, path, '--trace', 'trace']);
+      expect(stdout).toContain('turn model');
+    } finally {
+      clearTimeout(release);
+      writer.close();
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 20_000);
