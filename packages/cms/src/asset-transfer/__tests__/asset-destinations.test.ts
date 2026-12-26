@@ -128,6 +128,22 @@ it("checks then writes the requested theme file and returns reloaded theme statu
   expect(deps.theme.reloadTheme.mock.calls).toEqual([[{ theme, themeId: "ink" }, {}]]);
 });
 
+it("stops a theme batch at the first write failure without reloading", async () => {
+  const deps = fixture();
+  const error = new Error("write failed");
+  deps.theme.writeThemeFile.mockImplementationOnce(() => { throw error; });
+  const prepared = prepareAssetWrites({ deps, destination: { kind: "theme", themeId: "ink" }, files: [
+    { path: "assets/first.png", bytes: Buffer.from("first") },
+    { path: "assets/second.png", bytes: Buffer.from("second") },
+  ] });
+
+  await expect(writeAssetFiles({ deps, ctx, prepared })).rejects.toBe(error);
+  expect(deps.theme.writeThemeFile).toHaveBeenCalledExactlyOnceWith({
+    theme: { dir: "/theme", status: "ready" }, relativePath: "assets/first.png", bytes: Buffer.from("first"),
+  }, {});
+  expect(deps.theme.reloadTheme).not.toHaveBeenCalled();
+});
+
 it("reports a skipped theme file without modifying or reloading the theme", async () => {
   const deps = fixture();
   const prepared = prepareAssetWrites({ deps, destination: { kind: "theme", themeId: "ink" }, policy: "skip", files: [

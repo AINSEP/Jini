@@ -105,6 +105,15 @@ test('redacts the full line before enforcing the 2048-character cap', () => {
   })).toBe(prefix + padding + '*');
 });
 
+test('keeps a complete character when the log cap falls inside an emoji', () => {
+  const prefix = 'run run-17 error: unknown: ';
+  const padding = 'x'.repeat(2048 - prefix.length - 1);
+  expect(formatRunLogLine({
+    entry: { kind: 'error', runId: run.runId, payload: { message: padding + '🙂' } },
+    redact: unchanged,
+  })).toBe(prefix + padding);
+});
+
 test('fails closed if the redactor throws', () => {
   expect(formatRunLogLine({
     entry: { kind: 'error', runId: run.runId, payload: { message: 'private' } },

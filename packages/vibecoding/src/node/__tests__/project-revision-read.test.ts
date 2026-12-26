@@ -120,6 +120,20 @@ test('metadata-only open and capture read changed files, and bulk reads load onl
   await expect(project.readRevision({ revisionId: captured.revisionId })).rejects.toMatchObject({ code: 'CORRUPT' });
 });
 
+test('rejects reusing a pin for another revision and keeps the original revision retained', async () => {
+  const { project, replaceImage, revisionId } = await fixture(1);
+  const pinId = 'saved-revision';
+  await project.pinRevision!({ revisionId, pinId });
+  const { revision } = await replaceImage(REPLACED);
+
+  await expect(project.pinRevision!({ revisionId: revision.revisionId, pinId }))
+    .rejects.toMatchObject({ code: 'CONFLICT', message: 'revision pin is already in use' });
+  await project.releaseRevisionPin!({ revisionId: revision.revisionId, pinId });
+  await replaceImage(Uint8Array.from([0xff]));
+  expect(await project.readBytes({ revisionId, relativePath: 'assets/photo.jpg' })).toEqual(IMAGE);
+  await project.close();
+});
+
 test('target.snapshot() still returns text trees and refuses binary ones', async () => {
   const { project } = await fixture();
   await expect(project.target.snapshot()).rejects.toMatchObject({ code: 'INVALID_CHANGE' });
