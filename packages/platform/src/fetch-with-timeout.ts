@@ -368,8 +368,11 @@ async function executeFetchWithTimeout<T>(
     const response = await (options.fetch ?? fetch)(url, { ...init, signal });
     return await consume({ response, signal });
   } catch (error) {
-    // The original timeout signal tells us whether our deadline fired. The composed signal
-    // retains the first abort reason even if both inputs have since aborted.
+    // `timeoutSignal` is the original object this function created, not the (possibly composed)
+    // signal handed to `fetch` — checking its own `.aborted` tells us specifically whether OUR
+    // timeout fired, independent of whether a caller-supplied signal also exists or also aborted.
+    // The composed signal retains the first abort reason, so comparing reasons also says whether
+    // our deadline was the one that fired first, even if both inputs have since aborted.
     if (timeoutSignal.aborted && signal.reason === timeoutSignal.reason) {
       throw new FetchTimeoutError(String(url), timeoutMs);
     }

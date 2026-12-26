@@ -48,6 +48,7 @@ export * from './log-file.js';
 export * from './model-catalog-cache.js';
 
 // Registry + defs.
+export { deleteCodexSession } from "./defs/codex/delete-session.js";
 export * from './registry.js';
 export * from './multiple-agents.js';
 // Stream parsers expose their event unions so consumers cannot guess nonexistent payload fields.

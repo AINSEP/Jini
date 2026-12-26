@@ -90,8 +90,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies (best effort)
-        continue-on-error: true
+      - name: Install dependencies
         run: |
           if [ -f pnpm-lock.yaml ]; then
             corepack enable
@@ -99,9 +98,11 @@ jobs:
           fi
 
       - name: Install OpenCode
+        id: tool
         run: npm i -g opencode-ai@1.18.31
 
       - name: Run OpenCode
+        if: ${{ !cancelled() && steps.tool.outcome == 'success' }}
         id: oc
         # Leave room under the 60-minute job cap for the commit, summary and upload steps.
         timeout-minutes: 50
@@ -116,10 +117,12 @@ jobs:
           python3 .savant-task-tool/scripts/savant-task/prompt.py savant-task-out/prompt.md
           set +e
           timeout 45m opencode run -m subq/subq-savant-1.4 --format json --dir "$GITHUB_WORKSPACE" "$(cat savant-task-out/prompt.md)" > savant-task-out/opencode.jsonl 2> savant-task-out/opencode.stderr
-          echo "rc=$?" >> "$GITHUB_OUTPUT"
+          status=$?
+          echo "rc=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Extract the summary
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -164,7 +167,7 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload task output
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: savant-task-${{ github.event.repository.name }}-${{ github.run_id }}

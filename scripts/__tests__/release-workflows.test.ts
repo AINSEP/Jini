@@ -13,6 +13,8 @@ it('restores one checksum-verified archive for both guards and publication', () 
   const publish = releaseFile('workflows/publish.yml');
   expect(publish.match(/uses: \.\/\.github\/actions\/restore-release-archives\n/g)).toHaveLength(2);
   expect(publish).toContain("(matrix.check == 'packed-install' || matrix.check == 'packed-plugins')");
+  // The plugin content tests import compiled output, so no check may skip restoring the build.
+  expect(publish).not.toContain("matrix.check != 'content'");
   const action = releaseFile('actions/restore-release-archives/action.yml');
   const script = action.split('run: |\n')[1]!;
   const scratch = mkdtempSync(join(tmpdir(), 'release-artifact-test-'));
@@ -47,9 +49,10 @@ function actionScripts(name: string): string[] {
   return releaseFile(`actions/${name}/action.yml`).split('run: |\n').slice(1).map(script => script.split(/^    - /m)[0]!);
 }
 
-it('allows missing core output in force mode while still requiring the commit and checksum', () => {
+it('requires core output unless force is explicit and always verifies build artifacts', () => {
   const publish = releaseFile('workflows/publish.yml');
-  expect(publish.match(/require-core-output: \$\{\{ inputs\.force != true \}\}/g)).toHaveLength(4);
+  const coreRequirements = [...publish.matchAll(/require-core-output: (.*)$/gm)].map(([, value]) => value);
+  expect(coreRequirements).toEqual(Array(3).fill('${{ inputs.force != true }}'));
   const scratch = mkdtempSync(join(tmpdir(), 'release-build-test-'));
   try {
     const git = (args: string[]) => spawnSync('git', args, { cwd: scratch, encoding: 'utf8' });

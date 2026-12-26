@@ -72,7 +72,7 @@ test.each([false, true])("otel: an operation records one completion with failed=
 
 test("otel: reportError inside run() adds an exception event with a masked message to that operation's span", async () => {
   const exporter = new InMemorySpanExporter();
-  const port = createPort(CONFIG, exporter, { scope: createAsyncScope() });
+  const port = createPort(CONFIG, exporter, { scope: createAsyncScope(), includeExceptionText: true });
   const tracker = port.trackOperation({ name: "tool.call" });
   await tracker.run(async () => { port.reportError({ error: new TypeError(`token ${SECRET}`), context: { operation: "tool.call" } }); });
   tracker.end({ outcome: "failed", failed: true });
@@ -87,7 +87,7 @@ test("otel: reportError inside run() adds an exception event with a masked messa
 
 test('otel: a tagged incident inside an operation exports its label, ID, code and masked message', () => {
   const exporter = new InMemorySpanExporter();
-  const port = createPort(CONFIG, exporter, { scope: createAsyncScope() });
+  const port = createPort(CONFIG, exporter, { scope: createAsyncScope(), includeExceptionText: true });
   const tracker = port.trackOperation({ name: 'site.export' });
   const message = 'Export failed for jo@example.com (+1 415 555 0134) reading /Users/private-home/site.json';
   tracker.run(() => port.reportError({ error: Object.assign(new Error(message), { code: 'ENOENT' }), context: {
@@ -103,9 +103,17 @@ test('otel: a tagged incident inside an operation exports its label, ID, code an
   for (const hidden of ['jo@example.com', '415 555 0134', 'private-home']) assert.ok(!JSON.stringify(span).includes(hidden), hidden);
 });
 
-test.each([true, false])("otel: exports only allowed exception text (includeExceptionText=%s)", includeExceptionText => {
+test("otel: a string option does not enable exception text", () => {
   const exporter = new InMemorySpanExporter();
-  const port = createPort(CONFIG, exporter, { includeExceptionText });
+  const port = createPort(CONFIG, exporter, { includeExceptionText: "false" as unknown as boolean });
+  port.reportError({ error: new TypeError("private detail"), context: { operation: "work" } });
+  const attributes = exporter.getFinishedSpans()[0]?.events[0]?.attributes;
+  assert.deepEqual(attributes, { "exception.type": "TypeError", "operation.name": "work" });
+});
+
+test.each([true, false, undefined])("otel: exports only allowed exception text (includeExceptionText=%s)", includeExceptionText => {
+  const exporter = new InMemorySpanExporter();
+  const port = createPort(CONFIG, exporter, includeExceptionText === undefined ? {} : { includeExceptionText });
   const exact = "private phrase";
   const deployment = "dep-tok-" + "Ab1".repeat(8);
   const shortPrefix = "sk-" + "z9B".repeat(6);

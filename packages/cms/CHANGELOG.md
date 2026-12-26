@@ -1,3 +1,7 @@
+## 0.7.55
+
+- Scope discovered page tools to the live attachment for the run. HTML-backed page reads point to the saved source reader, and unavailable tool results tell clients to discard the old ID and obtain a result from the current run.
+
 ## 0.7.54
 
 - Publishing a video whose captions file cannot be used on the destination now publishes it without the captions setting and reports that, instead of leaving a setting that shows nothing. Caption tracks are sent before the videos that name them.

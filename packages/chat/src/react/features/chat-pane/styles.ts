@@ -852,8 +852,8 @@ export const CHAT_PANE_STYLES = `
   .jini-chat-pane.jini-chat-pane .jini-composer-input { font-size: 16px; }
 }
 .jini-chat-pane .jini-composer-input::placeholder { color: var(--jini-chat-muted); opacity: 1; }
-/* One row at every width: the leading slot gives way first (below), then the model label
-   truncates; nothing moves to a second line. Unwrapped with no give-way, a picked-folder chip in the
+/* In the default row the leading slot gives way first (below), then the model label
+   truncates to keep the controls on one line. Unwrapped with no give-way, a picked-folder chip in the
    leading slot squeezed the model picker until send sat on its label (owner report, 2026-10-29).
    Wrapping the trailing group whole still put picker and send on a second row in a narrow dock
    (owner, 2026-10-30 and again 2026-12-14: one line, tighter gaps), so the row no longer wraps and
@@ -889,6 +889,19 @@ export const CHAT_PANE_STYLES = `
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Give the fixed microphone its own flex item so a shrinking host chip cannot leave it
+   underneath the picker. If the fixed controls fill the row, the picker and Send move together. */
+.jini-chat-pane .jini-composer-footer:has(> .jini-composer-footer-leading > .jini-push-to-talk) {
+  flex-wrap: wrap;
+}
+.jini-chat-pane .jini-composer-footer-leading:has(> .jini-push-to-talk) {
+  display: contents;
+}
+.jini-chat-pane .jini-composer-footer-leading:has(> .jini-push-to-talk) > :not(.jini-push-to-talk, .jini-composer-attach) {
+  flex: 1 1 0%;
+  max-width: max-content;
 }
 /* NOT 'position: relative' — the discovery popover (below) anchors off '.jini-composer' itself
    (the nearest positioned ancestor once this wrapper opts out), not off this small trigger-button

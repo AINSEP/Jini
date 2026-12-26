@@ -1,3 +1,11 @@
+## 0.7.56
+
+- Evaluate coverage diff thresholds using each test tier’s own branch totals and hits. V8 can report different branch totals when the tiers execute different code.
+
+## 0.7.55
+
+- Add a host check that reports fail-fast GitHub Actions workflows and release steps that can run after failed checks.
+
 ## 0.7.51
 
 - The site backup tool descriptions no longer name a particular Git host in their search keywords.

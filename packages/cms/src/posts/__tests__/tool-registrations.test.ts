@@ -130,6 +130,15 @@ test("registered get enforces page kind while the default get exposes the actual
   ]);
 });
 
+test("registered get directs HTML-backed pages to their source reader", async () => {
+  const bodyJson = { type: "doc", content: [] };
+  const f = fixture([{ ...row, kind: "page", bodyFormat: "html", bodyHtml: "<main>Saved content</main>", bodyJson }]);
+  expect(await f.call("content_post_get", { id: row.id })).toMatchObject({
+    post: { id: row.id, bodyJson, bodyFormat: "html" },
+    bodyReadTool: "pages_read_html",
+  });
+});
+
 test("registered listing filters before the cap and supports compact, body and explicit field projections", async () => {
   const f = fixture([
     { ...row, id: "no-match", title: "Budget", slug: "budget", status: "published" },

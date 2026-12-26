@@ -445,13 +445,20 @@ async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, s
 
 function stagePackages(registry: Registry, pending: readonly string[], destination: string) {
   // Hooks may regenerate the catalog or providers. Keep their dependency-first order.
+  const failures: unknown[] = [];
   for (const name of pending) {
-    const entry = registry.get(name)!;
-    const file = tarballFileName({ name, version: entry.pkg.version! });
-    const archive = packAndCheck(name, entry);
-    try { copyFileSync(archive, join(destination, file)); }
-    finally { rmSync(dirname(archive), { recursive: true, force: true }); }
+    try {
+      const entry = registry.get(name)!;
+      const file = tarballFileName({ name, version: entry.pkg.version! });
+      const archive = packAndCheck(name, entry);
+      try { copyFileSync(archive, join(destination, file)); }
+      finally { rmSync(dirname(archive), { recursive: true, force: true }); }
+    } catch (error) {
+      failures.push(error);
+      console.error(name, describeErrorForLog({ err: error }));
+    }
   }
+  return failures;
 }
 
 function stageCheckOnlyPackages(registry: Registry, pending: readonly string[], destination: string): void {
@@ -464,15 +471,28 @@ function stageCheckOnlyPackages(registry: Registry, pending: readonly string[], 
   const cache = mkdtempSync(join(tmpdir(), 'jini-pack-cache-'));
   // Preserve coverage of filtered and already published packages without running their prepack hooks.
   try {
-    execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--cache', cache, '--pack-destination', checkOnly, ...directories],
-      { stdio: 'inherit' });
+    const failures: unknown[] = [];
+    for (const directory of directories) {
+      try {
+        execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--cache', cache, '--pack-destination', checkOnly, directory],
+          { stdio: 'inherit' });
+      } catch (error) {
+        failures.push(error);
+        console.error(directory, describeErrorForLog({ err: error }));
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Could not stage every check-only archive');
   } finally { rmSync(cache, { recursive: true, force: true }); }
 }
 
 function stageRelease(registry: Registry, pending: readonly string[], argv: readonly string[]): void {
   const directory = stageDirectory();
-  stagePackages(registry, pending, directory);
-  if (argv.includes('--stage-checks')) stageCheckOnlyPackages(registry, pending, directory);
+  const failures = stagePackages(registry, pending, directory);
+  if (argv.includes('--stage-checks')) {
+    try { stageCheckOnlyPackages(registry, pending, directory); }
+    catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Could not stage every release archive');
 }
 
 function stageDirectory(): string {

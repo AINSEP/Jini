@@ -10,7 +10,7 @@ describe("tracker over the OpenTelemetry adapter", () => {
     const exporter = new InMemorySpanExporter();
     const observability = createPort({
       enabled: true, serviceName: "svc", tracerName: "svc.tracer", endpoint: "http://collector/v1/traces",
-    }, exporter, { scope: createAsyncScope() });
+    }, exporter, { scope: createAsyncScope(), includeExceptionText: true });
     const tracker = createTracker({ observability });
     const failure = new TypeError("publish failed");
 

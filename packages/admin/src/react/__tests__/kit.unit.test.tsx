@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createRef, forwardRef, memo, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { AdminKitProvider, useAdminKit, SearchableModelSelect, SeeMore, Button, Icon, InfoTip, TabBar, type AdminKitChat, type InfoTipProps, type KitIconName, useAdminKitValues, useAdminThemeKit, useChatT, useDirtyGuard, useFetchQuery, useMediaProviderRules, useT } from '../kit.js';
+import { AdminKitProvider, AdminScreenKitProvider, useAdminKit, SearchableModelSelect, SeeMore, Button, Icon, InfoTip, TabBar, type AdminKitChat, type InfoTipProps, type KitIconName, useAdminKitValues, useAdminThemeKit, useChatT, useDirtyGuard, useFetchQuery, useMediaProviderRules, useT } from '../kit.js';
 import {
   CodeWithLines, CodeWrapToggle, FileDropzone, I18nProvider, PreviewModalShell, RemixIcon, SettingsDialogShell, Toast,
   useAdminKitChatValues, useAdminKitChatRunValues, useAgentPluginFileTree, useCodeWrap, useFabPosition, useInfoTip, useSerialWrites, useTabBarKeyboard,
@@ -11,6 +11,25 @@ import { fakeAdminKit, fixtureQuery } from '../testing-kit.js';
 import { renderWithAdminKit } from './render-with-admin-kit.js';
 import { assertAdminKit, useAgentHandle, validateAdminKit, type AdminKitInput, type ButtonProps } from '../kit.js';
 import { ConfirmDialog } from '../components/ConfirmDialog/ConfirmDialog.js';
+
+it('uses screen-specific components and inherits the other slots from the global kit', () => {
+  const kit = fakeAdminKit({ components: {
+    Button: ({ children }) => <button data-binding="global">{children}</button>,
+    Icon: () => <span>Inherited icon</span>,
+  } });
+  renderWithAdminKit(<>
+    <Button>Outside</Button>
+    <AdminScreenKitProvider components={{
+      Button: ({ children }) => <button data-binding="screen">{children}</button>,
+    }}>
+      <Button>Inside</Button>
+      <Icon name="play" />
+    </AdminScreenKitProvider>
+  </>, { kit });
+  expect(screen.getByRole('button', { name: 'Outside' }).getAttribute('data-binding')).toBe('global');
+  expect(screen.getByRole('button', { name: 'Inside' }).getAttribute('data-binding')).toBe('screen');
+  expect(screen.getByText('Inherited icon').textContent).toBe('Inherited icon');
+});
 
 it('delegates agent handle resolution to the host with both argument objects', () => {
   const resolve = vi.fn<AdminKitHooks['useAgentHandle']>(() => 'host-owned-handle');
@@ -114,6 +133,35 @@ describe('admin kit contract', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('mounts with unused feature sections absent', () => {
+    const { chat: _chat, mediaProviders: _mediaProviders, ...kit } = fakeAdminKit();
+    expect(validateAdminKit(kit)).toEqual([]);
+    render(<AdminKitProvider kit={kit}><Button>Save</Button></AdminKitProvider>);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+
+  it('leaves host getters untouched until a screen reads a binding', () => {
+    const fullKit = fakeAdminKit();
+    const readMedia = vi.fn(() => fullKit.mediaProviders);
+    const readValues = vi.fn(() => fullKit.values);
+    const kit = {
+      ...fullKit,
+      get mediaProviders() { return readMedia(); },
+      get values() { return readValues(); },
+    } satisfies AdminKitInput;
+    const wrapper = ({ children }: { children: ReactNode }) => <AdminKitProvider kit={kit}>{children}</AdminKitProvider>;
+
+    expect(validateAdminKit(kit)).toEqual([]);
+    render(<Button>Save</Button>, { wrapper });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(readMedia).not.toHaveBeenCalled();
+    expect(readValues).not.toHaveBeenCalled();
+    expect(renderHook(() => useMediaProviderRules(), { wrapper }).result.current).toBe(fullKit.mediaProviders.rules);
+    expect(renderHook(() => useAdminKitValues(), { wrapper }).result.current).toBe(fullKit.values);
+    expect(readMedia).toHaveBeenCalledTimes(1);
+    expect(readValues).toHaveBeenCalledTimes(1);
   });
 
   it('accepts explicitly omitted features and reports the exact member when a screen uses one', () => {

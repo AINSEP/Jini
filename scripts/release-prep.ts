@@ -30,7 +30,7 @@ const VERSION_SOURCE = 'packages/core/package.json';
 /** Order matters: the builds embed the new plugin versions (the Spreadsheets server bundle among
  * them), and the plugin catalog hashes what they wrote. The provider build also writes its catalog. */
 const REBUILD: readonly (readonly string[])[] = [
-  ['--filter', '@jini-ai/provider-plugins...', '--filter', '@jini-ai/agent-plugins...', 'run', 'build'],
+  ['-r', '--no-bail', '--filter', '@jini-ai/provider-plugins...', '--filter', '@jini-ai/agent-plugins...', 'run', 'build'],
   ['--filter', '@jini-ai/plugin-catalog', 'run', 'generate'],
 ];
 

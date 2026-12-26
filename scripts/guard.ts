@@ -61,6 +61,7 @@
  */
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { scanCiWorkflows } from '../packages/devops/src/ci-workflow/repository.js';
 import { checkAgenticDomPurity } from './check-agentic-dom-purity.js';
 import { checkCapabilities } from './check-capabilities.js';
 import { checkCapabilityManifest } from './generate-capabilities.js';
@@ -137,6 +138,9 @@ async function main() {
   }
 
   const results = [
+    scanCiWorkflows(REPO_ROOT).map(finding => ({
+      rule: finding.rule, file: finding.file, reason: `[job ${finding.job}, step ${finding.step}] ${finding.reason}`,
+    })),
     await checkEngineBoundaries(),
     checkSourceNeutrality(),
     checkPackageLayers(),

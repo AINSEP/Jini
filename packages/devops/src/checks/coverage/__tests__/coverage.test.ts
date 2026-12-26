@@ -154,10 +154,13 @@ test.each<[FileCoverage | undefined, FileCoverage | undefined, boolean, number, 
   expect(result.integration.pctValue).toBe(integrationPct);
 });
 
-test('conflicting branch totals cannot produce a vacuous pass', () => {
-  const result = evaluateFileTiers({ file: rec().file, unitRec: rec({ brf: 0 }), integrationRec: rec(), thresholds });
+test('a zero-branch tier cannot bypass the other tier’s threshold', () => {
+  const result = evaluateFileTiers({
+    file: rec().file, unitRec: rec({ brf: 0, brh: 0 }), integrationRec: rec({ brh: 94 }), thresholds,
+  });
   expect(result.ok).toBe(false);
-  expect(result.unit.detail).toMatch(/inconsistent/);
+  expect(result.unit).toEqual({ ok: true, pctValue: 100, detail: '100.00% branch' });
+  expect(result.integration).toEqual({ ok: false, pctValue: 94, detail: '94.00% branch' });
 });
 
 test('aggregate floor uses sums, rejects an empty scope, and reports each missed axis', () => {
@@ -225,10 +228,11 @@ test('no record on either tier fails both tiers with one shared detail', () => {
   });
 });
 
-test('inconsistent branch totals fail both tiers with the inconsistency detail', () => {
-  const result = evaluateFileTiers({ file: 'f.ts', unitRec: rec({ brf: 10, brh: 10 }), integrationRec: rec({ brf: 12, brh: 12 }), thresholds });
-  expect(result.integration).toEqual({ ok: false, pctValue: 0, detail: 'inconsistent branch totals between tiers' });
-  expect(result.unit).toEqual({ ok: false, pctValue: 0, detail: 'inconsistent branch totals between tiers' });
+test('tiers with different branch totals pass using their own coverage counts', () => {
+  const result = evaluateFileTiers({ file: 'f.ts', unitRec: rec({ brf: 10, brh: 10 }), integrationRec: rec({ brf: 20, brh: 19 }), thresholds });
+  expect(result.ok).toBe(true);
+  expect(result.integration).toEqual({ ok: true, pctValue: 95, detail: '95.00% branch' });
+  expect(result.unit).toEqual({ ok: true, pctValue: 100, detail: '100.00% branch' });
 });
 
 test('a branchless file passes both tiers vacuously with distinct result objects', () => {

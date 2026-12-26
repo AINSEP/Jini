@@ -54,63 +54,79 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           fetch-depth: 0
 
       - name: Verify candidate SHA and first parent
-        if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/merge-candidate/')
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/merge-candidate/')) }}
         env:
           CANDIDATE_BASE: ${{ inputs.base }}
         run: node scripts/verify-candidate.mjs --checkout
 
+      # Candidate validation still fails the job. Toolchain setup depends only on the checkout.
       - uses: pnpm/action-setup@v4
+        id: pnpm
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
 
       - uses: actions/setup-node@v4
+        id: node
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' }}
         with:
           node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+        id: install
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
 
       # Every workspace package's package.json resolves its `@jini-ai/*` siblings through its own
       # gitignored `dist/` (`types`/`main` both point there — see e.g. packages/daemon/package.json),
       # not source. A fresh checkout has no `dist/` at all, so `pnpm typecheck`'s cross-package
       # resolution fails without a build first (verified: this is exactly what a clean checkout would
-      # hit — a local dev tree only avoids it because a prior `pnpm -r run build` left `dist/` on
+      # hit — a local dev tree only avoids it because a prior `pnpm -r --no-bail run build` left `dist/` on
       # disk). `pnpm guard` and `pnpm complexity` don't need this — the former scans import
       # specifiers as text/AST, the latter isn't type-aware (no `parserOptions.project` in
       # `eslint.config.mjs`) — but building once up front is cheaper than reasoning per-gate about
       # which ones can skip it.
-      - run: pnpm -r run build
+      - run: pnpm -r --no-bail run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
 
       # Consumer declarations can load lib.dom alongside Node types. Exercise that compiler
       # environment explicitly so a clean CI install also catches the Cloud-only type failures.
       - name: Typecheck affected workspaces with DOM declarations
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          pnpm --filter @jini-ai/plugins exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
-          pnpm --filter @jini-ai/integrations exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
-          pnpm --filter @jini-ai/agent-runtime exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
-          pnpm --filter @jini-ai/daemon exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable
+          failed=0
+          pnpm --filter @jini-ai/plugins exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
+          pnpm --filter @jini-ai/integrations exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
+          pnpm --filter @jini-ai/agent-runtime exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
+          pnpm --filter @jini-ai/daemon exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
+          exit "$failed"
 
       # Nightly and the release candidate run every workspace suite. Keep the command boundary
       # on the PR path too, without bringing the full serial sweep or its 60s per-test waits.
       - name: Command surface runtime smoke
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 5
         run: |
-          pnpm --filter @jini-ai/daemon exec vitest run --maxWorkers=2 --testTimeout=10000 --bail=1 \
+          failed=0
+          pnpm --filter @jini-ai/daemon exec vitest run --maxWorkers=2 --testTimeout=10000 \
             src/__tests__/delegated-tool-bridge.mcp-ui.test.ts \
             src/agent-executor/__tests__/access-approval-transport.test.ts \
             src/agent-executor/__tests__/tool-row-folding.test.ts \
             src/host/__tests__/bridge.test.ts \
-            src/http/__tests__/characterization/tool-catalog.characterization.test.ts
+            src/http/__tests__/characterization/tool-catalog.characterization.test.ts || failed=1
           pnpm --filter @jini-ai/server exec vitest run \
             src/__tests__/compose-jini-kernel.test.ts \
-            src/__tests__/create-local-node-daemon.test.ts
-          pnpm --filter @jini-ai/registry exec vitest run src/tool-catalog/__tests__/loads-without-driver.test.ts
+            src/__tests__/create-local-node-daemon.test.ts || failed=1
+          pnpm --filter @jini-ai/registry exec vitest run src/tool-catalog/__tests__/loads-without-driver.test.ts || failed=1
+          exit "$failed"
 
       # The workspace build above compiles daemon and server before these tests exercise the
       # engine with legacy and host-registered handlers, independent of the scheduler plugin.
       - name: Routine scheduler compatibility and delivery
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           pnpm --filter @jini-ai/daemon exec vitest run --maxWorkers=2 \
@@ -120,20 +136,26 @@ jobs:
             src/http/__tests__/routine-tools.test.ts
 
       - name: devops CLI tests (compiled entry)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter @jini-ai/devops run test:node
 
       # Public-API surface vs api-baseline/ (see scripts/check-api-surface.ts): fails only when a package
       # removed/renamed an export or exports subpath with no pending major/minor changeset for it.
       # After an intentional change run `pnpm api:update` and commit api-baseline/.
       - name: api surface (removed exports need a major/minor changeset)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm api:check
 
       - name: capability guard and local cleanup fixtures
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          pnpm exec vitest run scripts/__tests__/check-capabilities.test.ts
-          node --test scripts/__tests__/clean-local-artifacts.test.mjs
+          failed=0
+          pnpm exec vitest run scripts/__tests__/check-capabilities.test.ts || failed=1
+          node --test scripts/__tests__/clean-local-artifacts.test.mjs || failed=1
+          exit "$failed"
 
       - name: guard (strict)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: guard
         env:
           # The injection debt (scripts/injection-debt.json) may only shrink against this base.
@@ -147,6 +169,7 @@ jobs:
         continue-on-error: true
 
       - name: typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: typecheck
         run: |
           status=0
@@ -156,45 +179,54 @@ jobs:
         continue-on-error: true
 
       - name: File processor tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter @jini-ai/file-processor run test
 
       - name: Office public subpath and contract fixture tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter @jini-ai/office run test
 
       - name: Canvas design and editor tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter @jini-ai/canvas run test
 
       # Universal notifications contracts, the synthetic fixture and the member-scoped client.
       # The native view is bundled by the Metro smoke job, never executed in Node.
       - name: React Native app modules tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter @jini-ai/rn-app-modules run test
 
       # The plugin-folder node:test suites (packages/agent-plugins/<id>/__tests__/*.test.mjs) are
       # excluded from every vitest config; this is their only automated caller besides publishing.
       # After the build: they import sibling `@jini-ai/*` packages through `dist/`.
       - name: agent-plugin content tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: agent_plugin_content
         run: pnpm test:agent-plugins:content
         continue-on-error: true
 
       - name: complexity (blocking ratchet)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           COMPLEXITY_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           COMPLEXITY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:complexity
 
       - name: size (blocking ratchet)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           SIZE_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           SIZE_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:size
 
       - name: hook injection (blocking ratchet)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Owner HARD rule 2026-11-16: custom hooks are injected as props defaulted to the real hook.
         # Baseline scripts/hook-injection-debt.json is keyed Component::hook, so moved files are not new debt.
         run: pnpm check:hooks
 
       - name: why-comments (blocking ratchet)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Owner HARD rule: refactors MOVE "why" comments with the code, never delete them. Fails when a
         # comment block deleted in this push/PR survives nowhere (this repo or the Tovu sibling) and has
         # no reasoned entry in scripts/why-comments-debt.json.
@@ -203,6 +235,7 @@ jobs:
         run: pnpm check:why-comments -- --merge-base
 
       - name: log safety (blocking ratchet)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           LOG_SAFETY_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           LOG_SAFETY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
@@ -219,11 +252,13 @@ jobs:
       - name: tool-search benchmark runner on its synthetic fixture
         if: ${{ !cancelled() }}
         run: |
-          pnpm exec vitest run scripts/__tests__/tool-search-eval.test.ts
-          pnpm exec tsx scripts/tool-search-eval/run.ts --fixture --out "$RUNNER_TEMP/tool-search-eval.json"
+          status=0
+          pnpm exec vitest run scripts/__tests__/tool-search-eval.test.ts || status=$?
+          pnpm exec tsx scripts/tool-search-eval/run.ts --fixture --out "$RUNNER_TEMP/tool-search-eval.json" || status=$?
+          exit "$status"
 
       - name: fail if a blocking gate failed
-        if: steps.guard.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.agent_plugin_content.outcome == 'failure'
+        if: ${{ !cancelled() && (steps.guard.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.agent_plugin_content.outcome == 'failure') }}
         run: |
           echo "guard:    ${{ steps.guard.outcome }}"
           echo "typecheck: ${{ steps.typecheck.outcome }}"
@@ -242,13 +277,19 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @jini-ai/file-processor... run build
+        id: install
+      - run: pnpm -r --no-bail --filter @jini-ai/file-processor... run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: build
       - name: Verify jsdom 29 compatibility
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          pnpm exec vitest run scripts/__tests__/jsdom-compatibility.test.ts
-          pnpm --filter @jini-ai/file-processor --filter @jini-ai/cms exec node -e 'require("node:assert/strict").match(require("jsdom/package.json").version, /^29\./)'
-          pnpm --filter @jini-ai/file-processor exec vitest run tests/page-setup.test.ts
-          pnpm --filter @jini-ai/cms exec vitest run src/media/__tests__/sanitize-svg.test.ts
+          failed=0
+          pnpm exec vitest run scripts/__tests__/jsdom-compatibility.test.ts || failed=1
+          pnpm -r --no-bail --filter @jini-ai/file-processor --filter @jini-ai/cms exec node -e 'require("node:assert/strict").match(require("jsdom/package.json").version, /^29\./)' || failed=1
+          pnpm --filter @jini-ai/file-processor exec vitest run tests/page-setup.test.ts || failed=1
+          pnpm --filter @jini-ai/cms exec vitest run src/media/__tests__/sanitize-svg.test.ts || failed=1
+          exit "$failed"
 
   # Heavy: a full `pnpm -r build` plus tarball installs. Runs on main pushes and manual
   # dispatch only (CI waste rule 3, 2026-12-19); a packaging break shows on main before the
@@ -267,14 +308,19 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r run build
+        id: install
+      - run: pnpm -r --no-bail run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: build
       - name: Packed-install and manifest policy tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: >-
           pnpm exec vitest run scripts/__tests__/packed-install.test.ts
           scripts/__tests__/optional-peer-contract.test.ts
           scripts/__tests__/plugin-package-gates.test.ts
           scripts/__tests__/injection-exceptions.q2.test.ts
       - name: Install and import each standalone npm tarball
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:packed-install
 
   # The native entry cannot run in Node (it loads React Native). This lane bundles a fresh
@@ -295,22 +341,32 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r run build
+        id: install
+      - run: pnpm -r --no-bail run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: build
       - name: Pack the native app modules and their Jini sibling
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: pack
         run: node packages/rn-app-modules/scripts/pack-metro-tarballs.mjs "$RUNNER_TEMP/metro-pack"
       # Anonymous clone of the public consumer keeps the Jini token out of another repository.
       # It lives outside this workspace so its own npm lock and workspace file are authoritative;
       # a sibling Jini entry covers any linked dependency its fixture declares.
       - name: Check out the pinned Expo consumer
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: consumer
         run: |
           git clone --filter=blob:none --no-checkout https://github.com/AINSEP/Jenzi.git "$RUNNER_TEMP/expo-consumer"
           git -C "$RUNNER_TEMP/expo-consumer" checkout --detach 39ea4f0daf6d3713f36fd60f423185dacebc01db
           ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/Jini"
       # The pinned fixture's shipped CI path: npm's own adjacent lock, in examples/linked-task-list.
       - name: Install the pinned Expo fixture (npm lock)
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        id: fixture
         working-directory: ${{ runner.temp }}/expo-consumer/examples/linked-task-list
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Metro Android and iOS smoke (installed archive, not a workspace link)
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' && steps.fixture.outcome == 'success' }}
         env:
           EXPO_CONSUMER_ROOT: ${{ runner.temp }}/expo-consumer
           METRO_PACK_DIR: ${{ runner.temp }}/metro-pack
@@ -393,6 +449,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Custom Semgrep rule regressions (blocking)
+        if: ${{ !cancelled() }}
         run: python3 scripts/quality-semgrep.py --test
 
       - name: Semgrep application scan (report-only; PR baseline)
@@ -423,6 +480,7 @@ jobs:
 
       # v6.0.0: https://github.com/SonarSource/sonarqube-scan-action/releases/tag/v6.0.0
       - name: SonarQube Cloud scan (dormant, report-only)
+        if: ${{ !cancelled() }}
         uses: SonarSource/sonarqube-scan-action@fd88b7d7ccbaefd23d8f36f73b59db7a3d246602 # v6.0.0
         with:
           args: >

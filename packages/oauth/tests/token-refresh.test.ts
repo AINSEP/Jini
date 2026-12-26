@@ -146,7 +146,11 @@ test("concurrent callers collapse onto ONE refresh — the rotating token is red
         }), refresher.getAccessToken({
             key: KEY
         })];
-    // Allow the shared lookup to reach the pending refresh.
+    // The map is now filled before storage is read, so this wait lets the shared lookup reach the
+    // pending refresh. The wait was first explained like this, when the order was reversed:
+    // Let all three get past their `load` and reach the single-flight map before asserting: the map
+    // is populated after the load resolves, which is the earliest point at which "one attempt" is
+    // even a meaningful claim.
     await new Promise((resolve) => setImmediate(resolve));
     // All three must now be waiting on the SAME attempt, not three of their own.
     assert.equal(refresher.inFlightCount({}), 1);

@@ -60,8 +60,12 @@ export class InMemoryEventBus implements EventBusPort {
     this.handlers.set(eventName, list);
 
     return async () => {
-      // The last unsubscribe releases the event key. Filtering the registration also keeps
-      // a repeated unsubscribe safe after another subscriber has reused the key.
+      // This lookup was once unguarded, for this reason:
+      // `subscribe` set this key above and nothing ever deletes a key from `handlers` (unsubscribing
+      // replaces the list with a filtered copy), so the list is always present here.
+      // That is no longer so. The last unsubscribe releases the event key, hence the guard.
+      // Filtering the registration also keeps a repeated unsubscribe safe after another
+      // subscriber has reused the key.
       const current = this.handlers.get(eventName);
       if (!current) return;
       const remaining = current.filter((entry) => entry !== subscription);
