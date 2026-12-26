@@ -201,7 +201,7 @@ export async function readFetchResponseText(
   const details = "result" in input && input.result === "details";
   const options = details ? input : legacyStreamOptions(legacyOptions, input.signal);
   validateTextReadOptions({ maxResponseBytes: options.maxResponseBytes, requireCap: details });
-  if (!details && options.maxResponseBytes === undefined && !options.strictUtf8) return input.response.text();
+  if (!details && options.signal === undefined && options.maxResponseBytes === undefined && !options.strictUtf8) return input.response.text();
   const result = await consumeResponseText({ response: input.response, awaitCancel: !details && options.signal === undefined }, options);
   return details ? result : result.text;
 }
@@ -336,13 +336,13 @@ export async function fetchTextWithTimeout(
   required: { url: string | URL; timeoutMs: number; init?: RequestInit },
   optional: TextReadOptions & { fetch?: typeof fetch } = {},
 ): Promise<{ response: Response; text: string }> {
+  const { maxResponseBytes, strictUtf8 = false } = optional;
+  validateTextReadOptions({ maxResponseBytes });
   return executeFetchWithTimeout({
     url: required.url,
     timeoutMs: required.timeoutMs,
     init: required.init ?? {},
     consume: async ({ response, signal }) => {
-      const { maxResponseBytes, strictUtf8 = false } = optional;
-      validateTextReadOptions({ maxResponseBytes });
       // Always stream under the scope's signal: an injected fetch's body may ignore that signal,
       // and only racing each read lets the timeout end consumption.
       const read = await consumeResponseText({ response, awaitCancel: false }, { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8, signal });
@@ -368,10 +368,8 @@ async function executeFetchWithTimeout<T>(
     const response = await (options.fetch ?? fetch)(url, { ...init, signal });
     return await consume({ response, signal });
   } catch (error) {
-    // `timeoutSignal` is the original object this function created, not the (possibly composed)
-    // signal handed to `fetch` — checking its own `.aborted` tells us specifically whether OUR
-    // timeout fired, independent of whether a caller-supplied signal also exists or also aborted.
-    if (timeoutSignal.aborted && !init.signal?.aborted) {
+    // The composed signal retains the first abort reason even if both inputs have since aborted.
+    if (timeoutSignal.aborted && signal.reason === timeoutSignal.reason) {
       throw new FetchTimeoutError(String(url), timeoutMs);
     }
     throw error;

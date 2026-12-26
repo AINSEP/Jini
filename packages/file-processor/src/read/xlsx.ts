@@ -15,7 +15,13 @@ type Sheet = Extract<ExtractedContent, { kind: 'workbook' }>['sheets'][number];
 function readRow({ row, limits }: { row: Row; limits: FileReadLimits }): string[] {
   requireWithin({ count: row.cellCount, max: limits.maxColumns, message: 'An Excel row has too many columns.' });
   // Use cached display values. Never evaluate formulas or follow hyperlinks from a workbook.
-  return Array.from({ length: row.cellCount }, (_, index) => row.getCell(index + 1).text);
+  return Array.from({ length: row.cellCount }, (_, index) => {
+    const cell = row.getCell(index + 1);
+    // The declared result type omits booleans returned by the runtime.
+    const result: unknown = cell.master.result;
+    // ExcelJS's formula text getter treats these cached results as blank.
+    return result === 0 || result === false ? String(result) : cell.text;
+  });
 }
 
 function readSheet({ worksheet, offset, limits }: { worksheet: Worksheet; offset: number; limits: FileReadLimits }): Sheet {
