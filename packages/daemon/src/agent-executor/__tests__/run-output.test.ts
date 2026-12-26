@@ -49,6 +49,23 @@ describe('observeRunOutput settle', () => {
     expect(await errorMessages(lifecycle, runId)).toEqual(['Fixture returned no assistant text or tool activity. Please retry.']);
   });
 
+  it.each([
+    { chunk: '', reason: 'no_output' },
+    { chunk: 'error: no output produced.\n', reason: 'no_output' },
+    { chunk: 'fatal: headless call was auto-denied\n', reason: 'permission_denied' },
+  ])('emits a structured reply failure for $reason with input "$chunk"', async ({ chunk, reason }) => {
+    const { lifecycle, runId } = await startRun();
+    const guard = observeRunOutput({ lifecycle, runId, agentName: 'Fixture' });
+    await emitAll(lifecycle, runId, [stderr(chunk)]);
+    expect(await guard.settle({ status: 'succeeded' })).toBe('failed');
+    const errors: unknown[] = [];
+    await lifecycle.stream({ runId, onEvent: event => {
+      if (event.kind === 'error') errors.push(event.payload.error);
+    } });
+    const [message] = await errorMessages(lifecycle, runId);
+    expect(errors).toEqual([expect.objectContaining({ code: 'NO_REPLY', message, details: { reason } })]);
+  });
+
   it('fails a success that also reported an error event', async () => {
     const { lifecycle, runId } = await startRun();
     const guard = observeRunOutput({ lifecycle, runId, agentName: 'Fixture' });

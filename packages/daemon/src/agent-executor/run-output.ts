@@ -54,13 +54,16 @@ function keepsOutcome(status: TerminalRunOutcome, seen: OutputSeen, terminalReas
   return status === 'failed' || (!seen.error && (seen.text || seen.tool || terminalReason === 'max_tool_turns'));
 }
 
-/** The readable reason recorded when an apparently finished run is turned into a failure. */
-function failureReason(agentName: string, seen: OutputSeen): string {
-  if (seen.diagnostic) {
-    const cause = /headless|permission|auto-denied/i.test(seen.diagnostic) ? 'permission denied in headless mode' : 'no output produced';
-    return `${agentName} failed: ${cause}. ${seen.diagnostic}`;
-  }
-  return seen.error ? `${agentName} ended with an error.` : `${agentName} returned no assistant text or tool activity. Please retry.`;
+/** The structured reason and readable message for a run that produced no usable reply. */
+function noReplyError(agentName: string, diagnostic: string | undefined): RunErrorPayload {
+  const reason = diagnostic && /headless|permission|auto-denied/i.test(diagnostic) ? 'permission_denied' : 'no_output';
+  const cause = reason === 'permission_denied' ? 'permission denied in headless mode' : 'no output produced';
+  const text = diagnostic
+    ? `${agentName} failed: ${cause}. ${diagnostic}`
+    : `${agentName} returned no assistant text or tool activity. Please retry.`;
+  const message = redactSecrets({ input: text.slice(0, 1200) });
+  // A diagnostic is a line of the process's own output, quoted into the reason.
+  return { message, error: { code: 'NO_REPLY', message, details: { reason } }, ...(diagnostic ? { messageIsOutput: true as const } : {}) };
 }
 
 interface SettleOptions {
@@ -90,8 +93,7 @@ function closingError({ agentName, seen, keeps, explain }: { agentName: string; 
   // The parser already emitted the redacted reason. A second error could mask it in clients.
   const alreadyReported = seen.noReply || (seen.error && !seen.diagnostic);
   if (keeps || alreadyReported) return null;
-  // A diagnostic is a line of the process's own output, quoted into the reason.
-  return { message: redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) }), ...(seen.diagnostic ? { messageIsOutput: true as const } : {}) };
+  return noReplyError(agentName, seen.diagnostic);
 }
 
 /**
