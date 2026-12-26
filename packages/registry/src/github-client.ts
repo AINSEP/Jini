@@ -32,13 +32,16 @@ import { createGithubSender } from './providers/github-http.js';
 type JsonObject = Record<string, unknown>;
 
 class RegistryResponseFormatError extends Error {
-  readonly code = 'REGISTRY_RESPONSE_NOT_JSON';
+  readonly code: 'REGISTRY_RESPONSE_NOT_JSON' | 'REGISTRY_MANIFEST_NOT_JSON';
 
-  constructor(readonly status: number) {
-    const message = 'GitHub returned a non-JSON response.';
+  constructor(readonly status: number, manifest?: string) {
+    const message = manifest === undefined
+      ? 'GitHub returned a non-JSON response.'
+      : `Registry manifest at ${manifest} is not valid JSON.`;
     // JSON.parse can quote response contents. Preserve the failure class without the body.
     super(isOk(status) ? message : message + ' HTTP ' + status + '.', { cause: new SyntaxError('Response body is not valid JSON.') });
     this.name = 'RegistryResponseFormatError';
+    this.code = manifest === undefined ? 'REGISTRY_RESPONSE_NOT_JSON' : 'REGISTRY_MANIFEST_NOT_JSON';
   }
 }
 
@@ -105,7 +108,7 @@ export class GithubApiRegistryClient implements GithubRegistryClient {
     if (!isOk(resp.status)) {
       throw githubError(Array.isArray(json) ? {} : json, resp.status, `Failed to read registry manifest ${where}.`);
     }
-    return parseManifest(inlineFileContent(json, where), where);
+    return parseManifest(inlineFileContent(json, where), where, resp.status);
   }
 
   /**
@@ -287,12 +290,13 @@ function inlineFileContent(json: JsonObject | JsonObject[], where: string): stri
  * here; see `readManifest`). Node's base64 decoder already skips the embedded
  * newlines, so no pre-stripping is needed (pinned by the newline-wrapped test).
  */
-function parseManifest(content: string, where: string): RegistryManifest {
+function parseManifest(content: string, where: string, status: number): RegistryManifest {
   const decoded = Buffer.from(content, 'base64').toString('utf8');
   try {
     return JSON.parse(decoded) as RegistryManifest;
   } catch (cause) {
-    throw new Error(`Registry manifest at ${where} is not valid JSON.`, { cause });
+    if (!(cause instanceof SyntaxError)) throw cause;
+    throw new RegistryResponseFormatError(status, where);
   }
 }
 

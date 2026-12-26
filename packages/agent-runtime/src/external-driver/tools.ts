@@ -55,6 +55,8 @@ async function requestFor({ bridge, runId, signal }: Turn, fetcher: typeof fetch
 
 function describe(request: Request, id: unknown): Promise<unknown> {
   if (typeof id !== 'string' || !id || id === '.' || id === '..') throw new DiscoveryInputError('Invalid tool id');
+  // In Unicode mode this matches only unpaired surrogates, which encodeURIComponent rejects.
+  if (/[\uD800-\uDFFF]/u.test(id)) throw new DiscoveryInputError('Invalid tool id');
   return request('/api/tools/' + encodeURIComponent(id));
 }
 
