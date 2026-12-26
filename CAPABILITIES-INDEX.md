@@ -929,6 +929,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/admin-surfaces/client` | `createAdminSurfaceClient`, `AdminSurfaceCallError`, `AdminSurfaceParentPort`, `AdminSurfaceIncomingMessage`, `AdminSurfaceListenPort`, `AdminSurfaceThemeRoot`, `AdminSurfaceSizePort`, `AdminSurfaceSizedBody`, `AdminSurfaceObserverConstructor`, `AdminSurfaceBrowserScope`, `AdminSurfaceClientTheme`, `AdminSurfaceClientFailure` | universal | — |
 | `@jini-ai/agent-plugins/admin-surfaces/connections` | `createAdminSurfaceConnections`, `AdminSurfaceConnectionsDeps`, `IssuedSignIn`, `AdminSurfaceConnectionsHost`, `AdminSurfaceDeclaredConnection`, `AdminSurfaceConnectionAccount`, `AdminSurfaceStagedAccount`, `AdminSurfaceStatusView`, `AdminSurfaceConnectionRecord`, `AdminSurfaceAccountAction`, `AdminSurfaceDisconnected`, `AdminSurfaceSignInStart`, `AdminSurfaceSignInStarted`, `AdminSurfaceCallbackInbox` | universal | Tovu |
 | `@jini-ai/agent-plugins/admin-surfaces/node` | `createIssuedSignInCollector`, `HostSignInLink`, `IssuedSignInCollector`, `readInstalledAdminSurfaceFile` | node | Tovu |
+| `@jini-ai/agent-plugins/agent-memory` | plugin.json | universal | none yet |
+| `@jini-ai/agent-plugins/agent-memory/*` | Memory host binding, SQLite records, admin view, import, and plugin assets. | node | none yet |
 | `@jini-ai/agent-plugins/ai-engineering` | asset | universal | — |
 | `@jini-ai/agent-plugins/ai-engineering/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/ainsep-browser` | asset | universal | — |
@@ -938,8 +940,6 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/scheduler/notify/core` | `createNotificationRouter`, `createChatChannel`, `createEmailChannel`, `createRemoteChannel` | universal | — |
 | `@jini-ai/agent-plugins/scheduler/notify/macos` | `createMacOSChannel`, `isMacOSBackgroundLaunch`, `bindMacOSNotificationLifecycle` | node | — |
 | `@jini-ai/agent-plugins/calendar` | asset | universal | — |
-| `@jini-ai/agent-plugins/memory` | plugin.json | universal | none yet |
-| `@jini-ai/agent-plugins/memory/*` | Memory host binding, SQLite records, admin view, import, and plugin assets. | node | none yet |
 | `@jini-ai/agent-plugins/calendar/*` | `lib/sqlite-store.mjs` provides `createSqliteCalendarStore` to restore events by ID and revision, import saved events and purge deleted ones, and `createSqliteCalendarCore` for the same delete, restore and purge rules run synchronously inside a host's own transaction. | universal | — |
 | `@jini-ai/agent-plugins/calendly` | asset | universal | — |
 | `@jini-ai/agent-plugins/calendly/*` | files under this path | universal | — |
