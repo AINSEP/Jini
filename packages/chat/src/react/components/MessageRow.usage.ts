@@ -26,7 +26,7 @@ function terminalUsageLabel(message: ChatMessage | undefined): string | undefine
 /** A run's terminal state wins over its last model response; interrupted usage never claims success.
  * Missing lifecycle data keeps the legacy completed label. O(n) in terminal notice events. */
 export function usageEndLabel(
-  { usage, message, awaitingAnswer = false }: { usage: ChatUsageSummary; message?: ChatMessage; awaitingAnswer?: boolean }, _options = {},
+  { usage, message, awaitingAnswer = false }: { usage: ChatUsageSummary; message?: ChatMessage | undefined; awaitingAnswer?: boolean | undefined }, _options = {},
 ): string {
   return terminalUsageLabel(message) ?? (awaitingAnswer ? 'Waiting for your answer' : usageStopReasonLabel(usage.stopReason));
 }
@@ -34,7 +34,7 @@ export function usageEndLabel(
 /** The words for the end line: a plain success that had failed tool calls says how many. Other
  * labels, and a reply line that is not the run's last (no `message`), stay as they are. */
 export function toolErrorEndLabel(
-  { label, message }: { label: string; message?: ChatMessage }, _options = {},
+  { label, message }: { label: string; message?: ChatMessage | undefined }, _options = {},
 ): { key: string; values?: Record<string, number> } {
   const count = label === 'Done' ? failedToolCallCount({ events: message?.events }) : 0;
   if (count === 0) return { key: label };

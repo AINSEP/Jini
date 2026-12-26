@@ -173,11 +173,11 @@ type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
 /** One "Done · 6m 29s · $0.41 · total $2.50" line from reported usage, never estimated (the total is
  * left off when `showTotal` is false). Partial usage stays partial; output tokens are available to
  * assistive technology and in the tooltip. */
-export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks = defaultUsageSummaryHooks }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined }) {
+export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks = defaultUsageSummaryHooks, useI18nHook = useI18n }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined; useI18nHook?: typeof useI18n }) {
   const t = hooks.useT();
-  const { locale } = useI18n();
-  const label = usageEndLabel({ usage, ...(message === undefined ? {} : { message }), ...(awaitingAnswer === undefined ? {} : { awaitingAnswer }) });
-  const end = toolErrorEndLabel({ label, ...(message === undefined ? {} : { message }) });
+  const { locale } = useI18nHook();
+  const label = usageEndLabel({ usage, message, awaitingAnswer });
+  const end = toolErrorEndLabel({ label, message });
   const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label: end.key, labelValues: end.values });
   // An empty success summary stays hidden, but a terminal label or token count is useful on its own.
   if (!text && title === undefined && end.key === 'Done') return null;
@@ -358,14 +358,14 @@ function SentAttachments({ message, onOpen, renderAttachment }: Pick<MessageRowP
 const defaultUserMessageRowHooks = { useT, useAttachmentGallery };
 type UserMessageRowHooks = typeof defaultUserMessageRowHooks;
 
-function UserMessageRow({ message, notice, renderAttachment, renderMessageActions, onFork, hooks = defaultUserMessageRowHooks }: Pick<MessageRowProps, 'message' | 'notice' | 'renderAttachment' | 'renderMessageActions' | 'onFork'> & { hooks?: UserMessageRowHooks | undefined }) {
+function UserMessageRow({ message, notice, renderAttachment, renderMessageActions, onFork, hooks = defaultUserMessageRowHooks, useI18nHook = useI18n }: Pick<MessageRowProps, 'message' | 'notice' | 'renderAttachment' | 'renderMessageActions' | 'onFork'> & { hooks?: UserMessageRowHooks | undefined; useI18nHook?: typeof useI18n }) {
   const t = hooks.useT();
   // Which attachment chip (if any) this row's preview modal is open for. Row-local, not
   // module-level: two attachments in the same message can never be "open" at once, but two
   // different messages opening their own attachments independently is fine and expected.
   // Previous/next steps through this message's images only.
   const gallery = hooks.useAttachmentGallery({ attachments: message.attachments ?? NO_ATTACHMENTS });
-  const { locale } = useI18n();
+  const { locale } = useI18nHook();
   return (
     <div
       className="jini-message jini-message-user"
