@@ -120,7 +120,10 @@ export interface ServerPushResult<T> {
   readonly cursor: string | null;
 }
 
-/** The client's answer to a push. `discarded` means the result was for a no-longer-current grant. */
+/**
+ * The client's answer to a push. The cursor is the saved pull checkpoint.
+ * `discarded` means the result was for a no-longer-current grant.
+ */
 export interface PushResult<T> extends ServerPushResult<T> {
   readonly discarded: boolean;
 }

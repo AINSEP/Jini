@@ -20,7 +20,7 @@ export interface PushToTalkSnapshot {
 
 /** Names the control holding the mic, for example "pointer" or "space". `object &` keeps a handler
  *  typed to accept this usable directly as a DOM event handler. */
-export type HoldInput = object & { readonly trigger?: string | undefined };
+export type HoldInput = object & { readonly trigger?: string | undefined; readonly pointerId?: number | undefined };
 
 export interface HoldActions {
   startHold(input?: HoldInput): boolean;
@@ -38,6 +38,7 @@ interface Attempt {
   capture: PushToTalkCapture;
   cancelled: boolean;
   trigger?: string | undefined;
+  pointerId?: number | undefined;
   stopWaiting?: () => void;
 }
 
@@ -230,7 +231,7 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): HoldA
     setAttempt(null);
     transition({ type: "start" });
     try {
-      const attempt = { capture: source.createCapture(), cancelled: false, trigger: input?.trigger };
+      const attempt = { capture: source.createCapture(), cancelled: false, trigger: input?.trigger, pointerId: input?.pointerId };
       setAttempt(attempt);
       void settleStart(attempt);
     } catch (error) {
@@ -240,6 +241,10 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): HoldA
   }
 
   return startHold;
+}
+
+function hasDifferentOwner<T>(input: T | undefined, current: T | undefined): boolean {
+  return input !== undefined && current !== undefined && input !== current;
 }
 
 function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: SessionInput["deliver"] }): ReleaseAttempt {
@@ -256,8 +261,9 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
 
   function ownedAttempt(input: HoldInput | undefined): Attempt | null {
     const attempt = getAttempt();
-    const other = input?.trigger !== undefined && attempt?.trigger !== undefined && input.trigger !== attempt.trigger;
-    return other ? null : attempt;
+    const otherTrigger = hasDifferentOwner(input?.trigger, attempt?.trigger);
+    const otherPointer = hasDifferentOwner(input?.pointerId, attempt?.pointerId);
+    return otherTrigger || otherPointer ? null : attempt;
   }
 
   function cancelHold(input?: HoldInput): void {

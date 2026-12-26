@@ -132,10 +132,46 @@ describe('PluginProviderSettingsDialog', () => {
     }
   });
 
-  it('while saving: pending dialog, disabled Cancel and saved-key action, spinner Save; shows the error line', () => {
+  it('blocks edits while a request owns the current field values', async () => {
+    const loaded = card({ fields: [field({ name: 'region' })] });
+    const pending = render({ card: loaded, saving: true });
+    expect(pending.html).toContain('<fieldset class="jini-dialog-body" disabled');
+    pending.fields[0]!.onChange('lost');
+    expect(pending.events).toEqual([['use', 'maps']]);
+
+    const active = render({ card: loaded, save: async () => false });
+    formOf(active.dialogs[0]!.children).props.onSubmit({ preventDefault() {} });
+    active.fields[0]!.onChange('lost');
+    expect(active.events).toEqual([['use', 'maps']]);
+    await flush();
+    active.fields[0]!.onChange('retry');
+    expect(active.events).toContainEqual(['set', { name: 'region', value: 'retry' }]);
+  });
+
+  it('allows a retry after a rejected request without reporting success for it', async () => {
+    let attempts = 0;
+    const rendered = render({ card: card(), save: async () => {
+      if (++attempts === 1) throw new Error('offline');
+      return true;
+    } });
+    const submit = formOf(rendered.dialogs[0]!.children).props.onSubmit;
+    submit({ preventDefault() {} });
+    await flush();
+    expect(rendered.events).not.toContain('saved');
+    submit({ preventDefault() {} });
+    await flush();
+    expect(attempts).toBe(2);
+    expect(rendered.events).toContain('saved');
+  });
+
+  it('while saving: pending dialog, disabled Cancel and saved-key action, disabled spinner Save; shows the error line', async () => {
     const rendered = render({ card: card({ store: 'project', keyId: 'k1', usedByThisSite: false }), saving: true, error: 'Bad key' });
     expect(rendered.dialogs[0]!.pending).toBe(true);
-    expect(rendered.buttons.map((b) => b.disabled)).toEqual([true, true, false]);
+    expect(rendered.buttons.map((b) => b.disabled)).toEqual([true, true, true]);
+    formOf(rendered.dialogs[0]!.children).props.onSubmit({ preventDefault() {} });
+    rendered.buttons[0]!.onPress!({});
+    await flush();
+    expect(rendered.events).toEqual([['use', 'maps']]);
     expect(rendered.buttons[2]!.pending).toBe(true);
     expect(rendered.html).toContain('<span class="jini-admin-provider-settings-spinner" aria-hidden="true"></span>«Saving…»');
     expect(rendered.html).toContain('<p class="save-error" role="alert">Bad key</p>');

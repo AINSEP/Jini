@@ -63,15 +63,32 @@ export function mount(
   function render(next: ChartRenderInput): Promise<void> {
     if (destroyed) return Promise.resolve();
     assertSupported(next.spec);
-    pending?.resolve(); applyTheme({ element, theme: next.theme });
-    return new Promise((resolve, reject) => {
-      const task = { resolve, reject }; pending = task;
-      root.render(<ProviderBoundary onError={reportError} revision={task}>
-        <ProviderChart {...next} onReady={() => { if (pending === task) pending = undefined; resolve(); }} />
-      </ProviderBoundary>);
+    applyTheme({ element, theme: next.theme });
+    const previous = pending;
+    let task!: NonNullable<typeof pending>;
+    const acknowledgement = new Promise<void>((resolve, reject) => {
+      task = { resolve, reject };
     });
+    pending = task;
+    // Schedule outside the executor so synchronous failures reach the mount cleanup.
+    try {
+      root.render(<ProviderBoundary onError={reportError} revision={task}>
+        <ProviderChart {...next} onReady={() => { if (pending === task) pending = undefined; task.resolve(); }} />
+      </ProviderBoundary>);
+    } catch (error) {
+      pending = previous;
+      throw error;
+    }
+    previous?.resolve();
+    return acknowledgement;
   }
-  const ready = render(input);
+  let ready: Promise<void>;
+  try {
+    ready = render(input);
+  } catch (error) {
+    root.unmount();
+    throw error;
+  }
   return {
     ready,
     update(next, _options = {}) { return render(next); },

@@ -1213,6 +1213,7 @@ describe('useChatPane', () => {
       const transport = createFakeChatTransport();
       const { result } = renderHook(() => useChatPane({ transport, agents: [] }));
       await expect(result.current.sendPrompt('ship it')).rejects.toThrow('cannot send: Choose an agent to send.');
+      await expect(result.current.sendAsNewMessage('ship it')).rejects.toThrow('cannot send: Choose an agent to send.');
       expect(transport.calls).toHaveLength(0);
     });
 
@@ -1231,6 +1232,25 @@ describe('useChatPane', () => {
       await act(() => result.current.sendAsNewMessage());
       await waitFor(() => expect(transport.calls).toHaveLength(1));
       expect(transport.calls[0]?.input.history.at(-1)?.content).toBe('ship it');
+    });
+
+    it('sends or queues supplied text without taking the draft or staged attachments', async () => {
+      const transport = createFakeChatTransport();
+      const { result } = renderHook(() => useChatPane({
+        transport, agents, selection: { agentId: 'codex' }, initialDraft: 'keep this draft',
+      }));
+      const attachment = { path: '/example.txt', name: 'example.txt', kind: 'file' as const };
+      act(() => result.current.composer.addAttachment(attachment));
+
+      await act(() => result.current.sendAsNewMessage(' retry the step '));
+      await waitFor(() => expect(transport.calls).toHaveLength(1));
+      expect(transport.calls[0]?.input.history.at(-1)?.content).toBe('retry the step');
+      expect(transport.calls[0]?.input.attachments).toBeUndefined();
+
+      await act(() => result.current.sendAsNewMessage('do the next step'));
+      expect(result.current.queuedPrompt).toBe('do the next step');
+      expect(result.current.composer.draft).toBe('keep this draft');
+      expect(result.current.composer.attachments).toEqual([attachment]);
     });
 
     it('interruptSend leaves the running turn alone when there is nothing to send', async () => {

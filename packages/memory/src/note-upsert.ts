@@ -13,7 +13,7 @@ import type { NoteChangeEvent, NoteEntrySummary } from './note-store.js';
 export function isValidUpsertInput(
   { name, type, isType }: { name: string; type: string; isType: (required: { type: unknown }) => boolean }, _optional: Record<string, never> = {},
 ): boolean {
-  return Boolean(name) && isType({ type });
+  return typeof name === 'string' && name.trim().length > 0 && isType({ type });
 }
 
 /**

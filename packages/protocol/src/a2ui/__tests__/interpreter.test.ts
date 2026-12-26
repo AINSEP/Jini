@@ -498,6 +498,21 @@ describe('createA2uiInterpreter — adversarial: malformed envelopes never mutat
     expect(result.rendererMessages).toMatchObject([{ error: { code: 'VALIDATION_FAILED', surfaceId: 's1' } }]);
   });
 
+  it('never attributes a malformed call or action response to a stray surfaceId', () => {
+    for (const body of [{ callFunction: { surfaceId: 'wrong' } }, { actionResponse: { surfaceId: 'wrong' } }]) {
+      const result = freshInterpreter().applyAgentMessage({ raw: { version: 'v1.0', ...body } });
+      expect(result.rendererMessages).toEqual([]);
+      expect(result.unattributedViolation).toBeDefined();
+    }
+  });
+
+  it('correlates a malformed call by its envelope ID even with a stray surfaceId', () => {
+    const raw = { version: 'v1.0', functionCallId: 'c1', callFunction: { surfaceId: 'wrong' } };
+    expect(freshInterpreter().applyAgentMessage({ raw }).rendererMessages).toMatchObject([
+      { error: { code: 'INVALID_FUNCTION_CALL', functionCallId: 'c1' } },
+    ]);
+  });
+
   it('a message body that fails schema validation with NO extractable surfaceId (callFunction/actionResponse have none on the wire) falls back to the out-of-band channel', () => {
     const interpreter = freshInterpreter();
     // functionCallId is required — omitting it is a genuine CallFunctionMessageSchema failure, and

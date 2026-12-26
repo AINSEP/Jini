@@ -1,3 +1,7 @@
+## 0.7.55
+
+- Distinguish browser speech recognition permission and language failures. Prefer a local playback voice that matches the browser language when the caller leaves the voice unset.
+
 ## 0.7.49
 
 - Cancel an active hold-to-talk recording when text composition starts.

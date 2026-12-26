@@ -1,3 +1,9 @@
+## 0.7.55
+
+- Warn that scenes and scripts can affect multiple devices in control grant options. Include room names in device, entity and state results and in resource grant options.
+
+- Report the error class on uncertain sends when a supported messaging transport throws. The delivery disposition still requires verification before retry.
+
 ## 0.7.54
 
 - Make the plugin memory read tool's description explicit about credentials and permissions.

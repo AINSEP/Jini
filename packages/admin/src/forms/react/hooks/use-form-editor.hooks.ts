@@ -139,7 +139,7 @@ export interface FormEditorController {
  * @complexity O(f + b) draft state for fields/HTML bytes; one definition request per save, no provider I/O.
  * @overallScore 95 — Low: the existing screen lifecycle remains one hook with independently tested callbacks. */
 export function useFormEditor(
-  props: { formId: string; tab: "fields" | "submissions"; port: AdminFormsPort; catalog: FormsCatalogPort; navigate: (path: string) => void; t: (key: string) => string; events?: FormsEventsPort | undefined },
+  props: { formId: string; tab: "fields" | "submissions"; port: AdminFormsPort; catalog: FormsCatalogPort; navigate: (path: string, options?: { readonly replace?: boolean }) => void; t: (key: string) => string; events?: FormsEventsPort | undefined },
   { clipboard }: { clipboard?: { writeText: (text: string) => Promise<void> } } = {},
 ): FormEditorController {
   const { port, catalog, navigate, t, tab } = props;
@@ -193,9 +193,10 @@ export function useFormEditor(
 export function useWiredFormEditor(props: { formId: string; tab: "fields" | "submissions" }, _optional = {}): FormEditorController {
   const { formsApi, formsCatalog, formsNavigation, formsEvents } = useFormsPorts();
   const { t, clipboard, adminBase } = useFormsOptions();
-  const navigate = (routePath: string) => {
+  const navigate = (routePath: string, options?: { readonly replace?: boolean }) => {
     if (!formsNavigation) throw new Error('Missing forms navigation port');
-    formsNavigation.navigate({ base: adminBase, routePath });
+    if (options === undefined) formsNavigation.navigate({ base: adminBase, routePath });
+    else formsNavigation.navigate({ base: adminBase, routePath }, options);
   };
   // Forwards the already-injected scoped refresh events, as the list does.
   return useFormEditor({ ...props, port: formsApi, catalog: formsCatalog, navigate, t, ...(formsEvents === undefined ? {} : { events: formsEvents }) }, clipboard ? { clipboard } : {});

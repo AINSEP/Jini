@@ -32,11 +32,13 @@ export class InMemoryEventBus implements EventBusPort {
 
   /** Publish a single event to all handlers registered for `event.name`, then every `subscribeAll` handler. */
   async publish<TPayload>(event: DomainEvent<TPayload>): Promise<void> {
-    const eventHandlers = this.handlers.get(event.name) ?? [];
+    // Capture both groups before any handler can register more listeners.
+    const eventHandlers = this.handlers.get(event.name)?.slice() ?? [];
+    const allHandlers = this.allHandlers.slice();
     for (const handler of eventHandlers) {
       await handler(event as DomainEvent);
     }
-    for (const handler of this.allHandlers) {
+    for (const handler of allHandlers) {
       await handler(event as DomainEvent);
     }
   }
@@ -52,34 +54,45 @@ export class InMemoryEventBus implements EventBusPort {
   async subscribe<TPayload>(
     { eventName, handler }: { eventName: string; handler: (event: DomainEvent<TPayload>) => Promise<void> }
   ): Promise<() => Promise<void>> {
+    const subscription = (event: DomainEvent) => handler(event as DomainEvent<TPayload>);
     const list = this.handlers.get(eventName) ?? [];
-    list.push(handler as (event: DomainEvent) => Promise<void>);
+    list.push(subscription);
     this.handlers.set(eventName, list);
 
     return async () => {
+      // This lookup was once unguarded, for this reason:
       // `subscribe` set this key above and nothing ever deletes a key from `handlers` (unsubscribing
       // replaces the list with a filtered copy), so the list is always present here.
-      const current = this.handlers.get(eventName) as Array<(event: DomainEvent) => Promise<void>>;
-      this.handlers.set(
-        eventName,
-        current.filter((h) => h !== (handler as (event: DomainEvent) => Promise<void>))
-      );
+      // That is no longer so. The last unsubscribe releases the event key, hence the guard.
+      // Filtering the registration also keeps a repeated unsubscribe safe after another
+      // subscriber has reused the key.
+      const current = this.handlers.get(eventName);
+      if (!current) return;
+      const remaining = current.filter((entry) => entry !== subscription);
+      if (remaining.length === 0) this.handlers.delete(eventName);
+      else this.handlers.set(eventName, remaining);
     };
   }
 
   /** Register a handler for every event; returns an async unsubscriber (C-009). */
   async subscribeAll({ handler }: { handler: (event: DomainEvent) => Promise<void> }): Promise<() => Promise<void>> {
-    this.allHandlers.push(handler);
+    const subscription = (event: DomainEvent) => handler(event);
+    this.allHandlers.push(subscription);
 
     return async () => {
-      this.allHandlers = this.allHandlers.filter((h) => h !== handler);
+      this.allHandlers = this.allHandlers.filter((entry) => entry !== subscription);
     };
   }
 }
 
+/** Reject unreadable due times before storing a row that no claim can select. */
+function validateDueTime(value: string): void {
+  if (!Number.isFinite(Date.parse(value))) throw new RangeError("Invalid outbox due time");
+}
+
 /** A row is claimable when it is due and was either never claimed or is held by an expired claim lease. */
-function isClaimable({ row, nowIso }: { row: OutboxRecord; nowIso: string }, _options = {}): boolean {
-  return (row.status === "pending" || row.status === "processing") && row.nextAttemptAt <= nowIso;
+function isClaimable({ row, nowMs }: { row: OutboxRecord; nowMs: number }, _options = {}): boolean {
+  return (row.status === "pending" || row.status === "processing") && Date.parse(row.nextAttemptAt) <= nowMs;
 }
 
 /**
@@ -102,6 +115,7 @@ export class InMemoryOutbox implements OutboxPort {
    *  `event.id` is a no-op, like `SqlOutboxAdapter.enqueue`. */
   async enqueue(event: DomainEvent): Promise<void> {
     if (this.records.some((record) => record.id === event.id)) return;
+    validateDueTime(event.occurredAt);
     this.records.push({
       id: event.id,
       event,
@@ -122,8 +136,9 @@ export class InMemoryOutbox implements OutboxPort {
    * @complexity O(stored rows) per claim.
    */
   async claimPending({ batchSize, nowIso }: { batchSize: number; nowIso: string }): Promise<OutboxRecord[]> {
-    const leaseExpiresAt = new Date(Date.parse(nowIso) + this.claimLeaseMs).toISOString();
-    const due = this.records.filter((row) => isClaimable({ row: row, nowIso: nowIso })).slice(0, batchSize);
+    const nowMs = Date.parse(nowIso);
+    const leaseExpiresAt = new Date(nowMs + this.claimLeaseMs).toISOString();
+    const due = this.records.filter((row) => isClaimable({ row, nowMs })).slice(0, batchSize);
 
     return due.map((row) => {
       const claimed: OutboxRecord = { ...row, status: "processing", attempts: row.attempts + 1 };
@@ -137,7 +152,7 @@ export class InMemoryOutbox implements OutboxPort {
   /** Mark a claimed row as delivered. */
   async markDelivered({ id }: { id: string }): Promise<void> {
     const row = this.records.find((r) => r.id === id);
-    if (row) row.status = "delivered";
+    if (row?.status === "processing") row.status = "delivered";
   }
 
   /**
@@ -153,7 +168,8 @@ export class InMemoryOutbox implements OutboxPort {
     }
   ): Promise<void> {
     const row = this.records.find((r) => r.id === id);
-    if (!row) return;
+    if (row?.status !== "processing") return;
+    if (nextStatus === "pending") validateDueTime(nextAttemptAt);
     row.status = nextStatus;
     row.lastError = error;
     row.nextAttemptAt = nextAttemptAt;

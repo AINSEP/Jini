@@ -1,3 +1,9 @@
+## 0.7.55
+
+- Report `ACP_AGENT_FAILED` for ACP errors that have neither a structured code nor process evidence. Keep the agent’s message and the usual failure redaction.
+
+- Scope discovered page tools to the live attachment for the run. HTML-backed page reads point to the saved source reader, and unavailable tool results tell clients to discard the old ID and obtain a result from the current run.
+
 ## 0.7.54
 
 - Add `RunLifecycle.dropStoredRuns({ endedBefore })`, which permanently removes the stored events of runs that ended before a given time. It is never called by default. Runs that are unfinished, still in memory or inside the retention window are always kept.

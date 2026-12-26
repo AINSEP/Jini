@@ -1,5 +1,9 @@
 # @jini-ai/http-kit
 
+## 0.7.55
+
+- Allow file responses to opt into immutable caching for content-hashed build assets and serve admitted Brotli or gzip variants when the client supports them. HTML stays uncached.
+
 ## 0.7.51
 
 - A route whose credential is `mcp-bearer` is no longer admitted by the launcher header alone; the normal bearer check applies. A throwing `admitOpaqueAsset`, `credentialForRequest` or `isUpload` callback now refuses the request with HTTP 500 and the new `CALLBACK_FAILED` code instead of escaping the listener. A throwing `onLauncherRequest` callback is now logged and the admitted request continues. `admitOpaqueAsset` now also receives `fetchSite`. A replacement path from `admitOpaqueAsset` that contains dot segments, plain or encoded, is no longer used.

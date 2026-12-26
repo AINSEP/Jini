@@ -128,14 +128,14 @@ export class InMemoryRestorePointsRepo implements CreateRestorePointRepoPort, Re
  * `.set()`. Backs a host's hermetic composition and, until a real persisted site-status store exists,
  * its live composition too. */
 export class InMemorySiteStatusRepo implements SiteStatusPort {
-  private status: SiteServeStatus = "SERVING";
+  private readonly statuses = new Map<string, SiteServeStatus>();
 
-  async get(_siteId: string): Promise<SiteServeStatus> {
-    return this.status;
+  async get(siteId: string): Promise<SiteServeStatus> {
+    return this.statuses.get(siteId) ?? "SERVING";
   }
 
-  async set(_siteId: string, status: SiteServeStatus): Promise<void> {
-    this.status = status;
+  async set(siteId: string, status: SiteServeStatus): Promise<void> {
+    this.statuses.set(siteId, status);
   }
 }
 

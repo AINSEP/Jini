@@ -1,3 +1,9 @@
+## 0.7.55
+
+- Replace the history entry when a clean form editor automatically leaves a form moved to Trash. Going Back from the list skips the trashed form.
+
+- Let hosts override validated admin kit components within a single screen.
+
 ## 0.7.54
 
 - `useAgentPluginDetailsModal` takes an optional `reporter`, so a failed package file read is recorded and shows its error id.

@@ -1,5 +1,6 @@
 /** Unpublished release tooling. Reads metadata and hashes files without importing plugin code. */
-import { readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { open, readFile, readdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -213,9 +214,19 @@ async function writeCatalog(): Promise<void> {
     readJson: async file => JSON.parse(await readFile(file, 'utf8')) as unknown,
     integrity: computePluginIntegrity,
   } });
-  const temporary = path.join(root, `.catalog-${process.pid}.json`);
-  await writeFile(temporary, JSON.stringify(entries, null, 2) + '\n');
-  await rename(temporary, path.join(root, 'catalog.json'));
+  const contents = JSON.stringify(entries, null, 2) + '\n';
+  const temporary = path.join(root, `.catalog-${randomUUID()}.json`);
+  // Only clean up a file this invocation successfully created.
+  const file = await open(temporary, 'wx');
+  try {
+    await file.writeFile(contents);
+    await file.close();
+    await rename(temporary, path.join(root, 'catalog.json'));
+  } catch (error) {
+    await file.close().catch(() => {});
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

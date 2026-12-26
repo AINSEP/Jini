@@ -2,7 +2,7 @@ import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/repo
 import { pluginFailureStep } from "./boot-failure.js";
 /** @file Server-owned durable plugin-activation reconciliation (moved from the host composition
  * root). The host passes its activation repo, workspace and attach/detach callbacks. */
-import type { PluginActivationRepoPort } from "@jini-ai/core/contracts/site/plugins-host";
+import type { PluginActivationRecord, PluginActivationRepoPort } from "@jini-ai/core/contracts/site/plugins-host";
 import type { Logger } from "@jini-ai/core/primitives";
 
 /** Server-owned hook activation polling. The registry is process-local, while durable row
@@ -58,14 +58,38 @@ export async function reconcilePluginActivationsOnce(
   const records = await deps.pluginActivationRepo.listAll();
   const enabledVersions = new Map(records.filter(record => record.workspaceId === deps.workspaceId && record.enabled).map(record => [record.pluginId, record.version]));
 
+  trackDisabledDirectAttachments({ deps, records, enabledVersions, attachedIds });
+
   for (const [pluginId, activeVersion] of enabledVersions) {
     const loadedVersion = deps.pluginLoadedVersion?.({ id: pluginId }, {});
-    const current = attachedIds.has(pluginId) && (!deps.pluginLoadedVersion || loadedVersion === activeVersion);
-    if (current || shouldWaitBeforeRetry(failures.get(pluginId), activeVersion)) continue;
+    const current = deps.pluginLoadedVersion ? loadedVersion === activeVersion : attachedIds.has(pluginId);
+    if (current) {
+      // An admin request can attach the plugin directly between polling passes.
+      attachedIds.add(pluginId);
+      failures.delete(pluginId);
+      continue;
+    }
+    if (shouldWaitBeforeRetry(failures.get(pluginId), activeVersion)) continue;
     await attachActivatedPlugin({ deps, attachedIds, failures, pluginId, version: activeVersion });
   }
 
   removeDisabledActivations({ deps, enabledVersions, attachedIds, failures });
+}
+
+/** A direct attachment can be disabled elsewhere before we ever see its enabled row. */
+function trackDisabledDirectAttachments({
+  deps, records, enabledVersions, attachedIds,
+}: {
+  deps: PluginActivationPollDeps;
+  records: readonly PluginActivationRecord[];
+  enabledVersions: ReadonlyMap<string, string>;
+  attachedIds: Set<string>;
+}): void {
+  if (!deps.pluginLoadedVersion) return;
+  for (const { workspaceId, pluginId } of records) {
+    if (workspaceId !== deps.workspaceId || enabledVersions.has(pluginId) || attachedIds.has(pluginId)) continue;
+    if (deps.pluginLoadedVersion({ id: pluginId }, {}) !== undefined) attachedIds.add(pluginId);
+  }
 }
 
 function removeDisabledActivations(
@@ -130,6 +154,7 @@ export function startPluginActivationPolling(
   const attachedIds = new Set<string>();
   const failures = new Map<string, PluginAttachFailure>();
   let stopped = false;
+  let running = false;
   // A pass can already be awaiting readiness or a durable read when stop() clears the timer.
   // Check again at each registry boundary so that settling that pass cannot change hooks.
   const pollingDeps: PluginActivationPollDeps = {
@@ -147,12 +172,14 @@ export function startPluginActivationPolling(
     });
 
   const timer = setInterval(() => {
-    if (stopped) return;
+    if (stopped || running) return;
+    running = true;
     void seeded
       .then((ready) => ready && !stopped ? reconcilePluginActivationsOnce({ deps: pollingDeps, attachedIds, failures }) : undefined)
       .catch((error: unknown) => {
-            deps.logger.warn({ message: "[plugin-runtime] plugin activation poll failed" }, { error });
-      });
+        deps.logger.warn({ message: "[plugin-runtime] plugin activation poll failed" }, { error });
+      })
+      .finally(() => { running = false; });
   }, intervalMs);
   (timer as unknown as { unref?: () => void }).unref?.();
 

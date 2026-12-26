@@ -91,6 +91,28 @@ it("refresh notifications reconcile the list through the shared query", async ()
   view.unmount();
 });
 
+it("deduplicates same-render toggles by plugin ID while allowing another row to save", async () => {
+  const rows = [firstRow, secondRow];
+  const setAgentPluginEnabled = vi.fn(async ({ pluginId }: { pluginId: string }) => ({
+    agentPlugin: { ...(pluginId === firstRow.pluginId ? firstRow : secondRow), enabled: true },
+  }));
+  const view = renderPlugins({
+    listAgentPlugins: async () => ({ agentPlugins: rows }),
+    setAgentPluginEnabled, getAgentPluginFiles: vi.fn(),
+  });
+  await waitFor(() => expect(view.result.current.agentPlugins).toEqual(rows));
+  const toggle = view.result.current.onToggleEnabled;
+  await act(async () => {
+    await Promise.all([toggle(firstRow), toggle({ ...firstRow }), toggle(secondRow)]);
+  });
+  expect(setAgentPluginEnabled.mock.calls).toEqual([
+    [{ pluginId: "alpha", input: { enabled: true } }],
+    [{ pluginId: "beta", input: { enabled: true } }],
+  ]);
+  expect([...view.result.current.togglingIds]).toEqual([]);
+  view.unmount();
+});
+
 it("a second toggle of a saving row is ignored until the confirmed response arrives", async () => {
   const confirmed = { ...firstRow, enabled: true };
   let finish!: (value: { agentPlugin: AgentPluginListRow }) => void;

@@ -188,3 +188,30 @@ it("writes a trimmed region key to the in-memory service, clears it and navigate
   expect(controller.getSnapshot()).toMatchObject({ error: null, newRegionKey: "", binding: false });
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/widgets/regions/footer-widgets");
 });
+
+it('preserves a newer region draft and skips stale navigation', async () => {
+  const navigate = vi.fn();
+  const controller = createWidgetRegionsController({ api: createMemoryWidgetsApi() }, { navigate });
+  controller.setNewRegionKey({ value: 'footer' });
+  const first = controller.bind();
+  controller.setNewRegionKey({ value: 'header' });
+  await first;
+  expect(controller.getSnapshot()).toMatchObject({ newRegionKey: 'header', binding: false });
+  expect(navigate).not.toHaveBeenCalled();
+  const second = controller.bind();
+  controller.dispose();
+  await second;
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it('submits only one binding while pending and encodes the editor segment once', async () => {
+  const api = createMemoryWidgetsApi();
+  const bind = vi.spyOn(api, 'bindWidgetRegion');
+  const navigate = vi.fn();
+  const controller = createWidgetRegionsController({ api }, { navigate });
+  controller.setNewRegionKey({ value: 'foo/bar #1' });
+  await Promise.all([controller.bind(), controller.bind()]);
+  expect(bind).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('/widgets/regions/foo%2Fbar%20%231');
+  expect(controller.getSnapshot().error).toBeNull();
+});

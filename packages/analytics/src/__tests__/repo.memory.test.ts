@@ -115,3 +115,22 @@ test("acceptBatch() appends every row in order after previously accepted hits", 
   assert.deepEqual(sink.all({}).map((hit) => hit.path), ["/first", "/b1", "/b2"]);
   assert.deepEqual((await sink.list({}, { limit: 2 })).map((hit) => hit.path), ["/b2", "/b1"]);
 });
+
+test("acceptBatch leaves the buffer unchanged when reading a later row fails", async () => {
+  const existing = makeHit("/existing", "2026-07-10T12:00:00.000Z");
+  const sink = new LocalBufferSink({}, { initialHits: [existing] });
+  const hits = [makeHit("/first", existing.occurredAt), makeHit("/second", existing.occurredAt)];
+  Object.defineProperty(hits, 1, { get() { throw new Error("row unavailable"); } });
+
+  await assert.rejects(sink.acceptBatch({ hits }), /row unavailable/);
+  assert.deepEqual(sink.all({}), [existing]);
+});
+
+test("acceptBatch appends large batches in order", async () => {
+  const sink = new LocalBufferSink({});
+  const first = makeHit("/first", "2026-07-10T12:00:00.000Z");
+  const hits = Array<NormalizedHit>(200_000).fill(first);
+  hits.push(makeHit("/last", first.occurredAt));
+  await sink.acceptBatch({ hits });
+  assert.deepEqual(sink.all({}), hits);
+});

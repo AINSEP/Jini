@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/commerce",
-  "version": "0.7.54",
+  "version": "0.7.55",
   "description": "Opt-in catalog, checkout, payment state machines, provider services and read-only React overview.",
   "license": "Apache-2.0",
   "repository": {
@@ -146,7 +146,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test src/catalog/__tests__/unit/*.unit.test.ts && vitest run && vitest run -c vitest.kernel.config.ts --maxWorkers=2 --minWorkers=1",
+    "test": "node ../../scripts/run-checks.mjs \"node --import tsx --test src/catalog/__tests__/unit/*.unit.test.ts ::: vitest run ::: vitest run -c vitest.kernel.config.ts --maxWorkers=2 --minWorkers=1\"",
     "test:react": "vitest run",
     "test:coverage": "vitest run -c vitest.coverage.config.ts --maxWorkers=2 --minWorkers=1 --coverage"
   },

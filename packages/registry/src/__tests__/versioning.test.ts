@@ -46,6 +46,16 @@ function entry(overrides: Partial<RegistryEntry> = {}): RegistryEntry {
 }
 
 describe('resolveRegistryEntryVersion', () => {
+  it.each(['^1.0.0', '~1.2.0'])('uses the top-level version for %s only when the ledger is omitted', requestedRange => {
+    const single = entry({ version: '1.2.3' });
+    expect(resolveRegistryEntryVersion({ entry: single }, { requestedRange })).toMatchObject({
+      version: '1.2.3',
+      source: single.source,
+    });
+    const empty = entry({ version: '1.2.3', versions: [] });
+    expect(resolveRegistryEntryVersion({ entry: empty }, { requestedRange })).toBeNull();
+  });
+
   it('returns null for a yanked entry regardless of requested range', () => {
     const e = entry({ yanked: true, version: '1.0.0' });
     expect(resolveRegistryEntryVersion({ entry: e })).toBeNull();

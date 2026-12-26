@@ -210,3 +210,39 @@
     --jini-theming-look-shell-bg: var(--jini-theming-bg);
   }
 }
+
+/* Hosts opt in by marking the corresponding page elements. */
+:root[data-shell] [data-shell-topbar-title] {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--jini-font-heading, inherit);
+}
+
+:root[data-shell] [data-shell-page-pill] {
+  display: flex;
+  gap: 0.25rem;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background-color: var(--jini-theming-look-float-fill);
+}
+
+:root[data-shell] [data-shell-page-pill] > * { flex: none; }
+
+:root[data-shell] [data-shell-sticky-bar] {
+  position: sticky;
+  inset-block-start: 0;
+  background-color: var(--jini-theming-look-float-fill);
+  -webkit-backdrop-filter: var(--jini-theming-look-float-filter);
+  backdrop-filter: var(--jini-theming-look-float-filter);
+}
+
+:root[data-shell] [data-shell-surface="float"] { background-color: var(--jini-theming-look-float-fill); }
+:root[data-shell] [data-shell-surface="card"] {
+  background-color: var(--jini-theming-surface);
+  background-image: linear-gradient(var(--jini-theming-card-sheen, transparent), transparent);
+}

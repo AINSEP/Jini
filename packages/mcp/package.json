@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/mcp",
-  "version": "0.7.54",
+  "version": "0.7.55",
   "description": "Model Context Protocol adapters: server config schema and IO, an MCP client, and agent-side MCP server installation.",
   "license": "Apache-2.0",
   "repository": {
@@ -211,7 +211,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/bin/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run && npm run test:zod-peer",
+    "test": "node ../../scripts/run-checks.mjs \"vitest run ::: npm run test:zod-peer\"",
     "test:zod-peer": "npm ci --prefix fixtures/zod-325-install --no-audit --no-fund && vitest run --config vitest.zod-peer.config.ts",
     "test:coverage": "vitest run --coverage"
   },

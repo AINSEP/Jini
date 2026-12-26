@@ -26,16 +26,26 @@ jobs:
         with:
           node-version: '24'
       - name: Build and verify both architectures
+        if: ${{ !cancelled() }}
         working-directory: packages/agent-plugins/scheduler/notify
         run: |
-          for arch in arm64 x64; do
-            npm exec --yes --package=node-gyp@11.5.0 -- node-gyp rebuild --directory native --arch "$arch"
-            mkdir -p "prebuilds/darwin-$arch"
-            cp native/build/Release/scheduler-notify.node "prebuilds/darwin-$arch/"
-          done
-          test "$(lipo -archs prebuilds/darwin-arm64/scheduler-notify.node)" = arm64
-          test "$(lipo -archs prebuilds/darwin-x64/scheduler-notify.node)" = x86_64
-          node -e 'const addon = require("./prebuilds/darwin-" + process.arch + "/scheduler-notify.node"); if (typeof addon.request !== "function") process.exitCode = 1'
+          failed=0
+          verify() {
+            local arch="$1" expected="$2"
+            local output="prebuilds/darwin-$arch/scheduler-notify.node"
+            npm exec --yes --package=node-gyp@11.5.0 -- node-gyp rebuild --directory native --arch "$arch" || return 1
+            mkdir -p "$(dirname "$output")" || return 1
+            cp native/build/Release/scheduler-notify.node "$output" || return 1
+            local verified=0
+            test "$(lipo -archs "$output")" = "$expected" || verified=1
+            if [[ "$arch" == "$(node -p 'process.arch')" ]]; then
+              node -e 'const addon = require(process.argv[1]); if (typeof addon.request !== "function") process.exitCode = 1' "./$output" || verified=1
+            fi
+            return "$verified"
+          }
+          verify arm64 arm64 || failed=1
+          verify x64 x86_64 || failed=1
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         with:
           name: scheduler-macos-prebuilds

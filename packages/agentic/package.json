@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agentic",
-  "version": "0.7.54",
+  "version": "0.7.55",
   "description": "Framework-free agent-control layer: page-capability vocabulary and manifests, the data-agent-* markup convention, AG-UI projection, generative-UI streams, and A2UI.",
   "license": "Apache-2.0",
   "repository": {
@@ -147,7 +147,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.dom.json && tsc -p tsconfig.react.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.dom.json --noEmit && tsc -p tsconfig.react.json --noEmit",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p tsconfig.dom.json --noEmit ::: tsc -p tsconfig.react.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

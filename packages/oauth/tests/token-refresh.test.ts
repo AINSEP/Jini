@@ -146,6 +146,8 @@ test("concurrent callers collapse onto ONE refresh — the rotating token is red
         }), refresher.getAccessToken({
             key: KEY
         })];
+    // The map is now filled before storage is read, so this wait lets the shared lookup reach the
+    // pending refresh. The wait was first explained like this, when the order was reversed:
     // Let all three get past their `load` and reach the single-flight map before asserting: the map
     // is populated after the load resolves, which is the earliest point at which "one attempt" is
     // even a meaningful claim.
@@ -765,5 +767,27 @@ test('a wire invalid_grant keeps the coordinator terminal signal and releases it
     assert.deepEqual(double.persisted, []);
     assert.deepEqual(double.needsReauth, [{ key: KEY, reason: 'the provider rejected the stored refresh token' }]);
     assert.deepEqual(double.leaseReleases, [KEY]);
+    assert.equal(refresher.inFlightCount({}), 0);
+});
+
+test("a synchronous request from the storage callback joins the same lookup", async () => {
+    const double = makePort({ withLease: false });
+    let nested: Promise<string> | undefined;
+    let loads = 0;
+    const refresher = createTokenRefresher({
+        clock: createTestClock("2026-08-25T12:04:00.000Z"),
+        sleep: fixtureSleep,
+        port: {
+            ...double.port,
+            async load({ key }) {
+                if (++loads === 1) nested = refresher.getAccessToken({ key });
+                return double.stored;
+            },
+        },
+    });
+    assert.equal(await refresher.getAccessToken({ key: KEY }), "at-rotated");
+    assert.equal(await nested, "at-rotated");
+    assert.equal(loads, 1);
+    assert.equal(double.refreshCalls, 1);
     assert.equal(refresher.inFlightCount({}), 0);
 });

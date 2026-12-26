@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.55
+
+- Let hosts add actions to Theme files and opt into editing, copying, and downloading theme files. Add opt-in shell styles for clipped titles, sticky bars, and surface treatments.
+
 ## 0.7.48
 
 - The Appearance page is in tabs: UI, Themes and Theme files. Hosts can add their own tabs (`extraTabs`), control the current one (`tab`, `onTabChange`) and replace its words (`copy`). Text that said "design system" now says "theme", and a theme exported without a usable name downloads as `theme.zip`.

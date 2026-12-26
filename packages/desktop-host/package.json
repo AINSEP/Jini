@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/desktop-host",
-  "version": "0.7.54",
+  "version": "0.7.55",
   "description": "Desktop-host ports for single-instance locking, window lifecycle, and local directory operations. The Electron assembly lives behind ./electron.",
   "license": "Apache-2.0",
   "repository": {
@@ -254,7 +254,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p fixtures/node-consumer/tsconfig.json",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p fixtures/node-consumer/tsconfig.json\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

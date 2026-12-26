@@ -69,6 +69,29 @@ describe('note store folder lock', () => {
     expect((await first.listActiveEntries({ dataDir })).map(entry => entry.id).sort()).toEqual(['user_alpha', 'user_beta']);
   });
 
+  it('keeps the note if ownership changes during path resolution', async () => {
+    const original = createNoteStore(config);
+    const { id } = await original.upsertEntry({ dataDir, input: { type: 'user', name: 'Alpha' } });
+    let indexRead = false;
+    let lost = false;
+    const store = createNoteStore(config, {
+      filesystem: {
+        ...slowIndex(async () => { indexRead = true; }),
+        realpath: (async (target: PathLike) => {
+          if (indexRead) lost = true;
+          return filesystem.realpath(target);
+        }) as typeof filesystem.realpath,
+      },
+      fileLock: {
+        withFileLock: async ({ lockPath, run }) => run({
+          lockPath, async assertHeld() { if (lost) throw new Error('ownership changed'); },
+        }),
+      },
+    });
+    await expect(store.deleteEntry({ dataDir, id })).rejects.toThrow('ownership changed');
+    expect(await original.listActiveEntries({ dataDir })).toMatchObject([{ id }]);
+  });
+
   it('takes over the lock of a process that no longer exists and leaves no lock file', async () => {
     holdLock({ pid: spawnSync(process.execPath, ['-e', '']).pid! });
     const store = createNoteStore(config, lock);

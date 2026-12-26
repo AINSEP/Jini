@@ -145,14 +145,23 @@ export function buildParseFailureResult({ parsed, raw }: { parsed: ParseFailure;
   // effort surfaceId extraction so this can still be a spec-shaped error where possible
   // (createSurface/updateComponents/updateDataModel/deleteSurface all carry surfaceId at the top
   // of their body even when some other field is what actually failed validation); callFunction/
-  // actionResponse have no surfaceId at all, so those fall back to the out-of-band channel too.
-  const surfaceId = AGENT_TO_RENDERER_MESSAGE_KEYS.map((key) => bestEffortSurfaceId(raw, key)).find(
-    (id): id is string => id !== undefined,
-  );
-  if (surfaceId) {
+  // actionResponse have no surfaceId at all, so those fall back to the out-of-band channel too,
+  // even if malformed input supplies a field named surfaceId inside their bodies. The one
+  // exception: a callFunction with a string functionCallId is answered with a generic error.
+  if (typeof raw === 'object' && raw !== null && 'callFunction' in raw
+    && 'functionCallId' in raw && typeof raw.functionCallId === 'string') {
+    return { rendererMessages: [buildGenericErrorMessage({
+      code: 'INVALID_FUNCTION_CALL', message: parsed.message, target: { functionCallId: raw.functionCallId },
+    })] };
+  }
+  const surfaceId = AGENT_TO_RENDERER_MESSAGE_KEYS
+    .filter((key) => key !== 'callFunction' && key !== 'actionResponse')
+    .map((key) => bestEffortSurfaceId(raw, key))
+    .find((id): id is string => id !== undefined);
+  if (surfaceId !== undefined) {
     // `parsed.path` is guaranteed set here: `ParseFailure.path` is only ever omitted for the
     // "raw input wasn't even an object" case (`agent-to-renderer.ts`'s very first guard), and
-    // `surfaceId` above could only have resolved to a truthy value if `raw` *was* an object
+    // `surfaceId` above could only have resolved to a string if `raw` *was* an object
     // (`bestEffortSurfaceId` requires that) — so this specific combination (object-shaped raw,
     // yet no `path`) cannot occur. Asserted, not defensively branched, per this package's
     // testing discipline (see the zod-issues-array comments elsewhere in this file).

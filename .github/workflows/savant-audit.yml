@@ -35,9 +35,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out the caller repo
+        id: checkout
         uses: actions/checkout@v4
 
       - name: Check out the audit tool
+        id: tool
         uses: actions/checkout@v4
         with:
           repository: AINSEP/Jini
@@ -47,6 +49,7 @@ jobs:
           token: ${{ github.token }}
 
       - name: Run the audit
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.tool.outcome == 'success' }}
         # Leave room under the 60-minute job cap so the report and artifact steps still run.
         timeout-minutes: 52
         env:
@@ -67,14 +70,14 @@ jobs:
             --out savant-audit-out
 
       - name: Write the report summary
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           if [ -f savant-audit-out/report.md ]; then
             head -c 60000 savant-audit-out/report.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload audit output
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: savant-audit-${{ github.event.repository.name }}-${{ github.run_id }}

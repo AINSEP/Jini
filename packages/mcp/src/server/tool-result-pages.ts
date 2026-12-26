@@ -146,7 +146,7 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => P
       'Arguments: Pass the resultId from the tool response. Start at offset 0 and pass nextOffset as the new offset until it is null. Avoid shell commands that read files left by the client.',
       'Returns: One block with resultId, offset, nextOffset, and totalChars on the first line, followed by the exact saved text for that page.',
       'Side effects: Reads saved output for the current run without repeating the original action.',
-      `Fails when: The id is unknown or evicted, or the offset is past the end. ${READ_INSTEAD}`,
+      `Fails when: The id is unknown or evicted, belongs to an earlier run, or the offset is past the end. ${READ_INSTEAD}`,
     ].join('\n'),
     metadata: { title: 'Read saved tool output', search: {
       keywords: 'read saved tool result output page oversized truncated continuation offset pagination',
@@ -165,7 +165,8 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => P
       const text = read(resultId, ctx);
       // Missing and out-of-scope IDs intentionally receive the same response.
       if (text === undefined) throw new CommandRefusal({
-        code: 'TOOL_RESULT_UNAVAILABLE', message: 'Saved result is unavailable in this run.', userAction: READ_INSTEAD,
+        code: 'TOOL_RESULT_UNAVAILABLE', message: 'Saved result is unavailable in this run.',
+        userAction: `Discard this result ID. Only use IDs returned in the current run. ${READ_INSTEAD}`,
       });
       const offset = (args['offset'] as number | undefined) ?? 0;
       const limit = (args['limit'] as number | undefined) ?? 4000;

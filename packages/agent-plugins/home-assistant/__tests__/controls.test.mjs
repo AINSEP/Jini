@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { approveAndApply, planControl } from '../controls.mjs';
-import { getStates, inventory, listAreas } from '../inventory.mjs';
+import { controlInventory, getStates, inventory, listAreas } from '../inventory.mjs';
 
 const input = { entity_id: 'light.desk', brightness_pct: 45 };
 
@@ -32,7 +32,7 @@ test('joins states with device rooms and paginates the sorted room inventory', a
   const snapshot = await inventory(request);
   assert.deepEqual(listAreas(snapshot, { limit: 1 }), { items: [{ id: 'hall', name: 'Hall' }], nextOffset: 1 });
   assert.deepEqual(getStates(snapshot, { area_id: 'office' }).items, [{
-    id: 'light.desk', name: 'Desk', domain: 'light', disabled: false, deviceId: 'lamp', areaId: 'office',
+    id: 'light.desk', name: 'Desk', domain: 'light', disabled: false, deviceId: 'lamp', areaId: 'office', areaName: 'Office',
     brightness: 128, state: 'on', lastChanged: '', unit: '',
   }]);
 });
@@ -62,4 +62,24 @@ test('refuses group controls, declines denied approval, and rechecks a target th
   assert.deepEqual(await approveAndApply({ ...parameters, approve: () => { move(); return true; } }),
     { status: 'not_applied', reason: 'Target changed after approval.' });
   assert.deepEqual(writes, []);
+});
+
+test('labels automation grants with their possible reach and names the room for device grants', async () => {
+  const { request } = fixture();
+  const snapshot = await inventory(async (method) => {
+    const rows = await request(method);
+    return method === 'get_states' ? [...rows, { entity_id: 'script.evening', state: 'off', attributes: { friendly_name: 'Evening' } }] : rows;
+  });
+  assert.deepEqual(controlInventory(snapshot, {}).options.find(option => option.id === 'entity:script.evening'),
+    { kind: 'resource', id: 'entity:script.evening', label: 'Evening (can affect multiple devices)', areaName: null });
+  assert.deepEqual(controlInventory(snapshot, {}).options.find(option => option.id === 'device:lamp'),
+    { kind: 'resource', id: 'device:lamp', label: 'Desk', areaName: 'Office' });
+});
+
+test('a room override belongs to the entity and does not move the device grant', async () => {
+  const { request } = fixture();
+  const snapshot = await inventory(async method => method === 'config/entity_registry/list'
+    ? [{ entity_id: 'light.desk', device_id: 'lamp', area_id: 'hall' }] : request(method));
+  assert.equal(getStates(snapshot, { entity_id: 'light.desk' }).items[0].areaName, 'Hall');
+  assert.equal(controlInventory(snapshot, {}).options.find(option => option.id === 'device:lamp').areaName, 'Office');
 });
