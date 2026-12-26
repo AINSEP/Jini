@@ -49,6 +49,7 @@ import { normalizeEntryMetadata, parseEntryFrontmatter, renderEntryFrontmatter }
 import { randomUUID } from 'node:crypto';
 import { buildUpsertChangeEvent, isValidUpsertInput, resolveUpsertEntryId } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
+import { buildNoteTree } from './note-tree.js';
 import { atomicWriteFile, isMissingFile, readRegularFileOrNull, readRegularFileStrict, type NoteStoreFilesystemPort } from './note-store-files.js';
 import { withNoteFolderLock, type NoteStoreLockPort } from './note-store-lock.js';
 
@@ -190,10 +191,6 @@ function escapeIndexText(value: string): string {
     .replace(/\r\n|[\r\n\u2028\u2029]/g, ' ')
     .replace(/[\\[\]()]/g, (c) => `\\${c}`)
     .trim();
-}
-
-function capitalize(s: string): string {
-  return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
 }
 
 /** Per-store ports, taxonomy and mutation queue shared by the helpers below. */
@@ -574,64 +571,6 @@ async function updateTreeNode(s: NoteStoreState, { dataDir, id, patch }: { dataD
   });
 }
 
-function folderId(type: string): string {
-  return `folder:${type}`;
-}
-
-function toIsoTime(ms: number): string {
-  return new Date(ms).toISOString();
-}
-
-async function buildTree(s: NoteStoreState, { dataDir }: { dataDir: string }): Promise<NoteTreeNode[]> {
-  const { config } = s;
-  const entries = await listEntries(s, { dataDir });
-  const byType = new Map<string, NoteEntrySummary[]>();
-  for (const type of config.validTypes) byType.set(type, []);
-  for (const entry of entries) {
-    const list = byType.get(entry.type) ?? [];
-    list.push(entry);
-    byType.set(entry.type, list);
-  }
-
-  const nodes: NoteTreeNode[] = [];
-  for (const type of config.validTypes) {
-    // `byType` was seeded with every `config.validTypes` member just
-    // above, so a key drawn from that same list is always present here
-    // (an entry whose type falls outside `validTypes` — see line above —
-    // adds an extra key, but this loop never visits that extra key).
-    const children = byType.get(type)!;
-    const folderUpdatedAt = children.reduce((latest, entry) => Math.max(latest, entry.updatedAt), 0);
-    const id = folderId(type);
-    nodes.push({
-      id,
-      parentId: null,
-      path: `/${type}`,
-      name: capitalize(type),
-      description: `${capitalize(type)} notes`,
-      kind: 'folder',
-      type,
-      createdAt: toIsoTime(folderUpdatedAt),
-      updatedAt: toIsoTime(folderUpdatedAt),
-      childrenCount: children.length,
-    });
-    for (const entry of children) {
-      nodes.push({
-        id: entry.id,
-        parentId: id,
-        path: `/${type}/${entry.id}`,
-        name: entry.name,
-        description: entry.description,
-        kind: 'entry',
-        type: entry.type,
-        createdAt: toIsoTime(entry.updatedAt),
-        updatedAt: toIsoTime(entry.updatedAt),
-        childrenCount: 0,
-      });
-    }
-  }
-  return nodes;
-}
-
 /**
  * Construct a note store bound to a host-supplied type taxonomy. Each
  * returned store carries its own `EventEmitter` — instantiate one store per
@@ -673,6 +612,6 @@ export function createNoteStore(config: NoteStoreConfig, optional: NoteStoreOpti
     upsertEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => upsertEntry(held, required, optional) }, { check: () => checkedEntryId(s, required.input) }),
     deleteEntry: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => deleteEntry(held, required) }),
     updateTreeNode: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => updateTreeNode(held, required) }, { check: () => readEditableEntry(s, required) }),
-    buildTree: (required) => buildTree(s, required),
+    buildTree: async (required) => buildNoteTree({ entries: await listEntries(s, required), validTypes: config.validTypes }),
   };
 }
