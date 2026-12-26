@@ -292,6 +292,7 @@ async function fetchAndStore({ s, rawUrl, key }: {
 
 async function loadAsset({ s, url, key }: { s: AssetCacheState; url: string; key: string }): Promise<AssetCacheResult> {
   const cached = await s.disk.read({ key });
+  // Old cache entries must satisfy the same passive-media policy as new fetches.
   if (cached && CACHEABLE_MEDIA_MIME.has(cached.contentType) && cached.buf.length <= s.maxBytes) return cached;
   return fetchAndStore({ s, rawUrl: url, key });
 }
