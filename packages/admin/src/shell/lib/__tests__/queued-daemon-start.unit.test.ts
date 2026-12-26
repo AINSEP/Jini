@@ -130,7 +130,7 @@ test("the default schedule uses a real 1 s timeout that can be cleared", async (
 
 test("the default browser request decodes a busy refusal, releases its body, and retries the same payload", async () => {
   const busy = json(409, { code: "CHAT_RUN_BUSY", owner: "running" });
-  const cancelBody = vi.spyOn(busy.body!, "cancel");
+  let cancelBody: unknown;
   const accepted = json(201, { id: "run-7" });
   const request = vi.fn<typeof fetch>().mockResolvedValueOnce(busy).mockResolvedValueOnce(accepted);
   vi.stubGlobal("fetch", request);
@@ -140,7 +140,14 @@ test("the default browser request decodes a busy refusal, releases its body, and
   });
   try {
     const ports = browserQueuedStartPorts({ orFallback }, { schedule });
-    const readRefusal = vi.spyOn(ports, "readRefusal");
+    const readFromClone = ports.readRefusal;
+    const readRefusal = vi.spyOn(ports, "readRefusal").mockImplementation(async (required, optional) => {
+      const result = await readFromClone(required, optional);
+      expect(required.response.bodyUsed).toBe(false);
+      // Cloning tees the response and replaces its original stream with one tee branch.
+      cancelBody = vi.spyOn(required.response.body!, "cancel");
+      return result;
+    });
     await expect(startQueuedDaemonRun({ ports, body: { messageId: "same-turn" } })).resolves.toBe(accepted);
     expect(request.mock.calls).toEqual(Array.from({ length: 2 }, () => ["/api/runs", {
       method: "POST", body: '{"messageId":"same-turn"}', credentials: "same-origin", headers: { "Content-Type": "application/json" },
