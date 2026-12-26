@@ -2,7 +2,7 @@ import { agentHandle, type AgentHandleProps } from "@jini-ai/core/agent-handles"
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import { interpolate, type Translate } from '@jini-ai/core/text';
 
-import { useEffect, useId, type ComponentType, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 /**
  * @file A provider plugin's secure settings card (2026-10-26): Plugins → Installed (or Downloaded) →
@@ -109,7 +109,7 @@ function SettingsFooter({ shown, saving, pluginName, agentHandleBase, onClose, t
         attrs={agentHandle({ handle: `${agentHandleBase}-settings-close` }, { role: "button", label: `Close ${pluginName} settings` })}>
         {t("Cancel")}
       </Button>
-      <Button type="submit" variant="primary" className="jini-admin-provider-settings-save" disabled={!shown} pending={saving}
+      <Button type="submit" variant="primary" className="jini-admin-provider-settings-save" disabled={!shown || saving} pending={saving}
         attrs={agentHandle({ handle: `${agentHandleBase}-settings-save` }, { role: "button", label: `Save ${pluginName} settings` })}>
         {saving ? <><span className="jini-admin-provider-settings-spinner" aria-hidden="true" />{t("Saving…")}</> : t("Save")}
       </Button>
@@ -139,27 +139,47 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
   const { Button, Dialog, ProviderSettingField } = kit;
   const { card, values, setValue, save, useSavedKey: selectSavedKey, saving, error, t } = useSettings({ pluginId: plugin.id });
   const fieldId = useId();
+  const applying = useRef(false);
+  const [applyFailed, setApplyFailed] = useState(false);
+  const message = applyFailed ? t("failed to save plugin settings") : error;
   const fields = card?.fields ?? [];
   // Presence only: a saved alternate secret satisfies the same manifest rule as an entered value.
   const effectiveValues = Object.fromEntries(fields.map(field => [field.name,
     values[field.name]?.trim() || unenteredFieldValue(field)]));
   useProviderSettingsFocusHook({ card, fieldId });
+
+  async function applySettings(apply: () => Promise<boolean>): Promise<void> {
+    if (!card || saving || applying.current) return;
+    applying.current = true;
+    setApplyFailed(false);
+    let accepted: boolean;
+    try {
+      accepted = await apply();
+    } catch {
+      setApplyFailed(true);
+      return;
+    } finally {
+      applying.current = false;
+    }
+    if (accepted) onSaved();
+  }
+
   return (
     <Dialog open title={interpolate({ template: t("{name} settings"), vars: { name: plugin.name } })} pending={saving} onClose={() => onClose()} className="settings-dialog jini-domain-dialog jini-admin-provider-settings-dialog">
       {card ? <p className="jini-admin-provider-settings-subtitle">{settingsSubtitleText({ card, t })}</p> : null}
-      <form onSubmit={(event) => { event.preventDefault(); void save().then((accepted) => { if (accepted) onSaved(); }); }} noValidate>
-        <div className="jini-dialog-body">
+      <form onSubmit={(event) => { event.preventDefault(); void applySettings(save); }} noValidate>
+        <fieldset className="jini-dialog-body" disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <ReentryNotices card={card} t={t} legacyCredentialKey={legacyCredentialKey} />
           {card?.store === "project" && card.keyId && !card.usedByThisSite ? <Button variant="secondary" disabled={saving}
-            onPress={() => { void selectSavedKey().then(accepted => { if (accepted) onSaved(); }); }}>
+            onPress={() => { void applySettings(selectSavedKey); }}>
             {t("Use the saved key for this site")}
           </Button> : null}
           {fields.map((field) => (
             <ProviderSettingField key={field.name} field={{ ...field, required: providerSettingRequiredHere({ field, fields, entered: values, values: effectiveValues }) }} id={`${fieldId}-${field.name}`} value={values[field.name] ?? ""}
-              onChange={(value) => setValue({ name: field.name, value })} handle={`${agentHandleBase}-setting-${handleWords({ name: field.name })}`} pluginName={plugin.name} t={t} />
+              onChange={(value) => { if (!saving && !applying.current) setValue({ name: field.name, value }); }} handle={`${agentHandleBase}-setting-${handleWords({ name: field.name })}`} pluginName={plugin.name} t={t} />
           ))}
-        </div>
-        {error ? <p className="save-error" role="alert">{error}</p> : null}
+        </fieldset>
+        {message ? <p className="save-error" role="alert">{message}</p> : null}
         <SettingsFooter shown={card !== null} saving={saving} pluginName={plugin.name} agentHandleBase={agentHandleBase} onClose={onClose} t={t} Button={Button} />
       </form>
     </Dialog>
