@@ -73,8 +73,12 @@ function updateOverridePreference(stored: Stored, value: unknown, defaults: Appe
 }
 
 function patchOverrides(stored: Stored, { font, accent, resetThemeOverrides }: Input, context: StoreContext): void {
-  if (resetThemeOverrides !== undefined && typeof resetThemeOverrides !== 'boolean') return refuse('Reset theme overrides must be a boolean.');
-  if (resetThemeOverrides) resetOverrides(stored, { font, accent });
+  switch (resetThemeOverrides) {
+    case true: resetOverrides(stored, { font, accent }); break;
+    case false:
+    case undefined: break;
+    default: return refuse('Reset theme overrides must be a boolean.');
+  }
   if (font === undefined && accent === undefined) return;
   const overrides = effectiveOverrides(stored, context.defaults);
   if (font !== undefined) overrides.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
