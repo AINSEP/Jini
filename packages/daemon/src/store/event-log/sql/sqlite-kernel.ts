@@ -1,7 +1,7 @@
 /** Async SQLite execution over the host kernel; event-log policy lives in sqlite-policy. */
 // Previously kept the synchronous factory free of an eager peer import; Kysely is declared,
 // so this adapter now imports sql statically.
-import type { StoredRunSize } from '../../../run-lifecycle-stored-runs.js';
+import type { StoredRunSize } from '../retention-types.js';
 import { sql } from 'kysely';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';

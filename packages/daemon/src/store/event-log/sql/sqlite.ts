@@ -1,4 +1,4 @@
-import type { StoredRunSize } from '../../../run-lifecycle-stored-runs.js';
+import type { StoredRunSize } from '../retention-types.js';
 import type { Clock } from '@jini-ai/core/primitives';
 /**
  * `createSqliteEventLog` — the durable `EventLog` adapter (extraction-plan §8 task 8,

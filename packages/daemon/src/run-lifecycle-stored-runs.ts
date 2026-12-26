@@ -1,6 +1,7 @@
 /** @file Removes the stored events of long-finished runs, only when a host asks for it. */
 import type { EventLog } from './event-log.js';
 import type { RunRecord } from './run-lifecycle-registry.js';
+import type { StoredRunRetentionLog, StoredRunSize } from './store/event-log/retention-types.js';
 
 export interface DropStoredRunsResult {
   /** How many runs' stored events were removed. */
@@ -14,18 +15,6 @@ export interface DropStoredRunsOptions {
   readonly maxBytesPerTable?: number;
   /** Logical bytes allowed across both event-log tables. */
   readonly maxTotalBytes?: number;
-}
-
-export interface StoredRunSize {
-  readonly runId: string;
-  readonly endedAt: number | null;
-  readonly runBytes: number;
-  readonly entryBytes: number;
-}
-
-export interface StoredRunRetentionLog {
-  measureStoredRuns(): Promise<readonly StoredRunSize[]>;
-  dropFinishedRun(args: { runId: string; endedBefore: number }): Promise<boolean>;
 }
 
 function validateSizeLimit(limit: number | undefined): void {

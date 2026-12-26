@@ -1,5 +1,5 @@
 /** Shared event-log schema and policies; synchronous and kernel execution retain distinct transactions. */
-import type { StoredRunRetentionLog } from '../../../run-lifecycle-stored-runs.js';
+import type { StoredRunRetentionLog } from '../retention-types.js';
 import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 
 /**
