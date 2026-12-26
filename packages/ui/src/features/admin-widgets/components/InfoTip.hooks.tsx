@@ -43,11 +43,11 @@ export interface InfoTipController {
   placement: "above" | "below";
   /** `arrowLeft` (px inside the bubble) keeps the arrow on the icon after an edge shift; optional
    *  for injected controllers, whose arrow stays centred. */
-  coords: { top: number; left: number; arrowLeft?: number | undefined };
+  coords: { top: number; left: number; arrowLeft?: number | undefined; portalTransform?: string | undefined };
   iconRef: React.RefObject<HTMLSpanElement | null>;
   /** Portal measurement for a requested placement; optional for injected controllers. */
   bubbleRef?: React.RefObject<HTMLSpanElement | null>;
-  originRef?: React.RefObject<HTMLSpanElement | null>;
+  originRef?: React.RefObject<SVGSVGElement | null>;
   show: () => void;
   /** Closes and unpins: blur, Escape, an outside tap. */
   hide: () => void;
@@ -66,7 +66,7 @@ export interface InfoTipController {
 type InfoTipPlacementInput = {
   iconRef: React.RefObject<HTMLSpanElement | null>;
   bubbleRef: React.RefObject<HTMLSpanElement | null>;
-  originRef: React.RefObject<HTMLSpanElement | null>;
+  originRef: React.RefObject<SVGSVGElement | null>;
   open: boolean;
 };
 
@@ -84,7 +84,8 @@ function useInfoTipPlacement(
     const icon = iconRef.current;
     const rect = icon?.getBoundingClientRect();
     if (!icon || !rect) return false;
-    const measured = bubbleRef.current?.getBoundingClientRect();
+    const portal = readPortalTransform(originRef.current);
+    const measured = measureBubble(bubbleRef.current, portal);
     const boundsRect = icon.closest(`[${TIP_BOUNDS_ATTRIBUTE}]`)?.getBoundingClientRect();
     const next = placeInfoTipBubble(
       {
@@ -95,7 +96,7 @@ function useInfoTipPlacement(
       { bounds: boundsRect ? { left: boundsRect.left, right: boundsRect.right } : undefined, preferred: preferredPlacement },
     );
     setPlacement(next.placement);
-    setCoords(toPortalCoordinates(next, originRef.current?.getBoundingClientRect(), measured));
+    setCoords(toPortalCoordinates(next, portal, measured));
     return true;
   };
   // The portal exists only after opening. Re-place before paint with its real size, so a short tip
@@ -106,19 +107,34 @@ function useInfoTipPlacement(
   return { placement, coords, place };
 }
 
-/** A fixed probe shares the bubble's containing block, including its padding origin and scroll.
- * Its one-pixel size also captures scaling along the viewport axes. */
+/** The fixed SVG shares the bubble's containing block and exposes its viewport transform. */
+function readPortalTransform(origin: SVGSVGElement | null): DOMMatrix | undefined {
+  const inverse = origin?.getScreenCTM?.()?.inverse();
+  return inverse && Number.isFinite(inverse.a) ? inverse : undefined;
+}
+
+function measureBubble(bubble: HTMLSpanElement | null, portal: DOMMatrix | undefined) {
+  if (!bubble) return null;
+  // The inverse transform cancels the dialog's rotation and scale before paint. Use the
+  // untransformed layout size so the first placement also budgets the final viewport size.
+  return portal ? { width: bubble.offsetWidth, height: bubble.offsetHeight } : bubble.getBoundingClientRect();
+}
+
 function toPortalCoordinates(
   position: ReturnType<typeof placeInfoTipBubble>,
-  origin: DOMRect | undefined,
-  bubble: DOMRect | undefined,
+  portal: DOMMatrix | undefined,
+  bubble: { width: number } | null,
 ): InfoTipController["coords"] {
-  const { width, height, top: originTop, left: originLeft } = origin ?? { width: 1, height: 1, top: 0, left: 0 };
-  const scaleX = width || 1;
-  const scaleY = height || 1;
-  const top = (position.top - originTop) / scaleY;
-  const left = (position.left - originLeft) / scaleX;
-  return bubble && bubble.width > 0 ? { top, left, arrowLeft: position.arrowLeft / scaleX } : { top, left };
+  const { top, left, arrowLeft } = position;
+  const coords: InfoTipController["coords"] = bubble && bubble.width > 0 ? { top, left, arrowLeft } : { top, left };
+  if (!portal) return coords;
+  const { a, b, c, d, e, f } = portal;
+  return {
+    ...coords,
+    left: a * left + c * top + e,
+    top: b * left + d * top + f,
+    portalTransform: `matrix(${a}, ${b}, ${c}, ${d}, 0, 0)`,
+  };
 }
 
 /** The bubble is position:fixed at measured viewport coordinates, so a scroll that moves the icon
@@ -173,7 +189,7 @@ export function useInfoTip(_input: Record<string, never> = {}, { placement: pref
   const [pinned, setPinned] = useState<false | "tap" | "key">(false);
   const iconRef = useRef<HTMLSpanElement>(null);
   const bubbleRef = useRef<HTMLSpanElement>(null);
-  const originRef = useRef<HTMLSpanElement>(null);
+  const originRef = useRef<SVGSVGElement>(null);
   const pointerTypeRef = useRef<string | null>(null);
   // Stable identity for the one-open-tip slot; state setters never change.
   const hide = useRef(() => {

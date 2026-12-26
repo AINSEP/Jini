@@ -109,7 +109,7 @@ function InfoTipOpenCopy({ label, inline, placement, coords, iconRef, bubbleRef,
   const dialog = iconRef.current?.closest("dialog");
   return createPortal(
     <>
-      {dialog && originRef ? <span ref={originRef} aria-hidden="true" className="jini-ui-info-tip-origin" /> : null}
+      {dialog && originRef ? <svg ref={originRef} aria-hidden="true" className="jini-ui-info-tip-origin" /> : null}
       <span
         ref={bubbleRef}
         className={placement === "below" ? "jini-ui-info-tip-bubble jini-ui-info-tip-bubble-below" : "jini-ui-info-tip-bubble"}
