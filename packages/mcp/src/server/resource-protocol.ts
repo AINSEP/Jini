@@ -86,7 +86,9 @@ export async function handleResourceRead(
     if (err instanceof ToolInputError || err instanceof RouteRefusalError) throw err;
     if (err instanceof ClientFacingError && statusForError({ error: err.apiError }) < 500) throw err;
     const errorId = mcpFailureReference({ error: err, step: 'Read MCP resource', operation: 'mcp.resource.read', ctx });
-    const message = `The resource could not be read. Share the error reference with support. (error ${errorId})`;
+    const message = errorId === UNAVAILABLE_ERROR_ID
+      ? 'The resource could not be read.'
+      : `The resource could not be read. Share the error reference with support. (error ${errorId})`;
     throw mcpInternalError({ message }, errorId === UNAVAILABLE_ERROR_ID ? {} : { errorId });
   }
 }

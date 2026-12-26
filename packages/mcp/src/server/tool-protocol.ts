@@ -564,7 +564,7 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
       reference: errorId === UNAVAILABLE_ERROR_ID ? undefined : errorId,
     }) });
   }
-  return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
+  return errorResult({ message: errorId === UNAVAILABLE_ERROR_ID ? 'The tool could not finish.' : `The tool could not finish. Share the error reference with support. (error ${errorId})` });
 }
 
 function commandRefusalResult({ refusal, ctx }: { refusal: { code: string; message: string; userAction?: string | undefined }; ctx: McpToolContext }): CallToolResult {

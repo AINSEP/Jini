@@ -475,7 +475,7 @@ describe('handleToolCall', () => {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     const tools = buildToolIndex({ tools: [makeTool({ name: 't', handler: () => { throw 'oops'; } })] });
     const result = await handleToolCall({ name: 't', tools, ctx }, { rawArgs: {} });
-    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'The tool could not finish. Share the error reference with support. (error ERR-0000-0000-0000-0000)' }] });
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'The tool could not finish.' }] });
   });
 
   it('keeps a secret-bearing untyped handler error out of its exact public result', async () => {
@@ -483,7 +483,7 @@ describe('handleToolCall', () => {
       makeTool({ name: 't', handler: () => { throw new Error('daemon 400: apikey=abcdefghijklmnopqrstuvwxyz123456'); } }),
     ] });
     const result = await handleToolCall({ name: 't', tools, ctx }, { rawArgs: {} });
-    expect(result).toEqual(errorResult({ message: 'The tool could not finish. Share the error reference with support. (error ERR-0000-0000-0000-0000)' }));
+    expect(result).toEqual(errorResult({ message: 'The tool could not finish.' }));
   });
 
   it('awaits an async handler', async () => {
