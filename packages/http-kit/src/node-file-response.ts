@@ -103,20 +103,27 @@ function encodingPreferences(header: string) {
   };
 }
 
+function preferredAssetEncodings({ identity, quality }: ReturnType<typeof encodingPreferences>): AssetEncoding[] {
+  const candidates: AssetEncoding[] = ['br', 'gzip'];
+  const minimum = identity ?? 0;
+  return candidates.filter((encoding) => {
+    const value = quality(encoding);
+    return value !== 0 && value >= minimum;
+  }).sort((a, b) => quality(b) - quality(a));
+}
+
 async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOptions | undefined, signal: AbortSignal) {
   if (!asset?.openCompressed) return undefined;
-  const { identity, quality } = encodingPreferences(request.headers['accept-encoding'] ?? '');
+  const preferences = encodingPreferences(request.headers['accept-encoding'] ?? '');
   // Range offsets refer to the original file.
   if (request.headers.range === undefined) {
-    const candidates: AssetEncoding[] = ['br', 'gzip'];
-    for (const encoding of candidates.sort((a, b) => quality(b) - quality(a))) {
-      if (quality(encoding) === 0 || quality(encoding) < (identity ?? 0)) continue;
+    for (const encoding of preferredAssetEncodings(preferences)) {
       signal.throwIfAborted();
       const file = await asset.openCompressed(encoding);
       if (file) return { encoding, file };
     }
   }
-  return identity === 0 ? null : undefined;
+  return preferences.identity === 0 ? null : undefined;
 }
 
 function assetHeaders(input: FileResponseInput, asset: BuiltAssetOptions | undefined): Record<string, string> {

@@ -66,6 +66,16 @@ function receipt({ status, data }, channel) {
   return { kind: 'uncertain' };
 }
 
+function deliveryErrorClass(error) {
+  try {
+    const name = error?.name;
+    if (['AbortError', 'TimeoutError', 'TypeError', 'SyntaxError'].includes(name)) return name;
+  } catch {
+    // A thrown value can have an unreadable name. Delivery is still uncertain.
+  }
+  return 'Error';
+}
+
 function bindDelivery({ credentials, approveDelivery, request }) {
   return async ({ peer, text, context, requestReply }, signal) => {
     // Approval and delivery must use the same target and message even if the caller changes its input.
@@ -91,14 +101,7 @@ function bindDelivery({ credentials, approveDelivery, request }) {
       return receipt(outcome, channel);
     } catch (error) {
       // A transport failure can happen after the provider accepted the message.
-      let errorClass = 'Error';
-      try {
-        const name = error?.name;
-        if (['AbortError', 'TimeoutError', 'TypeError', 'SyntaxError'].includes(name)) errorClass = name;
-      } catch {
-        // A thrown value can have an unreadable name. Delivery is still uncertain.
-      }
-      return { kind: 'uncertain', errorClass };
+      return { kind: 'uncertain', errorClass: deliveryErrorClass(error) };
     }
   };
 }

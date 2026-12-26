@@ -34,6 +34,18 @@ export function usePaneTurns({ environment, prompt }: { environment: PaneEnviron
   return { answerWaitingQuestion, sendIntoRunningTurn, sendOrdinaryTurn, sendTextTurn };
 }
 
+type QueuedComposerFiles = {
+  latestComposerRef: PaneEnvironment['composerState']['latestComposerRef'];
+  attachments: readonly ChatAttachment[];
+  folders: UseComposerResult['folders'];
+};
+
+function moveQueuedComposerFiles({ latestComposerRef, attachments, folders }: QueuedComposerFiles): void {
+  // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
+  for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
+  for (const path of folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
+}
+
 // Every queue path retains per-message receipts; appendQueuedTurn owns their one-turn delivery.
 function useEnqueueTurn({ state, controllers, composerState, options, recordAcceptedInput }: PaneEnvironment & Pick<PanePrompt, 'recordAcceptedInput'>, _optional = {}) {
   const { queuedConversationIdRef, activeUploadsRef, queuedUploadOwnersRef, setQueuedInputs } = state;
@@ -52,10 +64,7 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
     }
     recordAcceptedInput({ inputs: accepted });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
-    if (!takeComposerFiles) return;
-    // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
-    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
-    for (const path of composer.folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
+    if (takeComposerFiles) moveQueuedComposerFiles({ latestComposerRef, attachments, folders: composer.folders });
   }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput]);
 }
 
