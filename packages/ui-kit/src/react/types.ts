@@ -40,7 +40,7 @@ export interface SelectOption { readonly value: string; readonly label: string; 
 export interface SelectProps extends Omit<TextFieldProps, 'type' | 'placeholder' | 'ref' | 'secretToggleLabels'> { readonly options: readonly SelectOption[]; readonly ref?: Ref<HTMLSelectElement> }
 export interface CheckboxProps extends BaseProps { readonly label: string; readonly checked: boolean; readonly onCheckedChange: (required: { checked: boolean }, optional?: Record<string, never>) => void; readonly disabled?: boolean; readonly ref?: Ref<HTMLInputElement> }
 export interface SwitchProps extends CheckboxProps {}
-export interface DialogProps extends BaseProps { readonly open: boolean; readonly title: string; readonly children?: ReactNode; readonly onClose: ActionPort; readonly pending?: boolean; readonly closeLabel?: string; readonly ref?: Ref<HTMLDialogElement> }
+export interface DialogProps extends BaseProps { readonly open: boolean; readonly title: string; readonly children?: ReactNode; readonly onClose: ActionPort; readonly pending?: boolean; readonly closeLabel?: string; readonly closeIcon?: boolean; readonly ref?: Ref<HTMLDialogElement> }
 export interface ConfirmDialogProps extends ConfirmInput, BaseProps {
   readonly body?: ReactNode; readonly onConfirm: (required: Record<string, never>, optional?: Record<string, never>) => void | Promise<void>; readonly onCancel: ActionPort; readonly errorLabel?: string;
   /** Concise names opt in to describing the consequence separately, preserving agent labels. */
