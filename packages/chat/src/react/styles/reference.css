@@ -119,7 +119,7 @@
 /* The footer's children (.jini-composer-attachment-picker, .jini-composer-footer-accessories,
    .jini-composer-footer-trailing are <div>s; .jini-composer-send is a <button>) are a mix of block and
    inline-block boxes — without flex, the block ones each force their own line, stacking the
-   footer into several rows instead of one. It never wraps either: the picker labels truncate
+   footer into several rows instead of one. In the default row, the picker labels truncate
    instead (owner, 2026-12-14), matching CHAT_PANE_STYLES. */
 .jini-composer-footer {
   display: flex;
@@ -139,6 +139,19 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Give the fixed microphone its own flex item so a shrinking host chip cannot leave it
+   underneath the picker. If the fixed controls fill the row, the picker and Send move together. */
+.jini-composer-footer:has(> .jini-composer-footer-leading > .jini-push-to-talk) {
+  flex-wrap: wrap;
+}
+.jini-composer-footer-leading:has(> .jini-push-to-talk) {
+  display: contents;
+}
+.jini-composer-footer-leading:has(> .jini-push-to-talk) > :not(.jini-push-to-talk, .jini-composer-attach) {
+  flex: 1 1 0%;
+  max-width: max-content;
 }
 
 .jini-composer-footer-accessories {

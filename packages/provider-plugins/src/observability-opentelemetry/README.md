@@ -19,11 +19,11 @@ with the provider. This server-only plugin has no browser consent adapter.
 
 ## What is sent
 
-An error goes as `exception.type`, `error.code`, `exception.message` and `exception.stacktrace`.
-Message and stack are masked first: keys, emails, phone numbers and home folders are hidden. A library
-that quotes something a person typed inside its own error message still has that text sent. No prompt,
-reply, conversation id or cost is sent, attribute names are a fixed list, and token counts go only when
-the host passes `aiFields.tokens`.
+An error goes as `exception.type` and, when available, `error.code`. Hosts can set
+`includeExceptionText: true` to additionally send masked `exception.message` and `exception.stacktrace`.
+Masking covers keys, emails, phone numbers and home folders. A library error can still quote arbitrary
+input. The provider uses a fixed list of attribute names and sends token counts only when the host
+passes `aiFields.tokens`.
 
 ## Exporter for the observability module
 

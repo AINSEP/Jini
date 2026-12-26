@@ -443,7 +443,7 @@ type PackagedPageOptions = {
   root: HTMLElement; invoke(tool: string, input: object): Promise<unknown>; initialHash: string;
   deleteDeck?: OfficeBridge['deleteDeck']; onRequestDelete?(deck: SlideDeck): Promise<boolean>;
 };
-async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 'onRequestDelete'> = {}) {
+async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 'onRequestDelete'> = {}, initialHash = slidesHash(uuid(1))) {
   // jsdom has no CSS.escape, which the sorter uses to find the moved row.
   vi.stubGlobal('CSS', { escape: (value: string) => value });
   // A variable path keeps the plugin's page source out of this package's type check.
@@ -459,7 +459,7 @@ async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 
     return fake.bridge.decks.request({ type: tool.slice('deck.'.length), id, ...rest } as never);
   };
   let page!: ReturnType<typeof mountSlides>;
-  await act(async () => { page = mountSlides({ root: host.appendChild(document.createElement('div')), invoke, initialHash: slidesHash(uuid(1)), ...ports }); });
+  await act(async () => { page = mountSlides({ root: host.appendChild(document.createElement('div')), invoke, initialHash, ...ports }); });
   await settle();
   const close = async () => {
     await act(async () => page.destroy());
@@ -467,6 +467,28 @@ async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 
   };
   return { sent, close };
 }
+
+it('keeps the host as the only level-one heading on the deck list', async () => {
+  await render(createElement('h1', null, 'Presentations'));
+  const { close } = await openPackagedPage({}, slidesHash());
+  try {
+    expect([...host.querySelectorAll('h1')].map((heading) => heading.textContent)).toEqual(['Presentations']);
+    expect(host.querySelector('.jini-office-slide-toolbar.is-title-hidden h2')?.textContent).toBe('Slides');
+  } finally {
+    await close();
+  }
+});
+
+it('keeps the host as the only level-one heading when a deck is open', async () => {
+  await render(createElement('h1', null, 'Presentations'));
+  const { close } = await openPackagedPage();
+  try {
+    expect([...host.querySelectorAll('h1')].map((heading) => heading.textContent)).toEqual(['Presentations']);
+    expect(host.querySelector('h2.jini-office-deck-heading')?.textContent).toBe('Deck 1');
+  } finally {
+    await close();
+  }
+});
 
 it('gives the packaged page a sorter without a move menu', async () => {
   const { sent, close } = await openPackagedPage();
