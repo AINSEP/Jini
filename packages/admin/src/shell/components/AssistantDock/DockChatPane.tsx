@@ -20,6 +20,7 @@ import { KeptPaneHeader } from "./KeptPaneHeader.js";
 type DockState = AssistantDockState;
 type PaneProps = DockHeaderSlots & Pick<AssistantDockProps, "behaviorSettings"> & {
   dock: DockState;
+  useMessageSaveNoticesHook?: typeof useMessageSaveNotices;
   kit: {
     FailureSurfaceProvider: ComponentType<ComponentProps<typeof FailureSurfaceContext.Provider>>;
     DockLeadingAccessory: ComponentType<ComponentProps<typeof DockLeadingAccessory>>;
@@ -110,7 +111,7 @@ function useMessageSaveNotices(failures: ReadonlyMap<string, string> | undefined
 }
 
 /** The dock's view: providers, the failure/skill surfaces, the drop zone around the chat pane, and its dialogs. */
-function DockChatPaneContents({ dock, kit, hooks, deps, behaviorSettings, ...slots }: PaneProps): ReactElement {
+function DockChatPaneContents({ dock, kit, hooks, deps, behaviorSettings, useMessageSaveNoticesHook = useMessageSaveNotices, ...slots }: PaneProps): ReactElement {
   const { JiniChatProvider, FailureSurfaceProvider, SkillInstallConfirmation, ConfirmDialog, ChatSettingsDialog, ChatCleanupPanel } = kit;
   const { skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, dockSettingsMenuSections, toolCallOptions, replyLengthOptions } = deps;
   const { ChatPaneView, renderers, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, chatSettings, agentPermissions, executionPolicy, pageActivationError, chats, skillInstall, discoveryDraft, captureComposerClick, folderDrop, failureSurface } = dock;
@@ -119,7 +120,7 @@ function DockChatPaneContents({ dock, kit, hooks, deps, behaviorSettings, ...slo
   const chatCleanup = hooks.useDockChatCleanup({ t, locale, untitled: chatI18n.t("Untitled") });
   const { header, ...chrome } = chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots, ...(behaviorSettings ? { behaviorSettings } : {}) });
   const paneKey = dockPaneKey(chats);
-  const messageNotices = useMessageSaveNotices(chats.messageSaveFailures, chatI18n);
+  const messageNotices = useMessageSaveNoticesHook(chats.messageSaveFailures, chatI18n);
   const conversationFailure = { title: t({ key: "The assistant conversation could not open." }),
     incident: { step: "Open assistant conversation", operation: "admin.assistant.render" } };
   return (

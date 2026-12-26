@@ -72,7 +72,8 @@ export interface AssistantDockProps extends DockHeaderSlots {
   /** Overrides for the link's lookup/URL/notice/dock-open ports; production defaults live in the state hook. */
   deepLinkPorts?: Partial<{ lookupConversation: (required: { id: string }) => Promise<boolean>; replaceQuery: (required: { query: URLSearchParams }) => void; notify: (required: { key: "This conversation is no longer available." }) => void; openDock: () => void }>;
   /** The dock's state hook seam (`useAssistantDockState`); a test passes a fake. */
-  useAssistantDockStateHook: (props: Omit<AssistantDockProps, "useAssistantDockStateHook" | "kit">) => AssistantDockState;
+  useAssistantDockStateHook: (props: Omit<AssistantDockProps, "useAssistantDockStateHook" | "useStopOnDockCloseHook" | "kit">) => AssistantDockState;
+  useStopOnDockCloseHook?: typeof useStopOnDockClose;
   /** Pane implementation seam: host wiring tests inject a recorder without replacing Jini's module. */
   ChatPane?: ComponentType<KitChatPaneProps>;
   useExecutionPolicy?: (required: { config: ExecutionConfig; locale: string }) => { allowed: boolean; config: ExecutionConfig; readAllowedForSend: () => Promise<boolean>; visibility: string; note: string | null; preserveChange: (next: ExecutionConfig) => ExecutionConfig; subtitleKey: string };
@@ -192,9 +193,9 @@ function useStopOnDockClose({ showing, enabled, composerHandle }: {
 }
 
 /** The injected state hook owns preferences and transport; DockChatPane builds the view props. */
-export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, headerActions, pinnedChatRow, additionalSettingsMenuSections, behaviorSettings, ...props }: AssistantDockProps, _optional = {}) {
+export function AssistantDock({ useAssistantDockStateHook, useStopOnDockCloseHook = useStopOnDockClose, kit: { DockChatPane }, headerActions, pinnedChatRow, additionalSettingsMenuSections, behaviorSettings, ...props }: AssistantDockProps, _optional = {}) {
   const dock = useAssistantDockStateHook(props);
-  useStopOnDockClose({ showing: props.query !== null, enabled: behaviorSettings?.stopOnExit?.on === true, composerHandle: dock.voiceInput.composerHandle });
+  useStopOnDockCloseHook({ showing: props.query !== null, enabled: behaviorSettings?.stopOnExit?.on === true, composerHandle: dock.voiceInput.composerHandle });
   return <DockChatPane dock={dock} headerActions={headerActions} pinnedChatRow={pinnedChatRow}
     {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})}
     {...(behaviorSettings ? { behaviorSettings } : {})} />;
