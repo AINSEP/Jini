@@ -26,18 +26,7 @@ export function useRolesState(
   const policies = list.data?.policies ?? null;
   const error = list.error ? describeApiError({ e: list.error, fallback: t({ locale: locale, key: "failed to load roles/policies" }), locale, errors }) : null;
 
-  const [rowFailure, setRowFailure] = useState<{ message: string; discardEdit?: (() => void) | undefined } | null>(null);
-  const rowError = rowFailure?.message ?? null;
-  function setRowError(message: string | null, discardEdit?: () => void) {
-    setRowFailure(message === null ? null : { message, discardEdit });
-  }
-  const discardEdit = rowFailure?.discardEdit;
-  function reloadConflict() {
-    discardEdit?.();
-    setRowFailure(null);
-    list.refetch();
-  }
-  const onReloadConflict = discardEdit ? reloadConflict : undefined;
+  const { rowError, setRowError, onReloadConflict } = useRowFailure({ refetch: list.refetch });
 
   const [roleName, setRoleName] = useState("");
   const [policyName, setPolicyName] = useState("");
@@ -101,4 +90,21 @@ export function useRolesState(
     removingPermissionId, setRemovingPermissionId, permissionsGenerationRef, permissionPolicyIdRef, pendingRoleDelete, setPendingRoleDelete, pendingPolicyDelete,
     setPendingPolicyDelete, pendingPermissionRemove, setPendingPermissionRemove,
   };
+}
+
+
+function useRowFailure({ refetch }: { refetch: () => void }) {
+  const [rowFailure, setRowFailure] = useState<{ message: string; discardEdit?: (() => void) | undefined } | null>(null);
+  const rowError = rowFailure?.message ?? null;
+  function setRowError(message: string | null, discardEdit?: () => void) {
+    setRowFailure(message === null ? null : { message, discardEdit });
+  }
+  const discardEdit = rowFailure?.discardEdit;
+  function reloadConflict() {
+    discardEdit?.();
+    setRowFailure(null);
+    refetch();
+  }
+  const onReloadConflict = discardEdit ? reloadConflict : undefined;
+  return { rowError, setRowError, onReloadConflict };
 }
