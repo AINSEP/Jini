@@ -14,7 +14,7 @@ async function cachedPair(blob: string) {
   return { blob, sidecar, bytes: media.size + metadata.size, lastUsed: metadata.mtimeMs };
 }
 
-async function reclaim(cacheDir: string, budget: number): Promise<void> {
+async function listCachePairs(cacheDir: string) {
   const entries = await readdir(cacheDir, { withFileTypes: true });
   const files = new Set(entries.filter(entry => entry.isFile()).map(entry => entry.name));
   const cached = [];
@@ -28,6 +28,11 @@ async function reclaim(cacheDir: string, budget: number): Promise<void> {
     const pair = await cachedPair(join(cacheDir, name));
     if (pair) cached.push(pair);
   }
+  return cached;
+}
+
+async function reclaim(cacheDir: string, budget: number): Promise<void> {
+  const cached = await listCachePairs(cacheDir);
   let total = cached.reduce((sum, entry) => sum + entry.bytes, 0);
   cached.sort((a, b) => a.lastUsed - b.lastUsed || a.blob.localeCompare(b.blob));
   for (const entry of cached) {

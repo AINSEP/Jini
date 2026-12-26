@@ -14,7 +14,8 @@ it('refreshes disk hits and evicts the least recently used download across cache
   const urls = ['first', 'second', 'third'].map(name => `https://assets.example.test/${name}.png`);
   const [first, second, third] = urls as [string, string, string];
   const keys = urls.map(rawUrl => assetCacheKey({ rawUrl }));
-  const unrelated = join(dir, 'original.png');
+  const originalName = '0'.repeat(64);
+  const unrelated = join(dir, originalName);
 
   try {
     await writeFile(unrelated, 'original bytes');
@@ -26,7 +27,7 @@ it('refreshes disk hits and evicts the least recently used download across cache
     await reopened.get(third);
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect((await readdir(dir)).sort()).toEqual([
-      'original.png', keys[0], `${keys[0]}.json`, keys[2], `${keys[2]}.json`,
+      originalName, keys[0], `${keys[0]}.json`, keys[2], `${keys[2]}.json`,
     ].sort());
     expect(await readFile(unrelated, 'utf8')).toBe('original bytes');
     await cache.get(second);
