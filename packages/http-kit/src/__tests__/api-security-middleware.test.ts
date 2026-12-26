@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import { describe, expect, it, vi } from 'vitest';
+import { PROXY_FORWARDING_HEADERS } from '../index.js';
 import {
   registerApiBearerAuthMiddleware,
   registerApiOriginGuardMiddleware,
@@ -8,6 +9,11 @@ import {
 } from '../api-security-middleware.js';
 
 const ORIGIN_CONFIG = { allowedOriginsEnvVar: 'JINI_ALLOWED_ORIGINS', webPortEnvVar: 'JINI_WEB_PORT', bindHostEnvVar: 'JINI_BIND_HOST' };
+
+it('exposes the immutable list of recognized proxy forwarding headers', () => {
+  expect(PROXY_FORWARDING_HEADERS).toEqual(['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded']);
+  expect(Object.isFrozen(PROXY_FORWARDING_HEADERS)).toBe(true);
+});
 
 // PARITY: core's UTF-8 encoding preserves the former Buffer-based Node comparison semantics.
 it('binds token comparison without changing UTF-8 replacement or multibyte matching', () => {

@@ -8,7 +8,7 @@ import type { StartupSpan, StartupSpanSink } from '@jini-ai/core/contracts/runti
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 
 export interface StartupStepRecorderRequired {
-  readonly port: ObservabilityPort;
+  readonly port: Pick<ObservabilityPort, 'trackOperation' | 'recordFinished'>;
   /** Epoch milliseconds. Read once for each run, when it starts. */
   readonly now: () => number;
 }
@@ -27,7 +27,7 @@ interface OpenRun {
 }
 
 interface Recording {
-  readonly port: ObservabilityPort;
+  readonly port: Pick<ObservabilityPort, 'trackOperation' | 'recordFinished'>;
   readonly traceId: string;
   readonly run: OpenRun;
 }
