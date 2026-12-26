@@ -15,6 +15,11 @@ const MAX_AUTOMATIC_GUIDANCE_BYTES = 8 * 1024;
 const MAX_QUERY_GUIDANCE_BYTES = 24 * 1024;
 /** Full catalog rows stop here; later plugins are named by id only, so none drops out of reach. */
 const MAX_CATALOG_ROW_BYTES = 8 * 1024;
+/** The rest of the note fits as many IDs as it can and points to search for any omitted IDs. */
+const MAX_CATALOG_NOTE_BYTES = 12 * 1024;
+const CATALOG_HEADING = 'Enabled agent plugins (load one before acting on its part):';
+const CATALOG_ID_PREFIX = 'Also enabled (load by id the same way): ';
+const CATALOG_MORE = 'Use search_agent_plugin_local to find the remaining enabled plugins.';
 /** Browser-owned, per-conversation state. Clearing it deliberately permits a fresh question. */
 export interface ChatAgentPluginState {
   decision: { selected: readonly string[]; asked?: boolean; delivered?: readonly string[] } | null;
@@ -43,21 +48,42 @@ function enabledPluginCatalog({ ctx, candidates, drafted }: {
   const admitted = ctx.mode === 'ask' ? candidates.filter(plugin => ctx.state.decision?.asked === true && ctx.state.decision.selected.includes(plugin.pluginId)) : candidates;
   const rows = [...admitted].filter(plugin => !ctx.state.excluded.includes(plugin.pluginId) && !ctx.delivered.has(plugin.pluginId) && !drafted.includes(plugin.pluginId))
     .sort((a, b) => a.pluginId.localeCompare(b.pluginId));
-  return rows.length ? 'Enabled agent plugins (load one before acting on its part):\n' + catalogLines({ ctx, rows }).join('\n') : '';
+  return rows.length ? catalogLines({ ctx, rows }).join('\n') : '';
 }
 function catalogLines({ ctx, rows }: { ctx: UseContext; rows: readonly AgentPluginSearchCandidate[] }, _options = {}): string[] {
-  const lines: string[] = [];
+  const lines = [CATALOG_HEADING];
   const idOnly: string[] = [];
+  const encoder = new TextEncoder();
   let budget = MAX_CATALOG_ROW_BYTES;
   for (const plugin of rows) {
-    const row = catalogRow({ ctx, plugin });
-    budget -= new TextEncoder().encode(row).length + 1;
-    if (budget >= 0) lines.push(row);
+    const row = budget > 0 ? catalogRow({ ctx, plugin }) : '';
+    budget -= encoder.encode(row).length + 1;
+    if (budget >= 0 && row) lines.push(row);
     else idOnly.push(plugin.pluginId);
   }
-  if (idOnly.length) lines.push(`Also enabled (load by id the same way): ${idOnly.join(', ')}`);
+  appendCatalogIds({ lines, ids: idOnly, encoder });
   return lines;
 }
+
+function appendCatalogIds({ lines, ids, encoder }: { lines: string[]; ids: readonly string[]; encoder: TextEncoder }): void {
+  if (ids.length === 0) return;
+  const budget = MAX_CATALOG_NOTE_BYTES - encoder.encode(lines.join('\n') + '\n' + CATALOG_ID_PREFIX).length;
+  const hintBytes = encoder.encode('\n' + CATALOG_MORE).length;
+  let used = 0;
+  let countWithHint = 0;
+  for (const [index, id] of ids.entries()) {
+    used += encoder.encode(id).length + (index > 0 ? 2 : 0);
+    if (used > budget) break;
+    if (used + hintBytes <= budget) countWithHint = index + 1;
+  }
+  if (used <= budget) {
+    lines.push(CATALOG_ID_PREFIX + ids.join(', '));
+    return;
+  }
+  if (countWithHint) lines.push(CATALOG_ID_PREFIX + ids.slice(0, countWithHint).join(', '));
+  lines.push(CATALOG_MORE);
+}
+
 function catalogRow({ ctx, plugin }: { ctx: UseContext; plugin: AgentPluginSearchCandidate }, _options = {}): string {
   const { id, name, why } = describeMatch({ plugin });
   const pointer = ctx.ports.formatPluginToolPointer?.({ pluginId: id, file: 'SKILL.md' }) ?? "use the current host's plugin guidance reader";
