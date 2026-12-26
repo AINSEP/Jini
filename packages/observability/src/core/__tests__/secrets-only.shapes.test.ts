@@ -80,3 +80,16 @@ describe("redactSecretShapes — code-aware static escape decoding", () => {
     expect(pattern.lastIndex).toBe(5);
   });
 });
+
+it.each([
+  ['session=short', 'session=[REDACTED:labeled_secret]'],
+  ['session: short', 'session: [REDACTED:labeled_secret]'],
+  ['session_id=short', 'session_id=[REDACTED:labeled_secret]'],
+  ['sessionId=short', 'sessionId=[REDACTED:labeled_secret]'],
+  ['"session_id"="two words"', '"session_id"="[REDACTED:labeled_secret]"'],
+  ['{"sessionId":"two words","status":"ok"}', '{"sessionId":"[REDACTED:labeled_secret]","status":"ok"}'],
+  [String.raw`\"session\":\"two words\"`, String.raw`\"session\":\"[REDACTED:labeled_secret]\"`],
+  ['desk-1 task-2 risk-free task-session=notes', 'desk-1 task-2 risk-free task-session=notes'],
+])('recognises explicit session labels %#', (text, expected) => {
+  expect(strict(text).text).toBe(expected);
+});

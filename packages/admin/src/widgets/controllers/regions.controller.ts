@@ -19,16 +19,22 @@ export function createWidgetRegionsController({ api }: { api: AdminWidgetsPort }
       if (ticket === generation && !store.signal.aborted) store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load regions') }) } });
     }
   }
+  function recordBindError({ error }: { error: unknown }) {
+    store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('bind failed') }) } });
+  }
   async function bind(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
-    const regionKey = store.getSnapshot().newRegionKey.trim();
-    if (!regionKey) return;
+    const { newRegionKey, binding } = store.getSnapshot();
+    const regionKey = newRegionKey.trim();
+    const isCurrent = () => !store.signal.aborted && store.getSnapshot().newRegionKey === newRegionKey;
+    if (!regionKey || binding || store.signal.aborted) return;
     store.set({ patch: { binding: true, error: null } });
     try {
       await api.bindWidgetRegion({ regionKey }, { signal: store.signal });
+      if (!isCurrent()) return;
       store.set({ patch: { newRegionKey: '' } });
-      navigate?.(`/widgets/regions/${regionKey}`);
+      navigate?.(`/widgets/regions/${encodeURIComponent(regionKey)}`);
     } catch (error) {
-      store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('bind failed') }) } });
+      if (isCurrent()) recordBindError({ error });
     } finally { store.set({ patch: { binding: false } }); }
   }
   return {

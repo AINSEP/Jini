@@ -45,10 +45,11 @@
 import { promises as nodeFilesystem } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
+import { normalizeEntryMetadata, parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
 import { randomUUID } from 'node:crypto';
 import { buildUpsertChangeEvent, isValidUpsertInput, resolveUpsertEntryId } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
+import { buildNoteTree } from './note-tree.js';
 import { atomicWriteFile, isMissingFile, readRegularFileOrNull, readRegularFileStrict, type NoteStoreFilesystemPort } from './note-store-files.js';
 import { withNoteFolderLock, type NoteStoreLockPort } from './note-store-lock.js';
 
@@ -187,13 +188,9 @@ function isValidId(id: string): boolean {
  */
 function escapeIndexText(value: string): string {
   return value
-    .replace(/\r\n|\r|\n/g, ' ')
+    .replace(/\r\n|[\r\n\u2028\u2029]/g, ' ')
     .replace(/[\\[\]()]/g, (c) => `\\${c}`)
     .trim();
-}
-
-function capitalize(s: string): string {
-  return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
 }
 
 /** Per-store ports, taxonomy and mutation queue shared by the helpers below. */
@@ -289,14 +286,14 @@ function dir(s: NoteStoreState, { dataDir }: { dataDir: string }): string {
 
 function deriveId({ state, type, name }: { state: NoteStoreState; type: string; name: string }): string {
   const safeType = isValidType(state, type) ? type : state.config.defaultType;
-  const raw = String(name || '');
+  const raw = normalizeEntryMetadata(String(name || ''));
   // Each run of non-slug characters becomes one underscore, so one at either end is enough.
   const cleaned = raw
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '').slice(0, 48);
   if (cleaned.length > 0) return `${safeType}_${cleaned}`;
-  // FNV-1a 32-bit on the original name — deterministic, dependency-free,
+  // FNV-1a 32-bit on the stored name — deterministic, dependency-free,
   // and avoids colliding two purely-non-ASCII names on the same fallback slug.
   let h = 0x811c9dc5 >>> 0;
   for (let i = 0; i < raw.length; i++) {
@@ -441,10 +438,9 @@ function parseIndexLinkIds(indexBody: string): Set<string> {
   return ids;
 }
 
-async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string },
-  { indexSnapshot }: { indexSnapshot?: string | undefined } = {},
-): Promise<void> {
-  const current = indexSnapshot ?? await readIndex(s, { dataDir });
+async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string }): Promise<void> {
+  // A manual edit can land while the entry file is being published.
+  const current = await readIndex(s, { dataDir }, { strict: true });
   const lines = current.split(/\r?\n/);
   const link = `${id}.md`;
   const safeName = escapeIndexText(name) || id;
@@ -462,8 +458,8 @@ async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, descr
 }
 
 async function removeIndexLine(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
-  const current = await readIndex(s, { dataDir });
   const link = `${id}.md`;
+  const current = await readIndex(s, { dataDir }, { strict: true });
   const lines = current.split(/\r?\n/).filter((line) => {
     const m = INDEX_LINK_RE.exec(line);
     return !m || m[2] !== link;
@@ -489,10 +485,10 @@ async function writeEntryFile(s: NoteStoreState, { dataDir, id, input }: { dataD
 }
 
 async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput },
-  { silent, source, strict = false, indexSnapshot }: { silent?: boolean; source?: string; strict?: boolean; indexSnapshot?: string } = {},
+  { silent, source, strict = false }: { silent?: boolean; source?: string; strict?: boolean } = {},
 ): Promise<NoteEntry> {
   const { name, description = '' } = input;
-  await ensureIndexHasEntry(s, { dataDir, id, name, description }, { indexSnapshot });
+  await ensureIndexHasEntry(s, { dataDir, id, name, description });
   const entry = await readEntry(s, { dataDir, id }, { strict });
   if (!entry) throw new Error('failed to read note entry after write');
   if (!silent) emitChange(s, buildUpsertChangeEvent({ entry }, { source }));
@@ -501,12 +497,13 @@ async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dat
 
 async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, optional: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
   const id = checkedEntryId(s, input);
+  await readIndex(s, { dataDir }, { strict: true });
   await writeEntryFile(s, { dataDir, id, input });
   return finishEntryWrite(s, { dataDir, id, input }, optional);
 }
 
 function matchesNoteIdentity(note: NoteEntrySummary, input: Pick<NoteUpsertInput, 'name' | 'type'>): boolean {
-  return note.type === input.type && note.name === input.name;
+  return note.type === input.type && note.name === normalizeEntryMetadata(input.name);
 }
 
 async function findCreateTarget(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput }): Promise<NoteEntrySummary | null> {
@@ -528,14 +525,17 @@ async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   if (existing && !replace) return { kind: 'exists' };
   const target = { dataDir, id: existing?.id ?? id, input };
   // Read the index before publication so a read failure leaves both files intact.
-  const indexSnapshot = await readIndex(s, { dataDir }, { strict: true });
+  await readIndex(s, { dataDir }, { strict: true });
   if (!await writeEntryFile(s, target, { exclusive: !existing })) return { kind: 'exists' };
-  const entry = await finishEntryWrite(s, target, { strict: true, indexSnapshot });
+  const entry = await finishEntryWrite(s, target, { strict: true });
   return { kind: existing ? 'replaced' : 'created', entry };
 }
 
 async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
+  if (!isValidId(id)) return;
   const { fsp } = s;
+  await readIndex(s, { dataDir }, { strict: true });
+  const filePath = await containedEntryPath(s, { dataDir, id, create: false });
   await s.assertHeld?.();
   try {
     // `unlink` removes the directory entry itself and never dereferences
@@ -543,10 +543,12 @@ async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string
     // turns out to be a planted symlink; a missing/invalid/escaping path
     // is treated the same as "already gone" — the caller doesn't need to
     // distinguish those for a best-effort delete of the primary file.
-    const filePath = await containedEntryPath(s, { dataDir, id, create: false });
+    // Since then: an escaping path throws before this point, and only a missing entry is ignored.
     await fsp.unlink(filePath);
-  } catch {
+  } catch (error) {
     // Already gone — fine, caller doesn't care.
+    // Only a missing entry counts as already deleted. Other errors leave the index intact.
+    if (!isMissingFile(error)) throw error;
   }
   await removeIndexLine(s, { dataDir, id });
   emitChange(s, { kind: 'delete', id });
@@ -573,64 +575,6 @@ async function updateTreeNode(s: NoteStoreState, { dataDir, id, patch }: { dataD
     body: patch.body ?? current.body,
   },
   });
-}
-
-function folderId(type: string): string {
-  return `folder:${type}`;
-}
-
-function toIsoTime(ms: number): string {
-  return new Date(ms).toISOString();
-}
-
-async function buildTree(s: NoteStoreState, { dataDir }: { dataDir: string }): Promise<NoteTreeNode[]> {
-  const { config } = s;
-  const entries = await listEntries(s, { dataDir });
-  const byType = new Map<string, NoteEntrySummary[]>();
-  for (const type of config.validTypes) byType.set(type, []);
-  for (const entry of entries) {
-    const list = byType.get(entry.type) ?? [];
-    list.push(entry);
-    byType.set(entry.type, list);
-  }
-
-  const nodes: NoteTreeNode[] = [];
-  for (const type of config.validTypes) {
-    // `byType` was seeded with every `config.validTypes` member just
-    // above, so a key drawn from that same list is always present here
-    // (an entry whose type falls outside `validTypes` — see line above —
-    // adds an extra key, but this loop never visits that extra key).
-    const children = byType.get(type)!;
-    const folderUpdatedAt = children.reduce((latest, entry) => Math.max(latest, entry.updatedAt), 0);
-    const id = folderId(type);
-    nodes.push({
-      id,
-      parentId: null,
-      path: `/${type}`,
-      name: capitalize(type),
-      description: `${capitalize(type)} notes`,
-      kind: 'folder',
-      type,
-      createdAt: toIsoTime(folderUpdatedAt),
-      updatedAt: toIsoTime(folderUpdatedAt),
-      childrenCount: children.length,
-    });
-    for (const entry of children) {
-      nodes.push({
-        id: entry.id,
-        parentId: id,
-        path: `/${type}/${entry.id}`,
-        name: entry.name,
-        description: entry.description,
-        kind: 'entry',
-        type: entry.type,
-        createdAt: toIsoTime(entry.updatedAt),
-        updatedAt: toIsoTime(entry.updatedAt),
-        childrenCount: 0,
-      });
-    }
-  }
-  return nodes;
 }
 
 /**
@@ -674,6 +618,6 @@ export function createNoteStore(config: NoteStoreConfig, optional: NoteStoreOpti
     upsertEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => upsertEntry(held, required, optional) }, { check: () => checkedEntryId(s, required.input) }),
     deleteEntry: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => deleteEntry(held, required) }),
     updateTreeNode: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: held => updateTreeNode(held, required) }, { check: () => readEditableEntry(s, required) }),
-    buildTree: (required) => buildTree(s, required),
+    buildTree: async (required) => buildNoteTree({ entries: await listEntries(s, required), validTypes: config.validTypes }),
   };
 }

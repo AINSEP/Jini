@@ -109,11 +109,19 @@ export function downloadTheme({ manifest, css, fonts, images = {} }: ExportedThe
     ...Object.entries(images).map(([file, data]) => [file, fromBase64(data)]),
   ];
   const data = zipSync({ ...entries, ...Object.fromEntries(files) });
-  const url = URL.createObjectURL(new Blob([new Uint8Array(data)]));
+  const name = manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme';
+  downloadThemeFile(new Blob([new Uint8Array(data)]), name + '.zip');
+}
+
+export function downloadThemeFile(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = (manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme') + '.zip';
-  link.click();
-  // Let the browser start the download before dropping its object URL.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  link.download = name;
+  try {
+    link.click();
+  } finally {
+    // Let the browser start the download before dropping its object URL.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 }

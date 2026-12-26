@@ -1,6 +1,6 @@
-import { useId, useRef, type ReactElement } from "react";
+import { useId, useRef, type PointerEvent, type ReactElement } from "react";
 import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
-import { primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
+import { pointerInput, primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
 import type { HoldActions } from "./push-to-talk-session.js";
 import { usePushToTalk, type UsePushToTalkOptions } from "./use-push-to-talk.hooks.js";
 import { useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-talk.hooks.js";
@@ -51,13 +51,18 @@ function MicStatus({ view, label }: { view: MicButtonView; label: string }): Rea
 
 function pointerBindings(actions: HoldActions, keepHoldOutside = false) {
   if (keepHoldOutside) return primaryPointerHoldHandlers(actions);
-  const pointer = { trigger: "pointer" };
-  const release = () => actions.endHold(pointer);
+  const release = (event: PointerEvent<Element>) => {
+    if (event.isPrimary !== false) actions.endHold(pointerInput(event));
+  };
   return {
-    onPointerDown: () => { actions.startHold(pointer); },
+    onPointerDown: (event: PointerEvent<Element>) => {
+      if (event.isPrimary !== false && (event.button ?? 0) === 0) actions.startHold(pointerInput(event));
+    },
     onPointerUp: release,
     onPointerLeave: release,
-    onPointerCancel: () => actions.cancelHold(pointer),
+    onPointerCancel: (event: PointerEvent<Element>) => {
+      if (event.isPrimary !== false) actions.cancelHold(pointerInput(event));
+    },
   };
 }
 

@@ -166,3 +166,7 @@ export async function fileStore(directory: string): Promise<AppearanceStore> {
   };
 }
 ```
+
+Enable `themeFileTools` on `Appearance` for a CSS editor, theme duplication, and downloads of the active CSS and a starter package. The editor saves to a new theme through the existing import action. To add host controls to the same tab, pass `extraThemeFiles`.
+
+On a framed shell, place `data-shell-topbar-title` on a top-bar title, `data-shell-page-pill` on a horizontal group of controls, and `data-shell-sticky-bar` on a bar that should stay at the top of its scroll container. Use `data-shell-surface="float"` for floating surfaces and `data-shell-surface="card"` for card surfaces.

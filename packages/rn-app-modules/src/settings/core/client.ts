@@ -354,7 +354,10 @@ async function readFeed(required: { context: SettingsClientContext; request: Set
     limit,
   });
   assertCurrentAccess({ context, binding });
-  context.session.saveCursor({ partitionKey: context.partitionKey, seq: page.nextSeq });
+  const checkpoint = context.session.cursor({ partitionKey: context.partitionKey }) ?? 0;
+  if (page.nextSeq >= checkpoint) {
+    context.session.saveCursor({ partitionKey: context.partitionKey, seq: page.nextSeq });
+  }
   return {
     namespaces: Object.freeze(page.namespaces),
     cursor: encodeFeedCursor({ partitionKey: context.partitionKey, seq: page.nextSeq }),

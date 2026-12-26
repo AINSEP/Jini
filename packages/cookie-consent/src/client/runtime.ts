@@ -18,7 +18,14 @@ export interface ClientPorts {
 export interface ClientOptions { plugins?: PluginRegistry; evidence?: Evidence | undefined }
 type Run = { ctl: AbortController; result: Promise<Revoker | null> };
 type Slot = { entry: AdapterContribution; generation: number; adapter?: ConsentAdapter | undefined; run?: Run | undefined };
-const within = (p: Promise<unknown>, ms: number) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+function within(p: Promise<unknown>, ms: number): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>(resolve => { timer = setTimeout(resolve, ms); });
+  return Promise.race([p, deadline]).finally(() => clearTimeout(timer));
+}
+function readConsentJson(response: Promise<Response>): Promise<unknown> {
+  return response.then(res => res.ok ? res.json() : null).catch(() => null);
+}
 const quiet = (fn: () => void) => { try { fn(); } catch { /* a broken plugin or listener never blocks consent */ } };
 const durableEvidence = (evidence?: Evidence) => evidence?.mode === 'durable' ? evidence : null;
 
@@ -102,9 +109,8 @@ export function createCookieConsent({ config, ports }: { config: ClientConfig; p
   async function confirm(choice: StoredChoice, previousId?: string): Promise<void> {
     if (!durable) return;
     const body = JSON.stringify({ policy: choice.p, choices: choice.c, action: choice.a, gpc: ports.gpc(), previousId });
-    const res = await ports.fetch(durable.endpoint, { method: 'POST', credentials: 'same-origin', keepalive: true,
-      headers: { 'content-type': 'application/json' }, body }).catch(() => null);
-    const out = res?.ok ? ((await res.json().catch(() => null)) as { id?: unknown } | null) : null;
+    const out = await readConsentJson(ports.fetch(durable.endpoint, { method: 'POST', credentials: 'same-origin', keepalive: true,
+      headers: { 'content-type': 'application/json' }, body })) as { id?: unknown } | null;
     // Superseded in this tab, or another tab wrote a newer choice (adopt it): the late receipt is ignored.
     if (stored !== choice || adopt()) return;
     if (typeof out?.id !== 'string' || !RECEIPT_ID.test(out.id)) return; // failed: q stays, retried at the next boot
@@ -198,10 +204,10 @@ export function boot({ win = window }: { win?: Window & typeof globalThis } = {}
   const doc = win.document;
   const page = readPage({ doc });
   if (!page) return undefined;
-  return installPage(win, page, { ports, bindBanner });
+  return installPage(win, page, ports, bindBanner);
 }
 
-function installPage(win: Window & typeof globalThis, page: PageConfig, { ports = browserPorts({ win }), bindBanner }: BootOptions): JiniConsentApi {
+function installPage(win: Window & typeof globalThis, page: PageConfig, ports: ClientPorts, bindBanner: BootOptions['bindBanner']): JiniConsentApi {
   // The parsed page already satisfies ClientConfig; avoid copying it just to omit evidence.
   const doc = win.document;
   const api = createCookieConsent({ config: page, ports }, { evidence: page.evidence });
@@ -221,16 +227,19 @@ export async function bootWithContext({ win }: { win: Window & typeof globalThis
   if (win.jiniConsent) return win.jiniConsent;
   const page = readPage({ doc: win.document });
   if (!page || page.banner === 'off') return undefined;
-  if (!page.context) return boot({ win }, options);
   const ports = options.ports ?? browserPorts({ win });
+  if (!page.context) return installPage(win, page, ports, options.bindBanner);
   try {
-    const context: unknown = await ports.fetch(page.context, { credentials: 'same-origin', cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null);
-    if (!validContext(context)) return undefined;
-    // Cached copy/CSS must describe the policy being accepted; revalidation fetches the current document.
-    if (context.policy !== page.policy) { reloadStalePage({ win, policy: page.policy, reload: ports.reload }); return undefined; }
-    return installPage(win, { ...page, regionMode: context.regionMode }, { ...options, ports });
+    const context = await readConsentJson(ports.fetch(page.context, { credentials: 'same-origin', cache: 'no-store' }));
+    return win.jiniConsent ?? installPageWithContext(win, page, context, ports, options.bindBanner);
   } catch { return undefined; }
+}
+
+function installPageWithContext(win: Window & typeof globalThis, page: PageConfig, context: unknown, ports: ClientPorts, bindBanner: BootOptions['bindBanner']): JiniConsentApi | undefined {
+  if (!validContext(context)) return undefined;
+  // Cached copy/CSS must describe the policy being accepted; revalidation fetches the current document.
+  if (context.policy !== page.policy) { reloadStalePage({ win, policy: page.policy, reload: ports.reload }); return undefined; }
+  return installPage(win, { ...page, regionMode: context.regionMode }, ports, bindBanner);
 }
 
 /** A shared cache can return the same stale page after reload. Persist the guard before navigating;

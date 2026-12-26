@@ -31,19 +31,21 @@ jobs:
       VERSION: ${{ inputs.version }}
     steps:
       - name: Require main
-        if: ${{ github.ref != 'refs/heads/main' }}
+        if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
         run: |
           echo "::error::Release prep runs from main only, not $GITHUB_REF."
           exit 1
 
       # Full history: release:prep finds the previous release in it.
-      - uses: actions/checkout@v4
+      - id: checkout
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Require an unused release branch
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !cancelled() && !inputs.dry_run && steps.checkout.outcome == 'success' }}
         run: |
           status=0
           git ls-remote --exit-code --heads origin "refs/heads/release/$VERSION" || status=$?
@@ -52,35 +54,44 @@ jobs:
             exit 1
           fi
 
-      - uses: pnpm/action-setup@v4
+      - id: pnpm
+        if: ${{ !cancelled() }}
+        uses: pnpm/action-setup@v4
 
-      - uses: actions/setup-node@v4
+      - id: node
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' && steps.checkout.outcome == 'success' }}
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        id: install
 
       # PR CI does not run this file.
       - run: pnpm exec vitest run scripts/__tests__/release-prep.test.ts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
 
       - name: Print the plan
-        if: ${{ inputs.dry_run }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.dry_run }}
         run: pnpm release:prep "$VERSION" --dry-run
 
       # The filtered builds inside release:prep cover declared dependencies only, and plugin-catalog
       # declares none although its generator imports built packages. Release candidate builds the
       # whole workspace before generating the catalog, so do the same.
       - name: Build the workspace
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && !inputs.dry_run }}
         run: |
-          pnpm -r run build
+          status=0
+          pnpm -r --no-bail run build || status=$?
           changed=$(git status --porcelain)
           if [[ -n "$changed" ]]; then
             echo "::error::The build of main changed tracked or unignored files; commit them on main first."
             echo "$changed"
-            exit 1
+            status=1
           fi
+          exit "$status"
 
       - name: Prepare the release
         if: ${{ !inputs.dry_run }}

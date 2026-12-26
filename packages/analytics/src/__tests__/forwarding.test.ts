@@ -307,3 +307,13 @@ describe("cacheAnalyticsProviderLoad", () => {
     expect(DEFAULT_ANALYTICS_PROVIDERS_TTL_MS).toBe(60_000);
   });
 });
+
+it("continues the hook chain when reporting a skipped handler fails", async () => {
+  for (const report of [() => { throw new Error("offline"); }, async () => { throw new Error("offline"); }]) {
+    const chain = composeBeforeIngestHooks({ hooks: [
+      { beforeIngest: async () => { throw new Error("handler failed"); } },
+      { beforeIngest: async ({ hit }) => ({ ...hit, path: "/next" }) },
+    ] }, { report });
+    expect(await chain!.beforeIngest({ hit: hit() })).toEqual(hit("/next"));
+  }
+});

@@ -64,7 +64,7 @@ export function createNodeAgentPluginEffects(required: AgentPluginPlatformFuncti
       hostname: () => os.hostname(),
       bootIdentity: () => readBootIdentity({}),
       isAlive: ({ pid }) => {
-        if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+        if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
         try { process.kill(pid, 0); return true; }
         catch (error) { return !(typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH'); }
       },

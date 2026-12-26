@@ -1,4 +1,4 @@
-import { link, mkdir, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, open, rm } from "node:fs/promises";
 import path from "node:path";
 
 import type { SaveCaptureFiles } from "./web-screenshot.js";
@@ -66,8 +66,13 @@ export function createCaptureFileWriter({ rootDir, lock }: { rootDir: string; lo
 async function publishCapture({ target, bytes }: { target: string; bytes: Uint8Array }): Promise<void> {
   const staged = `${target}${CAPTURE_PARTIAL_SUFFIX}`;
   await mkdir(path.dirname(target), { recursive: true });
-  await writeFile(staged, bytes, { flag: "wx" });
+  const file = await open(staged, "wx");
   try {
+    try {
+      await file.writeFile(bytes);
+    } finally {
+      await file.close();
+    }
     // `link`, not `rename`: rename silently replaces an existing file; link refuses with EEXIST.
     await link(staged, target);
   } finally {

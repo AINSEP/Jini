@@ -10,6 +10,7 @@ import type { Clock, HttpClientPort } from "@jini-ai/core/primitives";
 import {
   createProviderRegistry, type ProviderContext, type ProviderDefinition, type ProviderRegistry, type ProviderResult, type RegisteredProvider,
 } from "@jini-ai/core/provider-registry";
+import { reportSafely } from "./diagnostics.js";
 import { redactPiiPathSegments } from "./ingest.js";
 import type { AnalyticsHooks, AnalyticsSinkPort } from "./ports.js";
 import type { NormalizedHit } from "./types.js";
@@ -182,7 +183,8 @@ export function createFanOutAnalyticsSink(
   } = {},
 ): AnalyticsSinkPort {
   const { primary } = required;
-  const { forwarders = [], report = () => undefined, schedule = detach, limiter } = optional;
+  const { forwarders = [], schedule = detach, limiter } = optional;
+  const report: AnalyticsForwardReport = (failure) => reportSafely(optional.report, failure);
   const send = (bound: BoundAnalyticsForwarder, hit: ForwardedHit): void => {
     if (!limiter) return schedule(forwardOne({ bound, hit, report }));
     if (!limiter.tryAcquire()) return report({ forwarderId: bound.id, outcome: "dropped", message: "too many vendor calls in flight" });
@@ -222,7 +224,7 @@ export function composeBeforeIngestHooks(
 ): AnalyticsHooks | undefined {
   const { hooks } = required;
   if (hooks.length === 0) return undefined;
-  const report = optional.report ?? (() => undefined);
+  const { report } = optional;
   return {
     beforeIngest: async ({ hit }) => {
       let current: NormalizedHit = hit;
@@ -233,7 +235,7 @@ export function composeBeforeIngestHooks(
           current = next;
         } catch {
           // Fixed text: a plugin's exception may carry the hit or a secret into host logs.
-          report({ index, message: "beforeIngest handler threw" });
+          reportSafely(report, { index, message: "beforeIngest handler threw" });
         }
       }
       return current;

@@ -32,6 +32,7 @@
  * default `readFile`/`readStdin` implementations — they have no effect if a
  * caller injects their own.
  */
+import { inputEnded } from './input-state.js';
 import { createReadStream } from 'node:fs';
 
 /** Thrown by the default readers when a file or stdin stream exceeds its configured byte cap. */
@@ -168,12 +169,14 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
       reject(limits.signal.reason ?? new Error('stdin read aborted'));
       return;
     }
+    if (inputEnded(input)) { resolve(''); return; }
     let buffer = '';
     let total = 0;
     input.setEncoding('utf8');
     const cleanup = (): void => {
       input.off('data', onData);
       input.off('end', onEnd);
+      input.off('close', onClose);
       input.off('error', onError);
       limits.signal?.removeEventListener('abort', onAbort);
     };
@@ -192,6 +195,7 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
     };
     const onEnd = (): void => { cleanup(); resolve(buffer); };
     const onError = (err: unknown): void => { cleanup(); reject(err); };
+    const onClose = (): void => { onError(new Error('Input closed before the read completed.')); };
     const onAbort = (): void => {
       cleanup();
       pauseInput();
@@ -199,6 +203,7 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
     };
     input.on('data', onData);
     input.on('end', onEnd);
+    input.on('close', onClose);
     input.on('error', onError);
     limits.signal?.addEventListener('abort', onAbort, { once: true });
   });
@@ -239,26 +244,39 @@ export async function readBodyFromFlags(
   return await readFlagSource({ source: bodyFile, readDefaultStdin: defaultReadBodyStdin }, options);
 }
 
+type BodyStdin = AsyncIterable<string | Buffer> & { destroy?: (err?: Error) => void };
+
 async function defaultReadBodyStdin(limits: ReadLimits): Promise<string> {
-  limits.signal?.throwIfAborted();
-  const stdin = process.stdin as unknown as AsyncIterable<string | Buffer> & { destroy?: (err?: Error) => void };
+  const { signal } = limits;
+  signal?.throwIfAborted();
+  const stdin = process.stdin as unknown as BodyStdin;
   const onAbort = (): void => { stdin.destroy?.(new Error('stdin read aborted')); };
-  limits.signal?.addEventListener('abort', onAbort, { once: true });
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    let body = '';
-    let total = 0;
-    for await (const chunk of stdin) {
-      limits.signal?.throwIfAborted();
-      const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
-      total += Buffer.byteLength(text, 'utf8');
-      if (total > limits.maxBytes) {
-        stdin.destroy?.();
-        throw new PayloadTooLargeError({ message: `stdin exceeded the ${limits.maxBytes}-byte limit` });
-      }
-      body += text;
-    }
+    const body = await collectBodyStdin(stdin, limits);
+    signal?.throwIfAborted();
     return body;
+  } catch (error) {
+    // Destroying stdin can reject the pending iterator step before it yields.
+    signal?.throwIfAborted();
+    throw error;
   } finally {
-    limits.signal?.removeEventListener('abort', onAbort);
+    signal?.removeEventListener('abort', onAbort);
   }
+}
+
+async function collectBodyStdin(stdin: BodyStdin, { maxBytes, signal }: ReadLimits): Promise<string> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of stdin) {
+    signal?.throwIfAborted();
+    const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+    total += bytes.length;
+    if (total > maxBytes) {
+      stdin.destroy?.();
+      throw new PayloadTooLargeError({ message: `stdin exceeded the ${maxBytes}-byte limit` });
+    }
+    chunks.push(bytes);
+  }
+  return Buffer.concat(chunks, total).toString('utf8');
 }

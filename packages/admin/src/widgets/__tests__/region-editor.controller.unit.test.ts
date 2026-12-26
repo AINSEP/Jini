@@ -155,3 +155,57 @@ describe('createWidgetRegionEditorController save', () => {
     expect(c.getSnapshot().error).toBeNull();
   });
 });
+
+it('locks controller edits during a save and its trailing read', async () => {
+  const api = seeded();
+  const pending = deferred<{ area: AdminWidgetArea }>();
+  const read = deferred<RegionResult>();
+  const c = createWidgetRegionEditorController({ api, regionKey: 'sidebar' });
+  await c.load();
+  vi.spyOn(api, 'mutateWidgetRegionPlacements').mockReturnValueOnce(pending.promise);
+  vi.spyOn(api, 'getWidgetRegion').mockReturnValueOnce(read.promise);
+  const before = c.getSnapshot().placements;
+  function checkLocked() {
+    c.addPlacement({ widgetInstanceId: 'w2' });
+    c.moveAt({ index: 0, direction: 1 });
+    c.toggleEnabled({ placementId: 'p1' });
+    c.removeAt({ placementId: 'p2' });
+    expect(c.getSnapshot().placements).toBe(before);
+  }
+  const run = c.save();
+  checkLocked();
+  pending.resolve({ area: area('sidebar', 2) });
+  await flush();
+  expect(c.getSnapshot().loading).toBe(true);
+  checkLocked();
+  read.resolve({ area: area('sidebar', 2), placements: before });
+  await run;
+  await flush();
+  c.removeAt({ placementId: 'p2' });
+  expect(c.getSnapshot().placements).toHaveLength(1);
+});
+
+it('does not unlock a pending write on same-region reload and awaits the reread', async () => {
+  const api = seeded();
+  const pending = deferred<{ area: AdminWidgetArea }>();
+  const read = deferred<RegionResult>();
+  const c = createWidgetRegionEditorController({ api, regionKey: 'sidebar' });
+  await c.load();
+  const mutate = vi.spyOn(api, 'mutateWidgetRegionPlacements').mockReturnValue(pending.promise);
+  const get = vi.spyOn(api, 'getWidgetRegion').mockReturnValue(read.promise);
+  let done = false;
+  const run = c.save().then(() => { done = true; });
+  void c.load();
+  c.setRegionKey({ regionKey: 'sidebar' });
+  expect(get).not.toHaveBeenCalled();
+  expect(c.getSnapshot().saving).toBe(true);
+  void c.save();
+  expect(mutate).toHaveBeenCalledTimes(1);
+  pending.resolve({ area: area('sidebar', 2) });
+  await flush();
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(done).toBe(false);
+  read.resolve({ area: area('sidebar', 2), placements: [] });
+  await run;
+  expect(c.getSnapshot()).toMatchObject({ loading: false, saving: false, placements: [] });
+});

@@ -131,3 +131,11 @@ describe('error classes', () => {
     expect(err.message).toContain('kind is not allowed');
   });
 });
+
+it.each([false, 0, ''])('rejects a non-nullish falsy manifest (%j) even when inference is available', (artifactManifest) => {
+  expect(() => resolveArtifactManifest({
+    input: { ...validInput, artifactManifest },
+    taxonomy,
+    inferManifest: () => validInput.artifactManifest,
+  })).toThrow(ArtifactManifestInvalidError);
+});

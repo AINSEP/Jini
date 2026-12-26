@@ -52,6 +52,7 @@ interface SuppressorState {
 }
 
 interface SuppressorMatchers {
+  isSelfClosing?: (tag: string) => boolean;
   openRe: RegExp;
   closeRe: RegExp;
   isPossibleOpen: (required: { text: string }) => boolean;
@@ -88,7 +89,9 @@ function stripSuppressed(state: SuppressorState, matchers: SuppressorMatchers, c
 function stripVisible(state: SuppressorState, matchers: SuppressorMatchers, current: string): string {
   const open = matchers.openRe.exec(current);
   if (open && open.index !== undefined) {
-    state.suppressing = true;
+    const selfClosing = matchers.isSelfClosing?.(open[0]) === true;
+    state.suppressing = !selfClosing;
+    if (selfClosing) state.closedBlocks += 1;
     state.openedBlocks += 1;
     const prefix = current.slice(0, open.index);
     const tail = current.slice(open.index + open[0].length);
@@ -124,6 +127,10 @@ export function createTaggedTextSuppressor(args: {
   isPossibleOpen: (required: { text: string }) => boolean;
   isPossibleClose: (required: { text: string }) => boolean;
 }, _optional: Record<string, never> = {}): ArtifactTextSuppressor {
+  return buildSuppressor(args);
+}
+
+function buildSuppressor(args: SuppressorMatchers): ArtifactTextSuppressor {
   const state: SuppressorState = {
     suppressing: false,
     candidate: '',
@@ -189,24 +196,32 @@ function compactTagCandidate(text: string, stripChars: RegExp): string | null {
  * hardcoded "DSML" tag-name family with a caller-supplied vocabulary.
  */
 export function createXmlTagTextSuppressor({ tagNames }: { tagNames: readonly string[] }, _optional: Record<string, never> = {}): ArtifactTextSuppressor {
-  const canonicals = tagNames.map((t) => t.toLowerCase());
-  const namesPattern = canonicals.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  const openRe = new RegExp(`(?:<\\s*\\|?\\s*(?:${namesPattern})\\b[^>]*>)`, 'i');
+  const canonicals = tagNames.filter((name) => name.length > 0).map((name) => name.toLowerCase());
+  const namesPattern = canonicals.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)';
+  const openRe = new RegExp(`(?:<\\s*\\|?\\s*(?:${namesPattern})(?=[\\s|/>])[^>]*>)`, 'i');
   const closeRe = new RegExp(`(?:<\\/(?:${namesPattern})>|<\\s*\\|?\\s*\\/\\s*(?:${namesPattern})\\s*\\|?\\s*>)`, 'i');
 
   function isPossibleOpen(text: string): boolean {
-    const compact = compactTagCandidate(text, /[<|,\s]/g);
-    if (compact === null) return false;
-    return compact.length === 0 || canonicals.some((c) => c.startsWith(compact) || compact.startsWith(c));
+    if (text.includes('>') || canonicals.length === 0) return false;
+    const tail = text.replace(/^<\s*\|?\s*/, '').toLowerCase();
+    return canonicals.some((name) =>
+      name.startsWith(tail) || (tail.startsWith(name) && /[\s|/]/.test(tail.charAt(name.length))),
+    );
   }
 
   function isPossibleClose(text: string): boolean {
     const compact = compactTagCandidate(text, /[<|/\s]/g);
-    if (compact === null) return false;
+    if (compact === null || canonicals.length === 0) return false;
     return compact.length === 0 || canonicals.some((c) => c.startsWith(compact) || compact.startsWith(c));
   }
 
-  return createTaggedTextSuppressor({ openRe, closeRe, isPossibleOpen: ({ text }) => isPossibleOpen(text), isPossibleClose: ({ text }) => isPossibleClose(text) });
+  return buildSuppressor({
+    openRe,
+    closeRe,
+    isSelfClosing: (tag) => tag.endsWith('/>'),
+    isPossibleOpen: ({ text }) => isPossibleOpen(text),
+    isPossibleClose: ({ text }) => isPossibleClose(text),
+  });
 }
 
 const TOOL_CALL_OPEN_RE = /(?:<\s*tool_call\b[^>]*>|<\s*edit\s*>)/i;

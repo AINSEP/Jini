@@ -37,7 +37,8 @@ export interface CreateArtifactInput {
   readonly name: string;
   readonly content: string;
   readonly encoding?: 'utf8' | 'base64';
-  /** Explicit manifest fields, or `undefined` to fall back to the store's {@link ManifestInferrer}. */
+  /** Explicit manifest fields, or `undefined` to fall back to the store's {@link ManifestInferrer}.
+   *  `null` also requests inference. Other falsy values fail manifest validation. */
   readonly artifactManifest?: unknown;
 }
 
@@ -64,7 +65,7 @@ export function resolveArtifactManifest(
   const manifest = input.artifactManifest !== undefined && input.artifactManifest !== null
     ? input.artifactManifest
     : inferManifest({ entry: input.name });
-  if (manifest) {
+  if (manifest != null) {
     const validated = validateArtifactManifestInput({ manifest, entry: input.name, taxonomy }, optional);
     if (!validated.ok) {
       throw new ArtifactManifestInvalidError({ message: validated.error });
@@ -136,6 +137,7 @@ export function createInMemoryArtifactStore(_required: Record<string, never>, op
       const manifest = resolveArtifactManifest({ input, taxonomy, inferManifest }, options);
       const content = contentCodec.decode({ content: input.content }, { encoding: input.encoding ?? 'utf8' });
       const record: ArtifactRecord = { name: input.name, content, manifest };
+      records.delete(input.name);
       records.set(input.name, record);
       return record;
     },
@@ -145,7 +147,8 @@ export function createInMemoryArtifactStore(_required: Record<string, never>, op
     },
 
     async list(): Promise<ArtifactRecord[]> {
-      return Array.from(records.values()).sort(
+      // Stable sorting preserves newest-write order when timestamps tie.
+      return Array.from(records.values()).reverse().sort(
         (a, b) => b.manifest.updatedAt.localeCompare(a.manifest.updatedAt),
       );
     },

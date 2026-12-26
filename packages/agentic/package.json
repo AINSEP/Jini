@@ -147,7 +147,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.dom.json && tsc -p tsconfig.react.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.dom.json --noEmit && tsc -p tsconfig.react.json --noEmit",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p tsconfig.dom.json --noEmit ::: tsc -p tsconfig.react.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

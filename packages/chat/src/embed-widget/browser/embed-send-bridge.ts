@@ -1,4 +1,4 @@
-import { errorMessageOf } from '@jini-ai/core/primitives';
+import { createConsoleLogger, errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChatPaneAgentControlOptions } from '../../react/features/chat-pane/types.js';
 
 /** One remote send request as an embedding page dispatches it on the widget's mount root. */
@@ -37,13 +37,25 @@ export function installEmbedSendBridge(args: InstallEmbedSendBridgeArgs, _option
   const listener = (event: Event) => {
     const request = (event as CustomEvent<EmbedSendRequest | null>).detail;
     if (!request || typeof request.text !== 'string' || typeof request.done !== 'function') return;
-    if (busy) { request.done(busyMessage); return; }
+    const { text } = request;
+    const done = request.done.bind(request);
+    const notify = async (...args: Parameters<typeof done>) => {
+      try { await done(...args); }
+      catch (error) {
+        const view = root.ownerDocument.defaultView;
+        if (view?.reportError) view.reportError(error);
+        else createConsoleLogger({ prefix: '' }).error({ message: 'Embedded send callback failed' }, { error });
+      }
+    };
+    if (busy) { void notify(busyMessage); return; }
+    const owner = root.ownerDocument.defaultView;
+    if (!owner) { void notify('Embedded pane has no window.'); return; }
     busy = true;
-    root.dispatchEvent(new (root.ownerDocument.defaultView!.Event)('jini-chat-open'));
-    void Promise.resolve().then(() => send({ text: request.text })).then(
-      () => request.done(),
-      (error: unknown) => request.done(errorMessageOf({ error })),
-    ).finally(() => { busy = false; });
+    root.dispatchEvent(new owner.Event('jini-chat-open'));
+    void Promise.resolve().then(() => send({ text })).then(
+      () => { busy = false; void notify(); },
+      (error: unknown) => { busy = false; void notify(errorMessageOf({ error })); },
+    );
   };
   root.addEventListener(requestEventName, listener);
   root.dataset.compareReady = 'true';
@@ -81,11 +93,15 @@ export function createEmbedSendAgentControl(
   let pending: { resolve: () => void; reject: (error: Error) => void } | null = null;
   return { enabled: true, bridgeAccess: {
     subscribe: onAction => {
+      let disposed = false;
       const dispose = installEmbedSendBridge({ root, enabled: true, requestEventName, readyMessageType, send: ({ text }) => new Promise<void>((resolve, reject) => {
+        if (disposed) { reject(new Error(unmountedMessage)); return; }
         pending = { resolve, reject };
         onAction({ invocationId, capabilityId, input: { prompt: text } });
       }) }, _optional.busyMessage === undefined ? {} : { busyMessage: _optional.busyMessage });
       return () => {
+        if (disposed) return;
+        disposed = true;
         dispose();
         pending?.reject(new Error(unmountedMessage));
         pending = null;

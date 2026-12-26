@@ -101,3 +101,11 @@ it('puts the close button first in the dialog header', () => {
   expect(header?.className).toBe('jini-dialog-header');
   expect(header?.firstElementChild?.getAttribute('data-jini-part')).toBe('kit.dialog-close');
 });
+
+it.each(['', '   '])('keeps a close icon named with a blank label %j', (closeLabel) => {
+  modalApi({});
+  render(createElement(NativeDialog, { open: true, title: 'Editor', onClose() {}, closeIcon: true, closeLabel }));
+  const close = screen.getByRole('button', { name: 'Close' });
+  expect(close.title).toBe('Close');
+  expect(close.querySelector('[aria-hidden="true"]')?.textContent).toBe('×');
+});

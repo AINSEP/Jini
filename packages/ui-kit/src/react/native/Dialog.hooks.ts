@@ -13,7 +13,8 @@ export function useNativeDialog(required: DialogProps, optional: {
 } = {}) {
   const dialogRef = useRef<HTMLDialogElement>(null), opener = useRef<Element | null>(null), titleId = useId();
   const attrs = useControlAttrs(required, { part: 'dialog' });
-  const closeAttrs = childControlAttrs({ parent: required, attrs, action: 'close' }, { label: required.closeLabel ?? 'Close' });
+  const closeLabel = closeActionLabel(required);
+  const closeAttrs = childControlAttrs({ parent: required, attrs, action: 'close' }, { label: closeLabel });
   const frameAttrs = required.agentHandle === false || required.attrs?.['data-agent-private'] !== undefined ? attrs : required.attrs;
   useImperativeHandle(required.ref, () => dialogRef.current!, []);
   useLayoutEffect(() => {
@@ -21,6 +22,7 @@ export function useNativeDialog(required: DialogProps, optional: {
     if (!dialog) return undefined;
     if (!required.open) {
       restoreDialogFocus({ opener: opener.current });
+      opener.current = null;
       return undefined;
     }
     opener.current = (optional.document ?? document).activeElement;
@@ -36,7 +38,7 @@ export function useNativeDialog(required: DialogProps, optional: {
     };
     // Open is the transition boundary: editing content must not recapture the original trigger.
   }, [required.open]);
-  return { title: required.title, children: required.children, titleId, closeLabel: required.closeLabel ?? 'Close',
+  return { title: required.title, children: required.children, titleId, closeLabel,
     closeProps: { ...(required.agentHandle === false ? { agentHandle: false as const } : {}), className: 'jini-dialog-close', variant: 'secondary' as const, attrs: { ...closeAttrs, 'data-jini-part': 'kit.dialog-close' }, disabled: !!required.pending, onPress: () => { if (!required.pending) required.onClose({}); } },
     props: { 'aria-labelledby': titleId, 'data-jini-part': 'kit.dialog', ...frameAttrs, className: `jini-dialog ${required.className ?? ''}`.trim(), ref: dialogRef, tabIndex: -1,
       'aria-busy': required.pending,
@@ -47,6 +49,10 @@ export function useNativeDialog(required: DialogProps, optional: {
       // outside the dialog's box is a backdrop click.
       onClick: (event: MouseEvent<HTMLDialogElement>) => { if (event.target === event.currentTarget && !required.pending && isOutsideBox(event)) required.onClose({}); } } };
 }
+function closeActionLabel({ closeIcon, closeLabel }: DialogProps): string {
+  return closeIcon && !closeLabel?.trim() ? 'Close' : closeLabel ?? 'Close';
+}
+
 function restoreDialogFocus({ opener }: { opener: Element | null }, _optional: Record<string, never> = {}) {
   if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
 }

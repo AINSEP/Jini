@@ -167,7 +167,7 @@
   "scripts": {
     "build": "pnpm run typecheck && tsc -p tsconfig.lib.json && node --import tsx scripts/build.ts charts-recharts . && node --import tsx scripts/build.ts charts-echarts . && node --import tsx scripts/build.ts diagram-dagre . && node --import tsx scripts/build.ts ai-trace-langfuse . && node --import tsx scripts/build.ts analytics-posthog . && node --import tsx scripts/build.ts observability-opentelemetry . && node --import tsx scripts/build.ts observability-sentry . && node --import tsx scripts/build.ts observability-sqlite-trace . && node --import tsx scripts/build.ts payments-stripe . && node --import tsx scripts/build.ts formspree . && node --import tsx scripts/build.ts google-forms . && node --import tsx scripts/build.ts xai . && node --import tsx scripts/release-metadata.ts",
     "prepack": "pnpm run build",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.charts.json --noEmit",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p tsconfig.charts.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run -c vitest.coverage.config.ts --coverage"
   },

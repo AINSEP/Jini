@@ -182,6 +182,10 @@ cd packages/<pkg> && pnpm exec tsrs -p tsconfig.json --noEmit   # tsrs: Rust typ
 
 Locally, run no `tsc` in any form (`npx tsc`, `pnpm exec tsc`, `vue-tsc`), no `pnpm typecheck` / `pnpm -r typecheck`, no `pnpm -r build`, and no package `build` script (each one is `tsc -p tsconfig.json`). For type and lint checks, use **tsrs** and **oxlint**, scoped to one package. They are installed for exactly this. `tsc`, builds and package test suites run in **cloud CI**: push and read the result. A subagent's local `tsc` drove the owner's Mac to a load average of 86 on 8 cores. A user-level hook blocks these commands. Don't route around it, and put this rule in every subagent or Codex dispatch prompt. tsrs is a beta: it reports a few diagnostics tsc doesn't (TS7031 in tests, TS2304/TS2591 for Node globals), so CI's tsc stays the authority.
 
+## CI runs every check (hard rule)
+
+A CI run must report every failure at once; fixing one failure per run wastes hours. In every workflow: `if: ${{ !cancelled() }}` on each check step, `fail-fast: false` on matrices, no `--bail`, `pnpm -r --no-bail`, no `&&` chains between checks. The job still ends red. Publish, deploy and release steps are the exception: they run only when everything passed. The same applies to local or cloud test jobs: run everything, collect all failures, then fix them together.
+
 ## Cloud dispatch — standing rules
 
 Applies to every unattended run launched against this repository: `RemoteTrigger`, scheduled routines, any agent working with no human watching. Every rule here has already cost a real run.

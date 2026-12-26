@@ -14,6 +14,7 @@ jobs:
 
   full-suites:
     needs: build
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/nightly-suites.yml
     with:
       checksum: ${{ needs.build.outputs.checksum }}

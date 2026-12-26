@@ -354,3 +354,20 @@ test("a failed plugin that is disabled and then re-enabled at the same version i
   assert.deepEqual(attempts, ["flaky", "flaky"]);
   assert.equal(attachedIds.has("flaky"), true);
 });
+
+test("a direct attachment disabled between polls is detached even when never tracked", async () => {
+  const detached: string[] = [];
+  const attachedIds = new Set<string>();
+  const deps: PluginActivationPollDeps = {
+    logger: silentLogger, workspaceId: WORKSPACE,
+    pluginActivationRepo: { listAll: async () => [
+      record("direct", false), record("absent", false), { ...record("foreign", false), workspaceId: "other" },
+    ] },
+    pluginLoadedVersion: ({ id }) => id === "absent" ? undefined : "1.0.0",
+    onPluginEnabled: async () => assert.fail("no enabled records"),
+    onPluginDisabled: id => { detached.push(id); },
+  };
+  await reconcilePluginActivationsOnce({ deps, attachedIds });
+  assert.deepEqual(detached, ["direct"]);
+  assert.equal(attachedIds.size, 0);
+});

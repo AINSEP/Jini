@@ -2193,10 +2193,14 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
 
       const events = await collectEvents(lifecycle, run.id);
       const errorEvent = events.find((e) => e.kind === 'error');
-      expect(errorEvent?.payload).toEqual({ message: 'ACP agent failed', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'ACP agent failed', runId: run.id } });
+      expect(errorEvent?.payload).toEqual({
+        message: 'ACP agent failed',
+        failure: { code: 'ACP_AGENT_FAILED', vendorMessage: 'ACP agent failed', runId: run.id },
+        error: { code: 'ACP_AGENT_FAILED', message: 'ACP agent failed' },
+      });
     });
 
-    it('a record payload with no error field omits the structured error member', async () => {
+    it('a record payload with no error code reports a stable ACP code and keeps the message', async () => {
       const { lifecycle, executor, child, attachCalls } = createAcpHarness();
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' });
@@ -2209,7 +2213,28 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
 
       const events = await collectEvents(lifecycle, run.id);
       const errorEvent = events.find((e) => e.kind === 'error');
-      expect(errorEvent?.payload).toEqual({ message: 'plain failure, no structured error', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'plain failure, no structured error', runId: run.id } });
+      expect(errorEvent?.payload).toEqual({
+        message: 'plain failure, no structured error',
+        failure: { code: 'ACP_AGENT_FAILED', vendorMessage: 'plain failure, no structured error', runId: run.id },
+        error: { code: 'ACP_AGENT_FAILED', message: 'plain failure, no structured error' },
+      });
+    });
+
+    it('keeps a nested diagnostic when the supplied code is blank', async () => {
+      const { lifecycle, executor, child, attachCalls } = createAcpHarness();
+      const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+      const running = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' });
+      await flushAsync();
+      await running;
+      attachCalls[0]!.send('error', { error: { code: ' ', message: 'session closed' } });
+      child.emit('close', 1, null);
+      await lifecycle.waitForTerminal({ runId: run.id });
+
+      const events = await collectEvents(lifecycle, run.id);
+      expect(events.find(event => event.kind === 'error')?.payload).toMatchObject({
+        message: 'session closed',
+        failure: { code: 'ACP_AGENT_FAILED', vendorMessage: 'session closed' },
+      });
     });
 
     it('a fully-populated error object (code, message, retryable) is carried through as the structured error', async () => {

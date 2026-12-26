@@ -212,3 +212,47 @@ test("unsubscribing repeatedly preserves other wildcard handlers and later named
   await bus.publish({ id: "evt", name: "entry.published", occurredAt: "2026-02-21T00:00:00.000Z", workspaceId: "workspace-1", payload: {} });
   assert.deepEqual(seen, ["new:evt", "all:evt"]);
 });
+
+test("subscriptions added during delivery start with the next event", async () => {
+  const bus = new InMemoryEventBus();
+  const event = { id: "first", name: "entry.published", occurredAt: "2026-02-21T00:00:00.000Z", workspaceId: "workspace-1", payload: {} };
+  const seen: string[] = [];
+  await bus.subscribe({ eventName: event.name, handler: async ({ id }) => {
+    if (id !== "first") return;
+    await bus.subscribe({ eventName: event.name, handler: async e => { seen.push(`named:${e.id}`); } });
+    await bus.subscribeAll({ handler: async e => { seen.push(`all:${e.id}`); } });
+  } });
+  await bus.publish(event);
+  assert.deepEqual(seen, []);
+  await bus.publish({ ...event, id: "second" });
+  assert.deepEqual(seen, ["named:second", "all:second"]);
+});
+
+test("a late failure cannot requeue an event delivered after lease expiry", async () => {
+  const outbox = new InMemoryOutbox({ claimLeaseMs: 100 });
+  const id = "late";
+  const occurredAt = "2026-02-21T02:00:00.000+02:00";
+  await outbox.enqueue({ id, name: "entry.published", occurredAt, workspaceId: "workspace-1", payload: {} });
+  const claim = (nowIso: string) => outbox.claimPending({ batchSize: 1, nowIso });
+  assert.equal((await claim("2026-02-21T00:00:00.000Z"))[0]?.attempts, 1);
+  assert.deepEqual(await claim("2026-02-21T01:00:00.099+01:00"), []);
+  const now = "2026-02-21T00:00:00.100Z";
+  assert.equal((await claim(now))[0]?.attempts, 2);
+  await outbox.markDelivered({ id });
+  await outbox.markFailed({ id, error: "late failure", nextAttemptAt: now, nextStatus: "pending" });
+  assert.deepEqual(await claim(now), []);
+});
+
+test("invalid due times cannot strand an event or replace its lease", async () => {
+  const outbox = new InMemoryOutbox({ claimLeaseMs: 100 });
+  const event = { id: "invalid-time", name: "entry.published", occurredAt: "invalid", workspaceId: "workspace-1", payload: {} };
+  await assert.rejects(outbox.enqueue(event), RangeError);
+  const nowIso = "2026-02-21T00:00:00.000Z";
+  await outbox.enqueue({ ...event, occurredAt: nowIso });
+  assert.equal((await outbox.claimPending({ batchSize: 1, nowIso })).length, 1);
+  await assert.rejects(outbox.markFailed({
+    id: event.id, error: "retry", nextAttemptAt: "invalid", nextStatus: "pending",
+  }), RangeError);
+  const rows = await outbox.claimPending({ batchSize: 1, nowIso: "2026-02-21T00:00:00.100Z" });
+  assert.equal(rows[0]?.attempts, 2);
+});

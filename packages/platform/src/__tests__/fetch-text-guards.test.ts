@@ -166,3 +166,13 @@ it("interrupts a stalled bounded read through the two-argument reader port", asy
   expect(cancel).toHaveBeenCalledWith(failure);
   expect(response.body?.locked).toBe(false);
 });
+
+it("honors cancellation during an uncapped text read", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancelled");
+  const response = new Response(new ReadableStream<Uint8Array>());
+  const pending = readFetchResponseText({ response, signal: controller.signal });
+  controller.abort(reason);
+  await expect(pending).rejects.toBe(reason);
+  expect(response.body?.locked).toBe(false);
+});

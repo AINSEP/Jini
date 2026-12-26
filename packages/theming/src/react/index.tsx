@@ -1,11 +1,12 @@
-import { useId, useRef, useState, type ChangeEvent, type ReactElement, type RefObject } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { isAccent, modes, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type FontChoice, type ThemeCard } from '../appearance.js';
 import { themeTokens } from '../contract.js';
 import type { ThemeCssOptions } from '../css.js';
 import { asRecord, swatchKeys, type Scheme } from '../manifest.js';
 import type { ExportedTheme, ThemePackageUpload } from '../package.js';
-import { appearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides } from './copy.js';
+import { appearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides, type ResolvedAppearanceCopy } from './copy.js';
 import { downloadTheme, readThemeUpload } from './files.js';
+import { ThemeFileTools } from './theme-file-tools.js';
 import { placeTabs, Tabs, type AppearanceHostTab, type AppearanceTab, type AppearanceTabControl } from './tabs.js';
 
 export { readThemeUpload };
@@ -27,6 +28,10 @@ export type AppearanceProps = ThemeCssOptions & AppearanceTabControl & {
   copy?: AppearanceCopyOverrides;
   /** The host's own tabs, among `ui`, `themes` and `files`. */
   extraTabs?: readonly AppearanceHostTab[];
+  /** Enable editing a copy and downloading CSS or a starter package. */
+  themeFileTools?: boolean;
+  /** Host actions or content in the built-in Theme files tab. */
+  extraThemeFiles?: ReactNode;
 };
 
 type Run = (work: () => Promise<void>, refusal: string) => Promise<void>;
@@ -132,7 +137,7 @@ function useAction(refusals: AppearanceCopy['refusals']) {
 }
 
 type PanelProps = {
-  page: AppearanceProps; copy: AppearanceCopy; action: ReturnType<typeof useAction>;
+  page: AppearanceProps; copy: ResolvedAppearanceCopy; action: ReturnType<typeof useAction>;
   set: (patch: Partial<AppearanceSettings>) => void;
 };
 
@@ -146,10 +151,13 @@ function ThemesPanel({ page, copy, action: { busy, run, setError }, set }: Panel
   </div>;
 }
 
-function FilesPanel({ page: { client }, copy, action: { busy, run }, onShowContract }: PanelProps & { onShowContract: () => void }): ReactElement {
+function FilesPanel({ page, copy, action: { busy, run }, onShowContract }: PanelProps & { onShowContract: () => void }): ReactElement {
+  const { client, state, themeFileTools, extraThemeFiles } = page;
   return <div className="jini-appearance-actions">
     <button type="button" disabled={busy} onClick={() => void run(async () => downloadTheme(await client.exportActive()), copy.notExported)}>{copy.exportTheme}</button>
     <button type="button" onClick={onShowContract}>{copy.needsTitle}</button>
+    {themeFileTools && <ThemeFileTools key={state.theme} client={client} busy={busy} copy={copy} run={run} />}
+    {extraThemeFiles}
   </div>;
 }
 

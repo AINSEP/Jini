@@ -298,7 +298,7 @@ function postGetDefinition(required: Parameters<typeof createPostAgentToolCatalo
 Use when: You need the full saved document, current version, or public path for one entry.
 Don't use when: You need the stored custom HTML body of a page. Use pages_read_html.
 Arguments: Get the id from ${copy.contentPostRead} or content_post_search. Omit kind to use the stored kind. Requesting page for a post is refused, but a request marked post can still return a page.
-Returns: Read post for the bodyJson, title, status, version, and publicUrl. Drafts and scheduled entries without a live path return null for publicUrl. Use ${copy.fetchPublishedPage} to verify an available public path.
+Returns: Read post for the bodyJson, title, status, version, and publicUrl. For an HTML-backed page, bodyReadTool names the command to read its saved source by the same id. Drafts and scheduled entries without a live path return null for publicUrl. Use ${copy.fetchPublishedPage} to verify an available public path.
 Side effects: Reads the entry without changing it.
 Fails when: The entry is missing, you requested a page id that belongs to a post, or you lack access.`,
     sideEffects: "none",

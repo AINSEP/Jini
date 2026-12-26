@@ -254,7 +254,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p fixtures/node-consumer/tsconfig.json",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p fixtures/node-consumer/tsconfig.json\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

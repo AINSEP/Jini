@@ -4,7 +4,7 @@ import { asRecord, isWoff2 } from '../manifest.js';
 import { toBase64 } from '../package.js';
 import type { ImportedTheme } from '../appearance.js';
 import { isThemeImage } from '../images.js';
-import { fontKey, imageKey, refuse, type AppearanceStore } from './storage.js';
+import { awaitThemeReads, fontKey, imageKey, refuse, type AppearanceStore } from './storage.js';
 
 function decodeFont(input: unknown, maxPackageFontBytes: number): Uint8Array {
   if (typeof input !== 'string') return refuse('A font is not readable base64.', 'font-invalid');
@@ -26,7 +26,7 @@ export function decodeFonts(input: unknown, { maxPackageFonts, maxPackageFontByt
 }
 
 export async function readFonts(store: AppearanceStore, theme: ImportedTheme): Promise<Record<string, string>> {
-  const entries = await Promise.all((theme.fonts ?? []).map(async font => {
+  const entries = await awaitThemeReads((theme.fonts ?? []).map(async font => {
     const data = await store.read(fontKey(theme.id, font.file));
     // Stored fonts already passed the importing host’s size policy. Recheck the envelope.
     if (!data || !isWoff2(data, data.byteLength)) return refuse('A stored font is not a valid WOFF2 file.', 'stored-font-invalid');
@@ -54,7 +54,7 @@ export function decodeImages(input: unknown, { maxPackageImageBytes }: ThemePack
 /** The stored pictures of an imported theme, by package path, rechecked before they are used. */
 export async function readImages(store: AppearanceStore, theme: ImportedTheme): Promise<Record<string, Uint8Array>> {
   const paths = new Set(theme.backdrop ? [theme.backdrop.light, theme.backdrop.dark] : []);
-  const entries = await Promise.all([...paths].map(async path => {
+  const entries = await awaitThemeReads([...paths].map(async path => {
     const data = await store.read(imageKey(theme.id, path));
     if (!data || !isThemeImage(path, data, data.byteLength)) return refuse('A stored backdrop picture is damaged or missing.', 'stored-image-invalid');
     return [path, data] as const;

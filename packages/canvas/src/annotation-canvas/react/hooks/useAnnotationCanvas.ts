@@ -58,6 +58,8 @@ import {
   deriveSentWarning,
   deriveUndoRedoAvailability,
   describeSubmitFailure,
+  loadSnapshotImage,
+  submitWithDeadline,
 } from './useAnnotationCanvas.controller.js';
 
 const DEFAULT_DOCKED_STYLE = {
@@ -210,6 +212,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
   const [pendingAction, setPendingAction] = useState<AnnotationAction | null>(null);
+  const submitInFlight = useRef(false);
   const [submitAction, setSubmitAction] = useState<AnnotationAction>('send');
   const [submitMenuOpen, setSubmitMenuOpen] = useState(false);
   const [extraFiles, setExtraFiles] = useState<File[]>([]);
@@ -573,6 +576,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
   const lastTextTapRef = useRef<{ id: number; time: number } | null>(null);
 
   function onTextPointerDown(e: ReactPointerEvent, mark: TextMark) {
+    if (submitInFlight.current) return;
     if (editingTextId === mark.id) return;
     e.preventDefault();
     e.stopPropagation();
@@ -789,12 +793,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
     out.height = snap.h;
     const ctx = out.getContext('2d');
     if (!ctx) return null;
-    const bg = await new Promise<HTMLImageElement | null>((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = snap.dataUrl;
-    });
+    const bg = await loadSnapshotImage({ dataUrl: snap.dataUrl });
     if (!bg) return null;
     ctx.fillStyle = resolveAnnotationTheme({ canvas: out }).bg;
     ctx.fillRect(0, 0, out.width, out.height);
@@ -824,11 +823,13 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
       noteTrimmed,
       extraFilesCount: extraFiles.length,
     });
-    if (!canAttemptSend({ sending, canSubmitNow, action, sendDisabled })) return;
-    onToolbarClick?.('annotation_submit', action);
+    if (submitInFlight.current || !canAttemptSend({ sending, canSubmitNow, action, sendDisabled })) return;
+    submitInFlight.current = true;
+    textDragRef.current = null;
     setCaptureWarning(null);
     setPendingAction(action);
     try {
+      onToolbarClick?.('annotation_submit', action);
       let file: File | null = null;
       if (shouldCapture) {
         const capture = await attemptCapture({
@@ -850,12 +851,7 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
       }
       const kind = markKind();
       const payload = buildSubmitPayload({ file, note: noteTrimmed, action, filePath, captureTarget, markKind: kind, bounds: annotationBounds(), extraFiles });
-      const result = await Promise.race([
-        port.onSubmit(payload),
-        new Promise<{ ok: boolean; message?: string }>((resolve) =>
-          setTimeout(() => resolve({ ok: false, message: t('Timed out waiting to submit this annotation.') }), SUBMIT_TIMEOUT_MS),
-        ),
-      ]);
+      const result = await submitWithDeadline({ submission: port.onSubmit(payload), timeoutMs: SUBMIT_TIMEOUT_MS, timeoutMessage: t('Timed out waiting to submit this annotation.') });
       if (!result.ok) {
         setCaptureWarning({ action, message: describeSubmitFailure(result, t) });
         return;
@@ -865,7 +861,11 @@ export function useAnnotationCanvas(options: UseAnnotationCanvasOptions): Annota
       setNote('');
       setExtraFiles([]);
       setPreviewIndex(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : undefined;
+      setCaptureWarning({ action, message: describeSubmitFailure({ ok: false, message }, t) });
     } finally {
+      submitInFlight.current = false;
       setPendingAction(null);
     }
   }

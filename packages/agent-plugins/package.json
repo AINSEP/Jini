@@ -852,7 +852,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs && node scripts/build-office-slides.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit && tsc -p office/pdf/tsconfig.json",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p spreadsheets/tsconfig.json --noEmit ::: tsc -p office/pdf/tsconfig.json\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

@@ -74,3 +74,23 @@ describe('readStreamText', () => {
     expect(DEFAULT_MAX_READ_BYTES).toBe(10 * 1024 * 1024);
   });
 });
+
+it('settles reads attached after EOF or premature closure', async () => {
+  const ended = new PassThrough();
+  ended.resume();
+  const done = new Promise<void>(resolve => ended.once('end', resolve));
+  ended.end();
+  await done;
+  await expect(readStreamText({ input: ended })).resolves.toBe('');
+
+  const closed = new PassThrough();
+  const closing = new Promise<void>(resolve => closed.once('close', resolve));
+  closed.destroy();
+  await closing;
+  await expect(readStreamText({ input: closed })).rejects.toThrow(/closed/);
+
+  const failed = new PassThrough();
+  const error = new Error('read failed');
+  failed.destroy(error);
+  await expect(readStreamText({ input: failed })).rejects.toBe(error);
+});

@@ -7,7 +7,7 @@
  * injected async side effects (`requestSnapshot`, `compositeWithBackground`)
  * rather than being the DOM-free pure geometry that file is scoped to.
  */
-import type { AnnotationAction, AnnotationSubmitDetail, CaptureTarget, MarkTool, PreviewSnapshot, Rect } from '../../types.js';
+import type { AnnotationAction, AnnotationSubmitDetail, AnnotationSubmitResult, CaptureTarget, MarkTool, PreviewSnapshot, Rect } from '../../types.js';
 import { MARK_TOOL_OPTION_RULES, type SubmitOptionRule } from '../../rules.js';
 import type { useRendererT as useT } from '@jini-ai/ui/canvas-support';
 import type { MarkToolOptionController, SubmitOptionController } from './useAnnotationCanvas.js';
@@ -155,6 +155,35 @@ export function buildSubmitPayload(input: {
 /** Falls back to a default failure message when the port resolves `ok:false` with none of its own. */
 export function describeSubmitFailure(result: { ok: boolean; message?: string | undefined }, t: Translate): string {
   return result.message || t('Could not submit this annotation.');
+}
+
+/** The host's submit outcome, or a failed one after `timeoutMs`; the deadline timer is released either way. */
+export async function submitWithDeadline({ submission, timeoutMs, timeoutMessage }: {
+  submission: Promise<AnnotationSubmitResult>;
+  timeoutMs: number;
+  timeoutMessage: string;
+}): Promise<AnnotationSubmitResult> {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      submission,
+      new Promise<AnnotationSubmitResult>((resolve) => {
+        deadline = setTimeout(() => resolve({ ok: false, message: timeoutMessage }), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+/** Decodes a snapshot's data URL; `null` when the image cannot be loaded. */
+export function loadSnapshotImage({ dataUrl }: { dataUrl: string }): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
 }
 
 /** After a successful submit: flags it when capture was attempted but no file made it through (submitted on note/attachments alone). */

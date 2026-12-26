@@ -119,9 +119,16 @@ export function createSlackConnector({
           body: { channel: peer.chatId, text, thread_ts: context, mrkdwn: false, unfurl_links: false, unfurl_media: false },
         });
         return deliveryOutcome(status, data, peer.chatId);
-      } catch {
+      } catch (error) {
         // Delivery may have succeeded despite a transport interruption.
-        return { kind: 'uncertain' };
+        let errorClass = 'Error';
+        try {
+          const name = error?.name;
+          if (['AbortError', 'TimeoutError', 'TypeError', 'SyntaxError'].includes(name)) errorClass = name;
+        } catch {
+          // A thrown value can have an unreadable name. Delivery is still uncertain.
+        }
+        return { kind: 'uncertain', errorClass };
       }
     },
   };

@@ -234,3 +234,17 @@ export function resolveAdminKit(input: AdminKitInput): AdminKit {
   const checked = kit as Record<string, unknown>;
   return (Object.keys(overrides).length ? withOverrides(checked, overrides) : checked) as unknown as AdminKit;
 }
+
+/** Validate screen overrides before applying them to the inherited component slots. */
+export function scopeAdminKit(kit: AdminKit, components: Partial<AdminKit['components']>): AdminKit {
+  const issues: AdminKitIssue[] = [];
+  for (const [name, value] of Object.entries(components)) {
+    const member = Object.hasOwn(kitMembers.components.members, name)
+      ? (kitMembers.components.members as Members)[name] : undefined;
+    if (member) inspectMember(value, member, `components.${name}`, issues);
+    else issues.push({ path: `components.${name}`, problem: 'invalid', expected: 'component' });
+  }
+  throwForIssues(issues);
+  const scoped = withOverrides(kit.components as unknown as Record<string, unknown>, components);
+  return withOverrides(kit as unknown as Record<string, unknown>, { components: scoped }) as unknown as AdminKit;
+}
