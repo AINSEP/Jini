@@ -217,3 +217,44 @@ test('the CLI aggregates violations across YAML files and exits nonzero', t => {
   assert.equal(passed.status, 0, passed.stderr);
   assert.match(passed.stdout, /CI workflow guard: ok/);
 });
+
+const mark = ' # ci-release-chain: builds what ships';
+const shipJob = (chain, after = '') => `on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - name: check
+        run: pnpm lint
+      - id: package
+        name: package${chain}
+        run: ./package.sh
+${after}`;
+const rules = source => inspectWorkflow(file, source).map(finding => `${finding.step}: ${finding.rule}`);
+
+test('a marked release build step may stop after a failure, and later checks may require it', () => {
+  const after = `      - name: verify
+        if: ${expression("!cancelled() && steps.package.outcome == 'success'")}
+        run: ./verify.sh
+`;
+  assert.deepEqual(rules(shipJob(mark, after)), []);
+  assert.deepEqual(rules(shipJob('', after)), ['package: check-skipped', 'verify: check-skipped']);
+});
+
+test('the release build mark is refused on a check and in a job that ships nothing', () => {
+  assert.deepEqual(rules(shipJob(mark).replace('./package.sh', 'pnpm test')),
+    ['package: release-chain', 'package: check-skipped']);
+  assert.deepEqual(rules(shipJob(mark).replace('    environment: release\n', '')),
+    ['package: release-chain', 'package: check-skipped']);
+});
+
+test('setup commands and shell conditions are not checks', () => {
+  for (const setup of ['npm config set script-shell bash', "psql postgresql://localhost/postgres -c 'CREATE DATABASE suite'"]) {
+    const db = `      - id: db
+        if: ${expression(runAfterFailure)}
+        run: ${JSON.stringify(setup)}`;
+    assert.deepEqual(fixture([lint, db, step('pnpm test', "!cancelled() && steps.db.outcome == 'success'")]), []);
+  }
+  assert.deepEqual(fixture([step('if grep -q a log && ! grep -q b log; then echo found; fi', runAfterFailure)]), []);
+});

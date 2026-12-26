@@ -1,5 +1,7 @@
 [
   "firebase",
+  "fly",
+  "flyctl",
   "netlify",
   "serverless",
   "vercel",

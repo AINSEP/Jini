@@ -274,4 +274,9 @@ The command reports all findings with the workflow file, job and step. It checks
 
 Checkout, toolchain and install steps can use normal setup gating. Checks may explicitly require a setup step to have succeeded. Publish, deploy, release, tag and push steps may stop on failure and must be gated on success. The guard analyzes workflow and package script text, so it cannot see commands generated at runtime or hidden in external actions or shell scripts.
 
+A build, signing, packaging or checksum step that a release depends on may also stop after a failure. Put a
+trailing `# ci-release-chain: <reason>` comment on one of its YAML properties. The mark counts only in a job that
+publishes, deploys or releases, that such a job needs, or that uses a deployment `environment`. It is refused on a
+step that runs tests, lint or type checks. Later checks may require a marked step to have succeeded.
+
 To document a deliberate exception, put `# ci-guard-exception <rule>: <reason>` on the affected YAML property. Use the rule identifier from the finding.

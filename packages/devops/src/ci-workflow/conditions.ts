@@ -43,6 +43,8 @@ export type Failure = { step?: string; need?: string; tolerated?: boolean; setup
 export interface PriorStep {
   step: string;
   gate: Expression;
+  /** A declared step of the release build chain. */
+  chain?: boolean;
 }
 type Status = 'success' | 'failure' | 'skipped';
 type State = { failure?: Failure | undefined; steps?: ReadonlyMap<string, Status> | undefined };
@@ -80,11 +82,14 @@ function evaluate(expression: Expression, state: State, value: (atom: string) =>
     : left || evaluate(expression.right, state, value, job);
 }
 
-function simulate(prior: PriorStep[], value: (atom: string) => boolean, failure?: Failure): State | undefined {
+type Simulation = { failure?: Failure | undefined; chainContinues?: boolean };
+
+function simulate(prior: PriorStep[], value: (atom: string) => boolean, { failure, chainContinues }: Simulation = {}): State | undefined {
   const steps = new Map<string, Status>();
   const state: State = { steps, failure: failure?.need ? failure : undefined };
   for (const step of prior) {
-    const runs = evaluate(step.gate, state, value);
+    // A chain step may stop after an unrelated failure; what is checked on its output is judged as if it ran.
+    const runs = evaluate(step.gate, step.chain && chainContinues ? { steps } : state, value);
     if (step.step !== failure?.step) {
       steps.set(step.step, runs ? 'success' : 'skipped');
       continue;
@@ -108,14 +113,14 @@ function skipsCheck({ expression, failure, prior = [] }: Scenario, value: (atom:
   const before = simulate(prior, value) ?? {};
   if (!evaluate(expression, before, value)) return false;
   // Explicit setup prerequisites can block a check. Implicit job-wide success still cannot.
-  const after = failure.setup ? { ...before, failure } : simulate(prior, value, failure);
+  const after = failure.setup ? { ...before, failure } : simulate(prior, value, { failure, chainContinues: true });
   return !!after && !evaluate(expression, after, value);
 }
 
 function runsRelease({ expression, failure, job = 'true', prior = [] }: Scenario, value: (atom: string) => boolean): boolean {
   const jobFailure = failure.need ? failure : undefined;
   if (!evaluate(job, { failure: jobFailure }, value, true)) return false;
-  const after = simulate(prior, value, failure);
+  const after = simulate(prior, value, { failure });
   return !!after && evaluate(expression, after, value);
 }
 

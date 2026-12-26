@@ -103,7 +103,8 @@ const deployRunner = /^(?:(?:npx|pnpm exec|npm exec)\s+)?([\w-]+)\s+deploy\b/;
 const deploymentRunners: ReadonlySet<string> = new Set(JSON.parse(
   readFileSync(new URL('../../workflow-policy/deployment-runners.json', import.meta.url), 'utf8'),
 ) as string[]);
-const setupTool = /^(?:git\s+(?:(?:-c|-C)\s+(?:"[^"]*"|'[^']*'|\S+)\s+)*(?:checkout|clone|config)\b|.*\bplaywright install\b|corepack enable\b|tsc\b(?!.*--noEmit)|vite build\b|node\b.*\s(?:\S*\/)?(?:build(?:-[\w-]+)?|pack-[\w-]+-tarballs)\.[cm]?[jt]s\b|tar\s+-[a-z]*c[a-z]*\b)/;
+// A database made for a suite and a package manager setting prepare checks; they are not checks.
+const setupTool = /^(?:(?:npm|pnpm|yarn)\s+config\s+set\b|createdb\b|psql\b.*\bCREATE DATABASE\b|git\s+(?:(?:-c|-C)\s+(?:"[^"]*"|'[^']*'|\S+)\s+)*(?:checkout|clone|config)\b|.*\bplaywright install\b|corepack enable\b|tsc\b(?!.*--noEmit)|vite build\b|node\b.*\s(?:\S*\/)?(?:build(?:-[\w-]+)?|pack-[\w-]+-tarballs)\.[cm]?[jt]s\b|tar\s+-[a-z]*c[a-z]*\b)/;
 
 function isDeploymentCommand(text: string): boolean {
   const runner = deployRunner.exec(text)?.[1];
@@ -135,6 +136,15 @@ function chainedCheck(command: Command, origin: string): boolean {
   // Build scripts can sequence artifact generation. Recognizable checks inside them still run independently.
   if (!/#build(?::[^ ]+)?$/.test(origin)) return true;
   return /\b(?:test|lint|typecheck|check|validate|eslint|vitest|jest|mocha|pytest|--noEmit)\b/i.test(command.text);
+}
+
+const checkScript = /^(?:test|lint|typecheck|type-check|check|validate|coverage|e2e|smoke|gates?)(?:[:.-]|$)/;
+const checkTool = /\b(?:vitest|jest|mocha|pytest|eslint|oxlint|tsrs|semgrep|playwright test)\b|\bnode\b.*\s--test\b|\btsc\b.*--noEmit\b|\bnode\b.*\s(?:\S*\/)?(?:test|smoke|lint)[\w.-]*\.[cm]?[jt]s\b/;
+
+/** Whether the source runs tests, lint or type checks, directly or through a package script. */
+export function runsChecks(source: string, directory: string, manifests: Manifest[]): boolean {
+  return walkCommands(source, directory, manifests).some(({ command }) =>
+    checkScript.test(packageCommand(command.args)?.script ?? '') || checkTool.test(command.text));
 }
 
 export function isSetup(source: string): boolean {
@@ -173,13 +183,27 @@ function wrappedChecks(command: Command): string[] {
   return runner > 0 && wrapped && command.args[0] === 'node' ? unquote(wrapped).split(' ::: ') : [];
 }
 
+// `if a && b; then` is one shell condition, and its failure never fails the step.
+function shellConditions(list: Command[]): Set<Command> {
+  const result = new Set<Command>();
+  let open = false;
+  for (const command of list) {
+    open ||= /^(?:if|elif|while|until)$/.test(command.args[0] ?? '');
+    if (open) result.add(command);
+    if (command.next !== '&&' && command.next !== '||') open = false;
+  }
+  return result;
+}
+
 function walkCommands(source: string, directory: string, manifests: Manifest[]): Invocation[] {
   const visited = new Set<string>();
   const result: Invocation[] = [];
   function inspect(body: string, cwd: string, origin: string): void {
     let previousCheck: Command | undefined;
-    commands(body).forEach(command => {
-      const check = chainedCheck(command, origin);
+    const list = commands(body);
+    const conditions = shellConditions(list);
+    list.forEach(command => {
+      const check = !conditions.has(command) && chainedCheck(command, origin);
       result.push({ command, previousCheck: check ? previousCheck : undefined, origin });
       if (check) previousCheck = command;
       if (command.next !== '&&') previousCheck = undefined;
