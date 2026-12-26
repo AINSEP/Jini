@@ -161,6 +161,7 @@ export function createSqliteMemoryStore({ db, timeZone = 'UTC' }: { db: MemorySq
     restore: (ref: MemoryRef, access: MemoryAccess = {}) => db.transaction(() => hydrate(setDeleted(db, ref, false, access))).immediate(),
     markUsed,
     useProcedure: (id: string, access?: MemoryAccess) => markUsed({ type: 'procedure', id }, access),
+    importTransaction: (work: () => void) => db.transaction(work).immediate(),
     importNote(input: Omit<SaveNote, 'id'>, { id, createdBy }: { id: string; createdBy: string }): boolean {
       return db.transaction(() => {
         const record = insertRecord(db, parseSave({ ...input }), nonblank(id, 'id', 200), { createdBy }, true);

@@ -93,3 +93,27 @@ it('refuses a legacy directory redirected outside its data root', async () => {
   });
   expect(store.list()).toEqual([]);
 });
+
+it('infers ordered metadata without changing ambiguous text and reuses relative IDs after a folder moves', async () => {
+  const body = '---\nCost: 10.5 USD\nDue: 2026-02-15\nReady: true\nReminder: 09:30\nWindow: PT90M\nIds: [9,10]\nCode: 009 \nAmbiguous: 03/02/2026\n---\n# Receipt\n';
+  const before = path.join(folder, 'before');
+  const after = path.join(folder, 'after');
+  await fs.mkdir(before);
+  await fs.writeFile(path.join(before, 'receipt.md'), body);
+  const owner = { store, createdBy: 'operator' };
+  expect(await importMarkdownMemory({ ...owner, source: { folder: before } })).toMatchObject({ imported: 1 });
+  const hit = store.search({ query: 'receipt' })[0]!;
+  expect(store.read(hit)).toMatchObject({ body, fields: [
+    { name: 'Ambiguous', type: 'text', value: '03/02/2026' },
+    { name: 'Code', type: 'text', value: '009 ' },
+    { name: 'Cost', type: 'number', unit: 'USD', value: 10.5 },
+    { name: 'Due', type: 'date', value: '2026-02-15' },
+    { name: 'Ids', type: 'list', itemType: 'number', value: [9, 10] },
+    { name: 'Ready', type: 'boolean', value: true },
+    { name: 'Reminder', type: 'time', value: '09:30' },
+    { name: 'Window', type: 'duration', value: 'PT90M' },
+  ] });
+  await fs.rename(before, after);
+  expect(await importMarkdownMemory({ ...owner, source: { folder: after } })).toMatchObject({ imported: 0, alreadyPresent: 1 });
+  expect(await fs.readFile(path.join(after, 'receipt.md'), 'utf8')).toBe(body);
+});
