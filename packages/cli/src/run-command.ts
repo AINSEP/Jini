@@ -117,7 +117,10 @@ export async function runCancelCommand({ args, resolveBaseUrl: resolveBaseUrlPor
 /** Cap on total buffered-but-not-yet-frame-terminated SSE text — a daemon that never sends a blank-line frame terminator must not grow this without bound (retains the historical 10 MiB-sized text cap; TextDecoder output is measured in UTF-16 units). */
 const MAX_SSE_BUFFER_CHARS = 10 * 1024 * 1024;
 
-/** Reads complete records and cancels the response when the consumer stops early. */
+/**
+ * At EOF, after it reads complete records, this adapter releases the lock without canceling the host's body.
+ * When the consumer stops early, cancel before releasing the lock so the response closes promptly.
+ */
 async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array> }): AsyncGenerator<string> {
   const reader = body.getReader();
   let ended = false;
