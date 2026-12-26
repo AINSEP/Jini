@@ -13,7 +13,7 @@ export function useNativeDialog(required: DialogProps, optional: {
 } = {}) {
   const dialogRef = useRef<HTMLDialogElement>(null), opener = useRef<Element | null>(null), titleId = useId();
   const attrs = useControlAttrs(required, { part: 'dialog' });
-  const closeLabel = required.closeIcon && !required.closeLabel?.trim() ? 'Close' : required.closeLabel ?? 'Close';
+  const closeLabel = closeActionLabel(required);
   const closeAttrs = childControlAttrs({ parent: required, attrs, action: 'close' }, { label: closeLabel });
   const frameAttrs = required.agentHandle === false || required.attrs?.['data-agent-private'] !== undefined ? attrs : required.attrs;
   useImperativeHandle(required.ref, () => dialogRef.current!, []);
@@ -48,6 +48,10 @@ export function useNativeDialog(required: DialogProps, optional: {
       // outside the dialog's box is a backdrop click.
       onClick: (event: MouseEvent<HTMLDialogElement>) => { if (event.target === event.currentTarget && !required.pending && isOutsideBox(event)) required.onClose({}); } } };
 }
+function closeActionLabel({ closeIcon, closeLabel }: DialogProps): string {
+  return closeIcon && !closeLabel?.trim() ? 'Close' : closeLabel ?? 'Close';
+}
+
 function restoreDialogFocus({ opener }: { opener: Element | null }, _optional: Record<string, never> = {}) {
   if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
 }
