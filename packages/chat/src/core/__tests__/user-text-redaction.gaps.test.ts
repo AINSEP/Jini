@@ -51,8 +51,8 @@ describe('redactUserText', () => {
     expect(redactUserText({ text: safe })).toEqual({ text: safe, secretRedacted: false, count: 0 });
   });
 
-  it('requires an identifier boundary for a fixed-length vendor key', () => {
-    const key = 'AKIA' + 'A1B2C3D4E5F6G7H8';
+  it.each(['AKIA', 'ASIA'])('requires an identifier boundary for a fixed-length vendor key with prefix %s', prefix => {
+    const key = prefix + 'A1B2C3D4E5F6G7H8';
     const identifier = `prefix_${key}_suffix`;
     expect(redactUserText({ text: identifier })).toEqual({ text: identifier, secretRedacted: false, count: 0 });
     expect(redactUserText({ text: `use ${key}` }).text).toBe('use [token removed]');

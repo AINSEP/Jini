@@ -578,9 +578,27 @@ export interface RedactionPolicy {
    *  field labels ("API token": "Token de API") and placeholders (`Authorization: Bearer <API_KEY>`)
    *  are not owner secrets. Applies vendor key formats, PEM, JWT and `additionalRules` only. */
   readonly vendorOnly?: boolean;
+  /** Require whole identifiers for fixed-width access key IDs in chat. Diagnostic scans still
+   * mask these shapes inside larger strings, where they may be concatenated with other fields. */
+  readonly wholeAccessKeyIds?: boolean;
   /** Opt in only for text a person reads back as they wrote it: a bare `password={pwd}` template,
    *  quoted or not, stays. Logs, saved errors and exports stay strict. Applies to the default scan only. */
   readonly keepPlaceholders?: boolean;
+}
+
+const WHOLE_ACCESS_KEY_RULES = new Map(
+  VENDOR_KEY_RULES.filter(rule => rule.prefixes.some(prefix => prefix === "AKIA" || prefix === "ASIA")).map(rule => [rule.pattern, {
+    ...rule, pattern: new RegExp(String.raw`(?<!\w)(?:${rule.pattern.source})(?!\w)`, rule.pattern.flags),
+  }] as const),
+);
+
+function textRules(policy: RedactionPolicy): readonly BuiltInRule[] {
+  const builtIn = policy.keepPlaceholders
+    ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
+      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
+    : REDACTION_RULES;
+  if (!policy.wholeAccessKeyIds) return builtIn;
+  return builtIn.map(rule => WHOLE_ACCESS_KEY_RULES.get(rule.pattern) ?? rule);
 }
 
 // Context rules guess from labels/headers/prose; on public package files they only produce false
@@ -606,10 +624,7 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
   }
 
   // Preserve the original policy slot: vendor/JWT matches take precedence over host formats.
-  const builtIn = policy.keepPlaceholders
-    ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
-      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
-    : REDACTION_RULES;
+  const builtIn = textRules(policy);
   const applicationRuleSlot = builtIn.findIndex(rule => rule.kind === "bearer_token");
   const rules = [
     ...builtIn.slice(0, applicationRuleSlot),

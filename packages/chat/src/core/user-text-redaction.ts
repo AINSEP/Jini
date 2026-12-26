@@ -26,7 +26,7 @@ const REMOVED = '[token removed]';
 const INTERNAL_REMOVED = '[REDACTED:chat_secret]';
 const REDACTION_MARKER = /\[REDACTED:[^\[\]\r\n]+\]/g;
 /** A person's own template (`password={pwd}`) is read back as typed; logs and errors stay strict. */
-const chatPolicy = () => ({ additionalRules: CHAT_RULES, keepPlaceholders: true });
+const chatPolicy = () => ({ additionalRules: CHAT_RULES, keepPlaceholders: true, wholeAccessKeyIds: true });
 const CHAT_RULES: readonly RedactionRule[] = [
   { kind: 'chat_key', pattern: /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{16,}/g, replacement: () => INTERNAL_REMOVED },
   // Kept on top of the shared Slack rule: that rule refuses a token preceded by `-` (e.g. a URL path
