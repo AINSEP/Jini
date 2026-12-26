@@ -1,3 +1,4 @@
+import { ToolInputError } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
 import type { KeyAttachments } from '@jini-ai/core/contracts/site/project-key-attachments';
 import type { VaultRecord, VaultRepoPort } from '@jini-ai/core/contracts/vault';
@@ -76,6 +77,14 @@ it('a failing grant inventory is reported once and lists nothing', async () => {
   expect(await view.list({ workspaceId: 'project', kind: 'custom', ownerKey: 'owner', principalId: null })).toEqual([]);
   expect(report).toHaveBeenCalledTimes(1);
   expect(report).toHaveBeenCalledWith({ kind: 'list', error });
+});
+
+it('an over-cap grant inventory is refused in its own words, not listed as empty', async () => {
+  const { view, attachments, report } = grantedView({ rows: [row('a')], granted: ['a'] });
+  const error = new ToolInputError({ message: 'over cap' });
+  vi.mocked(attachments.keysFor).mockRejectedValueOnce(error);
+  await expect(view.list({ workspaceId: 'project', kind: 'custom', ownerKey: 'owner', principalId: null })).rejects.toBe(error);
+  expect(report).toHaveBeenCalledExactlyOnceWith({ kind: 'list', error });
 });
 
 it('findByLabel resolves a granted label, misses an unknown one, and reports a failing lookup', async () => {
