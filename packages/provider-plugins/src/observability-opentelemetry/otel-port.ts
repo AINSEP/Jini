@@ -114,9 +114,9 @@ const EXCEPTION_TOKEN = {
  regex: /(?<![\w-])(?:(?:[a-z][a-z0-9]{1,15}[-_])?(?:tok(?:en)?|key|secret)[-_]|gh[pousr]_|sk[-_])(?=[\w-]*[a-z])(?=[\w-]*[0-9])[\w-]{12,}/gi,
 };
 
-/** What a failure says about itself: its type, its code, and its message and stack masked. */
+/** Export the type and code. Only an explicit opt-in adds masked messages and stacks. */
 function exceptionAttributes({ ctx, error, type }: { ctx: OtelCtx; error: unknown; type: string }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Attributes {
- const { message, stack } = ctx.includeExceptionText
+ const { message, stack } = ctx.includeExceptionText === true
   ? redactThrownText({ error }, { exactSecrets, extraPatterns: [EXCEPTION_TOKEN] })
   : { message: null, stack: null };
  const code = exportName((error as { code?: unknown } | null | undefined)?.code, { exactSecrets });
