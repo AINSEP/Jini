@@ -178,9 +178,10 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
       filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
     });
     const statuses: unknown[] = [];
-    (await f.lifecycle.stream({ runId: run.id, onEvent: event => {
+    const subscription = await f.lifecycle.stream({ runId: run.id, onEvent: event => {
       if (event.kind === 'agent' && event.payload.type === 'status') statuses.push(event.payload);
-    } })).unsubscribe();
+    } });
+    if (subscription.kind === 'ok') subscription.unsubscribe();
     expect(f.children).toHaveLength(1);
     expect(f.children[0]!.args).not.toContain('--replay-user-messages');
     expect(statuses).toContainEqual(expect.objectContaining({ label: 'native_delete_approval_unsupported',
