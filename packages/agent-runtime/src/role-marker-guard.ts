@@ -24,7 +24,9 @@ export interface RoleMarkerGuard {
   feedText(requiredArgs: { text: string }): string;
   /** Releases the unconfirmed suffix when this message ends. */
   flush(): string;
+  /** Whether a fabricated marker was detected (further text is dropped). */
   readonly contaminated: boolean;
+  /** If contaminated, the warning event to emit. `null` if clean. */
   warningEvent(): RoleMarkerWarningEvent | null;
 }
 
@@ -61,6 +63,8 @@ function consumeText({ text, prefix }: { text: string; prefix: string }) {
 export function createRoleMarkerGuard({ messageId }: { messageId: string }, _optional: Record<string, never> = {}): RoleMarkerGuard {
   let prefix = 'indent';
   let pending: string[] = [];
+  // Every confirmed match includes `##` and a role, so its trimmed marker is nonempty.
+  // A non-null marker is the contamination state as well as the warning payload.
   let marker: string | null = null;
 
   function flush(): string {

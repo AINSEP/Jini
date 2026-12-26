@@ -521,6 +521,7 @@ function handleMessageStart(s: StreamCtx, { ev }: { ev: Record<string, unknown> 
   if (isRecord(ev.message) && typeof ev.message.model === 'string') s.onEvent({ type: 'status', label: 'model', model: ev.message.model });
   flushPendingArtifactText(s);
   flushRoleText(s);
+  // Clean up per-message role-marker guard from the previous message.
   s.roleGuards.clear();
   s.currentMessageId = isRecord(ev.message) && typeof ev.message.id === 'string' ? ev.message.id : null;
   // New message boundary — see `anonymousMessageEpoch`'s declaration.
