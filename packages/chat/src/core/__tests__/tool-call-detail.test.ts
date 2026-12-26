@@ -72,11 +72,36 @@ describe('describeToolCallDetail', () => {
     },
   );
 
+  it('keeps the reference when translating a wrapped disconnected-page refusal', () => {
+    const reference = '(error ERR-1234-5678-90AB-CDEF)';
+    const raw = 'Error: HTTP 422: TOOL_EXECUTION_FAILED: frontend_disconnected (retryable): retry. ' + reference;
+    const required = { input: {}, result: { content: raw, isError: true } };
+    expect(describeToolCallDetail(required).outputText).toBe(
+      'The page this step needed was not connected, so the step may not have finished. If this keeps happening, reload the page. ' + reference);
+    expect(describeToolCallDetail(required, { resultPresentation: 'copy-diagnostic' }).outputText).toBe(raw);
+  });
+
   it('leaves a successful or merely mentioning result with the disconnect code unchanged', () => {
     const success = 'frontend_disconnected (retryable): quoted in a log file';
     expect(describeToolCallDetail({ input: {}, result: { content: success, isError: false } }).outputText).toBe(success);
     const mention = 'grep matched: frontend_disconnected (retryable): in daemon.log';
     expect(describeToolCallDetail({ input: {}, result: { content: mention, isError: true } }).outputText).toBe(mention);
+  });
+
+  it('shows the message and reference of a refusal and keeps the protocol code for copying', () => {
+    const message = 'The record could not be found. (error ERR-1234-5678-90AB-CDEF)';
+    const raw = `HTTP 400: BAD_REQUEST: ${message}`;
+    const required = { input: undefined, result: { content: raw, isError: true } };
+    expect(describeToolCallDetail(required).outputText).toBe(message);
+    expect(describeToolCallDetail(required, { resultPresentation: 'copy-diagnostic' }).outputText).toBe(raw);
+  });
+
+  it('shows a refusal with no protocol code and keeps the status for copying', () => {
+    const message = 'Please sign in. (error ERR-1234-5678-90AB-CDEF)';
+    const raw = 'HTTP 401: ' + message;
+    const required = { input: undefined, result: { content: raw, isError: true } };
+    expect(describeToolCallDetail(required).outputText).toBe(message);
+    expect(describeToolCallDetail(required, { resultPresentation: 'copy-diagnostic' }).outputText).toBe(raw);
   });
 
   it('keeps an error result visible as the output', () => {

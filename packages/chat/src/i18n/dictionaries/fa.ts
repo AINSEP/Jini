@@ -210,6 +210,7 @@ export const FA: ChatDictionary = {
   "This action could not be delivered: {reason}": "ارسال این اقدام ممکن نبود: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "این اقدام برای عامل است، اما برنامه هنوز ارسال زندهٔ اقدامات را راه‌اندازی نکرده است.",
   "This question expired": "مهلت این پرسش تمام شد",
+  "The server restarted before the run finished.": "سرور پیش از پایان اجرا دوباره راه‌اندازی شد.",
   "This turn failed.": "این نوبت ناموفق بود.",
   "Todos": "کارها",
   "Tool call": "فراخوانی ابزار",

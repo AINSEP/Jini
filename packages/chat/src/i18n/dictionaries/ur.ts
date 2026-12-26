@@ -210,6 +210,7 @@ export const UR: ChatDictionary = {
   "This action could not be delivered: {reason}": "یہ کارروائی پہنچائی نہیں جا سکی: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "یہ کارروائی ایجنٹ کے لیے ہے، لیکن ایپ نے براہِ راست ترسیل ابھی ترتیب نہیں دی۔",
   "This question expired": "اس سوال کی مدت ختم ہو گئی",
+  "The server restarted before the run finished.": "کام مکمل ہونے سے پہلے سرور دوبارہ شروع ہو گیا۔",
   "This turn failed.": "یہ باری ناکام رہی۔",
   "Todos": "کاموں کی فہرست",
   "Tool call": "ٹول کال",

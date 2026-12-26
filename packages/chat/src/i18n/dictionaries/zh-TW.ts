@@ -210,6 +210,7 @@ export const ZH_TW: ChatDictionary = {
   "This action could not be delivered: {reason}": "無法傳遞此動作：{reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "此動作是給代理程式的，但主應用程式尚未設定即時動作轉送。",
   "This question expired": "此問題已過期",
+  "The server restarted before the run finished.": "執行尚未結束，伺服器就已重新啟動。",
   "This turn failed.": "本輪對話失敗。",
   "Todos": "待辦事項",
   "Tool call": "工具呼叫",

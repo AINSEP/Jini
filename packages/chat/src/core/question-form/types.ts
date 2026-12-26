@@ -55,6 +55,7 @@ export interface FormOption {
   label: string;
   value: string;
   description?: string;
+  danger?: boolean;
 }
 
 export interface FormQuestion {

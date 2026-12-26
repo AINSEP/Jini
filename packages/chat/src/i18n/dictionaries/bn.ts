@@ -210,6 +210,7 @@ export const BN: ChatDictionary = {
   "This action could not be delivered: {reason}": "এই কাজটি পাঠানো যায়নি: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "এই কাজটি এজেন্টের জন্য, কিন্তু অ্যাপ এখনও লাইভ কাজ পাঠানোর ব্যবস্থা করেনি।",
   "This question expired": "এই প্রশ্নের মেয়াদ শেষ হয়েছে",
+  "The server restarted before the run finished.": "কাজটি শেষ হওয়ার আগে সার্ভারটি পুনরায় চালু হয়েছে।",
   "This turn failed.": "এই পালা ব্যর্থ হয়েছে।",
   "Todos": "কাজের তালিকা",
   "Tool call": "টুল কল",

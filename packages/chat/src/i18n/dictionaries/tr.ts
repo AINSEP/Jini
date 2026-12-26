@@ -210,6 +210,7 @@ export const TR: ChatDictionary = {
   "This action could not be delivered: {reason}": "Bu işlem iletilemedi: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Bu işlem aracıya yönelik, ancak uygulama henüz canlı işlem aktarımını kurmadı.",
   "This question expired": "Bu sorunun süresi doldu",
+  "The server restarted before the run finished.": "Çalıştırma tamamlanmadan önce sunucu yeniden başlatıldı.",
   "This turn failed.": "Bu konuşma turu başarısız oldu.",
   "Todos": "Yapılacaklar",
   "Tool call": "Araç çağrısı",

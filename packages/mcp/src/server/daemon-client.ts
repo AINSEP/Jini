@@ -11,7 +11,7 @@
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { readCommandInputRecovery, ToolInputError, type CommandInputRecovery } from '@jini-ai/core';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
-import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
 /** Request deadline. Generous enough for a slow tool call, short enough that a stalled daemon doesn't hang a stdio server turn forever. */
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -181,8 +181,17 @@ function formatDaemonHttpError({ status, data }: { status: number; data: unknown
   const envelope = data as DaemonErrorEnvelope;
   const code = typeof envelope?.error?.code === 'string' ? envelope.error.code : undefined;
   const rawMessage = typeof envelope?.error?.message === 'string' ? envelope.error.message : undefined;
-  const detail = [code, rawMessage].filter(value => value !== undefined).join(': ');
+  const message = refusalMessage({ status, message: rawMessage, requestId: envelope?.error?.requestId });
+  const detail = [code, message].filter(value => value !== undefined).join(': ');
   return safeDiagnostic({ text: detail ? `HTTP ${status}: ${detail}` : `HTTP ${status}` }, options);
+}
+
+function refusalMessage({ status, message, requestId }: {
+  status: number; message: string | undefined; requestId: unknown;
+}): string | undefined {
+  if (status < 400 || status >= 500 || !message) return message;
+  if (!isIncidentId(requestId) || requestId === UNAVAILABLE_ERROR_ID) return message;
+  return message.includes(requestId) ? message : formatIncidentCopy({ message, reference: requestId });
 }
 
 /** Constructed only while decoding a typed response from the configured authenticated daemon. */

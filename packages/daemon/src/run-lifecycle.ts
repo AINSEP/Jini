@@ -1,6 +1,7 @@
 import { createRunFailureTrace } from './run-failure-trace.js';
 import { guardedSecretsRead, MASK_RUN_TEXT, type ExactSecretsReader, type MaskingLifecycle, type RunTextMask } from './run-exact-secrets.js';
 import { redactSecrets } from '@jini-ai/core/redaction';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `RunLifecycle` — start/stream/cancel/resume a run keyed on an opaque
@@ -144,7 +145,7 @@ export interface RunLifecycle {
   /** The local failure-only trace of a retained run. Optional on custom lifecycle implementations. */
   readFailureTrace?: ReturnType<typeof createRunFailureTrace>['readFailureTrace'];
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */
-  rehydrate(_args: Record<string, never>): Promise<void>;
+  rehydrate(_args: Record<string, never>, options?: { reporter?: Pick<ErrorReporter, 'record'> | undefined }): Promise<void>;
   /**
    * Permanently removes the stored events of runs that ended before `endedBefore` (epoch ms). Nothing
    * calls it by itself: a host that shows saved chats or usage from stored events would lose them.

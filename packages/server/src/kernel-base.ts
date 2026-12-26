@@ -151,6 +151,17 @@ function tracedIfConfigured(
   return { lifecycle: traced, disposeTracing: traced.dispose };
 }
 
+async function initializeKernelLifecycle(input: Parameters<typeof tracedIfConfigured>[0]) {
+  const result = tracedIfConfigured(input);
+  try {
+    await result.lifecycle.rehydrate({}, { reporter: input.errors?.reporter });
+    return result;
+  } catch (error) {
+    try { result.disposeTracing(); } catch { /* Keep the boot failure. */ }
+    throw error;
+  }
+}
+
 async function closeFailedAcquisition(
   { featureConnection, opened }: { featureConnection: SqliteDb | undefined; opened: readonly ClosableEventLog[] },
   { agentRuntime, disposeTracing }: { agentRuntime?: NativeAgentRuntime | undefined; disposeTracing?: () => void } = {},
@@ -278,8 +289,9 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
     }
 
     const journal = createRunByteJournal({ eventLog: journalEventLog });
-    const { lifecycle, disposeTracing } = tracedIfConfigured({ lifecycle: createKernelLifecycle({ eventLog, options }), aiTrace: options.aiTrace, errors: options.errors });
-    await lifecycle.rehydrate({});
+    const { lifecycle, disposeTracing } = await initializeKernelLifecycle({
+      lifecycle: createKernelLifecycle({ eventLog, options }), aiTrace: options.aiTrace, errors: options.errors,
+    });
     return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection, opened });

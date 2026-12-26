@@ -210,6 +210,7 @@ export const AR: ChatDictionary = {
   "This action could not be delivered: {reason}": "تعذّر إيصال هذا الإجراء: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "هذا الإجراء موجّه إلى الوكيل، لكن التطبيق لم يهيّئ تمرير الإجراءات مباشرة بعد.",
   "This question expired": "انتهت صلاحية هذا السؤال",
+  "The server restarted before the run finished.": "أُعيد تشغيل الخادم قبل اكتمال التشغيل.",
   "This turn failed.": "فشلت هذه الجولة.",
   "Todos": "المهام",
   "Tool call": "استدعاء أداة",

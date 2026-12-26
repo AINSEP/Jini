@@ -210,6 +210,7 @@ export const KO: ChatDictionary = {
   "This action could not be delivered: {reason}": "이 작업을 전달하지 못했습니다: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "에이전트용 작업이지만 호스트에 실시간 작업 전달이 설정되어 있지 않습니다.",
   "This question expired": "이 질문은 만료되었습니다",
+  "The server restarted before the run finished.": "실행이 끝나기 전에 서버가 다시 시작되었습니다.",
   "This turn failed.": "이번 대화 차례가 실패했습니다.",
   "Todos": "할 일",
   "Tool call": "도구 호출",

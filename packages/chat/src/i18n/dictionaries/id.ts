@@ -210,6 +210,7 @@ export const ID: ChatDictionary = {
   "This action could not be delivered: {reason}": "Tindakan tidak dapat dikirim: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Tindakan ini ditujukan untuk agen, tetapi aplikasi belum menyediakan penerusan tindakan secara langsung.",
   "This question expired": "Pertanyaan ini sudah kedaluwarsa",
+  "The server restarted before the run finished.": "Server dimulai ulang sebelum proses selesai.",
   "This turn failed.": "Giliran ini gagal.",
   "Todos": "Daftar tugas",
   "Tool call": "Panggilan alat",

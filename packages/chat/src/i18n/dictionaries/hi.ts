@@ -210,6 +210,7 @@ export const HI: ChatDictionary = {
   "This action could not be delivered: {reason}": "यह कार्रवाई पहुँचाई नहीं जा सकी: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "यह कार्रवाई एजेंट के लिए है, लेकिन ऐप में लाइव कार्रवाई रिले अभी सेट नहीं है।",
   "This question expired": "इस प्रश्न की समय-सीमा समाप्त हो गई",
+  "The server restarted before the run finished.": "काम पूरा होने से पहले सर्वर फिर से शुरू हो गया।",
   "This turn failed.": "यह चरण विफल रहा।",
   "Todos": "कामों की सूची",
   "Tool call": "टूल कॉल",

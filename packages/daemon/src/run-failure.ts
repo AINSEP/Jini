@@ -144,7 +144,8 @@ export function terminalEvidence(record: RunRecord, input: FinishRunInput): Pick
   const exit = fromChildExit({ exitCode: input.code, signal, stderrTail: record.stderrTail ?? '' },
     { runId: input.runId, exactSecrets: secrets ?? [] });
   // Probe diagnostics belong to the failing bridge. A later SIGTERM can be cleanup of its parent.
-  const reported = input.failure === undefined ? record.lastFailure : fromThrown({ error: { ...record.lastFailure, ...input.failure } }, { exactSecrets: secrets });
+  const reported = input.failure === undefined ? record.lastFailure
+    : fromThrown({ error: { ...record.lastFailure, ...input.failure } }, { runId: input.runId, exactSecrets: secrets ?? [] });
   const failure = scrubbed(withExitCode(exit, reported), secrets);
   return { failure, reason: failureReason({ failure }) };
 }
