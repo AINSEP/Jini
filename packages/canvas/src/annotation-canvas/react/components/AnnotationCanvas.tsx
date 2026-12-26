@@ -146,7 +146,7 @@ function TextMarkItem({ c, icons, mark, useTHook = useT }: { c: AnnotationCanvas
         wrap="off"
         rows={1}
         spellCheck={false}
-        readOnly={!mark.editing}
+        readOnly={c.sending || !mark.editing}
         aria-label={t('Text annotation')}
         onChange={(e) => {
           c.updateTextMark(mark.id, e.target.value);
@@ -187,6 +187,7 @@ function TextMarkItem({ c, icons, mark, useTHook = useT }: { c: AnnotationCanvas
             e.preventDefault();
             e.stopPropagation();
           }}
+          disabled={c.sending}
           onClick={() => c.removeTextMark(mark.id)}
           aria-label={t('Remove text annotation')}
           title={t('Remove text annotation')}
