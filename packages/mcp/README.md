@@ -589,8 +589,11 @@ Pass `deleteApproval: createMcpDeleteHook(binding)` from `@jini-ai/agent-runtime
 `createMcpToolServer` or `assembleRunToolHost`. See the [port and executor contract](../agent-runtime/README.md#delete-approval-before-execution).
 Local tools are gated after normalization and validation. Delegated calls are gated by
 their resolved tool name before dispatch. Request cancellation and transport closure
-withdraw pending cards. A single MCP request can contain multiple targets. Group calls
-at the provider boundary when the complete assistant message is available.
+withdraw pending cards. Give multi-path delete tools a model-facing description such as
+“Pass every path you intend to delete in one call. That call opens one approval card
+listing all paths.” Put the instruction in the registered tool description so it appears
+in `tools/list`. Separate MCP calls each need their own decision. Group calls at the
+provider boundary when the complete assistant message is available.
 
 ### Chat attachments for plugin MCP tools
 
