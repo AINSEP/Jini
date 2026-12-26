@@ -121,6 +121,9 @@ describe('@jini-ai/core — redact — a secret label ending a longer name', () 
   });
 
   it.each([
+    { input: 'list --sort-key name --next-page-token 42 --max-token 100', expected: 'list --sort-key name --next-page-token 42 --max-token 100' },
+    { input: `connect --dbpassword-prod ${value} --port 5432`, expected: `connect --dbpassword-prod ${MASK} --port 5432` },
+    { input: `dbpassword_prod=${value}`, expected: `dbpassword_prod=${MASK}` },
     { input: `credential refresh secret_value=${value} status=failed`, expected: `credential refresh secret_value=${MASK} status=failed` },
     { input: `environment password_prod=${value}`, expected: `environment password_prod=${MASK}` },
     { input: `command: connect --db-password "${value} ${second}" --port 5432`, expected: `command: connect --db-password "${MASK}" --port 5432` },
@@ -145,7 +148,7 @@ describe('@jini-ai/core — redact — a secret label ending a longer name', () 
       .toBe(`{${quote}password${quote}:${quote}${MASK}${quote}}`);
   });
 
-  it.each(['secret_value', 'password_prod', 'dbpassword', 'Access Token'])('masks the structured field %s', (name) => {
+  it.each(['secret_value', 'password_prod', 'dbpassword', 'Access Token', 'dbpassword_prod'])('masks the structured field %s', (name) => {
     expect(redactValue({ value: { [name]: value } })).toEqual({ [name]: MASK });
   });
 

@@ -198,12 +198,13 @@ export function looksLikeKeySecret(value: string): boolean {
   // Require diversity so long repeated labels and ordinary identifiers survive.
   return /^[A-Za-z0-9_+/-]{32,}={0,2}$/.test(value) && new Set(value).size >= 16;
 }
-// Qualifiers that identify a stored value or deployment. Other suffixes describe policy or metadata.
-const QUALIFIED_SECRET_LABELS = `(?:${SERIALIZED_SECRET_LABELS})[-_](?:value|prod(?:uction)?|staging|dev(?:elopment)?|test)`;
 const COMPOUND_SECRET_LABELS = '(?:db|database)(?:[ ]?password|[ ]?passwd|[ ]?pwd)|api[ ]?token|session[ ]?token';
 export const COMPOUND_SECRET_LABEL_RE = new RegExp(`^(?:${COMPOUND_SECRET_LABELS})$`, 'i');
 const SPACED_SECRET_LABELS = '(?:access|refresh|id|auth) token|(?:client|signing|webhook) secret|(?:private|access|secret) key';
-const FIELD_SECRET_LABELS = `${QUALIFIED_SECRET_LABELS}|${COMPOUND_SECRET_LABELS}|${SPACED_SECRET_LABELS}|${SERIALIZED_SECRET_LABELS}`;
+const BASE_FIELD_LABELS = `${COMPOUND_SECRET_LABELS}|${SPACED_SECRET_LABELS}|${SERIALIZED_SECRET_LABELS}`;
+// Qualifiers that identify a stored value or deployment. Other suffixes describe policy or metadata.
+const QUALIFIED_SECRET_LABELS = `(?:${BASE_FIELD_LABELS})[-_](?:value|prod(?:uction)?|staging|dev(?:elopment)?|test)`;
+const FIELD_SECRET_LABELS = `${QUALIFIED_SECRET_LABELS}|${BASE_FIELD_LABELS}`;
 const RUNTIME_SECRET_LABELS = `${FIELD_SECRET_LABELS}|(?<![?&])key`;
 // Read matching JSON-escaped quotes at any depth. A backslash run can only start once.
 const LABEL_QUOTE = String.raw`(?:(?<!\\)\\+)?["']`;

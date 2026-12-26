@@ -41,11 +41,14 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
 
 function collectFlagValues({ text, add }: SpanPass, extentOf: ReturnType<typeof labelValueExtents>): void {
   let resume = 0;
-  for (const { index, start } of secretFlagValues(text)) {
+  for (const { index, start, label } of secretFlagValues(text)) {
     if (index < resume) continue;
     const value = extentOf(start);
     resume = value.end;
-    if (!isAlreadyMasked(text, start, value)) addLabelValue({ text, add, start, value });
+    // Generic key options also name ordinary sort and grouping columns.
+    const end = value.closingQuote === -1 ? value.end : value.closingQuote;
+    const sensitive = label !== 'key' || looksLikeKeySecret(text.slice(start + value.open, end));
+    if (sensitive && !isAlreadyMasked(text, start, value)) addLabelValue({ text, add, start, value });
   }
 }
 

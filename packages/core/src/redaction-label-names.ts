@@ -57,10 +57,13 @@ export function secretFieldLabel({ key }: { key: string }): { label: string; pos
 // an option followed by another option or an assignment separator have no value to mask here.
 const LONG_OPTION_VALUE_RE = /(?<!\S)--([a-z][\w-]*)[ \t]+(?=[^ \t\r\n=:])(?!--)/gi;
 
-export function* secretFlagValues(text: string): Generator<{ index: number; start: number }> {
+export function* secretFlagValues(text: string): Generator<{ index: number; start: number; label: string }> {
   if (!text.includes('--')) return;
   for (const match of text.matchAll(LONG_OPTION_VALUE_RE)) {
-    if (secretFieldLabel({ key: match[1]! })) yield { index: match.index, start: match.index + match[0].length };
+    const key = match[1]!;
+    const label = secretFieldLabel({ key })?.label.toLowerCase();
+    if (!label || (label === 'token' && isPlainTokenName({ text: key, labelEnd: key.length }))) continue;
+    yield { index: match.index, start: match.index + match[0].length, label };
   }
 }
 
