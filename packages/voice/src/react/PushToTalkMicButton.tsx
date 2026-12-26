@@ -26,6 +26,7 @@ export interface PushToTalkMicButtonProps extends UsePushToTalkOptions, VoiceUna
   usePushToTalkHook?: typeof usePushToTalk;
   useMicButtonViewHook?: typeof useMicButtonView;
   useSpaceHoldToTalkHook?: typeof useSpaceHoldToTalk;
+  useKeyboardHoldHook?: typeof useKeyboardHold;
 }
 
 function MicIcon(): ReactElement {
@@ -117,6 +118,7 @@ export function PushToTalkMicButton({
   usePushToTalkHook = usePushToTalk,
   useMicButtonViewHook = useMicButtonView,
   useSpaceHoldToTalkHook = useSpaceHoldToTalk,
+  useKeyboardHoldHook = useKeyboardHold,
 }: PushToTalkMicButtonProps): ReactElement | null {
   const t = useTHook();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -129,7 +131,7 @@ export function PushToTalkMicButton({
     { resolveTextarea },
   );
 
-  const keyboard = useKeyboardHold({ buttonRef, enabled: available === true, startHold, endHold });
+  const keyboard = useKeyboardHoldHook({ buttonRef, enabled: available === true, startHold, endHold });
   if (view === null) return null;
 
   const label = t(view.label);
