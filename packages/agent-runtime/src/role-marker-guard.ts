@@ -1,6 +1,7 @@
-/** The host parses lowercase Markdown role headings as turn boundaries. Title-case headings,
- * inline mentions, and longer lowercase words such as `userland` are ordinary text. A marker
- * needs a following character so a chunk ending on a role word can still turn out to be prose. */
+/** The host parses lowercase Markdown role headings as turn boundaries. Names such as
+ * `User:` are ordinary labels, and title-case headings and inline mentions are ordinary prose.
+ * Require a following character so a chunk ending on a role word can still grow into a word
+ * such as `userland`. Use horizontal whitespace so a marker cannot span multiple lines. */
 export const FABRICATED_ROLE_MARKER_RE =
   /(?:^|\n)[ \t]*##[ \t]+(?:user|assistant|assist|system)(?=[^a-z])/;
 
@@ -42,19 +43,17 @@ function consumeText({ text, prefix }: { text: string; prefix: string }) {
   // A negative start means the candidate began in an earlier chunk (or at stream start).
   let start = -1;
   for (let i = 0; i < text.length; i++) {
-    if (prefix === 'body') {
-      const newline = text.indexOf('\n', i);
-      if (newline === -1) break;
-      i = newline;
-    }
+    const at = prefix === 'body' ? text.indexOf('\n', i) : i;
+    if (at === -1) break;
+    i = at;
     const char = text[i]!;
     if (ROLES.includes(prefix) && !/[a-z]/.test(char)) return { prefix, start, end: i, confirmed: true };
     if (char === '\n') {
       start = i;
       prefix = 'indent';
-    } else {
-      prefix = advanceMarker(prefix, char);
+      continue;
     }
+    prefix = advanceMarker(prefix, char);
   }
   return { prefix, start, end: text.length, confirmed: false };
 }
