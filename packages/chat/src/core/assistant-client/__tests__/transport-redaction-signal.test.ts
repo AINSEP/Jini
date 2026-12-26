@@ -42,6 +42,11 @@ it('replays earlier tool calls to a BYOK provider ahead of the newest user messa
     runsUrl: '/runs', byokTurnUrl: '/byok', byokRunIdPrefix: 'byok:', notices, mintId: () => 'id',
     projectPrompt: ({ prompt }) => prompt, projectInput: ({ input }) => input,
     bindRun: () => {}, runBinding: () => undefined, followRun: () => {},
+    acceptRun: async () => { throw new Error('Expected the BYOK transport'); },
+    agUi: createAgUiRunClient({ ports: {
+      endpoint: '/ag-ui', runIdPrefix: 'ag:', customEventNames: { usage: 'usage', status: 'status', extensionPrefix: 'ext:' },
+      mintId: () => 'id', createAgent: () => { throw new Error('Expected the BYOK transport'); },
+    } }, {}),
     fetch: async (_url, init) => { bodies.push(JSON.parse(String(init?.body))); return new Response('event: done\ndata: {}\n\n'); },
   };
   const client = createAssistantTransportClient({ ports }, {});
