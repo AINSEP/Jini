@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { createAssetCacheDisk } from './asset-cache-disk.js';
 import { type LookupFunction } from 'node:net';
 import path from 'node:path';
 import { createUndiciAssetCacheDispatcher, type AssetCacheAgent as Agent, type AssetCacheDispatcher as Dispatcher } from './asset-cache.adapter.js';
@@ -142,6 +142,8 @@ export interface AssetCacheOptions {
   cacheDir: string;
   /** Hard ceiling on a single asset's size. Default 64 MiB. */
   maxBytes?: number;
+  /** Total disk budget for downloaded assets and their sidecars. Default 2 GiB. */
+  maxTotalBytes?: number;
   /** Per-fetch timeout. Default 15s. */
   fetchTimeoutMs?: number;
   /** Injectable fetch (tests). Defaults to global fetch. */
@@ -165,42 +167,12 @@ export function createAssetCacheDispatcher(_required: Record<string, never>, { l
 
 /** Resolved options, outbound dispatcher and in-flight table shared by the cache helpers below. */
 interface AssetCacheState {
-  readonly cacheDir: string;
+  readonly disk: ReturnType<typeof createAssetCacheDisk>;
   readonly maxBytes: number;
   readonly timeoutMs: number;
   readonly fetchImpl: typeof fetch;
   readonly dispatcher: Dispatcher;
   readonly inflight: Map<string, Promise<AssetCacheResult>>;
-}
-
-async function readFromDisk({ s, key }: { s: AssetCacheState; key: string }): Promise<AssetCacheResult | null> {
-  const { cacheDir } = s;
-  const blobPath = path.join(cacheDir, key);
-  const metaPath = `${blobPath}.json`;
-  try {
-    const [buf, metaRaw] = await Promise.all([readFile(blobPath), readFile(metaPath, 'utf8')]);
-    const meta = JSON.parse(metaRaw) as { contentType?: unknown };
-    const contentType = meta.contentType;
-    // Old cache entries must satisfy the same passive-media policy as new fetches.
-    if (typeof contentType !== 'string' || !CACHEABLE_MEDIA_MIME.has(contentType)) return null;
-    return { buf, contentType };
-  } catch {
-    return null;
-  }
-}
-
-async function writeToDisk({ s, key, result }: {
-  s: AssetCacheState;
-  key: string;
-  result: AssetCacheResult;
-}): Promise<void> {
-  const { cacheDir } = s;
-  await mkdir(cacheDir, { recursive: true });
-  const blobPath = path.join(cacheDir, key);
-  const tmpPath = `${blobPath}.${process.pid}.tmp`;
-  await writeFile(tmpPath, result.buf);
-  await rename(tmpPath, blobPath);
-  await writeFile(`${blobPath}.json`, JSON.stringify({ contentType: result.contentType }));
 }
 
 function resolveContentType({ headerValue, url }: { headerValue: string | null; url: URL }, _options = {}): string {
@@ -308,7 +280,7 @@ async function fetchAndStore({ s, rawUrl, key }: {
     const buf = await readBodyCapped({ s, response, controller });
     const result: AssetCacheResult = { buf, contentType };
     try {
-      await writeToDisk({ s, key, result });
+      await s.disk.write({ key, result });
     } catch {
       // A cache-write failure must not fail the request; serve from memory.
     }
@@ -318,6 +290,12 @@ async function fetchAndStore({ s, rawUrl, key }: {
   }
 }
 
+async function loadAsset({ s, url, key }: { s: AssetCacheState; url: string; key: string }): Promise<AssetCacheResult> {
+  const cached = await s.disk.read({ key });
+  if (cached && CACHEABLE_MEDIA_MIME.has(cached.contentType) && cached.buf.length <= s.maxBytes) return cached;
+  return fetchAndStore({ s, rawUrl: url, key });
+}
+
 async function get({ s, rawUrl }: { s: AssetCacheState; rawUrl: string }): Promise<AssetCacheResult> {
   const { inflight } = s;
   if (!isCacheableExternalUrl({ raw: rawUrl })) {
@@ -325,11 +303,9 @@ async function get({ s, rawUrl }: { s: AssetCacheState; rawUrl: string }): Promi
   }
   const url = rawUrl.trim();
   const key = assetCacheKey({ rawUrl: url });
-  const cached = await readFromDisk({ s, key });
-  if (cached) return cached;
   const existing = inflight.get(key);
   if (existing) return existing;
-  const pending = fetchAndStore({ s, rawUrl: url, key }).finally(() => {
+  const pending = loadAsset({ s, url, key }).finally(() => {
     inflight.delete(key);
   });
   inflight.set(key, pending);
@@ -346,7 +322,7 @@ export function createAssetCache(opts: AssetCacheOptions, options: { dispatcher?
   // address is private. No separate pre-validation lookup to rebind around.
   const suppliedDispatcher = options.dispatcher ?? opts.dispatcher;
   const s: AssetCacheState = {
-    cacheDir: opts.cacheDir,
+    disk: createAssetCacheDisk(opts),
     maxBytes: opts.maxBytes ?? 64 * 1024 * 1024,
     timeoutMs: opts.fetchTimeoutMs ?? 15_000,
     fetchImpl: opts.fetchImpl ?? fetch,
