@@ -1,3 +1,4 @@
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChatPaneAgentControlOptions } from '../../react/features/chat-pane/types.js';
 
@@ -44,7 +45,7 @@ export function installEmbedSendBridge(args: InstallEmbedSendBridgeArgs, _option
       catch (error) {
         const view = root.ownerDocument.defaultView;
         if (view?.reportError) view.reportError(error);
-        else console.error('Embedded send callback failed', error);
+        else console.error('Embedded send callback failed', describeErrorForLog({ err: error }));
       }
     };
     if (busy) { void notify(busyMessage); return; }
