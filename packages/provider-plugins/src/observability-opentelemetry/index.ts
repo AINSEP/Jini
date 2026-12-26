@@ -115,7 +115,7 @@ function startOpenTelemetryAdapter(required: Parameters<typeof createOtelObserva
  *   (`{ model, toolNames, tokens }`, each false when absent) says what may be sent about AI work; `context` is diagnostics' helpers as the
  *   domain's provider contract registers them, `scope` the host's active-span scope; explicit host permission
  *   (defaults false) and SDK test seams. Denied instances keep local tracing without exporters.
- *   Set `includeExceptionText: true` to also export masked messages and stacks.
+ *   Set `includeExceptionText: false` to retain only structured exception attributes.
  * @returns `{ port, dispose }`. @throws OpenTelemetryProviderConfigError at initialize when `context` or `scope` is incomplete;
  *   TypeError on missing endpoint or malformed input.
  */
@@ -136,7 +136,7 @@ export function createOpenTelemetryProvider(required: Readonly<Record<string, un
   const options: OtelAdapterOptions = { exportEnabled: optional.exportEnabled === true, endpoint, metricReaders, ...(headers ? { headers } : {}), ...(spanProcessors ? { spanProcessors } : {}), resourceAttributes,
     signal: optional.signal as AbortSignal | undefined,
     reportTelemetry: optional.reportTelemetry as OtelAdapterOptions['reportTelemetry'], info: optional.info as OtelAdapterOptions['info'],
-    aiFields: optional.aiFields as OtelAdapterOptions['aiFields'], includeExceptionText: optional.includeExceptionText === true };
+    aiFields: optional.aiFields as OtelAdapterOptions['aiFields'], includeExceptionText: optional.includeExceptionText !== false };
   const { port, dispose } = startOpenTelemetryAdapter({ config, context, scope }, options);
   return { port, dispose: (_required: Record<string, never>, _optional: Record<string, never> = {}) => dispose() };
 }
