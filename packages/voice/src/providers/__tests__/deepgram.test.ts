@@ -52,6 +52,15 @@ describe('prerecorded transcription provider', () => {
     });
   });
 
+  it('preserves the response size error when cancelling the reader fails', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new Uint8Array(16 * 1024 * 1024 + 1)); },
+      cancel() { throw new Error('private detail'); },
+    });
+    const provider = fixture(new Response(body));
+    await expect(provider.transcribe(recording)).rejects.toThrow('The transcript response is too large.');
+  });
+
   it('maps provider errors without returning their body', async () => {
     const provider = fixture(new Response('private data', { status: 429 }));
     await expect(provider.transcribe(recording)).rejects.toThrow('The transcription service is rate limiting requests.');

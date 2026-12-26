@@ -78,7 +78,8 @@ async function readPayload(response: Response): Promise<TranscriptPayload> {
       chunks.push(value);
     }
   } finally {
-    await reader.cancel();
+    // Cleanup must preserve the original read or size failure.
+    await reader.cancel().catch(() => undefined);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8')) as TranscriptPayload;
