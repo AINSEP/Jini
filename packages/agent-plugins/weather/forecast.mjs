@@ -25,9 +25,11 @@ async function readJson(fetchResponse, url, signal) {
       if (length > 1_000_000) throw new Error('Forecast provider response is too large.');
       chunks.push(value);
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
   } finally {
-    await reader.cancel();
+    // Cleanup must preserve the read outcome even if the provider fails to cancel.
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 
@@ -77,7 +79,7 @@ export async function getForecast({ city, state, units = 'F', days = 5 }, { fetc
   // The geocoder does not reliably resolve this common city abbreviation.
   const query = /^la$/iu.test(name) ? 'Los Angeles' : name;
   const geocoder = new URL(geocodingUrl);
-  geocoder.search = new URLSearchParams({ name: query, count: '20', countryCode: 'US', language: 'en' });
+  geocoder.search = new URLSearchParams({ name: query, count: '20', countryCode: 'US', language: 'en' }).toString();
   const locations = await readJson(fetchResponse, geocoder, signal);
   const place = selectPlace(locations.results ?? [], state);
   if (!place) throw new Error('No matching US city was found.');

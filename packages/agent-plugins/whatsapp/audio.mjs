@@ -17,7 +17,9 @@ async function collect(reader, limit) {
       chunks.push(value);
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    // Cleanup must preserve the read outcome even if the provider fails to cancel.
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 
@@ -60,7 +62,7 @@ async function retrieve(fetch, url, options) {
 
 function parseMetadata(bytes) {
   try {
-    return JSON.parse(bytes.toString('utf8'));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     // Malformed JSON diagnostics can echo a bearer-bearing download URL.
     throw new Error('Invalid voice note metadata.');
