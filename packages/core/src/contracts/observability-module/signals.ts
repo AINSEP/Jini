@@ -8,6 +8,9 @@
 
 import type { RunawayCallKind, RunawayCause } from './runaway.js';
 
+/** A native crash found on disk after a previous desktop process ended. It stays local. */
+export const LOCAL_NATIVE_DESKTOP_CRASH_ROLE = 'desktop-native';
+
 /** Which process or window a reading is from. The named ones match the local trace store. */
 export type ObservabilityProcessRole =
   | 'site-server' | 'daemon' | 'renderer' | 'main' | 'cli-child' | (string & {});

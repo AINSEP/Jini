@@ -41,10 +41,10 @@ async function verifyStream({ zip, entry }: { zip: Zip; entry: Entry }, { signal
   return Buffer.concat(chunks);
 }
 
-function checkExpansionRatio({ entry, expanded, inputBytes }: { entry: Entry; expanded: number; inputBytes: number }): void {
-  requireWithin({ count: entry.uncompressedSize, max: entry.compressedSize * 100, message: 'An Office part exceeds the 100:1 expansion ratio.' });
+function checkExpansionRatio({ entry, expanded, inputBytes, ratio }: { entry: Entry; expanded: number; inputBytes: number; ratio: number }): void {
+  requireWithin({ count: entry.uncompressedSize, max: entry.compressedSize * ratio, message: `An Office part exceeds the ${ratio}:1 expansion ratio.` });
   // Overlapping compressed ranges can defeat a per-entry ratio alone.
-  requireWithin({ count: expanded, max: inputBytes * 100, message: 'The Office archive exceeds the 100:1 expansion ratio.' });
+  requireWithin({ count: expanded, max: inputBytes * ratio, message: `The Office archive exceeds the ${ratio}:1 expansion ratio.` });
 }
 
 async function scan(zip: Zip, input: OfficeInput, limits: FileReadLimits, options: FileOperationOptions): Promise<Buffer> {
@@ -53,12 +53,14 @@ async function scan(zip: Zip, input: OfficeInput, limits: FileReadLimits, option
   const clean = new JSZip();
   let expanded = 0;
   const enforceRatio = input.format !== 'xlsx' || !input.xlsxByteBudget;
+  // Repeated cells and XML escapes compress well even in small workbooks.
+  const ratio = input.format === 'xlsx' ? 500 : 100;
   for await (const entry of zip.eachEntry()) {
     checkEntry(entry, names);
     expanded += entry.uncompressedSize;
     requireWithin({ count: expanded, max: limits.maxExpandedBytes, message: 'The Office archive exceeds the expanded byte limit.' });
     // Explicit XLSX byte budgets still bound total verified expansion even for overlapping ranges.
-    if (enforceRatio) checkExpansionRatio({ entry, expanded, inputBytes: input.bytes.length });
+    if (enforceRatio) checkExpansionRatio({ entry, expanded, inputBytes: input.bytes.length, ratio });
     const data = await verifyStream({ zip, entry }, options);
     clean.file(entry.fileName, data, { createFolders: false });
   }

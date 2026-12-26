@@ -47,17 +47,55 @@ it("keeps a new picker choice while its save is pending even after an older save
   expect(result.current.localCliSelection).toEqual({ agentId: "ledger" });
   act(() => result.current.handleLocalCliSelectionChange({ agentId: "first" }));
   act(() => result.current.handleLocalCliSelectionChange({ agentId: "second" }));
+  expect(persistWrite.mock.calls).toEqual([[{ write: { previous: base, next: savedAs("first") } }]]);
+  await act(async () => { settled[0]!(true); });
   expect(persistWrite.mock.calls).toEqual([
     [{ write: { previous: base, next: savedAs("first") } }],
     [{ write: { previous: savedAs("first"), next: savedAs("second") } }],
   ]);
-  await act(async () => { settled[0]!(true); });
   rerender(savedAs("older-server-view"));
   expect(result.current.localCliSelection).toEqual({ agentId: "second" });
   expect(result.current.readLocalCliSelectionForSend?.(savedAs("older-server-view"))).toEqual({ agentId: "second" });
   await act(async () => { settled[1]!(true); });
   rerender(savedAs("external"));
   expect(result.current.localCliSelection).toEqual({ agentId: "external" });
+});
+
+it("restores the saved CLI and model after consecutive failed picks", async () => {
+  const executionConfig: ExecutionConfig = {
+    mode: "local-cli", byok: { protocol: "openai", providerId: null, apiKey: "", baseUrl: "", model: "" },
+    localCli: { agentId: "saved", modelByAgentId: { saved: "saved-model" } },
+  };
+  const writes: ((saved: boolean) => void)[] = [];
+  const persistWrite = vi.fn<Parameters<typeof useLocalCliSelection>[0]["persistWrite"]>(() =>
+    new Promise(resolve => { writes.push(resolve); }));
+  let current = executionConfig;
+  const setExecutionConfig: Parameters<typeof useLocalCliSelection>[0]["setExecutionConfig"] = action => {
+    current = typeof action === "function" ? action(current) : action;
+  };
+  const input: Parameters<typeof useLocalCliSelection>[0] = {
+    executionConfig, setExecutionConfig, configLoaded: true, initialSelection: { agentId: "saved" },
+    readAgentsSnapshot: () => undefined, resolveChatPaneSelection: ({ requested }) => requested,
+    readSavedSelection: ({ config }) => ({ agentId: config.localCli.agentId ?? "default" }),
+    withSelection: ({ previous, selection }) => ({ ...previous, localCli: { agentId: selection.agentId } }),
+    applyChange: ({ change, setExecutionConfig: set }) => {
+      const previous = current;
+      const next = change(previous);
+      set(next);
+      return { previous, next };
+    },
+    persistWrite,
+  };
+  const { result } = renderHook(() => useLocalCliSelection(input));
+  act(() => result.current.handleLocalCliSelectionChange({ agentId: "first" }));
+  act(() => result.current.handleLocalCliSelectionChange({ agentId: "second" }));
+  await act(async () => { writes[0]!(false); });
+  expect(result.current.localCliSelection).toEqual({ agentId: "second" });
+  expect(persistWrite.mock.calls[1]?.[0].write.previous.localCli).toEqual(executionConfig.localCli);
+  current = { ...current, mode: "byok" };
+  await act(async () => { writes[1]!(false); });
+  expect(result.current.localCliSelection).toEqual({ agentId: "saved", model: "saved-model" });
+  expect(current).toEqual({ ...executionConfig, mode: "byok" });
 });
 
 it("sends the shown normalization while the saved axes are unchanged, and the saved selection once they differ", () => {

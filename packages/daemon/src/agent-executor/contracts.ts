@@ -637,6 +637,8 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * `personal_tool_approval_refused` when it carries `ask` rules with nobody to ask, which refuses them.
    */
   readonly personalToolApproval?: import('@jini-ai/core').PersonalToolApprovalPort;
+  /** Read the persisted preferences for this run's authenticated operator. */
+  readonly readAgentBehavior?: (input: { runId: string }) => Promise<import('@jini-ai/core/settings').AgentBehaviorSettings>;
   /** Hold native delete requests for the host's answer during an owner turn. */
   readonly nativeDeleteApproval?: import('@jini-ai/core/contracts/agents/live-chat-session').DeleteApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */

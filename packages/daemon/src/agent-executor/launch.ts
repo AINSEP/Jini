@@ -1,3 +1,4 @@
+import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import { createAcpServerNotices } from './acp-server-notices.js';
 import { applyCliIsolationEnv, applyCliIsolationPolicy, createCliIsolationRoot, prepareCliWorkspace, reportCliIsolationCapabilities } from './cli-isolation.js';
 import { legacyWarmOption } from '@jini-ai/core/contracts/agents/live-chat-session';
@@ -218,7 +219,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { agentBehavior?: AgentBehaviorSettings; cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
@@ -230,14 +231,31 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   }
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
+  await loadAgentBehavior({ scope, input });
   const derivedChat = scope.warm?.derive(input);
   // Install the default before launch staging so it follows the same path as explicit liveChat.
   if (derivedChat) input.liveChat = derivedChat;
   return { input, ...resolved };
 }
 
+async function loadAgentBehavior({ scope, input }: { scope: ExecutorScope; input: MutableRunInput }) {
+  if (!scope.options.readAgentBehavior) return;
+  try {
+    input.agentBehavior = await scope.options.readAgentBehavior({ runId: input.runId });
+  } catch {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+      message: 'The agent behavior preferences could not be read.' });
+  }
+}
+
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   Object.assign(input, scope.agentRuntime.launch.resolveNativeToolPolicy({ def, policy: input }));
+  // The user preference can narrow the launch policy. Enabling it leaves the host's limits intact.
+  if (input.agentBehavior?.allowBuiltInTools === false) {
+    input.nativeToolAccess = false;
+    input.disableNativeBuiltins = true;
+    input.chromeIntegration = false;
+  }
   // Never silently ignore a host's locked native-tool policy on another CLI.
   // Parity cannot override an explicit lock or a restricted run.
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
@@ -319,7 +337,19 @@ function runtimeAbilityGuidance(def: RuntimeAgentDef, input: MutableRunInput): s
 function overlayWithRuntimeGuidance(hostOverlay: string | null | undefined, def: RuntimeAgentDef, input: MutableRunInput) {
   const hostInstructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
   const abilities = runtimeAbilityGuidance(def, input);
-  return abilities ? [hostInstructions, abilities].filter(Boolean).join('\n\n') : hostInstructions;
+  const behavior = agentBehaviorGuidance(input.agentBehavior);
+  return abilities || behavior ? [hostInstructions, abilities, behavior].filter(Boolean).join('\n\n') : hostInstructions;
+}
+
+function agentBehaviorGuidance(settings: AgentBehaviorSettings | undefined): string | undefined {
+  if (!settings) return undefined;
+  const browser = settings.askBeforeBrowserPosting
+    ? 'Before posting or publishing through your own browser, explain what you intend to post and ask the user for confirmation.'
+    : 'You do not need a separate conversational confirmation to post through your own browser. Follow all approval prompts from the tool.';
+  const reuse = settings.reuseExistingItem
+    ? 'Before creating an item, look for an existing item that fits. Reuse it unless the user asks for a new item.'
+    : undefined;
+  return [browser, reuse].filter(Boolean).join('\n\n');
 }
 
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
@@ -691,7 +721,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
