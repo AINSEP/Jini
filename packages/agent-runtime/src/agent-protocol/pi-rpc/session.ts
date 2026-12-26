@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import type { Writable } from 'node:stream';
+import { StringDecoder } from 'node:string_decoder';
 import { createJsonLineStream } from '../core/json-line-stream.js';
 import { mapPiRpcEvent } from './events.js';
 import type { JsonRecord, SendAgentEvent } from './internal.js';
@@ -430,9 +431,14 @@ function handlePiAgentEnd(run: PiRun): void {
   }
   // Grace period before SIGTERM lets resource-constrained machines drain a slow event loop.
   // The host supplies timing explicitly, resolving PI_GRACEFUL_SHUTDOWN_MS at composition.
-  setTimeout(() => {
+  // Closing stdout can flush the final event after the child's exit.
+  if (child.exitCode != null || child.signalCode != null) return;
+  const onExit = () => clearTimeout(timer);
+  const timer = setTimeout(() => {
+    child.off('exit', onExit);
     if (!child.killed) child.kill('SIGTERM');
   }, gracefulShutdownMs);
+  child.once('exit', onExit);
 }
 
 function handlePiMessage({ run, raw: value }: { run: PiRun; raw: unknown }): void {
@@ -477,21 +483,29 @@ function wirePiOutput({ run, child, stdout }: {
   const parser = createJsonLineStream({
     onMessage: ({ message: raw }: { message: unknown }) => handlePiMessage({ run, raw }),
   }, { onError: error => failPi({ run, message: `parser: ${error.message}` }) });
+  // A UTF-8 character may span multiple stdout chunks.
+  const decoder = new StringDecoder('utf8');
   const onData = (chunk: Buffer | string) => {
     try {
-      parser.feed({ chunk: typeof chunk === 'string' ? chunk : chunk.toString('utf8') });
+      const decoded = Buffer.isBuffer(chunk) ? decoder.write(chunk) : decoder.end() + String(chunk);
+      parser.feed({ chunk: decoded });
     } catch (err) {
       failPi({ run, message: `parser: ${errorMessageOf({ error: err })}` });
     }
   };
-  const onClose = () => parser.flush();
+  const onClose = () => {
+    parser.feed({ chunk: decoder.end() });
+    parser.flush();
+  };
   const onError = (err: unknown) => failPi({ run, message: errorMessageOf({ error: err }) });
   stdout.on('data', onData);
   stdout.on('close', onClose);
+  stdout.on('error', onError);
   child.on('error', onError);
   run.detach.push(() => {
     stdout.off('data', onData);
     stdout.off('close', onClose);
+    stdout.off('error', onError);
     child.off('error', onError);
   });
 }

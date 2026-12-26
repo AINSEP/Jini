@@ -96,6 +96,7 @@ export function toMajorString({ money: value }: { money: Money }, _optional: Rec
  * @complexity O(1) time and space; no I/O. */
 export function formatMoney({ money: value }: { money: Money }, _optional: Record<string, never> = {}): string {
   const exponent = exponentOf({ currency: value.currency });
+  // Pass the exact decimal to Intl without rounding it through a floating-point number.
   return new Intl.NumberFormat("en-US", { style: "currency", currency: value.currency,
-    minimumFractionDigits: exponent, maximumFractionDigits: exponent }).format(Number(toMajorString({ money: value })));
+    minimumFractionDigits: exponent, maximumFractionDigits: exponent }).format(toMajorString({ money: value }) as Intl.StringNumericLiteral);
 }
