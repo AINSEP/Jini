@@ -7,7 +7,7 @@ import { asRecord, readManifest, type ThemeFont } from '../manifest.js';
 import { imageMimeType, readBackdrop, type ThemeBackdrop } from '../images.js';
 import { checkThemePackage, exportPackage, toBase64, type CheckedPackage, type ExportedTheme, type LookOptions } from '../package.js';
 import { decodeFonts, decodeImages, readFonts, readImages } from './font-data.js';
-import { appearanceState, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
+import { appearanceState, effectiveOverrides, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
   type AppearanceStore, type StoreContext, type Stored } from './storage.js';
 
 export { createAppearanceToolRegistrations } from './tools.js';
@@ -56,11 +56,41 @@ function migrateModeAction({ mode }: Input): Change {
   };
 }
 
-function patchSettings(stored: Stored, { theme, mode, font, accent }: Input, context: StoreContext): void {
+function patchSettings(stored: Stored, input: Input, context: StoreContext): void {
+  const { theme, mode } = input;
   if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown theme. Use appearance.get to list them.', 'theme-not-found');
   if (mode !== undefined) chooseMode(stored, mode);
-  if (font !== undefined) stored.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
-  if (accent !== undefined) stored.accent = readAccent(accent);
+  updateOverridePreference(stored, input.rememberThemeOverrides, context.defaults);
+  patchOverrides(stored, input, context);
+}
+
+function updateOverridePreference(stored: Stored, value: unknown, defaults: AppearanceSettings): void {
+  if (value === undefined) return;
+  if (typeof value !== 'boolean') return refuse('Choose whether to remember theme overrides.');
+  // Begin shared mode with the current look, and keep the remembered themes for when it is enabled again.
+  if (stored.rememberThemeOverrides && !value) Object.assign(stored, effectiveOverrides(stored, defaults));
+  stored.rememberThemeOverrides = value;
+}
+
+function patchOverrides(stored: Stored, { font, accent, resetThemeOverrides }: Input, context: StoreContext): void {
+  switch (resetThemeOverrides) {
+    case true: resetOverrides(stored, { font, accent }); break;
+    case false:
+    case undefined: break;
+    default: return refuse('Reset theme overrides must be a boolean.');
+  }
+  if (font === undefined && accent === undefined) return;
+  const overrides = effectiveOverrides(stored, context.defaults);
+  if (font !== undefined) overrides.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
+  if (accent !== undefined) overrides.accent = readAccent(accent);
+  if (stored.rememberThemeOverrides) stored.overrides.set(stored.theme, overrides);
+  else Object.assign(stored, overrides);
+}
+
+function resetOverrides(stored: Stored, { font, accent }: Input): void {
+  if (!stored.rememberThemeOverrides) return refuse('Turn on theme overrides before resetting this theme.');
+  if (font !== undefined || accent !== undefined) return refuse('Reset or set the theme’s overrides in one request.');
+  stored.overrides.delete(stored.theme);
 }
 
 function readAccent(accent: unknown): string | null {
@@ -187,7 +217,7 @@ async function exportActive(context: StoreContext): Promise<ExportedTheme> {
   const custom = activeCustom(stored);
   const base = context.themes.find(item => item.id === (custom?.base ?? stored.theme));
   const pictures = custom ? await customPictures(context, custom, base) : base && builtInPictures(base);
-  const look = exportLook(stored, custom, base, pictures);
+  const look = exportLook({ ...stored, ...effectiveOverrides(stored, context.defaults) }, custom, base, pictures);
   return { ...limitedPackage(look, context.options), fonts: custom ? await readFonts(context.store, custom) : {}, ...exportImages(pictures) };
 }
 
@@ -218,9 +248,9 @@ type Change = (stored: Stored) => void | Promise<void | Rollback>;
 
 async function saveSettings(context: StoreContext, stored: Stored, rollback: void | Rollback): Promise<void> {
   try {
-    const { modeUnset, ...settings } = stored;
+    const { modeUnset, overrides, ...settings } = stored;
     const saved = modeUnset && context.options.keepModeUnset ? { ...settings, mode: undefined } : settings;
-    await context.store.write(settingsKey, new TextEncoder().encode(JSON.stringify(saved)));
+    await context.store.write(settingsKey, new TextEncoder().encode(JSON.stringify({ ...saved, overrides: Object.fromEntries(overrides) })));
   } catch (error) {
     await rollback?.();
     throw error;
@@ -293,6 +323,7 @@ function removeAction(context: StoreContext, input: Input): Change {
     // Delete owned files before publishing settings that forget their keys.
     const restore = await deleteThemeFiles(context.store, removed);
     stored.imported.splice(index, 1);
+    stored.overrides.delete(removed.id);
     // Back to what it was layered on. A theme is only read while its base exists.
     if (stored.theme === removed.id) stored.theme = removed.base;
     return restore;

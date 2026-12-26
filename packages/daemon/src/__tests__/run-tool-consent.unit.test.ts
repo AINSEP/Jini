@@ -120,3 +120,24 @@ test('a choice does not select an agent if the card offered no alternatives', as
   });
   assert.deepEqual(result, { status: 'cancelled' });
 });
+
+test('cancel and continue without personal tools are distinct decisions with no permission grant', async () => {
+  for (const decision of ['cancel', 'continue', 'no-isolation']) {
+    const result = await requestRunToolConsent({
+      agentId: 'test', keys: ['userMcp'], isLive: () => true, readFresh: async () => snapshot(),
+      planWithoutPersonalTools: ({ runOverride }) => {
+        assert.deepEqual(runOverride, { nativeCapabilities: { userMcp: false } });
+        return decision === 'no-isolation' ? { verdict: 'ASK', keys: ['userMcp'] } : { verdict: 'RUN', loadsOwn: false, bridged: true };
+      },
+      ask: async ({ continueAction }) => {
+        if (decision === 'no-isolation') assert.equal(continueAction, undefined);
+        else assert.deepEqual(continueAction, { id: 'continue-without-personal-tools', label: 'Continue without personal tools' });
+        return decision === 'cancel' ? { confirmed: false } : { confirmed: true, choice: 'continue-without-personal-tools' };
+      },
+      allowSelected: async () => { throw new Error('must not write permissions'); },
+    });
+    assert.deepEqual(result, decision === 'continue'
+      ? { status: 'withoutPersonalTools', runOverride: { nativeCapabilities: { userMcp: false } } }
+      : { status: 'cancelled' });
+  }
+});

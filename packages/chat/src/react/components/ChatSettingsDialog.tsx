@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
-import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatMemoryPort, type ChatMultipleAgentsPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
+import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatMemoryPort, type ChatMultipleAgentsPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatSettingsHostTab, type ChatSettingsHostSwitch, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
 /** One switch row, with optional inline description and help beside the control and label.
@@ -42,6 +42,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   useChatSettingsViewHook?: typeof useChatSettingsView;
   open: boolean; onClose: () => void; displaySections: readonly ChatSettingsSection[];
   permissions: ChatPermissionsPort; t?: (key: string) => string;
+  /** Additional tabs backed by the host’s settings store. */
+  hostTabs?: readonly ChatSettingsHostTab[];
   /** Request port for the local daemon preference if the host does not supply a settings port. */
   personalCliToolsFetch?: typeof globalThis.fetch;
   /** The chat's Always on setting; absent hides the switch (hosts without live chats). */
@@ -241,7 +243,7 @@ function ChatSettingsBody({ open, personalCliToolsFetch, vm, titleId, closeRef, 
     </header>
     <TabBar tabs={vm.tabs} activeId={vm.tab} onChange={vm.setTab} ariaLabel={vm.t('Chat settings')} />
     <div className="jini-chat-settings-body" role="tabpanel"
-      aria-label={vm.t(vm.tabLabel)}>
+      aria-label={vm.hostTabLabel ?? vm.t(vm.tabLabel)}>
       {renderPanel({ vm, open, personalCliToolsFetch, displayExtra })}
     </div>  </>;
 }
@@ -252,5 +254,20 @@ function renderPanel({ vm, open, personalCliToolsFetch, displayExtra }: {
 }) {
   if (vm.tab === 'permissions') return renderPermissions(vm, open, personalCliToolsFetch);
   if (vm.tab === 'behavior') return renderBehavior(vm);
+  if (vm.tab !== 'display') return vm.hostSwitches.map(row => <HostSettingSwitch key={row.key} row={row} saving={vm.t('Saving…')} />);
   return <>{vm.display.map(renderDisplaySection)}{renderMovedRows(vm)}{displayExtra}</>;
+}
+
+function HostSettingSwitch({ row, saving }: { row: ChatSettingsHostSwitch; saving: string }) {
+  const descriptionId = useId();
+  return renderPortSwitch({
+    label: row.label,
+    checked: row.value ?? row.defaultValue,
+    disabled: !!row.disabled || !!row.busy,
+    description: row.help,
+    descriptionId,
+    error: row.error ?? null,
+    busyLabel: row.busy ? saving : undefined,
+    onCheckedChange: ({ checked }) => row.onChange({ value: checked }),
+  });
 }
