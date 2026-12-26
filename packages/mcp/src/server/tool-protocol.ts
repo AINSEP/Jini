@@ -212,11 +212,18 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
  * convention `@jini-ai/daemon`'s `tool-result-media.ts`/`tool-result-surfaces.ts` already apply to
  * this identical envelope shape one layer up, kept consistent here rather than reinvented.
  */
-function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown; _meta?: unknown } {
+function isMcpContentEnvelope(payload: unknown): payload is Record<string, unknown> & { content: CallToolResult['content'] } {
   const checked = { value: payload };
   if (!isNonArrayRecord(checked)) return false;
   const content = checked.value['content'];
   return Array.isArray(content) && content.every(block => isPassthroughContentBlock({ block }));
+}
+
+/** Preserve sibling diagnostics as text because the wire envelope has no slots for them. */
+function mcpContentWithDiagnostics(payload: Record<string, unknown> & { content: CallToolResult['content'] }): CallToolResult['content'] {
+  const { content, text, message, error, errorCode, errorMessage, errorDetails } = payload;
+  const diagnostics = JSON.stringify({ text, message, error, errorCode, errorMessage, errorDetails });
+  return diagnostics === '{}' ? content : [...content, { type: 'text', text: diagnostics }];
 }
 
 /** A payload is an error when it flags itself so or reports a failed batch outcome. */
@@ -230,7 +237,7 @@ function isErrorPayload({ payload }: { payload: unknown }, _optional = {}): bool
  * Wraps a tool result as an MCP `CallToolResult`, preserving explicit errors and failed batch outcomes.
  *
  * A payload that is already a well-formed MCP content envelope (see {@link isMcpContentEnvelope}) is
- * returned with its `content` array verbatim, so a typed block inside it — `image`, `resource`, or any
+ * returned with its existing `content` blocks, so a typed block inside it — `image`, `resource`, or any
  * other block the pinned SDK's `ContentBlockSchema` recognizes — reaches the client as a real content
  * block rather than flattened text (see this module's own doc for the bug this closes). Every other
  * payload keeps the original behavior: a string passes through as one text block; anything else is
@@ -243,7 +250,7 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
   const notes = normalizationNotesFor(payload);
   if (isMcpContentEnvelope(payload)) {
-    return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
+    return appendNormalizationNotes({ content: mcpContentWithDiagnostics(payload),
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
       ...(isError ? { isError: true } : {}) }, notes);
   }
