@@ -63,7 +63,7 @@ describe('runtime popover palette', () => {
   it('is set only by selectors of no weight, so a host class replaces it', () => {
     const plain = CHAT_PANE_STYLES.replace(/\/\*[\s\S]*?\*\//g, '');
     const weighted = [...plain.matchAll(/([^{}]*)\{([^}]*)\}/g)]
-      .filter((entry) => entry[2]!.includes('--jini-chat-'))
+      .filter((entry) => /(?:^|;)\s*--jini-chat-[\w-]+\s*:/.test(entry[2]!))
       .flatMap((entry) => entry[1]!.trim().split(/,\n/))
       .filter((selector) => selector.includes('.jini-runtime-popover'))
       .filter((selector) => selector.replace(/:where\([^()]*\)/g, '').trim() !== '');

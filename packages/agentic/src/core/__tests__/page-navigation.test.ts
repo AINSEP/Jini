@@ -25,9 +25,12 @@ describe('published navigation targets', () => {
     const lookupEntity = vi.fn(async () => null);
     await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'absent' } } }, { lookupEntity })).rejects.toThrow('not found');
     lookupEntity.mockClear();
-    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'agent-plugin', id: 'x' } } }, { lookupEntity })).rejects.toThrow('not a published');
+    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'agent-plugin', id: 'x' } } }, { lookupEntity }))
+      .rejects.toThrow('Screen pages publishes no destination for a "agent-plugin" entity. It opens: page.');
     expect(lookupEntity).not.toHaveBeenCalled();
-    await expect(resolvePageNavigation({ screen: { ...pages, entityTargets: [{ type: 'page', routeTemplate: '//evil' }] }, input: { entity: { type: 'page', id: 'x' } } }, { lookupEntity })).rejects.toThrow('not a published');
+    await expect(resolvePageNavigation({ screen: { ...pages, entityTargets: [{ type: 'page', routeTemplate: '//evil' }] }, input: { entity: { type: 'page', id: 'x' } } }, { lookupEntity }))
+      .rejects.toThrow('Screen pages publishes no destination for a "page" entity. It opens no entities.');
+    expect(lookupEntity).not.toHaveBeenCalled();
   });
   it('names a missing entity id and an unknown entity with the next step', async () => {
     const lookupEntity = vi.fn(async () => null);
