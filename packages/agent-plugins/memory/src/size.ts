@@ -13,7 +13,7 @@ const TABLES = [
   {
     table: 'mem_records', grouped: `SELECT record_key, 1 AS rows, ${bytes([
       'id', 'type', 'title', 'body', 'kind', 'tags', 'aliases', 'when_to_use', 'steps', 'watch_for',
-      'app_id', 'user_id', 'created_by', 'visibility', 'source', 'replaced_by',
+      'app_id', 'user_id', 'created_by', 'visibility', 'source', 'replaced_by', 'search_fields',
     ])} AS bytes FROM mem_records`,
   },
   {

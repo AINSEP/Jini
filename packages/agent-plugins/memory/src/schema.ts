@@ -1,6 +1,6 @@
 import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
 import { TRUST_MIGRATION } from './trust.js';
-import { FIELD_MIGRATION } from './field-store.js';
+import { FIELD_MIGRATION, FIELD_SEARCH_TEXT } from './field-store.js';
 
 type MigrationDb = Pick<SqliteSyncClient, 'exec' | 'prepare' | 'transaction'>;
 
@@ -33,26 +33,38 @@ const RECORDS = `
   CREATE VIRTUAL TABLE mem_search USING fts5(type UNINDEXED, title, body, tags, aliases, tokenize='porter unicode61 remove_diacritics 2');
 `;
 
-const INSERT_INDEX = `
-  INSERT INTO mem_search(rowid, type, title, body, tags, aliases)
-  SELECT new.record_key, new.type, new.title,
-    CASE WHEN new.type = 'procedure' THEN new.when_to_use || char(10) || new.steps || char(10) || new.watch_for ELSE new.body END,
-    (SELECT group_concat(value, ' ') FROM json_each(new.tags)),
-    (SELECT group_concat(value, ' ') FROM json_each(new.aliases))
-  ;
-`;
+function insertIndex(fields = false): string {
+  const names = "(SELECT group_concat(value, ' ') FROM json_each(new.aliases))";
+  const aliases = fields ? `trim(COALESCE(${names}, '') || ' ' || new.search_fields)` : names;
+  return `
+    INSERT INTO mem_search(rowid, type, title, body, tags, aliases)
+    SELECT new.record_key, new.type, new.title,
+      CASE WHEN new.type = 'procedure' THEN new.when_to_use || char(10) || new.steps || char(10) || new.watch_for ELSE new.body END,
+      (SELECT group_concat(value, ' ') FROM json_each(new.tags)), ${aliases};
+  `;
+}
 
-const TRIGGERS = `
-  CREATE TRIGGER mem_records_insert AFTER INSERT ON mem_records BEGIN ${INSERT_INDEX} END;
-  CREATE TRIGGER mem_records_delete AFTER DELETE ON mem_records BEGIN
-    DELETE FROM mem_search WHERE rowid = old.record_key;
-  END;
-  CREATE TRIGGER mem_records_update AFTER UPDATE OF record_key, type, title, body, tags, aliases,
-    when_to_use, steps, watch_for, deleted_at ON mem_records
-  BEGIN
-    DELETE FROM mem_search WHERE rowid = old.record_key;
-    ${INSERT_INDEX}
-  END;
+function triggers(fields = false): string {
+  const insert = insertIndex(fields);
+  const changed = fields ? ', search_fields' : '';
+  return `
+    CREATE TRIGGER mem_records_insert AFTER INSERT ON mem_records BEGIN ${insert} END;
+    CREATE TRIGGER mem_records_delete AFTER DELETE ON mem_records BEGIN
+      DELETE FROM mem_search WHERE rowid = old.record_key;
+    END;
+    CREATE TRIGGER mem_records_update AFTER UPDATE OF record_key, type, title, body, tags, aliases,
+      when_to_use, steps, watch_for, deleted_at${changed} ON mem_records
+    BEGIN
+      DELETE FROM mem_search WHERE rowid = old.record_key;
+      ${insert}
+    END;
+  `;
+}
+
+const DROP_TRIGGERS = `
+  DROP TRIGGER mem_records_insert;
+  DROP TRIGGER mem_records_delete;
+  DROP TRIGGER mem_records_update;
 `;
 
 const LEGACY_SHARED = 'id, title, tags, app_id, created_by, created_at, updated_at, deleted_at';
@@ -97,20 +109,29 @@ export function migrateMemory(db: MigrationDb): void {
   runMemoryMigrations(db, [{
     id: 1,
     run(connection) {
-      connection.exec(RECORDS + TRIGGERS);
+      connection.exec(RECORDS + triggers());
       migrateLegacy(connection);
     },
   }, FIELD_MIGRATION, TRUST_MIGRATION, {
     id: 7,
     run(connection) {
       connection.exec(`
-        DROP TRIGGER mem_records_insert;
-        DROP TRIGGER mem_records_delete;
-        DROP TRIGGER mem_records_update;
-        ${TRIGGERS}
-        ${INSERT_INDEX.replaceAll('new.', 'n.').trimEnd().slice(0, -1)}
+        ${DROP_TRIGGERS}
+        ${triggers()}
+        ${insertIndex().replaceAll('new.', 'n.').trimEnd().slice(0, -1)}
         FROM mem_records n WHERE n.deleted_at IS NOT NULL
           AND n.record_key NOT IN (SELECT rowid FROM mem_search);
+      `);
+    },
+  }, {
+    id: 8,
+    run(connection) {
+      connection.exec(`
+        ALTER TABLE mem_records ADD COLUMN search_fields TEXT NOT NULL DEFAULT '';
+        ${DROP_TRIGGERS}
+        ${triggers(true)}
+        UPDATE mem_records SET search_fields = ${FIELD_SEARCH_TEXT}
+          WHERE record_key IN (SELECT record_key FROM mem_field_values);
       `);
     },
   }]);

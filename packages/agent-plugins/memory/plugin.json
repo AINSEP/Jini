@@ -9,6 +9,7 @@
     "jini": {
       "id": "jini/memory",
       "displayName": "Memory",
+      "enabledByDefault": true,
       "summary": "Keep useful facts and verified ways to do things.",
       "provides": ["memory"]
     }

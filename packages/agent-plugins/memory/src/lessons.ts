@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { canonicalJson } from '@jini-ai/core/records';
 import type { MemoryToolLesson } from '@jini-ai/core/contracts/memory';
 import { runMemoryMigrations } from './schema.js';
 import type { MemorySqliteDb } from './sqlite.js';
@@ -29,7 +30,8 @@ function inputShape(schema: unknown): Shape {
   const shape = Object.keys(props).sort().filter(key => /^[a-z_][\w-]{0,63}$/iu.test(key)).map(key => ({
     key, type: schemaValue(props[key]), required: required.has(key),
   }));
-  const hash = createHash('sha256').update(JSON.stringify(shape)).digest('hex');
+  // Hash the published input schema, never a caller's arguments or raw failure text.
+  const hash = createHash('sha256').update(canonicalJson({ value: data })).digest('hex');
   return { hash, correctCall: Object.fromEntries(shape.filter(part => part.required)
     .map(part => [part.key, `<${part.type}>`])) };
 }

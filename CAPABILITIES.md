@@ -211,8 +211,6 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Recover a forgotten owner password | `@jini-ai/user-management/server` | `issueRecoveryCodes`, `recoverOwner` and `resetOwnerPassword`. Search for recovery codes, forgot password, locked out or account reset. |
 | Run a local program with only the folders you allow | `@jini-ai/platform/sandbox` | `createConfinement` and `runConfined`, with macOS and Linux adapters. Search for sandbox, confine, isolate or untrusted program. |
 | Keep a calendar with repeating events | `@jini-ai/agent-plugins/calendar` | The `jini/calendar` plugin stores workspace events and expands recurrences. Search for calendar, events, appointments, reminders or recurring events. |
-| `@jini-ai/agent-plugins/memory` | Removable host-bound memory plugin with typed records, recall, tool lessons, profiles, chat summaries, and pruning. |
-| `@jini-ai/agent-plugins/memory/*` | Memory runtime, admin view, importer, and guidance assets. | Shipped plugin files | node | none yet |
 | Read an email inbox and send approved replies (IMAP and SMTP) | `@jini-ai/agent-plugins/email` | The `jini/email` plugin reads authenticated messages and sends only approved threaded replies. Search for mail, inbox, support email or reply to email. |
 | Talk to the agent over Slack, Telegram or other chat apps | `@jini-ai/agent-plugins/slack`, `@jini-ai/agent-plugins/telegram` | The `jini/slack` and `jini/telegram` plugins receive allowed messages and send approved replies; the plugin tables below list more channels. Search for chat bot, messaging, DM or bridge. |
 | Record a meeting and let the agent use the transcript | `@jini-ai/agent-plugins/meetings` | The `jini/meetings` plugin records private microphone audio and asks before sharing the transcript. Search for meeting notes, recorder or minutes. |
@@ -1534,6 +1532,8 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
+| `@jini-ai/agent-plugins/memory` | Removable host-bound memory plugin with typed records, recall, tool lessons, profiles, chat summaries and pruning. | Plugin manifest |
+| `@jini-ai/agent-plugins/memory/*` | Host binding, borrowed SQLite store, admin view, importer and guidance assets. | Shipped plugin files |
 | `@jini-ai/agent-plugins/office` | Office plugin manifest with piece routes and workspace tool groups. | Plugin manifest |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
 | `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |

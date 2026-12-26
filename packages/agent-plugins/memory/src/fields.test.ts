@@ -116,3 +116,13 @@ it('prefers all words and searches aliases and complete identifiers', () => {
   expect(store.search({ query: 'plan-042' }).map(hit => hit.title)).toEqual(['Manual']);
   expect(store.search({ query: 'plan-043' })).toEqual([]);
 });
+
+it('updates keyword matches when typed field values change or are removed', () => {
+  const note = save('Delivery', { name: 'Carrier', type: 'text', value: 'Snowy Owl' });
+  expect(store.search({ query: 'snowy owl' }).map(hit => hit.id)).toEqual([note.id]);
+  store.save({ type: 'note', id: note.id, fields: [{ name: 'Carrier', type: 'text', value: 'Silver Pine' }] }, actor);
+  expect(store.search({ query: 'snowy owl' })).toEqual([]);
+  expect(store.search({ query: 'silver pine' }).map(hit => hit.id)).toEqual([note.id]);
+  store.save({ type: 'note', id: note.id, fields: [] }, actor);
+  expect(store.search({ query: 'silver pine' })).toEqual([]);
+});

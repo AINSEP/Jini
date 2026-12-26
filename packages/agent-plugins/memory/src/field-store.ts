@@ -39,6 +39,13 @@ const SQL = `
 
 type DefinitionRow = { name: string; type: MemoryField['type']; itemType: MemoryField['itemType'] | null; unit: string | null };
 
+export const FIELD_SEARCH_TEXT = `
+  COALESCE((SELECT group_concat(v.name || ' ' || COALESCE(d.unit || ' ', '') ||
+    COALESCE(CAST(part.value AS TEXT), ''), ' ')
+    FROM mem_field_values v JOIN mem_field_definitions d USING(name)
+    CROSS JOIN json_each(v.display_value) part WHERE v.record_key = mem_records.record_key), '')
+`;
+
 export const FIELD_MIGRATION = { id: 2, run(db: Pick<MemorySqliteDb, 'exec'>) { db.exec(SQL); } };
 
 function asDefinition({ name, type, itemType, unit }: DefinitionRow): MemoryFieldDefinition {
@@ -71,6 +78,7 @@ export function buildFieldStore(db: MemorySqliteDb, zone: string) {
   const addValue = db.prepare<[number, string, FieldKey, string]>(
     'INSERT INTO mem_field_values(record_key, name, sort_value, display_value) VALUES(?, ?, ?, ?)',
   );
+  const refreshSearch = db.prepare<[number]>(`UPDATE mem_records SET search_fields = ${FIELD_SEARCH_TEXT} WHERE record_key = ?`);
   const addMember = db.prepare<[number, string, string | number]>(
     'INSERT OR IGNORE INTO mem_field_members(record_key, name, value) VALUES(?, ?, ?)',
   );
@@ -119,6 +127,7 @@ export function buildFieldStore(db: MemorySqliteDb, zone: string) {
       clearValues.run(record);
       const seen = new Set<string>();
       for (const candidate of input) put(record, candidate, seen);
+      refreshSearch.run(record);
     },
   };
 }
