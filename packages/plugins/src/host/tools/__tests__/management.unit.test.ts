@@ -123,6 +123,24 @@ describe('plugins list', () => {
     expect(log).toContainEqual(['exports', WS]);
   });
 
+  it('keeps maturity in active and inactive agent plugin inventory rows', async () => {
+    const searchCandidate = vi.fn<PluginManagementToolsRequired<string>['agentPlugins']['searchCandidate']>(
+      ({ candidate }) => ({ pluginId: candidate.pluginId, enabled: false, description: `Maturity: ${candidate.maturity}` }),
+    );
+    const { call } = fixture({
+      installed: [
+        { pluginId: 'active', archiveDigest: 'd1', skills: [], maturity: 'untested' },
+        { pluginId: 'inactive', archiveDigest: 'd2', skills: [], maturity: 'soon' },
+      ],
+      agent: { inactivePluginIds: async () => new Set(['inactive']), searchCandidate },
+    });
+
+    expect(await call('list', {})).toEqual({ plugins: [], agentPlugins: [
+      { pluginId: 'active', version: null, archiveDigest: 'd1', skills: [], exports: [], maturity: 'untested' },
+      { pluginId: 'inactive', enabled: false, description: 'Maturity: soon', maturity: 'soon' },
+    ] });
+  });
+
   it('keeps installed rows with empty exports when the export catalog fails, and a null version for unversioned copies', async () => {
     const { call } = fixture({
       installed: [{ pluginId: 'g1', archiveDigest: 'd1', skills: [] }],

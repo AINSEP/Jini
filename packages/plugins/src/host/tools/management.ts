@@ -7,7 +7,7 @@
  * list, so that entire half degrades to an empty array; failed public-export lookup alone uses
  * an empty export map while retaining the installed rows.
  *
- * Agent-plugin list projections expose public ids, versions, digests, skill names, projected
+ * Agent-plugin list projections expose public ids, versions, digests, maturity, skill names, projected
  * descriptions and export contracts; package roots, skill paths, executable handles and private
  * error details stay with their owner.
  * The two arrays keep each family's distinct response shape visible to callers.
@@ -38,6 +38,8 @@ interface AgentPluginListRow {
 
   readonly archiveDigest: string;
 
+  readonly maturity?: InstalledPluginRevision['maturity'];
+
   readonly skills: readonly string[];
 
   readonly exports: readonly PluginExportRow[];
@@ -45,18 +47,19 @@ interface AgentPluginListRow {
 
 
 /** Isolates the complete agent-plugin read so its failure cannot break the runtime-plugin list. */
-async function listAgentPluginsForResponse<Description>(routeDeps: PluginManagementToolsRequired<Description>): Promise<readonly (AgentPluginListRow | Pick<ReturnType<PluginLifecycleToolsPort['searchCandidate']>, 'pluginId' | 'enabled' | 'description'>)[]> {
+async function listAgentPluginsForResponse<Description>(routeDeps: PluginManagementToolsRequired<Description>): Promise<readonly (AgentPluginListRow | Pick<ReturnType<PluginLifecycleToolsPort['searchCandidate']>, 'pluginId' | 'enabled' | 'description'> & Pick<AgentPluginListRow, 'maturity'>)[]> {
   try {
     const installed = await routeDeps.agentPlugins.listInstalled({}, {});
     const inactive = await routeDeps.agentPlugins.inactivePluginIds?.({ strict: false }, {}) ?? new Set<string>();
     const exports = await routeDeps.pluginExports?.catalog({ workspaceId: routeDeps.workspaceId }).catch(() => new Map());
     return installed.map(plugin => {
+      const maturity = plugin.maturity ? { maturity: plugin.maturity } : {};
       if (!inactive.has(plugin.pluginId)) {
         const pluginExports = exports?.get(plugin.pluginId) ?? [];
-        return { pluginId: plugin.pluginId, version: plugin.version ?? null, archiveDigest: plugin.archiveDigest, skills: plugin.skills.map((s) => s.name), exports: pluginExports };
+        return { pluginId: plugin.pluginId, version: plugin.version ?? null, archiveDigest: plugin.archiveDigest, ...maturity, skills: plugin.skills.map((s) => s.name), exports: pluginExports };
       }
       const visible = routeDeps.agentPlugins.searchCandidate({ candidate: { ...plugin, enabled: false, keywords: [], skills: [], mcpServerIds: [] } });
-      return { pluginId: visible.pluginId, enabled: false, description: visible.description };
+      return { pluginId: visible.pluginId, enabled: false, ...maturity, description: visible.description };
     });
   } catch {
     return [];
