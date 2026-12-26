@@ -2,6 +2,8 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const CHAT_PANE_ES_ID_DE: Record<string, Record<string, string>> = {
   es: {
+    "Couldn't save this message": "No se pudo guardar este mensaje",
+    "Couldn't save this message: {reason}": "No se pudo guardar este mensaje: {reason}",
     "Choose a folder": "Elegir una carpeta",
     "Folders ({count})": "Carpetas ({count})",
     "Copy folder path: {path}": "Copiar ruta de carpeta: {path}",
@@ -58,6 +60,8 @@ export const CHAT_PANE_ES_ID_DE: Record<string, Record<string, string>> = {
     Thinking: "Razonamiento",
   },
   id: {
+    "Couldn't save this message": "Pesan ini tidak dapat disimpan",
+    "Couldn't save this message: {reason}": "Pesan ini tidak dapat disimpan: {reason}",
     "Choose a folder": "Pilih folder",
     "Folders ({count})": "Folder ({count})",
     "Copy folder path: {path}": "Salin jalur folder: {path}",
@@ -114,6 +118,8 @@ export const CHAT_PANE_ES_ID_DE: Record<string, Record<string, string>> = {
     Thinking: "Penalaran",
   },
   de: {
+    "Couldn't save this message": "Diese Nachricht konnte nicht gespeichert werden",
+    "Couldn't save this message: {reason}": "Diese Nachricht konnte nicht gespeichert werden: {reason}",
     "Choose a folder": "Ordner auswählen",
     "Folders ({count})": "Ordner ({count})",
     "Copy folder path: {path}": "Ordnerpfad kopieren: {path}",

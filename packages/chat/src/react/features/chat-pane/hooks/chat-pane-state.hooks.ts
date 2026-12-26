@@ -11,7 +11,7 @@ import { definedProps } from '../../../util/defined-props.js';
 import { resolveChatPaneReadiness, type ChatPaneReadiness } from '../readiness.js';
 import { paneSelectionFor, pickedSelection, requestedModelFor } from '../requested-selection.js';
 import { appendQueuedTurn, findChatPaneSendBlocker, type ChatPaneSendability, type ChatPaneSendBlocker } from '../rules.js';
-import type { ChatPaneActivity, ChatPaneAgent, ChatPaneAgentSelection, TypedAnswerNotice } from '../types.js';
+import type { ChatPaneActivity, ChatPaneAgent, ChatPaneAgentSelection, ChatPaneAttachmentUploadOptions, TypedAnswerNotice } from '../types.js';
 import { createChatLocalId } from './chat-pane-local-id.js';
 import type { UseChatPaneOptions } from './useChatPane.hooks.js';
 import { useChatPaneWorkingDirectory, type UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDirectory.hooks.js';
@@ -29,7 +29,13 @@ interface RefusedSend {
 /** Staged files belong to one queued message, including a message without any files. */
 export type QueuedChatInput = AcceptedChatInput & { attachments: ChatAttachment[]; liveMessageId?: string; restored?: boolean; needsReattach?: string[]; storedId?: string;
   /** The reply the host had asked to stop when this was submitted. Never stored: a reloaded row stays held. */
-  afterStopOf?: string };
+  afterStopOf?: string; preserveComposer?: boolean };
+
+type QueueOwner = Awaited<ChatPaneAttachmentUploadOptions['queueOwner']>;
+interface ActiveUpload {
+  readonly names: string[];
+  assignOwner(owner: QueueOwner): void;
+}
 
 export interface PaneState {
   guard: ReturnType<typeof useUserTextGuard>;
@@ -58,7 +64,7 @@ export interface PaneState {
   attachmentGenerationRef: RefObject<number>;
   attachmentBatchIdRef: RefObject<string>;
   batchConversationIdRef: RefObject<string | null | undefined>;
-  activeUploadsRef: RefObject<Map<AbortController, string[]>>;
+  activeUploadsRef: RefObject<Map<AbortController, ActiveUpload>>;
 }
 
 export interface PaneControllers {
@@ -133,7 +139,7 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   );
   const attachmentBatchIdRef = useRef(initialAttachmentBatchId);
   const batchConversationIdRef = useRef(options.conversationId);
-  const activeUploadsRef = useRef(new Map<AbortController, string[]>());
+  const activeUploadsRef = useRef(new Map<AbortController, ActiveUpload>());
   return {
     guard, activeUploadCount, setActiveUploadCount, attachmentError, setAttachmentError,
     storedQueuedInputs, setQueuedInputs, queuedUploadOwnersRef, queuedForLiveDeliveryRef, stopRequestedReplyRef,
@@ -292,8 +298,36 @@ export function usePaneComposerState({ options, state, controllers }: Pick<PaneE
 }
 
 /** Agent, model and reasoning compared by value; the resolver returns a fresh object each render. */
-function sameSelection({ a, b }: { a: Pick<ChatPaneAgentSelection, 'agentId' | 'model' | 'reasoning'>; b: ChatPaneAgentSelection }): boolean {
-  return a.agentId === b.agentId && a.model === b.model && a.reasoning === b.reasoning;
+function sameSelection({ a, b }: { a: Pick<ChatPaneAgentSelection, 'agentId' | 'model' | 'reasoning'> | null; b: ChatPaneAgentSelection }): boolean {
+  return a !== null && a.agentId === b.agentId && a.model === b.model && a.reasoning === b.reasoning;
+}
+
+type SelectionScope = {
+  conversationId: UseChatPaneOptions['conversationId'];
+  selectionControlled: boolean;
+  requestedSelection: ChatPaneAgentSelection;
+};
+
+function reconcilePendingPicks({ previous, current, picks }: {
+  previous: SelectionScope; current: SelectionScope; picks: ChatPaneAgentSelection[];
+}): ChatPaneAgentSelection[] | undefined {
+  if (previous.conversationId !== current.conversationId || previous.selectionControlled !== current.selectionControlled) return [];
+  if (sameSelection({ a: previous.requestedSelection, b: current.requestedSelection })) return undefined;
+  // A host can acknowledge earlier picks while a later write is still pending.
+  const index = picks.findLastIndex(a => sameSelection({ a, b: current.requestedSelection }));
+  return index < 0 ? [] : picks.slice(index + 1);
+}
+
+function needsSelectionWrite({ requestedSelection, selection, lastEmittedRef }: {
+  requestedSelection: ChatPaneAgentSelection;
+  selection: ChatPaneAgentSelection;
+  lastEmittedRef: RefObject<ChatPaneAgentSelection | null>;
+}): boolean {
+  const alreadyEmitted = sameSelection({ a: lastEmittedRef.current, b: selection });
+  if (!sameSelection({ a: requestedSelection, b: selection })) return !alreadyEmitted;
+  // The host now holds the resolved value, so a later identical normalization is a real change.
+  if (alreadyEmitted) lastEmittedRef.current = null;
+  return false;
 }
 
 function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 'options' | 'controllers'>, _optional = {}): PaneComposerState['setSelection'] {
@@ -303,24 +337,30 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
   // Last value emitted, compared by value: when the resolver drops part of a request for good (an
   // effort the model does not offer), `selection` is a new object every render but the same value.
   const lastEmittedRef = useRef<ChatPaneAgentSelection | null>(null);
+  const pendingPicks = useRef<ChatPaneAgentSelection[]>([]);
+  const scope = useRef({ conversationId: options.conversationId, selectionControlled, requestedSelection });
   useEffect(() => {
+    const current = { conversationId: options.conversationId, selectionControlled, requestedSelection };
+    const remaining = reconcilePendingPicks({ previous: scope.current, current, picks: pendingPicks.current });
+    scope.current = current;
+    if (remaining !== undefined) {
+      pendingPicks.current = remaining;
+      lastEmittedRef.current = null;
+    }
+    // Re-rendering with old controlled props must never write their normalization over a pick.
+    if (pendingPicks.current.length) return;
     // Provisional rows can omit the saved model. Only a settled catalog can replace it.
     if (!selection.agentId || readiness.reason === 'model-resolving') return;
     setComposerAgent(selection);
     // A pane can send while the catalog is still pending. Nothing is written back until it settles.
     if (selectedAgent?.discoveryPending) return;
-    if (sameSelection({ a: requestedSelection, b: selection })) {
-      // The host now holds the resolved value, so a later identical normalization is a real change.
-      lastEmittedRef.current = null;
-      return;
-    }
-    const last = lastEmittedRef.current;
-    if (last !== null && sameSelection({ a: last, b: selection })) return;
+    if (!needsSelectionWrite({ requestedSelection, selection, lastEmittedRef })) return;
     lastEmittedRef.current = selection;
     if (!selectionControlled) setInternalSelection(selection);
     options.onSelectionChange?.(selection);
   }, [
     setComposerAgent,
+    options.conversationId,
     readiness.reason,
     selectedAgent?.discoveryPending,
     options.onSelectionChange,
@@ -331,13 +371,19 @@ function usePaneSelectionChange({ options, controllers }: Pick<PaneEnvironment, 
     selection,
   ]);
 
-  const setSelection = useCallback((next: ChatPaneAgentSelection) => {
+  return useCallback((next: ChatPaneAgentSelection) => {
     const validated = pickedSelection({ agents: options.agents, requested: next });
+    const previous = pendingPicks.current.at(-1) ?? lastEmittedRef.current ?? requestedSelection;
+    if (sameSelection({ a: previous, b: validated })) return;
+    if (selectionControlled) {
+      pendingPicks.current = pendingPicks.current.filter(a => !sameSelection({ a, b: validated }));
+      pendingPicks.current.push(validated);
+    }
+    lastEmittedRef.current = validated;
     setInternalSelection(validated);
     composer.setAgent(validated);
     options.onSelectionChange?.(validated);
-  }, [composer, options.agents, options.onSelectionChange]);
-  return setSelection;
+  }, [composer, options.agents, options.onSelectionChange, requestedSelection, selectionControlled, setInternalSelection]);
 }
 
 function useAttachmentAndAnswerLifetime({ options, composer, state }: {

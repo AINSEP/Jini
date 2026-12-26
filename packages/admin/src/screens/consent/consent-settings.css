@@ -26,6 +26,8 @@
 /* One entry per finding, its file names one per line beneath; long paths wrap on a phone. */
 .jini-consent-gap-list { gap: var(--jini-admin-space-4, var(--jini-space-4)); }
 .jini-consent-gap-list li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--jini-admin-space-1, var(--jini-space-1)); color: var(--jini-admin-fg-2, var(--jini-text-secondary)); }
+.jini-consent-overview code,
+.jini-consent-declared-scripts,
 .jini-consent-gap-list code { max-width: 100%; overflow-wrap: anywhere; }
 /* Label left, count right, a hairline between rows: a scannable tally, not a run-on word. */
 .jini-consent-paused-list { gap: 0; max-width: 24rem; }

@@ -39,7 +39,7 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
 | Tab id | Second row | Reads |
 |---|---|---|
 | `overview` | | counts, slowest operations and latest errors from the reads of the other tabs; shown when at least two of those areas have a read, or when the host reads lost records |
-| `pages` | | `readPagePaintTotals` |
+| `pages` | `speed`, `views` | `readPagePaintTotals`, `readPagePaints` |
 | `server`, `database`, `outside` | | `readTimings` |
 | `ai` | `models`, `tools`, `tokens` | `readAiTotals`, `readTimings` (tools) |
 | `jobs` | | `readJobTotals`, `readJobs` |
@@ -65,6 +65,9 @@ the `--jini-*` variables. Only `data` is needed; `createObservabilityClient` bui
   and `hiddenPanels` leaves single parts out. `ranges`, `defaultRange` and `locale` set the time choices and
   the number and time format.
 - With `readLaunches`, a version filter appears when more than one app version ran in the time range.
+- Page views include the one-minute machine load average from the most recent sample in the same
+  launch, up to 60 seconds before the view was recorded. The value is blank when no such sample
+  exists or the sampling host is on Windows.
 - Memory and processor use on the `resources` tab are averages and peaks of the readings. A row there covers
   every process of one role, so it is not the role's total.
 - Memory growth on the same tab has one row per process. Growth is the lowest reading in the last third of

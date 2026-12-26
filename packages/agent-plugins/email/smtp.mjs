@@ -60,7 +60,7 @@ async function sendWithReceipt({ config, native, deadline, id, thread, recipient
   // The shared SMTP adapter owns the native send boundary. This scoped wrapper adds
   // transport-level threading, cancellation and an acceptance check before returning a receipt.
   const receipt = await native.sendMail({
-    from: { address: config.address },
+    from: config.fromName === undefined ? { address: config.address } : { address: config.address, name: config.fromName },
     to: { address: recipient },
     text,
     subject: thread.subject,
@@ -82,7 +82,7 @@ export async function deliverEmail({ config, peer, text, context, createTranspor
   if (!recipient) return { kind: 'permanent-failure' };
   let thread;
   try {
-    thread = context === undefined ? { subject: 'Message' } : replyHeaders(context);
+    thread = context === undefined ? { subject: config.defaultSubject ?? 'Message' } : replyHeaders(context);
   } catch {
     // Invalid thread metadata is a deterministic refusal before opening a connection.
     return { kind: 'permanent-failure' };

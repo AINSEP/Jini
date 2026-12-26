@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EntityNotLiveError } from "../../../../core/entity-liveness.js";
 import { MediaConflictError } from "../../../../media/types.js";
 import { mediaUpdateRoute, type MediaUpdateRouteDeps } from "../update.js";
@@ -26,8 +26,12 @@ describe("mediaUpdateRoute", () => {
     expect(result).toEqual({ ok: true, value: { media: { ...fakeMediaDto(), alt: "A hero", width: 640, cssClass: null, updatedAt: LATER, version: 4 } } });
   });
 
-  it("treats a missing body as every field omitted", async () => {
-    expect(await run(undefined)).toEqual({ ok: true, value: { media: { ...fakeMediaDto(), updatedAt: LATER, version: 4 } } });
+  it("treats a missing body as every field omitted and preserves the stored asset", async () => {
+    const deps = updateDeps();
+    const save = vi.spyOn(deps.mediaRepo, "saveIfVersion");
+    expect(await run(undefined, deps)).toEqual({ ok: true, value: { media: fakeMediaDto() } });
+    expect(save).not.toHaveBeenCalled();
+    expect(await deps.mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: "a1" })).toEqual(fakeMedia());
   });
 
   it("maps validation 400, unknown 404, slug conflict 409 and a trashed asset's own-code 409", async () => {

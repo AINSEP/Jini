@@ -1,6 +1,6 @@
 import { adminPort } from '@jini-ai/core/contracts/admin-module';
 import type { CredentialDraftError, DescribeCredentialError } from './credential-failure.js';
-import type { AdminPublishConnectionInput, AdminPublishCredentialsSnapshot, AdminPublishCredentialSummary, AdminPublishCredentialVerification } from '@jini-ai/core/contracts/site/api-security-api-types';
+import type { AdminPublishConnectionInput, AdminPublishConnectionUpdateInput, AdminPublishCredentialsSnapshot, AdminPublishCredentialSummary, AdminPublishCredentialVerification } from '@jini-ai/core/contracts/site/api-security-api-types';
 import type { AdminCredentialCopyResult, AdminCredentialCopySource } from '@jini-ai/core/contracts/site/api-security-api-types';
 import type { CredentialStoreSnapshot, CredentialSummary, CredentialProvider, CredentialInput, CredentialPatch, RequestOptions, OtherStoreId, OtherCredentialSummary, RootKeyStatus, RootKeyPreview, RootKeyResult, RootKeyReveal } from './models.js';
 /** Separate method groups: connection shapes differ, and deployment and source identities must never merge. */
@@ -23,7 +23,7 @@ export interface PublishCredentialsPort {
   /** An omitted `isDefault` lets the server apply its own default rule; it is never sent as `false`. */
   createPublishCredential(required: PublishCredentialBody, optional?: RequestOptions): Promise<PublishCredentialWrite>;
   /** Omitting `connection` keeps the stored secret; `worksFor: []` clears compatibility without a connection. */
-  updatePublishCredential(required: { id: string; input: Partial<PublishCredentialBody> }, optional?: RequestOptions): Promise<PublishCredentialWrite>;
+  updatePublishCredential(required: { id: string; input: Partial<Omit<PublishCredentialBody, "connection">> & { connection?: AdminPublishConnectionUpdateInput } }, optional?: RequestOptions): Promise<PublishCredentialWrite>;
   deletePublishCredential(required: { id: string }, optional?: RequestOptions): Promise<void>;
   verifyPublishCredential(required: { id: string }, optional?: RequestOptions): Promise<{ verification: AdminPublishCredentialVerification }>;
 }

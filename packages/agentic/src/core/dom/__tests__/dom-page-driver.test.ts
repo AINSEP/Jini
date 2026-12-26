@@ -766,6 +766,45 @@ describe('highlight', () => {
     expect(element.style.outline).toBe('');
   });
 
+  it('shares the original style when another driver restarts the highlight', async () => {
+    vi.useFakeTimers();
+    const element = root.querySelector('[data-agent-element="save-button"]') as HTMLElement;
+    element.style.outline = '1px dotted blue';
+    await makeDriver().highlight({ handle: 'save-button', durationMs: 50 });
+    await makeDriver().highlight({ handle: 'save-button', durationMs: 100 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(element.style.outline).toBe('3px solid #e11d48');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(element.style.outline).toBe('1px dotted blue');
+  });
+
+  it('keeps the original cleanup deadline when scrolling fails during a restart', async () => {
+    vi.useFakeTimers();
+    const element = root.querySelector('[data-agent-element="save-button"]') as HTMLElement;
+    const driver = makeDriver();
+    await driver.highlight({ handle: 'save-button', durationMs: 50 });
+    element.scrollIntoView = () => { throw new Error('scroll failed'); };
+    await expect(driver.highlight({ handle: 'save-button', durationMs: 100 })).rejects.toThrow('scroll failed');
+    await vi.advanceTimersByTimeAsync(50);
+    expect(element.style.outline).toBe('');
+  });
+
+  it('preserves page style changes across highlight restarts and cleanup', async () => {
+    vi.useFakeTimers();
+    const element = root.querySelector('[data-agent-element="save-button"]') as HTMLElement;
+    element.style.setProperty('outline-offset', '5px', 'important');
+    const driver = makeDriver();
+    await driver.highlight({ handle: 'save-button', durationMs: 50 });
+    element.style.borderRadius = '8px';
+    await driver.highlight({ handle: 'save-button', durationMs: 50 });
+    element.style.outline = '1px dotted blue';
+    await vi.advanceTimersByTimeAsync(50);
+    expect(element.style.borderRadius).toBe('8px');
+    expect(element.style.outline).toBe('1px dotted blue');
+    expect(element.style.outlineOffset).toBe('5px');
+    expect(element.style.getPropertyPriority('outline-offset')).toBe('important');
+  });
+
   it('puts back styling the page had of its own across a restart', async () => {
     vi.useFakeTimers();
     const element = root.querySelector('[data-agent-element="save-button"]') as HTMLElement;

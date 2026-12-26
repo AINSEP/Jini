@@ -2,6 +2,8 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const CHAT_PANE_RU_FA_AR: Record<string, Record<string, string>> = {
   ru: {
+    "Couldn't save this message": "Не удалось сохранить это сообщение",
+    "Couldn't save this message: {reason}": "Не удалось сохранить это сообщение: {reason}",
     "Choose a folder": "Выбрать папку",
     "Folders ({count})": "Папки ({count})",
     "Copy folder path: {path}": "Копировать путь папки: {path}",
@@ -58,6 +60,8 @@ export const CHAT_PANE_RU_FA_AR: Record<string, Record<string, string>> = {
     Thinking: "Рассуждения",
   },
   fa: {
+    "Couldn't save this message": "این پیام ذخیره نشد",
+    "Couldn't save this message: {reason}": "این پیام ذخیره نشد: {reason}",
     "Choose a folder": "انتخاب پوشه",
     "Folders ({count})": "پوشه‌ها ({count})",
     "Copy folder path: {path}": "کپی مسیر پوشه: {path}",
@@ -114,6 +118,8 @@ export const CHAT_PANE_RU_FA_AR: Record<string, Record<string, string>> = {
     Thinking: "استدلال",
   },
   ar: {
+    "Couldn't save this message": "تعذر حفظ هذه الرسالة",
+    "Couldn't save this message: {reason}": "تعذر حفظ هذه الرسالة: {reason}",
     "Choose a folder": "اختيار مجلد",
     "Folders ({count})": "المجلدات ({count})",
     "Copy folder path: {path}": "نسخ مسار المجلد: {path}",

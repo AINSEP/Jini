@@ -22,6 +22,7 @@ export function useNativeIconButton(required: IconButtonProps, _optional: Record
   return { ...vm, props: {
     ...vm.props,
     'data-jini-part': button.attrs?.['data-jini-part'] ?? 'kit.icon-button',
+    'data-jini-icon-button': '',
     'aria-label': button.label,
     title: button.title ?? button.label,
     // Disabled and pending share the native disabled state used by Button.

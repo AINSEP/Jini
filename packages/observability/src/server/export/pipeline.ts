@@ -1,5 +1,6 @@
 /** @file The bounded queue between the app's work and the outside service. Recording a signal only
  * adds to an array; sending happens later, one batch at a time, and no failure reaches the app. */
+import type { FailureReason } from '@jini-ai/core/contracts/observability';
 import type {
   AiExportFields, ExportedRecord, ExportedRecordBase, ObservabilityExportAttempt, ObservabilityExporter,
   ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityProcessRole,
@@ -13,6 +14,7 @@ const BATCH_SIZE = 100;
 const SEND_AFTER_MS = 5000;
 const SEND_TIMEOUT_MS = 30_000;
 const CLOSE_TIMEOUT_MS = 2000;
+const CLOSED_BEFORE_DELIVERY = 'Export closed before the records could be sent.';
 
 export interface ExportPipelineDependencies {
   readonly exporter: ObservabilityExporterFactory;
@@ -55,6 +57,9 @@ interface State {
   queue: QueuedRecord[];
   lastExport: ObservabilityExportAttempt | null;
   dropped: number;
+  lastDropAt: number | undefined;
+  stillDropping: boolean;
+  readonly dropReasons: Map<string, FailureReason>;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** The batch now with the service, so that closing can wait for it and count it if it is lost. */
   sending: { readonly done: Promise<void>; readonly outgoing: Outgoing } | undefined;
@@ -68,9 +73,25 @@ interface Outgoing {
   counted: boolean;
 }
 
-function countLost(state: State, outgoing: Outgoing): void {
-  if (!outgoing.counted) state.dropped += outgoing.records.length;
+function countDropped(state: State, count: number, text: string): void {
+  if (count === 0) return;
+  const lastAt = Date.now();
+  state.dropped += count;
+  state.lastDropAt = lastAt;
+  state.stillDropping = true;
+  state.dropReasons.set(text, { text, count: count + (state.dropReasons.get(text)?.count ?? 0), lastAt });
+}
+
+function countLost(state: State, outgoing: Outgoing, reason: string): void {
+  if (outgoing.counted) return;
   outgoing.counted = true;
+  countDropped(state, outgoing.records.length, reason);
+}
+
+function failedDeliveryReason({ errorClass, statusCode }: Pick<ObservabilityExportAttempt, 'errorClass' | 'statusCode'>): string {
+  if (statusCode !== undefined) return `The collector refused the batch (HTTP ${statusCode}).`;
+  if (errorClass === 'TimeoutError') return 'The collector did not accept the batch in time.';
+  return 'The batch could not be delivered to the collector.';
 }
 
 function within(work: Promise<void>, ms: number, message = 'timed out'): Promise<void> {
@@ -98,11 +119,14 @@ async function sendBatch(
   const attempt = { at: new Date().toISOString(), host: active.host };
   try {
     await within((async () => active.exporter.export(outgoing.records))(), timeoutMs);
-    if (state.active === active) state.lastExport = { outcome: 'ok', ...attempt };
-  } catch (error) {
-    countLost(state, outgoing);
     if (state.active !== active) return;
-    state.lastExport = { outcome: 'failed', ...attempt, ...describeTelemetryFailure({ error }) };
+    state.lastExport = { outcome: 'ok', ...attempt };
+    state.stillDropping = false;
+  } catch (error) {
+    const failure = describeTelemetryFailure({ error });
+    countLost(state, outgoing, failedDeliveryReason(failure));
+    if (state.active !== active) return;
+    state.lastExport = { outcome: 'failed', ...attempt, ...failure };
   }
 }
 
@@ -150,7 +174,7 @@ function offer(state: State, record: ExportedRecord | undefined, incident: Queue
   const entry = { record: maskRecordText(record, exactSecrets), incident };
   if (reconcile(state.queue, entry)) return;
   if (state.queue.length >= QUEUE_LIMIT) {
-    state.dropped += 1;
+    countDropped(state, 1, 'The export queue was full.');
     return;
   }
   state.queue.push(entry);
@@ -177,7 +201,7 @@ function apply(required: ExportPipelineDependencies, state: State, settings: Obs
   const previous = state.active;
   state.active = next;
   state.providerId = next?.exporter.providerId ?? state.providerId;
-  state.dropped += state.queue.length;
+  countDropped(state, state.queue.length, 'Export settings changed before delivery.');
   state.queue = [];
   clearTimeout(state.timer);
   state.timer = undefined;
@@ -189,12 +213,12 @@ function apply(required: ExportPipelineDependencies, state: State, settings: Obs
 async function flush(state: State, active: Active, deadline: number): Promise<void> {
   const inFlight = state.sending;
   if (inFlight !== undefined) {
-    await within(inFlight.done, Math.max(0, deadline - Date.now())).catch(() => { countLost(state, inFlight.outgoing); });
+    await within(inFlight.done, Math.max(0, deadline - Date.now())).catch(() => { countLost(state, inFlight.outgoing, CLOSED_BEFORE_DELIVERY); });
   }
   while (state.sending === undefined && state.queue.length > 0 && Date.now() < deadline) {
     await sendNext(state, active, deadline - Date.now());
   }
-  state.dropped += state.queue.length;
+  countDropped(state, state.queue.length, CLOSED_BEFORE_DELIVERY);
 }
 
 async function close(state: State, storeClosing: Promise<void> | undefined): Promise<void> {
@@ -213,12 +237,21 @@ async function close(state: State, storeClosing: Promise<void> | undefined): Pro
   }
 }
 
-function statusOf({ providerId, active, lastExport, dropped, refusal }: State): readonly ObservabilityExportStatus[] {
+function dropFailureOf({ lastDropAt, stillDropping, dropReasons }: State): ObservabilityExportStatus['dropFailure'] {
+  if (lastDropAt === undefined) return undefined;
+  const reasons = [...dropReasons.values()].sort((left, right) => right.count - left.count || right.lastAt - left.lastAt).slice(0, 3);
+  return { lastFailedAt: lastDropAt, stillFailing: stillDropping, reasons };
+}
+
+function statusOf(state: State): readonly ObservabilityExportStatus[] {
+  const { providerId, active, lastExport, dropped, refusal } = state;
   // Refused settings made no exporter to name, and the status must still say what was wrong.
   if (providerId === undefined && refusal === undefined) return [];
+  const dropFailure = dropFailureOf(state);
   return [{
     providerId: providerId ?? 'export', enabled: active !== undefined, lastExport, dropped,
     ...(refusal === undefined ? {} : { refused: refusal }),
+    ...(dropFailure === undefined ? {} : { dropFailure }),
   }];
 }
 
@@ -226,7 +259,7 @@ function statusOf({ providerId, active, lastExport, dropped, refusal }: State): 
 export function createExportPipeline(required: ExportPipelineDependencies): ExportPipeline {
   const state: State = {
     active: undefined, providerId: undefined, queue: [], lastExport: null, dropped: 0, timer: undefined, sending: undefined,
-    closing: false, refusal: undefined,
+    closing: false, refusal: undefined, lastDropAt: undefined, stillDropping: false, dropReasons: new Map(),
   };
   return {
     allowed: () => state.active?.aiFields,

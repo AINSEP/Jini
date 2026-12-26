@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CANVAS_ROOT, canvasParent, type CanvasDocument, type CanvasEdit } from './core/index.js';
+import { canvasRootId, canvasParent, type CanvasDocument, type CanvasEdit } from './core/index.js';
 import { canvasChildSlot } from './core/child-slots.js';
 import { NodeControls, Palette, ParentControl, selectionOrder } from './editor-controls.js';
 import { CanvasNodeSettings } from './node-settings.js';
@@ -43,7 +43,7 @@ function applyPaletteItem({ item, selected, document, ports, apply }: {
 }): string | undefined {
   const node = document.nodes.find(entry => entry.id === selected)!;
   const slot = canvasChildSlot({ catalog: ports.catalog, component: node.component });
-  const parentId = slot ? selected : canvasParent({ document, id: selected })?.id ?? CANVAS_ROOT;
+  const parentId = slot ? selected : canvasParent({ document, id: selected })?.id ?? canvasRootId(document);
   const id = ports.newNodeId();
   const insert = item.create({ id, newNodeId: ports.newNodeId });
   return apply({ ...insert, kind: 'insert', parentId }) ? insert.node.id : undefined;
@@ -52,7 +52,7 @@ function applyPaletteItem({ item, selected, document, ports, apply }: {
 function EditorBody(props: EditorProps): ReactNode {
   const { pageId, ports, document, apply, saving } = props;
   const t = ports.translate ?? plainText;
-  const [selection, select] = useState<string>(CANVAS_ROOT);
+  const [selection, select] = useState(() => canvasRootId(document));
   const [settings, setSettings] = useState(false);
   const ordered = selectionOrder(document);
   const node = (ordered.find(item => item.node.id === selection) ?? ordered[0]!).node;

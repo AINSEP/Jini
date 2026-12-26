@@ -32,7 +32,7 @@ interface RecoveryBindingPorts {
   /** One bounded status probe of `client`. */
   probe(required: { run: RunDaemonRequest; client: RunDaemonClient }, optional?: {}): Promise<number | null>;
   /** Starts a watch of the attempt. Called only from inside `recover()`, never while this binding is built. */
-  attach(required: { principalId: string; conversationId: string; message: ChatMessage }, optional: { attemptBase: AgentEvent[]; daemon: RunDaemonClient }): void;
+  attach(required: { principalId: string; conversationId: string; message: ChatMessage }, optional: { attemptBase: AgentEvent[]; daemon: RunDaemonClient; queuedAt?: number }): void;
 }
 
 export interface RecoveryBinding {
@@ -62,6 +62,8 @@ export function createRecoveryBinding(ports: RecoveryBindingPorts, _optional = {
       if (!run.principalId) throw new Error("assistant recovery watch has no principal id");
       ports.attach({ principalId: run.principalId, conversationId: run.conversationId, message: run.message }, {
         attemptBase: [...run.attemptBase], daemon: clientFor({ runId: run.runId }),
+        // A continued attempt was queued separately from the original assistant message.
+        ...(run.attemptStartedAt > 0 ? { queuedAt: run.attemptStartedAt } : {}),
       });
     },
     async launch(required, optional) {

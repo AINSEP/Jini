@@ -275,7 +275,7 @@ it("saves a scoped permission, refreshes the open list and removes it only after
   await act(async () => { write.resolve(); await write.promise; });
   expect(input).toHaveValue("");
   expect(resource).toHaveValue("");
-  const remove = await screen.findByRole("button", { name: "Remove permission content.write" });
+  const remove = await screen.findByRole("button", { name: "Remove permission content.write (article)" });
   expect(within(remove.closest("li")!).getByText("(article)")).toBeVisible();
   expect(writePolicyPermission.mock.calls).toEqual([
     [{ policyId: "p1", permission: "content.write" }, { resourceType: "article" }],
@@ -296,9 +296,9 @@ it("saves a scoped permission, refreshes the open list and removes it only after
   await user.click(remove);
   await user.click(dialog.getByRole("button", { name: "Remove" }));
   expect(dialog.getByRole("button", { name: "Remove" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Remove permission content.write" })).toHaveTextContent("Removing…");
+  expect(screen.getByRole("button", { name: "Remove permission content.write (article)" })).toHaveTextContent("Removing…");
   await act(async () => { removal.resolve(); await removal.promise; });
-  expect(screen.queryByRole("button", { name: "Remove permission content.write" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove permission content.write (article)" })).toBeNull();
   expect(screen.getByRole("button", { name: "Remove permission content.read" })).toBeVisible();
   expect(removePolicyPermission.mock.calls).toEqual([
     [{ policyId: "p1", policyPermissionId: "grant-7" }],
@@ -509,6 +509,49 @@ it.each(["role", "policy"] as const)("keeps the newer %s editor and busy indicat
   ]);
 });
 
+it("blocks same-row writes before render and keeps the other role locked when the newest write completes", async () => {
+  const first = deferred<void>();
+  const second = deferred<void>();
+  const otherRole = { ...ROLE, id: "r2" };
+  const updateRole = vi.fn<RolesPort["updateRole"]>(async ({ roleId }) => {
+    await (roleId === ROLE.id ? first.promise : second.promise);
+    return { role: roleId === ROLE.id ? ROLE : otherRole };
+  });
+  const deleteRole = vi.fn<RolesPort["deleteRole"]>(async () => {});
+  const dependencies = deps(fakePort({ updateRole, deleteRole }));
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  act(() => {
+    result.current.startEditRole(ROLE);
+    result.current.setPendingRoleDelete(ROLE);
+  });
+
+  let older!: Promise<void>;
+  act(() => {
+    older = result.current.onSaveRole({ roleId: ROLE.id });
+    void result.current.onSaveRole({ roleId: ROLE.id });
+    void result.current.onDeleteRole();
+  });
+  await waitFor(() => expect(updateRole).toHaveBeenCalledTimes(1));
+  expect(deleteRole).not.toHaveBeenCalled();
+  expect(result.current.pendingRoleDelete).toEqual(ROLE);
+
+  act(() => result.current.startEditRole(otherRole));
+  let newer!: Promise<void>;
+  act(() => { newer = result.current.onSaveRole({ roleId: otherRole.id }); });
+  expect(result.current.isRoleSaving?.(ROLE.id)).toBe(true);
+  expect(result.current.isRoleSaving?.(otherRole.id)).toBe(true);
+
+  await act(async () => { second.resolve(); await newer; });
+  expect(result.current.isRoleSaving?.(otherRole.id)).toBe(false);
+  expect(result.current.isRoleSaving?.(ROLE.id)).toBe(true);
+  expect(result.current.rowSavingId).toBe(ROLE.id);
+  await act(async () => { first.resolve(); await older; });
+  expect(result.current.isRoleSaving?.(ROLE.id)).toBe(false);
+  expect(updateRole).toHaveBeenCalledTimes(2);
+  expect(deleteRole).not.toHaveBeenCalled();
+});
+
 it.each(["role", "policy"] as const)("preserves a newer %s delete confirmation when the earlier deletion fails", async kind => {
   const gate = deferred<void>();
   const deletion = vi.fn(async () => { await gate.promise; throw new FakeApiError("Delete refused", "VALIDATION_ERROR"); });
@@ -654,4 +697,34 @@ it("settles a permission removal after its confirmation has already been dismiss
   expect(result.current.removingPermissionId).toBeNull();
   expect(result.current.rowError).toBeNull();
   expect(removePolicyPermission.mock.calls).toEqual([[{ policyId: "p1", policyPermissionId: "grant-7" }]]);
+});
+
+it("keeps the draft on a version conflict and reloads the stored role on request", async () => {
+  const user = userEvent.setup();
+  const stored = { ...ROLE, name: "Updated elsewhere", version: 2 };
+  const listRoles = vi.fn<RolesPort["listRoles"]>(async () => ({ roles: [stored] }))
+    .mockResolvedValueOnce({ roles: [ROLE] });
+  const updateRole = vi.fn<RolesPort["updateRole"]>()
+    .mockRejectedValueOnce(new FakeApiError("stale", "VERSION_CONFLICT"))
+    .mockResolvedValue({ role: stored });
+  renderScreen(fakePort({ listRoles, updateRole }));
+
+  const originalMenu = 'Actions for role "Editor"';
+  await screen.findByRole("button", { name: originalMenu });
+  await choose(user, originalMenu, "Rename");
+  const draft = screen.getByDisplayValue("Editor");
+  await user.clear(draft);
+  await user.type(draft, "My draft");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const reload = await screen.findByRole("button", { name: "Reload" });
+  expect(draft).toHaveValue("My draft");
+  expect(listRoles).toHaveBeenCalledTimes(1);
+
+  await user.click(reload);
+  const storedMenu = 'Actions for role "Updated elsewhere"';
+  await screen.findByRole("button", { name: storedMenu });
+  expect(updateRole).toHaveBeenCalledTimes(1);
+  await choose(user, storedMenu, "Rename");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(updateRole).toHaveBeenLastCalledWith({ roleId: "r1", name: stored.name, expectedVersion: 2 });
 });

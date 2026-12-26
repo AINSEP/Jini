@@ -15,3 +15,5 @@ export type {
 } from '../../tabbed-dialog/react/hooks/useTabbedDialog.js';
 export { SettingsDialogShell } from './react/components/SettingsDialogShell.js';
 export type { SettingsDialogShellProps, SettingsDialogTab } from './react/components/SettingsDialogShell.js';
+
+export { AgentBehaviorTab, type AgentBehaviorTabProps } from './react/components/AgentBehaviorTab.js';

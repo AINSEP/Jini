@@ -1,5 +1,6 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
@@ -9,15 +10,17 @@ import {
 import type {
   ErrorOrigin, FatalCrashReporter, ImportedCrash, JobStuckLimits, ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink,
 } from '@jini-ai/core/contracts/observability-module';
-import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { createConsoleLogger, errorMessageOf } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { fatalOf } from './fatal.js';
+import { failureRecordingSettings } from './failure-recording-setting.js';
 import type { LaunchOptions } from './launch.js';
 import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
+import { maskErrorText } from './redaction.js';
 import { createSqliteTraceStore } from './store.js';
 import { createTraceObservabilityReader } from './observability-reader.js';
 import type { OpenTraceReadConnection } from './timings.js';
@@ -49,6 +52,8 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
   recordDbQueries?: 'all' | 'failed' | number;
+  /** Keep redacted outbound exception messages if the error-text policy allows them. */
+  recordOutboundFailureText?: boolean | undefined;
   /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
    * stack. `'type'` keeps no message text, even in a `full` capture. */
   errorText?: TraceErrorText | undefined;
@@ -208,7 +213,10 @@ function openLocalTrace(
     }, { onFailure: ({ error }) => {
       // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
       if (!(error instanceof Error)) return;
-      const { message } = error;
+      // Other failures can carry diagnostic text too. Mask it before writing the warning.
+      const message = maskErrorText({
+        text: errorMessageOf({ error }), secrets: options.exactSecrets ?? [], homeDir: options.homeDir,
+      });
       warn(message);
       report(error);
     }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
@@ -228,8 +236,11 @@ function openLocalTrace(
       storedLosses: () => store.storedLosses({}),
       open: store.open,
       opened: store.opened,
-      observability: createSqliteTraceObservabilityPort({ store }, { recordDbQueries: settings.recordDbQueries }),
+      observability: createSqliteTraceObservabilityPort({ store }, {
+        recordDbQueries: settings.recordDbQueries, recordOutboundFailureText: options.recordOutboundFailureText === true,
+      }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
+      recordAiFailure: store.recordAiFailure,
       clear: (request: TraceClearRequest) => store.clear(request),
       close: () => store.close({}),
     };
@@ -335,4 +346,51 @@ export function openAppTrace(
     recordDbQueries: options.recordDbQueries ?? SLOW_WORK_MS,
     retention: appTraceRetention(options.retention),
   }, { appVersion, windowsRoot, role }));
+}
+
+export type AppFailureRecordOptions = Pick<TraceSettingsOptions, 'exactSecrets' | 'homeDir' | 'appRoot' | 'onFailure'>
+  & HostDriverOptions;
+
+/** Set up local error reporting without saving performance spans, prompts or successful runs.
+ * A separate file keeps full tracing opt-in and avoids reading old full traces as failure records. */
+export function openAppFailureRecord(
+  required: { appName: string; dataDir: string },
+  options: AppFailureRecordOptions = {},
+) {
+  const path = join(required.dataDir, 'failure-records', `${encodeURIComponent(required.appName)}.sqlite`);
+  const settings = failureRecordingSettings({ path: `${path}.disabled` });
+  const trace = openDefaultLocalTrace(required, {
+    ...options, path, capture: 'metadata', errorText: 'redacted',
+    homeDir: options.homeDir ?? homedir(),
+    retention: APP_TRACE_RETENTION,
+  });
+  const noop = createNoopObservabilityPort({});
+  const isEnabled = () => {
+    // Admission must fail closed if the machine cannot read the preference.
+    try { return settings.read().enabled; } catch { return false; }
+  };
+  if (trace && (existsSync(path) || isEnabled())) {
+    // Retention runs even when there is no new failure or an existing record is switched off.
+    void trace.open().catch(() => { /* The store reports its own open failures. */ });
+  }
+  return {
+    settings,
+    port: {
+      ...noop,
+      reportError: (report: Parameters<typeof noop.reportError>[0]) => {
+        if (!trace || report.context.level === 'warning' || !isEnabled()) return false;
+        return trace.observability.reportError(report);
+      },
+    },
+    aiTraceSink: {
+      capture: 'metadata',
+      keepsErrorText: true,
+      record(event) {
+        if (event.kind === 'run_finished' && event.outcome === 'failed' && isEnabled()) trace?.recordAiFailure(event);
+      },
+      flush: () => trace?.aiTraceSink.flush?.() ?? Promise.resolve(),
+    } satisfies AiTraceSink,
+    timings: trace?.timings ?? emptyTimings(),
+    dispose: appTraceOf(trace).dispose,
+  };
 }

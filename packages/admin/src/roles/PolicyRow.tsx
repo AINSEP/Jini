@@ -19,6 +19,7 @@ export interface PolicyRowController {
   startRename: (policy: AdminPolicy) => void;
   saveRename: (required: { policyId: string }, optional?: Record<string, never>) => Promise<void>;
   savingId: string | null;
+  isSaving?: ((id: string) => boolean) | undefined;
   requestDelete: (policy: AdminPolicy | null) => void;
 }
 
@@ -41,6 +42,7 @@ export interface PolicyPermissionController {
   rows: AdminPolicyPermission[];
   loading: boolean;
   removingId: string | null;
+  isRemoving?: ((id: string) => boolean) | undefined;
   /** Stages a removal for confirmation (C1) rather than removing directly — no UI path can reach
    *  the unconfirmed write once this replaces a direct `remove` callback on the component contract. */
   requestRemove: (target: PendingPermissionRemove) => void;
@@ -59,6 +61,7 @@ export interface PolicyRowProps {
 }
 
 interface PolicyRowActionsProps {
+  saving: boolean;
   policy: AdminPolicy;
   row: PolicyRowController;
   permission: PolicyPermissionController;
@@ -72,18 +75,18 @@ interface PolicyRowActionsProps {
  *  split pass because this cell's own branches (the `||` guard plus its two nested ternaries) were
  *  still counted in `PolicyRow`'s scope. Same "the panel, not the row, was the actual size" lesson
  *  `Users.tsx`'s `UserRow` -> `UserManagePanel` split already applied. */
-function PolicyRowActions({ policy, row, permission, agentBase, t, locale }: PolicyRowActionsProps) {
+function PolicyRowActions({ policy, row, permission, agentBase, t, locale, saving }: PolicyRowActionsProps) {
   if (policy.isBuiltin || policy.isFrozen) return <span className="jini-roles-muted-cell">—</span>;
   if (row.editingId === policy.id) {
     return (
       <span className="jini-editor-actions">
         <button
           type="button"
-          disabled={row.savingId === policy.id}
+          disabled={saving}
           onClick={() => row.saveRename({ policyId: policy.id })}
           {...agentHandle({ handle: `${agentBase}-save` }, { role: "button", label: "Save this policy's new name and description" })}
         >
-          {row.savingId === policy.id ? t({ key: "Saving…" }) : t({ key: "Save" })}
+          {saving ? t({ key: "Saving…" }) : t({ key: "Save" })}
         </button>
         <button
           type="button"
@@ -119,6 +122,7 @@ function PolicyRowActions({ policy, row, permission, agentBase, t, locale }: Pol
  *  Exported for the same reason as {@link RolesSection}. */
 export function PolicyRow({ policy, row, permission, agentBase, t, locale }: PolicyRowProps) {
   const renaming = row.editingId === policy.id;
+  const saving = row.isSaving?.(policy.id) ?? row.savingId === policy.id;
   return (
     <>
       <tr>
@@ -149,11 +153,11 @@ export function PolicyRow({ policy, row, permission, agentBase, t, locale }: Pol
           {policy.isFrozen ? ` ${t({ key: "(frozen)" })}` : ""}
         </td>
         <td>
-          <PolicyRowActions policy={policy} row={row} permission={permission} agentBase={agentBase} t={t} locale={locale} />
+          <PolicyRowActions saving={saving} policy={policy} row={row} permission={permission} agentBase={agentBase} t={t} locale={locale} />
         </td>
       </tr>
       {permission.openForPolicyId === policy.id ? (
-        <PolicyPermissionForm policyId={policy.id} savingId={row.savingId} permission={permission} t={t} />
+        <PolicyPermissionForm policyId={policy.id} savingId={saving ? policy.id : null} permission={permission} t={t} />
       ) : null}
     </>
   );

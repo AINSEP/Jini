@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import { observeNativeSqlite, type SqliteDb } from '@jini-ai/core/contracts/storage';
+import { createSqliteObservabilityProvider } from '../index.js';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { readTraceTimeline } from '../reader.js';
 import { createSqliteTraceStore } from '../store.js';
@@ -108,4 +109,26 @@ it('writes only failed or slow database queries when asked to', async () => {
   const rows = await db.query({ sql: 'SELECT attributes, failed, ended_at - started_at AS ms FROM spans ORDER BY started_at' });
   expect(rows.map(row => [JSON.parse(String(row.attributes))['db.table'], row.failed, row.ms])).toEqual([['slow', 0, 101], ['broken', 1, 1]]);
   await store.close({});
+});
+
+it.each([
+  { errorText: 'redacted' as const, recordOutboundFailureText: true, keepsText: true },
+  { errorText: 'type' as const, recordOutboundFailureText: true, keepsText: false },
+  { errorText: 'redacted' as const, recordOutboundFailureText: false, keepsText: false },
+])('applies the store text policy to outbound exception messages ($errorText, $recordOutboundFailureText)', async ({
+  errorText, recordOutboundFailureText, keepsText,
+}) => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const { port, dispose } = createSqliteObservabilityProvider({
+    path: ':memory:', app: 'test', scenario: 'outbound', commit: 'one', errorText, recordOutboundFailureText,
+  }, { open: () => ({ ...db, close: () => {} }) });
+  port.trackOutboundCall({ method: 'GET', url: 'https://example.invalid/' }).end({
+    error: new TypeError('connection reset'),
+  });
+
+  await dispose({});
+  expect(await db.query({ sql: 'SELECT error_type, error_message FROM spans' })).toEqual([
+    { error_type: 'TypeError', error_message: keepsText ? 'connection reset' : null },
+  ]);
 });

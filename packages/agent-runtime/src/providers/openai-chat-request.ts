@@ -1,6 +1,6 @@
 import { emitPendingToolUseEvents } from './tool-loop-verdict.js';
 import { redactSecrets } from '@jini-ai/core/redaction';
-import { createRoleMarkerGuard } from '../role-marker-guard.js';
+import { createRoleMarkerGuard, flushGuardedText } from '../role-marker-guard.js';
 import { providerErrorDetail } from './response-text.js';
 import { pinnedFetch } from './connection-guard.js';
 import { parseSseJsonRecord } from './sse-decode.js';
@@ -193,6 +193,7 @@ async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompat
   const watched = watchStreamBreak({ body }, { signal: init.signal });
   const sawDone = await readOpenAiFrames({ init, state, chunks: watched.chunks });
 
+  flushGuardedText({ state, onEvent });
   const failure = hasEnded() ? null : openAiStreamFailure({ init, cut: watched.failure(), complete: sawDone || state.finishReason !== null });
   if (failure !== null) {
     onEvent({ type: 'error', message: redactSecrets({ input: failure }, { exactSecrets: init.redactSecretsList }) });

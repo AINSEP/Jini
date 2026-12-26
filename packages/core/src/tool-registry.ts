@@ -31,7 +31,7 @@ import type { ToolMetadata } from './tool-metadata-types.js';
 import type { JsonValue } from './primitives/json.js';
 import { normalizeToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
 import type { CommandInspection } from './tool-command-validation.js';
-import type { ToolApprovalDescriber, ToolApprovalFormatter } from './tool-approval-presentation.js';
+import type { AssistantApprovalCopy, ToolApprovalDescriber, ToolApprovalFormatter } from './tool-approval-presentation.js';
 import { warnIfApprovalPolicyMissing } from './approval-mark.js';
 import { DENIAL_EXPLANATION } from './denial-mark.js';
 
@@ -216,6 +216,8 @@ export type SurfaceEmitter = ((emission: SurfaceEmission) => Promise<void>) & {
 
 /** What a `ToolHandler` receives — everything it needs and nothing it could use to bypass the gate (no registry access, no other tools' state). */
 export interface ToolExecutionContext {
+  /** Optional human-facing text for this invocation only. */
+  readonly assistantApproval?: AssistantApprovalCopy;
   /** The id `ToolExecutor` assigned this call — for the handler's own logging/correlation; carries no authority (the gate already ran before the handler is invoked). */
   readonly executionId: string;
   /** Optional host operation identity. Correlation only, never an authorization grant. */

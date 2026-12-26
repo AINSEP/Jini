@@ -155,12 +155,21 @@ export function createClaudeStreamHandler({ onEvent }: { onEvent: EventSink }, o
   };
 }
 
+function flushRoleText(s: StreamCtx): void {
+  for (const guard of s.roleGuards.values()) {
+    const delta = guard.flush();
+    if (delta !== '') s.onEvent({ type: 'text_delta', delta });
+  }
+}
+
 function emitTurnEnd(s: StreamCtx, { stopReason }: { stopReason: string }): void {
   // `\u0001` prefixes the synthetic key so it can never collide with a real
   // message id, which is why this is safe to compare in the same slot.
   const messageKey = s.currentMessageId ?? `\u0001anon${s.anonymousMessageEpoch}`;
   const signature = `${messageKey}\u0000${stopReason}`;
   if (s.turnEndSignature === signature) return;
+  flushPendingArtifactText(s);
+  flushRoleText(s);
   s.onEvent({ type: 'turn_end', stopReason });
   s.turnEndSignature = signature;
   if (stopReason !== 'tool_use') {
@@ -323,6 +332,7 @@ function feedLine(s: StreamCtx, { line }: { line: string }) {
 function flush(s: StreamCtx) {
   s.lines.flush();
   flushPendingArtifactText(s);
+  flushRoleText(s);
   // A hard cancel has no result frame. Flush only counters actually observed, once.
   if (!s.segmentUsage.hasObserved()) return;
   s.usageMessageIds.clear();
@@ -447,6 +457,8 @@ function emitFailedResultError(s: StreamCtx, { obj, stopReason }: { obj: Record<
 }
 
 function handleResultMessage(s: StreamCtx, { obj }: { obj: Record<string, unknown> }): void {
+  flushPendingArtifactText(s);
+  flushRoleText(s);
   // The first non-empty string of `stop_reason`, then `terminal_reason`; otherwise null.
   const reportedStopReason: string | null =
     [obj.stop_reason, obj.terminal_reason].find((reason): reason is string => typeof reason === 'string' && reason !== '') ?? null;
@@ -508,8 +520,9 @@ function handleObject(s: StreamCtx, { obj }: { obj: unknown }) {
 function handleMessageStart(s: StreamCtx, { ev }: { ev: Record<string, unknown> }): void {
   if (isRecord(ev.message) && typeof ev.message.model === 'string') s.onEvent({ type: 'status', label: 'model', model: ev.message.model });
   flushPendingArtifactText(s);
+  flushRoleText(s);
   // Clean up per-message role-marker guard from the previous message.
-  if (s.currentMessageId) s.roleGuards.delete(s.currentMessageId);
+  s.roleGuards.clear();
   s.currentMessageId = isRecord(ev.message) && typeof ev.message.id === 'string' ? ev.message.id : null;
   // New message boundary — see `anonymousMessageEpoch`'s declaration.
   if (s.currentMessageId === null) s.anonymousMessageEpoch += 1;

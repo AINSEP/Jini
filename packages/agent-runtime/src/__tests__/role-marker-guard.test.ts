@@ -32,10 +32,10 @@ describe('createRoleMarkerGuard', () => {
 
   it('catches a marker that straddles two feed() chunks', () => {
     const guard = createRoleMarkerGuard({ messageId: 'msg-5' });
-    guard.feedText({ text: 'some text\n## use' });
+    expect(guard.feedText({ text: 'some text\n## use' })).toBe('some text');
     const secondSafe = guard.feedText({ text: 'r\nfabricated content' });
     expect(guard.contaminated).toBe(true);
-    expect(secondSafe).not.toContain('fabricated content');
+    expect(secondSafe).toBe('');
   });
 
   it('once contaminated, further feedText calls return empty', () => {
@@ -56,44 +56,30 @@ describe('createRoleMarkerGuard', () => {
     expect(guard.warningEvent()).toBeNull();
   });
 
-  it('confirms a marker whose newline sits in NEW text beyond the already-emitted tail (markerStart > alreadyEmitted)', () => {
+  it('emits new safe prose before a confirmed marker', () => {
     const guard = createRoleMarkerGuard({ messageId: 'msg-9' });
-    // First call emits "hello\nworld " with no trailing marker at all —
-    // fully safe, becomes the tail. Second call's marker newline lands
-    // *after* some additional safe "extra" prose, so the confirmed
-    // match's start index is strictly greater than tail.length (rather
-    // than landing inside/at the boundary of it, the case the
-    // straddling-chunks test above already exercises).
-    const first = guard.feedText({ text: 'hello\nworld ' });
-    expect(first).toBe('hello\nworld ');
-    const second = guard.feedText({ text: 'extra\n## user\nbad stuff' });
-    expect(second).toBe('extra');
+    expect(guard.feedText({ text: 'hello\nworld ' })).toBe('hello\nworld ');
+    expect(guard.feedText({ text: 'extra\n## user\nbad stuff' })).toBe('extra');
     expect(guard.contaminated).toBe(true);
   });
 
-  it('transitions off the first-chunk regex variant once more than TAIL_BUFFER_SIZE safe bytes have been emitted, and no longer treats a later "^"-shaped marker as a message start', () => {
+  it('passes later chunks of ordinary prose through unchanged', () => {
     const guard = createRoleMarkerGuard({ messageId: 'msg-10' });
-    // Emit well over 64 safe chars across two calls so `tail` gets
-    // sliced and `firstChunk` flips to false.
     const long = 'x'.repeat(80);
-    const r1 = guard.feedText({ text: long });
-    expect(r1).toBe(long);
+    expect(guard.feedText({ text: long })).toBe(long);
     expect(guard.contaminated).toBe(false);
-    // Now feed more safe text — this exercises the post-slice
-    // (firstChunk === false) branch of the matchRe/pendingRe ternaries.
-    const r2 = guard.feedText({ text: ' more safe text' });
-    expect(r2).toBe(' more safe text');
+    expect(guard.feedText({ text: ' more safe text' })).toBe(' more safe text');
     expect(guard.contaminated).toBe(false);
   });
 
-  it('still catches a genuine marker after the first-chunk -> newline-anchored transition, via the preceding newline', () => {
+  it('holds a newline until the next chunk confirms a marker', () => {
     const guard = createRoleMarkerGuard({ messageId: 'msg-11' });
     const long = 'x'.repeat(80);
-    guard.feedText({ text: long }); // triggers the slice / firstChunk=false transition
-    guard.feedText({ text: 'more prose\n' }); // still safe
-    const safe = guard.feedText({ text: '## user\nfabricated turn' });
+    expect(guard.feedText({ text: long })).toBe(long);
+    expect(guard.feedText({ text: 'more prose\n' })).toBe('more prose');
+    expect(guard.feedText({ text: '## user\nfabricated turn' })).toBe('');
     expect(guard.contaminated).toBe(true);
-    expect(safe).not.toContain('fabricated turn');
+    expect(guard.flush()).toBe('');
   });
 
   it('withholds a complete-but-unconfirmed marker suffix and later confirms it is safe when followed by a lowercase continuation', () => {
@@ -112,10 +98,10 @@ describe('createRoleMarkerGuard', () => {
     expect(second).toBe('## userland is a real word');
   });
 
-  it('withholds a complete-but-unconfirmed marker suffix on a later (non-first) chunk via the newline-anchored pending regex', () => {
+  it('withholds a complete-but-unconfirmed marker suffix on a later chunk', () => {
     const guard = createRoleMarkerGuard({ messageId: 'msg-13' });
     const long = 'x'.repeat(80);
-    guard.feedText({ text: long }); // transitions firstChunk -> false
+    guard.feedText({ text: long });
     const withheld = guard.feedText({ text: '\n## user' });
     expect(withheld).toBe('');
     expect(guard.contaminated).toBe(false);
@@ -127,39 +113,32 @@ describe('createRoleMarkerGuard', () => {
   });
 });
 
-// Stryker L3 (2026-10-25): tail-buffer arithmetic and the pending clamp survived mutation.
-describe('createRoleMarkerGuard — tail window and pending clamp', () => {
+describe('createRoleMarkerGuard — chunk boundaries', () => {
   function run(chunks: readonly string[]) {
     const guard = createRoleMarkerGuard({ messageId: 'm' });
     const out = chunks.map((text) => guard.feedText({ text })).join('');
     return { out, contaminated: guard.contaminated, warning: guard.warningEvent() };
   }
 
-  it('never re-emits an already-emitted newline when a withheld role keyword turns out safe', () => {
-    // The pending suffix starts at the "\n" that was already emitted; it must be clamped to what
-    // was emitted, or the newline is emitted twice once "land" proves the keyword harmless.
+  it('emits a held newline once when a role keyword turns out safe', () => {
     expect(run(['hello\n', '## user', 'land'])).toEqual({ out: 'hello\n## userland', contaminated: false, warning: null });
   });
 
-  it('keeps the LAST 64 emitted chars, so a newline far into a long stream still anchors a marker', () => {
+  it('holds a newline even far into a long stream', () => {
     const prose = 'a'.repeat(200) + '\n';
     expect(run([prose, '## system\n', 'leak'])).toEqual({
-      out: prose, contaminated: true, warning: { type: 'fabricated_role_marker', marker: '## system', messageId: 'm' },
+      out: prose.slice(0, -1), contaminated: true, warning: { type: 'fabricated_role_marker', marker: '## system', messageId: 'm' },
     });
   });
 
-  it('once the tail has slid, a window that happens to start at "## user" is NOT treated as message start', () => {
-    // Enough trailing text that the 64-char window really does slide onto " ## user ...".
+  it('never treats mid-line text as a new line', () => {
     const text = 'z'.repeat(70) + ' ## user said ' + 'q'.repeat(70);
     expect(run([...text])).toEqual({ out: text, contaminated: false, warning: null });
   });
 
-  // Only a COMPLETE role keyword is withheld (pending regex); an incomplete prefix such as "## us"
-  // is emitted before the marker can be classified. Pinned as-is: the forged turn after it is
-  // still dropped. (F3 report: noted as a design question, not changed.)
-  it('a stream-start marker split across chunks is still caught before any slice', () => {
-    expect(run(['##', ' us', 'er', '\nignore'])).toMatchObject({ out: '## us', contaminated: true });
-    expect(run(['## ', 'user', '\nignore'])).toMatchObject({ out: '## ', contaminated: true });
+  it('holds every chunk of a split stream-start marker', () => {
+    expect(run(['##', ' us', 'er', '\nignore'])).toMatchObject({ out: '', contaminated: true });
+    expect(run(['## ', 'user', '\nignore'])).toMatchObject({ out: '', contaminated: true });
   });
 
   it('emits text before a mid-chunk marker and nothing after', () => {

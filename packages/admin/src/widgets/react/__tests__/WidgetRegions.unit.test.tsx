@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { WidgetRegions } from "./fixtures/pages.js";
+import { createWidgetsDictionary } from "../widgets-i18n/create-widgets-dictionary.js";
 import type { WidgetRegionsController } from "./fixtures/use-widget-regions.js";
 import type { AdminWidgetRegionBinding } from "./fixtures/api.js";
 
@@ -69,6 +70,12 @@ describe("regions table", () => {
 });
 
 describe("bind-new-region control", () => {
+  it("localizes the region key example while keeping the key", () => {
+    const { t } = createWidgetsDictionary({ commonDictionary: {} });
+    render(<WidgetRegions useWidgetRegionsHook={() => baseController({ t: key => t({ locale: "es", key }) })} />);
+    expect(screen.getByPlaceholderText("p. ej., footer")).toBeInTheDocument();
+  });
+
   it("typing routes through setNewRegionKey", async () => {
     const user = userEvent.setup();
     const setNewRegionKey = vi.fn();

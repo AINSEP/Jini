@@ -2,6 +2,8 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const CHAT_PANE_TR_TH_IT: Record<string, Record<string, string>> = {
   tr: {
+    "Couldn't save this message": "Bu mesaj kaydedilemedi",
+    "Couldn't save this message: {reason}": "Bu mesaj kaydedilemedi: {reason}",
     "Choose a folder": "Klasör seç",
     "Folders ({count})": "Klasörler ({count})",
     "Copy folder path: {path}": "Klasör yolunu kopyala: {path}",
@@ -58,6 +60,8 @@ export const CHAT_PANE_TR_TH_IT: Record<string, Record<string, string>> = {
     Thinking: "Düşünme",
   },
   th: {
+    "Couldn't save this message": "บันทึกข้อความนี้ไม่ได้",
+    "Couldn't save this message: {reason}": "บันทึกข้อความนี้ไม่ได้: {reason}",
     "Choose a folder": "เลือกโฟลเดอร์",
     "Folders ({count})": "โฟลเดอร์ ({count})",
     "Copy folder path: {path}": "คัดลอกพาธโฟลเดอร์: {path}",
@@ -114,6 +118,8 @@ export const CHAT_PANE_TR_TH_IT: Record<string, Record<string, string>> = {
     Thinking: "การคิด",
   },
   it: {
+    "Couldn't save this message": "Impossibile salvare questo messaggio",
+    "Couldn't save this message: {reason}": "Impossibile salvare questo messaggio: {reason}",
     "Choose a folder": "Scegli una cartella",
     "Folders ({count})": "Cartelle ({count})",
     "Copy folder path: {path}": "Copia percorso cartella: {path}",

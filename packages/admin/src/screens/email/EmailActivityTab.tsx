@@ -1,3 +1,4 @@
+import { rowActionName } from "../../core/row-action-name.js";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { pickPlural } from "@jini-ai/core/text";
@@ -249,8 +250,12 @@ function BlockedAddresses(props: { controller: EmailActivityController; locale: 
               <li key={`${entry.address}-${entry.scope}`} className="jini-admin-email-row jini-admin-email-blocked">
                 <span className="jini-admin-email-activity-recipient">{entry.address}</span>
                 <Chip tone={entry.reason === "manual" ? "neutral" : "warning"}>{t({ locale, key: SUPPRESSION_REASON[entry.reason] })}</Chip>
-                <span className="jini-field-hint">{t({ locale, key: entry.scope === "bulk" ? "Newsletters only" : "All email" })} · {when({ iso: entry.createdAt, locale })}</span>
+                <span className="jini-field-hint">{suppressionScopeLabel({ locale, scope: entry.scope })} · {when({ iso: entry.createdAt, locale })}</span>
                 <button type="button" className="btn-secondary jini-admin-email-push-end" onClick={() => controller.startRemoval(entry)}
+                  aria-label={rowActionName({
+                    action: t({ locale, key: "Unblock" }),
+                    rowLabel: `${entry.address} (${suppressionScopeLabel({ locale, scope: entry.scope })})`,
+                  })}
                   {...agentHandle({ handle: `email-blocked-${i}-remove` }, { role: "button", label: `Unblock ${entry.address}` })}>
                   {t({ locale, key: "Unblock" })}
                 </button>
@@ -325,4 +330,9 @@ export function EmailActivityTab(props: { controller: EmailActivityController; l
       {part === undefined || part === "reports" ? <FeedbackSetup controller={controller} locale={locale} hideTitle={part !== undefined} /> : null}
     </>
   );
+}
+
+
+function suppressionScopeLabel({ locale, scope }: { locale: string; scope: MailSuppressionEntry["scope"] }): string {
+  return t({ locale, key: scope === "bulk" ? "Newsletters only" : "All email" });
 }

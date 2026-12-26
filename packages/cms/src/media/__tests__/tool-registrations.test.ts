@@ -215,6 +215,30 @@ test("media_update_metadata writes htmlAttributes through the allowlist and retu
   assert.equal(row?.htmlAttributes, "autoplay muted loop playsinline");
 });
 
+test("media_update_metadata sets and clears a verified WebVTT track", async () => {
+  const { deps, mediaRepo } = fakeDeps();
+  const mediaId = await seedAsset(deps);
+  const video = await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId });
+  assert.ok(video);
+  const trackId = "track";
+  const sha256 = "a".repeat(64);
+  await mediaRepo.save({ ...video, id: trackId, slug: "track", source: { ...video.source, sha256 } });
+  const types = new Map([[video.source.sha256, "video/mp4"], [sha256, "text/vtt"]]);
+  const update = tool(deps, "media_update_metadata", { listContentTypes: {
+    getMany: async ({ workspaceId, sha256s }) => {
+      assert.equal(workspaceId, WORKSPACE_ID);
+      return new Map(sha256s.map(hash => [hash, types.get(hash)!]));
+    },
+  } });
+  const captions = { assetId: trackId, srclang: "en", label: "English" };
+  const set = await update.handler(executionContext({ mediaId, expectedVersion: video.version, captions })) as { media: MediaRecord };
+  assert.deepEqual(set.media.captions, captions);
+  await assert.rejects(update.handler(executionContext({ mediaId, captions: { ...captions, assetId: "missing" } })), /active WebVTT caption file/);
+  assert.deepEqual((await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId }))?.captions, captions);
+  const cleared = await update.handler(executionContext({ mediaId, expectedVersion: set.media.version, captions: null })) as { media: MediaRecord };
+  assert.equal(cleared.media.captions, null);
+});
+
 test("media_update_metadata rejects an on* handler and writes nothing", async () => {
   const { deps, mediaRepo } = fakeDeps();
   const mediaId = await seedAsset(deps);

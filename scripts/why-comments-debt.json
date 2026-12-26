@@ -6,6 +6,10 @@
       "reason": "Obsolete: the coverage diff no longer requires both tiers to report the same branch total, because V8 totals depend on which code ran. The helper that enforced it was removed."
     },
     {
+      "id": "e3e5e6edff92",
+      "reason": "Routine diagnostic ports now receive bounded descriptions. The old sentence described the superseded port behavior."
+    },
+    {
       "id": "a45a765129f4",
       "reason": "A rejected transcript load now leaves the current pane selected and exposes a retry. The former reason for switching to an empty pane no longer applies."
     },
@@ -2954,10 +2958,6 @@
       "reason": "Obsolete: the function that measured the WAL file is gone. Storage is measured from the pages in use, so databases without a WAL need no special case."
     },
     {
-      "id": "f1ab94178ba5",
-      "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so."
-    },
-    {
       "id": "3f6a5debca50",
       "reason": "Obsolete: putIfAbsent now links a complete temporary file into place, so a half-written file no longer occupies the key. The new doc comment states the kernel-enforced create-only guarantee."
     },
@@ -2968,10 +2968,6 @@
     {
       "id": "e6e8eff7abfb",
       "reason": "Rewritten in place: create-only now goes through createFileAtomicAsync (link, or wx without hard links), and the new comment keeps that exactly one racing writer gets the key."
-    },
-    {
-      "id": "f1ab94178ba5",
-      "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so."
     },
     {
       "id": "1144ead74316",
@@ -3342,16 +3338,132 @@
       "reason": "Rewritten in place on resolveVercelPublicUrl. Its first sentence (actual domain evidence, never a name-derived hostname; preparation stays inside this provider) is still there word for word. The old complexity line is no longer true: the lookup now also makes a few capped DNS checks for custom domains, and only inventory errors propagate. The new comment states both."
     },
     {
-      "id": "e9d571f5e476",
-      "reason": "Rewritten in place: exception text is now off by default, so the old 'Defaults to true' line would be false. The new comment states the default and how to enable it."
+      "id": "078fc7ce8316",
+      "reason": "Anonymous verification now requires the response privacy headers as well as media type and size. The new comment explains why the upload options alone cannot prove delivery."
     },
     {
-      "id": "0e962b28692b",
-      "reason": "Rewritten in place: errors no longer send message and stack unless a host opts in. The new header comment keeps the mapping description and says why the default changed."
+      "id": "b170f496a08a",
+      "reason": "The previous pin permitted partial marker text to escape. Every split now has to match the exact whole-message output."
     },
     {
-      "id": "0332bb9c858c",
-      "reason": "Rewritten in place: a failure now reports type and code, and masked message and stack only on explicit opt-in."
+      "id": "c1560563042e",
+      "reason": "The test no longer reasons about indexes into an emitted tail. Its exact output assertions still cover safe text before a mid-chunk marker."
+    },
+    {
+      "id": "62b2fca802f5",
+      "reason": "The scanner no longer slices a fixed-size tail. The test still exercises later prose beyond the old window."
+    },
+    {
+      "id": "421c4aa1d4e7",
+      "reason": "There are no first-chunk and post-slice regex variants in the scanner."
+    },
+    {
+      "id": "748d8364c505",
+      "reason": "The newline remains held regardless of earlier output length. The test now asserts this explicitly."
+    },
+    {
+      "id": "4c9c91d87d5d",
+      "reason": "The tail-window arithmetic and pending clamp were removed. The tests exercise their replacement through the same chunk boundaries."
+    },
+    {
+      "id": "4b1e0cf21cab",
+      "reason": "The newline was already emitted under the old policy. Now it is held and the test still checks that it appears exactly once."
+    },
+    {
+      "id": "d9f0ad5ff0d4",
+      "reason": "The test still exercises a long mid-line lookalike. There is no sliding window to anchor incorrectly."
+    },
+    {
+      "id": "94d6857679ee",
+      "reason": "Partial keywords are now held. The test expects zero marker bytes at the same split points."
+    },
+    {
+      "id": "395b2f38586a",
+      "reason": "The module and guard interface now describe the held suffix and the end-of-message operation directly."
+    },
+    {
+      "id": "17d57b3aaf98",
+      "reason": "The replacement grammar comment keeps the lowercase, line-anchor, word-boundary and horizontal-whitespace rationale. The line scanner retains the same matching scope."
+    },
+    {
+      "id": "86251c97243d",
+      "reason": "The scanner remembers whether it is already inside an ordinary line. No alternate regex or re-anchoring of previously emitted text is needed."
+    },
+    {
+      "id": "e3709086033c",
+      "reason": "The scanner holds incomplete prefixes as well as complete words awaiting the next character. The interface and scanner comments describe the revised behavior."
+    },
+    {
+      "id": "7b2c4bfee1e4",
+      "reason": "An emitted tail with a fixed cap could lose the start of a long marker prefix. Separate pending chunks preserve original whitespace without rescanning."
+    },
+    {
+      "id": "ce364afe92b4",
+      "reason": "The new feedText comment includes the leading newline and the full possible-marker suffix that callers now wait for."
+    },
+    {
+      "id": "df937b9e404c",
+      "reason": "The first-chunk versus subsequent-chunk regex selection has been removed."
+    },
+    {
+      "id": "3154dc8ba2e6",
+      "reason": "Previously emitted tail bytes no longer participate in matching, so the index clamp is obsolete."
+    },
+    {
+      "id": "6e929c309f28",
+      "reason": "A prefix state and the pending chunks directly determine the safe output. The old complete-word-only split is obsolete."
+    },
+    {
+      "id": "a920c2094e39",
+      "reason": "The pending list holds only un-emitted bytes, so it cannot overlap the prior output or need the old clamp."
+    },
+    {
+      "id": "3fc347b195c6",
+      "reason": "There is no rolling emitted tail or slice flag in the line scanner."
+    },
+    {
+      "id": "c9d0bb470727",
+      "reason": "The scanner retains only the still-uncertain suffix and its grammar state."
+    },
+    {
+      "id": "f3d2487d1698",
+      "reason": "Incomplete role words, leading whitespace and the preceding newline now remain in the pending suffix as well."
+    },
+    {
+      "id": "3689ef3b57f2",
+      "reason": "The line state preserves the real start and newline anchors without treating a sliced buffer as a new message."
+    },
+    {
+      "id": "e6b3f7bda83a",
+      "reason": "The scanner reads new text directly. Earlier chunks stay unexamined until they are emitted or a marker is confirmed."
+    },
+    {
+      "id": "0ce765728e59",
+      "reason": "The replacement does not use a first-chunk flag. Its line state changes at actual character boundaries."
+    },
+    {
+      "id": "5aa45152a53f",
+      "reason": "The confirmed marker starts in held text or the current chunk. The old trimming of previously emitted text is unnecessary."
+    },
+    {
+      "id": "334d4148321d",
+      "reason": "Any valid prefix is kept in the pending list. The old complete-keyword requirement no longer applies."
+    },
+    {
+      "id": "16e968cc5351",
+      "reason": "The line scanner does not save a tail of already emitted bytes."
+    },
+    {
+      "id": "fc2a44cc21be",
+      "reason": "A real newline or the message start is the only way to enter an indentation state. The old slice-based anchoring rationale is superseded."
+    },
+    {
+      "id": "86f9d012390b",
+      "reason": "The rewritten comment still explains why input markers must be inspected for labels and credentials before protecting them."
+    },
+    {
+      "id": "569317195dbe",
+      "reason": "The strip is scoped to the current turn. Searching past that turn is the behavior being removed."
     }
   ]
 }

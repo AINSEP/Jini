@@ -372,6 +372,28 @@ describe('the families the standalone daemon never wired', () => {
     expect(app._router).toBeDefined();
   });
 
+  it('routes an authorized remember request directly to the configured memory store', async () => {
+    const createEntry = vi.fn(async () => ({
+      kind: 'created' as const, entry: { id: 'date-format', name: 'Date format', type: 'user', description: '', body: 'Use full month names.', updatedAt: 1 },
+    }));
+    const { kernel } = await boot({ security: { mode: 'host' },
+      osPorts: nodeOsPorts, storage: { kind: 'memory' }, profile: 'agent-core-v1',
+      capabilities: { 'memory:store': true }, features: { memory: true },
+      featureOptions: { memory: { ...fakeMemoryDeps, rememberPrincipalId: 'owner',
+        notes: { ...{} as import('@jini-ai/daemon/http').MemoryNoteStore, createEntry, readConfig: async () => ({ enabled: true }) } } },
+    });
+    const { run } = await kernel.base.lifecycle.start({ contextRef: 'memory-test' });
+    const input = { title: 'Date format', text: 'Use full month names.' };
+    await expect(kernel.base.toolExecutor.execute({ principal: { id: 'visitor' }, run, toolId: 'memory_remember', input }))
+      .resolves.toMatchObject({ status: 'denied' });
+    expect(createEntry).not.toHaveBeenCalled();
+    await expect(kernel.base.toolExecutor.execute({ principal: { id: 'owner' }, run, toolId: 'memory_remember', input }))
+      .resolves.toMatchObject({ status: 'completed', output: { id: 'date-format', title: 'Date format' } });
+    expect(createEntry).toHaveBeenCalledExactlyOnceWith({ dataDir: fakeMemoryDeps.dataDir,
+      input: { name: 'Date format', type: 'user', body: 'Use full month names.' },
+    });
+  });
+
   it('media mounts the same way', async () => {
     const { kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'memory' },

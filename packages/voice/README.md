@@ -20,6 +20,7 @@ whether voice input is available and where transcription runs. Web Audio and Med
 | `@jini-ai/voice/ios` | Typed unsupported iOS transcription adapter. |
 | `@jini-ai/voice/windows` | Typed unsupported Windows transcription adapter. |
 | `@jini-ai/voice/providers/elevenlabs` | Node-only catalog listing with injected HTTP, credentials and time. It does not transcribe or synthesize. |
+| `@jini-ai/voice/providers/openai` | Transcribe encoded audio with a host-provided credential and HTTP transport. |
 
 React and Electron are optional peers. Only the React entry needs React, and only the native preload
 binding needs Electron (43.8.1 or newer). The preload export retains the standard import fallback for bundlers that do

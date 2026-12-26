@@ -47,6 +47,7 @@ import {
   type ToolExecutor,
   type ToolResultMediaStoreOptions,
 } from '@jini-ai/daemon';
+import { createStartupStepRecorder } from '@jini-ai/observability/server';
 import { openSqliteEventLog } from '@jini-ai/daemon/store/event-log/sqlite';
 import { createConsoleLogger, type Clock, type Logger } from '@jini-ai/core/primitives';
 import { redactSecrets } from '@jini-ai/core/redaction';
@@ -148,6 +149,17 @@ function tracedIfConfigured(
   const { sink, ...options } = aiTrace;
   const traced = withAiTracing({ lifecycle, sink }, { ...options, observability: options.observability ?? errors?.observability });
   return { lifecycle: traced, disposeTracing: traced.dispose };
+}
+
+async function initializeKernelLifecycle(input: Parameters<typeof tracedIfConfigured>[0]) {
+  const result = tracedIfConfigured(input);
+  try {
+    await result.lifecycle.rehydrate({}, { reporter: input.errors?.reporter });
+    return result;
+  } catch (error) {
+    try { result.disposeTracing(); } catch { /* Keep the boot failure. */ }
+    throw error;
+  }
 }
 
 async function closeFailedAcquisition(
@@ -277,8 +289,9 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
     }
 
     const journal = createRunByteJournal({ eventLog: journalEventLog });
-    const { lifecycle, disposeTracing } = tracedIfConfigured({ lifecycle: createKernelLifecycle({ eventLog, options }), aiTrace: options.aiTrace, errors: options.errors });
-    await lifecycle.rehydrate({});
+    const { lifecycle, disposeTracing } = await initializeKernelLifecycle({
+      lifecycle: createKernelLifecycle({ eventLog, options }), aiTrace: options.aiTrace, errors: options.errors,
+    });
     return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection, opened });
@@ -287,10 +300,11 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
 }
 
 function bindKernelExecutor(
-  { osPorts, hostedRuntime, services, journal, cliIsolation }: {
+  { osPorts, hostedRuntime, services, journal, cliIsolation, observability }: {
     osPorts: KernelOsPorts; hostedRuntime: ReturnType<typeof createKernelAgentRuntime>;
     services: DaemonRunServices; journal: KernelStorageHandles['journal'];
     cliIsolation: NonNullable<Parameters<typeof createAgentExecutor>[1]>['cliIsolation'];
+    observability: RouteErrorPorts['observability'] | undefined;
   },
   _optional: Record<string, never> = {},
 ): AgentExecutor {
@@ -298,11 +312,13 @@ function bindKernelExecutor(
   // The preset binds the host's injected OS ports unless the caller supplies a whole runtime.
   const {
     runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts }),
-    bindAgentRuntime, ...executorOptions
+    bindAgentRuntime, startupSpanSink, ...executorOptions
   } = configured;
   const binding: AgentRuntimePort = createAgentRuntimeBindings({ runtime: agentRuntime });
   const decorated = bindAgentRuntime?.({ runtime: agentRuntime, binding }, bindingOptions);
+  const startup = startupSpanSink ?? (observability?.recordFinished ? createStartupStepRecorder({ port: observability, now: Date.now }) : undefined);
   return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: decorated ?? binding }, {
+    ...(startup === undefined ? {} : { startupSpanSink: startup }),
     ...executorOptions, ...(cliIsolation === undefined ? {} : { cliIsolation }), journal, classifyFailure: classifyRunFailureForRetry,
   });
 }
@@ -399,7 +415,7 @@ function bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlit
     closeLiveChats: async input => { await executor.closeLiveChats?.(input); },
   });
   const executor = bindKernelExecutor({
-    osPorts: options.osPorts, hostedRuntime, services, journal,
+    osPorts: options.osPorts, hostedRuntime, services, journal, observability: options.errors?.observability,
     cliIsolation: personalCliTools ? () => personalCliTools.get().enabled ? 'inherit-user' : 'app' : configured,
   });
   return { executor, personalCliTools };

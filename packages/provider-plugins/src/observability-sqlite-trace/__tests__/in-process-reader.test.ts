@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { openAppTrace } from '../default.js';
+import { openAppFailureRecord, openAppTrace } from '../default.js';
 
 const opened = vi.hoisted(() => [] as { path: string; readonly: boolean }[]);
 
@@ -51,4 +51,83 @@ it('reads a trace that is off as empty', async () => {
   expect(await timings.readTimings({})).toEqual({ rows: [], truncated: false, recording: false });
   expect(await timings.readSlowest({})).toEqual([]);
   expect(await timings.readLaunches!({})).toEqual({ launches: [], truncated: false, recording: false });
+});
+
+it('records masked failures by default and honors the persisted preference without a restart', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'failure-record-'));
+  const host = { appName: 'fixture', dataDir };
+  const exact = 'fixture private value';
+  const trace = openAppFailureRecord(host, { exactSecrets: [exact] });
+  try {
+    expect(trace.settings.read()).toEqual({ enabled: true });
+    trace.port.trackOperation({ name: 'load' }).end({ outcome: 'ok', failed: false });
+    trace.port.reportError({ error: new Error('warning'), context: { operation: 'warn', level: 'warning' } });
+    trace.port.reportError({ error: new Error(`Save failed with ${exact}`), context: { operation: 'save' } });
+    const finish = { kind: 'run_finished' as const, at: Date.now(),
+      totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null } };
+    trace.aiTraceSink.record({ ...finish, traceId: 'success', outcome: 'succeeded', error: null });
+    trace.aiTraceSink.record({ ...finish, traceId: 'failure', outcome: 'failed',
+      error: { message: 'Runner failed: password=fixture123', code: null } });
+    expect((await trace.timings.readAiRuns({ since: 0 })).rows).toEqual([]);
+    const errors = await trace.timings.readErrorGroups({ since: 0 });
+    expect(errors.rows).toHaveLength(2);
+    expect(JSON.stringify(errors)).toContain('Save failed');
+    expect(JSON.stringify(errors)).not.toContain(exact);
+    expect(errors.rows).toEqual(expect.arrayContaining([expect.objectContaining({ origin: 'ai', count: 1, message: expect.stringContaining('Runner failed') })]));
+    expect(JSON.stringify(errors)).not.toContain('fixture123');
+    expect((await trace.timings.readTimings({ since: 0 })).rows).toEqual([]);
+
+    expect(trace.settings.set({ enabled: false })).toEqual({ enabled: false });
+    expect(trace.port.reportError({ error: new Error('ignored'), context: { operation: 'save' } })).toBe(false);
+    trace.aiTraceSink.record({ ...finish, traceId: 'disabled', outcome: 'failed', error: null });
+    expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toEqual(errors.rows);
+    expect((await trace.timings.readAiRuns({ since: 0 })).rows).toEqual([]);
+    await trace.dispose();
+
+    const reopened = openAppFailureRecord(host);
+    try {
+      expect(reopened.settings.read()).toEqual({ enabled: false });
+      expect(reopened.settings.set({ enabled: true })).toEqual({ enabled: true });
+      expect(reopened.port.reportError({ error: new Error('recorded again'), context: { operation: 'reload' } })).not.toBe(false);
+      const rows = (await reopened.timings.readErrorGroups({ since: 0 })).rows;
+      expect(rows.reduce((count, row) => count + row.count, 0)).toBe(3);
+    } finally {
+      await reopened.dispose();
+    }
+  } finally {
+    await trace.dispose();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+it('expires rows more than 60 days old even when recording is off', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'failure-retention-'));
+  const host = { appName: 'fixture', dataDir };
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 61 * day);
+  const trace = openAppFailureRecord(host);
+  try {
+    trace.port.reportError({ error: new Error('old'), context: { operation: 'old' } });
+    expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toHaveLength(1);
+    clock.mockReturnValue(now - 59 * day);
+    trace.port.reportError({ error: new Error('recent'), context: { operation: 'recent' } });
+    expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toMatchObject([{ count: 2, message: 'recent' }]);
+    trace.settings.set({ enabled: false });
+    await trace.dispose();
+    clock.mockRestore();
+
+    const reopened = openAppFailureRecord(host);
+    try {
+      await vi.waitFor(async () => {
+        expect((await reopened.timings.readErrorGroups({ since: 0 })).rows).toMatchObject([{ count: 1, message: 'recent' }]);
+      });
+    } finally {
+      await reopened.dispose();
+    }
+  } finally {
+    clock.mockRestore();
+    await trace.dispose();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });

@@ -7,6 +7,7 @@ function installRecognizer() {
     start: vi.fn(), stop: vi.fn(), abort: vi.fn(),
     onstart: () => {},
     onend: () => {},
+    processLocally: false,
     onerror: (_event: { error: string }) => {},
     onresult: (_event: { results: Array<{ isFinal: boolean; 0: { transcript: string } }> }) => {},
   };
@@ -81,6 +82,18 @@ it.each([
   const { recognition } = installRecognizer();
   const capture = createWebSpeechVoiceSource().createCapture();
   const starting = expect(capture.start()).rejects.toMatchObject({ code, cause: error });
+  recognition.onerror({ error });
+  await starting;
+});
+
+it.each([
+  ["not-allowed", "microphone-access-denied"],
+  ["language-not-supported", "browser-language-unavailable"],
+])("reports the browser's %s recognition error", async (error, code) => {
+  const { recognition } = installRecognizer();
+  const capture = createOnDeviceWebSpeechVoiceSource().createCapture();
+  const starting = expect(capture.start()).rejects.toMatchObject({ code, cause: error });
+  expect(recognition.processLocally).toBe(true);
   recognition.onerror({ error });
   await starting;
 });

@@ -72,7 +72,7 @@ import { createExecutionExecute } from './tool-executor-invocation.js';
  * @complexity Known-id `execute` adds schema-guided normalization to the handler's cost; unknown ids scan O(n) descriptors for hints. `resumeConfirmation`/`cancel`/`getAuditRecord` are O(1) map lookups.
  * @overallScore 100/100
  */
-export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle"> = {}): ToolExecutor {
+export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle" | "onApprovalWait"> = {}): ToolExecutor {
   const options: CreateToolExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers } = createExecutionState(options);
   prepareToolRegistry({ registry, inspect: descriptor => {
@@ -80,7 +80,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
     reportIgnoredCommandExample({ inspection, reporter: options.failureReporting?.reporter });
     return inspection;
   } });
-  const approvalStateChange = createExecutionApprovalStateChange({ approvalWaits });
+  const approvalStateChange = createExecutionApprovalStateChange({ approvalWaits, onApprovalWait: options.onApprovalWait });
   const retireAudit = createExecutionRetireAudit({ finishedAudits, maxAuditRecords, audits });
   const appendEvent = createExecutionAppendEvent({ audits, now, retireAudit });
   const approvalRefusal = createExecutionApprovalRefusal({ approvalWaits, appendEvent });

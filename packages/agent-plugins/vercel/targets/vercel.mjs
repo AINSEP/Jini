@@ -105,12 +105,12 @@ function publishedResult({ link, ready, initialUrl, deploymentId }, _options = {
 
 /** Add the notes about which address was chosen (see `resolvePublicUrl`) to a publish result. They go in
  * `providerMetadata`, the result's slot for target extras, so `status` and `statusMessage` stay exactly
- * what the deployment produced.
+ * what the deployment produced. Publish screens read the same explanations from the shared `notes` field.
  * @complexity O(notes), no I/O.
  */
 function withAddressNotes({ result, notes }, _options = {}) {
     if (!notes?.length) return result;
-    return { ...result, providerMetadata: { ...result.providerMetadata, publicAddressNotes: [...notes] } };
+    return { ...result, notes: [...notes], providerMetadata: { ...result.providerMetadata, publicAddressNotes: [...notes] } };
 }
 
 /** Only confirmed, value-free facts cross the failure boundary; no raw upstream body.

@@ -26,6 +26,8 @@ export type ComputerUseOptions = {
    */
   restrictedApps?: readonly RegExp[];
   messages?: Partial<ComputerUseMessages>;
+  /** Read the authenticated caller's desktop-control preference on each agent operation. */
+  allowAgentControl?: (input: { caller: unknown }) => boolean | Promise<boolean>;
 };
 
 /** `caller` is handed to `authorize`; `approval` is handed to the clipboard approval control. */
@@ -37,6 +39,7 @@ class ComputerUseHost {
   private readonly restricted: readonly RegExp[];
   private readonly messages: ComputerUseMessages;
   private readonly call: ReturnType<typeof bindComputerCall>;
+  private readonly allowAgentControl: ComputerUseOptions["allowAgentControl"];
   private session: ComputerSession | undefined;
   private idle: ReturnType<typeof setTimeout> | undefined;
   private operations = 0;
@@ -47,10 +50,11 @@ class ComputerUseHost {
   private notice: string | null = null;
   private closed = false;
 
-  constructor(ports: ComputerUsePorts, { providers, restrictedApps = [], messages }: ComputerUseOptions) {
+  constructor(ports: ComputerUsePorts, { providers, restrictedApps = [], messages, allowAgentControl }: ComputerUseOptions) {
     assertRestrictedPatterns(restrictedApps);
     this.ports = ports;
     this.providers = providers;
+    this.allowAgentControl = allowAgentControl;
     this.restricted = restrictedApps;
     this.messages = { ...defaultMessages, ...messages };
     // A saved choice that no longer exists falls back to the first entry; it never starts a session.
@@ -192,6 +196,10 @@ class ComputerUseHost {
 
   async run(operation: ComputerTool, input: unknown, signal: AbortSignal, context?: ComputerCallContext) {
     if (operation === 'capabilities') return this.capabilities(input);
+    const caller = context?.caller;
+    if (caller !== undefined && await this.allowAgentControl?.({ caller }) !== true) {
+      throw new Error('Desktop control is turned off in Agent behavior settings.');
+    }
     return this.runInSession(operation, input, signal, context);
   }
 
@@ -204,7 +212,7 @@ class ComputerUseHost {
       try { return await this.call(operation, input, signal, context?.approval); }
       finally { this.operations--; this.armIdleStop(); }
     };
-    if (!granted || !context?.caller) return execute();
+    if (!granted || context?.caller === undefined) return execute();
     return this.ports.authorize({ app: granted.name, operation, caller: context.caller }, execute);
   }
 

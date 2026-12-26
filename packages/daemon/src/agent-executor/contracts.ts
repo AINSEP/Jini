@@ -316,8 +316,13 @@ export interface AgentExecutor {
    * `lifecycle.emit()`, and resolves once the child process is confirmed
    * spawned (fire-and-forget from there — see index.ts module doc). Callers await
    * `lifecycle.waitForTerminal(runId)` separately for completion.
+   *
+   * Earlier executor behavior:
    * On a local single-principal executor, omitting `liveChat` defaults the chat identity
    * to `cwd` and the host-supplied `resumeSessionId` or `newSessionId`; `liveChat: false` opts out.
+   *
+   * Now supply a trusted `liveChat` identity or its legacy `warmChat` alias for live reuse.
+   * Native session IDs alone resume CLI history in a fresh process.
    * @throws {@link AgentExecutorError} on every failure path — the
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
@@ -637,6 +642,8 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * `personal_tool_approval_refused` when it carries `ask` rules with nobody to ask, which refuses them.
    */
   readonly personalToolApproval?: import('@jini-ai/core').PersonalToolApprovalPort;
+  /** Read the persisted preferences for this run's authenticated operator. */
+  readonly readAgentBehavior?: (input: { runId: string }) => Promise<import('@jini-ai/core/settings').AgentBehaviorSettings>;
   /** Hold native delete requests for the host's answer during an owner turn. */
   readonly nativeDeleteApproval?: import('@jini-ai/core/contracts/agents/live-chat-session').DeleteApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */

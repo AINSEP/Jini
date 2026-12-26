@@ -47,6 +47,19 @@ function selectionLabels({ selections, question }: { selections: unknown[]; ques
   return labels;
 }
 
+function customAnswerText({ result, input, text }: { result: Record<string, unknown>; input: unknown; text: string }): string {
+  // A saved custom multi-select answer can still contain picks. The raw typed callback
+  // has no such receipt and can carry stale selection fields.
+  if (typeof result.freeText !== 'string' || !Array.isArray(result.selections)) return text;
+  const question = record(input);
+  const labels = selectionLabels({ selections: result.selections, question });
+  if (result.submitted === true && typeof result.choice === 'string') {
+    labels.unshift(optionLabel({ group: question.singleSelect ?? question, value: result.choice }));
+  }
+  labels.push(text);
+  return labels.join(', ');
+}
+
 /** Read a classified result or delivered callback as plain user text. Decline wins over other fields;
  * expiry, invalid answers and unrecognized results produce no user message.
  * @returns Answer text, or undefined when no supported human answer is present; never throws.
@@ -60,8 +73,9 @@ export function questionAnswerText(
   if ((result.submitted === false && result.reason === 'cancelled') || result.__dismissed === true) return 'Declined';
   if (result.submitted === false) return undefined;
   const freeText = result.freeText ?? result.__typedAnswer;
-  if (typeof freeText === 'string' && freeText.trim()) return freeText.trim();
-  return selectedAnswerText({ result, input });
+  const customText = typeof freeText === 'string' ? freeText.trim() : '';
+  if (!customText) return selectedAnswerText({ result, input });
+  return customAnswerText({ result, input, text: customText });
 }
 
 /** Decode the persisted JSON result; failed tools and non-answer payloads never become user text.

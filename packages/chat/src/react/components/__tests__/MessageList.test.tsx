@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
@@ -11,6 +11,13 @@ const messages: ChatMessage[] = [
 ];
 
 describe('MessageList', () => {
+  it('shows and clears the notice on the affected assistant reply', () => {
+    const view = render(<MessageList messages={messages} messageNotices={{ '2': 'Reply not saved.' }} />);
+    expect(screen.getByText('Reply not saved.').closest('[data-message-id]')).toHaveAttribute('data-message-id', '2');
+    view.rerender(<MessageList messages={messages} />);
+    expect(screen.queryByText('Reply not saved.')).toBeNull();
+  });
+
   it('shows a host notice on the one user message it names, until the host removes it', () => {
     const view = render(<MessageList messages={messages} messageNotices={{ '1': 'Not saved.' }} />);
     expect(screen.getByText('Not saved.')).toHaveAttribute('role', 'status');
@@ -99,8 +106,10 @@ describe('MessageList', () => {
     Object.defineProperty(el, 'clientHeight', { value: 100, configurable: true });
 
     // The user scrolls up to read earlier history.
+    el.scrollTop = 200;
+    fireEvent.wheel(el, { deltaY: -200 });
     el.scrollTop = 0;
-    el.dispatchEvent(new Event('scroll'));
+    fireEvent.scroll(el);
 
     // A new streaming chunk lands: `messages` changes identity and `scrollIntent` flips true again,
     // exactly like a live tool-call status update reconciling onto the streaming assistant message.
@@ -119,8 +128,10 @@ describe('MessageList', () => {
       const el = view.container.querySelector('.jini-message-list') as HTMLDivElement;
       Object.defineProperty(el, 'scrollHeight', { value: 300, configurable: true });
       Object.defineProperty(el, 'clientHeight', { value: 100, configurable: true });
+      el.scrollTop = 200;
+      fireEvent.wheel(el, { deltaY: -200 });
       el.scrollTop = 0;
-      el.dispatchEvent(new Event('scroll'));
+      fireEvent.scroll(el);
       return { ...view, el };
     }
 
@@ -231,8 +242,9 @@ describe('MessageList', () => {
       el.scrollTop = 200;
 
       // The user scrolls away from the bottom to read earlier history.
+      fireEvent.wheel(el, { deltaY: -200 });
       el.scrollTop = 0;
-      el.dispatchEvent(new Event('scroll'));
+      fireEvent.scroll(el);
 
       // Some unrelated row grows.
       Object.defineProperty(el, 'scrollHeight', { value: 600, configurable: true });

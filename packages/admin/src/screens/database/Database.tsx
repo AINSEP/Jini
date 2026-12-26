@@ -12,6 +12,7 @@ import type { MigrateForwardSectionController } from "./hooks/use-migrate-forwar
 import type { SchemaStateSectionController } from "./hooks/use-schema-state-section.hooks.js";
 import { navigateToRecoveryWithDeepLink, type TimelineSectionController } from "./hooks/use-timeline-section.hooks.js";
 import { viewInRecoveryAccessibleName } from "./rules.js";
+import { distinguishRowActionNames } from "../../core/row-action-name.js";
 
 /**
  * @file Database screen (design-spec.md §3, ADR-041) — the `/admin/database` route: the
@@ -172,6 +173,15 @@ function TimelineFilterForm(props: {
   );
 }
 
+/** Match names to the visible rows that offer a Recovery action. */
+function timelineRecoveryNames(
+  { locale, rows, viewerTimeZone }: { locale: string; rows: readonly AdminLedgerRow[]; viewerTimeZone: string },
+): ReadonlyMap<string, string> {
+  const actionable = rows.filter((row) => row.restorePointId);
+  const names = distinguishRowActionNames(actionable.map((row) => viewInRecoveryAccessibleName({ locale, row, viewerTimeZone })));
+  return new Map(actionable.map((row, index) => [row.id, names[index]!]));
+}
+
 /** Builds the Timeline `DataTable`'s column descriptors. A plain function rather than a closure
  *  declared inside `TimelineBody`'s body — it closes over nothing but module-scope values, so it
  *  takes `locale` and the row-handle resolver explicitly. */
@@ -180,7 +190,7 @@ function TimelineFilterForm(props: {
  *  workstream uses (`buildAgentListHandles`), keyed by a lookup rather than row position because
  *  `DataTable`'s `cell` callback only receives the row, not its index. */
 function timelineColumns(
-  { locale, handleForRestorePointCell, ServerLabel }: { locale: string; handleForRestorePointCell: (rowId: string) => string; ServerLabel: ComponentType<{ value: string }> },
+  { locale, handleForRestorePointCell, recoveryNames, ServerLabel }: { locale: string; handleForRestorePointCell: (rowId: string) => string; recoveryNames: ReadonlyMap<string, string>; ServerLabel: ComponentType<{ value: string }> },
   _options = {},
 ): Array<{
   key: string;
@@ -208,7 +218,7 @@ function timelineColumns(
             // button is on screen at once (not a per-row menu item) — see `rules.ts`'s
             // `viewInRecoveryAccessibleName` doc comment for why that is ambiguous to anything
             // resolving elements by accessible name rather than table position.
-            aria-label={viewInRecoveryAccessibleName({ locale, row, viewerTimeZone: VIEWER_TIME_ZONE })}
+            aria-label={recoveryNames.get(row.id)}
             {...agentHandle({ handle: handleForRestorePointCell(row.id) }, {
               role: "button",
               label: "Open this ledger entry's restore point in Recovery",
@@ -245,11 +255,16 @@ function TimelineBody(props: { locale: string; rows: AdminLedgerRow[]; nextCurso
       <DataTable
         rows={props.rows}
         rowKey={(row) => row.id}
-        columns={timelineColumns({ locale, ServerLabel: props.ServerLabel, handleForRestorePointCell: (rowId) => {
-          const handle = restorePointHandleById.get(rowId);
-          if (handle === undefined) throw new Error(`database restore point ${rowId} has no row handle`);
-          return handle;
-        } })}
+        columns={timelineColumns({
+          locale,
+          ServerLabel: props.ServerLabel,
+          recoveryNames: timelineRecoveryNames({ locale, rows: props.rows, viewerTimeZone: VIEWER_TIME_ZONE }),
+          handleForRestorePointCell: (rowId) => {
+            const handle = restorePointHandleById.get(rowId);
+            if (handle === undefined) throw new Error(`database restore point ${rowId} has no row handle`);
+            return handle;
+          },
+        })}
       />
       {props.nextCursor ? (
         <button

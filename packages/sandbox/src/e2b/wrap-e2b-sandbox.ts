@@ -69,6 +69,7 @@ function previewNotReadyError(url: string, cause: unknown): SandboxOperationErro
 
 /** Wraps anything caught from an `E2bSandboxHandle` call into a `SandboxOperationError`. */
 function wrapE2bError(error: unknown, message: string): SandboxOperationError {
+  if (error instanceof SandboxOperationError) return error;
   return new SandboxOperationError({ category: categorizeE2bError({ error }), message }, { cause: error });
 }
 

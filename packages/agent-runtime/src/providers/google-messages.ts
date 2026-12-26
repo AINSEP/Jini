@@ -94,7 +94,7 @@ import { redactSecrets } from '@jini-ai/core/redaction';
  * matching this module's existing single-continuation-turn shape (see `runGoogleToolTurn`'s
  * tool-loop body and its test file's multi-tool-call image test).
  */
-import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guard.js';
+import { createRoleMarkerGuard, flushGuardedText, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { providerErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
@@ -540,6 +540,7 @@ async function runSingleGoogleRequest(
     if (state.usage) onEvent({ type: 'usage', usage: state.usage });
   }
   if (earlyEnd) emitEnd(earlyEnd);
+  flushGuardedText({ state, onEvent });
   const cut = watched.failure();
   if (cut && !earlyEnd) {
     onEvent({ type: 'error', message: redactSecrets({ input: streamBreakMessage({ provider: 'Google', error: cut.error }) }, { exactSecrets: [options.apiKey] }) });

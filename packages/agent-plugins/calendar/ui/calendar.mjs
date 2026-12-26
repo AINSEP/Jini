@@ -14,6 +14,7 @@ export function mountCalendar(
     locale = calendarLocale(),
     weekStart = localeWeekStart(locale),
     viewLabels,
+    translateView,
     messages,
     date,
     view,
@@ -31,7 +32,7 @@ export function mountCalendar(
   const today = root.dataset.today || wall(Date.now()).slice(0, 10);
   const text = calendarText(locale, messages);
   root.setAttribute('aria-label', text.calendar);
-  const state = { timeZone, locale, weekStart, viewLabels, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [], sources, hiddenSources,
+  const state = { timeZone, locale, weekStart, viewLabels, translateView, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [], sources, hiddenSources,
     canOpenHost: Boolean(host.openHostEvent), canMoveHost: Boolean(host.moveHostEvent) };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   // What the open panel shows: a drawing that changes one of these opens, changes or closes it.
@@ -44,8 +45,14 @@ export function mountCalendar(
   // The opening whose form is on the page.
   let drawn;
   const report = changeReporter(onChange);
+  const waitingForDraw = [];
+  const finishDraw = (drawn) => {
+    for (const finish of waitingForDraw.splice(0)) finish(drawn);
+  };
+  listeners.signal.addEventListener('abort', () => finishDraw(false), { once: true });
+
   function render() {
-    if (held()) return;
+    if (held()) return false;
     const restoreForm = holdForm(root, state.editing === drawn);
     drawn = state.editing;
     Object.assign(root.dataset, { view: state.view, today: state.today, selected: state.selected ?? '' });
@@ -63,6 +70,15 @@ export function mountCalendar(
     markNow(root, now);
     restoreScroll(offset, now);
     if (position >= 0) root.querySelector('.jini-calendar__toolbar').children[position]?.focus();
+    finishDraw(true);
+    return true;
+  }
+
+  // A controller request waits through a held press and can be overtaken before the redraw.
+  async function draw(matches) {
+    if (listeners.signal.aborted) return false;
+    if (render()) return matches();
+    return new Promise(resolve => waitingForDraw.push(drawn => resolve(drawn && matches())));
   }
 
   // The drawing a press held back. What was focused and said since stays, but a note that a drawing
@@ -116,7 +132,7 @@ export function mountCalendar(
     root.querySelector('[role="status"]').textContent = refusal({ code }, text);
   }
 
-  const transport = requests({ root, listeners, state, invoke, host, render, notify, text });
+  const transport = requests({ root, listeners, state, invoke, host, render, draw, notify, text });
 
   // Input is ignored while a change is being saved, except by a handler that queues it.
   function listen(type, handler, { whileSaving = false } = {}) {
@@ -125,19 +141,19 @@ export function mountCalendar(
     }, { signal: listeners.signal });
   }
 
-  const context = { root, listen, signal: listeners.signal, state, host, render, notify, text, ...transport };
+  const context = { root, listen, signal: listeners.signal, state, host, render, draw, notify, text, ...transport };
   // Before the other actions: Enter on a date may belong to a range chosen from the keyboard.
   bindDrag(context);
   bindActions(context);
   keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
   watchSize({ root, signal: listeners.signal, resized });
   const controls = controller(context);
-  const ready = transport.refresh();
+  const ready = transport.refresh(true);
   return {
     ...controls,
     // The starting selection can only be made once its event is loaded.
     ready: selection ? ready.then(() => controls.select(selection)) : ready,
-    refresh: transport.refresh,
+    refresh: async () => (await transport.refresh(true)) ?? false,
     destroy: transport.destroy,
   };
 }
@@ -247,7 +263,10 @@ async function listEvents(invoke, range, budget = { calls: 32 }) {
   const end = Date.parse(range.end);
   if (end - start <= shortestSplit || budget.calls < 2) return { ...result, truncated: true };
   const middle = new Date(start + Math.floor((end - start) / 2)).toISOString();
+  // Reserve one request for the later half while the earlier half recursively splits.
+  budget.calls -= 1;
   const early = await listEvents(invoke, { ...range, end: middle }, budget);
+  budget.calls += 1;
   const late = await listEvents(invoke, { ...range, start: middle }, budget);
   return joinHalves(early, late);
 }
@@ -298,13 +317,13 @@ function reasonOf(failure) {
   return `${message}${code ? ` (${code})` : ''}`;
 }
 
-function requests({ root, listeners, state, invoke, host, render, notify, text }) {
+function requests({ root, listeners, state, invoke, host, render, draw, notify, text }) {
   let revision = 0;
   let saving = false;
   const removed = () => listeners.signal.aborted;
 
-  // Resolves to true once everything asked for is on the page.
-  async function refresh() {
+  // Controller navigation waits for the final drawing. Internal saves can read back while a button is held.
+  async function refresh(waitForDraw = false) {
     if (listeners.signal.aborted || saving) return;
     const request = ++revision;
     const { days, range } = visibleRange(state);
@@ -312,10 +331,10 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     if (!isForm(state.mode)) state.mode = state.master = state.scope = undefined;
     Object.assign(state, { days, range, events: [], hostEvents: [], truncated: false, pending: true });
     render();
-    return load(request, range);
+    return load(request, range, waitForDraw);
   }
 
-  async function load(request, range) {
+  async function load(request, range, waitForDraw = false) {
     const [result, hosted] = await Promise.all([listEvents(invoke, range), listHostEvents({ host, range, text })]);
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.
     if (request !== revision) return;
@@ -324,7 +343,11 @@ function requests({ root, listeners, state, invoke, host, render, notify, text }
     Object.assign(state, result.error
       ? { events: [], truncated: false }
       : { events: result.events, truncated: result.truncated });
-    render();
+    if (waitForDraw) {
+      if (!await draw(() => request === revision) || request !== revision) return;
+    } else {
+      render();
+    }
     // The calendar's own events still show, and the host's reason stays readable.
     if (hosted.failure) say(text.hostFailure(reasonOf(hosted.failure)));
     if (result.error) notify(result.error);

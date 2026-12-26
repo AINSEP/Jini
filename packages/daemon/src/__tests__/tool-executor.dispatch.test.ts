@@ -131,6 +131,25 @@ describe('ToolExecutor.execute — confirmation gate', () => {
       summary: 'Moves the chosen draft into the archive.', facts: [{ label: 'Draft', value: 'draft' }] } }));
   });
 
+  it('carries assistant wording separately from the bound tool and arguments', async () => {
+    const input = { recipient: 'actual', amount: 12 };
+    const registered = tool('payment.send', async ({ input }) => input, { requiresConfirmation: true });
+    const registry = registryWith(registered);
+    const onConfirm = vi.fn<NonNullable<ExecutionDelegate['onConfirm']>>(request => {
+      expect(request.tool.id).toBe('payment.send');
+      expect(request.input).toEqual({ recipient: 'actual', amount: 12 });
+      expect(request.assistantApproval).toEqual({ title: 'Refund', explanation: 'Requested in chat' });
+      input.amount = 0;
+      (request.input as typeof input).recipient = 'different';
+      return 'confirm';
+    });
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm } });
+    await expect(executor.execute({ principal, run, toolId: 'payment.send', input,
+      assistantApproval: { title: 'Refund', explanation: 'Requested in chat' },
+    })).resolves.toMatchObject({ status: 'completed', output: { recipient: 'actual', amount: 12 } });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps looked-up names on the owner card and binds execution to the original input', async () => {
     const original = { target: { id: 'record' } };
     const registered = tool('t', async ({ input }) => input, { requiresConfirmation: true });

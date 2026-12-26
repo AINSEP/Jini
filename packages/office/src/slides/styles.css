@@ -17,6 +17,14 @@
   .jini-office-slide-session[data-forms] > .jini-office-slide-session-content { overflow: visible; }
   .jini-office-slide-side-forms { flex: auto; overflow: visible; }
 }
+.jini-office-new-deck {
+  display: inline-flex; align-items: center;
+  gap: var(--jini-office-slides-space-2, var(--jini-space-2, .5rem));
+  padding: var(--jini-office-slides-space-2, var(--jini-space-2, .5rem)) var(--jini-office-slides-space-3, var(--jini-space-3, .75rem));
+  border-radius: var(--jini-office-slides-r-md, var(--jini-radius-md, .375rem));
+  font: inherit;
+}
+.jini-office-new-deck > span { display: inline-flex; }
 .jini-office-deck-drop {
   padding: var(--jini-space-4, 1rem); text-align: center;
   border: 1px dashed var(--jini-border-strong, GrayText); border-radius: var(--jini-radius-md, .375rem);

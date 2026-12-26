@@ -44,7 +44,7 @@
  * responsibility ( Decision 4), not this generic wrapper's.
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
-import { defineTool } from '@jini-ai/core';
+import { defineTool, type AssistantApprovalCopy } from '@jini-ai/core';
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
 import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
@@ -53,10 +53,10 @@ import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
 import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
 import { compileToolSchema, inspectCommand } from './command-validation.js';
-import { isCommandRefusal, type CommandRefusal } from './command-refusal.js';
+import { isCommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
-import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
+import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, readDaemonRefusalCopy, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
 import { bestEffort, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
@@ -78,6 +78,7 @@ export type ToolPublication = { readonly wireName: string } | { readonly skipped
 
 /** What every tool handler receives alongside its parsed arguments. */
 export interface McpToolContext {
+  readonly assistantApproval?: AssistantApprovalCopy;
   /** Only explicit null delegates to normal dispatch. The hook owns single-target execution. */
   readonly deleteApproval?: (
     call: { name: string; input: unknown; signal?: AbortSignal },
@@ -87,7 +88,7 @@ export interface McpToolContext {
 
   /** Resolve MCP-local names through the hosting server; undefined leaves daemon dispatch intact. */
   readonly callLocalTool?: (required: {
-    name: string; input: Record<string, unknown>; requireReadOnly: boolean;
+    name: string; input: Record<string, unknown>; requireReadOnly: boolean; assistantApproval?: AssistantApprovalCopy;
   }, optional?: Record<string, never>) => Promise<CallToolResult | undefined>;
   /**
    * Publishes a successfully described, host-owned descriptor in this server run only, and says what happened:
@@ -212,11 +213,18 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
  * convention `@jini-ai/daemon`'s `tool-result-media.ts`/`tool-result-surfaces.ts` already apply to
  * this identical envelope shape one layer up, kept consistent here rather than reinvented.
  */
-function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown; _meta?: unknown } {
+function isMcpContentEnvelope(payload: unknown): payload is Record<string, unknown> & { content: CallToolResult['content'] } {
   const checked = { value: payload };
   if (!isNonArrayRecord(checked)) return false;
   const content = checked.value['content'];
   return Array.isArray(content) && content.every(block => isPassthroughContentBlock({ block }));
+}
+
+/** Preserve sibling diagnostics as text because the wire envelope has no slots for them. */
+function mcpContentWithDiagnostics(payload: Record<string, unknown> & { content: CallToolResult['content'] }): CallToolResult['content'] {
+  const { content, text, message, error, errorCode, errorMessage, errorDetails } = payload;
+  const diagnostics = JSON.stringify({ text, message, error, errorCode, errorMessage, errorDetails });
+  return diagnostics === '{}' ? content : [...content, { type: 'text', text: diagnostics }];
 }
 
 /** A payload is an error when it flags itself so or reports a failed batch outcome. */
@@ -230,7 +238,7 @@ function isErrorPayload({ payload }: { payload: unknown }, _optional = {}): bool
  * Wraps a tool result as an MCP `CallToolResult`, preserving explicit errors and failed batch outcomes.
  *
  * A payload that is already a well-formed MCP content envelope (see {@link isMcpContentEnvelope}) is
- * returned with its `content` array verbatim, so a typed block inside it — `image`, `resource`, or any
+ * returned with its existing `content` blocks, so a typed block inside it — `image`, `resource`, or any
  * other block the pinned SDK's `ContentBlockSchema` recognizes — reaches the client as a real content
  * block rather than flattened text (see this module's own doc for the bug this closes). Every other
  * payload keeps the original behavior: a string passes through as one text block; anything else is
@@ -243,7 +251,7 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
   const notes = normalizationNotesFor(payload);
   if (isMcpContentEnvelope(payload)) {
-    return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
+    return appendNormalizationNotes({ content: mcpContentWithDiagnostics(payload),
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
       ...(isError ? { isError: true } : {}) }, notes);
   }
@@ -523,7 +531,10 @@ function daemonRefusalResult({ error, ctx }: { error: DaemonHttpError; ctx: McpT
     const message = safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx }));
     return errorResult({ message: formatIncidentCopy({ message, reference: id === UNAVAILABLE_ERROR_ID ? undefined : id }) });
   }
-  const result = errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
+  const refusal = readDaemonRefusalCopy({ error });
+  const result = refusal === undefined
+    ? errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) })
+    : commandRefusalResult({ refusal, ctx });
   return includeRefusalRecordIds(result, error.recordIds);
 }
 
@@ -540,7 +551,7 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
     return includeRefusalRecordIds(commandRecoveryResult({ recovery: error.commandRecovery }), error.recordIds);
   }
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
-    return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
+    return commandRefusalResult({ refusal: error.apiError, ctx });
   }
   if (isDaemonRefusal(error)) return daemonRefusalResult({ error, ctx });
   if (error instanceof ToolInputError) {
@@ -556,7 +567,7 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
   return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
 }
 
-function commandRefusalResult({ refusal, ctx }: { refusal: CommandRefusal; ctx: McpToolContext }): CallToolResult {
+function commandRefusalResult({ refusal, ctx }: { refusal: { code: string; message: string; userAction?: string | undefined }; ctx: McpToolContext }): CallToolResult {
   const options = daemonCallOptions({ ctx });
   const safe = (text: string) => safeDiagnostic({ text }, options);
   const { code, message, userAction } = refusal;

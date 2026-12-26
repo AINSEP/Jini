@@ -92,6 +92,14 @@ it("shows a load failure before the initial list, then keeps a loaded list visib
   expect(within(screen.getByRole("tabpanel")).getByText("No restore points yet.").textContent).toBe("No restore points yet.");
 });
 
+it("announces a status request failure even when restore points are available", () => {
+  const { rerender } = render(<Recovery {...recoveryProps({ points: [point], status: null })} />);
+  expect(screen.getByRole("status").textContent).toBe("Loading restore points…");
+  rerender(<Recovery {...recoveryProps({ points: [point], status: null, error: "Status unavailable" })} />);
+  expect(screen.getByRole("alert").textContent).toBe("Status unavailable");
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
 it("the create action disables during capture and selects only a recoverable row", async () => {
   const createRestorePoint = vi.fn(async () => {});
   const useRestoreFlowHook = vi.fn<RecoveryProps["useRestoreFlowHook"]>(() => restoreController());

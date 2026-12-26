@@ -47,9 +47,11 @@ async function read(response) {
       chunks.push(value);
     }
   } finally {
-    await reader.cancel();
+    // Cleanup must preserve the read outcome even if the provider fails to cancel.
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
 }
 
 export const parseFeed = {

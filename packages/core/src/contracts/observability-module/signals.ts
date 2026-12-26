@@ -8,6 +8,9 @@
 
 import type { RunawayCallKind, RunawayCause } from './runaway.js';
 
+/** A native crash found on disk after a previous desktop process ended. It stays local. */
+export const LOCAL_NATIVE_DESKTOP_CRASH_ROLE = 'desktop-native';
+
 /** Which process or window a reading is from. The named ones match the local trace store. */
 export type ObservabilityProcessRole =
   | 'site-server' | 'daemon' | 'renderer' | 'main' | 'cli-child' | (string & {});
@@ -53,6 +56,8 @@ export interface ResourceSampleSignal {
   readonly arrayBuffers: number | null;
   /** Share of one processor core since the last sample: `1` is one core fully used, `2` is two. */
   readonly cpuCores: number | null;
+  /** One-minute machine load average, where the sampling platform provides it. */
+  readonly machineLoad1?: number | undefined;
 }
 
 /** The process could not answer for a while. `createStallWatchdog` reports the same two facts. */

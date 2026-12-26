@@ -418,14 +418,43 @@ describe('boot, queue and banner', () => {
     await flush();
     expect(grant).toHaveBeenCalledTimes(2);
 
-    document.getElementById('footer')!.click();                // footer link reopens
+    const footer = document.getElementById('footer')!;
+    footer.focus();
+    footer.click();
     expect(banner.hidden).toBe(false);
     expect(banner.querySelector<HTMLInputElement>('input[name="analytics"]')!.checked).toBe(true);
-    banner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const focusedAction = banner.querySelector('button')!;
+    expect(document.activeElement).toBe(focusedAction);
+    focusedAction.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(banner.hidden).toBe(true);
+    expect(document.activeElement).toBe(footer);
     banner.querySelector<HTMLButtonElement>('[data-consent-action="reject"]')!.click();
     await flush();
     expect(api.get().allowed.analytics).toBe(false);
+  });
+
+  test('returns to the clicked opener even when the click did not focus it', async () => {
+    page('jini');
+    const api = boot({ win: window }, { ports: makePorts(), bindBanner })!;
+    const banner = document.getElementById('jini-consent')!;
+    const reject = banner.querySelector<HTMLButtonElement>('[data-consent-action="reject"]')!;
+    reject.click();
+    await flush();
+    const footer = document.getElementById('footer')!;
+    const other = document.body.appendChild(document.createElement('button'));
+    other.focus();
+    footer.click();
+    expect(banner.contains(document.activeElement)).toBe(true);
+    api.open();
+    banner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.activeElement).toBe(footer);
+
+    footer.click();
+    reject.click();
+    other.focus();
+    await flush();
+    expect(banner.hidden).toBe(true);
+    expect(document.activeElement).toBe(other);
   });
 
   test('while the banner is open, other clicks keep their default (links navigate, preferences expand)', () => {

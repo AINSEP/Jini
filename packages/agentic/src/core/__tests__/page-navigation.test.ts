@@ -60,6 +60,10 @@ describe('published navigation targets', () => {
     );
     expect(result.path).toBe(path);
   });
+  it('names the screen, the entity type asked for and the types it opens when refusing one', async () => {
+    await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'asset', id: 'id' } } }))
+      .rejects.toThrow(`Screen ${pages.id} publishes no destination for a "asset" entity. It opens: page.`);
+  });
   it('refuses an entity navigation when the host gave no entity lookup', async () => {
     await expect(resolvePageNavigation({ screen: pages, input: { entity: { type: 'page', id: 'id' } } })).rejects.toThrow(new ToolInputError({ message: 'Entity lookup is unavailable' }));
   });

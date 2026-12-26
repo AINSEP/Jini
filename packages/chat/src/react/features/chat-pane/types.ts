@@ -452,7 +452,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   showThinking?: boolean;
   /** Render host controls beside Copy in each visible message action row. */
   renderMessageActions?: ((message: ChatMessage) => ReactNode) | undefined;
-  /** Host text under the named user messages (for example a failed save), keyed by message id. */
+  /** Host text under the named messages (for example a failed save), keyed by message id. */
   messageNotices?: Readonly<Record<string, string>> | undefined;
   /** Shows a split-arrow "fork" button beside Copy on each message. The host opens a new chat seeded
    * with a short summary and a link back to this one. Omit it and no button renders. */
@@ -514,6 +514,11 @@ export interface ChatPaneAttachmentUploadOptions {
   signal: AbortSignal;
   /** Stable identifier shared by uploads staged for the same composer turn. */
   batchId: string;
+  /**
+   * Resolves when this upload is assigned to a waiting message, or to undefined if it ends first.
+   * A host can observe this alongside the upload to retain the files independently of the pane.
+   */
+  queueOwner?: Promise<{ readonly conversationId: string | null; readonly inputId: string } | undefined>;
 }
 
 export type { ByokRuntimeSummary } from './byok-runtime-types.js';

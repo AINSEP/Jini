@@ -1114,6 +1114,9 @@ describe('createLocalNodeDaemon', () => {
     writeFileSync(executable, readFileSync(new URL('./fixtures/opencode-cli.cjs', import.meta.url)), { mode: 0o700 });
     const env = { PATH: process.env.PATH ?? '', HOME: dataDir, OPENCODE_BIN: executable, OPENCODE_PID: 'parent' };
     const calls: { runId: string; principal: string; input: unknown }[] = [];
+    const recordFinished = vi.fn();
+    const { reporter } = createRecordingReporter({ ids: [], iso: '2026-01-01T00:00:00Z' });
+    const { observability } = createRecordingObservability();
     let daemonUrl = '';
     const prepareHttp = async ({ runId }: { runId: string }) => {
       const host = await assembleRunToolHost({ runId, resolveBaseUrl: () => daemonUrl });
@@ -1121,6 +1124,7 @@ describe('createLocalNodeDaemon', () => {
     };
     const daemon = await createLocalNodeDaemon({
       ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [], env,
+      errors: { reporter, observability: { ...observability, recordFinished } },
       resolveDelegatedPrincipal: () => ({ id: 'fixture-owner' }),
       resolveRunInput: () => ({
         agentId: 'opencode', prompt: 'Run the scoped fixture lookup', cwd: dataDir,
@@ -1153,6 +1157,8 @@ describe('createLocalNodeDaemon', () => {
     const events = parseSseEvents(await stream.text());
     expect(events.at(-1), JSON.stringify(events)).toMatchObject({ event: 'end', data: { payload: { status: 'succeeded', code: 0 } } });
     expect(calls).toEqual([{ runId: run.id, principal: 'fixture-owner', input: { key: 'free' } }]);
+    expect(recordFinished).toHaveBeenCalledWith(expect.objectContaining({ traceId: run.id, kind: 'startup', name: 'process.spawn' }));
+    expect(recordFinished).toHaveBeenCalledWith(expect.objectContaining({ traceId: run.id, kind: 'startup', name: 'stream.provider-wait' }));
     expect(events).toContainEqual(expect.objectContaining({ event: 'agent', data: expect.objectContaining({
       payload: { type: 'text_delta', delta: 'OpenCode fixture completed.' },
     }) }));

@@ -49,7 +49,7 @@ function discoveryMatch({ candidate }: { candidate: AgentPluginSearchCandidate &
   if (!candidate.enabled) {
     const visible = agentVisiblePluginCandidate({ candidate: candidate as typeof candidate & { readonly enabled: false } });
     return { id: visible.id, pluginId: visible.pluginId, enabled: false,
-      ...(candidate.maturity === 'soon' ? { maturity: 'soon' } : {}), description: visible.description };
+      ...(candidate.maturity ? { maturity: candidate.maturity } : {}), description: visible.description };
   }
   return { id: candidate.id ?? candidate.pluginId, pluginId: candidate.pluginId, enabled: candidate.enabled,
     ...(candidate.maturity ? { maturity: candidate.maturity } : {}),

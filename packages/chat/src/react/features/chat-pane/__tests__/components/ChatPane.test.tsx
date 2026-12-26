@@ -636,6 +636,7 @@ describe('ChatPane', () => {
 
     // Detection finished and genuinely found nothing usable: now, and only now, the red alert.
     expect(await screen.findByText('No usable CLI is selected.')).toBeInTheDocument();
+    expect(screen.getByText('None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.')).toBeInTheDocument();
     expect(screen.queryByText('Loading available CLIs')).not.toBeInTheDocument();
   });
 

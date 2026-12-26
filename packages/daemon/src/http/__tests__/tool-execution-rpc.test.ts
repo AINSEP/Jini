@@ -27,7 +27,6 @@ import { hasUnknownToolCall } from '@jini-ai/chat/server/durable-runs';
 import { translateRunAgentPayload, type RunAgentPayload } from '@jini-ai/chat/core/run-events';
 import { LOOPBACK_TLS_CERT, LOOPBACK_TLS_KEY } from './fixtures/loopback-tls.js';
 import { recordedToolIncident, stampToolIncident } from '../../core/tool-incident.js';
-import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
 const TOKEN = 'tool-exec-secret';
 const env = { JINI_TOOL_EXEC_TOKEN: TOKEN };
@@ -97,6 +96,17 @@ async function serve(
 function client(baseUrl: string, optional: Parameters<typeof createRemoteToolExecutor>[1] = {}): ToolExecutor {
   return createRemoteToolExecutor({ baseUrl, token: TOKEN }, optional);
 }
+
+it('keeps approval copy separate from tool arguments across the executor RPC', async () => {
+  const handler = vi.fn<ToolRegistration['handler']>(async ({ input }) => input);
+  const executor = executorWith(tool('transfer', handler));
+  const { baseUrl } = await serve({ executor });
+  const input = { recipient: 'account', amount: 23 };
+  const assistantApproval = { title: 'Refund', explanation: 'Requested in the conversation' };
+  await expect(client(baseUrl).execute({ principal, run, toolId: 'transfer', input, assistantApproval }))
+    .resolves.toMatchObject({ status: 'completed', output: input });
+  expect(handler.mock.calls[0]?.[0]).toMatchObject({ input, assistantApproval });
+});
 
 it('keeps the host operation ID across the existing tool RPC without weakening its principal binding', async () => {
   const handler = createDelegatedOperationHandler({
@@ -230,7 +240,7 @@ describe('remote tool RPC — results', () => {
     const execution = client(baseUrl).execute({ principal, run, toolId: 'x', input: {} });
     await expect(execution).rejects.toMatchObject({
       name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR',
-      message: `The tool could not finish. Share the error reference with support. (error ${UNAVAILABLE_ERROR_ID})`,
+      message: 'The tool could not finish.',
     });
     await expect(execution).rejects.not.toHaveProperty('errorId');
   });
