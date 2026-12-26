@@ -343,7 +343,7 @@ function startCall(
   return () => finish(() => settlers.resolve({ executionId, status: 'cancelled' }), true);
 }
 
-function wireBody({ executionId, principal, run, toolId, input, assistantApproval, operationId, context, validateCommandInput, assistantApproval }: ToolExecutionWireRequest): string {
+function wireBody({ executionId, principal, run, toolId, input, operationId, context, validateCommandInput, assistantApproval }: ToolExecutionWireRequest): string {
   return JSON.stringify({ executionId, principal, run: { id: run.id }, toolId, input, operationId, validateCommandInput, assistantApproval, ...(context === undefined ? {} : { context }) });
 }
 
