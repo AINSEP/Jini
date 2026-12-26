@@ -16,8 +16,10 @@ const OPENERS_RE = new RegExp(`${VALUE_OPENERS}(?=\\\\*["'])`, 'y');
  * Under a whole secret name (not `key` or a cookie) objects in the value are read too.
  * @complexity O(n + k) for n chars and k earlier spans; each skip resumes past the label and value
  * ends come from forward-only finders, so no run is rescanned. */
-export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & { hints: ReadonlySet<number>; earlier: readonly Span[] }, _options = {}): void {
-  if (text.includes('--')) collectFlagValues({ text, add }, labelValueExtents(text));
+export function collectLabeledSecrets({ text, add, hints, earlier, containersOnly = false }: SpanPass & {
+  hints: ReadonlySet<number>; earlier: readonly Span[]; containersOnly?: boolean;
+}, _options = {}): void {
+  if (!containersOnly && text.includes('--')) collectFlagValues({ text, add }, labelValueExtents(text));
   if (!hasSeparator(text)) return;
   const covered = coveredLabelFields({ earlier });
   const extentOf = labelValueExtents(text);
@@ -35,7 +37,7 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
     }
     const start = match.index + match[0].length - 1;
     regex.lastIndex = foreignValueResume({ text, start, name: nameStart(text, match.index, position), urlField, chained })
-      ?? maskLabelValue({ match, position, text, start, add, covered, extentOf, trimClosers, seen });
+      ?? maskLabelValue({ match, position, text, start, add, covered, extentOf, trimClosers, seen, containersOnly });
   }
 }
 
@@ -62,7 +64,7 @@ function maskLabelValue(label: LabelContext): number {
   const skips = (from: number, found: LabelValue): boolean => (wrapped !== undefined && isEmptyString(from, found))
     || skipLabelValue({ ...label, position, start: from, value: found });
   const skipped = skips(at, value);
-  if (!skipped) addLabelValue({ text, add, start: at, value });
+  if (!skipped && !(label.containersOnly && wrapped === undefined)) addLabelValue({ text, add, start: at, value });
   const end = maskBracketedStrings(label, { wrapped, skipped, after: value.end, skips });
   return skipped ? at : end;
 }
@@ -92,6 +94,7 @@ function maskBracketedStrings({ match, position, text, start, add, seen }: Label
 type LabelContext = Omit<Parameters<typeof skipLabelValue>[0], 'value'> & {
   add: SpanPass['add']; extentOf: ReturnType<typeof labelValueExtents>;
   seen: { objectsUpTo: number };
+  containersOnly: boolean;
 };
 
 /** `key` alone names too many things, and a cookie's object holds its settings. */
