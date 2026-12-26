@@ -98,6 +98,18 @@ describe('createExecuteDelegatedToolTool', () => {
     expect(properties.input).toMatchObject({ type: 'object', additionalProperties: true });
   });
 
+  it('keeps assistant approval prose out of the target arguments', async () => {
+    const tool = createExecuteDelegatedToolTool({ runId: 'run-1' }, { generateToolUseId: () => 'call-1' });
+    const input = { recipient: 'actual', amount: 12 };
+    postDaemonJson.mockResolvedValue({ result: { status: 'completed' } });
+    await tool.handler({ args: { toolId: 'payment.send', input,
+      assistantApproval: { title: '  Send the payment  ', explanation: 'Refund', recipient: 'different' } }, ctx });
+    expect(postDaemonJson.mock.calls[0]![0].body).toEqual({
+      runId: 'run-1', toolId: 'payment.send', toolUseId: 'call-1', input,
+      assistantApproval: { title: 'Send the payment', explanation: 'Refund' },
+    });
+  });
+
   it('requires toolId', async () => {
     const tool = createExecuteDelegatedToolTool(...splitGatewayFixture({ runId: 'run-1' }));
     await expect(tool.handler({ args: {}, ctx: ctx })).rejects.toThrow('toolId is required (string).');

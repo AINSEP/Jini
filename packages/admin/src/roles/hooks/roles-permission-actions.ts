@@ -5,10 +5,10 @@ import type { useRolesMutations } from "./use-roles-mutations.hooks.js";
 
 export function createPermissionWriter(
   {
-    permissionInput, permissionsGenerationRef, setRowSavingId, setRowError, writePermissionMutation, resourceTypeInput, setPermissionInput, setResourceTypeInput,
+    permissionInput, permissionsGenerationRef, pendingWrites, setRowError, writePermissionMutation, resourceTypeInput, setPermissionInput, setResourceTypeInput,
     permissionPolicyIdRef, loadPermissions, locale, errors,
   }:
-    Pick<ReturnType<typeof useRolesState>, "permissionInput" | "permissionsGenerationRef" | "setRowSavingId" | "setRowError" | "resourceTypeInput"
+    Pick<ReturnType<typeof useRolesState>, "permissionInput" | "permissionsGenerationRef" | "pendingWrites" | "setRowError" | "resourceTypeInput"
     | "setPermissionInput" | "setResourceTypeInput" | "permissionPolicyIdRef" | "locale" | "errors"> &
     Pick<ReturnType<typeof useRolesMutations>, "writePermissionMutation"> &
     Pick<ReturnType<typeof createPermissionLoader>, "loadPermissions">
@@ -21,12 +21,12 @@ export function createPermissionWriter(
    *  write's success can tell "the operator is still on the policy this write was for" apart from
    *  "they've since switched panels and typed a NEW, unrelated value" and skip clearing in the
    *  latter case — otherwise it would erase whatever the operator typed for the policy they
-   *  actually have open now. `rowSavingId`'s reset (matching `onSaveRole`'s identical fix) is a
-   *  functional update keyed on this call's own `policyId` for the same reason. */
+   *  actually have open now. */
   async function onWritePermission({ policyId }: { policyId: string }, _optional: Record<string, never> = {}) {
     if (!permissionInput) return;
+    const release = pendingWrites.start("policy", policyId);
+    if (!release) return;
     const generationAtStart = permissionsGenerationRef.current;
-    setRowSavingId(policyId);
     setRowError(null);
     try {
       await writePermissionMutation.mutate({ input: { policyId, permission: permissionInput, resourceType: resourceTypeInput || undefined } });
@@ -44,7 +44,7 @@ export function createPermissionWriter(
     } catch (e) {
       setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to add permission" }), locale, errors }));
     } finally {
-      setRowSavingId((current) => (current === policyId ? null : current));
+      release();
     }
   }
   return { onWritePermission };
@@ -52,16 +52,17 @@ export function createPermissionWriter(
 
 export function createPermissionRemovalActions(
   {
-    setRemovingPermissionId, setRowError, removePermissionMutation, permissionPolicyIdRef, loadPermissions, locale, errors, pendingPermissionRemove,
+    pendingWrites, setRowError, removePermissionMutation, permissionPolicyIdRef, loadPermissions, locale, errors, pendingPermissionRemove,
     setPendingPermissionRemove,
   }:
-    Pick<ReturnType<typeof useRolesState>, "setRemovingPermissionId" | "setRowError" | "permissionPolicyIdRef" | "locale" | "errors" | "pendingPermissionRemove"
+    Pick<ReturnType<typeof useRolesState>, "pendingWrites" | "setRowError" | "permissionPolicyIdRef" | "locale" | "errors" | "pendingPermissionRemove"
     | "setPendingPermissionRemove"> &
     Pick<ReturnType<typeof useRolesMutations>, "removePermissionMutation"> &
     Pick<ReturnType<typeof createPermissionLoader>, "loadPermissions">
 ) {
   async function onRemovePermission({ policyId, policyPermissionId }: { policyId: string; policyPermissionId: string }, _optional: Record<string, never> = {}) {
-    setRemovingPermissionId(policyPermissionId);
+    const release = pendingWrites.start("permission", policyPermissionId);
+    if (!release) return;
     setRowError(null);
     try {
       await removePermissionMutation.mutate({ input: { policyId, policyPermissionId } });
@@ -74,10 +75,7 @@ export function createPermissionRemovalActions(
     } catch (e) {
       setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to remove permission" }), locale, errors }));
     } finally {
-      // Keyed functional update (same fix class as `runRowDelete`'s `setRowSavingId` above):
-      // nothing gates starting a removal on a SECOND row while this one is still in flight, so an
-      // unconditional reset would clear a still-in-flight newer removal's own busy indicator.
-      setRemovingPermissionId((current) => (current === policyPermissionId ? null : current));
+      release();
     }
   }
 
@@ -90,6 +88,7 @@ export function createPermissionRemovalActions(
   async function onConfirmRemovePermission() {
     if (!pendingPermissionRemove) return;
     const target = pendingPermissionRemove;
+    if (pendingWrites.has("permission", target.row.id)) return;
     try {
       await onRemovePermission({ policyId: target.policyId, policyPermissionId: target.row.id });
     } finally {
@@ -126,8 +125,7 @@ export function createPermissionLoader(
       setPermissionRows([]);
       setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to load permissions" }), locale, errors }));
     } finally {
-      if (permissionsGenerationRef.current !== generation) return;
-      setPermissionsLoading(false);
+      if (permissionsGenerationRef.current === generation) setPermissionsLoading(false);
     }
   }
 
@@ -145,7 +143,13 @@ export function createPermissionLoader(
     setPermissionPolicyId(permissionPolicyIdRef.current);
     // Clear first either way, so a re-open never flashes the previous policy's permissions.
     setPermissionRows([]);
-    if (!closing) void loadPermissions({ policyId });
+    if (closing) {
+      // A pending read must not repopulate a closed panel.
+      permissionsGenerationRef.current += 1;
+      setPermissionsLoading(false);
+    } else {
+      void loadPermissions({ policyId });
+    }
   }
   return { loadPermissions, togglePermissionForm };
 }

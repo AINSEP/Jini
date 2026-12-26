@@ -450,10 +450,9 @@ export class VaultPublishContentPeerRepo implements PublishContentPeerRepoPort {
  * can only replace a sealed value, so no existing row can be null. `destination-credential.ts` is
  * the one reader of that distinction.
  *
- * Keyed on `baseUrl`, not on `label`: the address is what identifies a site, and re-connecting the
- * same site must update its row rather than collide with it. A label already taken by a DIFFERENT
- * site falls back to the full address, so connecting can never fail on a name the owner never chose
- * and would have to go and edit.
+ * The address identifies a connection among metadata-only rows. A saved peer can use the same
+ * address and must keep its credential when a connection is refreshed. A label already held by
+ * another retained row falls back to the full address.
  *
  * **At most one connected row per workspace.** Connecting to a different address moves the
  * connection — the previous connected row is removed, not left beside the new one. This is not a
@@ -511,7 +510,7 @@ export async function saveConnectedDestination(
   const baseUrl = requireBaseUrl({ raw: input.baseUrl });
   const remoteWorkspaceId = requireBoundedField({ value: input.remoteWorkspaceId, field: "remoteWorkspaceId" });
   const existing = await deps.repo.listByWorkspace({ workspaceId: input.workspaceId });
-  const match = existing.find((row) => row.baseUrl === baseUrl) ?? null;
+  const match = existing.find((row) => row.sealed === null && row.baseUrl === baseUrl) ?? null;
 
   // Connecting to a different site MOVES the connection; it does not add a second one. See this
   // function's doc comment for why a second connected row cannot describe anything real. Only

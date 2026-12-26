@@ -3,6 +3,7 @@
  * the row mappers both ports share. The plugin owns this file; it is never the application database.
  */
 import { randomBytes } from 'node:crypto';
+import { loadavg, platform } from 'node:os';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -12,6 +13,7 @@ import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contract
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { toolFailureStatements } from './tool-failure-rows.js';
 import { incidentIdOf, runFailureStatements } from './run-failure-rows.js';
 import { resourceSampleStatement, spanDiscardStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
@@ -230,7 +232,11 @@ function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onF
 }): ResourceSampler | undefined {
   if (sampling === undefined) return undefined;
   const reporter = sampling.onFailure ?? onFailure;
-  return createResourceSampler({ ...sampling, record, ...(reporter === undefined ? {} : { onFailure: reporter }) });
+  return createResourceSampler({
+    ...sampling, record,
+    readMachineLoad1: sampling.readMachineLoad1 ?? (() => platform() === 'win32' ? undefined : loadavg()[0]),
+    ...(reporter === undefined ? {} : { onFailure: reporter }),
+  });
 }
 
 interface AiRecording {
@@ -265,7 +271,8 @@ function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRec
       // A model turn and its inferred run metadata must be admitted and committed together.
       const statements = event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()
         ? [row, fillRunModel({ event, settings: defaults })] : [row];
-      await writeEvidence(db, statements, rule);
+      const toolIncident = event.kind === 'tool_call' ? toolFailureStatements({ event, settings: defaults }) : [];
+      await writeEvidence(db, [...statements, ...toolIncident], rule);
       // A failed run is also an error, listed beside the ones hosts report.
       if (event.kind === 'run_finished' && event.outcome === 'failed') {
         await saveRunFailure(db, cache, { event, settings: defaults, evidence });
@@ -319,10 +326,15 @@ function spanPorts({ queue, settings, ids, admit, evidence }: {
 /** The store's AI-run half: events, turn starts and the payload sizes reported for a turn. */
 function aiRecordingPorts({ queue, settings, sampler, ids, admit, report, evidence }: AiRecording & {
   ids: ReturnType<typeof createTraceIdentifiers>; admit: ReturnType<typeof admitIdentifiers>; report: FailureReporter;
-}): Pick<SqliteTraceStore, 'recordAiTrace' | 'turnStarted' | 'recordTurnPayload'> {
+}): Pick<LocalTraceStore, 'recordAiTrace' | 'recordAiFailure' | 'turnStarted' | 'recordTurnPayload'> {
   const recordEvent = admit(ids.event, aiEventRecorder({ queue, settings, sampler, evidence }));
   return {
     recordAiTrace: ({ event }) => recordEvent(event),
+    recordAiFailure: admit(ids.event, event => {
+      if (event.kind === 'run_finished' && event.outcome === 'failed') {
+        queue.writeRecord((db, cache) => saveRunFailure(db, cache, { event, settings, evidence }), true);
+      }
+    }),
     turnStarted: admit(ids.turn<{ traceId: string; turnId: string }>, input => sampler?.turnStarted(input)),
     recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => {
       // An IDs-only report has no SQL assignments to enqueue.
@@ -360,6 +372,8 @@ type StoreExtras = {
 };
 
 type LocalTraceStore = SqliteTraceStore & {
+  /** Saves just the error and its grouping evidence, without a trace row. */
+  recordAiFailure(event: Extract<AiTraceEvent, { kind: 'run_finished' }>): void;
   readonly signals: ObservabilitySignalSink; readonly samplesResources?: true;
   /** Opens the file now rather than with the first write; rejects when it cannot. */
   open(): Promise<void>;
@@ -477,7 +491,12 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     droppedWrites: queue.droppedWrites,
     countLost: lostRecord(queue, report),
     storedLosses: () => queue.use(readStoredLosses),
-    open: () => queue.use(async () => {}),
+    // A quiet store still needs to age out its history. Start maintenance outside the queue's
+    // serialization scope because maintenance acquires that same scope.
+    open: async () => {
+      const db = await queue.use(async db => db);
+      await maintenance?.start(db);
+    },
     opened: queue.opened,
     ...endingPorts({ queue, sampler, launch, path: required.path, report }),
   };

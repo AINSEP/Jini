@@ -48,7 +48,7 @@ it("keeps the unsaved token blank and requires both fields before submitting the
   const save = vi.fn(async (_providerId: string) => {});
   const edits: Parameters<PublishCredentialsController["setField"]>[0][] = [];
   function Form() {
-    const [values, setValues] = useState<Readonly<Record<string, string>>>({});
+    const [values, setValues] = useState<PublishCredentialRowState["values"]>({});
     return <CredentialStepTodo kit={kit} deps={deps} t={t} executionMode="hosted-api-only" row={{ ...row, values }}
       controller={controller({ save, setField: change => { edits.push(change); setValues(prev => ({ ...prev, [change.fieldName]: change.value })); } })} />;
   }
@@ -73,6 +73,29 @@ it("keeps the unsaved token blank and requires both fields before submitting the
     { providerId: "museum", fieldName: "accountId", value: "collection-42" },
   ]);
   expect(save.mock.calls).toEqual([["museum"]]);
+});
+
+it("enables save for explicit removal of an optional secret on a connected row", () => {
+  const save = vi.fn(async (_providerId: string) => {});
+  const credential: PublishCredentialRowState["credential"] = { ...row.credential,
+    fields: [...row.credential.fields, { name: "share", label: "Share token", secret: true }],
+  };
+  function Form() {
+    const [values, setValues] = useState<PublishCredentialRowState["values"]>({});
+    return <CredentialStepDone kit={kit} deps={deps} t={t} row={{ ...row, credential, saved, values }}
+      controller={controller({ save, setField: change => setValues(prev => ({ ...prev, [change.fieldName]: change.value })) })} />;
+  }
+  const { container } = render(<Form />);
+  fireEvent.click(container.querySelector("summary")!);
+  const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: "Remove saved Share token" });
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+  expect(button.disabled).toBe(true);
+  fireEvent.click(checkbox);
+  expect(checkbox.checked).toBe(true);
+  expect(screen.getByLabelText<HTMLInputElement>("Share token (optional)").disabled).toBe(true);
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  expect(save).toHaveBeenCalledExactlyOnceWith("museum");
 });
 
 it("shows pending save and the server refusal without resubmitting", () => {

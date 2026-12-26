@@ -42,4 +42,6 @@ behaviours generically; the vendor detail lives here.
   No random suffix: the host-validated `_share/<token>/` key is the unguessable part and `delete` only gets the key.
   Sharing requires the host kit’s `isShareArtifactKey` predicate; an absent predicate refuses every key.
   Verify is an anonymous HEAD of `<store>.public.blob.vercel-storage.com/<key>?download=1` checking
-  exact size and `application/zip`.
+  exact size, `application/zip`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`. The upload
+  API's cache lifetime option cannot guarantee those response headers. Verification failures enter
+  the share service's cleanup path before any share link is issued.

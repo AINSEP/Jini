@@ -15,7 +15,7 @@
  */
 import type { InMemorySettingsRepo, SettingDefinitionRecord } from '@jini-ai/core/settings';
 import { ForbiddenError } from '@jini-ai/core/settings';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SettingsGrantRevokedError, SettingsNamespaceEscapeError, SettingsSecretDefinitionError } from '../core/index.js';
 import { createFencedSettingsRepo } from '../core/fence.js';
 import { createSettingsSession } from '../core/session.js';
@@ -396,4 +396,26 @@ describe('settings session grant epochs', () => {
     expect(session.epoch({ partitionKey })).not.toBe(capturedWhileRevoked);
     expect(session.cursor({ partitionKey })).toBe(7);
   });
+});
+
+
+it('reports unavailable policy separately from a generation change', async () => {
+  const fixture = createSyntheticSettingsFixture();
+  const failure = Object.assign(new Error('private policy details'), { code: 'EIO' });
+  const generation = vi.spyOn(fixture.host.policy, 'generation').mockImplementation(() => { throw failure; });
+  try {
+    for (const run of [
+      () => fixture.client.readLayer({ key: BASE.key, scope: 'workspace' }),
+      () => fixture.client.reconnect(),
+    ]) {
+      const error = await caught(run());
+      expect(error).toMatchObject({
+        code: 'SETTINGS_POLICY_UNAVAILABLE',
+        message: 'The host settings policy could not be checked. Try again.',
+      });
+      expect((error as Error).cause).toEqual({ label: 'Error', code: 'EIO' });
+    }
+  } finally {
+    generation.mockRestore();
+  }
 });

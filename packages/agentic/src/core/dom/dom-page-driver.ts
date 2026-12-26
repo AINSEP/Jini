@@ -204,7 +204,7 @@ function rawElementStateOf(
     ...(dropdown !== undefined
       ? {
           options: Array.from(dropdown.options)
-            .map((entry) => entry.text.trim())
+            .map((entry) => entry.label.trim())
             .filter((entry) => entry.length > 0),
         }
       : {}),
@@ -317,8 +317,9 @@ function findSelectableOption(
   // matching value first would make an option whose value collides with another's label
   // resolve to the wrong entry.
   // A disabled option is not selectable by the user either, for the same reason.
-  const options = Array.from(control.options).filter((entry) => !entry.disabled);
-  const match = options.find((entry) => entry.text.trim() === option)
+  const options = Array.from(control.options).filter((entry) => !entry.disabled
+    && !(entry.parentElement instanceof HTMLOptGroupElement && entry.parentElement.disabled));
+  const match = options.find((entry) => entry.label.trim() === option)
     ?? options.find((entry) => entry.value === option);
   if (match === undefined) {
     // Every other piece of page-authored text this system hands to a model goes through
@@ -330,7 +331,7 @@ function findSelectableOption(
     // treatment: it is already validated ASCII, length-capped by isValidElementHandle before
     // this driver is ever called.
     const safeOption = normalizeAgentLabel({ raw: option }).text;
-    const available = options.map((entry) => normalizeAgentLabel({ raw: entry.text.trim() }).text)
+    const available = options.map((entry) => normalizeAgentLabel({ raw: entry.label.trim() }).text)
       .filter((text) => text.length > 0);
     throw new Error(
       `"${safeOption}" is not an option of "${handle}". Available: ${available.length > 0 ? available.join(', ') : '(none)'}`,
@@ -680,11 +681,10 @@ function createDomWriteOperations(
           + `select a different option instead of deselecting "${normalizeAgentLabel({ raw: option }).text}"`,
         );
       } else {
-        // Same prototype-setter dance as `fill`, for the same reason: React tracks the previous
-        // value on the node and ignores a change event whose value it believes it already has.
-        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-        if (setter) setter.call(control, match.value);
-        else control.value = match.value;
+        // The previous value assignment used the same prototype-setter dance as `fill`, for the same reason:
+        // React tracks the previous value on the node and ignores a change event whose value it believes it already has.
+        // Select the resolved option itself, since multiple options can share a value.
+        control.selectedIndex = match.index;
       }
       control.dispatchEvent(new Event('input', { bubbles: true }));
       control.dispatchEvent(new Event('change', { bubbles: true }));

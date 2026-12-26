@@ -96,6 +96,19 @@ test('distinguishes failed provider jobs from uploads still awaiting reachabilit
   expect(reports).toHaveLength(2);
 });
 
+test('passes publish notes through the credential redactor', async () => {
+  const f = publishFixture();
+  f.publish.mockResolvedValueOnce({
+    targetId: 'host', url: f.url, status: 'ready',
+    notes: ['Using the fallback address.', 'Reference fixture-token-93481.'],
+  });
+  const outcome = await publishStaticSite(f.deps, f.input);
+  expect(outcome).toMatchObject({
+    ok: true,
+    notes: ['Using the fallback address.', expect.stringMatching(/^Reference (?!.*fixture-token-93481).+\.$/)],
+  });
+});
+
 test('a refused export never publishes and its explanation cannot disclose a credential', async () => {
   const f = publishFixture();
   f.exportSiteBound.mockRejectedValueOnce(new Error('could not read fixture-token-93481'));

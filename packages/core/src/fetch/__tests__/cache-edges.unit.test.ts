@@ -48,6 +48,29 @@ describe('toQueryError', () => {
 });
 
 describe('FetchQueryCache edges', () => {
+  it('evicts a never-loaded entry without replacing its timer on a passive lookup', async () => {
+    const timing = manualScheduler();
+    const cache = new FetchQueryCache(timing);
+    const key = { key: ['unused'] };
+    const entry = cache.entry(key);
+    await Promise.resolve();
+    const [idleHandle, idleTimer] = [...timing.timers.entries()][0]!;
+    expect(idleTimer.delayMs).toBe(IDLE_RETENTION);
+    expect(cache.entry(key)).toBe(entry);
+    expect([...timing.timers.keys()]).toEqual([idleHandle]);
+
+    const longerRetention = IDLE_RETENTION + 100;
+    expect(cache.entry(key, { staleTime: longerRetention })).toBe(entry);
+    expect(timing.timers.has(idleHandle)).toBe(false);
+    expect(timing.timers.size).toBe(1);
+    const [handle, timer] = [...timing.timers.entries()][0]!;
+    expect(timer.delayMs).toBe(longerRetention);
+    timing.timers.delete(handle);
+    timer.callback();
+    expect(cache.entry(key)).not.toBe(entry);
+    cache.dispose();
+  });
+
   it('serves a fresh entry from cache without fetching and re-arms its idle eviction', async () => {
     const { timers, scheduler } = manualScheduler();
     let now = 1_000;

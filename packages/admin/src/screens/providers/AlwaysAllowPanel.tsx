@@ -1,3 +1,4 @@
+import { rowActionName } from "../../core/row-action-name.js";
 import { LoadFailure } from '../../react/components/LoadFailure.js';
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
@@ -57,6 +58,7 @@ export function AlwaysAllowPanel({ useAlwaysAllowHook }: AlwaysAllowPanelProps) 
                         type="button"
                         className="btn-secondary"
                         disabled={pendingKey === key}
+                        aria-label={rowActionName({ action: t("Revoke"), rowLabel: `${tool.toolName} (${group.label})` })}
                         onClick={() => revoke({ serverId: group.serverId, toolName: tool.toolName })}
                         {...agentHandle({ handle: tool.revokeHandle }, {
                           role: "button",

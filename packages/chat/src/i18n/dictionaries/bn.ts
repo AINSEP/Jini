@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const BN: ChatDictionary = {
+  "Approval wait": "অনুমোদনের অপেক্ষা",
+  "Attempt {n}": "প্রচেষ্টা {n}",
+  "First token": "প্রথম টোকেন",
+  "Run timing": "চালনার সময়ের হিসাব",
+  "Started": "শুরুর সময়",
   "Approve: {target}": "অনুমোদন করুন: {target}",
   "Deny: {target}": "প্রত্যাখ্যান করুন: {target}",
   "Could not send your decision for {target}.": "{target} সম্পর্কে আপনার সিদ্ধান্ত পাঠানো যায়নি।",
@@ -137,6 +142,9 @@ export const BN: ChatDictionary = {
   "Pin": "পিন করুন",
   "Preview truncated — this file is larger than the preview limit.": "ফাইল আকারসীমা ছাড়িয়েছে, তাই পূর্বরূপ সংক্ষিপ্ত করা হয়েছে।",
   "Previous image": "আগের ছবি",
+  "Time to first token": "প্রথম টোকেন পেতে সময়",
+  "Tool": "টুল",
+  "Additional tool timings were omitted": "অতিরিক্ত টুলের সময় বাদ দেওয়া হয়েছে",
   "Queued": "সারিতে আছে",
   "Restored — send manually": "পুনরুদ্ধার হয়েছে — নিজে পাঠান",
   "Queued message could not be sent. Try Send now again.": "সারির বার্তা পাঠানো যায়নি। আবার “এখনই পাঠান” বেছে নিন।",
@@ -184,6 +192,7 @@ export const BN: ChatDictionary = {
   "Still checking the working directory.": "কাজের ডিরেক্টরি পরীক্ষা এখনও চলছে।",
   "Still generating…": "এখনও তৈরি হচ্ছে…",
   "Stop AI chat when you exit chat assistant": "চ্যাট অ্যাসিস্ট্যান্ট থেকে বেরিয়ে গেলে AI চ্যাট বন্ধ করুন",
+  "Stop the AI when I close the chat": "আমি চ্যাট বন্ধ করলে এআই থামাও",
   "Stop run": "রান থামান",
   "Stop using": "ব্যবহার বন্ধ করুন",
   "Stops the current reply when you close the chat assistant.": "চ্যাট অ্যাসিস্ট্যান্ট বন্ধ করলে চলমান উত্তর থামিয়ে দেওয়া হয়।",
@@ -203,6 +212,7 @@ export const BN: ChatDictionary = {
   "This action could not be delivered: {reason}": "এই কাজটি পাঠানো যায়নি: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "এই কাজটি এজেন্টের জন্য, কিন্তু অ্যাপ এখনও লাইভ কাজ পাঠানোর ব্যবস্থা করেনি।",
   "This question expired": "এই প্রশ্নের মেয়াদ শেষ হয়েছে",
+  "The server restarted before the run finished.": "কাজটি শেষ হওয়ার আগে সার্ভারটি পুনরায় চালু হয়েছে।",
   "This turn failed.": "এই পালা ব্যর্থ হয়েছে।",
   "Todos": "কাজের তালিকা",
   "Tool call": "টুল কল",

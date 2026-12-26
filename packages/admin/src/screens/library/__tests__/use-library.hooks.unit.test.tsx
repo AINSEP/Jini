@@ -300,3 +300,17 @@ it("creates PDF-typed object URLs only for the current preview and revokes the l
     else Reflect.deleteProperty(URL, "revokeObjectURL");
   }
 });
+
+it("uses the named PDF preview URL supplied by the host", () => {
+  const pdf = documentRow("Quarterly brief", "pdf");
+  const url = "/media/preview/Quarterly%20brief.pdf";
+  const documentPdfPreviewUrl = vi.fn(() => url);
+  const fetchDocumentBlob = vi.fn<LibraryPort["fetchDocumentBlob"]>();
+  const { result } = setup({ port: { documentPdfPreviewUrl, fetchDocumentBlob } });
+
+  act(() => result.current.openPreview(pdf));
+
+  expect(documentPdfPreviewUrl).toHaveBeenCalledExactlyOnceWith({ id: pdf.id, filename: "Quarterly brief.pdf" });
+  expect(result.current.preview).toMatchObject({ item: pdf, kind: "pdf", pdfUrl: url, loading: false });
+  expect(fetchDocumentBlob).not.toHaveBeenCalled();
+});

@@ -151,6 +151,30 @@ describe("NewUserForm", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
+  it("aligns the form fields and places Cancel beside Create user", () => {
+    const onCreate = vi.fn();
+    function useFormController() {
+      const [formOpen, setFormOpen] = useState(true);
+      return fakeController({ formOpen, setFormOpen, onCreate });
+    }
+    renderWith(useFormController);
+
+    const username = screen.getByRole("textbox", { name: "Username" });
+    const email = screen.getByRole("textbox", { name: "Email (optional)" });
+    const password = screen.getByLabelText("Password");
+    const form = username.closest("form")!;
+    expect(form).toHaveStyle({ display: "grid", rowGap: "var(--jini-admin-space-4, 1rem)" });
+    for (const field of [username, email, password]) expect(field).toHaveStyle({ width: "100%" });
+
+    const submit = within(form).getByRole("button", { name: "Create user" });
+    const cancel = within(form).getByRole("button", { name: "Cancel" });
+    expect(cancel.parentElement).toBe(submit.parentElement);
+    fireEvent.click(cancel);
+    expect(form).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New user" })).toBeInTheDocument();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
   it("disables the submit button and relabels it while saving", () => {
     renderUsers(fakeController({ formOpen: true, saving: true }));
     expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
@@ -167,9 +191,28 @@ describe("UsersPageHeader", () => {
     expect(updater(true)).toBe(false);
   });
 
+  it("moves keyboard focus into the form and restores it after Cancel", () => {
+    const port = createFakeUsersPort({}, {});
+    function useControlledUsers() {
+      const [formOpen, setFormOpen] = useState(false);
+      return fakeController({ formOpen, setFormOpen });
+    }
+    render(<Users useUsersHook={useControlledUsers} port={port} translate={t} queryScope="w" />);
+    fireEvent.click(screen.getByRole("button", { name: "New user" }));
+    expect(screen.getByRole("textbox", { name: "Username" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "New user" })).toHaveFocus();
+  });
+
   it("reads Cancel, styled secondary, while the form is open", () => {
-    renderUsers(fakeController({ formOpen: true }));
-    expect(screen.getAllByRole("button", { name: "Cancel" })[0]).toHaveClass("btn-secondary");
+    const setFormOpen = vi.fn();
+    renderUsers(fakeController({ formOpen: true, setFormOpen }));
+    const form = screen.getByRole("button", { name: "Create user" }).closest("form")!;
+    const cancel = within(form).getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveClass("btn-secondary");
+    expect(cancel).toHaveAttribute("type", "button");
+    fireEvent.click(cancel);
+    expect(setFormOpen.mock.calls[0]![0](true)).toBe(false);
     expect(screen.queryByRole("button", { name: "New user" })).toBeNull();
   });
 });

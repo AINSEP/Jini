@@ -17,9 +17,10 @@ export const SecretInput = forwardRef<HTMLInputElement, SecretInputProps & { use
   const { label, toggleLabels, toggleAttrs, revealed, onRevealedChange, ...inputProps } = props;
   const reveal = useSecretRevealHook({ value: inputProps.value, labels: toggleLabels ?? { show: `Show ${label}`, hide: `Hide ${label}` } },
     { ...(revealed === undefined ? {} : { revealed }), ...(onRevealedChange ? { onRevealedChange } : {}) });
+  const inputLabel = inputProps['aria-labelledby'] ? inputProps['aria-label'] : inputProps['aria-label'] ?? label;
   return <span className="jini-secret">
     {/* spellCheck off: once revealed as type="text", enhanced spellcheck would send the secret out. */}
-    <input {...secretControlAttrs({ attrs: inputProps })} spellCheck={false} ref={ref} type={reveal.inputType}/>
+    <input {...secretControlAttrs({ attrs: inputProps })} spellCheck={false} aria-label={inputLabel} ref={ref} type={reveal.inputType}/>
     {/* One signal only: the Show/Hide name carries state; aria-pressed would announce it twice. */}
     <button {...secretControlAttrs({ attrs: toggleAttrs ?? {} })} type="button" className="jini-secret-toggle" aria-label={reveal.toggleLabel}
       title={reveal.toggleLabel} disabled={inputProps.disabled} onClick={reveal.toggle}>

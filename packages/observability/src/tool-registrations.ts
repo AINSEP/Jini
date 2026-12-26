@@ -1,6 +1,6 @@
 import { adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError, ToolPermissionDeniedError as ForbiddenError, type AgentToolSideEffect, type AgentToolDefinition, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
-import type { TraceClearRequest, TraceClearResult } from "@jini-ai/core/contracts/observability";
+import type { FailureRecordingSettings, TraceClearRequest, TraceClearResult } from "@jini-ai/core/contracts/observability";
 import type { ObservabilityPageData, ObservabilityReader, RunawaySettingsStore } from "@jini-ai/core/contracts/observability-module";
 import { readToolCatalog, readToolNames, readToolRunners } from "./read-tools.js";
 import { clearTraceTool, runClearTraceTool, runTimingTool, timingToolCatalog } from "./timing-tools.js";
@@ -31,7 +31,36 @@ export interface ObservabilityToolDeps {
   clearTrace?: (query: TraceClearRequest) => Promise<TraceClearResult>;
   /** The warning limits the app keeps. Without it there are no tools to show or change them. */
   warningSettings?: RunawaySettingsStore;
+  /** The same local switch the host can expose in its settings UI. */
+  failureRecordingSettings?: FailureRecordingSettings;
 }
+const readFailureRecording: AgentToolDefinition = {
+  name: "observability_read_failure_recording",
+  purpose: "Show whether failures are being recorded on this machine.",
+  description: `Read whether local failure recording is enabled on this machine.
+Use when: You need to know the current setting before changing it, or why no new failures are appearing.
+Don't use when: You want the recorded errors themselves. This returns only the on/off switch.
+Arguments: Takes no arguments; omit input or pass an empty object {}.
+Returns: { enabled }, a boolean.
+Side effects: None.
+Fails when: Any argument is passed, the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN), or the run is cancelled.`,
+  sideEffects: "none", authorization: { permission: "system.read" },
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
+const changeFailureRecording: AgentToolDefinition = {
+  name: "observability_change_failure_recording",
+  purpose: "Turn local failure recording on or off.",
+  description: `Enable or disable local failure recording. This changes future recording and leaves existing history to expire on schedule.
+Use when: The user asked to start or stop recording failures on this machine.
+Don't use when: You only need the current setting (use observability_read_failure_recording), or the user wants existing history removed, which this does not do.
+Arguments: enabled, a boolean, and nothing else.
+Returns: { enabled }, the setting after the change.
+Side effects: Changes a saved setting that affects which failures are recorded from now on.
+Fails when: enabled is missing or not a boolean, another argument is passed, the caller lacks system.write permission (OBSERVABILITY_FORBIDDEN), or the run is cancelled.`,
+  sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
+  inputSchema: { type: "object", properties: { enabled: { type: "boolean" } }, required: ["enabled"], additionalProperties: false },
+};
+
 export interface ObservabilityCatalogArgs {
   /** @deprecated Ignored: the self-test saves its own fixed message. */
   testErrorMessage?: string;
@@ -50,13 +79,14 @@ Fails when: Input is not an object or contains any keys (ToolInputError), the se
 Keywords: self-test, test error saving, verify observability. Examples: "Check that error tracking is working." / "Are secrets masked in saved errors?"`,
     sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  }, ...timingToolCatalog, clearTraceTool, readWarningSettingsTool, warningSettingsTool,
+  }, ...timingToolCatalog, clearTraceTool, readWarningSettingsTool, warningSettingsTool, readFailureRecording, changeFailureRecording,
     ...readToolCatalog];
 }
 export const observabilityDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   ["observability_run_self_test", "mutates-durable-state"], ["observability_read_timings", "none"], ["observability_read_slowest", "none"],
   ["observability_clear_trace", "deletes-durable-state"], [warningSettingsTool.name, "mutates-durable-state"],
   [readWarningSettingsTool.name, "none"],
+  [readFailureRecording.name, "none"], [changeFailureRecording.name, "mutates-durable-state"],
   ...readToolNames.map(name => [name, "none"] as const),
 ]);
 
@@ -84,7 +114,7 @@ function readHandlers({ deps }: { deps: ObservabilityToolDeps }): Record<string,
 
 /** A tool the host cannot serve has no entry: an entry without a handler is refused. */
 function catalogFor({ served }: { served: Record<string, unknown> }) {
-  const optional: readonly string[] = [...readToolNames, readWarningSettingsTool.name, warningSettingsTool.name];
+  const optional: readonly string[] = [...readToolNames, readWarningSettingsTool.name, warningSettingsTool.name, readFailureRecording.name, changeFailureRecording.name];
   const catalog = createObservabilityAgentToolCatalog({});
   return indexCatalogById({ catalog: catalog.filter(tool => !optional.includes(tool.name) || tool.name in served) });
 }
@@ -101,6 +131,24 @@ function warningSettingsHandlers({ deps }: { deps: ObservabilityToolDeps }): Rec
       principalId: ctx.principal.id, permission }, { entityType: "observability" });
     ctx.signal.throwIfAborted();
     return run({ input: ctx.input, store });
+  }]));
+}
+
+function failureRecordingHandlers({ deps }: { deps: ObservabilityToolDeps }): Record<string, ToolRegistration["handler"]> {
+  const store = deps.failureRecordingSettings;
+  if (!store) return {};
+  const tools = [
+    { tool: readFailureRecording, permission: "system.read", write: false },
+    { tool: changeFailureRecording, permission: "system.write", write: true },
+  ] as const;
+  return Object.fromEntries(tools.map(({ tool, permission, write }) => [tool.name, async ctx => {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
+      principalId: ctx.principal.id, permission }, { entityType: "observability" });
+    ctx.signal.throwIfAborted();
+    const input = ctx.input === undefined ? {} : requireInputRecord({ input: ctx.input });
+    if (!write && Object.keys(input).length === 0) return store.read();
+    if (write && typeof input.enabled === "boolean" && Object.keys(input).length === 1) return store.set({ enabled: input.enabled });
+    throw new ToolInputError({ message: write ? "Provide only enabled as a boolean." : "This tool takes no arguments." });
   }]));
 }
 
@@ -127,7 +175,7 @@ function askFirst(registration: ToolRegistration): ToolRegistration {
  */
 export function buildObservabilityRegistrations(deps: ObservabilityToolDeps & ObservabilityCatalogArgs, _options = {}): ToolRegistration[] {
   const reads = readHandlers({ deps });
-  const settings = warningSettingsHandlers({ deps });
+  const settings = { ...warningSettingsHandlers({ deps }), ...failureRecordingHandlers({ deps }) };
   const registrations = buildDomainRegistrations({ metadata: toolMetadata, domain: "observability",
     catalogModule: "observability/tool-registrations.ts", catalog: catalogFor({ served: { ...reads, ...settings } }), derivedRisk: observabilityDerivedRisk,
     handlers: withModelFacingErrors({ handlers: {

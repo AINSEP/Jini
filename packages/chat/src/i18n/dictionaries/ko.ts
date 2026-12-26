@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const KO: ChatDictionary = {
+  "Approval wait": "승인 대기 시간",
+  "Attempt {n}": "시도 {n}",
+  "First token": "첫 토큰",
+  "Run timing": "실행 시간 내역",
+  "Started": "시작 시간",
   "Approve: {target}": "승인: {target}",
   "Deny: {target}": "거부: {target}",
   "Could not send your decision for {target}.": "{target}에 대한 결정을 보낼 수 없습니다.",
@@ -137,6 +142,9 @@ export const KO: ChatDictionary = {
   "Pin": "고정",
   "Preview truncated — this file is larger than the preview limit.": "파일 크기가 제한을 초과해 미리 보기가 잘렸습니다.",
   "Previous image": "이전 이미지",
+  "Time to first token": "첫 토큰까지 걸린 시간",
+  "Tool": "도구",
+  "Additional tool timings were omitted": "나머지 도구의 소요 시간은 생략되었습니다",
   "Queued": "대기열에 추가됨",
   "Restored — send manually": "복원됨 — 수동으로 전송",
   "Queued message could not be sent. Try Send now again.": "대기 중인 메시지를 보내지 못했습니다. ‘지금 보내기’를 다시 시도하세요.",
@@ -184,6 +192,7 @@ export const KO: ChatDictionary = {
   "Still checking the working directory.": "작업 디렉터리를 아직 확인 중입니다.",
   "Still generating…": "아직 생성 중…",
   "Stop AI chat when you exit chat assistant": "채팅 도우미를 나가면 AI 채팅 중지",
+  "Stop the AI when I close the chat": "채팅을 닫으면 AI 중지",
   "Stop run": "실행 중지",
   "Stop using": "사용 중지",
   "Stops the current reply when you close the chat assistant.": "채팅 도우미를 닫으면 진행 중인 답변을 중지합니다.",
@@ -203,6 +212,7 @@ export const KO: ChatDictionary = {
   "This action could not be delivered: {reason}": "이 작업을 전달하지 못했습니다: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "에이전트용 작업이지만 호스트에 실시간 작업 전달이 설정되어 있지 않습니다.",
   "This question expired": "이 질문은 만료되었습니다",
+  "The server restarted before the run finished.": "실행이 끝나기 전에 서버가 다시 시작되었습니다.",
   "This turn failed.": "이번 대화 차례가 실패했습니다.",
   "Todos": "할 일",
   "Tool call": "도구 호출",

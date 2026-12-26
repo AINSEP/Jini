@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 /**
  * DST-safe wall-clock schedule math + input validation for {@link ./scheduler.js}'s
  * `RoutineService`. Ported verbatim (logic unchanged) from OD's `apps/daemon/src/routines.ts` —
@@ -219,8 +220,8 @@ function nextScheduledCron(schedule: Extract<RoutineSchedule, { kind: 'cron' }>,
     return new Cron(schedule.expression, { timezone: schedule.timezone }).nextRun(now);
   } catch (error) {
     // The parser's text quotes only the caller's own expression, and names what is wrong with it.
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail });
+    // This validation reply describes the caller's own cron expression.
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail: errorMessageOf({ error }) });
   }
 }
 

@@ -2,7 +2,7 @@ import { PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES, SIGNED_QUE
 import jsTokens, { type JSXToken, type Token } from "js-tokens";
 import {
   AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BARE_SESSION_START, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
-  LABELED_SECRET_LABELS, LISTED_STARTS, OBJECT_START, SESSION_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
+  LABELED_SECRET_LABELS, LISTED_STARTS, LISTED_STRING, OBJECT_START, SESSION_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
 } from "./secrets-only-names.js";
 
 // Paths and network addresses are useful failure diagnostics and are not credential values.
@@ -46,7 +46,9 @@ function withGlobalFlag(flags: string): string {
 // longer backtrack against each other across long whitespace.
 // A quoted value inside brackets (`={"x"}`, `: ["x"]`) belongs to the wrapped rules, so every rule that
 // would stop at its quote skips it.
-const NOT_WRAPPED = String.raw`(?!(?<=[:=]\s{0,64})${VALUE_OPENERS}\\?["'])`;
+const NOT_WRAPPED = String.raw`(?!(?<=[:=]\s{0,64})${VALUE_OPENERS}\\*["'])`;
+// Deep serialized values have an owner before the bare auth and assignment rules run.
+const NOT_DEEP_QUOTED = String.raw`(?!\\{2,}["'])`;
 // An unquoted run that ends at a quote which opens a string (`String("x")`, `value:"x"`, `b"x"`) takes
 // that string too, to its closing quote or the end of the line. A quote after anything else closes one.
 const OPENS_STRING = String.raw`(?:[\[({<:]|=\s{0,8}[bBfFrRuU@$]{1,2})`;
@@ -55,10 +57,17 @@ const OPENS_STRING = String.raw`(?:[\[({<:]|=\s{0,8}[bBfFrRuU@$]{1,2})`;
 const OPENED_STRING = String.raw`(?:(?<=${OPENS_STRING})(?:"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"?` +
   String.raw`|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'?)` +
   String.raw`|(?<=${OPENS_STRING}\\)["'][^\\\r\n]*(?:\\(?!["'])[^\\\r\n]*)*(?:\\["'])?)?`;
-const AUTH_VALUE = String.raw`${NOT_WRAPPED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))(?!\\["'])[^\s"'),;])+${OPENED_STRING}`;
-const DIGEST_PARAMETER = String.raw`[\w-]+[ \t]*=[ \t]*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"',;}]+)`;
+const AUTH_VALUE = String.raw`${NOT_WRAPPED}${NOT_DEEP_QUOTED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))(?!\\["'])[^\s"'),;])+${OPENED_STRING}`;
+// A custom header carrying an explicit HTTP auth scheme supplies credential context even when
+// its name is otherwise opaque. Generic headers with bare values still use the name allowlist.
+const SCHEME_HEADER_NAMES = String.raw`(?:proxy-)?authorization|api-key|x-[a-z0-9]+(?:-[a-z0-9]+)*`;
+const SCHEME_HEADER = String.raw`(?<![a-z0-9-])(${SCHEME_HEADER_NAMES})(\s*(?:\\?["']\s*)?[:=]\s*(?:\\?["'])?)`;
+const DIGEST_PARAMETER = String.raw`[\w-]+[ \t]*=[ \t]*(?:${LISTED_STRING}|[^\s"'\\,;}]+)`;
 const DIGEST_AUTH_HEADER_RE = new RegExp(
-  String.raw`(?<![a-z0-9-])(${AUTH_HEADER_NAMES})(\s*(?:["']\s*)?[:=]\s*["']?)(Digest[ \t]+)${DIGEST_PARAMETER}(?:,[ \t]*${DIGEST_PARAMETER})*`, 'gi',
+  String.raw`${SCHEME_HEADER}(Digest[ \t]+)${DIGEST_PARAMETER}(?:[ \t]*,[ \t]*${DIGEST_PARAMETER})*`, 'gi',
+);
+const CUSTOM_SCHEME_VALUE_RE = new RegExp(
+  String.raw`${SCHEME_HEADER}((?:Basic|Bearer|Token|ApiKey)[ \t]+)${AUTH_VALUE}`, 'gi',
 );
 const AUTH_HEADER_VALUE_RE = new RegExp(
   String.raw`(?<![a-z0-9-])(${AUTH_HEADER_NAMES})(\s*(?:\\?["']\s*)?[:=]\s*(?:\\?["'])?)` +
@@ -75,7 +84,7 @@ const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 function assignmentRule(keep: string, { start, flags }: NamedStart): BuiltInRule {
   return {
     kind: "labeled_secret",
-    pattern: new RegExp(String.raw`${start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, flags),
+    pattern: new RegExp(String.raw`${start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\+["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, flags),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   };
 }
@@ -103,8 +112,21 @@ function quotedAssignmentRules(keep: string, { start, flags, wrapped, within, ne
     // The same inside a JSON string, where each quote arrives as `\"`.
     rule(String.raw`(\\(["']))`, String.raw`[^\\\r\n]+|\\\\(?:\\["'])?|\\(?!\4)[^\\\r\n]?`,
       String.raw`[^\\\r\n]*(?:\\(?!\4)[^\r\n][^\\\r\n]*)*`, 5),
+    // A repeatedly serialized value closes only at a quote with the same backslash run.
+    // Consume each other run whole so its suffix cannot look like the delimiter.
+    rule(String.raw`(\\{2,}["'])`, String.raw`[^\\\r\n]+|(?!\3)\\+(?!\\)`,
+      String.raw`[^\\\r\n]*(?:(?!\3)\\+(?!\\)[^\\\r\n]*)*`, 4),
   ];
 }
+
+// Run before any rule that could consume the backslashes as an unquoted value. The label may
+// itself be escaped, or the value may follow brackets. Leave an object's opening key readable.
+const DEEP_ASSIGNMENT_RULES = quotedAssignmentRules("", {
+  start: String.raw`(?<![a-z0-9])((?:${LABELED_SECRET_LABELS}|${AUTH_HEADER_NAMES}|(?:set-)?cookie)(?:\\*["'])?)(\s*[:=]\s*(?:${VALUE_OPENERS})?)(?=\\{2,}["'])`,
+  flags: "gi",
+  wrapped: true,
+  needs: /(?<!\\)\\{2,}["']/,
+});
 
 /** Unquoted values under a camel-case name. Glued to `=`, any value but a switch or small count is taken.
  * Spaced or after `:` it must be one long word that does not read as a call or member reference. */
@@ -178,11 +200,17 @@ const STRICT_ONLY_RULES: readonly BuiltInRule[] = [
  */
 const REDACTION_RULES: readonly BuiltInRule[] = [
   PRIVATE_KEY_RULE,
+  ...DEEP_ASSIGNMENT_RULES,
   {
     kind: "auth_header",
     // Digest carries several quoted credentials; consume the complete list before the one-token
     // header rule can replace its prefix and leave the remaining parameters in chat or errors.
     pattern: DIGEST_AUTH_HEADER_RE,
+    replacement: `$1$2$3[REDACTED:auth_header]`,
+  },
+  {
+    kind: "auth_header",
+    pattern: CUSTOM_SCHEME_VALUE_RE,
     replacement: `$1$2$3[REDACTED:auth_header]`,
   },
   {
@@ -208,7 +236,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
   {
     kind: "auth_header",
     pattern: new RegExp(
-      String.raw`(?<![a-z0-9-])((?:set-)?cookie)(\s*[:=]\s*)${NOT_WRAPPED}(?!\[REDACTED)[^\s"'),;]+(?:;\s*[^\s"'),;]+)*${OPENED_STRING}`, "gi",
+      String.raw`(?<![a-z0-9-])((?:set-)?cookie)(\s*[:=]\s*)${NOT_WRAPPED}${NOT_DEEP_QUOTED}(?!\[REDACTED)[^\s"'),;]+(?:;\s*[^\s"'),;]+)*${OPENED_STRING}`, "gi",
     ),
     replacement: `$1$2[REDACTED:auth_header]`,
   },
@@ -226,7 +254,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
   },
   {
     kind: "url_credentials",
-    // Host, port, IP and path all stay — only the `user:pass@` half is replaced. The password class
+    // Host, port, IP and path all stay — only the userinfo before `@` is replaced. The password class
     // ADMITS `@` and backtracks to the LAST one before the authority ends (2026-09-16 security
     // review): a password that was never percent-encoded — `postgres://u:p@ss4@host/db` — otherwise
     // matched only up to its FIRST `@`, leaving the tail (`ss4`) of the password in the output.
@@ -234,7 +262,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // Find the delimiter before checking the original scheme grammar. Starting at each word
     // boundary rescans long dashed runs quadratically; delimiter-first checks disjoint runs once.
     // The scheme stays outside the replacement, including suffixes after malformed prefixes.
-    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:]+:[^\s/?]+@/gi,
+    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:#"'<>\x60,;]+(?::[^\s/?#"'<>\x60]*)?@/gi,
     replacement: "://[REDACTED:url_credentials]@",
   },
   /** {@link SECRET_SHAPE_PATTERNS} reused for redaction — see this file's header. Each vendor pattern is
@@ -279,7 +307,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // the 4-character `must`, and `token expired at ...` has no colon at all.
     // Match the whole key; multi-word labels above additionally require an opaque value.
     pattern: new RegExp(
-      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|(?!\\[REDACTED)[^\\s"',;}]{12,}${OPENED_STRING})`,
+      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)[^\\s"',;}]{12,}${OPENED_STRING})`,
       "gi",
     ),
     replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
@@ -288,7 +316,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     kind: "labeled_secret",
     // Query-string form: `?key=value` / `&token=value`.
     pattern: new RegExp(
-      String.raw`([?&](?:key|api_key|api-key|token|access_token|sig|signature|(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code)=)` +
+      String.raw`([?&](?:key|api_key|api-key|token|access_token|sig|signature)=|[?&#](?:(?:activation|authorization|auth|device|user|recovery)[._-]?)?code=)` +
         String.raw`${NOT_WRAPPED}(?!\[REDACTED)[^&#\s"']+${OPENED_STRING}`, "gi",
     ),
     replacement: `$1[REDACTED:labeled_secret]`,
@@ -488,24 +516,23 @@ function decodeStaticLiteral({ content }: { content: string }, _options = {}): s
 }
 
 function redactCodeTokenContent(
-  { content, literal, adjacentSecret, policy }: {
-    content: string; literal: boolean; adjacentSecret: boolean; policy: RedactionPolicy;
+  { content, literal, adjacentSecret, rules }: {
+    content: string; literal: boolean; adjacentSecret: boolean; rules: readonly (RedactionRule | BuiltInRule)[];
   },
   _options = {},
 ): SecretRedaction {
-  const strict = redactSecretShapes({ text: content, policy: { ...policy, codeAware: false } });
-  const vendor = applyRedactionRules({ text: strict.text, rules: CODE_VENDOR_RULES });
+  if (!content) return { text: content, redactions: 0 };
+  const result = applyRedactionRules({ text: content, rules });
   // Do not reclassify an existing replacement marker or count its bytes as another key.
-  if (literal && strict.redactions === 0 && vendor.text === content && !content.includes("[REDACTED:")) {
+  if (literal && result.redactions === 0 && !content.includes("[REDACTED:")) {
     return redactUnclassifiedLiteral({ content, adjacentSecret });
   }
-  return { text: vendor.text, redactions: strict.redactions + vendor.redactions };
+  return result;
 }
 
 /** Preserves nonsecret source spelling; escaped secrets become one syntax-safe replacement.
  * O(n) time/space in token length. */
 function renderRedactedLiteral({ content, classified, result }: { content: string; classified: string; result: SecretRedaction }, _options = {}): string {
-  if (result.redactions === 0) return content;
   if (content === classified) return result.text;
   return result.text.match(/\[REDACTED:[^\]]+\]/)?.[0] ?? "[REDACTED:escaped_secret]";
 }
@@ -524,30 +551,52 @@ function rememberSignificantCodeToken(
  * Regexes, references and interpolation syntax never reach it; nested literals do.
  * O(r*n) time and O(n) space for fixed strict rule count r and source length n. */
 function redactCodeLiterals(
-  { source, policy }: { source: string; policy: RedactionPolicy },
-  { jsx = true }: { jsx?: boolean } = {},
-): SecretRedaction {
+  { source, rules, tokens }: {
+    source: string; rules: readonly (RedactionRule | BuiltInRule)[]; tokens: Iterable<CodeToken>;
+  },
+): SecretRedaction & { usedJsx: boolean } {
   const parts: string[] = [];
   let redactions = 0;
-  const tokens = jsx ? jsTokens(source, { jsx: true }) : jsTokens(source);
+  let offset = 0;
+  let copiedThrough = 0;
+  let usedJsx = false;
   const previous: { type: string; value: string }[] = [];
   for (const token of tokens) {
+    const tokenStart = offset;
+    offset += token.value.length;
+    usedJsx ||= token.type === "JSXPunctuator";
     const adjacentSecret = /^(StringLiteral|NoSubstitutionTemplate|TemplateHead)$/.test(token.type) &&
       hasSecretLiteralContext({ previous });
     rememberSignificantCodeToken({ previous, token });
     const span = codeTokenSpan({ token });
-    if (!span) {
-      parts.push(token.value);
-      continue;
-    }
+    if (!span) continue;
+
     const { start, end, literal } = span;
     const content = token.value.slice(start, end);
     const classified = literal ? decodeStaticLiteral({ content }) : content;
-    const result = redactCodeTokenContent({ content: classified, literal, adjacentSecret, policy });
+    const result = redactCodeTokenContent({ content: classified, literal, adjacentSecret, rules });
+    // Unchanged tokens are copied as part of one source slice, even across long stretches of code.
+    if (result.redactions === 0) continue;
+    parts.push(source.slice(copiedThrough, tokenStart + start), renderRedactedLiteral({ content, classified, result }));
+    copiedThrough = tokenStart + end;
     redactions += result.redactions;
-    parts.push(token.value.slice(0, start), renderRedactedLiteral({ content, classified, result }), token.value.slice(end));
   }
-  return { text: parts.join(""), redactions };
+  const text = parts.length ? parts.join("") + source.slice(copiedThrough) : source;
+  return { text, redactions, usedJsx };
+}
+
+function redactCode({ source, policy }: { source: string; policy: RedactionPolicy }): SecretRedaction {
+  const rules = [...strictRedactionRules(policy), ...CODE_VENDOR_RULES];
+  // The flag covers both TS and TSX, whose angle syntax is ambiguous to a tokenizer:
+  // JSX mode consumes <T>'key' as JSX text; JS mode consumes closing JSX tags as regexes.
+  // Both library modes are needed; the second pass cannot re-count redacted literals.
+  const first = redactCodeLiterals({ source, rules, tokens: jsTokens(source, { jsx: true }) });
+  // An unchanged script for which the first pass never entered JSX would tokenize the same way again.
+  if (!first.usedJsx && first.redactions === 0 && !policy.additionalRules?.length) {
+    return { text: first.text, redactions: 0 };
+  }
+  const second = redactCodeLiterals({ source: first.text, rules, tokens: jsTokens(first.text) });
+  return { text: second.text, redactions: first.redactions + second.redactions };
 }
 
 /**
@@ -575,9 +624,27 @@ export interface RedactionPolicy {
    *  field labels ("API token": "Token de API") and placeholders (`Authorization: Bearer <API_KEY>`)
    *  are not owner secrets. Applies vendor key formats, PEM, JWT and `additionalRules` only. */
   readonly vendorOnly?: boolean;
+  /** Require whole identifiers for fixed-width access key IDs in chat. Diagnostic scans still
+   * mask these shapes inside larger strings, where they may be concatenated with other fields. */
+  readonly wholeAccessKeyIds?: boolean;
   /** Opt in only for text a person reads back as they wrote it: a bare `password={pwd}` template,
    *  quoted or not, stays. Logs, saved errors and exports stay strict. Applies to the default scan only. */
   readonly keepPlaceholders?: boolean;
+}
+
+const WHOLE_ACCESS_KEY_RULES: ReadonlyMap<RegExp, (typeof VENDOR_KEY_RULES)[number]> = new Map(
+  VENDOR_KEY_RULES.filter(rule => rule.prefixes.some(prefix => prefix === "AKIA" || prefix === "ASIA")).map(rule => [rule.pattern, {
+    ...rule, pattern: new RegExp(String.raw`(?<!\w)(?:${rule.pattern.source})(?!\w)`, rule.pattern.flags),
+  }] as const),
+);
+
+function textRules(policy: RedactionPolicy): readonly BuiltInRule[] {
+  const builtIn = policy.keepPlaceholders
+    ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
+      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
+    : REDACTION_RULES;
+  if (!policy.wholeAccessKeyIds) return builtIn;
+  return builtIn.map(rule => WHOLE_ACCESS_KEY_RULES.get(rule.pattern) ?? rule);
 }
 
 // Context rules guess from labels/headers/prose; on public package files they only produce false
@@ -593,27 +660,19 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
     return applyRedactionRules({ text, rules: [...vendorRules, ...CODE_VENDOR_RULES, ...(policy.additionalRules ?? [])] });
   }
 
-  if (policy.codeAware) {
-    // The flag covers both TS and TSX, whose angle syntax is ambiguous to a tokenizer:
-    // JSX mode consumes <T>'key' as JSX text; JS mode consumes closing JSX tags as regexes.
-    // Both library modes are needed; the second pass cannot re-count redacted literals.
-    const jsx = redactCodeLiterals({ source: text, policy });
-    const plain = redactCodeLiterals({ source: jsx.text, policy }, { jsx: false });
-    return { text: plain.text, redactions: jsx.redactions + plain.redactions };
-  }
+  if (policy.codeAware) return redactCode({ source: text, policy });
+  return applyRedactionRules({ text, rules: strictRedactionRules(policy) });
+}
 
+function strictRedactionRules(policy: RedactionPolicy): readonly (RedactionRule | BuiltInRule)[] {
   // Preserve the original policy slot: vendor/JWT matches take precedence over host formats.
-  const builtIn = policy.keepPlaceholders
-    ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
-      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
-    : REDACTION_RULES;
+  const builtIn = textRules(policy);
   const applicationRuleSlot = builtIn.findIndex(rule => rule.kind === "bearer_token");
-  const rules = [
+  return [
     ...builtIn.slice(0, applicationRuleSlot),
     ...(policy.additionalRules ?? []),
     ...builtIn.slice(applicationRuleSlot),
   ];
-  return applyRedactionRules({ text, rules });
 }
 
 // Preserve the public scanner vocabulary while core owns the single pattern catalog.

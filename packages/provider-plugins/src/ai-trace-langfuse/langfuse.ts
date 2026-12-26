@@ -56,7 +56,7 @@ function iso(at: number | null): string | undefined {
 /** Drops `null` counters: Langfuse treats a present `0` as a real zero, and "not reported" is not zero. */
 function usageDetails(usage: Extract<AiTraceEvent, { kind: 'model_turn' }>['usage']): Body | undefined {
   if (!usage) return undefined;
-  const pairs: Array<[string, number | null]> = [['input', usage.inputTokens], ['output', usage.outputTokens], ['cache_read_input_tokens', usage.cacheReadTokens], ['cache_creation_input_tokens', usage.cacheWriteTokens], ['reasoning_tokens', usage.reasoningTokens]];
+  const pairs: Array<[string, number | null]> = [['input', usage.inputTokens], ['output', usage.outputTokens], ['total', usage.totalTokens ?? null], ['cache_read_input_tokens', usage.cacheReadTokens], ['cache_creation_input_tokens', usage.cacheWriteTokens], ['reasoning_tokens', usage.reasoningTokens]];
   const kept = pairs.filter((pair): pair is [string, number] => pair[1] !== null);
   return kept.length ? Object.fromEntries(kept) : undefined;
 }

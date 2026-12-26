@@ -1,7 +1,7 @@
 import { runErrorPayload, safeStderrChunk, heldStderrPiece } from './run-failure.js';
-import { keepTextEnd } from '@jini-ai/core/redaction';
+import { keepTextEnd, redactSecrets } from '@jini-ai/core/redaction';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
 import type { DriverEmittableInput, RunLifecycle, StreamOptions, StreamSubscribeResult } from './run-lifecycle.js';
 import type { RunEmitQueue } from './run-emit-queue.js';
@@ -100,6 +100,7 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
     if (stderr !== undefined) commitStderr(record, stderr);
     const runEvent = toRunEvent({ runId, entry });
     if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
+    record.timing?.observe(runEvent, record.readSecrets);
     notifySubscribers(record, runEvent);
     return runEvent;
   };
@@ -107,8 +108,18 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
 
 /** An error is masked with the run's exact secrets before it is logged; other data is logged as given. */
 function loggedData({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): unknown {
+  if (event === 'agent') return safeChildThreads(record, data as RunAgentPayload);
   if (event !== 'error') return data;
   return runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId, record.readSecrets === undefined ? [] : record.readSecrets());
+}
+
+function safeChildThreads(record: RunRecord, data: RunAgentPayload): RunAgentPayload {
+  if (data.type !== 'tool_result' || !Array.isArray(data.childThreads) || record.readSecrets === undefined) return data;
+  const { childThreads, ...result } = data;
+  const exactSecrets = record.readSecrets();
+  if (exactSecrets === undefined) return result;
+  const safe = childThreads.filter(({ threadId }) => redactSecrets({ input: threadId }, { exactSecrets }) === threadId);
+  return safe.length === 0 ? result : { ...result, childThreads: safe };
 }
 
 /** Commit the next hold with the append so a rejected chunk leaves the previous hold intact. */
@@ -158,7 +169,7 @@ function assertEmittable({ runId, record, event }: { readonly runId: string; rea
 
 function noteEmitActivity({ record, event, data }: { readonly record: RunRecord; readonly event: string; readonly data: unknown }): void {
   // Instrumentation does not establish that the child is alive or the provider made progress.
-  if (event === 'startup-timing') return;
+  if (event === 'startup-timing' || event === 'approval-wait') return;
   if (record.watchdog?.observe) record.watchdog.observe({ event, data });
   else record.watchdog?.noteActivity({});
   // The crash watchdog above counts ANY output (the process is alive). The slow-run notice asks

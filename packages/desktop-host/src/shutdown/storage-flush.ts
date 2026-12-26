@@ -40,7 +40,11 @@ function createStorageFlush(
         try {
           session.flushStorageData?.();
         } catch (error) {
-          reportError({ error });
+          try {
+            reportError({ error });
+          } catch {
+            // Reporting must not prevent the remaining sessions from flushing.
+          }
         }
       }
     },

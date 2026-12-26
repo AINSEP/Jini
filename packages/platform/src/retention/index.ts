@@ -19,3 +19,15 @@ export {
   type StorageTreeFs,
 } from './measure-tree.js';
 export { createCleanupPreviewStore } from './preview-store.js';
+export {
+  createNonCriticalRetentionPolicies,
+  nonCriticalRetentionConfirmation,
+  nonCriticalRetentionDefinitions,
+  nonCriticalRetentionNamespace,
+  NON_CRITICAL_RETENTION_DEFAULT_DAYS,
+  NON_CRITICAL_RETENTION_MAX_DAYS,
+  validateNonCriticalRetentionDays,
+  type NonCriticalRetentionCategory,
+  type NonCriticalRetentionSettings,
+  type NonCriticalRetentionStore,
+} from './non-critical.js';

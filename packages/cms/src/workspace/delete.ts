@@ -1,3 +1,4 @@
+import { enqueueWorkspaceLifecycleEvent, type WorkspaceLifecycleEvents } from "./lifecycle-events.js";
 import type { TransactionalRepoPort } from "@jini-ai/core/contracts/events";
 import type { UUID } from "@jini-ai/core/primitives";
 import { WorkspaceLastRemainingError, WorkspaceNotFoundError, type WorkspaceRepoPort } from "./create.js";
@@ -36,6 +37,7 @@ export interface DeleteWorkspaceDeps {
   repo: WorkspaceRepoPort;
   /** Required transaction; must serialize workspace writers on its store. */
   transaction: TransactionalRepoPort["transaction"];
+  lifecycleEvents?: WorkspaceLifecycleEvents | undefined;
 }
 
 /** Required parameters for `deleteWorkspace`. */
@@ -59,7 +61,7 @@ export interface DeleteWorkspaceRequired {
 export async function deleteWorkspace(required: DeleteWorkspaceRequired): Promise<void> {
   const { deps, input } = required;
 
-  const transaction = deps.transaction;
+  const transaction = deps.lifecycleEvents?.transaction ?? deps.transaction;
   if (!transaction) throw new Error("workspace deletion requires a transaction port");
   const guardedDelete = async (): Promise<void> => {
     const existing = await deps.repo.findById({ id: input.id });
@@ -73,6 +75,7 @@ export async function deleteWorkspace(required: DeleteWorkspaceRequired): Promis
     }
 
     await deps.repo.delete({ id: input.id });
+    if (deps.lifecycleEvents) await enqueueWorkspaceLifecycleEvent({ events: deps.lifecycleEvents, name: "workspace.deleted", workspace: existing });
   };
   await transaction({ fn: guardedDelete });
 }

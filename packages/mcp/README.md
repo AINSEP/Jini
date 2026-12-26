@@ -176,6 +176,15 @@ catalog both rank with `@jini-ai/core/tool-search-ranker`, and `searchEngine` sw
 scoring engine. Jini projects matching registered fields and uses the built-in index to fill
 gaps in adapter results.
 
+A catalog can include member IDs in its ranked results and return their details from
+`catalog.describeMember({ id, context })`. Use this for actions selected by an argument on an
+existing parent command. Each member supplies its own ID and description, the registered
+`parentToolId`, and a `parentInput` example that selects the member. The surface uses the current
+parent schema to check the example and describes the member with a call to that parent. The gateway
+then applies the parent's normal validation, approval and execution path. Registered command IDs
+take precedence. Keep the member rankings in the host's catalog so changing them needs no command
+revision or command index rebuild.
+
 An authored `example` is shown only if it validates. Jini can generate examples for ordinary required
 fields, but never invents money, URLs, identifiers, or contact information. When no valid example is
 available, the command stays callable and `describe_tool` shows its schema and a short argument
@@ -580,8 +589,11 @@ Pass `deleteApproval: createMcpDeleteHook(binding)` from `@jini-ai/agent-runtime
 `createMcpToolServer` or `assembleRunToolHost`. See the [port and executor contract](../agent-runtime/README.md#delete-approval-before-execution).
 Local tools are gated after normalization and validation. Delegated calls are gated by
 their resolved tool name before dispatch. Request cancellation and transport closure
-withdraw pending cards. A single MCP request can contain multiple targets. Group calls
-at the provider boundary when the complete assistant message is available.
+withdraw pending cards. Give multi-path delete tools a model-facing description such as
+“Pass every path you intend to delete in one call. That call opens one approval card
+listing all paths.” Put the instruction in the registered tool description so it appears
+in `tools/list`. Separate MCP calls each need their own decision. Group calls at the
+provider boundary when the complete assistant message is available.
 
 ### Chat attachments for plugin MCP tools
 

@@ -269,8 +269,16 @@ async function publishAndMapOutcome(
     // until that plugin reports evidence or returns a deployment ID.
     input.onProgress?.({ progress: { phase: "uploading", deploymentCreated: "unknown" } });
     const result = await jiniTarget.publish(publishInput, publishOptions({ input, formDestination, readHeaders }));
-    if (result.status === "failed") return { ok: false, code: "PROVIDER_ERROR", message: failedPublishMessage({ targetId: input.config.target, result, redactMessage }, { reporter }) };
-    return buildAcceptedPublishOutcome({ targetId: input.config.target, result, basePath });
+    const targetId = input.config.target;
+    const outcome: StaticPublishOutcome = result.status === "failed"
+      ? { ok: false, code: "PROVIDER_ERROR", message: failedPublishMessage({ targetId, result, redactMessage }, { reporter }) }
+      : buildAcceptedPublishOutcome({ targetId, result, basePath });
+    // Plugin modules can be JavaScript. Check their notes at the boundary so malformed
+    // optional copy cannot turn an accepted upload into a failed publish.
+    const notes = Array.isArray(result.notes) ? result.notes
+      .filter(note => typeof note === "string" && note.trim().length > 0)
+      .map(message => redactMessage({ message })) : [];
+    return notes.length > 0 ? { ...outcome, notes } : outcome;
   } catch (err) {
     const message = recordFailureCopy({ error: err, step: "Publish with hosting provider", operation: "site.publish", message: "The hosting provider could not publish the site. Check its dashboard before publishing again." }, { reporter });
     return { ok: false, code: "PROVIDER_ERROR", message };

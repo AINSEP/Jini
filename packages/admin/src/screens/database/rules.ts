@@ -1,3 +1,4 @@
+import { rowActionName } from "../../core/row-action-name.js";
 import type { AdminLedgerRow, AdminSchemaState } from "../../core/index.js";
 import type { QueryKey } from "@jini-ai/core/fetch";
 
@@ -168,5 +169,8 @@ export function viewInRecoveryAccessibleName(
   { locale, row, viewerTimeZone }: { locale: string; row: Pick<AdminLedgerRow, "kind" | "createdAt">; viewerTimeZone: string },
   _options = {},
 ): string {
-  return `${t({ locale: locale, key: "View in Recovery →" })} — ${row.kind}, ${formatTimestamp({ iso: row.createdAt }, { viewerTimeZone })}`;
+  return rowActionName({
+    action: t({ locale, key: "View in Recovery →" }),
+    rowLabel: `${row.kind}, ${formatTimestamp({ iso: row.createdAt }, { viewerTimeZone })}`,
+  }, { separator: " — " });
 }

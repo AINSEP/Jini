@@ -55,15 +55,15 @@ function generate({
   generation.push(request);
   const scripted = queue.shift();
   // A generation outside the script is a fixture failure and remains in captured evidence.
-  if (!scripted) return json(response, 500, wire.error("fake model server: no scripted turn left for this request"));
+  if (!scripted) return json(response, 500, wire.formatErrorResponse("fake model server: no scripted turn left for this request"));
   let body: string;
   try {
     const turn = typeof scripted === "function" ? scripted(request) : scripted;
     body = wire.render(turn, `msg_fake_${generation.length}`);
   } catch (error) {
     // A response body for the test client, not a log line: the script author needs the thrown text.
-    const detail = String(error);
-    return json(response, 500, wire.error(`fake model server: scripted turn failed: ${detail}`));
+    // This test server returns the script failure to its test client.
+    return json(response, 500, wire.formatErrorResponse(`fake model server: scripted turn failed: ${String(error)}`));
   }
   response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
   response.end(body);
@@ -87,7 +87,7 @@ export async function startFakeModelServer(
       // Only generation routes consume scripted turns. Discovery tools often probe before a chat.
       if (request.method === "GET" && wire.discover(url)) return json(response, 200, wire.models);
       if (request.method === "POST" && wire.generate(url)) return generate({ wire, request, response, queue, generation });
-      return json(response, 404, wire.error(`fake model server: unhandled ${request.method} ${request.url}`));
+      return json(response, 404, wire.formatErrorResponse(`fake model server: unhandled ${request.method} ${request.url}`));
     });
   });
   const listening = once(server, "listening");

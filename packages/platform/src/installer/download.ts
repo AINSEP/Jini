@@ -88,7 +88,8 @@ async function follow(request: DownloadRequest, watch: Watch) {
     const response = await (request.fetch ?? fetch)(url, { redirect: 'manual', signal: watch.signal, headers: { 'accept-encoding': 'identity' } })
       .catch(() => { throw watch.signal.aborted ? watch.signal.reason : offline(); });
     if (!redirectStatuses.includes(response.status)) return accepted(request, response);
-    await discard(response.body);
+    // A pending redirect cancellation must not keep staging open.
+    void discard(response.body);
     url = allowed(request.policy, redirectTarget(response, url));
   }
   throw new ReleaseInstallError('download_failed', 'The download was redirected too many times.');
@@ -118,13 +119,11 @@ function accepted(request: DownloadRequest, response: Response) {
 /** Stream the body to a new private file, counting and hashing every byte. */
 async function save(request: DownloadRequest, response: Response & { body: ReadableStream<Uint8Array> }, watch: Watch) {
   const hash = createHash('sha256');
-  const file = await open(request.target, 'wx', 0o600).catch(async (error: unknown) => {
-    await discard(response.body);
-    throw error;
-  });
   const reader = response.body.getReader();
+  let file: Awaited<ReturnType<typeof open>> | undefined;
   let bytes = 0;
   try {
+    file = await open(request.target, 'wx', 0o600);
     for (let chunk = await next(reader, watch); chunk; chunk = await next(reader, watch)) {
       bytes += chunk.byteLength;
       if (bytes > request.size) throw wrongSize();
@@ -133,8 +132,10 @@ async function save(request: DownloadRequest, response: Response & { body: Reada
       request.progress(bytes);
     }
   } finally {
-    await reader.cancel().catch(() => undefined);
-    await file.close();
+    // A slow upstream cancellation must not hold the staging file or its cleanup open.
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+    await file?.close();
   }
   if (bytes !== request.size) throw wrongSize();
   return hash.digest('hex');

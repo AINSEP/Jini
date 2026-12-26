@@ -5,13 +5,19 @@
  */
 
 /** The referenced product does not exist (or is not visible) in this workspace. */
-export class CommerceProductNotFoundError extends Error {}
+export class CommerceProductNotFoundError extends Error {
+  readonly code = "COMMERCE_PRODUCT_NOT_FOUND";
+}
 
 /** The referenced price does not exist in this workspace, or is not `status: "active"`. */
-export class CommercePriceNotFoundError extends Error {}
+export class CommercePriceNotFoundError extends Error {
+  readonly code = "COMMERCE_PRICE_NOT_FOUND";
+}
 
 /** The referenced order does not exist in this workspace. */
-export class CommerceOrderNotFoundError extends Error {}
+export class CommerceOrderNotFoundError extends Error {
+  readonly code = "COMMERCE_ORDER_NOT_FOUND";
+}
 
 /** Another product in the workspace already holds this slug (`commerce_products_workspace_slug_unique`). */
 export class CommerceProductSlugConflictError extends Error {

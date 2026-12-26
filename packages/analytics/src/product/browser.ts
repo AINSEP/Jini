@@ -47,9 +47,14 @@ function browserAnalyticsConfigurationScript(): string {
       }
       checks.push(check);
       // Only an explicit choice activates checks; hidden tabs generate no periodic traffic.
-      var timer=setInterval(function(){if(invalidated)clearInterval(timer);else check();},120000);
+      var timer=setInterval(check,120000);
       window.addEventListener('focus',check);
       document.addEventListener('visibilitychange',check);
+      stopChecks.push(function(){
+        clearInterval(timer);
+        window.removeEventListener('focus',check);
+        document.removeEventListener('visibilitychange',check);
+      });
     });
 `;
 }
@@ -71,7 +76,7 @@ export function renderBrowserAnalytics(required: {
   const configurations = JSON.stringify([...new Map(contributions.filter(item => item.configuration).map(item => [item.configuration!.url, item.configuration!] as const)).values()]).replace(/</g, '\\u003c');
   // A plugin source is executable trusted code; escape script end tags at the HTML sink too.
   const source = `(function(){
-    var factories=[${factories}], controllers=null, invalidated=false, active=false, checks=[];
+    var factories=[${factories}], controllers=null, invalidated=false, active=false, checks=[], stopChecks=[];
     var resolveMode=${resolveBrowserAnalyticsMode.toString()};
     var initial=${initial}, surface=${JSON.stringify(required.surface)};
     if(surface==='site')window.jiniBrowserAnalyticsLive=${contributions.every(item => item.supportsLiveConsent === true)};
@@ -96,6 +101,8 @@ ${browserAnalyticsConsentScript()}    var key='jini:analytics-consent:'+surface,
     function invalidate(){
       if(invalidated)return;
       invalidated=true;window.jiniBrowserAnalyticsLive=false;
+      stopChecks.forEach(function(stop){stop();});
+      checks.length=stopChecks.length=0;
       if(controllers)controllers.forEach(function(control){try{control('pending');}catch(e){}});
     }
     // A detached/reconfigured server lease cannot revoke an already downloaded SDK itself.

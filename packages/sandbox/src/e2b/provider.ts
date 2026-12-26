@@ -122,6 +122,7 @@ export function createE2bSandboxProvider(_requiredArgs: Record<string, never>, c
           ? await config.createSandbox({ options: createOptions })
           : await Sandbox.create(createOptions);
       } catch (error) {
+        if (error instanceof SandboxOperationError) throw error;
         throw new SandboxOperationError({ category: categorizeE2bError({ error }), message: 'Failed to create the sandbox' }, { cause: error });
       }
 

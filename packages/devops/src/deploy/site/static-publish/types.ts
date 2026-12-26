@@ -73,7 +73,7 @@ interface AcceptedPublishFields {
   readonly providerMetadata?: Readonly<Record<string, unknown>>;
 }
 
-export type StaticPublishOutcome =
+export type StaticPublishOutcome = { readonly notes?: readonly string[] } & (
   | (AcceptedPublishFields & { readonly ok: true })
   | (AcceptedPublishFields & { readonly ok: "partial"; readonly message: string })
   | {
@@ -81,7 +81,7 @@ export type StaticPublishOutcome =
       readonly code: "INVALID_CONFIG" | "NO_CREDENTIALS_CONFIGURED" | "EXPORT_FAILED" | "PROVIDER_ERROR";
       readonly credentialSetup?: ToolFailureDiagnostic;
       readonly message: string;
-    };
+    });
 
 /**
  * Resolves the bearer token for one publish target, and separately answers whether one is even

@@ -1,5 +1,9 @@
 import { ToolInputError } from '@jini-ai/core';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
+import { scanHtmlEmbeds } from '../widgets/html/html-embeds.js';
+import { assertPageMediaReferences as assertMediaReferences, type PageMediaEmbedValidationInput } from './media-embed-references.js';
+
+export type { PageMediaEmbedLookup } from './media-embed-references.js';
 
 /** Inspect rendered markup, leaving widget placement JSON to its existing resolver. */
 function hasBareMediaToken({ html }: { html: string }, _options = {}): boolean {
@@ -29,4 +33,9 @@ export function requirePageAuthoringHtml({ html }: { html: string }, _options = 
     throw new ToolInputError({ message: '{{media:slug}} tokens work in Media widget HTML mode only and would leave a broken photo in page HTML. Use a media embed such as <div data-embed-config=\'{"type":"media","slug":"pastry-counter-3"}\'></div> with the asset\'s actual slug, or use its public URL in src.' });
   }
   return html;
+}
+
+/** Apply the renderer's legacy widget normalization before checking authoring references. */
+export function assertPageMediaReferences(required: PageMediaEmbedValidationInput, _options = {}): Promise<void> {
+  return assertMediaReferences(required, { scan: scanHtmlEmbeds });
 }

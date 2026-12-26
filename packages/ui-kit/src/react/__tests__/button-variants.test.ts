@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { Button, IconButton, Tooltip } from '../index.js';
+import { Button, IconButton, Menu, Tooltip } from '../index.js';
 
 afterEach(cleanup);
 
@@ -59,4 +59,30 @@ it('places only its own tooltip bubble, not a trigger that carries the shared to
 
   expect(screen.getByRole('tooltip').matches(selector)).toBe(true);
   expect(screen.getByRole('button', { name: 'Reload' }).matches(selector)).toBe(false);
+});
+
+it('clears generic button chrome on the ghost icon and row menu triggers', () => {
+  render(h('div', null,
+    h(IconButton, { label: 'Inspect', attrs: { 'data-jini-part': 'custom.inspect' } }),
+    h(Menu, { label: 'Row actions', items: [], attrs: { 'data-jini-part': 'custom.row-menu' } }),
+  ));
+  const style = document.createElement('style');
+  style.textContent = readFileSync('src/react/native/styles.css', 'utf8');
+  document.head.append(style);
+  try {
+    const rules = Array.from(style.sheet!.cssRules) as CSSStyleRule[];
+    for (const name of ['Inspect', 'Row actions']) {
+      const button = screen.getByRole('button', { name });
+      const reset = rules.find(rule => rule.selectorText?.startsWith('button.')
+        && button.matches(rule.selectorText) && rule.style.getPropertyValue('appearance') === 'none');
+      expect(reset?.style.getPropertyValue('background')).toBe('transparent');
+      expect(reset?.style.getPropertyValue('border')).toBe('0');
+      expect(reset?.style.getPropertyValue('box-shadow')).toBe('none');
+      button.hidden = true;
+      expect(button.matches(reset!.selectorText)).toBe(false);
+      expect(getComputedStyle(button).display).toBe('none');
+    }
+  } finally {
+    style.remove();
+  }
 });

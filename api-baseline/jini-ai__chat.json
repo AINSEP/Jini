@@ -710,7 +710,7 @@
    "ExtEventRendererOptions": "interface:4b16d89359",
    "ExtEventRendererRegistry": "interface:486e91994a",
    "ExtEventSlotKey": "type:4557838cbf",
-   "FabPositionInput": "interface:373a0cdd3c",
+   "FabPositionInput": "interface:6d18394447",
    "FabPositionResult": "interface:9b9b6605b9",
    "FeedbackChange": "interface:b1d3aacbf4",
    "FilePreviewSlot": "interface:87220baca1",

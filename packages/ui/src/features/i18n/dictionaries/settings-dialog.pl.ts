@@ -7,6 +7,7 @@ import type { TranslationDict } from '../types.js';
 import { SETTINGS_DIALOG_CLIENT_NAMES, SETTINGS_DIALOG_UNTRANSLATED_TERMS } from './shared-terms.js';
 
 export const SETTINGS_DIALOG_PL: TranslationDict = {
+  "Dismiss": "Zamknij",
 
   "I removed what looked like a key from your message. If it was real, rotate it. Use the secure form to save it.": "Usunąłem z wiadomości tekst, który wyglądał jak klucz. Jeśli był prawdziwy, wymień go. Zapisz go za pomocą bezpiecznego formularza.",
   "Use the secure form to save keys, tokens, passwords, and secrets. Chat answers are sent to the assistant.": "Użyj bezpiecznego formularza do zapisywania kluczy, tokenów, haseł i sekretów. Odpowiedzi na czacie są wysyłane do asystenta.",

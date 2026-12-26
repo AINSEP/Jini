@@ -2,8 +2,22 @@ import type { SurfaceEmission } from '@jini-ai/core';
 import { uniqueId } from './unique-id.js';
 import { requestAssistantDock } from './assistant-dock-bus.js';
 
-// Kept in this page's memory: duplicated tabs and reloads get independent browser bindings.
-export const adminFrontendTabId = uniqueId();
+/** Continue the tab identity on reload. New navigations mint their own even if storage was copied. */
+function loadFrontendTabId(): string {
+  const key = 'admin:frontend-tab';
+  const fresh = uniqueId();
+  try {
+    const navigation = globalThis.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const saved = navigation?.type === 'reload' ? globalThis.sessionStorage.getItem(key) : null;
+    const tabId = saved || fresh;
+    globalThis.sessionStorage.setItem(key, tabId);
+    return tabId;
+  } catch {
+    return fresh;
+  }
+}
+
+export const adminFrontendTabId = loadFrontendTabId();
 const surfaces = new EventTarget();
 const SURFACE = 'admin-page-confirmation';
 

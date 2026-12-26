@@ -39,7 +39,7 @@
     "function": "useFabPosition",
     "line": 204,
     "rule": "max-lines-per-function",
-    "value": 118
+    "value": 116
   },
   {
     "file": "packages/chat/src/react/hooks/useComposerHistory.hooks.ts",
@@ -60,7 +60,7 @@
     "function": "createBuiltInFeatures",
     "line": 222,
     "rule": "max-lines-per-function",
-    "value": 355
+    "value": 344
   },
   {
     "file": "packages/ui/src/features/memory/react/components/MemoryList.tsx",

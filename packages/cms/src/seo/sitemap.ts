@@ -215,6 +215,8 @@ function nextScheduledGoLive({ deps, posts, nowIso }: { deps: SeoSitemapDeps; po
   return next;
 }
 
+const MAX_CACHED_SITEMAPS = 128;
+
 function createSitemapCache({ deps, computeSitemapEntries }: { deps: SeoSitemapDeps; computeSitemapEntries: ReturnType<typeof createSitemapCollector> }) {
   /**
    * Each serialized snapshot carries its scheduled expiry.
@@ -231,13 +233,21 @@ function createSitemapCache({ deps, computeSitemapEntries }: { deps: SeoSitemapD
     const key = cacheKey(workspaceId);
     const build = Symbol();
     sitemapBuilds.set(key, build);
-    const nowIso = deps.clock.nowIso();
-    const entries = await computeSitemapEntries(workspaceId, nowIso);
-    const expiry = nextScheduledGoLive({ deps, posts: await deps.postRepo.list({ workspaceId }), nowIso });
-    if (sitemapBuilds.get(key) === build) {
-      sitemapCache.set(key, { entries: JSON.stringify(entries), expiry });
+    try {
+      const nowIso = deps.clock.nowIso();
+      const entries = await computeSitemapEntries(workspaceId, nowIso);
+      const expiry = nextScheduledGoLive({ deps, posts: await deps.postRepo.list({ workspaceId }), nowIso });
+      if (sitemapBuilds.get(key) === build) {
+        sitemapCache.set(key, { entries: JSON.stringify(entries), expiry });
+        if (sitemapCache.size > MAX_CACHED_SITEMAPS) {
+          const oldest = sitemapCache.keys().next();
+          if (!oldest.done) sitemapCache.delete(oldest.value);
+        }
+      }
+      return entries;
+    } finally {
+      if (sitemapBuilds.get(key) === build) sitemapBuilds.delete(key);
     }
-    return entries;
   }
 
   /**

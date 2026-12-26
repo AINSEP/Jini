@@ -188,6 +188,24 @@ describe('agent subpaths, provider-plugins providers and browser-only providers'
     ]);
   });
 
+  it('orders provider entries by id regardless of discovery order', async () => {
+    const { pluginManifest, packageManifest, artifact } = fixture();
+    const readJson = async (file: string) => {
+      if (path.basename(file) === 'package.json') return packageManifest;
+      const fromSource = file.split(path.sep).includes('src');
+      const id = path.basename(path.dirname(fromSource ? file : path.dirname(file)));
+      const manifest = fromSource ? pluginManifest : artifact;
+      return { ...manifest, id, extensions: { ...manifest.extensions, jini: { id: `example/${id}` } } };
+    };
+
+    const result = await generateCatalog({
+      packagesRoot: path.resolve('packages'), providerIds: ['zeta', 'alpha'], agentPlugins: [],
+      ports: { readJson, integrity: async () => ({ 'server/index.mjs': digest }) },
+    });
+
+    expect(result.map(({ id }) => id)).toEqual(['alpha', 'zeta']);
+  });
+
   it('refuses a face and a provider that claim the same publisher identity instead of merging them', async () => {
     const input = combinedFixture();
     input.face.extensions.jini.id = 'jini/charts-fixture';

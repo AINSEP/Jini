@@ -149,7 +149,7 @@ function PreferenceRow({ label, value, pending, onChange, styles }: PreferenceRo
   return (
     <View style={styles.row}>
       <Text>{label}</Text>
-      <Switch value={value} disabled={pending || onChange === undefined} onValueChange={onChange} testID={`notification-preference-${label.toLowerCase()}`} />
+      <Switch accessibilityLabel={label} value={value} disabled={pending || onChange === undefined} onValueChange={onChange} testID={`notification-preference-${label.toLowerCase()}`} />
     </View>
   );
 }

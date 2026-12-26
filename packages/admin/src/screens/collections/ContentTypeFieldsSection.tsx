@@ -36,7 +36,7 @@ function renderFieldNameAndKind({ field: f, idPrefix, agentHandleBase: base, onU
           id={`${idPrefix}-name-${f._rowId}`}
           value={f.name}
           onChange={(e) => onUpdateField({ rowId: f._rowId, patch: { name: e.target.value } })}
-          placeholder="e.g. prep_time"
+          placeholder={t({ key: "e.g. {example}" }).replace("{example}", "prep_time")}
           {...agentHandle({ handle: `${base}-name` }, { role: "field", label: "This field's name" })}
         />
       </div>

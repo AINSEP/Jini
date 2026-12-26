@@ -61,7 +61,7 @@ export function WidgetRegionsHeader({ t, headerActions, newRegionKey, setNewRegi
           <input
             value={newRegionKey}
             onChange={(e) => setNewRegionKey(e.target.value)}
-            placeholder="e.g. footer"
+            placeholder={t("e.g. {example}").replace("{example}", "footer")}
             {...agentHandle({ handle: "widget-regions-new-key" }, { role: "field", label: "New region key to bind, e.g. footer" })}
           />
           <button

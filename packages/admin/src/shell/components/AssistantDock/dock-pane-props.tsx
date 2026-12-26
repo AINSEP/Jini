@@ -77,13 +77,15 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
          * the title where a history control is looked for.
          */
 /** The header, copy, run context and agent-control wiring. */
-export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, ...slots }: Parameters<typeof DockChatPane>[0] & { chatCleanup: DockChatCleanup }, _optional = {}) {
+export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, behaviorSettings, ...slots }: Parameters<typeof DockChatPane>[0] & { chatCleanup: DockChatCleanup }, _optional = {}) {
   const { DockCleanupHeader, ChatCleanupSelectionActions, ConversationTitle } = kit;
   const { useWiredAssistantSubagentsSettings } = hooks;
   const { translateAiAssistant, assistantTitleKey, toolCallOptions, replyLengthOptions } = deps;
   const { agentBridge, webMcpEnabled, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, agentPermissions, executionConfig, localCliSelection, chats, runContext, activeTitle, emptyState } = dock;
+  const hideSubagentsIndicator = !!behaviorSettings?.multipleAgents
+    || agentPermissions.capabilities.some(item => item.key === "subagents" && item.tab === "behavior");
   return {
-        header: <DockCleanupHeader {...slots} ChatCleanupSelectionActions={ChatCleanupSelectionActions} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
+        header: <DockCleanupHeader {...slots} hideSubagentsIndicator={hideSubagentsIndicator} ChatCleanupSelectionActions={ChatCleanupSelectionActions} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
             locale={locale} t={t} chatI18n={chatI18n} conversationDelete={conversationDelete} chatDisplay={chatDisplay}
             agentPlugins={agentPlugins} runtime={runtime} onMoreSettings={agentPermissions.onMoreSettings} empty={emptyState.empty}
             toolCallOptions={toolCallOptions} replyLengthOptions={replyLengthOptions}

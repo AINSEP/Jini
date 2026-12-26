@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Collections as CollectionsScreen, type CollectionsProps } from "../Collections.js";
 import { bindCollectionsRules } from "../rules.js";
+import { createCollectionsDictionary } from "../collections-i18n/create-collections-dictionary.js";
 import { AdminKitProvider } from "../../../react/kit.js";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
 import type { CollectionsHostKit } from "../collections-host-kit.js";
@@ -330,6 +331,13 @@ describe("row menu — status-driven visibility (mirrors contentTypeMenuItems)",
 });
 
 describe("NewContentTypeDialog", () => {
+  it("localizes identifier examples while keeping the example keys", () => {
+    const { t } = createCollectionsDictionary({ commonDictionary: {} });
+    renderCollections({ showNewDialog: true, locale: "es", t: ({ key }) => t({ locale: "es", key }) });
+    expect(screen.getByPlaceholderText("p. ej., recipe")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("p. ej., prep_time")).toBeInTheDocument();
+  });
+
   it("renders when showNewDialog is true, driven by the mocked hook", () => {
     renderCollections({ showNewDialog: true });
     expect(screen.getByRole("dialog", { name: "New content type" })).toBeInTheDocument();

@@ -403,6 +403,40 @@ function createBridgeAccess(
   };
 }
 
+function readReloadProof({ browser, key }: { browser: Window | undefined; key: string }): string | undefined {
+  if (!browser) return undefined;
+  try {
+    const navigation = browser.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const storage = browser.sessionStorage;
+    const token = navigation?.type === 'reload' ? storage.getItem(key) : null;
+    storage.removeItem(key);
+    return token ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keep the current proof in memory. Save it only when leaving the document, so a new tab
+ * opened while this one is live does not inherit the proof from copied session storage. */
+function createReloadProof({ base, endpointPrefix, headers }: {
+  base: string; endpointPrefix: string; headers: FrontendSessionBridgeArgs['headers'];
+}) {
+  const key = `frontend-session:${endpointPrefix}`;
+  const browser = base === '' && headers ? globalThis.window : undefined;
+  let token = readReloadProof({ browser, key });
+
+  const saveForReload = () => {
+    if (!token) return;
+    try { browser?.sessionStorage.setItem(key, token); } catch { /* In-document rebind still works. */ }
+  };
+  browser?.addEventListener('pagehide', saveForReload);
+  return {
+    headers: () => ({ ...headers?.(), ...(token ? { 'x-frontend-bind-token': token } : {}) }),
+    adopt: (bindToken: string) => { if (browser) token = bindToken; },
+    close: () => browser?.removeEventListener('pagehide', saveForReload),
+  };
+}
+
 function createFrontendStreamConnection({
   openStream, base, endpointPrefix, query, headers, core, resolveReady, rejectReady, options, handleInvocation,
 }: {
@@ -412,6 +446,7 @@ function createFrontendStreamConnection({
   options: FrontendSessionBridgeOptions; handleInvocation: FrameActions['invocation'];
 }) {
   let source: ReturnType<FrontendSessionBridgeArgs['openStream']> | undefined;
+  const proof = createReloadProof({ base, endpointPrefix, headers });
 
   function disconnect({ error }: { error: unknown }): void {
     const previous = source;
@@ -421,14 +456,14 @@ function createFrontendStreamConnection({
   }
 
   const actions: FrameActions = {
-    attach: (frame) => adoptAttachment({ frame, core, resolveReady }),
+    attach: (frame) => { proof.adopt(frame.bindToken); adoptAttachment({ frame, core, resolveReady }); },
     refuse: (error) => { rejectReady(error); disconnect({ error }); },
     malformed: (error) => options.onError?.(error),
     invocation: handleInvocation,
   };
 
   function connect(): void {
-    const current = openStream({ url: `${base}${endpointPrefix}/stream?${query}`, ...(headers ? { headers: headers() } : {}) });
+    const current = openStream({ url: `${base}${endpointPrefix}/stream?${query}`, ...(headers ? { headers: proof.headers() } : {}) });
     source = current;
     watchStream({ current, isCurrent: () => source === current, handlers: {
       message: (data) => applyFrame({ frame: readFrame(data), pending: core.pending, actions }),
@@ -438,7 +473,7 @@ function createFrontendStreamConnection({
     } });
   }
 
-  return { connect, disconnect, isIdle: () => !source };
+  return { connect, disconnect, closeProof: proof.close, isIdle: () => !source };
 }
 
 /**
@@ -461,7 +496,7 @@ export function createFrontendSessionBridge(
     options, responder, pending: core.pending, chatListeners,
     enqueuePage: (work) => { core.pageQueue = core.pageQueue.then(work).catch(error => options.onError?.(error)); },
   } });
-  const { connect, disconnect, isIdle } = createFrontendStreamConnection({
+  const { connect, disconnect, closeProof, isIdle } = createFrontendStreamConnection({
     openStream, base, endpointPrefix, query, headers, core, resolveReady, rejectReady, options, handleInvocation,
   });
   let closed = false;
@@ -489,6 +524,7 @@ export function createFrontendSessionBridge(
       // fail it — this is what stops a torn-down surface (a StrictMode remount, a route change)
       // from handing its dead token to the next run.
       disconnect({ error: new Error('the frontend bridge is closed') });
+      closeProof();
       chatListeners.clear();
     },
   };

@@ -79,6 +79,23 @@ function isExactBlobUrl(required) {
   return url?.origin === required.origin && url.pathname === `/${required.key}` && !url.search;
 }
 
+/** @param {{ headers: Headers, name: string, directive: string }} required */
+function hasDirective({ headers, name, directive }) {
+  return (headers.get(name) ?? "").toLowerCase().split(",").some(value => value.trim() === directive);
+}
+
+/** A link is shareable only if the anonymous response meets the same policy as other deliveries.
+ * Upload settings cannot establish what the provider serves on its public URL.
+ * @param {{ response: Response, bytes?: number }} required
+ */
+function isShareDownload({ response, bytes }) {
+  const { headers } = response;
+  return response.status === 200 && Number(headers.get("content-length")) === bytes
+    && /^application\/zip(?:;|$)/i.test(headers.get("content-type") ?? "")
+    && hasDirective({ headers, name: "cache-control", directive: "no-store" })
+    && hasDirective({ headers, name: "x-robots-tag", directive: "noindex" });
+}
+
 /**
  * The share-facing artifact store over one Blob store.
  * @param {{ blobToken: string, kit: any }} required
@@ -96,8 +113,12 @@ function createBlobArtifactStore(required) {
     async upload({ key, bytes }, options = {}) {
       requireKey({ key, kit });
       options.signal?.throwIfAborted();
+      // Fetch accepts ordinary array buffers. Preserve the view bounds and copy only shared memory.
+      const body = bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : new Uint8Array(bytes);
       const response = await blobApi({ kit, blobToken, op: "upload", path: `/?pathname=${encodeURIComponent(key)}`, init: {
-        method: "PUT", body: bytes, signal: options.signal,
+        method: "PUT", body, signal: options.signal,
         // `@vercel/blob` 2.8.2 `put()` always sends the access header; shares are public by design.
         headers: { "x-vercel-blob-access": "public", "x-content-type": "application/zip", "x-add-random-suffix": "0", "x-allow-overwrite": "1", "x-cache-control-max-age": BLOB_CACHE_MAX_AGE_SECONDS },
       } });
@@ -112,16 +133,13 @@ function createBlobArtifactStore(required) {
         method: "POST", signal: options.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ urls: [`${origin}/${key}`] }),
       } });
     },
-    /**
-     * Anonymous HEAD of the public URL. Blob does not serve the no-store/robots headers the host
-     * delivery contract checks, so this checks what Blob does guarantee: exact size and ZIP type.
-     */
+    /** Verify the delivered headers so the share service can revoke an unsuitable upload. */
     async verify({ key, url, present, bytes }, options = {}) {
       requireKey({ key, kit });
       if (url !== shareUrl(key)) return false;
       const response = await kit.fetch(url, { method: "HEAD", redirect: "error", signal: options.signal }, { timeoutMs: kit.timeouts.QUICK });
       if (!present) return response.status === 404 || response.status === 410;
-      return response.status === 200 && Number(response.headers.get("content-length")) === bytes && /^application\/zip(?:;|$)/i.test(response.headers.get("content-type") ?? "");
+      return isShareDownload({ response, bytes });
     },
   };
 }

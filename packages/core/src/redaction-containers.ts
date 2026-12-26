@@ -33,7 +33,10 @@ export function isObjectKey(text: string, start: number): boolean {
 
 /** The quoted string opening at `start`; one that never closes runs to the end of its line. */
 export function quotedStringAt(text: string, start: number): LabelValue {
-  const quote = text.slice(start, start + (text[start] === '\\' ? 2 : 1));
+  const opener = /\\*["']/y;
+  opener.lastIndex = start;
+  const quote = opener.exec(text)?.[0] ?? text.charAt(start);
+  if (quote.length > 2) return deepQuotedStringAt(text, start, quote);
   const open = quote.length;
   const body = new RegExp(STRING_BODIES.get(quote)!);
   body.lastIndex = start;
@@ -43,6 +46,19 @@ export function quotedStringAt(text: string, start: number): LabelValue {
   const lineBreak = new RegExp(LINE_BREAK_RE);
   lineBreak.lastIndex = stop;
   return { end: lineBreak.exec(text)?.index ?? text.length, closingQuote: -1, open };
+}
+
+/** Escaped quotes of a different depth belong to the value. Scan complete runs so their
+ * suffixes cannot masquerade as the closing delimiter. */
+function deepQuotedStringAt(text: string, start: number, quote: string): LabelValue {
+  const open = quote.length;
+  const delimiter = /\\+["']?|[\r\n]/g;
+  delimiter.lastIndex = start + open;
+  for (let match = delimiter.exec(text); match; match = delimiter.exec(text)) {
+    if (match[0] === quote) return { end: delimiter.lastIndex, closingQuote: match.index, open };
+    if (/^[\r\n]/.test(match[0])) return { end: match.index, closingQuote: -1, open };
+  }
+  return { end: text.length, closingQuote: -1, open };
 }
 
 /** A place in a walk: `braces` counts the objects entered and `afterItem` waits for a separator. */
@@ -124,7 +140,9 @@ function stepOpen({ text, objects }: WalkOptions, char: string, walk: Walk): boo
 }
 
 function stepItem({ text, onString }: WalkOptions, walk: Walk): boolean {
-  const quoted = /^\\?["']/.test(text.slice(walk.at, walk.at + 2));
+  const opener = /\\*["']/y;
+  opener.lastIndex = walk.at;
+  const quoted = opener.test(text);
   const value = quoted ? quotedStringAt(text, walk.at) : undefined;
   const end = value ? value.end : scalarEnd(text, walk.at);
   if (end === undefined) return false;

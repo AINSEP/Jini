@@ -22,6 +22,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       'Una región es un área de colocación declarada por el tema (p. ej. "header", "footer", "sidebar"). Vincula una región por su clave para empezar a colocar widgets en ella.',
     "Binding…": "Vinculando…",
+    "e.g. {example}": "p. ej., {example}",
     "Bind region": "Vincular región",
     "No regions bound yet.": "Aún no hay regiones vinculadas.",
     "Region key": "Clave de región",
@@ -44,6 +45,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Wilayah adalah area penempatan yang dideklarasikan oleh tema (mis. \"header\", \"footer\", \"sidebar\"). Ikat wilayah berdasarkan kuncinya untuk mulai menempatkan widget di dalamnya.",
     "Binding…": "Mengikat…",
+    "e.g. {example}": "misalnya {example}",
     "Bind region": "Ikat wilayah",
     "No regions bound yet.": "Belum ada wilayah yang diikat.",
     "Region key": "Kunci wilayah",
@@ -66,6 +68,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Ein Bereich ist eine vom Theme deklarierte Platzierungsfläche (z. B. \"header\", \"footer\", \"sidebar\"). Binden Sie einen Bereich über seinen Schlüssel, um Widgets darin zu platzieren.",
     "Binding…": "Wird gebunden…",
+    "e.g. {example}": "z. B. {example}",
     "Bind region": "Bereich binden",
     "No regions bound yet.": "Noch keine Bereiche gebunden.",
     "Region key": "Bereichsschlüssel",
@@ -88,6 +91,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "区域是主题声明的放置区域(例如 \"header\"、\"footer\"、\"sidebar\")。通过键绑定区域,即可开始在其中放置小组件。",
     "Binding…": "绑定中…",
+    "e.g. {example}": "例如：{example}",
     "Bind region": "绑定区域",
     "No regions bound yet.": "尚未绑定任何区域。",
     "Region key": "区域键",
@@ -110,6 +114,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "區域是主題宣告的放置區域(例如 \"header\"、\"footer\"、\"sidebar\")。透過鍵值繫結區域,即可開始在其中放置小工具。",
     "Binding…": "繫結中…",
+    "e.g. {example}": "例如：{example}",
     "Bind region": "繫結區域",
     "No regions bound yet.": "尚未繫結任何區域。",
     "Region key": "區域鍵值",
@@ -132,6 +137,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Uma região é uma área de posicionamento declarada pelo tema (ex.: \"header\", \"footer\", \"sidebar\"). Vincule uma região pela sua chave para começar a posicionar widgets nela.",
     "Binding…": "Vinculando…",
+    "e.g. {example}": "ex.: {example}",
     "Bind region": "Vincular região",
     "No regions bound yet.": "Ainda não há regiões vinculadas.",
     "Region key": "Chave da região",
@@ -154,6 +160,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Область — это место размещения, объявленное темой (например, \"header\", \"footer\", \"sidebar\"). Привяжите область по её ключу, чтобы начать размещать в ней виджеты.",
     "Binding…": "Привязка…",
+    "e.g. {example}": "например, {example}",
     "Bind region": "Привязать область",
     "No regions bound yet.": "Пока нет привязанных областей.",
     "Region key": "Ключ области",
@@ -176,6 +183,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "ناحیه یک محل قرارگیری است که توسط قالب تعریف شده است (مثلاً \"header\"، \"footer\"، \"sidebar\"). یک ناحیه را با کلید آن متصل کنید تا بتوانید ابزارک‌ها را در آن قرار دهید.",
     "Binding…": "در حال اتصال…",
+    "e.g. {example}": "مثلاً {example}",
     "Bind region": "اتصال ناحیه",
     "No regions bound yet.": "هنوز ناحیه‌ای متصل نشده است.",
     "Region key": "کلید ناحیه",
@@ -198,6 +206,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "المنطقة هي مساحة تموضع يحدّدها القالب (مثل \"header\"، \"footer\"، \"sidebar\"). اربط منطقة بواسطة مفتاحها لتبدأ بوضع الودجات فيها.",
     "Binding…": "جارٍ الربط…",
+    "e.g. {example}": "مثلًا: {example}",
     "Bind region": "ربط منطقة",
     "No regions bound yet.": "لا توجد مناطق مرتبطة بعد.",
     "Region key": "مفتاح المنطقة",
@@ -220,6 +229,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "領域はテーマが宣言する配置エリアです(例:\"header\"、\"footer\"、\"sidebar\")。キーで領域をバインドすると、そこにウィジェットを配置できるようになります。",
     "Binding…": "バインド中…",
+    "e.g. {example}": "例：{example}",
     "Bind region": "領域をバインド",
     "No regions bound yet.": "バインドされた領域はまだありません。",
     "Region key": "領域キー",
@@ -242,6 +252,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "영역은 테마에서 선언한 배치 영역입니다(예: \"header\", \"footer\", \"sidebar\"). 키로 영역을 바인딩하면 해당 영역에 위젯을 배치할 수 있습니다.",
     "Binding…": "바인딩 중…",
+    "e.g. {example}": "예: {example}",
     "Bind region": "영역 바인딩",
     "No regions bound yet.": "아직 바인딩된 영역이 없습니다.",
     "Region key": "영역 키",
@@ -264,6 +275,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Region to obszar umieszczenia zadeklarowany przez motyw (np. \"header\", \"footer\", \"sidebar\"). Powiąż region za pomocą jego klucza, aby zacząć umieszczać w nim widżety.",
     "Binding…": "Wiązanie…",
+    "e.g. {example}": "np. {example}",
     "Bind region": "Powiąż region",
     "No regions bound yet.": "Nie powiązano jeszcze żadnych regionów.",
     "Region key": "Klucz regionu",
@@ -286,6 +298,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "A terület a téma által meghatározott elhelyezési terület (pl. \"header\", \"footer\", \"sidebar\"). Kössön hozzá egy területet a kulcsa alapján, hogy modulokat helyezhessen el benne.",
     "Binding…": "Hozzákötés…",
+    "e.g. {example}": "pl. {example}",
     "Bind region": "Terület hozzákötése",
     "No regions bound yet.": "Még nincs hozzákötött terület.",
     "Region key": "Terület kulcsa",
@@ -308,6 +321,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Une région est une zone de placement déclarée par le thème (p. ex. \"header\", \"footer\", \"sidebar\"). Liez une région par sa clé pour commencer à y placer des widgets.",
     "Binding…": "Liaison…",
+    "e.g. {example}": "p. ex. {example}",
     "Bind region": "Lier la région",
     "No regions bound yet.": "Aucune région liée pour le moment.",
     "Region key": "Clé de la région",
@@ -330,6 +344,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Область — це місце розміщення, оголошене темою (наприклад, \"header\", \"footer\", \"sidebar\"). Прив'яжіть область за її ключем, щоб почати розміщувати в ній віджети.",
     "Binding…": "Прив'язування…",
+    "e.g. {example}": "наприклад, {example}",
     "Bind region": "Прив'язати область",
     "No regions bound yet.": "Поки що немає прив'язаних областей.",
     "Region key": "Ключ області",
@@ -352,6 +367,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Bölge, temanın bildirdiği bir yerleşim alanıdır (ör. \"header\", \"footer\", \"sidebar\"). Widget yerleştirmeye başlamak için bir bölgeyi anahtarıyla bağlayın.",
     "Binding…": "Bağlanıyor…",
+    "e.g. {example}": "ör. {example}",
     "Bind region": "Bölgeyi bağla",
     "No regions bound yet.": "Henüz bağlı bölge yok.",
     "Region key": "Bölge anahtarı",
@@ -374,6 +390,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "พื้นที่คือบริเวณการวางตำแหน่งที่ธีมกำหนดไว้ (เช่น \"header\", \"footer\", \"sidebar\") เชื่อมโยงพื้นที่ด้วยคีย์ของพื้นที่นั้นเพื่อเริ่มวางวิดเจ็ตในพื้นที่ดังกล่าว",
     "Binding…": "กำลังเชื่อมโยง…",
+    "e.g. {example}": "เช่น {example}",
     "Bind region": "เชื่อมโยงพื้นที่",
     "No regions bound yet.": "ยังไม่มีพื้นที่ที่เชื่อมโยงไว้",
     "Region key": "คีย์พื้นที่",
@@ -396,6 +413,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "Una regione è un'area di posizionamento dichiarata dal tema (es. \"header\", \"footer\", \"sidebar\"). Collega una regione tramite la sua chiave per iniziare a posizionarvi i widget.",
     "Binding…": "Collegamento…",
+    "e.g. {example}": "ad es. {example}",
     "Bind region": "Collega regione",
     "No regions bound yet.": "Nessuna regione ancora collegata.",
     "Region key": "Chiave della regione",
@@ -418,6 +436,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "क्षेत्र थीम द्वारा घोषित एक प्लेसमेंट एरिया है (जैसे \"header\", \"footer\", \"sidebar\")। किसी क्षेत्र को उसकी कुंजी से बाइंड करें ताकि उसमें विजेट रखना शुरू किया जा सके।",
     "Binding…": "बाइंड हो रहा है…",
+    "e.g. {example}": "जैसे: {example}",
     "Bind region": "क्षेत्र बाइंड करें",
     "No regions bound yet.": "अभी तक कोई क्षेत्र बाइंड नहीं है।",
     "Region key": "क्षेत्र कुंजी",
@@ -440,6 +459,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "ریجن ایک تھیم کی جانب سے مقرر کردہ جگہ ہے (مثلاً \"header\"، \"footer\"، \"sidebar\")۔ کسی ریجن کو اُس کی کلید سے باندھیں تاکہ اس میں ویجٹس رکھنا شروع کیا جا سکے۔",
     "Binding…": "باندھا جا رہا ہے…",
+    "e.g. {example}": "مثلاً {example}",
     "Bind region": "ریجن باندھیں",
     "No regions bound yet.": "ابھی تک کوئی ریجن منسلک نہیں ہے۔",
     "Region key": "ریجن کلید",
@@ -462,6 +482,7 @@ export const WIDGETS_REGIONS_I18N: Record<string, Record<string, string>> = {
     'A region is a theme-declared placement area (e.g. "header", "footer", "sidebar"). Bind a region by its key to start placing widgets in it.':
       "রিজিয়ন হলো থিম দ্বারা নির্ধারিত একটি স্থাপন এলাকা (যেমন \"header\", \"footer\", \"sidebar\")। কোনো রিজিয়নকে তার কী দিয়ে বাইন্ড করুন যাতে তাতে উইজেট রাখা শুরু করা যায়।",
     "Binding…": "বাইন্ড করা হচ্ছে…",
+    "e.g. {example}": "যেমন: {example}",
     "Bind region": "রিজিয়ন বাইন্ড করুন",
     "No regions bound yet.": "এখনো কোনো রিজিয়ন বাইন্ড করা হয়নি।",
     "Region key": "রিজিয়ন কী",

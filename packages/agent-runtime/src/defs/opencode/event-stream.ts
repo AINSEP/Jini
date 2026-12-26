@@ -1,5 +1,5 @@
 import { readDelegatedResult } from '@jini-ai/protocol';
-import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, optionalNumber, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
+import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, Usage, UsageFields } from '../../json-event-stream-shared.js';
 
@@ -25,6 +25,7 @@ const OPENCODE_USAGE_FIELDS: UsageFields = [
   ['input', 'input_tokens'],
   ['output', 'output_tokens'],
   ['reasoning', 'thought_tokens'],
+  ['total', 'total_tokens'],
 ];
 const OPENCODE_CACHE_USAGE_FIELDS: UsageFields = [
   ['read', 'cached_read_tokens'],
@@ -141,7 +142,10 @@ function handleOpenCodeStepFinish(obj: JsonObject, onEvent: StreamEventHandler):
   const part = openCodePart(obj);
   const usage = formatOpenCodeUsage(part.tokens);
   if (usage) {
-    onEvent({ type: 'usage', usage, costUsd: optionalNumber({ value: part.cost }) });
+    // A zero from this stream alone cannot distinguish absent pricing from a free step.
+    const cost = part.cost;
+    const costUsd = typeof cost === 'number' && Number.isFinite(cost) && cost > 0 ? cost : undefined;
+    onEvent({ type: 'usage', usage, ...(costUsd === undefined ? {} : { costUsd }) });
   }
   return true;
 }

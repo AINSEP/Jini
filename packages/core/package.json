@@ -82,6 +82,7 @@
       "./contracts/observability": "universal",
       "./contracts/observability-module": "universal",
       "./contracts/storage": "universal",
+      "./contracts/memory": "universal",
       "./contracts/events": "universal",
       "./contracts/capabilities": "universal",
       "./net": "universal",
@@ -776,6 +777,11 @@
       "types": "./dist/contracts/observability-module/index.d.ts",
       "import": "./dist/contracts/observability-module/index.js",
       "default": "./dist/contracts/observability-module/index.js"
+    },
+    "./contracts/memory": {
+      "types": "./dist/contracts/memory.d.ts",
+      "import": "./dist/contracts/memory.js",
+      "default": "./dist/contracts/memory.js"
     },
     "./contracts/storage": {
       "types": "./dist/contracts/storage.d.ts",

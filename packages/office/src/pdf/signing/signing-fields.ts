@@ -2,7 +2,7 @@ import { CommandRefusal } from '../command-errors.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PdfSignatureAppearance, PdfSigningField, PdfSigningFieldInput, PdfSigningValue } from '../index.js';
 import { formatPdfSigningDate, InvalidPdfSigningDate, pdfSigningLabels } from '../index.js';
-import { type PdfSigningChange, type PdfSigningDraft } from '../workspace.js';
+import { type PdfSigningChange, type PdfSigningDraft, type PdfSigningImageLimits, maxSigningFields } from '../workspace.js';
 import { z } from 'zod';
 import type { SigningBatch, SigningBatchPlan, SigningFieldUpdates } from '../core/pdf-signing-service.js';
 
@@ -21,24 +21,34 @@ export function appearanceKey(appearance: PdfSignatureAppearance | null) {
   return createHash('sha256').update(JSON.stringify(appearance)).digest('hex');
 }
 
-const maxSigningImageSide = 4096;
+const defaultImageLimits = { width: 4096, height: 4096 };
+const imageDimension = z.number().int().min(1).max(4096);
+const signingImageLimits = z.strictObject({ width: imageDimension, height: imageDimension });
 
-function checkPng(png: string) {
+function checkFieldCapacity(current: PdfSigningDraft, added: number) {
+  if (added > 0 && current.fields.length + added > maxSigningFields) {
+    throw new CommandRefusal('INPUT', `A signing draft can contain up to ${maxSigningFields} fields.`);
+  }
+}
+
+function checkPng(png: string, limits: PdfSigningImageLimits) {
   const bytes = Buffer.from(png, 'base64');
   if (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
     || bytes.subarray(12, 16).toString('ascii') !== 'IHDR') throw new CommandRefusal('INPUT', 'Use a valid PNG signing image.');
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
   if (!width || !height) throw new CommandRefusal('INPUT', 'The signing image has invalid dimensions.');
-  if (Math.max(width, height) > maxSigningImageSide) {
-    throw new CommandRefusal('INPUT', `The signing image is ${width} by ${height} pixels. Use one no larger than ${maxSigningImageSide} pixels on each side.`);
+  if (width > limits.width || height > limits.height) {
+    const limit = limits.width === limits.height ? `${limits.width} pixels on each side` : `${limits.width} by ${limits.height} pixels`;
+    throw new CommandRefusal('INPUT', `The signing image is ${width} by ${height} pixels. Use one no larger than ${limit}.`);
   }
 }
 
-export function checkAppearance(appearance: PdfSignatureAppearance | null) {
+export function checkAppearance(appearance: PdfSignatureAppearance | null, limits = defaultImageLimits) {
   if (!appearance || appearance.kind === 'type') return;
-  checkPng(appearance.signature.png);
-  checkPng(appearance.initials.png);
+  const validated = signingImageLimits.parse(limits);
+  checkPng(appearance.signature.png, validated);
+  checkPng(appearance.initials.png, validated);
 }
 
 /** The signer's calendar date on this computer; the stored `at` stays a UTC timestamp for the certificate. */
@@ -94,16 +104,16 @@ function replaceField(draft: PdfSigningDraft, field: PdfSigningField) {
   draft.fields = draft.fields.map((existing) => existing.id === field.id ? field : existing);
 }
 
-function applyValue(draft: PdfSigningDraft, field: PdfSigningField, change: Fill, saved: PdfSignatureAppearance | null, locale?: string) {
+function applyValue(draft: PdfSigningDraft, field: PdfSigningField, change: Fill, saved: PdfSignatureAppearance | null, locale?: string, imageLimits?: PdfSigningImageLimits) {
   const appearance = isMark(field.kind) ? change.appearance ?? saved ?? undefined : undefined;
-  checkAppearance(appearance ?? null);
+  checkAppearance(appearance ?? null, imageLimits);
   const value = filledValue({ field, input: change, appearance, locale, at: new Date().toISOString() });
   if (value.kind === 'mark' && appearance) draft.appearances[value.appearanceId] = appearance;
   replaceField(draft, { ...field, signer: field.signer || appearance?.name || '', value });
 }
 
-function changeField({ draft, change, saved, locale }: {
-  draft: PdfSigningDraft; change: Exclude<PdfSigningChange, { action: 'add' | 'signer' }>; saved: PdfSignatureAppearance | null; locale?: string | undefined;
+function changeField({ draft, change, saved, locale, imageLimits }: {
+  draft: PdfSigningDraft; change: Exclude<PdfSigningChange, { action: 'add' | 'signer' }>; saved: PdfSignatureAppearance | null; locale?: string | undefined; imageLimits?: PdfSigningImageLimits | undefined;
 }) {
   const field = draft.fields.find(({ id }) => id === change.fieldId);
   if (!field) throw new CommandRefusal('INPUT', 'The signing field was removed.');
@@ -118,18 +128,19 @@ function changeField({ draft, change, saved, locale }: {
       replaceField(draft, { ...change.field, id: field.id, caption: field.caption });
       break;
     case 'apply':
-      applyValue(draft, field, change, saved, locale);
+      applyValue(draft, field, change, saved, locale, imageLimits);
       break;
   }
 }
 
-export function updatedDraft({ current, change, saved, locale }: { current: PdfSigningDraft; change: PdfSigningChange; saved: PdfSignatureAppearance | null; locale?: string | undefined }) {
+export function updatedDraft({ current, change, saved, locale, imageLimits }: { current: PdfSigningDraft; change: PdfSigningChange; saved: PdfSignatureAppearance | null; locale?: string | undefined; imageLimits?: PdfSigningImageLimits | undefined }) {
   if (current.signedCopy) throw new CommandRefusal('INPUT', 'This signing draft has been finished.');
   const draft = { ...current, revision: current.revision + 1, appearances: { ...current.appearances } };
   if (change.action === 'add') {
+    checkFieldCapacity(current, change.fields.length);
     draft.fields = [...current.fields, ...change.fields.map((field) => ({ ...field, id: randomUUID() }))];
   } else if (change.action === 'signer') draft.signer = change.signer;
-  else changeField({ draft, change, saved, locale });
+  else changeField({ draft, change, saved, locale, imageLimits });
   return withUsedAppearances(draft);
 }
 
@@ -251,14 +262,14 @@ function planValues({ fields, values, owned, at, locale }: {
   return updates;
 }
 
-function planMarks({ draft, saved, marks, at, updates }: {
-  draft: PdfSigningDraft; saved: PdfSignatureAppearance | null; marks: SigningBatch['marks']; at: string; updates: SigningFieldUpdates;
+function planMarks({ draft, saved, marks, at, updates, imageLimits }: {
+  draft: PdfSigningDraft; saved: PdfSignatureAppearance | null; marks: SigningBatch['marks']; at: string; updates: SigningFieldUpdates; imageLimits?: PdfSigningImageLimits | undefined;
 }) {
   const fieldId = marks?.fieldId;
   if (fieldId && !saved) throw new CommandRefusal('INPUT', 'Save a signature before applying it to a field.');
   if (!marks || !saved) return;
   const markFields = fieldId ? [emptyTarget(draft.fields, fieldId)] : eligibleSavedMarks(draft.fields, saved);
-  checkAppearance(saved);
+  checkAppearance(saved, imageLimits);
   for (const before of markFields) {
     if (!isMark(before.kind)) throw new CommandRefusal('INPUT', 'Choose a signature or initials field.');
     const value = markValue(before.signer, at, saved);
@@ -280,14 +291,15 @@ function planSigningDates({ fields, owned, finishing, updates, at, locale }: {
 }
 
 /** Build a single draft revision, without persisting a partial batch if any field fails validation. */
-export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAppearance | null, batch: SigningBatch, at: string, locale?: string): SigningBatchPlan {
+export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAppearance | null, batch: SigningBatch, at: string, locale?: string, imageLimits?: PdfSigningImageLimits): SigningBatchPlan {
   if (current.signedCopy) throw new CommandRefusal('INPUT', 'This signing draft has been finished.');
   const draft = { ...current, revision: current.revision + 1, appearances: { ...current.appearances } };
   const ownership = (fields: PdfSigningField[]): Ownership =>
     ({ automatic: ownerFields(fields, saved), explicit: explicitOwnerFields(fields, current.signer, saved) });
+  checkFieldCapacity(current, batch.placements?.length ?? 0);
   draft.fields = [...current.fields, ...placedFields({ current, batch, ownership, at, locale })];
   const updates = planValues({ fields: current.fields, values: batch.values, owned: ownership(draft.fields).explicit, at, locale });
-  planMarks({ draft, saved, marks: batch.marks, at, updates });
+  planMarks({ draft, saved, marks: batch.marks, at, updates, imageLimits });
   // Only boxes that were already there: placedValue has decided about the ones this batch adds.
   planSigningDates({ fields: current.fields, owned: ownership(draft.fields).automatic, finishing: batch.finish, updates, at, locale });
   draft.fields = draft.fields.map((field) => updates.get(field.id)?.after ?? field);

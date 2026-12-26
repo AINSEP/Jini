@@ -233,7 +233,7 @@ it("keeps usable partial pages after rendering throws, skips symlinks, and remov
     });
     if ("reason" in result) throw new Error(result.reason);
     assert.deepEqual(result.files.map(item => item.path).sort(), ["README.txt", "index.html"]);
-    assert.equal(result.files.find(item => item.path === "index.html")!.content.toString(), "<title>Partial</title><a href='/signin'>Sign in</a>");
+    assert.equal(result.files.find(item => item.path === "index.html")!.content.toString(), '<title>Partial</title><a aria-disabled="true">Sign in</a>');
     assert.deepEqual(result.metadata.failed.routes, [{ path: "(export)", kind: "export", reason: "Could not render the complete static copy. (error ERR-1111-1111-1111-0001)" }]);
     assert.equal(reports.length, 1);
     assert.deepEqual(result.metadata.skipped.references, [{ page: "/", url: "/signin", attribute: "href", reason: "needs-server" }]);

@@ -6,7 +6,7 @@ import { expect, test, vi } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
 import type { DocumentLibrary, LibraryItem } from '../src/pdf/core/library-ports.js';
 import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
-import { checkAppearance, planSigningBatch } from '../src/pdf/signing/signing-fields.js';
+import { checkAppearance, planSigningBatch, updatedDraft } from '../src/pdf/signing/signing-fields.js';
 import { createPdfSigning } from '../src/pdf/signing/signing.js';
 import { signingStore } from '../src/pdf/signing/signing-store.js';
 import { runPdfCommand, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
@@ -258,6 +258,8 @@ test('a drawn or uploaded signing image is limited to 4096 pixels a side', () =>
   expect(() => checkAppearance(drawn(4096, 4096))).not.toThrow();
   expect(() => checkAppearance(drawn(4097, 1))).toThrow('4096 pixels');
   expect(() => checkAppearance(drawn(1, 4097))).toThrow('4096 pixels');
+  expect(() => checkAppearance(drawn(900, 300), { width: 900, height: 300 })).not.toThrow();
+  expect(() => checkAppearance(drawn(300, 900), { width: 900, height: 300 })).toThrow('900 by 300 pixels');
 });
 
 test('signature detection lists 200 suggestions and counts the rest', async () => {
@@ -267,5 +269,35 @@ test('signature detection lists 200 suggestions and counts the rest', async () =
     const { output } = await run('pdf.detect_sign_fields', { id });
     expect(output).toMatchObject({ omittedSuggestions: 5 });
     expect((output as { suggestions: unknown[] }).suggestions).toHaveLength(200);
+  } finally { db.close(); }
+});
+
+test('a signing draft cannot exceed its field limit over several revisions', () => {
+  const field = { ...position, kind: 'text' } as const;
+  const current = { revision: 1, fields: Array.from({ length: 200 }, (_, i) => ({ ...field, id: String(i) })), appearances: {} };
+  expect(() => updatedDraft({ current, change: { action: 'add', fields: [field] }, saved: null })).toThrow('200 fields');
+  expect(() => planSigningBatch(current, null, { placements: [field] }, new Date().toISOString())).toThrow('200 fields');
+  expect(updatedDraft({ current, change: { action: 'remove', fieldId: '0' }, saved: null }).fields).toHaveLength(199);
+});
+
+test('agent PDF inspection requires a chat even when the host allows the file', async () => {
+  const { db, run } = await fixture();
+  try {
+    await expect(run('pdf.inspect', { id })).rejects.toThrow('Use this PDF tool from a chat run.');
+  } finally { db.close(); }
+});
+
+test('PDF search clips text and reports the truncation', async () => {
+  const { db, signing, run } = await fixture();
+  try {
+    const bounds = { x: 0, y: 0, width: 1, height: 1 };
+    vi.spyOn(signing, 'layout').mockResolvedValue([
+      { page: 1, text: [{ text: 'x'.repeat(40_000), ...bounds }], lines: [] },
+    ]);
+    const { output } = await run('pdf.find_text', { id });
+    expect(output).toEqual([
+      { page: 1, text: 'x'.repeat(32_000), bounds, source: 'text' },
+      expect.objectContaining({ page: 1, source: 'text-truncated' }),
+    ]);
   } finally { db.close(); }
 });

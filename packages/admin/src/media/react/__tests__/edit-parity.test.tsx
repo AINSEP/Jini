@@ -183,6 +183,11 @@ describe('legacy public references and original handles', () => {
     expect(screen.getByText(`<div data-embed-config='{"type":"media","slug":"saved-slug"}'></div>`)).toBeInTheDocument();
     expect(context.originalUrl).not.toHaveBeenCalled();
   });
+  it('shows a canonical ID marker when the saved asset has no slug', () => {
+    const context = fixture({ item: asset({ slug: '' }) });
+    render(<EditMediaPanel useEditMediaPanelHook={useEditMediaPanel} {...context} />, { wrapper: EmbedPolicyScope });
+    expect(screen.getByText(`<div data-embed-config='{"type":"media","id":"asset-a"}'></div>`)).toBeInTheDocument();
+  });
   it('attaches legacy handles to the actual fillable fields and save/cancel actions', async () => {
     const context = fixture();
     render(<EditMediaPanel useEditMediaPanelHook={useEditMediaPanel} {...context} />, { wrapper: EmbedPolicyScope });

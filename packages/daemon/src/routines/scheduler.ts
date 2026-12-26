@@ -117,7 +117,7 @@ export class RoutineService {
     });
     this.jobs = new GenericRoutineRunner({
       registry: new RoutineHandlerSet(handlers), persistence, delivery: this.delivery,
-      now: this.now, timers: this.timerPort, approveSpend,
+      now: this.now, timers: this.timerPort, approveSpend, contentPolicies: options.routineToolContentPolicies,
       disableOnce: (routine) => this.disableFinishedOnce(routine),
     });
     if ('claimDueSlot' in persistence) this.durable = this.buildDurable(persistence as RoutineDurablePersistence, opts, options.holderVersion);
@@ -511,6 +511,7 @@ export class RoutineService {
     if (routine.createdByKind === 'agent') await this.admitRoutine({});
     const handlerStart = await handler({ routine, trigger, startedAt, runId,
       ...(this.durable ? scheduledHandlerInput({ options }) : {}),
+      ...this.jobs.legacyRunGrants(routine, trigger, runId),
     });
     const attempt = claimStrategy({ routine, trigger, startedAt, runId, handlerStart, options }, this.durable ? { holderId: this.holderId! } : {});
     const { run } = attempt;

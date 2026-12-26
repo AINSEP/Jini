@@ -245,3 +245,22 @@ it("asks once for a combined batch and applies the offered choice in input order
   });
   expect(confirm.mock.calls).toEqual([[{ ctx, surfaces, spec: { ...ordinary, title: "Remove b and Remove a" } }, {}]]);
 });
+
+it("lets the exchange handle rejected receipt observers without changing confirmation", async () => {
+  const { surfaces, ordinary, ctx } = approvalFixture();
+  const failure = Promise.reject(new Error("observer unavailable"));
+  // Keep the failure handled even if the wrapper drops the promise.
+  await failure.catch(() => {});
+  const handled = vi.spyOn(failure, "catch");
+  const emitSurface: SurfaceEmitter = Object.assign(async () => {
+    surfaces.surfaceExchanges.deliver({
+      exchangeId: "exchange", principalId: "person", params: { decision: "confirm" },
+    }, { toolId: "delete" });
+  }, { exchangeLifetime: { signal: ctx.signal, runId: "r", toolId: "delete", principalId: "person", retry: async () => {} } });
+  const outcome = await requireHumanConfirm({
+    ctx, spec: ordinary, requireDeleteGrant: async () => {}, render: () => CARD,
+    surfaces: { ...surfaces, approvalReceiptsFor: () => ({ onApprovalReceipt: () => failure }) },
+  }, { emitSurface });
+  expect(outcome).toEqual({ confirmed: true });
+  expect(handled).toHaveBeenCalledTimes(2);
+});

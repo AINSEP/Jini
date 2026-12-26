@@ -29,6 +29,15 @@ function serverOptions(value, defaultPort) {
   return { host, port, auth: { user, pass: password }, tls };
 }
 
+function senderHeaders({ fromName, defaultSubject }) {
+  if (fromName !== undefined && !credentialField(fromName, 120)) throw new Error('Invalid sender name.');
+  if (defaultSubject !== undefined && !credentialField(defaultSubject, 180)) throw new Error('Invalid default subject.');
+  return {
+    ...(fromName === undefined ? {} : { fromName }),
+    ...(defaultSubject === undefined ? {} : { defaultSubject }),
+  };
+}
+
 export function emailCredential(serialized) {
   try {
     const value = JSON.parse(serialized);
@@ -40,6 +49,7 @@ export function emailCredential(serialized) {
     if (!secure && value.smtp?.security !== 'starttls') throw new Error('Invalid SMTP security mode.');
     return {
       address,
+      ...senderHeaders(value),
       authservId: value.authservId.toLowerCase(),
       imap: serverOptions(value.imap, 993),
       smtp: { ...serverOptions(value.smtp, secure ? 465 : 587), secure, requireTLS: !secure },

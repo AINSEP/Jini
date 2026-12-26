@@ -40,9 +40,11 @@ async function responseText(http, url, headers, signal, { humanCheckStatus } = {
       chunks.push(value);
     }
   } finally {
-    await reader.cancel();
+    // Cleanup must preserve the read outcome even if the provider fails to cancel.
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
 }
 
 const entities = new Map(Object.entries({ amp: '&', apos: "'", gt: '>', lt: '<', nbsp: ' ', quot: '"',
@@ -112,7 +114,7 @@ export async function tokenSearch({ capabilities, query, count, connectionRef, s
   const key = await capabilities.connections.getAccessToken({ connectionRef });
   if (!key || !/^[\x21-\x7e]+$/u.test(key)) throw new Error('The search connection lacks a valid API token.');
   const url = new URL(tokenEndpoint);
-  url.search = new URLSearchParams({ q: query, count: String(count), result_filter: 'web', text_decorations: 'false' });
+  url.search = new URLSearchParams({ q: query, count: String(count), result_filter: 'web', text_decorations: 'false' }).toString();
   const data = JSON.parse(await responseText(capabilities.http, url, { Accept: 'application/json', 'X-Subscription-Token': key }, signal));
   if (data?.type !== 'search' || (data.web != null && !Array.isArray(data.web.results))) {
     throw new Error('Search provider returned invalid search data.');

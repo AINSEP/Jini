@@ -299,7 +299,9 @@ for (const view of ['month', 'week']) {
     assert.equal(styleFor('.jini-calendar__weekdays').getPropertyValue('grid-column'), '1 / -1');
     const nav = styleFor('.jini-calendar__toolbar button.jini-calendar__nav');
     assert.equal(nav.getPropertyValue('inline-size'), '32px');
-    assert.equal(nav.getPropertyValue('block-size'), '32px');
+    assert.equal(nav.getPropertyValue('block-size'), '');
+    const sharedSize = styleFor('.jini-calendar__toolbar :is(button, select)').getPropertyValue('block-size');
+    assert.equal(sharedSize, 'calc(2 * var(--jini-space-4, 1rem))');
     assert.equal(nav.getPropertyValue('border'), '0');
     for (const [action, name] of [['prev', `Previous ${view}`], ['next', `Next ${view}`]]) {
       const button = fragment.querySelector(`button[data-action="${action}"]`);
@@ -382,15 +384,30 @@ test('day and week views place events on an hour axis, month cells fold extras a
     id: String(hour), title: 'Sync', start: `2026-03-08T${hour + 7}:30:00Z`, end: `2026-03-08T${hour + 8}:00:00Z`, allDay: false,
   }));
   const render = (options) => JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'de-DE', events, ...options }));
-  const week = render({ view: 'week', weekStart: 0, viewLabels: { list: 'Liste' } });
+  const defaults = render({ view: 'week', weekStart: 0, viewLabels: { list: 'Liste' } });
+  assert.deepEqual([...defaults.querySelectorAll('option')].map(option => option.textContent), ['Tag', 'Woche', 'Monat', 'Liste']);
+  const week = render({ view: 'week', weekStart: 0, viewLabels: { list: 'Liste' },
+    translateView: view => ({ week: 'Kalenderwoche', list: 'Terminliste' })[view] });
   assert.equal(week.querySelectorAll('.jini-calendar__axis .jini-calendar__tick').length, 24);
   assert.deepEqual([...week.querySelectorAll('.jini-calendar__entry')].map(({ dataset }) => [dataset.start, dataset.end]),
     [['570', '600'], ['690', '720'], ['810', '840']]);
-  assert.deepEqual([...week.querySelectorAll('option')].map(option => option.textContent), ['Tag', 'Woche', 'Monat', 'Liste']);
+  assert.deepEqual([...week.querySelectorAll('option')].map(option => option.textContent), ['Tag', 'Kalenderwoche', 'Monat', 'Liste']);
   const month = render({ view: 'month' });
   const cell = month.querySelector('[data-day="2026-03-08"]');
   assert.equal(cell.querySelectorAll('.jini-calendar__event').length, 2);
   assert.equal(cell.querySelector('[data-action="day"]').textContent, '+1 more');
+});
+
+test('month and week timed cards include a short wall-clock time for narrow panes', () => {
+  const events = [{ id: 'sync', title: 'A long event title', start: '2026-03-08T16:30:00Z',
+    end: '2026-03-08T17:00:00Z', allDay: false }];
+  for (const view of ['month', 'week']) {
+    const fragment = JSDOM.fragment(renderCalendarFragment({ today, timeZone, locale: 'en-US', view, events }));
+    const label = fragment.querySelector('.jini-calendar__event :is(.jini-calendar__label, .jini-calendar__chip-label)');
+    assert.match(label.querySelector('.jini-calendar__clock').textContent, /^9:30\sAM$/);
+    assert.equal(label.querySelector('.jini-calendar__clock-short[hidden]').textContent, '09:30');
+    assert.equal(label.querySelector('.jini-calendar__event-title').textContent, events[0].title);
+  }
 });
 
 test('day controls include a decorative add icon without changing their accessible name', () => {

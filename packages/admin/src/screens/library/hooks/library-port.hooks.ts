@@ -14,6 +14,8 @@ export interface LibraryPort {
   readDocumentText(target: { id: string }, optional?: Record<string, never>): Promise<{ text: string; truncated: boolean }>;
   /** The authenticated download URL (served as an attachment). */
   documentDownloadUrl(required: { id: string }, optional?: Record<string, never>): string;
+  /** An authenticated, same-origin preview URL serving PDF inline under its display filename. */
+  documentPdfPreviewUrl?(required: { id: string; filename: string }, optional?: Record<string, never>): string;
   /** The original bytes, for the browser's PDF viewer. */
   fetchDocumentBlob(required: { id: string }, optional?: Record<string, never>): Promise<Blob>;
   me(): Promise<{ effectivePermissions?: string[] }>;

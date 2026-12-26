@@ -43,6 +43,17 @@ function ControlledSelect(props: { options: SelectOption[]; initial?: string }) 
 }
 
 describe("Select", () => {
+  it("adds host classes to the trigger and portaled menu and styles the option detail", async () => {
+    const user = userEvent.setup();
+    render(<Select value="" onChange={vi.fn()} options={[{ value: "a", label: "Alpha", detail: "Description" }]}
+      triggerClassName="custom-trigger" menuClassName="custom-menu" aria-label="Entry" />);
+    const trigger = screen.getByRole("combobox", { name: "Entry" });
+    expect(trigger).toHaveClass("jini-ui-select-trigger", "custom-trigger");
+    await user.click(trigger);
+    expect(screen.getByRole("listbox").closest(".jini-ui-select-panel")).toHaveClass("custom-menu");
+    expect(screen.getByText("Description")).toHaveClass("jini-ui-select-option-detail");
+  });
+
   it("paints one heading per group run and a badge only on options that carry one", async () => {
     const user = userEvent.setup();
     const options: SelectOption[] = [

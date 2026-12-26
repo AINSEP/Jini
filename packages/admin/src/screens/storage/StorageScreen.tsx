@@ -1,4 +1,5 @@
 import { useEffect, type ButtonHTMLAttributes, type ComponentProps, type ElementType } from "react";
+import { AutomaticCleanupSettings, type AutomaticCleanupSettingsPort } from "./AutomaticCleanupSettings.js";
 import { StoragePanel } from "./StoragePanel.js";
 import type { StorageClient } from "./api/storage-api.js";
 import type { ScreenshotCleanupClient } from "./api/screenshot-cleanup-api.js";
@@ -25,6 +26,7 @@ export interface StorageScreenProps {
   screenshotAgeDays: number; screenshotsAnchor: string; screenshotHeading: string;
   client: StorageClient;
   screenshotClient: ScreenshotCleanupClient;
+  automaticCleanup?: AutomaticCleanupSettingsPort;
   /** Reports a failed request and answers the plain words to show. */
   reportErrors: (required: { error: unknown }) => string;
   now: () => number;
@@ -36,7 +38,7 @@ export interface StorageScreenProps {
 }
 
 /** The Storage screen over injected clients, clock and locale; {@link Storage} binds the live ones. */
-export function StorageScreen({ client, screenshotClient, reportErrors, now, locale, setDocumentTitle, useWiredStorageHook, useScreenshotCleanupHook, kit: { Button: KitButton }, links, copy, t, categoryLabels, kindLabels, screenshotAgeDays, screenshotsAnchor, screenshotHeading }: StorageScreenProps, _optional: Record<string, never> = {}) {
+export function StorageScreen({ automaticCleanup, client, screenshotClient, reportErrors, now, locale, setDocumentTitle, useWiredStorageHook, useScreenshotCleanupHook, kit: { Button: KitButton }, links, copy, t, categoryLabels, kindLabels, screenshotAgeDays, screenshotsAnchor, screenshotHeading }: StorageScreenProps, _optional: Record<string, never> = {}) {
   useEffect(() => setDocumentTitle({ title: t({ locale, key: "Storage" }) }, {}), [setDocumentTitle, t, locale]);
   const useStorage = () => useWiredStorageHook({ client, reportErrors, locale, links, t, categoryLabels, kindLabels }, {});
   // The same `.jini-page` / `.jini-page-header` / `.jini-page-title` frame as Trash and Media: without it the
@@ -50,6 +52,7 @@ export function StorageScreen({ client, screenshotClient, reportErrors, now, loc
       </div>
     </div>
     <StoragePanel useStorage={useStorage} kit={{ Button: KitButton }} copy={copy} links={links} />
+    {automaticCleanup && <AutomaticCleanupSettings port={automaticCleanup} t={key => t({ locale, key })} />}
     <ScreenshotCleanupSection client={screenshotClient} reportErrors={reportErrors} now={now} locale={locale} useScreenshotCleanupHook={useScreenshotCleanupHook} Button={KitButton} t={t} screenshotAgeDays={screenshotAgeDays} screenshotsAnchor={screenshotsAnchor} screenshotHeading={screenshotHeading} />
   </div>;
 }

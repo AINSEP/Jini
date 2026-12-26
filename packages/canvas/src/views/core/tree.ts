@@ -1,4 +1,4 @@
-import { CANVAS_ROOT, canvasFailure, type CanvasFailure, type CanvasNode } from './document.js';
+import { canvasFailure, type CanvasFailure, type CanvasNode } from './document.js';
 
 type NodeIndex = ReadonlyMap<string, CanvasNode>;
 type WalkResult = { readonly ok: true; readonly nodes: NodeIndex } | CanvasFailure;
@@ -24,16 +24,16 @@ function walk(state: WalkState, id: string, depth: number): CanvasFailure | unde
   return undefined;
 }
 
-export function indexCanvasTree(nodes: readonly CanvasNode[]): WalkResult {
+export function indexCanvasTree(nodes: readonly CanvasNode[], rootId: string): WalkResult {
   const byId = new Map<string, CanvasNode>();
   for (const node of nodes) {
     if (byId.has(node.id)) return canvasFailure('duplicate-id', node.id);
     byId.set(node.id, node);
   }
 
-  if (!byId.has(CANVAS_ROOT)) return canvasFailure('missing-root');
+  if (!byId.has(rootId)) return canvasFailure('missing-root');
   const state = { nodes: byId, visited: new Set<string>(), path: new Set<string>() };
-  const invalid = walk(state, CANVAS_ROOT, 0);
+  const invalid = walk(state, rootId, 0);
   if (invalid) return invalid;
   const orphan = nodes.find(node => !state.visited.has(node.id));
   return orphan ? canvasFailure('unreachable-node', orphan.id) : { ok: true, nodes: byId };

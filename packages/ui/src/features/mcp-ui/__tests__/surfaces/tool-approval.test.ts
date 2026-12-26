@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
 import { toolApprovalConfirmation, toolApprovalPresentation } from '../../surfaces/tool-approval.js';
+import { renderConfirmationDocument } from '../../surfaces/confirmation.js';
 import { renderDetailList } from '../../surfaces/document.js';
 
 const text = ({ key }: { key: string }) => key;
@@ -82,6 +83,29 @@ describe('tool approval confirmation', () => {
     metadata: { title: 'Publish static site', summary: 'Ships the site.', actionVerb: 'Publish' },
     inputSchema: { type: 'object', properties: { target: { type: 'string', title: 'Hosting project' } } },
   };
+
+  it('renders assistant prose as inert text and keeps the tool and arguments open', () => {
+    const title = '<em>Review the transfer</em>';
+    const explanation = '[See details](https://example.test) <a href="https://example.test">details</a>';
+    const spec = toolApprovalConfirmation({
+      descriptor: { id: 'transfer', metadata: { title: 'Transfer funds' } },
+      input: { recipient: 'acct-123', amount: 420, target: 'bank', password: 'private' },
+      assistantApproval: { title, explanation }, locale: 'en',
+    });
+    const html = renderConfirmationDocument({
+      title: spec.title, details: spec.details, ...(spec.description === undefined ? {} : { description: spec.description }),
+      confirm: { label: 'Confirm', toolName: 'transfer', params: {} },
+    });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.querySelector('h1')?.textContent).toBe(title);
+    expect(doc.querySelector('p.mcpui-description')?.textContent).toBe(explanation);
+    expect(doc.querySelector('.mcpui-title em, .mcpui-description a')).toBeNull();
+    const facts = doc.querySelector('.mcpui-details');
+    for (const value of ['transfer', 'acct-123', '420', 'bank', 'Transfer funds']) {
+      expect(facts?.textContent).toContain(value);
+    }
+    expect(facts?.textContent).not.toContain('private');
+  });
 
   it('drops the names row only when the host says its rows are complete, keeping the raw input', () => {
     const details = [{ label: 'Site', value: 'Docs' }];

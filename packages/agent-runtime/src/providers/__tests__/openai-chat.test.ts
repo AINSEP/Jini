@@ -434,6 +434,18 @@ describe('runOpenAiToolTurn', () => {
     expect(result.finishReason).toBeNull();
   });
 
+  it('emits a held incomplete heading before the end event', async () => {
+    const body = sseBody(textChunk('Intro\n'), textChunk('## ass'), finishChunk('stop'), done());
+    vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue(okResponse(body)));
+    const events: OpenAiTurnEvent[] = [];
+    await runOpenAiToolTurn({ apiKey: 'sk', model: 'gpt-4o', messages: baseMessages, onEvent: e => events.push(e) });
+    expect(events.filter(e => e.type === 'text_delta' || e.type === 'end')).toEqual([
+      { type: 'text_delta', delta: 'Intro' },
+      { type: 'text_delta', delta: '\n## ass' },
+      { type: 'end', reason: 'stop' },
+    ]);
+  });
+
   it('does not emit pending tool_use events when a tool call is requested but contamination is detected before the loop ends', async () => {
     const body = sseBody(
       toolCallStartChunk(0, 'call_1', 'get_weather'),

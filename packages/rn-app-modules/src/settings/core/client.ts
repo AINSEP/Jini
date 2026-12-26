@@ -14,6 +14,7 @@
  * transaction (`skipTransaction` on the inner call, never `skipAuthorize`) so a binding or
  * generation change observed inside it rolls the value and its revision back together.
  */
+import { describeErrorParts } from '@jini-ai/core/model-facing-tool-errors';
 import type { JsonValue, UUID } from '@jini-ai/core/primitives';
 import {
   clear, getEffective, resolveDefinition, set,
@@ -26,7 +27,7 @@ import type {
   SettingsWriteOptions,
 } from './contracts.js';
 import {
-  SettingsAuthorizationError, SettingsGrantRevokedError, SettingsInputError, SettingsPolicyChangedError,
+  SettingsAuthorizationError, SettingsGrantRevokedError, SettingsInputError, SettingsPolicyChangedError, SettingsPolicyUnavailableError,
 } from './errors.js';
 import { createFencedSettingsRepo } from './fence.js';
 import { boundedFeedLimit, decodeFeedCursor, encodeFeedCursor, readSettingsFeed } from './feed.js';
@@ -119,15 +120,17 @@ function addressedLayer(required: { scope: SettingScope; workspaceId: UUID; memb
   return { workspaceId: required.workspaceId, memberId: required.memberId };
 }
 
-/** Reads the host's current policy generation for this client's partition; a throw is superseded. */
-function currentPolicyGeneration(required: { context: SettingsClientContext }): number | undefined {
+/**
+ * Read one generation before admitting work or releasing a result. The earlier fence described
+ * this as "Reads the host's current policy generation for this client's partition; a throw is superseded."
+ * A failed read still blocks access and now raises a distinct policy-unavailable error.
+ */
+function currentPolicyGeneration({ policy, scope }: Pick<SettingsClientContext, 'policy' | 'scope'>): number {
   try {
-    return required.context.policy.generation({
-      appId: required.context.scope.appId,
-      environment: required.context.scope.environment,
-    });
-  } catch {
-    return undefined;
+    return policy.generation({ appId: scope.appId, environment: scope.environment });
+  } catch (cause) {
+    // The client can inspect the cause, so keep only the approved class and code.
+    throw new SettingsPolicyUnavailableError({ cause: describeErrorParts({ err: cause }) });
   }
 }
 
@@ -140,7 +143,7 @@ function currentPolicyGeneration(required: { context: SettingsClientContext }): 
 function requireUsableHost(required: { context: SettingsClientContext }): SettingsHostBinding {
   const { context } = required;
   const binding = checkSettingsPolicy({ policy: context.policy, scope: context.scope });
-  if (currentPolicyGeneration({ context }) !== context.policyGeneration) {
+  if (currentPolicyGeneration(context) !== context.policyGeneration) {
     throw new SettingsPolicyChangedError();
   }
   if (context.session.isRevoked({ partitionKey: context.partitionKey })
@@ -378,7 +381,7 @@ async function reconnectClient(required: { context: SettingsClientContext }): Pr
   const binding = checkSettingsPolicy({ policy: context.policy, scope: context.scope });
   if (context.session.isRevoked({ partitionKey: context.partitionKey })) throw new SettingsGrantRevokedError();
   const epoch = context.session.epoch({ partitionKey: context.partitionKey });
-  const generation = currentPolicyGeneration({ context });
+  const generation = currentPolicyGeneration(context);
   await authorizeSettingsAction({
     epoch,
     target: context.scope.actorId,
@@ -393,7 +396,7 @@ async function reconnectClient(required: { context: SettingsClientContext }): Pr
     || context.session.epoch({ partitionKey: context.partitionKey }) !== epoch) {
     throw new SettingsGrantRevokedError();
   }
-  if (currentPolicyGeneration({ context }) !== generation) throw new SettingsPolicyChangedError();
+  if (currentPolicyGeneration(context) !== generation) throw new SettingsPolicyChangedError();
   const current = checkSettingsPolicy({ policy: context.policy, scope: context.scope });
   if (current.workspaceId !== binding.workspaceId || current.namespace !== binding.namespace) {
     throw new SettingsPolicyChangedError();
@@ -426,7 +429,7 @@ export function createSettingsClient(required: CreateSettingsClientRequired): Se
     session: required.session,
     partitionKey,
     epoch: required.session.epoch({ partitionKey }),
-    policyGeneration: required.policy.generation({ appId: scope.appId, environment: scope.environment }),
+    policyGeneration: currentPolicyGeneration({ policy: required.policy, scope }),
   };
   return {
     scope,

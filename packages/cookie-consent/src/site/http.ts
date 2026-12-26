@@ -37,11 +37,11 @@ function writePluginHttpResponse({ writer, facts, result }: {
   writer.status(result.status); writer.end(result.body);
 }
 
-async function mountPluginHttp({ pluginBase, facts, plugins, siteOrigin, readState, rateAllowed, writer, next }: {
+async function mountPluginHttp({ pluginBase, facts, plugins, siteOrigin, readState, rateAllowed, writer, next, reportFailure }: {
       pluginBase: string; facts: { method: string; path: string; body: Uint8Array; contentType: string | undefined; origin: string | undefined };
       plugins: Parameters<typeof matchConsentPluginHttp>[0]['plugins']; siteOrigin: () => string;
       readState: () => Promise<ConsentState>; rateAllowed: () => Promise<boolean>;
-      writer: PluginHttpWriter; next: () => void;
+      writer: PluginHttpWriter; next: () => void; reportFailure?: (error: unknown) => void;
     }, _optional = {}): Promise<void> {
       const full = pluginBase + facts.path;
       const plugin = matchConsentPluginHttp({ plugins, full });
@@ -52,7 +52,10 @@ async function mountPluginHttp({ pluginBase, facts, plugins, siteOrigin, readSta
         const result = await plugin.http.handle({ method: facts.method, path: full.slice(plugin.http.path.length), body: facts.body,
           contentType: facts.contentType ?? 'application/octet-stream', ...(decision && { analyticsLevel: decision.analyticsLevel }) });
         writePluginHttpResponse({ writer, facts, result });
-      } catch { writer.status(502); writer.end(); }
+      } catch (error) {
+        try { reportFailure?.(error); }
+        finally { writer.status(502); writer.end(); }
+      }
     }
 
 type ConsentHttpFailure = { report: (error: unknown) => { errorId?: string }; diagnosticFailure: () => void; write: (errorId: string | undefined) => void };
@@ -76,7 +79,12 @@ async function mountReceipts(input: {
           store: input.store, policy: () => config.policyVersion, now: input.now,
           // Receipt ids must be unguessable; the site's time-ordered id generator is not.
           ids: input.ids,
-        } }, { regionMode: config.regionMode === 'opt-in' ? 'opt-in' : 'auto', allow: input.allow });
+        } }, { regionMode: config.regionMode === 'opt-in' ? 'opt-in' : 'auto', allow: input.allow,
+          reportRetirementFailure: error => {
+            try { input.failure.report(error); }
+            catch { input.failure.diagnosticFailure(); }
+          },
+        });
         input.write({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
       } catch (error) {
         respondToConsentFailure({ failure: input.failure, error });

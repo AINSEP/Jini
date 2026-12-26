@@ -252,6 +252,16 @@ describe("TimelineSection — loading/error/loaded", () => {
     expect(screen.getAllByRole("button", { name: /^View in Recovery →/ })).toHaveLength(2);
   });
 
+  it("distinguishes Recovery actions for events of the same kind in the same minute", () => {
+    const otherRow: AdminLedgerRow = { ...ROW, id: "row3", restorePointId: "rp3" };
+    renderDatabase({ timeline: { rows: [ROW, otherRow] } });
+
+    expect(screen.getByRole("button", { name: "View in Recovery → — core.migration, 2026-08-01 12:34 (1)" }))
+      .toHaveAttribute("data-agent-element", "database-timeline-restore-point-row1");
+    expect(screen.getByRole("button", { name: "View in Recovery → — core.migration, 2026-08-01 12:34 (2)" }))
+      .toHaveAttribute("data-agent-element", "database-timeline-restore-point-row3");
+  });
+
   it("assigns each Recovery action the handle derived from its own ledger event", () => {
     const restoreRow: AdminLedgerRow = {
       ...ROW, id: "RESTORE / 23", kind: "restore.executed", restorePointId: "rp23",

@@ -1,3 +1,4 @@
+import type { WorkspaceLifecycleEvents } from "./lifecycle-events.js";
 /**
  * @file Workspace's half of the cross-domain agent-tool wiring split: maps the wireable subset of
  * `agent-tools.ts`'s five catalog entries onto the current-workspace reads and the narrow rename
@@ -33,6 +34,7 @@ export interface WorkspaceToolDeps {
   authorize: AuthorizeFn;
   workspaceId: string;
   workspaceRepo: WorkspaceRepoPort;
+  workspaceLifecycleEvents?: WorkspaceLifecycleEvents | undefined;
 }
 
 /**
@@ -115,7 +117,7 @@ export function buildWorkspaceRegistrations(routeDeps: WorkspaceToolDeps, option
       // typed domain errors before letting them surface.
       ctx.signal.throwIfAborted();
       const { workspace } = await updateWorkspace({
-        deps: { repo: routeDeps.workspaceRepo },
+        deps: { repo: routeDeps.workspaceRepo, lifecycleEvents: routeDeps.workspaceLifecycleEvents },
         input: {
           id: routeDeps.workspaceId,
           name: optionalString({ input, key: "name" }),

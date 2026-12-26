@@ -1,5 +1,5 @@
 import type { AdminAuthenticatedRequestFn, AdminAuthenticatedRequestOptions, AdminRequestFn } from "../../contracts/admin-request.js";
-import type { AdminCredentialCopyResult, AdminCredentialCopySource, AdminCustomConnectionInput, AdminCustomCredentialCategoryId, AdminCustomCredentialsSnapshot, AdminCustomCredentialSummary, AdminPublishConnectionInput, AdminPublishCredentialsSnapshot, AdminPublishCredentialSummary, AdminPublishCredentialVerification } from "./security-api.types.js";
+import type { AdminCredentialCopyResult, AdminCredentialCopySource, AdminCustomConnectionInput, AdminCustomCredentialCategoryId, AdminCustomCredentialsSnapshot, AdminCustomCredentialSummary, AdminPublishConnectionInput, AdminPublishConnectionUpdateInput, AdminPublishCredentialsSnapshot, AdminPublishCredentialSummary, AdminPublishCredentialVerification } from "./security-api.types.js";
 
 /** What the host injects into {@link createSecurityApi}. */
 export interface SecurityApiDeps {
@@ -97,7 +97,7 @@ export function createSecurityApi(deps: SecurityApiDeps, _optional: Record<strin
    *  half-blank one. `isDefault: true` makes this the default connection for its provider (the server
    *  owns clearing any previous default for that same provider); omitted leaves default status
    *  unchanged. `worksFor` omitted preserves compatibility; [] clears it without a connection. */
-  updatePublishCredential: ({ id, input }: { id: string; input: { label?: string; connection?: AdminPublishConnectionInput; isDefault?: boolean; worksFor?: string[] } }, _optional: Record<string, never> = {}) =>
+  updatePublishCredential: ({ id, input }: { id: string; input: { label?: string; connection?: AdminPublishConnectionUpdateInput; isDefault?: boolean; worksFor?: string[] } }, _optional: Record<string, never> = {}) =>
     request<{ credential: AdminPublishCredentialSummary; verification?: AdminPublishCredentialVerification }>({ path: `/workspaces/${workspaceId}/system/publish/credentials/${encodeURIComponent(id)}` }, { init: {
       method: "PUT",
       body: JSON.stringify(input),

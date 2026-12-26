@@ -1,3 +1,4 @@
+import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { ToolInputError } from '@jini-ai/core';
@@ -103,6 +104,19 @@ it('bounds typed handler refusals while retaining identifiers and masking creden
   const expected = `${diagnostic} [redacted] api_key=[redacted] https://files.example/x ${'word '.repeat(150)}`;
   expect(text).toBe(`${expected.slice(0, 487)}… [truncated]`);
   expect(text.length).toBe(500);
+});
+
+it('returns a caller-facing refusal code and redacts credentials from its message', async () => {
+  const token = 'bare-run-credential';
+  const tools = buildToolIndex({ tools: [makeTool({ name: 'gateway', handler: () => {
+    throw new ClientFacingError({ apiError: { code: 'FORBIDDEN', message: 'Ask an owner for access. ' + token } });
+  } })] });
+  const result = await handleToolCall({ name: 'gateway', tools, ctx: { ...ctx, authHeaders: { Authorization: 'Bearer ' + token } } });
+  const message = 'Ask an owner for access. [redacted]';
+  expect(result).toEqual({
+    isError: true, content: [{ type: 'text', text: message }],
+    structuredContent: { code: 'FORBIDDEN', message },
+  });
 });
 
 function makeTool(overrides: Partial<McpToolDef> = {}): McpToolDef {
@@ -662,6 +676,26 @@ it('returns typed content while dropping malformed structured metadata', () => {
     .toStrictEqual({ content, isError: true });
   expect(okResult({ payload: { content, structuredContent: { source: 'report' } } }))
     .toStrictEqual({ content, structuredContent: { source: 'report' } });
+});
+
+it('shows a typed daemon input refusal in its own words without recording an incident', async () => {
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0100-0000-0000-0000'], iso: '2026-12-01T00:00:00Z' });
+  const token = 'scoped-test-credential';
+  const tool = createExecuteDelegatedToolTool({ runId: 'run-1' }, { generateToolUseId: () => 'call-1' });
+  const code = 'BAD_REQUEST';
+  const message = 'INVALID_VALUE: Choose a supported value.';
+  const fetchImpl = async (): Promise<Response> => Response.json({
+    error: { code, message: message + ' ' + token },
+  }, { status: 400 });
+  const result = await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }),
+    ctx: { ...ctx, reporter, fetchImpl, authHeaders: { Authorization: 'Bearer ' + token } },
+  }, { rawArgs: { toolId: 'probe', input: {} } });
+  const safeMessage = message + ' [redacted]';
+  expect(result).toEqual({
+    isError: true, content: [{ type: 'text', text: safeMessage }],
+    structuredContent: { code, message: safeMessage },
+  });
+  expect(reports).toHaveLength(0);
 });
 
 it('reports a local fault once and preserves an authenticated daemon incident without reporting it again', async () => {

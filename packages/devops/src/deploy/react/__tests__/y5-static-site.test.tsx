@@ -588,6 +588,24 @@ test("credential creation clears the submitted draft and applies the verified pu
   expect(result.current.credentialsForProvider("docs")).toEqual([{ ...connection, accountLabel: "verified-account" }]);
 });
 
+test("saves an explicit optional-secret removal with the saved primary credential", async () => {
+  const updateCredential = vi.fn<CredentialBinding["deps"]["port"]["updateCredential"]>().mockResolvedValue(connection);
+  const useCredentials = credentialBinding({ updateCredential, createCredential: vi.fn(), verifyCredential: vi.fn(), listCredentials: vi.fn(), deleteCredential: vi.fn() }, [connection]);
+  const target = { ...docsTarget, credential: { ...docsTarget.credential!, fields: [
+    ...docsTarget.credential!.fields,
+    { name: "shareToken", label: "Share token", secret: true as const, required: false },
+  ] } };
+  const { result } = renderHook(() => useCredentials({ targets: [target] }));
+  await act(() => result.current.save("docs"));
+  expect(updateCredential).not.toHaveBeenCalled();
+  act(() => result.current.setField({ providerId: "docs", fieldName: "shareToken", value: null }));
+  await act(() => result.current.save("docs"));
+  expect(updateCredential).toHaveBeenCalledExactlyOnceWith({
+    id: connection.id, input: { connection: { providerId: "docs", shareToken: null } },
+  });
+  expect(result.current.rows?.[0]?.values).toEqual({});
+});
+
 test.each([
   [{ kind: "duplicate-label" }, "This connection was already saved — reload the page and try again."],
   [{ kind: "validation", detail: "unsupported token" }, "Save refused: fr: unsupported token"],

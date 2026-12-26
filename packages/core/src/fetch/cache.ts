@@ -98,10 +98,14 @@ export class FetchQueryCache {
         retention: IDLE_RETENTION, eviction: undefined,
       };
       this.entries.set(hash, entry);
+      this.deferInitialEviction(entry);
     }
     // An imperative load has no standing observer: idle eviction must not drop a value
     // earlier than its declared freshness and unexpectedly force another network request.
-    entry.retention = Math.max(entry.retention, staleTime);
+    const previousRetention = entry.retention;
+    entry.retention = Math.max(previousRetention, staleTime);
+    // A passive lookup keeps its existing idle deadline unless the requested retention grows.
+    if (entry.eviction !== undefined && entry.retention !== previousRetention) this.scheduleEviction(entry);
     return entry;
   }
 
@@ -116,6 +120,7 @@ export class FetchQueryCache {
   }
 
   observe({ entry, observer }: { entry: CacheEntry; observer: QueryObserver }): () => void {
+    this.cancelEviction(entry);
     entry.observers.add(observer);
     return () => { entry.observers.delete(observer); this.scheduleEviction(entry); };
   }
@@ -248,7 +253,10 @@ export class FetchQueryCache {
 
   /** Stop timers on provider disposal; reactivate for React's effect replay. */
   activate(): void {
-    this.disposed = false;
+    if (this.disposed) {
+      this.disposed = false;
+      for (const entry of this.entries.values()) this.scheduleEviction(entry);
+    }
     if (!this.environment || this.releaseEnvironment) return;
     const releaseOnline = this.environment.subscribeOnline({ listener: online => this.onOnline({ online }) });
     const releaseFocus = this.environment.subscribeFocus({ listener: () => this.onFocus() });
@@ -291,6 +299,13 @@ export class FetchQueryCache {
   private cancelEviction(entry: CacheEntry): void {
     if (entry.eviction !== undefined) this.scheduler.cancel({ handle: entry.eviction });
     entry.eviction = undefined;
+  }
+
+  private deferInitialEviction(entry: CacheEntry): void {
+    // Let the caller subscribe or start a load before deciding whether the new entry is idle.
+    queueMicrotask(() => {
+      if (entry.eviction === undefined) this.scheduleEviction(entry);
+    });
   }
 
   private scheduleEviction(entry: CacheEntry): void {

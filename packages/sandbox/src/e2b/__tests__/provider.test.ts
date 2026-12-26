@@ -82,6 +82,13 @@ describe('createE2bSandboxProvider', () => {
     expect(wrapE2bSandboxMock).not.toHaveBeenCalled();
   });
 
+  it('preserves a typed failure from sandbox creation', async () => {
+    const failure = new SandboxOperationError({ category: 'permission-denied', message: 'Creation is disabled.' });
+    const provider = createE2bSandboxProvider({}, { createSandbox: async () => { throw failure; } });
+
+    await expect(provider.boot({})).rejects.toBe(failure);
+  });
+
   it('wraps injected creation failures too, including non-Error values', async () => {
     const cause = 'factory unavailable';
     const provider = createE2bSandboxProvider({}, { createSandbox: async () => { throw cause; } });

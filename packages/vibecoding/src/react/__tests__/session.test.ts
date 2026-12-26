@@ -80,6 +80,23 @@ describe('createVibecodingSession — refresh', () => {
 
     expect(session.getSnapshot().partContent.has('a')).toBe(false);
   });
+
+  test('refresh invalidates a pending read of a part removed from the listing', async () => {
+    const target = makeTarget({ initial: { a: 'A' } });
+    let finishRead!: (content: string) => void;
+    const content = new Promise<string>(resolve => { finishRead = resolve; });
+    const session = createVibecodingSession({ target: { ...target, readPart: () => content } });
+    await session.refresh();
+
+    const read = session.readPart({ id: 'a' });
+    target.parts.delete('a');
+    await session.refresh();
+    finishRead('A');
+    await expect(read).resolves.toBe('A');
+
+    expect(session.getSnapshot()).toMatchObject({ parts: [], status: 'ready', lastError: undefined });
+    expect(session.getSnapshot().partContent.has('a')).toBe(false);
+  });
 });
 
 describe('createVibecodingSession — readPart caching', () => {

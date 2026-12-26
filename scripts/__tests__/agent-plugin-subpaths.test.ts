@@ -33,7 +33,7 @@ test('the layout table refuses malformed and duplicate rows', () => {
   const row = { name: 'fixture', sourceDir: 'packages/agent-plugins/fixture' };
   expect(() => defineAgentPluginPackages({ rows: [row, row] })).toThrow('listed twice');
   expect(() => defineAgentPluginPackages({ rows: [{ ...row, sourceDir: 'packages/agent-plugins/other' }] })).toThrow('must live in');
-  for (const name of ['plugins', 'src', 'dist', 'core', 'docs']) {
+  for (const name of ['plugins', 'src', 'dist', 'core', 'docs', 'staging', 'packages', 'memory', 'data']) {
     expect(() => defineAgentPluginPackages({ rows: [{ name, sourceDir: `packages/agent-plugins/${name}` }] })).toThrow('Invalid agent plugin name');
   }
   expect(Object.isFrozen(agentPluginPackages[0])).toBe(true);

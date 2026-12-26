@@ -146,6 +146,8 @@ export async function startLoopbackAuthorizationReceiver(_requiredArgs: OAuthEmp
     signal?.addEventListener('abort', onAbort, { once: true });
 
     server.on('request', loopbackRequestHandler(attempt, { expectedHost, callbackFields, finish }));
+    // The signal may have fired while the server was binding.
+    if (signal?.aborted) onAbort();
 
     return {
         redirectUri: `http://${expectedHost}${CALLBACK_PATH}`,

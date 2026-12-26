@@ -28,7 +28,7 @@ export interface FakeModelWire {
   discover(url: URL): boolean;
   generate(url: URL): boolean;
   readonly models: object;
-  error(message: string): object;
+  formatErrorResponse(message: string): object;
   render(turn: FakeTurn, messageId: string): string;
   toolResults(request: CapturedModelRequest): CapturedToolResult[];
 }

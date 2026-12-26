@@ -1,3 +1,6 @@
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { formatIncidentCopy, isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { createRunTiming } from './run-timing.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
 import type { RunStartPayload } from '@jini-ai/protocol';
@@ -130,6 +133,7 @@ function buildNewRunRecord({ startInput, runId, now }: {
 export function createRunStartAppender({ runs, input, idempotencyIndex, appendEvent }: { input: CreateRunLifecycleInput; runs: Map<string, RunRecord>; idempotencyIndex: Map<string, string>; appendEvent: ReturnType<typeof createRunEventWriter> }) {
   /** `start()`'s phase 2: appends the durable `'start'` entry, rolling back the in-memory record and idempotency-index entry on failure. */
   return async function appendStartOrRollback(runId: string, record: RunRecord, startInput: StartRunInput): Promise<void> {
+    if (input.recordRunTiming) record.timing = createRunTiming(record.status.startedAt);
     const startPayload = buildStartPayload({ runId: runId, startInput: startInput });
     const startPromise = appendEvent({ runId, record, event: 'start', data: startPayload }).then(() => undefined);
     record.startPromise = startPromise;
@@ -166,7 +170,11 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
     // its own — without this, a restart would re-populate `runs` with the daemon's entire terminal
     // run history on every boot, reproducing the same unbounded growth this module now guards
     // against at runtime. `listRunIdsToRestore`, where a log has it, leaves the old ones out.
-    if (terminalAt === undefined) return 'non-terminal';
+    if (terminalAt === undefined) {
+      // The restart itself is known even when no incident reporter is configured.
+      record.lastFailure = interruptionEvidence(runId, undefined).failure;
+      return 'non-terminal';
+    }
     trackTerminalRun(runId, record, terminalAt);
     return 'terminal';
   };
@@ -182,9 +190,22 @@ function runIdsToRestore({ eventLog, terminalRetentionMs, dropEventsOnEviction }
   return eventLog.listRunIdsToRestore({ endedBefore: Date.now() - terminalRetentionMs });
 }
 
+function interruptionEvidence(runId: string, reporter: NonNullable<Parameters<RunLifecycle['rehydrate']>[1]>['reporter']) {
+  const message = 'The server restarted before the run finished.';
+  const code = 'RUN_INTERRUPTED';
+  const step = 'Close interrupted run after restart';
+  const id = reporter && orFallbackSync({
+    work: () => reporter.record({ error: { code, message, runId }, step, operation: 'daemon.run.rehydrate' },
+      { attributes: { 'agent.run.id': runId } }).errorId,
+    fallback: undefined, step,
+  });
+  const reference = isIncidentId(id) && id !== UNAVAILABLE_ERROR_ID ? id : undefined;
+  return { failure: { code, runId, vendorMessage: formatIncidentCopy({ message, reference }) } };
+}
+
 export function createRunRehydrateMethod({ eventLog, terminalRetentionMs, dropEventsOnEviction, rehydrateOne, getLifecycle }: { eventLog: EventLog; terminalRetentionMs: number; dropEventsOnEviction: boolean | undefined; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
   let hydration: Promise<void> | null = null;
-  return async function rehydrate(_args: Record<string, never>): Promise<void> {
+  return async function rehydrate(_args, { reporter } = {}): Promise<void> {
     if (hydration) return hydration;
     hydration = (async () => {
       const rehydratedNonTerminalRunIds: string[] = [];
@@ -197,7 +218,9 @@ export function createRunRehydrateMethod({ eventLog, terminalRetentionMs, dropEv
       // A process restart cannot retain an in-memory child process or cancellation listener.
       // Persist an honest terminal outcome instead of advertising an orphaned run as still live.
       for (const runId of rehydratedNonTerminalRunIds) {
-        await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: true });
+        const required = { runId, status: 'failed' as const, code: null, signal: null, resumable: true };
+        if (reporter) await getLifecycle().finish(required, interruptionEvidence(runId, reporter));
+        else await getLifecycle().finish(required);
       }
     })();
     return hydration;
@@ -234,6 +257,9 @@ export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appen
     await appendStartOrRollback(runId, record, startInput);
 
     armWatchdogIfConfigured({ record: record, timeoutMs: startInput.inactivityTimeoutMs, onTimeout: (expiry) => {
+      // A stop requested by the owner retains its own outcome.
+      if (record.lastCancelRequest !== undefined || record.finishPromise !== undefined) return;
+      record.watchdogExpiry = expiry ?? { completed: false };
       void handleInactivityTimeout(runId, expiry);
     } }, startInput.watchdog);
     armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {

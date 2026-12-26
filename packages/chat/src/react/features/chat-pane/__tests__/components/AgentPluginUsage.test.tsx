@@ -33,6 +33,17 @@ describe('automatic plugin usage chip', () => {
     rerender(<AgentPluginUsage conversationId="c" messages={[{ ...messages[0]!, events: [{ kind: 'ext', name: 'agent_plugins', data: { conversationId: 'c', plugins: [] } }] }]} />);
     expect(screen.queryByRole('status')).toBeNull();
   });
+  it('clears earlier plugin names when the next run has no delivery event', () => {
+    const user: ChatMessage = { id: 'next-user', role: 'user', content: 'Next request', createdAt: 2 };
+    const assistant: ChatMessage = { id: 'next-assistant', role: 'assistant', content: 'Answer', createdAt: 3,
+      events: [{ kind: 'text', text: 'Answer' }] };
+    const { rerender } = render(<AgentPluginUsage conversationId="c" messages={messages} />);
+    expect(screen.getByText('Using:')).toBeInTheDocument();
+    rerender(<AgentPluginUsage conversationId="c" messages={[...messages, user]} />);
+    expect(screen.queryByText('Using:')).toBeNull();
+    rerender(<AgentPluginUsage conversationId="c" messages={[...messages, user, assistant]} />);
+    expect(screen.queryByText('Using:')).toBeNull();
+  });
   it('falls back to the usage event\'s own conversation when the host passes none, skipping event-less turns', () => {
     const userTurn: ChatMessage = { id: 'u', role: 'user', content: 'hi', createdAt: 0 };
     render(<AgentPluginUsage messages={[userTurn, ...messages]} />);

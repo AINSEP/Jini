@@ -36,6 +36,36 @@ describe("createTransactionalInMemoryIdentityRepos", () => {
     } })).rejects.toThrow("abort transaction");
     expect(await repos.principals.findById({ workspaceId: "w", id: "p1" })).toBeNull();
   });
+
+  it("lets queued reads and writes proceed against rolled-back state after a failure", async () => {
+    const repos = createTransactionalInMemoryIdentityRepos({ repos: memoryRepos() });
+    const workspaceId = "w";
+    const principal = { id: "p1", workspaceId, kind: "user" as const, displayName: "pending", status: "active" as const, createdAt: "2026-01-01T00:00:00.000Z" };
+    const lookup = { workspaceId, id: principal.id };
+    let signalSaved!: () => void;
+    let allowRollback!: () => void;
+    const saved = new Promise<void>(resolve => { signalSaved = resolve; });
+    const rollback = new Promise<void>(resolve => { allowRollback = resolve; });
+    const failure = new Error("abort transaction");
+
+    const attempt = repos.transactions.run({ workspaceId, execute: async () => {
+      await repos.principals.save(principal);
+      signalSaved();
+      await rollback;
+      throw failure;
+    } });
+    const rejected = expect(attempt).rejects.toBe(failure);
+    await saved;
+    const queuedRead = repos.principals.findById(lookup);
+    const committed = { ...principal, displayName: "committed" };
+    const queuedWrite = repos.principals.save(committed);
+    allowRollback();
+
+    await rejected;
+    expect(await queuedRead).toBeNull();
+    await queuedWrite;
+    expect(await repos.principals.findById(lookup)).toEqual(committed);
+  });
 });
 
 describe("in-memory identity rows", () => {

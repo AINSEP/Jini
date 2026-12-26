@@ -2,6 +2,8 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const CHAT_PANE_HI_UR_BN: Record<string, Record<string, string>> = {
   hi: {
+    "Couldn't save this message": "यह संदेश सहेजा नहीं जा सका",
+    "Couldn't save this message: {reason}": "यह संदेश सहेजा नहीं जा सका: {reason}",
     "Choose a folder": "फ़ोल्डर चुनें",
     "Folders ({count})": "फ़ोल्डर ({count})",
     "Copy folder path: {path}": "फ़ोल्डर का पथ कॉपी करें: {path}",
@@ -58,6 +60,8 @@ export const CHAT_PANE_HI_UR_BN: Record<string, Record<string, string>> = {
     Thinking: "सोच",
   },
   ur: {
+    "Couldn't save this message": "یہ پیغام محفوظ نہیں ہو سکا",
+    "Couldn't save this message: {reason}": "یہ پیغام محفوظ نہیں ہو سکا: {reason}",
     "Choose a folder": "فولڈر منتخب کریں",
     "Folders ({count})": "فولڈرز ({count})",
     "Copy folder path: {path}": "فولڈر کا راستہ کاپی کریں: {path}",
@@ -114,6 +118,8 @@ export const CHAT_PANE_HI_UR_BN: Record<string, Record<string, string>> = {
     Thinking: "سوچ",
   },
   bn: {
+    "Couldn't save this message": "এই বার্তাটি সংরক্ষণ করা যায়নি",
+    "Couldn't save this message: {reason}": "এই বার্তাটি সংরক্ষণ করা যায়নি: {reason}",
     "Choose a folder": "ফোল্ডার বেছে নিন",
     "Folders ({count})": "ফোল্ডার ({count})",
     "Copy folder path: {path}": "ফোল্ডারের পাথ কপি করুন: {path}",

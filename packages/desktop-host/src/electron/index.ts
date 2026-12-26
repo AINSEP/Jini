@@ -20,3 +20,5 @@ export * from './system-notification-channel.js';
 export * from './testing.js';
 
 export * from '../core/ipc-boundary.js';
+
+export { startElectronLocalCrashCapture } from './local-crash-capture.js';

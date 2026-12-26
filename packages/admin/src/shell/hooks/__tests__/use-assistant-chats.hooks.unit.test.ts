@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AssistantChatsPort, AssistantConversation } from "../assistant-chats-port.hooks";
-import { sharedPort, useAssistantChats } from "../use-assistant-chats.hooks";
+import { sharedPort, useAssistantChats, type AssistantChatsClient } from "../use-assistant-chats.hooks";
 
 describe("sharedPort — adapts Jini's port to the chat library's argument objects", () => {
   it("forwards every call, seeding the title only when a first message is given", async () => {
@@ -39,7 +39,7 @@ it("keeps the pane state and action identities while forwarding action arguments
     rename: vi.fn(async () => {}), onMessagesChange: vi.fn(),
     ensureConversationId: vi.fn(async () => "c7"), persistUserTurn: vi.fn(async () => {}),
   };
-  const useAssistantChatsClient = vi.fn(() => state);
+  const useAssistantChatsClient = vi.fn<AssistantChatsClient["useAssistantChats"]>(() => state);
   const lastConversation = { read: () => "c7", write: vi.fn(), clear: vi.fn() };
   const port: AssistantChatsPort = {
     listConversations: async () => [], createConversation: async () => { throw new Error("The pane did not request a create through the port"); },
@@ -47,7 +47,20 @@ it("keeps the pane state and action identities while forwarding action arguments
   };
   const { result, rerender } = renderHook(() => useAssistantChats({ port, client: { useAssistantChats: useAssistantChatsClient }, lastConversation }));
   expect(result.current).toMatchObject({ activeId: "c7", paneKey: "pane-3", initialMessages: [message] });
-  expect(useAssistantChatsClient).toHaveBeenLastCalledWith({ port: expect.objectContaining({ listConversations: expect.any(Function) }) }, { lastConversation, keepPaneOnRestore: true });
+  expect(useAssistantChatsClient).toHaveBeenLastCalledWith({ port: expect.objectContaining({ listConversations: expect.any(Function) }) }, { lastConversation, keepPaneOnRestore: true, onMessageSave: expect.any(Function) });
+  const report = useAssistantChatsClient.mock.lastCall?.[1]?.onMessageSave;
+  const failure = { outcome: "exhausted", reason: "Storage unavailable", code: "HTTP_503" } as const;
+  act(() => report?.({ conversationId: "c8", messageId: "m7", result: failure }));
+  expect(result.current.messageSaveFailures).toBeUndefined();
+  act(() => report?.({ conversationId: "c7", messageId: "m7", result: failure }));
+  expect(result.current.messageSaveFailures?.get("m7")).toBe("Storage unavailable");
+  act(() => report?.({ conversationId: "c7", messageId: "m7", result: { ...failure, reasonUnavailable: true } }));
+  expect(result.current.messageSaveFailures?.get("m7")).toBe("");
+  act(() => report?.({ conversationId: "c7", messageId: "m7", result: { outcome: "saved" } }));
+  expect(result.current.messageSaveFailures).toBeUndefined();
+
+  act(() => report?.({ conversationId: "c7", messageId: "m7", result: failure, superseded: true }));
+  expect(result.current.messageSaveFailures).toBeUndefined();
   const first = result.current;
   rerender();
   expect(result.current.select).toBe(first.select);

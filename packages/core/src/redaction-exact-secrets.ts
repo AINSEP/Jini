@@ -1,5 +1,5 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
-import { secretNamePosition } from './redaction-label-names.js';
+import { secretFlagValues, secretNamePosition } from './redaction-label-names.js';
 import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
 const LONG_SECRET_LENGTH = 12;
@@ -94,6 +94,7 @@ function exactSyntaxRanges({ text }: { text: string }, _options = {}): Span[] {
     : undefined });
   collectMatches({ pass, regex: /\bBearer\s+|\bhttps?:\/\/|(?:x-api-key|api-key|x-goog-api-key)\s*[:=]\s*/gi, spanOf: (m, at) => ({ start: at, end: at + m[0].length, category: 'syntax' }) });
   collectMatches({ pass, regex: URL_SECRET_PARAM_RE, spanOf: (m, at) => ({ start: at, end: at + m[0].indexOf('=') + 1, category: 'syntax' }) });
+  for (const { index, start } of secretFlagValues(text)) ranges.push({ start: index, end: start, category: 'syntax' });
   return mergeSpans(ranges);
 }
 

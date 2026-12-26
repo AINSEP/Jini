@@ -1,4 +1,4 @@
-import { useId, useRef, type PointerEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type PointerEvent, type ReactElement, type RefObject } from "react";
 import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
 import { pointerInput, primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
 import type { HoldActions } from "./push-to-talk-session.js";
@@ -26,6 +26,7 @@ export interface PushToTalkMicButtonProps extends UsePushToTalkOptions, VoiceUna
   usePushToTalkHook?: typeof usePushToTalk;
   useMicButtonViewHook?: typeof useMicButtonView;
   useSpaceHoldToTalkHook?: typeof useSpaceHoldToTalk;
+  useKeyboardHoldHook?: typeof useKeyboardHold;
 }
 
 function MicIcon(): ReactElement {
@@ -49,6 +50,13 @@ function MicStatus({ view, label }: { view: MicButtonView; label: string }): Rea
   );
 }
 
+function micNotice({ notice, id, t }: { notice: string | undefined; id: string; t: TranslateVoiceCopy }) {
+  if (notice === undefined) return { text: undefined, describedBy: undefined, element: null };
+  const text = t(notice);
+  // The optional notice is separately announced on focus; it must not replace the actual state.
+  return { text, describedBy: id, element: <span id={id} className="jini-push-to-talk__notice">{text}</span> };
+}
+
 function pointerBindings(actions: HoldActions, keepHoldOutside = false) {
   if (keepHoldOutside) return primaryPointerHoldHandlers(actions);
   const release = (event: PointerEvent<Element>) => {
@@ -66,12 +74,58 @@ function pointerBindings(actions: HoldActions, keepHoldOutside = false) {
   };
 }
 
+const KEYBOARD_HOLD = { trigger: "mic-button-keyboard" };
+
+function isUnmodifiedKey(event: KeyboardEvent<HTMLButtonElement>): boolean {
+  if (event.nativeEvent.isComposing) return false;
+  return !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
+
+function useKeyboardHold({ buttonRef, enabled, startHold, endHold }: Pick<HoldActions, "startHold" | "endHold"> & {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  enabled: boolean;
+}) {
+  const heldKey = useRef<string | null>(null);
+  const release = useCallback(() => {
+    if (heldKey.current === null) return;
+    heldKey.current = null;
+    endHold(KEYBOARD_HOLD);
+  }, [endHold]);
+
+  useEffect(() => {
+    // Switching windows can lose the keyup without moving focus within the document.
+    const view = enabled ? buttonRef.current?.ownerDocument.defaultView : null;
+    view?.addEventListener("blur", release);
+    return () => {
+      view?.removeEventListener("blur", release);
+      release();
+    };
+  }, [buttonRef, enabled, release]);
+
+  return {
+    onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+      if (event.key !== " " && event.key !== "Enter") return;
+      if (!isUnmodifiedKey(event)) return;
+      event.preventDefault();
+      if (event.repeat || heldKey.current !== null) return;
+      if (startHold(KEYBOARD_HOLD)) heldKey.current = event.key;
+    },
+    onKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
+      if (event.key !== heldKey.current) return;
+      event.preventDefault();
+      release();
+    },
+    onBlur: release,
+  };
+}
+
 export function PushToTalkMicButton({
   source, onTranscript, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea,
   useTHook = useIdentityTranslation,
   usePushToTalkHook = usePushToTalk,
   useMicButtonViewHook = useMicButtonView,
   useSpaceHoldToTalkHook = useSpaceHoldToTalk,
+  useKeyboardHoldHook = useKeyboardHold,
 }: PushToTalkMicButtonProps): ReactElement | null {
   const t = useTHook();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -84,10 +138,11 @@ export function PushToTalkMicButton({
     { resolveTextarea },
   );
 
+  const keyboard = useKeyboardHoldHook({ buttonRef, enabled: available === true, startHold, endHold });
   if (view === null) return null;
 
   const label = t(view.label);
-  const hostNotice = notice === undefined ? undefined : t(notice);
+  const hostNotice = micNotice({ notice, id: noticeId, t });
   return (
     <button
       ref={buttonRef}
@@ -96,14 +151,14 @@ export function PushToTalkMicButton({
       disabled={view.disabled}
       aria-pressed={view.isRecording}
       aria-label={label}
-      aria-describedby={hostNotice === undefined ? undefined : noticeId}
-      title={hostNotice ?? label}
+      aria-describedby={hostNotice.describedBy}
+      title={hostNotice.text ?? label}
+      {...keyboard}
       {...pointerBindings({ startHold, endHold, cancelHold }, keepHoldOutside)}
     >
       <MicIcon />
       <MicStatus view={view} label={label} />
-      {/* The optional notice is separately announced on focus; it must not replace the actual state. */}
-      {hostNotice === undefined ? null : <span id={noticeId} className="jini-push-to-talk__notice">{hostNotice}</span>}
+      {hostNotice.element}
     </button>
   );
 }

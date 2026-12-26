@@ -1,3 +1,4 @@
+import { displayDiagnosticText } from './run-events/display-diagnostic.js';
 import { processExitNotice } from './run-events/process-exit.js';
 import { failureReason, fromThrown } from '@jini-ai/core/redaction';
 import { CONTINUATION_DIVIDER } from "./durable-runs/continuation.js";
@@ -115,17 +116,15 @@ const VISIBLE_REASON_LIMIT = 200;
 
 type SavedFailure = NonNullable<ReturnType<typeof savedFailureRecord>>;
 
-/** What a CLI prints as it starts, not why it failed: often the last stderr line when it dies early. */
-const STARTUP_NOTICE = /^Reading (?:prompt|additional input) from stdin\b/;
-
 function reportedFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
   const { vendorMessage, stderrTail } = failure;
-  return vendorMessage?.split('\n', 1)[0]?.trim()
-    || stderrTail?.split('\n').map((entry) => entry.trim()).findLast((entry) => entry && !STARTUP_NOTICE.test(entry));
+  return vendorMessage?.split('\n').map(displayDiagnosticText).find(Boolean)
+    ?? stderrTail?.split('\n').map(displayDiagnosticText).findLast(Boolean);
 }
 
 /** The one line that says what went wrong, from whatever the record has. */
 function visibleFailureLine({ failure }: { failure: SavedFailure }): string | undefined {
+  if (failure.code === 'RUN_INTERRUPTED') return 'The server restarted before the run finished.';
   const { status, exitCode, signal } = failure;
   const processExit = exitCode !== undefined || signal;
   const plainExit = processExit ? processExitNotice() : undefined;
@@ -144,7 +143,7 @@ export function terminalFailureParts({ message }: { message: ChatMessage }, _opt
   const reason = visibleFailureLine({ failure });
   return {
     reason: reason && !message.content.includes(reason) ? reason : null,
-    code: /^(?:AGENT_EXIT_|AGENT_SIGNAL_)/.test(failure.code) ? '' : failure.code,
+    code: /^(?:AGENT_EXIT_|AGENT_SIGNAL_|RUN_INTERRUPTED$)/.test(failure.code) ? '' : failure.code,
     details: failureReason({ failure }),
   };
 }
@@ -169,10 +168,15 @@ function failedRunNotice(events: ChatMessage['events']): string {
   const reason = savedFailureReason(events);
   if (reason) return reason;
   const notice = lastTerminalNotice(events);
-  if (notice?.kind !== 'status') return 'This turn failed.';
+  return notice?.kind === 'status' ? legacyFailureText(notice) : 'This turn failed.';
+}
+
+function legacyFailureText(notice: Extract<AgentEvent, { kind: 'status' }>): string {
   const exit = savedProcessExit(notice);
-  if (!exit) return terminalStatusText({ notice, canceled: false });
-  return exit.preceding ? terminalStatusText({ notice: { ...notice, detail: exit.preceding }, canceled: false }) : exit.reason;
+  const detail = (exit?.preceding ?? notice.detail)?.split('\n').map(displayDiagnosticText).filter(Boolean).join('\n');
+  if (exit && !detail) return exit.reason;
+  const label = displayDiagnosticText(notice.label) ?? 'This turn failed.';
+  return terminalStatusText({ notice: { ...notice, label, detail: detail ?? '' }, canceled: false });
 }
 
 /** Cancellation is an ordinary decision; saved process diagnostics remain available to the host.

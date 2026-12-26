@@ -9,6 +9,30 @@ function runScenario(sink: AiTraceSink, capture: 'off' | 'metadata' | 'full' = '
   recorder.finish({ outcome: 'succeeded' });
 }
 
+it('retains a provider-reported total across partial usage snapshots without deriving it from input and output', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'run', agentId: 'agent' });
+  recorder.observe({ type: 'status', label: 'requesting' });
+  recorder.observe({ type: 'usage', usage: { input_tokens: 10, totalTokenCount: 22 } });
+  recorder.observe({ type: 'usage', usage: { output_tokens: 5 } });
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.find(event => event.kind === 'model_turn')).toMatchObject({
+    usage: { inputTokens: 10, outputTokens: 5, totalTokens: 22 },
+    costUsd: null,
+  });
+});
+
+it('records the awake process model without changing its host session identity', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'run', agentId: 'agent' }, { sessionId: 'conversation' });
+  recorder.start({});
+  recorder.observe({ type: 'live_chat_status', state: 'awake', model: 'effective-model' });
+  recorder.observe({ type: 'text_delta', delta: 'Hi' });
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.find(event => event.kind === 'run_started')).toMatchObject({ sessionId: 'conversation' });
+  expect(sink.events.find(event => event.kind === 'model_turn')).toMatchObject({ model: 'effective-model' });
+});
+
 describe('swap proof: noop and recording sinks see the same trace (the Langfuse mapping test lives with its provider plugin)', () => {
   it('records run → turn → 2 tool calls (one input_validation failure) → outcome', () => {
     const sink = createRecordingAiTraceSink();
@@ -236,6 +260,34 @@ it('keeps OpenCode model requests and linked tool executions distinct in the tra
 });
 
 describe('a tool call run through a CLI bridge', () => {
+  it('attributes a delayed echo only to the generation that ran the bridge', () => {
+    const sink = createRecordingAiTraceSink();
+    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' });
+    recorder.observe({ type: 'tool_use', id: 'bridge', name: 'read', toolOrigin: 'bridge' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'bridge' });
+    recorder.observe({ type: 'usage', usage: { input_tokens: 3 } });
+    recorder.observe({ type: 'tool_use', id: 'wrapper', name: 'read' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'wrapper', delegatedToolUseId: 'bridge' });
+    recorder.finish({ outcome: 'succeeded' });
+    expect(sink.events.filter(event => event.kind === 'model_turn').map(turn => turn.toolCallCount)).toEqual([1, 0]);
+    expect(sink.events.filter(event => event.kind === 'tool_call')).toHaveLength(2);
+    expect(sink.events.at(-1)).toMatchObject({ totals: { toolCalls: 1 } });
+  });
+
+  it('counts a linked failure once when the wrapper finishes before the bridge', () => {
+    const sink = createRecordingAiTraceSink();
+    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' });
+    recorder.observe({ type: 'tool_use', id: 'wrapper', name: 'read' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'wrapper', delegatedToolUseId: 'bridge', isError: true });
+    recorder.observe({ type: 'tool_use', id: 'bridge', name: 'read', toolOrigin: 'bridge' });
+    recorder.observe({ type: 'tool_result', toolUseId: 'bridge', isError: true });
+    recorder.finish({ outcome: 'succeeded' });
+
+    expect(sink.events.filter(event => event.kind === 'tool_call')).toHaveLength(2);
+    expect(sink.events.find(event => event.kind === 'model_turn')).toMatchObject({ toolCallCount: 1 });
+    expect(sink.events.at(-1)).toMatchObject({ totals: { toolCalls: 1, toolErrors: 1 } });
+  });
+
   it('keeps both rows but counts the call once when only the CLI result names the bridge call', () => {
     const sink = createRecordingAiTraceSink();
     const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'claude' });

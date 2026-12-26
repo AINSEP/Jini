@@ -286,3 +286,33 @@ test('an oversized or unconfigured file is not attached', async () => {
   assert.match(result.content[0].text, /attachment limit is 3145728 bytes/);
   assert.equal(service.seen.length, 1);
 });
+
+test('creates a draft with a host file and rewrites its body without changing that file', async () => {
+  const files = { read: async (id, { maxBytes }) => {
+    assert.equal(id, 'f1');
+    assert.equal(maxBytes, 3 * 1024 * 1024);
+    return { name: 'report.bin', mimeType: 'application/octet-stream', bytes: Buffer.from([0, 255, 1]) };
+  } };
+  const refs = [{ fileId: 'f1', fileName: 'report.bin' }];
+  const fixturePayload = body => ({ mimeType: 'multipart/mixed', headers: headers(review),
+    parts: [
+      { mimeType: 'text/plain', body: { data: Buffer.from(body).toString('base64url') } },
+      { mimeType: 'application/octet-stream', filename: 'report.bin', body: { size: 3 } },
+    ],
+  });
+  const initial = { ...draft, message: { ...draft.message, payload: fixturePayload('before') } };
+  const created = harness([{ emailAddress: account }, draft, initial], { approve: true, files });
+  const create = await created.call('mail.create_draft', { to: [recipient], subject: 'Status', body: 'before', files: refs });
+  assert.equal(create.structuredContent.sendReview.attachments, '"report.bin" (application/octet-stream, 3 bytes)');
+  const { raw } = JSON.parse(created.seen[1].body).message;
+  const before = Buffer.from(raw, 'base64url').toString('latin1');
+  assert.match(before, /filename\*=UTF-8''report\.bin\r\nContent-Transfer-Encoding: base64\r\n\r\nAP8B/);
+
+  const changed = { ...draft, message: { ...draft.message, id: 'm2', payload: fixturePayload('after') } };
+  const updated = harness([initial, { ...draft, message: { ...draft.message, raw } }, changed, changed], { approve: true });
+  const update = await updated.call('mail.update_draft', { ...version, to: [recipient], body: 'after' });
+  assert.equal(update.structuredContent.messageId, 'm2');
+  assert.equal(update.structuredContent.sendReview.body, 'after');
+  const after = Buffer.from(JSON.parse(updated.seen[2].body).message.raw, 'base64url').toString('latin1');
+  assert.equal(after, before.replace('\r\n\r\nYmVmb3Jl\r\n', '\r\n\r\nYWZ0ZXI=\r\n'));
+});

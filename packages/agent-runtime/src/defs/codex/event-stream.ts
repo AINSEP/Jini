@@ -1,5 +1,6 @@
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { StartupStage, StartupTrace } from '@jini-ai/core/contracts/runtime';
+import { fromThrown } from '@jini-ai/core/redaction';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { readDelegatedResult } from '@jini-ai/protocol';
 import { boundToolInput, capToolEventText, dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, pickUsage, safeParseJson, splitMcpResultImages, stringifyContent, todoWriteInputFromItems, trimmedNonBlank } from '../../json-event-stream-shared.js';
@@ -8,6 +9,7 @@ import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFi
 export type CodexStreamState = {
   toolUses: Set<string>;
   errorEmitted: boolean;
+  threadId?: string;
   /** First `error` line not yet known to be fatal: the turn can still complete after it. */
   unsettledError: string | null;
   /** Agent text already went out in this turn, so the next message needs a paragraph break. */
@@ -130,16 +132,20 @@ function emitCodexAgentText(
 
 /** Emits a Codex `error` only for the first error of the stream; later ones are dropped.
  * An earlier unsettled error is the first one, so its text wins. */
-function emitCodexErrorOnce(message: string, onEvent: StreamEventHandler, state: ParserState): void {
+function emitCodexErrorOnce(message: string, onEvent: StreamEventHandler, state: ParserState, nativeEventType?: 'turn.failed' | 'error'): void {
   if (state.codex.errorEmitted) return;
   state.codex.errorEmitted = true;
-  onEvent({ type: 'error', message: state.codex.unsettledError ?? message });
+  const headline = state.codex.unsettledError ?? message;
+  const failure = nativeEventType === undefined ? undefined : fromThrown({ error: {
+    message: headline, nativeEventType, nativeThreadId: state.codex.threadId, nativeEventText: message,
+  } }, { code: 'AGENT_EXECUTION_FAILED' });
+  onEvent({ type: 'error', message: headline, ...(failure === undefined ? {} : { failure }) });
   state.codex.unsettledError = null;
 }
 
 /** The stream ended without a completed turn, so an unsettled error is what stopped it. */
 export function flushCodexError({ onEvent, state }: { onEvent: StreamEventHandler; state: ParserState }, _options = {}): void {
-  if (state.codex.unsettledError !== null) emitCodexErrorOnce(state.codex.unsettledError, onEvent, state);
+  if (state.codex.unsettledError !== null) emitCodexErrorOnce(state.codex.unsettledError, onEvent, state, 'error');
 }
 
 function codexMcpToolName(item: JsonObject): string {
@@ -200,14 +206,35 @@ function emitCodexBashToolUse(item: CodexItem, onEvent: StreamEventHandler, stat
   });
 }
 
+function childThreadStates(item: CodexItem): { threadId: string; status?: string }[] {
+  const receivers = Array.isArray(item.receiver_thread_ids) ? item.receiver_thread_ids.slice(0, 32) : [];
+  const states = getRecord({ value: item.agents_states });
+  return receivers.flatMap(threadId => {
+    if (typeof threadId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(threadId)) return [];
+    const status = getRecord({ value: states?.[threadId] })?.status;
+    return [{ threadId, ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
+  });
+}
+
+function childFailure(item: CodexItem, children: readonly { threadId: string; status?: string }[]): string | undefined {
+  const failed = children.find(child => child.status === 'errored');
+  if (!failed) return undefined;
+  const state = getRecord({ value: getRecord({ value: item.agents_states })?.[failed.threadId] });
+  return fromThrown({ error: { nativeEventText: state?.message } }).nativeEventText;
+}
+
 function emitCodexCollabToolCall(item: CodexItem, completed: boolean, onEvent: StreamEventHandler, state: ParserState): boolean {
   if (claimCodexToolUse(state, item.id)) {
     onEvent({ type: 'tool_use', id: item.id,
       name: typeof item.tool === 'string' ? item.tool : 'collab_tool_call', input: {} });
   }
   if (completed && claimCodexToolUse(state, `${item.id}:completed`)) {
+    const childThreads = childThreadStates(item);
+    const errorMessage = childFailure(item, childThreads);
     onEvent({ type: 'tool_result', toolUseId: item.id,
-      content: 'Native agent action completed.', isError: item.status === 'failed' });
+      content: 'Native agent action completed.', isError: item.status === 'failed' || childThreads.some(child => child.status === 'errored'),
+      ...(childThreads.length > 0 ? { childThreads } : {}),
+      ...(errorMessage === undefined ? {} : { errorMessage }) });
   }
   return true;
 }
@@ -362,11 +389,11 @@ function handleCodexError(obj: JsonObject, onEvent: StreamEventHandler, state: P
 }
 
 function handleCodexTurnFailed(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
-  emitCodexErrorOnce(extractErrorMessage({ value: obj.error ?? obj.message, fallback: 'Codex turn failed' }), onEvent, state);
+  emitCodexErrorOnce(extractErrorMessage({ value: obj.error ?? obj.message, fallback: 'Codex turn failed' }), onEvent, state, 'turn.failed');
   return true;
 }
 
-function handleCodexThreadStarted(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+function handleCodexThreadStarted(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   // `thread_id` is Codex's own session handle, surfaced on the same
   // `sessionId` status channel claude uses (claude-stream.ts). It serves two
   // consumers: (1) the daemon persists it to `agent_sessions` and replays it
@@ -377,7 +404,9 @@ function handleCodexThreadStarted(obj: JsonObject, onEvent: StreamEventHandler):
   // turn's first-call cache hit (codex's stream usage is cumulative only).
   // Codex emits this both for a fresh `exec` and for `exec resume` (echoing
   // the resumed id), so it is a stable capture point either way.
-  onEvent({ type: 'status', label: 'initializing', sessionId: nonEmptyString({ value: obj.thread_id }) });
+  const sessionId = nonEmptyString({ value: obj.thread_id });
+  if (sessionId !== null) state.codex.threadId = sessionId;
+  onEvent({ type: 'status', label: 'initializing', sessionId });
   return true;
 }
 

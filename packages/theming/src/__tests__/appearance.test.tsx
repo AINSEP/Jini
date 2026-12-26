@@ -116,3 +116,12 @@ it('allows a host to extend Theme files and saves edited CSS as a new theme', as
     ...source, css, manifest: { ...source.manifest, name: 'Glide copy' },
   } }));
 });
+
+it('lets keyboard users focus a panel containing only text', () => {
+  render(<Appearance state={systemState} client={client} resolvedScheme="light" tab="info"
+    extraTabs={[{ id: 'info', label: 'Information', content: <p>Appearance settings</p> }]} />);
+  const panel = screen.getByRole('tabpanel', { name: 'Information' });
+  expect(panel.tabIndex).toBe(0);
+  panel.focus();
+  expect(document.activeElement).toBe(panel);
+});

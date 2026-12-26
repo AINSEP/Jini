@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const RU: ChatDictionary = {
+  "Approval wait": "Ожидание подтверждения",
+  "Attempt {n}": "Попытка {n}",
+  "First token": "Первый токен",
+  "Run timing": "Время выполнения",
+  "Started": "Начало",
   "Approve: {target}": "Одобрить: {target}",
   "Deny: {target}": "Отклонить: {target}",
   "Could not send your decision for {target}.": "Не удалось отправить ваше решение по запросу {target}.",
@@ -137,6 +142,9 @@ export const RU: ChatDictionary = {
   "Pin": "Закрепить",
   "Preview truncated — this file is larger than the preview limit.": "Предпросмотр сокращён: размер файла превышает лимит.",
   "Previous image": "Предыдущее изображение",
+  "Time to first token": "Время до первого токена",
+  "Tool": "Инструмент",
+  "Additional tool timings were omitted": "Время работы остальных инструментов опущено",
   "Queued": "В очереди",
   "Restored — send manually": "Восстановлено — отправьте вручную",
   "Queued message could not be sent. Try Send now again.": "Не удалось отправить сообщение из очереди. Снова нажмите «Отправить сейчас».",
@@ -184,6 +192,7 @@ export const RU: ChatDictionary = {
   "Still checking the working directory.": "Рабочий каталог ещё проверяется.",
   "Still generating…": "Всё ещё генерируется…",
   "Stop AI chat when you exit chat assistant": "Останавливать ИИ-чат при выходе из чат-ассистента",
+  "Stop the AI when I close the chat": "Останавливать ИИ, когда я закрываю чат",
   "Stop run": "Остановить выполнение",
   "Stop using": "Прекратить использование",
   "Stops the current reply when you close the chat assistant.": "Останавливает текущий ответ, когда вы закрываете чат-ассистент.",
@@ -203,6 +212,7 @@ export const RU: ChatDictionary = {
   "This action could not be delivered: {reason}": "Не удалось передать действие: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Действие предназначено агенту, но приложение ещё не настроило его передачу в реальном времени.",
   "This question expired": "Срок ответа на этот вопрос истёк",
+  "The server restarted before the run finished.": "Сервер перезапустился до завершения выполнения.",
   "This turn failed.": "Этот шаг диалога завершился ошибкой.",
   "Todos": "Задачи",
   "Tool call": "Вызов инструмента",

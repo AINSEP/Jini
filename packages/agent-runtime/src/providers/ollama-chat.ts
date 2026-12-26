@@ -104,7 +104,7 @@ import { redactSecrets } from '@jini-ai/core';
  * set `isError` keeps its exact prior behavior.
  * See docs/decisions/DR-001-provider-native-tool-lifecycle.md.
  */
-import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guard.js';
+import { createRoleMarkerGuard, flushGuardedText, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { createTurnEndGuard, providerEndEvent, type TurnEndReason } from './turn-end-guard.js';
@@ -528,6 +528,7 @@ async function runSingleOllamaRequest(
     if (result === 'break' || done) break;
   }
 
+  flushGuardedText({ state, onEvent });
   // Tool calls arrive ahead of the closing `done: true` record. A stream that ends without it was cut
   // short, so the calls must neither run nor be published.
   if (state.finishReason === 'tool_calls' && !done) {

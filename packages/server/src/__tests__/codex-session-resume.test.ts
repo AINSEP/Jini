@@ -77,7 +77,9 @@ it('resumes from the emitted sessionRef after closing the first staged home, eve
       const { run } = await base.lifecycle.start({ contextRef: 'codex' });
       const events: RunProtocolEvent[] = [];
       await base.lifecycle.stream({ runId: run.id, onEvent: event => events.push(event) });
-      await base.agentExecutor.run({ runId: run.id, agentId: 'codex', prompt: 'turn', cwd: root }, { ...(resumeSessionId ? { resumeSessionId } : {}) });
+      await base.agentExecutor.run({ runId: run.id, agentId: 'codex', prompt: 'turn', cwd: root }, resumeSessionId ? {
+        resumeSessionId, liveChat: { workspaceId: 'workspace', principalId: 'owner', chatId: 'chat' },
+      } : {});
       await base.lifecycle.waitForTerminal({ runId: run.id });
       return events.find(event => event.kind === 'end')?.payload;
     };

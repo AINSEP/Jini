@@ -23,6 +23,8 @@ export interface OpenFileTreeProjectInput {
   readonly validator?: ProjectValidator;
 }
 export interface OpenFileTreeProjectOptions {
+  /** Skip loading unchanged object contents on the initial capture. Changed files are still saved. */
+  readonly metadataOnly?: boolean;
   readonly limits?: Partial<ProjectLimits>;
   /** Undo/redo limit and durable prior revision limit. Durable retention is capped at 10,000. Defaults to 50. */
   readonly historyLimit?: number;
@@ -144,7 +146,7 @@ export async function openFileTreeProject(input: OpenFileTreeProjectInput, optio
     const paths = createProjectPaths({ root: directories.root, policy: input.policy, limits, filesystem: input.filesystem });
     const store = createProjectStore({ ...directories, paths, limits, filesystem: input.filesystem }, { historyLimit });
     const project = assembleProject({ store, paths, limits, historyLimit, validator: input.validator });
-    await project.capture();
+    await project.capture(options.metadataOnly ? { metadataOnly: true } : undefined);
     return project;
   } catch (cause) {
     if (cause instanceof ProjectError || cause instanceof TypeError) throw cause;
@@ -251,11 +253,11 @@ async function collect(context: ProjectContext): Promise<void> {
 }
 
 /** Drift becomes a normal revision without overwriting what npm/editor/user just wrote. */
-async function captureLocked(context: ProjectContext): Promise<Map<string, Uint8Array>> {
+async function captureLocked(context: ProjectContext, metadataOnly = false): Promise<Map<string, Uint8Array>> {
   const { store } = context;
-  const { files, observed, verified, skipped } = await store.scan({ current: context.state.current });
+  const { files, entries, observed, verified, skipped } = await store.scan({ current: context.state.current, metadataOnly });
   context.state.skipped = skipped;
-  const revisionId = await store.prepare({ files, verified });
+  const revisionId = await store.prepare({ files, verified, capturedEntries: entries });
   const previous = context.state.current?.revision;
   if (!context.state.current) context.state.current = await store.select({ current: null, revisionId, captured: observed });
   else if (context.state.current.revision !== revisionId) await record(context, { revisionId, captured: observed, label: 'Capture external changes' });
@@ -293,9 +295,16 @@ async function applyTurn(context: ProjectContext, input: { expectedRevision: Rev
 
 async function commitFiles(context: ProjectContext, { files, label }: { files: ReadonlyMap<string, Uint8Array>; label: string | undefined }): Promise<TurnResult> {
   const { store } = context;
-  const revisionId = await store.prepare({ files });
-  if (revisionId === selected(context).revision) return { status: 'unchanged', revision: revisionToken({ current: selected(context) }), diagnostics: [] };
-  await record(context, { revisionId, ...(label === undefined ? {} : { label }) });
+  try {
+    const revisionId = await store.prepare({ files });
+    if (revisionId === selected(context).revision) return { status: 'unchanged', revision: revisionToken({ current: selected(context) }), diagnostics: [] };
+    await record(context, { revisionId, ...(label === undefined ? {} : { label }) });
+  } catch (cause) {
+    // Preparation can write objects before preflight fails. Collect under the project lock,
+    // using the durable journal as a root if selection already started.
+    await collect(context).catch(() => undefined);
+    throw cause;
+  }
   await collect(context);
   return { status: 'committed', revision: revisionToken({ current: selected(context) }), diagnostics: [] };
 }
@@ -331,12 +340,14 @@ async function textSnapshot(context: ProjectContext): Promise<Snapshot> {
 }
 
 /** Saved revisions never change, so reads skip synchronize(): another writer's turn is no conflict here. */
-async function readRevision(context: ProjectContext, { revisionId }: { revisionId: string }): Promise<RevisionContents> {
+async function readRevision(context: ProjectContext, { revisionId, paths }: Parameters<FileTreeProject['readRevision']>[0]): Promise<RevisionContents> {
   const { store } = context;
+  const selectedPaths = paths === undefined ? undefined : new Set(paths);
   return serial(context, () => storeLocked(context, async () => {
     const parts: Record<string, string> = Object.create(null);
     const binaries: RevisionBinary[] = [];
     for (const file of (await retainedManifest({ store, revisionId })).files) {
+      if (selectedPaths && !selectedPaths.has(file.path)) continue;
       // Revision identities must use the same classifier as native write evidence for undo.
       const text = decodeTurnText(await store.object({ file }));
       if (text === undefined) binaries.push({ path: file.path, sha256: file.hash, size: file.size });
@@ -439,7 +450,11 @@ function createProjectAdapters(context: ProjectContext): FileTreeProject {
   const project: FileTreeProject = {
     target, history, applyTurn: (input, options = {}) => applyTurn(context, input, options), applyEdits,
     getRevision: () => serial(context, () => locked(context, async () => revisionToken({ current: selected(context) }))),
-    capture: () => serial(context, () => locked(context, async () => { await captureLocked(context); await collect(context); return revisionToken({ current: selected(context) }); })),
+    capture: (options = {}) => serial(context, () => locked(context, async () => {
+      await captureLocked(context, options.metadataOnly);
+      await collect(context);
+      return revisionToken({ current: selected(context) });
+    })),
     snapshot: () => serial(context, () => locked(context, async () => { await captureLocked(context); return { revisionId: selected(context).revision }; })),
     restore: ({ snapshot }, options = {}) => restoreRevision(context, { revisionId: snapshot.revisionId, ...options }),
     listSkippedFiles: () => serial(context, async () => context.state.skipped.map(file => ({ ...file }))),

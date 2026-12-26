@@ -112,9 +112,10 @@ function placeVertically(
  * @returns Inline style for the bubble.
  * @complexity O(1).
  */
-export function infoTipBubbleStyle(coords: { top: number; left: number; arrowLeft?: number | undefined }): CSSProperties {
-  const style: CSSProperties & { "--info-tip-arrow-left"?: string } = { top: coords.top, left: coords.left };
+export function infoTipBubbleStyle(coords: { top: number; left: number; arrowLeft?: number | undefined; portalTransform?: string | undefined }): CSSProperties {
+  const style: CSSProperties & { "--info-tip-arrow-left"?: string; "--jini-ui-info-tip-portal-transform"?: string } = { top: coords.top, left: coords.left };
   if (coords.arrowLeft !== undefined) style["--info-tip-arrow-left"] = `${coords.arrowLeft}px`;
+  if (coords.portalTransform) style["--jini-ui-info-tip-portal-transform"] = coords.portalTransform;
   return style;
 }
 

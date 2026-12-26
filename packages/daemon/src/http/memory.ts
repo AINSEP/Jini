@@ -498,7 +498,7 @@ async function createLegacyMemoryEntry({ notes, dataDir, input, entries }: {
   return { kind: 'created', entry };
 }
 
-export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryEntryResponse | RouteReply<MemoryEntryResponse>, MemoryRouteDeps>({
+export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryEntryResponse | RouteReply<MemoryEntryResponse & { readonly replaced: true }>, MemoryRouteDeps>({
   method: 'post',
   path: '/api/memory',
   parse: parseCreateEntry,
@@ -511,7 +511,7 @@ export const memoryCreateEntryRoute = defineJsonRoute<MemoryCreateInput, MemoryE
           : 'A note of this type with this name already exists. Read it before explicitly replacing it.',
       }) }) });
       const entry = { entry: result.entry };
-      return result.kind === 'replaced' ? ok({ value: routeReply({ status: 200, body: entry }) }) : ok({ value: entry });
+      return result.kind === 'replaced' ? ok({ value: routeReply({ status: 200, body: { ...entry, replaced: true } }) }) : ok({ value: entry });
     } catch (error) {
       return storeFailure({ deps, source: 'memory/entry-create', error });
     }

@@ -1,7 +1,7 @@
 import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
-import { isNonArrayRecord, redactApprovalInput, type ToolDescriptor } from '@jini-ai/core';
+import { applyAssistantApprovalCopy, type AssistantApprovalCopy, isNonArrayRecord, redactApprovalInput, type ToolDescriptor } from '@jini-ai/core';
 import { surfaceDetailLabel } from './structured-details.js';
 import { approvalRows } from './approval-rows.js';
 
@@ -60,16 +60,16 @@ export function toolApprovalPresentation(
 /** Shared operator-language presentation for policy approvals and domain-owned tool plans.
  * `detailsAreComplete` says `details` already cover every argument a person needs, which drops the
  * "Not shown above" row; the full input stays under the disclosure either way. */
-export function toolApprovalConfirmation({ descriptor, input, locale, details = [], danger = false }: {
+export function toolApprovalConfirmation({ descriptor, input, locale, details = [], danger = false, assistantApproval }: {
   descriptor: Parameters<typeof toolApprovalPresentation>[0]['descriptor']; input: unknown; locale: string;
-  details?: readonly SurfaceDetail[]; danger?: boolean;
+  details?: readonly SurfaceDetail[]; danger?: boolean; assistantApproval?: AssistantApprovalCopy;
 }, { detailsAreComplete = false }: { detailsAreComplete?: boolean } = {}): HumanConfirmSpec {
   const toolId = descriptor.id;
   const presentation = toolApprovalPresentation({ descriptor }, { text: ({ key }) => approvalText({ locale, key }) });
   const shown = redactApprovalInput({ value: input, locale });
   const rows = approvalRows({ input: shown, details, labels: presentation.labels, locale }, { detailsAreComplete });
   const detailsLabel = approvalText({ locale, key: 'Details' });
-  return {
+  const spec: HumanConfirmSpec = {
     toolId, errorCode: 'TOOL_APPROVAL', title: presentation.title,
     ...(presentation.summary ? { description: presentation.summary } : {}), danger,
     details: rows.details,
@@ -79,4 +79,5 @@ export function toolApprovalConfirmation({ descriptor, input, locale, details = 
     ] },
     confirmLabel: presentation.confirmLabel, cancelLabel: approvalText({ locale, key: 'Cancel' }),
   };
+  return applyAssistantApprovalCopy({ spec, input, assistantApproval }, { locale });
 }

@@ -106,7 +106,10 @@ export function downloadForms({ html, page, publicOrigin, basePath, sourceEdits 
   const edits: Edit[] = [], removed: DroppedReference[] = [], serverLinks: DroppedReference[] = [];
   for (const node of nodes) {
     const signin = signInReference({ node, page, publicOrigin, basePath, sourceEdits });
-    if (signin) serverLinks.push(signin);
+    if (signin) {
+      serverLinks.push(signin);
+      edits.push(...signInEdits({ node }));
+    }
     const target = backendFormTarget({ node, publicOrigin, page, sourceEdits });
     if (!target) continue;
     disabled.add(node);
@@ -127,8 +130,18 @@ function signInReference({ node, page, publicOrigin, basePath, sourceEdits }: { 
   const href = sourceEdits.attribute({ node, name: "href" });
   if (href === undefined) return undefined;
   const target = serverAction({ action: href, publicOrigin, page });
-  if (!target || withoutExportPrefix({ url: target, basePath }).pathname !== "/signin") return undefined;
+  if (!target || withoutExportPrefix({ url: target, basePath }).pathname.replace(/\/$/, "") !== "/signin") return undefined;
   return { page, url: "/signin", attribute: "href", reason: "needs-server" };
+}
+
+// Keep the theme's sign-in label in place while removing its server-dependent navigation.
+function signInEdits({ node }: { node: Element }): Edit[] {
+  const attrs = node.sourceCodeLocation?.attrs;
+  const href = attrs?.href;
+  if (!href) throw new Error("Static export sign-in link has no href location");
+  const disabled = attrs["aria-disabled"];
+  const marker = { ...(disabled ?? href), text: 'aria-disabled="true"' };
+  return disabled ? [{ ...href, text: "" }, marker] : [marker];
 }
 
 /** Rebase refresh targets and drop base elements so download links resolve from their own file.

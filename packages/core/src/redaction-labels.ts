@@ -1,10 +1,10 @@
 import { CATEGORY, EMPTY_QUOTED_ASSIGNMENT_RE, MASK_AWARE_LABELED_SECRET_RE, CHAINED_LABEL_RE, CHAINED_ENDING_RE, URL_SECRET_PARAM_RE, VALUE_OPENERS, isMaskedValue, looksLikeKeySecret } from './redaction-patterns.js';
-import { isCodeValue, isLiteralOrDeclaredCall, isOrdinaryValue, isPlainTokenName, secretNamePosition, startsSentence, type SecretNamePosition } from './redaction-label-names.js';
+import { compoundEnding, isCodeValue, isLiteralOrDeclaredCall, isOrdinaryValue, isPlainTokenName, secretFlagValues, secretNamePosition, startsSentence, type SecretNamePosition } from './redaction-label-names.js';
 import type { Span, SpanPass } from './redaction-spans.js';
 import { isObjectKey, walkContainer, type LabelValue } from './redaction-containers.js';
 
 // After a separator: the brackets of a wrapped value, up to its quote.
-const OPENERS_RE = new RegExp(`${VALUE_OPENERS}(?=\\\\?["'])`, 'y');
+const OPENERS_RE = new RegExp(`${VALUE_OPENERS}(?=\\\\*["'])`, 'y');
 /** Label values (`password=...`): only the value is masked, so the label stays readable
  * even when no whitespace separates it; a glued credential suffix fails the complete-marker check.
  * A label whose value an earlier rule already masks (see {@link isCoveredField}) is skipped and the
@@ -17,6 +17,7 @@ const OPENERS_RE = new RegExp(`${VALUE_OPENERS}(?=\\\\?["'])`, 'y');
  * @complexity O(n + k) for n chars and k earlier spans; each skip resumes past the label and value
  * ends come from forward-only finders, so no run is rescanned. */
 export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & { hints: ReadonlySet<number>; earlier: readonly Span[] }, _options = {}): void {
+  if (text.includes('--')) collectFlagValues({ text, add }, labelValueExtents(text));
   if (!hasSeparator(text)) return;
   const covered = coveredLabelFields({ earlier });
   const extentOf = labelValueExtents(text);
@@ -27,7 +28,7 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
   const seen = { objectsUpTo: 0 };
   for (let match = regex.exec(text); match; match = regex.exec(text)) {
     if (hints.has(match.index)) continue;
-    const position = secretNamePosition({ text, index: match.index, open: match[1], close: match[3] });
+    const position = secretNamePosition({ text, index: match.index, label: match[2], open: match[1], close: match[3] });
     if (!position) {
       regex.lastIndex = match.index + 1;
       continue;
@@ -35,6 +36,19 @@ export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & 
     const start = match.index + match[0].length - 1;
     regex.lastIndex = foreignValueResume({ text, start, name: nameStart(text, match.index, position), urlField, chained })
       ?? maskLabelValue({ match, position, text, start, add, covered, extentOf, trimClosers, seen });
+  }
+}
+
+function collectFlagValues({ text, add }: SpanPass, extentOf: ReturnType<typeof labelValueExtents>): void {
+  let resume = 0;
+  for (const { index, start, label } of secretFlagValues(text)) {
+    if (index < resume) continue;
+    const value = extentOf(start);
+    resume = value.end;
+    // Generic key options also name ordinary sort and grouping columns.
+    const end = value.closingQuote === -1 ? value.end : value.closingQuote;
+    const sensitive = label !== 'key' || looksLikeKeySecret(text.slice(start + value.open, end));
+    if (sensitive && !isAlreadyMasked(text, start, value)) addLabelValue({ text, add, start, value });
   }
 }
 
@@ -162,13 +176,21 @@ function shouldMaskLabel({ match, position, text, start, value, trimClosers }: {
   const label = match[2] ?? '';
   const generic = label.toLowerCase() === 'key';
   if (value.open === 0 && isLiteralOrDeclaredCall({ text, labelStart: match.index, start })) return false;
-  if (position === 'whole' && !generic) return true;
+  if (position === 'whole' && !generic) return !isSpacedProse({ text, match, start, open: value.open });
   const end = value.closingQuote === -1 ? value.end : value.closingQuote;
   const from = start + value.open;
   const candidate = text.slice(from, Math.max(from, trimClosers(end)));
   if (position === 'ending' && isOrdinaryEnding({ text, match, start, open: value.open, value: candidate })) return false;
   // Generic keys must carry a recognizable credential shape even in inspect/JSON text.
   return !generic || isKeyCredential({ text, match, quoted: value.open > 0, candidate });
+}
+
+function isSpacedProse({ text, match, start, open }: {
+  text: string; match: RegExpExecArray; start: number; open: number;
+}): boolean {
+  const label = match[2] ?? '';
+  if (open > 0 || match[3] !== '' || !label.includes(' ')) return false;
+  return startsSentence({ text, start }) && /^\s*:/.test(text.slice(match.index + label.length, start));
 }
 
 function isKeyCredential({ text, match, quoted, candidate }: {
@@ -183,9 +205,10 @@ function isKeyCredential({ text, match, quoted, candidate }: {
 function isOrdinaryEnding({ text, match, start, open, value }: {
   text: string; match: RegExpExecArray; start: number; open: number; value: string;
 }): boolean {
-  const label = match[2] ?? '';
+  const name = match[2] ?? '';
+  const label = compoundEnding(name) ?? name;
   if (open === 0 && (isCodeValue({ text, start }) || startsSentence({ text, start }))) return true;
-  if (label.toLowerCase() === 'token' && isPlainTokenName({ text, labelEnd: match.index + label.length })) return true;
+  if (label.toLowerCase() === 'token' && isPlainTokenName({ text, labelEnd: match.index + name.length })) return true;
   return isOrdinaryValue({ label, value });
 }
 
@@ -249,19 +272,23 @@ function labelValueExtents(text: string): (start: number) => LabelValue {
   const runEnd = forwardFinder(text, /\s|[;&](?=$|[\w.-]+\s*[:=])/);
   const gluedEnd = forwardFinder(text, /[\s;&,}\]]/);
   const lineEnd = forwardFinder(text, /[\r\n]/);
+  const escapedCloser = indexDeepQuotes(text);
+  const opener = /\\+["']/y;
   const closers = new Map([
     ['"', unescapedQuoteFinder(text, /"/)], ["'", unescapedQuoteFinder(text, /'/)],
     ['\\"', forwardFinder(text, /(?<!\\)\\"/)], ["\\'", forwardFinder(text, /(?<!\\)\\'/)],
   ]);
   return (start) => {
     const whitespace = runEnd(start);
-    const quote = text.slice(start, start + (text[start] === '\\' ? 2 : 1));
-    const closer = closers.get(quote);
+    opener.lastIndex = start;
+    const quote = opener.exec(text)?.[0] ?? text.charAt(start);
+    const closer = quote.length > 2 ? (from: number) => escapedCloser(quote, from) : closers.get(quote);
     if (!closer) return { end: whitespace, closingQuote: -1, open: 0 };
     const open = quote.length;
     const closing = closer(start + open);
     const line = lineEnd(start);
-    if (closing >= text.length) return { end: line, closingQuote: -1, open };
+    const limit = open > 2 ? line : text.length;
+    if (closing >= limit) return { end: line, closingQuote: -1, open };
     const after = closing + open;
     // An escaped pair is usually followed by the outer string's own quote, which stays.
     const end = open > 1 && /["']/.test(text.charAt(after))
@@ -269,6 +296,32 @@ function labelValueExtents(text: string): (start: number) => LabelValue {
       : quotedValueEnd({ text, closing: after - 1, gluedEnd: gluedEnd(after) });
     return { end, closingQuote: closing, open };
   };
+}
+
+/** Index deep delimiters once, on demand. Matching at the same escape depth skips quotes inside
+ * the value at a different depth. Each delimiter's cursor advances only as far as needed. */
+function indexDeepQuotes(text: string): (quote: string, from: number) => number {
+  let index: ReturnType<typeof deepQuotePositions> | undefined;
+  return (quote, from) => {
+    index ??= deepQuotePositions(text);
+    const entry = index.get(quote);
+    if (!entry) return text.length;
+    while (entry.at < entry.positions.length && entry.positions[entry.at]! < from) entry.at++;
+    return entry.positions[entry.at] ?? text.length;
+  };
+}
+
+function deepQuotePositions(text: string): Map<string, { at: number; positions: number[] }> {
+  const index = new Map<string, { at: number; positions: number[] }>();
+  // Consume complete backslash runs, including those that do not end in a quote.
+  for (const match of text.matchAll(/\\{2,}["']?/g)) {
+    const quote = match[0];
+    if (quote.endsWith('\\')) continue;
+    const entry = index.get(quote) ?? { at: 0, positions: [] };
+    entry.positions.push(match.index);
+    index.set(quote, entry);
+  }
+  return index;
 }
 
 /** `forwardFinder` for a quote that skips backslash-escaped ones: an odd run of backslashes before a

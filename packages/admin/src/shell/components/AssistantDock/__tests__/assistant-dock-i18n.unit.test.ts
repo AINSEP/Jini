@@ -130,3 +130,14 @@ describe("reference-only folder confirmations", () => {
     expect(single + multiple).not.toMatch(/\{paths?\}/);
   });
 });
+
+it("translates the save warning and interpolates the storage reason in every dock locale", () => {
+  const key = "Couldn't save this message";
+  for (const locale of LOCALES) {
+    const { t: translate } = createChatI18nAdapter({ locale, ...NO_HOST, ...SETTINGS });
+    expect(translate(key), locale).not.toBe(key);
+    const withReason = translate("Couldn't save this message: {reason}", { reason: "HTTP 503" });
+    expect(withReason, locale).toContain("HTTP 503");
+    expect(withReason, locale).not.toBe("Couldn't save this message: HTTP 503");
+  }
+});

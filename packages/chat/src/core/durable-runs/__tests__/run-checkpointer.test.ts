@@ -44,7 +44,10 @@ function harness(options: { intervalMs?: number | undefined; checkpoint?: (call:
   const logged: unknown[] = [];
   const ports: RunCheckpointerPorts<CheckpointWatch> = {
     project: ({ events }) => ({ content: events.map((event) => (event.kind === "text" ? event.text : "")).join(""), events }),
-    ledger: { checkpoint: async ({ content, events }) => { writes.push({ content, events }); return options.checkpoint ? options.checkpoint({ content, events }) : true; } },
+    ledger: { checkpoint: ({ content, events }) => {
+      writes.push({ content, events });
+      return options.checkpoint ? options.checkpoint({ content, events }) : Promise.resolve(true);
+    } },
     now: () => clock.now,
     checkpointTimers: timers,
     log: { error: (required) => { logged.push(required); options.logError?.(); } },
@@ -246,6 +249,30 @@ describe("run checkpointer retry", () => {
     await flush();
     expect(h.writes.map((write) => write.content)).toEqual(["partial", "partial!"]);
     expect(watch.checkpointRetryAt).toBeUndefined();
+    expect(h.armed()).toEqual([]);
+  });
+
+  it("reports a synchronous storage failure and saves pending progress on the scheduled retry", async () => {
+    const failure = new Error("storage unavailable before issuing a write");
+    let calls = 0;
+    const h = harness({ checkpoint: () => {
+      if (++calls === 1) throw failure;
+      return Promise.resolve(true);
+    } });
+    const watch = makeWatch([text("partial")]);
+    h.checkpointer.onFrame({ watch });
+    await flush();
+
+    expect(h.logged).toEqual([{ operation: "checkpoint", runId: "run-1", error: "Could not save the run checkpoint. The next checkpoint can still save the pending progress." }]);
+    expect(watch.checkpointPending).toBe(false);
+    expect(watch.checkpointedTextCharacters).toBe(0);
+    expect(h.armed().map((entry) => entry.delayMs)).toEqual([1_000]);
+
+    h.clock.now = NOW + 1_000;
+    h.fire();
+    await flush();
+    expect(h.writes.map((write) => write.content)).toEqual(["partial", "partial"]);
+    expect(watch.checkpointedTextCharacters).toBe(7);
     expect(h.armed()).toEqual([]);
   });
 

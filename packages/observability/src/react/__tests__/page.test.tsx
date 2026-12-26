@@ -407,13 +407,21 @@ describe('ObservabilityPage clearing and export', () => {
 
   it('gives export status its own tab, over the client only when asked for', async () => {
     const lastExport = { outcome: 'failed', at: '2026-01-01T00:00:00.000Z', host: 'collector.invalid', statusCode: 503 };
-    const fetch = vi.fn(async () => Response.json({ exporters: [{ providerId: 'sentry', enabled: true, lastExport, dropped: 2 }] }));
+    const dropFailure = {
+      lastFailedAt: Date.parse(lastExport.at), stillFailing: true,
+      reasons: [{ text: 'The export queue was full.', count: 2, lastAt: Date.parse(lastExport.at) }],
+    };
+    const fetch = vi.fn(async () => Response.json({ exporters: [{ providerId: 'sentry', enabled: true, lastExport, dropped: 2, dropFailure }] }));
     expect(createObservabilityClient({ fetch, baseUrl: '/o' }, { reads: [] })).toEqual({});
     const data = createObservabilityClient({ fetch, baseUrl: '/o' }, { reads: [], exportStatus: true });
     render(<ObservabilityPage data={data} />);
     expect(tab('Export')).not.toBeNull();
     expect(await screen.findByText('collector.invalid')).toBeDefined();
     expect(fetch).toHaveBeenCalledWith('/o/export/status', expect.objectContaining({ method: 'GET' }));
+    fireEvent.click(screen.getByRole('button', { name: 'sentry' }));
+    expect(screen.getByText('The export queue was full.')).toBeDefined();
+    expect(screen.getByText('Last failed')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Copy details' })).toBeDefined();
   });
 });
 

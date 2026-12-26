@@ -18,6 +18,7 @@ function fixture() {
         case 'config/entity_registry/list': return [{ entity_id: 'light.desk', device_id: 'lamp' }];
         case 'get_states': return [
           { entity_id: 'light.desk', state: 'on', attributes: { brightness: 128, friendly_name: 'Desk' } },
+          { entity_id: 'scene.evening', state: 'unknown', attributes: { friendly_name: 'Evening' } },
           { entity_id: 'light.group', state: 'on', attributes: { entity_id: ['light.desk'] } },
         ];
         case 'call_service': writes.push(payload); return {};
@@ -71,7 +72,7 @@ test('labels automation grants with their possible reach and names the room for 
     return method === 'get_states' ? [...rows, { entity_id: 'script.evening', state: 'off', attributes: { friendly_name: 'Evening' } }] : rows;
   });
   assert.deepEqual(controlInventory(snapshot, {}).options.find(option => option.id === 'entity:script.evening'),
-    { kind: 'resource', id: 'entity:script.evening', label: 'Evening (can affect multiple devices)', areaName: null });
+    { kind: 'resource', id: 'entity:script.evening', label: 'Evening (can affect multiple devices)', areaName: null, warning: 'may-affect-multiple-devices' });
   assert.deepEqual(controlInventory(snapshot, {}).options.find(option => option.id === 'device:lamp'),
     { kind: 'resource', id: 'device:lamp', label: 'Desk', areaName: 'Office' });
 });
@@ -82,4 +83,14 @@ test('a room override belongs to the entity and does not move the device grant',
     ? [{ entity_id: 'light.desk', device_id: 'lamp', area_id: 'hall' }] : request(method));
   assert.equal(getStates(snapshot, { entity_id: 'light.desk' }).items[0].areaName, 'Hall');
   assert.equal(controlInventory(snapshot, {}).options.find(option => option.id === 'device:lamp').areaName, 'Office');
+});
+
+test('includes room names and marks grants that can affect several devices', async () => {
+  const { request } = fixture();
+  const options = controlInventory(await inventory(request), {}).options;
+  assert.ok(options.some(option => option.id === 'device:lamp' && option.areaName === 'Office'));
+  assert.deepEqual(options.find(option => option.id === 'entity:scene.evening'), {
+    kind: 'resource', id: 'entity:scene.evening', label: 'Evening (can affect multiple devices)', areaName: null,
+    warning: 'may-affect-multiple-devices',
+  });
 });

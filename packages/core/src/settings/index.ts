@@ -114,6 +114,11 @@ export {
 } from "./ui-tab-definitions.js";
 
 export {
+  AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES, readAgentBehaviorSettings,
+  type AgentBehaviorKey, type AgentBehaviorSettings,
+} from "./agent-behavior.js";
+
+export {
   type AgentWritablePreference,
   AGENT_PREFERENCE_WRITE_SCOPE,
   AGENT_WRITABLE_PREFERENCES,

@@ -2,6 +2,8 @@
  *  split only to keep each file under the size limit. Values verbatim. */
 export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
   pl: {
+    "Try again": "Spróbuj ponownie",
+    "Trying again…": "Ponawianie próby…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "Nie masz uprawnień, aby to zrobić.",
     People: "Osoby",
@@ -29,6 +31,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "nie udało się wczytać członków",
   },
   hu: {
+    "Try again": "Újrapróbálás",
+    "Trying again…": "Újrapróbálás folyamatban…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "Nincs jogosultsága ehhez a művelethez.",
     People: "Személyek",
@@ -56,6 +60,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "a tagok betöltése sikertelen",
   },
   fr: {
+    "Try again": "Réessayer",
+    "Trying again…": "Nouvelle tentative…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "Vous n'avez pas la permission de faire cela.",
     People: "Personnes",
@@ -83,6 +89,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "échec du chargement des membres",
   },
   uk: {
+    "Try again": "Спробувати ще раз",
+    "Trying again…": "Повторна спроба…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "У вас немає прав для цієї дії.",
     People: "Люди",
@@ -110,6 +118,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "не вдалося завантажити учасників",
   },
   tr: {
+    "Try again": "Tekrar dene",
+    "Trying again…": "Tekrar deneniyor…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "Bunu yapmak için izniniz yok.",
     People: "Kişiler",
@@ -137,6 +147,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "üyeler yüklenemedi",
   },
   th: {
+    "Try again": "ลองอีกครั้ง",
+    "Trying again…": "กำลังลองอีกครั้ง…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "คุณไม่มีสิทธิ์ทำสิ่งนี้",
     People: "บุคคล",
@@ -164,6 +176,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "โหลดสมาชิกไม่สำเร็จ",
   },
   it: {
+    "Try again": "Riprova",
+    "Trying again…": "Nuovo tentativo…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "Non hai il permesso di farlo.",
     People: "Persone",
@@ -191,6 +205,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "impossibile caricare i membri",
   },
   hi: {
+    "Try again": "फिर से कोशिश करें",
+    "Trying again…": "फिर से कोशिश की जा रही है…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "आपके पास ऐसा करने की अनुमति नहीं है।",
     People: "लोग",
@@ -218,6 +234,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "सदस्य लोड करना विफल रहा",
   },
   ur: {
+    "Try again": "دوبارہ کوشش کریں",
+    "Trying again…": "دوبارہ کوشش ہو رہی ہے…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "آپ کو یہ کرنے کی اجازت نہیں ہے۔",
     People: "افراد",
@@ -245,6 +263,8 @@ export const MEMBERS_LOCALES_B: Record<string, Record<string, string>> = {
     "failed to load members": "اراکین لوڈ کرنا ناکام ہوا",
   },
   bn: {
+    "Try again": "আবার চেষ্টা করুন",
+    "Trying again…": "আবার চেষ্টা করা হচ্ছে…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "আপনার এটি করার অনুমতি নেই।",
     People: "ব্যক্তি",

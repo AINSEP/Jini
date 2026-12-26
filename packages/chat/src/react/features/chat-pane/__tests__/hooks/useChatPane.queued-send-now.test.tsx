@@ -1,3 +1,4 @@
+import type { ChatPaneAttachmentUploadOptions } from '../../types.js';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { __resetComposerDraftCacheForTests } from '../../../../hooks/composer-draft-cache.js';
@@ -188,6 +189,29 @@ describe('queue ownership during Send now', () => {
     expect(transport.stopRun).not.toHaveBeenCalled();
     expect(transport.calls).toHaveLength(1);
     expect(JSON.stringify(result.current.conversation.messages)).toContain('accepted live');
+  });
+
+  it('identifies which waiting message owns each active upload before switching chats', async () => {
+    const transport = createFakeChatTransport();
+    const pending = deferred<Array<typeof attachment>>();
+    const upload = vi.fn((_files: File[], _options?: ChatPaneAttachmentUploadOptions) => pending.promise);
+    const { result, rerender } = renderHook(({ conversationId }) => useChatPane({
+      transport, agents, conversationId, uploadAttachments: upload,
+    }), { initialProps: { conversationId: 'chat-a' } });
+    act(() => result.current.composer.setDraft('original'));
+    await act(() => result.current.send());
+    act(() => { void result.current.addAttachments([new File(['a'], 'a.txt')]); });
+    act(() => result.current.composer.setDraft('with an attachment'));
+    await act(() => result.current.send());
+    const owner = result.current.queuedMessages[0]!;
+    const options = upload.mock.calls[0]![1]!;
+    await expect(options.queueOwner).resolves.toEqual({ conversationId: 'chat-a', inputId: owner.id });
+    act(() => { void result.current.addAttachments([new File(['b'], 'b.txt')]); });
+    rerender({ conversationId: 'chat-b' });
+    await expect(upload.mock.calls[1]![1]!.queueOwner).resolves.toBeUndefined();
+    expect(options.signal.aborted).toBe(true);
+    await act(async () => { pending.resolve([attachment]); await pending.promise; });
+    expect(result.current.composer.attachments).toEqual([]);
   });
 
   it('aborts only a removed input’s uploads and ignores their late completion', async () => {

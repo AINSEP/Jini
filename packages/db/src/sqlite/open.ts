@@ -23,7 +23,7 @@
  * package has no business knowing a host's tables.
  */
 import type { SqliteClient, OpenSqliteConnectionOptions } from '@jini-ai/core/contracts/storage';
-import { loadNodeSqlite, wrapNodeSqlite, type NodeSqliteConnection } from './node-sqlite.js';
+import { loadNodeSqlite, openConfiguredNodeSqlite, wrapNodeSqlite, type NodeSqliteConnection } from './node-sqlite.js';
 
 /**
  * Applied when a caller passes no `pragmas`.
@@ -85,10 +85,9 @@ export function openSqliteConnection(
     return configure(connection, options, (pragma) => connection.pragma(pragma));
   }
 
-  const Database = loadNodeSqlite();
+  loadNodeSqlite();
   options.recover?.({ filePath }, {});
-  const connection = wrapNodeSqlite(new Database(filePath), filePath);
-  return configure(connection, options, (pragma) => connection.exec(`PRAGMA ${pragma}`));
+  return wrapNodeSqlite(openConfiguredNodeSqlite(filePath, {}, options.pragmas ?? DEFAULT_PRAGMAS), filePath);
 }
 
 function configure<Connection extends { close(): unknown }>(

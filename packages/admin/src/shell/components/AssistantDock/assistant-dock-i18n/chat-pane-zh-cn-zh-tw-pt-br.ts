@@ -2,6 +2,8 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const CHAT_PANE_ZH_CN_ZH_TW_PT_BR: Record<string, Record<string, string>> = {
   "zh-CN": {
+    "Couldn't save this message": "无法保存此消息",
+    "Couldn't save this message: {reason}": "无法保存此消息：{reason}",
     "Choose a folder": "选择文件夹",
     "Folders ({count})": "文件夹（{count}）",
     "Copy folder path: {path}": "复制文件夹路径：{path}",
@@ -58,6 +60,8 @@ export const CHAT_PANE_ZH_CN_ZH_TW_PT_BR: Record<string, Record<string, string>>
     Thinking: "思考过程",
   },
   "zh-TW": {
+    "Couldn't save this message": "無法儲存這則訊息",
+    "Couldn't save this message: {reason}": "無法儲存這則訊息：{reason}",
     "Choose a folder": "選擇資料夾",
     "Folders ({count})": "資料夾（{count}）",
     "Copy folder path: {path}": "複製資料夾路徑：{path}",
@@ -114,6 +118,8 @@ export const CHAT_PANE_ZH_CN_ZH_TW_PT_BR: Record<string, Record<string, string>>
     Thinking: "思考過程",
   },
   "pt-BR": {
+    "Couldn't save this message": "Não foi possível salvar esta mensagem",
+    "Couldn't save this message: {reason}": "Não foi possível salvar esta mensagem: {reason}",
     "Choose a folder": "Escolher uma pasta",
     "Folders ({count})": "Pastas ({count})",
     "Copy folder path: {path}": "Copiar caminho da pasta: {path}",

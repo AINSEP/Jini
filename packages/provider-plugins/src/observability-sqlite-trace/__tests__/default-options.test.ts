@@ -39,6 +39,19 @@ it('hands store failures to onFailure and contains a throwing reporter', () => {
   } finally { warn.mockRestore(); }
 });
 
+it('masks configured secrets in the warning and preserves the original failure for the host', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const secret = 'test-only-credential';
+    const onFailure = vi.fn();
+    const failures = open({ exactSecrets: [secret], onFailure })[1]!.onFailure!;
+    const error = new Error(`write failed: ${secret}`);
+    failures({ error } as never);
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith({ error });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('OBSERVABILITY_SQLITE_UNAVAILABLE: write failed: [REDACTED:exact_secret]');
+  } finally { warn.mockRestore(); }
+});
+
 it('passes the capture policy to the store', () => {
   expect(open({ capture: 'metadata' })[0].capture).toBe('metadata');
   expect(open({})[0].capture).toBe('full');

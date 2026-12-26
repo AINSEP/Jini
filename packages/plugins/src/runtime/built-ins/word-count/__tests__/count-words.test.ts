@@ -5,8 +5,7 @@ import { countWords } from "../count-words.js";
 
 /**
  * @file `word-count` tokenizer — SPEC-005 REQ-09, AC-01, RT-005's pinned tokenization algorithm.
- * Pins the separator (every collected text-node value joined with a single space), whitespace
- * collapsing, and malformed-node tolerance.
+ * Pins text-run separation, whitespace collapsing, and malformed-node tolerance.
  */
 
 function textNode(text: string) {
@@ -76,5 +75,14 @@ test("RT-005: nested content (a blockquote containing a paragraph containing tex
     type: "doc",
     content: [{ type: "blockquote", content: [paragraph(textNode("deeply nested five word text"))] }],
   };
+  assert.equal(countWords({ bodyJson }), 5);
+});
+
+test("marks inside a word do not add word boundaries across inline text nodes", () => {
+  const bold = { ...textNode("dog"), marks: [{ type: "bold" }] };
+  const bodyJson = { type: "doc", content: [
+    paragraph(textNode("A hot"), bold, textNode(" stand")),
+    paragraph(textNode("hot"), bold, { type: "hardBreak" }, textNode("stand")),
+  ] };
   assert.equal(countWords({ bodyJson }), 5);
 });

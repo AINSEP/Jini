@@ -62,16 +62,27 @@ export function readCrashes(context: ReadContext, query: ProcessQuery): Observab
 
 const SAMPLE_VALUES = 'role, pid, rss, heap_used, external, array_buffers';
 
+type SampleTable = 'process_samples' | 'resource_samples';
+
+function hasMachineLoad(context: ReadContext, table: SampleTable): boolean {
+  return context.tables.has(table) &&
+    context.query(`PRAGMA table_info(${table})`, []).some(field => field.name === 'machine_load_1');
+}
+
+function machineLoadColumn(context: ReadContext, table: SampleTable): string {
+  return hasMachineLoad(context, table) ? 'machine_load_1' : 'NULL';
+}
+
 /** The store's own memory sampler and the samples sent as signals, as one set. The sampler stores one
  * reading once for each run then active, so its rows are read as distinct readings. */
 function samplesSql(context: ReadContext, query: ProcessQuery): Condition {
   const sampled = all(scoped(context, 'ts', query));
   const sent = all(scoped(context, 'at', query));
   const signals = context.tables.has('process_samples')
-    ? `UNION ALL SELECT at, ${SAMPLE_VALUES}, cpu_cores FROM process_samples WHERE ${sent.sql}` : '';
+    ? `UNION ALL SELECT at, ${SAMPLE_VALUES}, cpu_cores, ${machineLoadColumn(context, 'process_samples')} FROM process_samples WHERE ${sent.sql}` : '';
   return {
-    sql: `WITH samples(at, ${SAMPLE_VALUES}, cpu_cores) AS (
-      SELECT DISTINCT ts, ${SAMPLE_VALUES}, NULL FROM resource_samples WHERE ${sampled.sql} ${signals})`,
+    sql: `WITH samples(at, ${SAMPLE_VALUES}, cpu_cores, machine_load_1) AS (
+      SELECT DISTINCT ts, ${SAMPLE_VALUES}, NULL, ${machineLoadColumn(context, 'resource_samples')} FROM resource_samples WHERE ${sampled.sql} ${signals})`,
     params: [...sampled.params, ...(signals === '' ? [] : sent.params)],
   };
 }
@@ -81,6 +92,7 @@ function sampleRow(row: SqliteTraceRow): ResourceSampleRow {
     kind: 'resource_sample', at: Number(row.at), role: String(row.role), pid: numberOf(row.pid), rss: numberOf(row.rss),
     heapUsed: numberOf(row.heap_used), external: numberOf(row.external), arrayBuffers: numberOf(row.array_buffers),
     cpuCores: numberOf(row.cpu_cores),
+    ...machineLoadFigure(row),
   };
 }
 
@@ -206,6 +218,11 @@ export function readStartupSteps(context: ReadContext, query: StartupStepsQuery)
   return page(newest(context, { table: 'startup_steps', time: 'started_at', where, limit }).map(stepRow), limit);
 }
 
+function machineLoadFigure(row: SqliteTraceRow): { machineLoad1?: number } {
+  const machineLoad1 = numberOf(row.machine_load_1);
+  return machineLoad1 === null ? {} : { machineLoad1 };
+}
+
 function paintRow(row: SqliteTraceRow): PagePaintRow {
   const navigation = textOf(row.navigation) as NonNullable<PagePaintRow['navigation']> | null;
   return {
@@ -214,12 +231,26 @@ function paintRow(row: SqliteTraceRow): PagePaintRow {
     ...(navigation === null ? {} : { navigation }),
     firstByteMs: numberOf(row.first_byte_ms), interactionDelayMs: numberOf(row.interaction_delay_ms),
     layoutShift: numberOf(row.layout_shift),
+    ...machineLoadFigure(row),
   };
 }
 
+function recentMachineLoadSql(context: ReadContext): string {
+  if (!context.hasLaunches) return 'NULL';
+  const tables = [['process_samples', 'at'], ['resource_samples', 'ts']] as const;
+  // Launch id scopes the comparison to the same machine and process lifetime.
+  const reads = tables.filter(([table]) => hasMachineLoad(context, table)).map(([table, time]) => `
+    SELECT s.machine_load_1, s.${time} AS sampled_at FROM ${table} s
+    WHERE s.launch_id = p.launch_id AND s.app = p.app AND s.scenario = p.scenario
+      AND s.${time} BETWEEN p.at - 60000 AND p.at AND s.machine_load_1 IS NOT NULL`);
+  return reads.length === 0 ? 'NULL' :
+    `(SELECT machine_load_1 FROM (${reads.join(' UNION ALL ')}) ORDER BY sampled_at DESC LIMIT 1)`;
+}
+
 function paintsNewestFirst(context: ReadContext, query: ObservabilityQuery, limit: number): PagePaintRow[] {
-  const where = [within('at', query, context), ofVersion('launch_id', query, context)];
-  return newest(context, { table: 'page_paints', time: 'at', where, limit }).map(paintRow);
+  const condition = all([within('at', query, context), ofVersion('launch_id', query, context)]);
+  return context.query(`SELECT p.*, ${recentMachineLoadSql(context)} AS machine_load_1
+    FROM page_paints p WHERE ${condition.sql} ORDER BY p.at DESC LIMIT ?`, [...condition.params, limit + 1]).map(paintRow);
 }
 
 export function readPagePaints(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<PagePaintRow> {
@@ -250,7 +281,8 @@ function pageTotals(paints: readonly PagePaintRow[]): PagePaintTotalsRow {
 export function readPagePaintTotals(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<PagePaintTotalsRow> {
   const limit = limitOf(query, 100, 1_000);
   if (!context.tables.has('page_paints')) return none();
-  const paints = paintsNewestFirst(context, query, context.scanLimit);
+  const where = [within('at', query, context), ofVersion('launch_id', query, context)];
+  const paints = newest(context, { table: 'page_paints', time: 'at', where, limit: context.scanLimit }).map(paintRow);
   const pages = new Map<string, PagePaintRow[]>();
   for (const paint of paints.slice(0, context.scanLimit)) {
     const own = pages.get(paint.page) ?? [];

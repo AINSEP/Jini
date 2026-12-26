@@ -35,6 +35,7 @@ export type {
   StrictBearerTokenDeps,
 } from './api-security-middleware.js';
 export {
+  PROXY_FORWARDING_HEADERS,
   registerApiBearerAuthMiddleware,
   registerApiOriginGuardMiddleware,
   requireStrictBearerToken,

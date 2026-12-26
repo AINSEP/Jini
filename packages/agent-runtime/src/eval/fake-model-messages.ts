@@ -40,7 +40,7 @@ export const messagesWire: FakeModelWire = {
   discover: (url) => url.pathname.endsWith("/v1/models"),
   generate: (url) => url.pathname.endsWith("/v1/messages"),
   models: { data: [], has_more: false },
-  error: (message) => ({ type: "error", error: { type: "api_error", message } }),
+  formatErrorResponse: (message) => ({ type: "error", error: { type: "api_error", message } }),
   render: (turn, messageId) => anthropicTurnSse({ turn, messageId }),
   toolResults: (request) => arrayField(request.body, "messages")
     .flatMap((message) => arrayField(message, "content"))

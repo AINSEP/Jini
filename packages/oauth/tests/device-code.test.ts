@@ -216,6 +216,18 @@ test("an expired device authorization is detected locally and costs no outbound 
     assert.equal(error.message, "the device authorization expired before it was approved");
     assert.equal(http.callCount(), 0);
 });
+test("a device authorization expires at the exact deadline", async () => {
+    const clock = createTestClock();
+    const http = createFetchDouble([]);
+    const expiresAt = new Date(clock.nowMs()).toISOString();
+    const error = await assertOAuthRejects(() => pollDeviceAuthorizationOnce({
+        ...fixturePorts,
+        provider: TEST_PROVIDER, clock, fetchFn: http.fetchFn,
+        client: TEST_CLIENT, deviceCode: "fixture-device-code", expiresAt
+    }), "OAUTH_EXPIRED_TOKEN");
+    assert.equal(error.providerErrorCode, "expired_token");
+    assert.equal(http.callCount(), 0);
+});
 test("an approved poll returns the token set with the RFC 8628 grant type on the wire", async () => {
     const clock = createTestClock();
     const http = createFetchDouble([{ json: { token_type: 'Bearer', access_token: "at-1", refresh_token: "rt-1", expires_in: 3600 } }]);

@@ -9,6 +9,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   es: {
     "failed to load post": "No se pudo cargar la entrada",
     "could not re-read the current version — your changes are still here, try again": "No se pudo volver a leer la versión actual — tus cambios siguen aquí, inténtalo de nuevo",
+    "Not published. Your edits are still here.": "No se publicó. Tus cambios siguen aquí.",
+    "Not saved. Your edits are still here.": "No se guardó. Tus cambios siguen aquí.",
     "delete failed": "Error al eliminar",
     "failed to load posts": "No se pudieron cargar las entradas",
     "failed to create post": "No se pudo crear la entrada",
@@ -21,6 +23,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   id: {
     "failed to load post": "Gagal memuat postingan",
     "could not re-read the current version — your changes are still here, try again": "Tidak dapat membaca ulang versi saat ini — perubahan Anda masih ada, coba lagi",
+    "Not published. Your edits are still here.": "Tidak dipublikasikan. Perubahan Anda masih ada.",
+    "Not saved. Your edits are still here.": "Tidak disimpan. Perubahan Anda masih ada.",
     "delete failed": "Gagal menghapus",
     "failed to load posts": "Gagal memuat daftar postingan",
     "failed to create post": "Gagal membuat postingan",
@@ -33,6 +37,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   de: {
     "failed to load post": "Beitrag konnte nicht geladen werden",
     "could not re-read the current version — your changes are still here, try again": "Die aktuelle Version konnte nicht erneut gelesen werden — deine Änderungen sind noch vorhanden, versuche es erneut",
+    "Not published. Your edits are still here.": "Nicht veröffentlicht. Deine Änderungen sind noch da.",
+    "Not saved. Your edits are still here.": "Nicht gespeichert. Deine Änderungen sind noch da.",
     "delete failed": "Löschen fehlgeschlagen",
     "failed to load posts": "Beiträge konnten nicht geladen werden",
     "failed to create post": "Beitrag konnte nicht erstellt werden",
@@ -45,6 +51,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   "zh-CN": {
     "failed to load post": "无法加载文章",
     "could not re-read the current version — your changes are still here, try again": "无法重新读取当前版本 — 你的更改仍在此处，请重试",
+    "Not published. Your edits are still here.": "未发布。你的编辑仍保留在这里。",
+    "Not saved. Your edits are still here.": "未保存。你的编辑仍保留在这里。",
     "delete failed": "删除失败",
     "failed to load posts": "无法加载文章列表",
     "failed to create post": "无法创建文章",
@@ -57,6 +65,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   "zh-TW": {
     "failed to load post": "無法載入文章",
     "could not re-read the current version — your changes are still here, try again": "無法重新讀取目前版本 — 你的變更仍在此處，請重試",
+    "Not published. Your edits are still here.": "未發佈。你的編輯仍保留在這裡。",
+    "Not saved. Your edits are still here.": "未儲存。你的編輯仍保留在這裡。",
     "delete failed": "刪除失敗",
     "failed to load posts": "無法載入文章清單",
     "failed to create post": "無法建立文章",
@@ -69,6 +79,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   "pt-BR": {
     "failed to load post": "Não foi possível carregar o post",
     "could not re-read the current version — your changes are still here, try again": "Não foi possível reler a versão atual — suas alterações continuam aqui, tente novamente",
+    "Not published. Your edits are still here.": "Não foi publicado. Suas alterações continuam aqui.",
+    "Not saved. Your edits are still here.": "Não foi salvo. Suas alterações continuam aqui.",
     "delete failed": "Falha ao excluir",
     "failed to load posts": "Não foi possível carregar os posts",
     "failed to create post": "Não foi possível criar o post",
@@ -81,6 +93,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   ru: {
     "failed to load post": "Не удалось загрузить запись",
     "could not re-read the current version — your changes are still here, try again": "Не удалось повторно прочитать текущую версию — ваши изменения сохранены в редакторе, попробуйте ещё раз",
+    "Not published. Your edits are still here.": "Не опубликовано. Ваши изменения остались в редакторе.",
+    "Not saved. Your edits are still here.": "Не сохранено. Ваши изменения остались в редакторе.",
     "delete failed": "Не удалось удалить",
     "failed to load posts": "Не удалось загрузить записи",
     "failed to create post": "Не удалось создать запись",
@@ -93,6 +107,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   fa: {
     "failed to load post": "بارگذاری نوشته ناموفق بود",
     "could not re-read the current version — your changes are still here, try again": "خواندن دوبارهٔ نسخهٔ فعلی ممکن نشد — تغییرات شما هنوز اینجاست، دوباره تلاش کنید",
+    "Not published. Your edits are still here.": "منتشر نشد. تغییرات شما همچنان اینجاست.",
+    "Not saved. Your edits are still here.": "ذخیره نشد. تغییرات شما همچنان اینجاست.",
     "delete failed": "حذف ناموفق بود",
     "failed to load posts": "بارگذاری نوشته‌ها ناموفق بود",
     "failed to create post": "ایجاد نوشته ناموفق بود",
@@ -105,6 +121,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   ar: {
     "failed to load post": "تعذّر تحميل المقالة",
     "could not re-read the current version — your changes are still here, try again": "تعذّرت إعادة قراءة الإصدار الحالي — ما زالت تغييراتك هنا، حاول مجددًا",
+    "Not published. Your edits are still here.": "لم يُنشر. تعديلاتك لا تزال هنا.",
+    "Not saved. Your edits are still here.": "لم يُحفظ. تعديلاتك لا تزال هنا.",
     "delete failed": "تعذّر الحذف",
     "failed to load posts": "تعذّر تحميل المقالات",
     "failed to create post": "تعذّر إنشاء المقالة",
@@ -117,6 +135,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   ja: {
     "failed to load post": "投稿を読み込めませんでした",
     "could not re-read the current version — your changes are still here, try again": "現在のバージョンを再取得できませんでした — 変更内容は保持されています。もう一度お試しください",
+    "Not published. Your edits are still here.": "公開できませんでした。編集内容は残っています。",
+    "Not saved. Your edits are still here.": "保存できませんでした。編集内容は残っています。",
     "delete failed": "削除に失敗しました",
     "failed to load posts": "投稿を読み込めませんでした",
     "failed to create post": "投稿を作成できませんでした",
@@ -129,6 +149,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   ko: {
     "failed to load post": "게시물을 불러오지 못했습니다",
     "could not re-read the current version — your changes are still here, try again": "현재 버전을 다시 읽지 못했습니다 — 변경 내용은 그대로 있으니 다시 시도하세요",
+    "Not published. Your edits are still here.": "게시하지 못했습니다. 편집 내용은 그대로 있습니다.",
+    "Not saved. Your edits are still here.": "저장하지 못했습니다. 편집 내용은 그대로 있습니다.",
     "delete failed": "삭제하지 못했습니다",
     "failed to load posts": "게시물 목록을 불러오지 못했습니다",
     "failed to create post": "게시물을 만들지 못했습니다",
@@ -141,6 +163,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   pl: {
     "failed to load post": "Nie udało się wczytać wpisu",
     "could not re-read the current version — your changes are still here, try again": "Nie można ponownie odczytać bieżącej wersji — Twoje zmiany nadal tu są, spróbuj ponownie",
+    "Not published. Your edits are still here.": "Nie opublikowano. Twoje zmiany nadal są w edytorze.",
+    "Not saved. Your edits are still here.": "Nie zapisano. Twoje zmiany nadal są w edytorze.",
     "delete failed": "Usuwanie nie powiodło się",
     "failed to load posts": "Nie udało się wczytać wpisów",
     "failed to create post": "Nie udało się utworzyć wpisu",
@@ -153,6 +177,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   hu: {
     "failed to load post": "Nem sikerült betölteni a bejegyzést",
     "could not re-read the current version — your changes are still here, try again": "Nem sikerült újra beolvasni az aktuális verziót — a módosításaid még itt vannak, próbáld újra",
+    "Not published. Your edits are still here.": "Nem sikerült közzétenni. A módosításaid megmaradtak.",
+    "Not saved. Your edits are still here.": "Nem sikerült menteni. A módosításaid megmaradtak.",
     "delete failed": "A törlés nem sikerült",
     "failed to load posts": "Nem sikerült betölteni a bejegyzéseket",
     "failed to create post": "Nem sikerült létrehozni a bejegyzést",
@@ -165,6 +191,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   fr: {
     "failed to load post": "Impossible de charger l’article",
     "could not re-read the current version — your changes are still here, try again": "Impossible de relire la version actuelle — vos modifications sont toujours là, réessayez",
+    "Not published. Your edits are still here.": "Non publié. Vos modifications sont toujours là.",
+    "Not saved. Your edits are still here.": "Non enregistré. Vos modifications sont toujours là.",
     "delete failed": "Échec de la suppression",
     "failed to load posts": "Impossible de charger les articles",
     "failed to create post": "Impossible de créer l’article",
@@ -177,6 +205,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   uk: {
     "failed to load post": "Не вдалося завантажити допис",
     "could not re-read the current version — your changes are still here, try again": "Не вдалося повторно прочитати поточну версію — ваші зміни досі тут, спробуйте ще раз",
+    "Not published. Your edits are still here.": "Не опубліковано. Ваші зміни залишилися в редакторі.",
+    "Not saved. Your edits are still here.": "Не збережено. Ваші зміни залишилися в редакторі.",
     "delete failed": "Не вдалося видалити",
     "failed to load posts": "Не вдалося завантажити дописи",
     "failed to create post": "Не вдалося створити допис",
@@ -189,6 +219,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   tr: {
     "failed to load post": "Yazı yüklenemedi",
     "could not re-read the current version — your changes are still here, try again": "Geçerli sürüm yeniden okunamadı — değişiklikleriniz hâlâ burada, tekrar deneyin",
+    "Not published. Your edits are still here.": "Yayımlanmadı. Düzenlemeleriniz hâlâ burada.",
+    "Not saved. Your edits are still here.": "Kaydedilmedi. Düzenlemeleriniz hâlâ burada.",
     "delete failed": "Silme başarısız",
     "failed to load posts": "Yazılar yüklenemedi",
     "failed to create post": "Yazı oluşturulamadı",
@@ -201,6 +233,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   th: {
     "failed to load post": "โหลดโพสต์ไม่สำเร็จ",
     "could not re-read the current version — your changes are still here, try again": "อ่านเวอร์ชันปัจจุบันอีกครั้งไม่ได้ — การเปลี่ยนแปลงของคุณยังอยู่ที่นี่ โปรดลองอีกครั้ง",
+    "Not published. Your edits are still here.": "ยังไม่ได้เผยแพร่ การแก้ไขของคุณยังอยู่",
+    "Not saved. Your edits are still here.": "ยังไม่ได้บันทึก การแก้ไขของคุณยังอยู่",
     "delete failed": "ลบไม่สำเร็จ",
     "failed to load posts": "โหลดรายการโพสต์ไม่สำเร็จ",
     "failed to create post": "สร้างโพสต์ไม่สำเร็จ",
@@ -213,6 +247,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   it: {
     "failed to load post": "Impossibile caricare l’articolo",
     "could not re-read the current version — your changes are still here, try again": "Impossibile rileggere la versione attuale — le modifiche sono ancora qui, riprova",
+    "Not published. Your edits are still here.": "Non pubblicato. Le modifiche sono ancora qui.",
+    "Not saved. Your edits are still here.": "Non salvato. Le modifiche sono ancora qui.",
     "delete failed": "Eliminazione non riuscita",
     "failed to load posts": "Impossibile caricare gli articoli",
     "failed to create post": "Impossibile creare l’articolo",
@@ -225,6 +261,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   hi: {
     "failed to load post": "पोस्ट लोड नहीं हो सकी",
     "could not re-read the current version — your changes are still here, try again": "मौजूदा संस्करण दोबारा नहीं पढ़ा जा सका — आपके बदलाव अभी भी यहाँ हैं, फिर कोशिश करें",
+    "Not published. Your edits are still here.": "प्रकाशित नहीं हुआ। आपके बदलाव अभी भी यहाँ हैं।",
+    "Not saved. Your edits are still here.": "सहेजा नहीं गया। आपके बदलाव अभी भी यहाँ हैं।",
     "delete failed": "हटाना विफल रहा",
     "failed to load posts": "पोस्ट लोड नहीं हो सकीं",
     "failed to create post": "पोस्ट नहीं बनाई जा सकी",
@@ -237,6 +275,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   ur: {
     "failed to load post": "پوسٹ لوڈ نہیں ہو سکی",
     "could not re-read the current version — your changes are still here, try again": "موجودہ ورژن دوبارہ نہیں پڑھا جا سکا — آپ کی تبدیلیاں اب بھی یہاں ہیں، دوبارہ کوشش کریں",
+    "Not published. Your edits are still here.": "شائع نہیں ہوا۔ آپ کی تبدیلیاں اب بھی یہاں ہیں۔",
+    "Not saved. Your edits are still here.": "محفوظ نہیں ہوا۔ آپ کی تبدیلیاں اب بھی یہاں ہیں۔",
     "delete failed": "حذف کرنا ناکام رہا",
     "failed to load posts": "پوسٹس لوڈ نہیں ہو سکیں",
     "failed to create post": "پوسٹ نہیں بنائی جا سکی",
@@ -249,6 +289,8 @@ export const POSTS_ERRORS_I18N: Record<string, Record<string, string>> = {
   bn: {
     "failed to load post": "পোস্ট লোড করা যায়নি",
     "could not re-read the current version — your changes are still here, try again": "বর্তমান সংস্করণ আবার পড়া যায়নি — আপনার পরিবর্তনগুলো এখানেই আছে, আবার চেষ্টা করুন",
+    "Not published. Your edits are still here.": "প্রকাশ করা হয়নি। আপনার সম্পাদনা এখনও এখানে আছে।",
+    "Not saved. Your edits are still here.": "সংরক্ষণ করা হয়নি। আপনার সম্পাদনা এখনও এখানে আছে।",
     "delete failed": "মোছা যায়নি",
     "failed to load posts": "পোস্টগুলো লোড করা যায়নি",
     "failed to create post": "পোস্ট তৈরি করা যায়নি",

@@ -213,6 +213,19 @@ async function pendingEvents(deps: RedirectsWriteDeps): Promise<string[]> {
   return pending.map((row) => `${row.event.name}:${String((row.event.payload as { redirectId?: string }).redirectId)}`);
 }
 
+test("empty and unchanged redirect patches preserve the version without recording a write", async () => {
+  const repo = new InMemoryRedirectRepo();
+  const original = record({ id: "unchanged", fromPattern: "/source", toTarget: "/target" });
+  await repo.insertRedirect(original);
+  const deps = makeDeps(repo);
+  const basis = { workspaceId: WORKSPACE_ID, id: original.id, actorId: ACTOR_ID, expectedVersion: original.version };
+  for (const patch of [{}, { toTarget: original.toTarget }]) {
+    assert.deepEqual(await updateRedirect({ deps, input: { ...basis, ...patch } }), { record: original });
+  }
+  assert.deepEqual(repo.listRevisionsForTests({ redirectId: original.id }), []);
+  assert.deepEqual(await pendingEvents(deps), []);
+});
+
 test("a destination redirect changed after review is not overwritten by publish", async () => {
   const repo = new InMemoryRedirectRepo();
   await repo.insertRedirect(record({ id: "dest", fromPattern: "/moved", toTarget: "/reviewed", version: 1 }));

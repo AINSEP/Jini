@@ -109,7 +109,7 @@ async function performPluginAttachment<E, O>({ state, pluginId, record }: { stat
 
 /** Bump the load epoch (retiring any older generation), then resolve what to load. */
 function beginAttachment<E, O>({ state, pluginId, record }: { state: RuntimeState<E, O>; pluginId: string; record: PluginDiscoveryRecord }, _options = {}) {
-  const epoch = (state.loadEpochs.get(pluginId) ?? 0) + 1;
+  const epoch = Symbol();
   state.loadEpochs.set(pluginId, epoch);
   const target = resolveLoadTarget({ pluginId, sources: state.required.sources, record, installDir: state.installDir });
   if (!target) {
@@ -124,7 +124,7 @@ function beginAttachment<E, O>({ state, pluginId, record }: { state: RuntimeStat
 
 /** The `loadPlugin` argument for one attachment. `sdkSlot` receives the scoped SDK the plugin was built with. */
 function buildLoadInput<E, O>({ state, record, epoch, target, invocation, capture, sdkSlot }: {
-  state: RuntimeState<E, O>; record: PluginDiscoveryRecord; epoch: number; target: PluginLoadTarget; invocation: Invocation; capture: Capture;
+  state: RuntimeState<E, O>; record: PluginDiscoveryRecord; epoch: symbol; target: PluginLoadTarget; invocation: Invocation; capture: Capture;
   sdkSlot: { sdk: PluginSdk | undefined };
 }, _options = {}): Parameters<typeof loadPlugin>[0] {
   const { runtimeBinding, optional } = state;
@@ -151,7 +151,7 @@ function buildLoadInput<E, O>({ state, record, epoch, target, invocation, captur
 }
 
 /** Decision: the attachment is still the newest generation and produced an SDK, else the setup failed. */
-function assertAttachmentCurrent<E, O>({ state, pluginId, epoch, scopedSdk }: { state: RuntimeState<E, O>; pluginId: string; epoch: number; scopedSdk: PluginSdk | undefined }, _options = {}): PluginSdk {
+function assertAttachmentCurrent<E, O>({ state, pluginId, epoch, scopedSdk }: { state: RuntimeState<E, O>; pluginId: string; epoch: symbol; scopedSdk: PluginSdk | undefined }, _options = {}): PluginSdk {
   if (state.loadEpochs.get(pluginId) !== epoch || !scopedSdk) throw new PluginLoadError(pluginId, 'PLUGIN_SETUP_FAILED');
   return scopedSdk;
 }
@@ -230,7 +230,7 @@ export function onPluginDisabled<E, O>({ state, pluginId }: { state: RuntimeStat
 /** Internal rollback retires the attachment while preserving its start attempt's failure. */
 export function detachPlugin<E, O>({ state, pluginId }: { state: RuntimeState<E, O>; pluginId: string }): void {
   if (state.browserProviders.delete(pluginId)) state.browserGeneration++;
-  state.loadEpochs.set(pluginId, (state.loadEpochs.get(pluginId) ?? 0) + 1);
+  state.loadEpochs.delete(pluginId);
   state.pluginContributions.detach({ pluginId });
   // Retires the provider generation: the provider host disposes its initialized resources.
   state.providerContributions.detach({ pluginId });

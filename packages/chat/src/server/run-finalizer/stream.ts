@@ -5,6 +5,7 @@ import { readSseFrames } from "../../core/run-events/entry.js";
 import type { Checkpointer } from "./checkpointer.js";
 import { interruptionEvents, type Watch } from "./watch-state.js";
 import { releaseUnreadBody } from "../../core/durable-runs/run-finalizer.js";
+import { collectRunTiming } from "./run-timing.js";
 
 /**
  * @file Reads one events connection of a watched run. It owns the `events`, `retainedEvents`,
@@ -22,14 +23,16 @@ export interface StreamReader {
 }
 
 function applyStreamFrame(
-  { checkpointer, translateRunFrame, watch, frame }: { checkpointer: Checkpointer; translateRunFrame: TranslateRunFrame; watch: Watch; frame: { event: string; data: string } },
+  { checkpointer, translateRunFrame, watch, frame, timing }: { checkpointer: Checkpointer; translateRunFrame: TranslateRunFrame; watch: Watch; frame: { event: string; data: string }; timing: ReturnType<typeof collectRunTiming> },
   _optional = {},
 ): StreamResult | undefined {
   const outcome = translateRunFrame({ kind: frame.event, raw: frame.data }, { carry: watch.frameCarry });
+  const summary = timing.observe({ kind: frame.event, raw: frame.data, event: outcome.events[0] });
   watch.events.push(...outcome.events);
   // A protocol error overrides a later success, but cancellation keeps its own outcome.
   if (outcome.error) watch.failed = true;
   if (outcome.terminal) {
+    if (summary) watch.timing = summary;
     watch.terminal = true;
     return { kind: "ended", status: watch.failed && outcome.terminal === "succeeded" ? "failed" : outcome.terminal };
   }
@@ -54,11 +57,12 @@ async function readStream({ checkpointer, translateRunFrame, watch }: { checkpoi
   watch.events = [...watch.attemptBase];
   watch.frameCarry = {};
   watch.failed = false;
+  const timing = collectRunTiming(watch);
   // Cancel the reader as well as HTTP when a bounded resolution settles the row. Fakes may
   // ignore the request signal; late frames must not change a settled watch's checkpoint.
   for await (const frame of readSseFrames({ body: response.body.pipeThrough(new TransformStream(), { signal }) })) {
     if (signal.aborted) return { kind: "dropped" };
-    const result = applyStreamFrame({ checkpointer, translateRunFrame, watch, frame });
+    const result = applyStreamFrame({ checkpointer, translateRunFrame, watch, frame, timing });
     if (result) return result;
   }
   return { kind: "dropped" };

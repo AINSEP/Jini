@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const HI: ChatDictionary = {
+  "Approval wait": "अनुमोदन की प्रतीक्षा",
+  "Attempt {n}": "प्रयास {n}",
+  "First token": "पहला टोकन",
+  "Run timing": "निष्पादन का समय",
+  "Started": "शुरू हुआ",
   "Approve: {target}": "मंज़ूर करें: {target}",
   "Deny: {target}": "अस्वीकार करें: {target}",
   "Could not send your decision for {target}.": "{target} पर आपका निर्णय नहीं भेजा जा सका।",
@@ -137,6 +142,9 @@ export const HI: ChatDictionary = {
   "Pin": "पिन करें",
   "Preview truncated — this file is larger than the preview limit.": "फ़ाइल आकार सीमा से बड़ी है, इसलिए पूर्वावलोकन छोटा किया गया।",
   "Previous image": "पिछली इमेज",
+  "Time to first token": "पहले टोकन तक का समय",
+  "Tool": "टूल",
+  "Additional tool timings were omitted": "अतिरिक्त टूल के समय छोड़ दिए गए",
   "Queued": "कतार में",
   "Restored — send manually": "बहाल किया गया — खुद भेजें",
   "Queued message could not be sent. Try Send now again.": "कतार वाला संदेश नहीं भेजा जा सका। “अभी भेजें” फिर से चुनें।",
@@ -184,6 +192,7 @@ export const HI: ChatDictionary = {
   "Still checking the working directory.": "कार्य निर्देशिका की जाँच अभी जारी है।",
   "Still generating…": "अभी बनाया जा रहा है…",
   "Stop AI chat when you exit chat assistant": "चैट असिस्टेंट से बाहर निकलने पर AI चैट रोकें",
+  "Stop the AI when I close the chat": "जब मैं चैट बंद करूँ, तो एआई को रोक दें",
   "Stop run": "रन रोकें",
   "Stop using": "उपयोग बंद करें",
   "Stops the current reply when you close the chat assistant.": "चैट असिस्टेंट बंद करने पर मौजूदा जवाब रोक दिया जाता है।",
@@ -203,6 +212,7 @@ export const HI: ChatDictionary = {
   "This action could not be delivered: {reason}": "यह कार्रवाई पहुँचाई नहीं जा सकी: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "यह कार्रवाई एजेंट के लिए है, लेकिन ऐप में लाइव कार्रवाई रिले अभी सेट नहीं है।",
   "This question expired": "इस प्रश्न की समय-सीमा समाप्त हो गई",
+  "The server restarted before the run finished.": "काम पूरा होने से पहले सर्वर फिर से शुरू हो गया।",
   "This turn failed.": "यह चरण विफल रहा।",
   "Todos": "कामों की सूची",
   "Tool call": "टूल कॉल",

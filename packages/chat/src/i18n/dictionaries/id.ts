@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const ID: ChatDictionary = {
+  "Approval wait": "Waktu menunggu persetujuan",
+  "Attempt {n}": "Percobaan {n}",
+  "First token": "Token pertama",
+  "Run timing": "Waktu eksekusi",
+  "Started": "Dimulai",
   "Approve: {target}": "Setujui: {target}",
   "Deny: {target}": "Tolak: {target}",
   "Could not send your decision for {target}.": "Keputusan Anda untuk {target} tidak dapat dikirim.",
@@ -137,6 +142,9 @@ export const ID: ChatDictionary = {
   "Pin": "Sematkan",
   "Preview truncated — this file is larger than the preview limit.": "Pratinjau dipotong karena ukuran berkas melebihi batas.",
   "Previous image": "Gambar sebelumnya",
+  "Time to first token": "Waktu hingga token pertama",
+  "Tool": "Alat",
+  "Additional tool timings were omitted": "Waktu alat lainnya tidak ditampilkan",
   "Queued": "Dalam antrean",
   "Restored — send manually": "Dipulihkan — kirim secara manual",
   "Queued message could not be sent. Try Send now again.": "Pesan dalam antrean gagal dikirim. Coba tekan Kirim sekarang lagi.",
@@ -184,6 +192,7 @@ export const ID: ChatDictionary = {
   "Still checking the working directory.": "Direktori kerja masih diperiksa.",
   "Still generating…": "Masih menghasilkan…",
   "Stop AI chat when you exit chat assistant": "Hentikan chat AI saat Anda keluar dari asisten chat",
+  "Stop the AI when I close the chat": "Hentikan AI saat saya menutup chat",
   "Stop run": "Hentikan eksekusi",
   "Stop using": "Berhenti menggunakan",
   "Stops the current reply when you close the chat assistant.": "Menghentikan balasan yang sedang berjalan saat Anda menutup asisten chat.",
@@ -203,6 +212,7 @@ export const ID: ChatDictionary = {
   "This action could not be delivered: {reason}": "Tindakan tidak dapat dikirim: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Tindakan ini ditujukan untuk agen, tetapi aplikasi belum menyediakan penerusan tindakan secara langsung.",
   "This question expired": "Pertanyaan ini sudah kedaluwarsa",
+  "The server restarted before the run finished.": "Server dimulai ulang sebelum proses selesai.",
   "This turn failed.": "Giliran ini gagal.",
   "Todos": "Daftar tugas",
   "Tool call": "Panggilan alat",

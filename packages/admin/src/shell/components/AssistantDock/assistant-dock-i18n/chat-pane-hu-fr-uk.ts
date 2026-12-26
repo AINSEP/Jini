@@ -2,6 +2,8 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const CHAT_PANE_HU_FR_UK: Record<string, Record<string, string>> = {
   hu: {
+    "Couldn't save this message": "Az üzenetet nem sikerült menteni",
+    "Couldn't save this message: {reason}": "Az üzenetet nem sikerült menteni: {reason}",
     "Choose a folder": "Mappa kiválasztása",
     "Folders ({count})": "Mappák ({count})",
     "Copy folder path: {path}": "Mappa elérési útjának másolása: {path}",
@@ -58,6 +60,8 @@ export const CHAT_PANE_HU_FR_UK: Record<string, Record<string, string>> = {
     Thinking: "Gondolkodás",
   },
   fr: {
+    "Couldn't save this message": "Impossible d’enregistrer ce message",
+    "Couldn't save this message: {reason}": "Impossible d’enregistrer ce message : {reason}",
     "Choose a folder": "Choisir un dossier",
     "Folders ({count})": "Dossiers ({count})",
     "Copy folder path: {path}": "Copier le chemin du dossier : {path}",
@@ -114,6 +118,8 @@ export const CHAT_PANE_HU_FR_UK: Record<string, Record<string, string>> = {
     Thinking: "Réflexion",
   },
   uk: {
+    "Couldn't save this message": "Не вдалося зберегти це повідомлення",
+    "Couldn't save this message: {reason}": "Не вдалося зберегти це повідомлення: {reason}",
     "Choose a folder": "Вибрати теку",
     "Folders ({count})": "Теки ({count})",
     "Copy folder path: {path}": "Копіювати шлях теки: {path}",

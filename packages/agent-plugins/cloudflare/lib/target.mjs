@@ -99,13 +99,14 @@ export function createTarget({ credential, config, kit, targetId, upload }, _opt
 
 /** The same target, whose publish result also carries the notes `resolvePublicUrl` left for this publish
  * (`providerMetadata.publicAddressNotes`), so the assistant can tell the person why a custom domain was passed over.
+ * Publish screens use the shared `notes` field for the same explanation.
  * The wrapped `publish` is unchanged and its failures pass through; notes are used once.
  * @complexity O(notes). */
 function withAddressNotes({ target, takeNotes }, _options = {}) {
   return { ...target, publish: async (input, options = {}) => {
     const result = await target.publish(input, options);
     const publicAddressNotes = takeNotes();
-    return publicAddressNotes.length ? { ...result, providerMetadata: { ...result.providerMetadata, publicAddressNotes } } : result;
+    return publicAddressNotes.length ? { ...result, notes: [...publicAddressNotes], providerMetadata: { ...result.providerMetadata, publicAddressNotes } } : result;
   } };
 }
 

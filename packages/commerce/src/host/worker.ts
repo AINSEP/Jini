@@ -1,4 +1,4 @@
-import type { ObservabilityPort, OperationTracker } from "@jini-ai/core/contracts/observability";
+import type { ObservabilityPort, OperationTracker, TrackerScope } from "@jini-ai/core/contracts/observability";
 import { endOnce, startOperation, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { StorageTransport } from "@jini-ai/core/contracts/storage";
 
@@ -32,11 +32,13 @@ export interface CommerceHostWorkerRequired {
   active(): Promise<boolean>;
   hasPending(): Promise<boolean>;
   /** One settlement pass; `setStage` names the part that was running if it fails. */
-  run(required: { setStage: (stage: SettlementStage) => void }): Promise<void>;
+  run(required: { setStage: (stage: SettlementStage) => void; traceWork: TrackerScope["run"] }): Promise<void>;
   warn(message: string): void;
 }
 
 export interface CommerceHostWorkerOptional {
+  /** The pass calls traceWork after its batch reads find work. */
+  traceDiscoveredWork?: boolean;
   ownership?: Ownership | undefined;
   reporter?: Reporter | undefined;
   observability?: Pick<ObservabilityPort, "trackOperation"> | undefined;
@@ -56,18 +58,22 @@ class SettlementPassFailure extends Error {
 /** The worker decides when a delayed state becomes an incident; the pass only ends its span. */
 async function tracePass(
   required: Pick<CommerceHostWorkerRequired, "run">,
-  optional: Pick<CommerceHostWorkerOptional, "observability">,
+  optional: Pick<CommerceHostWorkerOptional, "observability" | "traceDiscoveredWork">,
 ): Promise<void> {
-  const tracker = startOperation({ name: "commerce.settlement", observability: optional.observability });
+  let tracker: OperationTracker | undefined;
+  const getTracker = () => tracker ??= startOperation({ name: "commerce.settlement", observability: optional.observability });
+  const traceWork: TrackerScope["run"] = (work) => getTracker().run(work);
   let stage: SettlementStage = "schema";
   try {
-    await tracker.run(() => required.run({ setStage: (next) => { stage = next; } }));
+    const run = () => required.run({ setStage: (next) => { stage = next; }, traceWork });
+    await (optional.traceDiscoveredWork ? run() : traceWork(run));
   } catch (cause) {
+    const tracker = getTracker();
     endOnce({ tracker, verdict: { outcome: "failed", failed: true, attributes: { settlementStage: stage } } });
     // One failure object per pass keeps the reporter's deduplication to this occurrence.
     throw new SettlementPassFailure({ cause, stage, tracker });
   }
-  endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
+  if (tracker) endOnce({ tracker, verdict: { outcome: "completed", failed: false } });
 }
 
 function recordFailure({ error, reporter }: { error: unknown; reporter: Reporter }): void {

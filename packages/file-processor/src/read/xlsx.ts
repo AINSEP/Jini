@@ -125,7 +125,7 @@ function typedSheets(
   });
 }
 
-/** Replace the default 100:1 ratio checks with explicit compressed and expanded byte caps. */
+/** Replace the default 500:1 ratio checks with explicit compressed and expanded byte caps. */
 export type XlsxArchiveBudget = Pick<FileReadLimits, 'maxInputBytes' | 'maxExpandedBytes'>;
 
 /** Read every populated cell and cached formula result without evaluating formulas. */

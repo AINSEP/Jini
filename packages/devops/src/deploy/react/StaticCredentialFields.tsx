@@ -1,7 +1,7 @@
 import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
 import type { PublishCredentialRowState, PublishCredentialsController } from "./hooks/use-publish-credentials.hooks.js";
-import { credentialFieldHandleId, credentialFormReadyToSave, fieldHelpText, fieldLabelParts } from "./rules.js";
+import { credentialFieldHandleId, credentialFormReadyToSave, fieldHelpText, fieldLabelParts, isRemovableCredentialField } from "./rules.js";
 import type { AdminPublishTargetField } from "./rules.js";
 import type { StaticSiteTabProps } from "./StaticSiteTab.js";
 import { CredentialSaveAction } from "../../core/CredentialSaveAction.js";
@@ -34,7 +34,7 @@ export function PublishCredentialFields({
   controller: PublishCredentialsController;
   t: Translate;
 } & Pick<StaticSiteTabProps, "kit" | "deps">, _optional = {}) {
-  const readyToSave = credentialFormReadyToSave({ spec: row.credential, values: row.values });
+  const readyToSave = credentialFormReadyToSave({ spec: row.credential, values: row.values, updating: row.saved !== undefined });
   const help = fieldHelpText({ field: row.credential });
 
   return (
@@ -95,12 +95,19 @@ function CredentialFieldInput({
         id={id}
         autoComplete="new-password"
         value={row.values[field.name] ?? ""}
+        disabled={row.values[field.name] === null}
         onChange={(e) => controller.setField({ providerId: row.providerId, fieldName: field.name, value: e.target.value })}
         {...agentHandle({ handle: id }, {
           role: "field",
           label: isToken ? `${row.label} access token — stored encrypted, never shown again once saved` : `${row.label} ${field.label}`,
         })}
       />
+      {row.saved && isRemovableCredentialField(field, row.credential) &&
+        <label>
+          <input type="checkbox" checked={row.values[field.name] === null}
+            onChange={e => controller.setField({ providerId: row.providerId, fieldName: field.name, value: e.target.checked ? null : "" })} />
+          {translate("Remove saved {field}").replace("{field}", () => field.label)}
+        </label>}
       {isToken ? <TokenFieldHints deps={deps} row={row} t={translate} /> : null}
       {help ? <p className="field-hint">{help}</p> : null}
     </div>

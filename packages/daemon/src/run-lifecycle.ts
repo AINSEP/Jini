@@ -1,6 +1,7 @@
 import { createRunFailureTrace } from './run-failure-trace.js';
 import { guardedSecretsRead, MASK_RUN_TEXT, type ExactSecretsReader, type MaskingLifecycle, type RunTextMask } from './run-exact-secrets.js';
 import { redactSecrets } from '@jini-ai/core/redaction';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `RunLifecycle` — start/stream/cancel/resume a run keyed on an opaque
@@ -18,11 +19,14 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  * agent/stdout/stderr/error events, observes cancellation via
  * `onCancelRequested`, and calls `finish()` once it knows the real outcome.
  */
+import { isTerminalRunState } from '@jini-ai/protocol';
 import type {
   RunAgentPayload,
+  RunApprovalWaitPayload,
   RunCancelRequest,
   RunChunkPayload,
   RunErrorPayload,
+  RunEndPayload,
   RunProtocolEvent,
   RunStartupTimingPayload,
   RunStatus,
@@ -57,7 +61,7 @@ import {
   createTerminalRunTracker,
   createTerminalRunUntracker,
 } from './run-lifecycle-timers.js';
-import { createDropStoredRunsMethod, type DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
+import { createDropStoredRunsMethod, type DropStoredRunsOptions, type DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
 import type { RunWatchdogOptions } from './run-watchdog.js';
 import {
   createRunCancelMethod,
@@ -67,7 +71,7 @@ import {
   createRunWaitForTerminalMethod,
 } from './run-lifecycle-transitions.js';
 
-export type { DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
+export type { DropStoredRunsOptions, DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
 
 export interface StartRunInput {
   /** Opaque caller-supplied identity the run belongs to — never a project/conversation id (see module doc). */
@@ -112,6 +116,8 @@ export interface FinishRunInput {
   readonly sessionRef?: string;
   /** Specific terminal reason carried onto the durable end entry, e.g. `max_tool_turns`. */
   readonly reason?: string;
+  /** Evidence from the owner of a non-process terminal transition. */
+  readonly failure?: NonNullable<RunEndPayload['failure']>;
 }
 
 export interface ResumeRunResult {
@@ -126,6 +132,7 @@ export type DriverEmittableInput =
   | { readonly event: 'stdout'; readonly data: RunChunkPayload }
   | { readonly event: 'stderr'; readonly data: RunChunkPayload }
   | { readonly event: 'startup-timing'; readonly data: RunStartupTimingPayload }
+  | { readonly event: 'approval-wait'; readonly data: RunApprovalWaitPayload }
   | { readonly event: 'error'; readonly data: RunErrorPayload };
 
 export type Unsubscribe = () => void;
@@ -140,15 +147,15 @@ export interface RunLifecycle {
   /** The local failure-only trace of a retained run. Optional on custom lifecycle implementations. */
   readFailureTrace?: ReturnType<typeof createRunFailureTrace>['readFailureTrace'];
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */
-  rehydrate(_args: Record<string, never>): Promise<void>;
+  rehydrate(_args: Record<string, never>, options?: { reporter?: Pick<ErrorReporter, 'record'> | undefined }): Promise<void>;
   /**
-   * Permanently removes the stored events of runs that ended before `endedBefore` (epoch ms). Nothing
+   * Removes stored events by age or, on supported adapters, oldest first under byte pressure. Nothing
    * calls it by itself: a host that shows saved chats or usage from stored events would lose them.
    * Runs that are unfinished, still in memory or inside `terminalRetentionMs` are always kept. Rejects
    * when the log cannot tell which runs have finished. Freed space is reused by the log; the file
    * itself shrinks only after a `VACUUM`. Optional on custom lifecycle implementations.
    */
-  dropStoredRuns?(args: { readonly endedBefore: number }): Promise<DropStoredRunsResult>;
+  dropStoredRuns?(args: DropStoredRunsOptions): Promise<DropStoredRunsResult>;
   start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs?: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs" | "watchdog">): Promise<StartRunResult>;
   get(args: { readonly runId: string }): Promise<RunStatus | undefined>;
   list(args: Record<string, never>, optionalArgs?: { readonly contextRef?: string }): Promise<readonly RunStatus[]>;
@@ -172,7 +179,7 @@ export interface RunLifecycle {
    * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
    * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
    */
-  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason">): Promise<RunStatus>;
+  finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason" | "failure">): Promise<RunStatus>;
   resume(args: { readonly runId: string }): Promise<ResumeRunResult>;
   /**
    * Suspends the slow-run watchdog for `runId` while a daemon-managed operation of legitimately
@@ -195,6 +202,8 @@ export interface RunLifecycle {
    * `suspendSlowRunNotice`.
    */
   resumeSlowRunNotice(args: { readonly runId: string }): void;
+  /** A confirmation gate opened or closed for this run. */
+  noteApprovalWait?(args: { runId: string; id: string; pending: boolean }): void;
   /** Resolves once `runId` reaches a terminal state; resolves immediately if it already has.
    * Aborting `signal` rejects with its reason and unregisters the waiter (a caller tearing down). */
   waitForTerminal(args: { readonly runId: string }, optional?: { readonly signal?: AbortSignal }): Promise<RunStatus>;
@@ -213,6 +222,10 @@ export interface RunLifecycle {
 export interface CreateRunLifecycleInput {
   /** Share the negotiated bridge/executor digest store so run eviction also releases proofs. */
   readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
+  /** Persist the first stop request of each attempt as a replayable run event. */
+  readonly recordStopRequests?: boolean;
+  /** Attach a bounded timing summary to the durable end event. */
+  readonly recordRunTiming?: boolean;
   readonly eventLog: EventLog;
   /** Host-owned sink for asynchronous lifecycle failures that cannot be returned to a caller. Defaults to `console.error`. */
   readonly onInternalError?: (context: RunLifecycleInternalErrorContext) => void;
@@ -259,16 +272,43 @@ export interface CreateRunLifecycleInput {
 }
 
 export interface RunLifecycleInternalErrorContext {
-  readonly source: 'failure-trace' | 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media' | 'exact-secrets';
+  readonly source: 'failure-trace' | 'inactivity-timeout' | 'slow-run-notice' | 'event-log-drop' | 'tool-result-media' | 'exact-secrets' | 'stop-request';
   readonly runId: string;
   readonly error: unknown;
+}
+
+/** Queue the intent ahead of the driver's terminal write without delaying its cancellation signal. */
+function createStopRecorder({ queue, appendEvent, reportInternalError }: {
+  queue: RunEmitQueue;
+  appendEvent: ReturnType<typeof createRunEventWriter>;
+  reportInternalError: (context: RunLifecycleInternalErrorContext) => void;
+}) {
+  return (record: RunRecord, runId: string): void => {
+    // Finish can seal the queue while media preparation still blocks this task.
+    // Whichever path claims this attempt's write first consumes it exactly once.
+    const write = async (): Promise<void> => {
+      if (record.pendingStop !== write) return;
+      delete record.pendingStop;
+      try {
+        await appendEvent({ record, runId, event: 'stop-requested', data: {} });
+      } catch (error) {
+        reportInternalError({ source: 'stop-request', runId, error });
+      }
+    };
+    record.pendingStop = write;
+    void queue.enqueue(record, async () => {
+      if (queue.isSealed(record) || isTerminalRunState({ state: record.status.state })) return;
+      await queue.appending(record, write);
+    }).catch(error => reportInternalError({ source: 'stop-request', runId, error }));
+  };
 }
 
 /** The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
  * for exact stderr holds, which depend on the order of committed appends; nothing otherwise. */
 function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
   const options = input.toolResultMedia;
-  if (options === undefined && input.readExactSecrets === undefined) return {};
+  // Stop-request recording also needs the queue so an immediate driver exit still writes end last.
+  if (options === undefined && input.readExactSecrets === undefined && !input.recordStopRequests) return {};
   // One save finishes or gives up within the put timeout, so finish() waits that long for queued emits.
   const queue = createRunEmitQueue({ settleBoundMs: options?.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS });
   if (options === undefined) return { prepared: { queue } };
@@ -336,7 +376,7 @@ function secretReads({ read, runs, reportInternalError }: { readonly read: Exact
  * @complexity Per-call complexities documented on each method; the registry itself is a `Map` keyed by `runId` (O(1) lookup). Memory is bounded: non-terminal runs are O(n) in concurrently-live runs, and terminal runs are capped at `maxTerminalRuns` (each additionally bounded in retention time by `terminalRetentionMs`) rather than growing for the life of the process.
  * @overallScore 100/100
  */
-export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia" | "readExactSecrets"> = {}): RunLifecycle {
+export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation" | "toolResultMedia" | "readExactSecrets" | "recordStopRequests" | "recordRunTiming"> = {}): RunLifecycle {
   const input: CreateRunLifecycleInput = { ...requiredArgs, ...optionalArgs };
   const { eventLog, terminalRetentionMs, maxTerminalRuns, slowRunThresholdMs, runs, idempotencyIndex, terminalRunOrder } = createRunRegistry(input);
   const requireRun = createRunLookup({ runs });
@@ -360,21 +400,24 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const { recordExtras, exposed } = secretReads({ read: input.readExactSecrets, runs, reportInternalError });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun, recordExtras });
   const prepared = emitPreparation({ input, reportInternalError });
-  const { sealEmits, settleEmits } = queueHooks({ queue: prepared.prepared?.queue, requireRun });
+  const queue = prepared.prepared?.queue;
+  const { sealEmits, settleEmits } = queueHooks({ queue, requireRun });
+  const recordStop = input.recordStopRequests && queue ? createStopRecorder({ queue, appendEvent, reportInternalError }) : undefined;
   const lifecycle: RunLifecycle = {
     readFailureTrace,
+    ...(input.recordRunTiming ? { noteApprovalWait: ({ runId, id, pending }) => runs.get(runId)?.timing?.approval({ id, pending }) } : {}),
     rehydrate: createRunRehydrateMethod({ eventLog, terminalRetentionMs, dropEventsOnEviction: input.dropEventsOnEviction, rehydrateOne, getLifecycle: () => lifecycle }),
     dropStoredRuns: createDropStoredRunsMethod({ eventLog, runs, terminalRetentionMs }),
     start: createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice, recordExtras }),
     get: createRunGetMethod({ runs }),
     list: createRunListMethod({ runs }),
-    cancel: createRunCancelMethod({ requireRun }),
+    cancel: createRunCancelMethod({ requireRun, recordStop }),
     onCancelRequested: createRunOnCancelRequestedMethod({ requireRun }),
     emit: createRunEmitMethod({ requireRun, appendEvent, ...prepared }),
     finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, ...(sealEmits === undefined ? {} : { sealEmits }) }),
     settleEmits,
     ...exposed,
-    resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }),
+    resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice, recordRunTiming: input.recordRunTiming }),
     suspendSlowRunNotice: createRunSuspendSlowRunNoticeMethod({ runs }),
     resumeSlowRunNotice: createRunResumeSlowRunNoticeMethod({ runs, slowRunThresholdMs, handleSlowRunNotice }),
     waitForTerminal: createRunWaitForTerminalMethod({ requireRun }),

@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const TH: ChatDictionary = {
+  "Approval wait": "เวลารอการอนุมัติ",
+  "Attempt {n}": "ความพยายามครั้งที่ {n}",
+  "First token": "โทเค็นแรก",
+  "Run timing": "รายละเอียดเวลาการทำงาน",
+  "Started": "เวลาเริ่ม",
   "Approve: {target}": "อนุมัติ: {target}",
   "Deny: {target}": "ปฏิเสธ: {target}",
   "Could not send your decision for {target}.": "ไม่สามารถส่งการตัดสินใจของคุณสำหรับ {target} ได้",
@@ -137,6 +142,9 @@ export const TH: ChatDictionary = {
   "Pin": "ปักหมุด",
   "Preview truncated — this file is larger than the preview limit.": "ตัดทอนตัวอย่างแล้วเนื่องจากไฟล์มีขนาดเกินขีดจำกัด",
   "Previous image": "รูปก่อนหน้า",
+  "Time to first token": "เวลาจนถึงโทเค็นแรก",
+  "Tool": "เครื่องมือ",
+  "Additional tool timings were omitted": "ไม่ได้แสดงเวลาของเครื่องมือเพิ่มเติม",
   "Queued": "อยู่ในคิว",
   "Restored — send manually": "กู้คืนแล้ว — ส่งด้วยตนเอง",
   "Queued message could not be sent. Try Send now again.": "ส่งข้อความในคิวไม่ได้ ลองกด “ส่งเลย” อีกครั้ง",
@@ -184,6 +192,7 @@ export const TH: ChatDictionary = {
   "Still checking the working directory.": "ยังตรวจสอบไดเรกทอรีทำงานอยู่",
   "Still generating…": "ยังกำลังสร้าง…",
   "Stop AI chat when you exit chat assistant": "หยุดแชต AI เมื่อคุณออกจากผู้ช่วยแชต",
+  "Stop the AI when I close the chat": "หยุด AI เมื่อฉันปิดแชต",
   "Stop run": "หยุดการทำงาน",
   "Stop using": "หยุดใช้",
   "Stops the current reply when you close the chat assistant.": "หยุดคำตอบที่กำลังทำงานเมื่อคุณปิดผู้ช่วยแชต",
@@ -203,6 +212,7 @@ export const TH: ChatDictionary = {
   "This action could not be delivered: {reason}": "ส่งการดำเนินการนี้ไม่ได้: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "การดำเนินการนี้ส่งถึงเอเจนต์ แต่แอปยังไม่ได้ตั้งค่าการส่งต่อแบบสด",
   "This question expired": "คำถามนี้หมดเวลาแล้ว",
+  "The server restarted before the run finished.": "เซิร์ฟเวอร์เริ่มทำงานใหม่ก่อนที่การดำเนินการจะเสร็จสิ้น",
   "This turn failed.": "รอบสนทนานี้ล้มเหลว",
   "Todos": "สิ่งที่ต้องทำ",
   "Tool call": "การเรียกเครื่องมือ",
