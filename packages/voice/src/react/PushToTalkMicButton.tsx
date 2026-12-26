@@ -50,6 +50,13 @@ function MicStatus({ view, label }: { view: MicButtonView; label: string }): Rea
   );
 }
 
+function micNotice({ notice, id, t }: { notice: string | undefined; id: string; t: TranslateVoiceCopy }) {
+  if (notice === undefined) return { text: undefined, describedBy: undefined, element: null };
+  const text = t(notice);
+  // The optional notice is separately announced on focus; it must not replace the actual state.
+  return { text, describedBy: id, element: <span id={id} className="jini-push-to-talk__notice">{text}</span> };
+}
+
 function pointerBindings(actions: HoldActions, keepHoldOutside = false) {
   if (keepHoldOutside) return primaryPointerHoldHandlers(actions);
   const release = (event: PointerEvent<Element>) => {
@@ -135,7 +142,7 @@ export function PushToTalkMicButton({
   if (view === null) return null;
 
   const label = t(view.label);
-  const hostNotice = notice === undefined ? undefined : t(notice);
+  const hostNotice = micNotice({ notice, id: noticeId, t });
   return (
     <button
       ref={buttonRef}
@@ -144,15 +151,14 @@ export function PushToTalkMicButton({
       disabled={view.disabled}
       aria-pressed={view.isRecording}
       aria-label={label}
-      aria-describedby={hostNotice === undefined ? undefined : noticeId}
-      title={hostNotice ?? label}
+      aria-describedby={hostNotice.describedBy}
+      title={hostNotice.text ?? label}
       {...keyboard}
       {...pointerBindings({ startHold, endHold, cancelHold }, keepHoldOutside)}
     >
       <MicIcon />
       <MicStatus view={view} label={label} />
-      {/* The optional notice is separately announced on focus; it must not replace the actual state. */}
-      {hostNotice === undefined ? null : <span id={noticeId} className="jini-push-to-talk__notice">{hostNotice}</span>}
+      {hostNotice.element}
     </button>
   );
 }
