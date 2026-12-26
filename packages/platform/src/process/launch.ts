@@ -46,10 +46,13 @@ function supervisorPath(): string {
 
 function supervisorArgs(path: string, args: string[], useSource: boolean): string[] {
   // Only the default script in a source checkout needs tsx. An explicit path is a Node entry point.
-  if (useSource && path.endsWith(".ts")) {
-    return ["--import", pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href, path, ...args];
+  if (!useSource || !path.endsWith(".ts")) return [path, ...args];
+  try {
+    const loader = createRequire(import.meta.url).resolve("tsx");
+    return ["--import", pathToFileURL(loader).href, path, ...args];
+  } catch (cause) {
+    throw new SupervisorStartupError(path, "Install tsx to run the default process supervisor from TypeScript source.", cause);
   }
-  return [path, ...args];
 }
 
 function withChannel(stdio: StdioOptions = "pipe"): StdioOptions {
@@ -92,7 +95,7 @@ function startSibling(pid: number, force: () => void, options: LaunchOptions, en
     return watchSibling(guard, path, force);
   } catch (error) {
     // The CLI has already spawned. Preserve its native PID and report the guard failure independently.
-    process.emitWarning(new SupervisorStartupError(path, String(error), error));
+    process.emitWarning(error instanceof SupervisorStartupError ? error : new SupervisorStartupError(path, String(error), error));
     return undefined;
   }
 }

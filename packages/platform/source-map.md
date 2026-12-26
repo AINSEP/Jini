@@ -1,5 +1,11 @@
 # Platform source map
 
+## Process supervision
+
+`src/process/launch.ts` resolves the optional `tsx` peer when the default
+supervisor runs from TypeScript source. The published JavaScript supervisor and
+explicit supervisor paths run directly under Node.
+
 ## Mail engine
 
 Public entry: `@jini-ai/platform/mail` (`src/mail/index.ts`). The barrel reuses the
