@@ -290,10 +290,17 @@ function readPeerResult({ result }: { result: ToolExecutionResult }): ToolExecut
     if (errorKind === 'validation') return readPeerValidation(result);
     // Permission refusals never carry incident references, even if a peer provides one.
     if (errorKind === 'forbidden') return settledPermissionRefusal(result);
+    if (errorKind === 'internal') return readPeerInternalFailure(result);
   }
   if (typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return result;
-  if (status === 'timed-out' || status === 'cancelled') return stampToolIncident({ result, errorId });
-  if (status !== 'failed' || errorKind !== 'internal') return result;
+  return status === 'timed-out' || status === 'cancelled' ? stampToolIncident({ result, errorId }) : result;
+}
+
+function readPeerInternalFailure(result: ToolExecutionResult): ToolExecutionResult {
+  const { errorId } = result;
+  // Older peers included the fallback reference in the message as well as the wire field.
+  if (errorId === UNAVAILABLE_ERROR_ID) return { ...result, error: toolIncidentMessage({ errorId }) };
+  if (typeof errorId !== 'string' || !isToolIncidentId({ value: errorId })) return result;
   return stampToolIncident({ result: { ...result, error: toolIncidentMessage({ errorId }) }, errorId });
 }
 
