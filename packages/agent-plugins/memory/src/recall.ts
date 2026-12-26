@@ -3,6 +3,7 @@ import { MEMORY_CHAT_INSTRUCTIONS } from './index.js';
 import { createMemoryChats, type MemoryChatSource } from './chats.js';
 import type { MemoryAccess } from './index.js';
 import { createUnifiedMemorySearch, type ExtraMemorySource } from './unified-search.js';
+import { buildMemorySettingsRegistrations, type MemoryOwnerApproval } from './settings-tools.js';
 import { buildMemoryRegistrations } from './tools.js';
 import { createMemoryLessons } from './lessons.js';
 import { createMemoryProfiles } from './profile.js';
@@ -44,9 +45,9 @@ function recallQuery(message: string): string {
 }
 
 /** Run this in host composition. Disabled plugins return no binding or prompt data. */
-export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRecall, chatsFor, sources, toolSchema, now, outlet }: {
+export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRecall, chatsFor, sources, toolSchema, now, outlet, ownerId, askOwner }: {
   db: MemorySqliteDb; enabled?: boolean; timeZone?: string;
-  outlet?: MemorySharingOutlet;
+  outlet?: MemorySharingOutlet; ownerId?: string; askOwner?: MemoryOwnerApproval;
   toolSchema?: (toolId: string) => unknown; now?: () => number;
   chatsFor?: (owner: MemoryAccess & { userId: string }) => MemoryChatSource; sources?: readonly ExtraMemorySource[];
   onRecall?: (event: RecallEvent) => void;
@@ -83,11 +84,12 @@ export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRec
     return block;
   }
 
+  const settingsTools = buildMemorySettingsRegistrations({ settings, db, ownerId, askOwner, hasOutlet: Boolean(outlet) });
   const binding = {
     store, instructions: MEMORY_CHAT_INSTRUCTIONS, recall, lessonForToolFailure: lessons.lessonForToolFailure,
     profileForChat, profiles, settings, lessons, chats, search, tidy, share,
     scheduledTidy: () => ({ everyMs: settings.get().tidyIntervalHours * 3_600_000, run: (): MemoryTidyReport => tidy.run() }),
-    registrations: (appId: string | null = null) => buildMemoryRegistrations({ store, appId, search }),
+    registrations: (appId: string | null = null) => [...buildMemoryRegistrations({ store, appId, search }), ...settingsTools],
   } satisfies MemoryHostBinding & Record<string, unknown>;
   return binding;
 }

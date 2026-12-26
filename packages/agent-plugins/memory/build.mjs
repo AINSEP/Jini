@@ -2,12 +2,18 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { writeFile } from 'node:fs/promises';
 import { buildMemoryRegistrations } from './dist/tools.js';
+import { buildMemorySettingsRegistrations } from './dist/settings-tools.js';
 
 const path = relative => fileURLToPath(new URL(relative, import.meta.url));
-const tools = buildMemoryRegistrations({ store: {} }).map(({ descriptor }) => ({
+const registrations = [...buildMemoryRegistrations({ store: {} }), ...buildMemorySettingsRegistrations({ db: {}, settings: {} })];
+function effect(descriptor) {
+  if (descriptor.readOnly) return 'read';
+  return descriptor.sideEffects === 'deletes-durable-state' ? 'destructive' : 'write';
+}
+const tools = registrations.map(({ descriptor }) => ({
   name: descriptor.id,
   description: descriptor.description,
-  effect: descriptor.readOnly ? 'read' : 'write',
+  effect: effect(descriptor),
   module: `tools/${descriptor.id}.mjs`,
   inputSchema: descriptor.inputSchema,
 }));

@@ -66,10 +66,14 @@ export function createMemorySettings(db: MemorySqliteDb) {
   }
   return {
     get,
-    update(patch: MemorySettingsPatch): MemorySettings {
+    update(patch: MemorySettingsPatch, revision?: string): MemorySettings {
       const accepted = validateSettings(patch);
       return db.transaction(() => {
-        const next = { ...get(), ...accepted };
+        const current = get();
+        if (revision !== undefined && JSON.stringify(current) !== revision) {
+          invalid('Memory settings changed while awaiting approval. Review the changes again.');
+        }
+        const next = { ...current, ...accepted };
         write.run(JSON.stringify(next));
         return next;
       }).immediate();

@@ -294,6 +294,64 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "memory_settings",
+      "description": "Read the app's memory settings.\nUse when: Checking whether recall, cleanup or sharing is active, or before asking to change a setting.\nDon't use when: Looking for a saved fact or procedure. Use notes_search.\nArguments: No arguments.\nReturns: Recall preferences, retention limits and sharing switches.\nSide effects: Reads settings.\nFails when: Memory is unavailable.",
+      "effect": "read",
+      "module": "tools/memory_settings.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_update_preferences",
+      "description": "Change memory recall preferences.\nUse when: The user asks to enable recall or change the size of the recall or profile block.\nDon't use when: Changing cleanup, deletion limits or sharing. Use memory_update_protection.\nArguments: changes may include recallEnabled, recallItems, recallBytes or profileBytes. Example: { \"changes\": { \"recallEnabled\": false } }.\nReturns: Updated settings.\nSide effects: Changes recall preferences for future messages.\nFails when: A setting or value is invalid.",
+      "effect": "write",
+      "module": "tools/memory_update_preferences.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_update_protection",
+      "description": "Change memory deletion limits or external sharing with the owner's approval.\nUse when: The user asks to adjust retention, pruning, row caps, stored-content caps, or sharing of general procedures or lessons.\nDon't use when: Changing ordinary recall preferences. Use memory_update_preferences.\nArguments: changes contains only protected settings. Read memory_settings to discover names. Example: { \"changes\": { \"trashRetentionDays\": 45 } }.\nReturns: Updated settings after approval, or a cancellation result.\nSide effects: Approved changes affect future cleanup or sharing. It presents an owner approval card.\nFails when: Values are invalid, settings changed while awaiting approval, or an owner approval path is unavailable.",
+      "effect": "write",
+      "module": "tools/memory_update_protection.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "memory_purge_data",
+      "description": "Permanently clear saved memory after explicit owner approval.\nUse when: The owner explicitly requests deletion of all plugin memory in this app.\nDon't use when: The user wants to disable memory or trash one record. Disable the plugin or use notes_delete.\nArguments: No arguments.\nReturns: Whether the approved deletion completed.\nSide effects: Permanently clears saved records, summaries, profiles, lessons and preferences. Host chat transcripts are kept.\nFails when: An owner approval path is unavailable or the action is cancelled.",
+      "effect": "destructive",
+      "module": "tools/memory_purge_data.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     }
   ]
 }
