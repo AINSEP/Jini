@@ -55,7 +55,8 @@ function keepsOutcome(status: TerminalRunOutcome, seen: OutputSeen, terminalReas
   return status === 'failed' || (!seen.error && (seen.text || seen.tool || terminalReason === 'max_tool_turns'));
 }
 
-/** The structured reason and readable message for a run that produced no usable reply. */
+/** The structured reason and readable message for a run that produced no usable reply.
+ * The readable reason recorded when an apparently finished run is turned into a failure. */
 function noReplyError(agentName: string, diagnostic: string | undefined): RunErrorPayload {
   const reason = diagnostic && !EMPTY_OUTPUT.test(diagnostic.trim()) ? 'permission_denied' : 'no_output';
   const cause = reason === 'permission_denied' ? 'permission denied in headless mode' : 'no output produced';

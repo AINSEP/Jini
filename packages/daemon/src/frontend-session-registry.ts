@@ -227,7 +227,8 @@ interface PendingInvocation {
   readonly dispose: () => void;
 }
 
-/** One run’s binding. Its lifetime belongs to the run, even when its owned stream reconnects. */
+/** One run's binding. Compared by identity so a rebind (even to the same tab) is a new claim scope.
+ * Its lifetime belongs to the run, even when its owned stream reconnects. */
 interface RunBinding {
   session: AttachedSession | undefined;
   recovery?: { readonly owner: FrontendSessionOwner; readonly bindToken: string };
@@ -345,6 +346,11 @@ type AttachmentInput = Parameters<FrontendSessionRegistry['attach']>[0];
 function detachSession({ state, session }: { state: RegistryState; session: AttachedSession }): void {
   const { descriptor, bindToken, pending } = session;
   // A late close from the old stream must never remove a replacement that reused its session id.
+  // Only tear down state this attachment still owns. A stale handle — one whose attachment
+  // already detached and whose session id has since been re-attached — must not remove the
+  // replacement or its bindings; the replacement's own token/pending state is not this
+  // handle's to invalidate. `bindTokens` needs no check of its own: `bindToken` is
+  // minted per attachment, so this entry can only ever be this attachment's own.
   if (state.sessions.get(descriptor.sessionId) !== session) return;
   state.sessions.delete(descriptor.sessionId);
   state.bindTokens.delete(bindToken);

@@ -19,8 +19,8 @@ export interface SqliteTraceObservabilityOptions {
   readonly now?: (() => number) | undefined;
   /** @default cryptographically random hex from the platform */
   readonly mintId?: ((required: { readonly bytes: number }) => string) | undefined;
-  /** `'failed'` records only failed database queries; a number also records those slower than that many
-   * milliseconds. 'all' keeps every parented query, plus standalone failures and slow queries. @default 'all' */
+  /** 'all' keeps every parented query, plus standalone failures and slow queries. `'failed'` records only failed database queries; a number also records those slower than that many
+   * milliseconds. The rest are never written. @default 'all' */
   readonly recordDbQueries?: 'all' | 'failed' | number | undefined;
   /** Keep redacted outbound exception messages when the store's error text policy allows them. */
   readonly recordOutboundFailureText?: boolean;

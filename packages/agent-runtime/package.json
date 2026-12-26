@@ -24,6 +24,7 @@
       "./model-selection": "universal",
       "./native-tool-policy": "universal",
       "./native-permissions": "universal",
+      "./agent-permissions": "universal",
       "./cli-probe-cache": "node",
       "./provider-env": "node",
       "./custom-instructions": "universal",
@@ -63,6 +64,11 @@
       "types": "./dist/provider-env.d.ts",
       "import": "./dist/provider-env.js",
       "default": "./dist/provider-env.js"
+    },
+    "./agent-permissions": {
+      "types": "./dist/agent-permissions.d.ts",
+      "import": "./dist/agent-permissions.js",
+      "default": "./dist/agent-permissions.js"
     },
     "./native-permissions": {
       "types": "./dist/native-permissions.d.ts",
@@ -170,6 +176,9 @@
   },
   "typesVersions": {
     "*": {
+      "agent-permissions": [
+        "./dist/agent-permissions.d.ts"
+      ],
       "native-permissions": [
         "./dist/native-permissions.d.ts"
       ],

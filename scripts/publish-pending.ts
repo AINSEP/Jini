@@ -419,7 +419,7 @@ async function retryFailedPublish(
   }
 }
 
-/** Accept an existing version only if npm holds this exact archive. */
+/** npm refused these as already published; accept each only if npm holds this exact archive. */
 async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
   const missing = await waitForRegistry(duplicates, ({ name, version, tarball }) => {
     const specifier = `${name}@${version}`;

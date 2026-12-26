@@ -93,7 +93,7 @@ export interface ChatSettingsHostTab {
   switches: readonly ChatSettingsHostSwitch[];
 }
 
-/** The dialog's built-in tabs. */
+/** The chat settings dialog's tabs. A host can add more to these built-in ones. */
 export type ChatSettingsTab = 'display' | 'permissions' | 'behavior';
 const TAB_LABELS: Record<ChatSettingsTab, string> = { display: 'Display', permissions: 'Agent permissions', behavior: 'Agent behavior' };
 
@@ -157,6 +157,7 @@ export function useChatSettingsView(required: {
   };
 }
 
+/** Falls back to Display when the selected tab's last row went away. */
 function selectedSettingsTab({ tab, tabs, hostTabs }: {
   tab: string; tabs: readonly { id: string }[]; hostTabs: readonly ChatSettingsHostTab[];
 }) {
