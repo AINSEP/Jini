@@ -149,12 +149,16 @@ function resolveRequestedVersion(entry: RegistryEntry, range: string): string | 
     return versionExists(versions, entry, range) ? range : null;
   }
 
+  return resolveVersionRange(entry, range);
+}
+
+function resolveVersionRange(entry: RegistryEntry, range: string): string | null {
   const base = parseSemver(range.slice(1));
   if (!base) return null;
   const caret = range.startsWith('^');
   const availableVersions = entry.versions === undefined
     ? [entry.version]
-    : versions.filter((version) => !version.yanked).map((version) => version.version);
+    : entry.versions.filter((version) => !version.yanked).map((version) => version.version);
   const candidates = availableVersions
     .filter((version) => {
       const parsed = parseSemver(version);
