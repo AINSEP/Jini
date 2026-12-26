@@ -73,6 +73,12 @@ describe('handleReceipt', () => {
     await handleReceipt({ request: post({ ...choice, previousId: PREVIOUS }), ports: ports(ok.store) });
     expect(ok.retired).toEqual([PREVIOUS]);
     const failing = memoryStore({ failRetire: true });
+    expect((await handleReceipt({ request: post({ ...choice, previousId: PREVIOUS }), ports: ports(failing.store) })).status).toBe(201);
+    expect(failing.saved).toHaveLength(1);
+  });
+
+  test('reports a synchronous retirement refusal even when the reporter throws', async () => {
+    const failing = memoryStore();
     const failure = Object.assign(new Error('Receipt retirement denied.'), { code: 'EACCES' });
     failing.store.retire = () => { throw failure; };
     const reportRetirementFailure = vi.fn(() => { throw new Error('reporter unavailable'); });
