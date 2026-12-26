@@ -500,7 +500,7 @@ test("sendTestCampaign sends the rendered draft to every test address", async ()
   const seen: CampaignRecord[] = [];
   const deps = { ...h.deps, renderTestCampaignBody: async ({ campaign }: { campaign: CampaignRecord }) => {
     seen.push(campaign);
-    return rendered;
+    return { ...rendered, to: { email: "ignored@example.test" } };
   } };
   const testAddresses = ["a@example.test", "b@example.test"];
   await sendTestCampaign({ deps, input: { ...input, testAddresses } });

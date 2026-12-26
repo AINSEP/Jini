@@ -467,6 +467,13 @@ async function transitionAndSave(
   } });
 }
 
+/** A renderer supplies content only; delivery fields always come from the caller and campaign. */
+async function testCampaignBody({ deps, campaign }: { deps: SendPipelineDeps; campaign: CampaignRecord }): Promise<Pick<OutboundEmail, "html" | "text">> {
+  if (!deps.renderTestCampaignBody) return campaign.preheader == null ? {} : { text: campaign.preheader };
+  const { html, text } = await deps.renderTestCampaignBody({ campaign });
+  return { ...(html === undefined ? {} : { html }), ...(text === undefined ? {} : { text }) };
+}
+
 /** SEND_TEST_CAMPAIGN — hits only the 1-10 given addresses, no snapshot/send-ledger rows created (AC-26). */
 export async function sendTestCampaign(required: {
   deps: SendPipelineDeps;
@@ -486,8 +493,7 @@ export async function sendTestCampaign(required: {
 
   // Render once so every test recipient sees the same editorial content. The preheader
   // remains the legacy text fallback for hosts that have yet to bind the renderer.
-  const preheader = campaign.preheader == null ? {} : { text: campaign.preheader };
-  const body = deps.renderTestCampaignBody ? await deps.renderTestCampaignBody({ campaign }) : preheader;
+  const body = await testCampaignBody({ deps, campaign });
   const results: { email: string; outcome: "sent" | "failed"; error: string | null; errorCode?: string }[] = [];
   for (const email of input.testAddresses) {
     const result = await deps.mailer.send(
