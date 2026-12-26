@@ -33,7 +33,7 @@ export const SECRET_SHAPE_PATTERNS: readonly SecretShapePattern[] = [
   { name: "GitHub fine-grained PAT", pattern: /(?<!\w)github_pat_\w{80,}/ },
   { name: "npm access token", pattern: /(?<!\w)npm_\w{36}(?!\w)/ },
   { name: "Slack token", pattern: /(?<![A-Za-z0-9-])xox[baprs]-[A-Za-z0-9-]{12,}/ },
-  { name: "AWS access key ID", pattern: /(?<![0-9A-Z])AKIA[0-9A-Z]{16}(?![0-9A-Z])/ },
+  { name: "AWS access key ID", pattern: /(?<!\w)AKIA[0-9A-Z]{16}(?!\w)/ },
   { name: "Fastmail app password (fm2_)", pattern: /(?<![A-Za-z0-9+/=])fm2_[A-Za-z0-9+/=]{20,}/ },
   { name: PEM_PATTERN_NAME, pattern: PRIVATE_KEY_BLOCK },
 ];

@@ -24,7 +24,7 @@ export const SECRET_REDACTED_NOTICE = 'I removed what looked like a key from you
 export const CREDENTIAL_CARD_GUIDANCE = 'Use the secure form to save keys, tokens, passwords, and secrets. Chat answers are sent to the assistant.';
 const REMOVED = '[token removed]';
 const INTERNAL_REMOVED = '[REDACTED:chat_secret]';
-const REDACTION_MARKER = /\[REDACTED:[^\]\r\n]+\]/g;
+const REDACTION_MARKER = /\[REDACTED:[^\[\]\r\n]+\]/g;
 /** A person's own template (`password={pwd}`) is read back as typed; logs and errors stay strict. */
 const chatPolicy = () => ({ additionalRules: CHAT_RULES, keepPlaceholders: true });
 const CHAT_RULES: readonly RedactionRule[] = [
@@ -34,7 +34,7 @@ const CHAT_RULES: readonly RedactionRule[] = [
   // would reach storage and model history. Only drop it once the shared rule covers that case.
   { kind: 'chat_key', pattern: /(?<!\w)xox[baprs]-[A-Za-z0-9-]{16,}/g, replacement: () => INTERNAL_REMOVED },
   // Explicit authorization syntax catches even short values. Exempt scheme descriptions in prose.
-  { kind: 'chat_bearer', pattern: /\bBearer[ \t]+(?!\[REDACTED)(?!(?:token|tokens|authentication|authorization|auth|scheme|credentials?)\b)[\w.~+\/=-]+/gi, replacement: () => 'Bearer ' + INTERNAL_REMOVED },
+  { kind: 'chat_bearer', pattern: /\bBearer[ \t]+(?!\[REDACTED)(?!(?:token|tokens|authentication|authorization|auth|scheme|credentials?)(?![\w.~+\/=-]))[\w.~+\/=-]+/gi, replacement: () => 'Bearer ' + INTERNAL_REMOVED },
 ];
 
 // Match URL spans before wrappers so an opaque segment in URL markup stays a location.
@@ -78,25 +78,31 @@ function redactOpaqueWords({ text, safeIds }: { readonly text: string; readonly 
   return { text: cleaned, redactions };
 }
 
-/** Masks recognisable secrets only (shared rules plus the chat rules above); paths, file names, ids and prose stay as typed.
- * With `safeIds`, also checks opaque words in wrappers or on their own lines. */
-export function redactUserText({ text }: { readonly text: string }, { secretField = false, safeIds }: RedactUserTextInputOptions = {}): UserTextRedaction {
+function preserveLiteralMarkers(text: string) {
   // Existing removal markers must survive a second pass through assignment rules (api_key=…).
+  // Reserve indices up front so a long input cannot force repeated scans or longer placeholders.
+  const reserved = new Set(Array.from(text.matchAll(/\[REDACTED:chat_literal_\d+\]/g), match => match[0]));
   const literalMarkers = new Map<string, string>();
   let unsafeMarkers = 0;
-  let literalPrefix = 'chat_literal_';
-  while (text.includes(literalPrefix)) literalPrefix += '_';
+  let nextIndex = 0;
   const protectedText = text.replace(REDACTION_MARKER, marker => {
-    // Marker syntax is user input too: only protect it after checking its contents, otherwise
-    // `[REDACTED:password=short]` bypasses storage and model-history redaction entirely.
+    // Check the input marker before protecting it so a label or credential inside is still masked.
     if (redactSecretShapes({ text: marker, policy: chatPolicy() }).redactions > 0) {
       unsafeMarkers += 1;
       return INTERNAL_REMOVED;
     }
-    const key = '[REDACTED:' + literalPrefix + literalMarkers.size + ']';
+    let key: string;
+    do { key = `[REDACTED:chat_literal_${nextIndex++}]`; } while (reserved.has(key));
     literalMarkers.set(key, marker);
     return key;
   }).replaceAll(REMOVED, INTERNAL_REMOVED);
+  return { protectedText, literalMarkers, unsafeMarkers };
+}
+
+/** Masks recognisable secrets only (shared rules plus the chat rules above); paths, file names, ids and prose stay as typed.
+ * With `safeIds`, also checks opaque words in wrappers or on their own lines. */
+export function redactUserText({ text }: { readonly text: string }, { secretField = false, safeIds }: RedactUserTextInputOptions = {}): UserTextRedaction {
+  const { protectedText, literalMarkers, unsafeMarkers } = preserveLiteralMarkers(text);
   const base = redactSecretShapes({ text: protectedText, policy: chatPolicy() });
   // The allowlist only applies to guesses, never to a recognizable key or labeled credential.
   const opaque = safeIds === undefined ? { text: base.text, redactions: 0 } : redactOpaqueWords({ text: base.text, safeIds });
