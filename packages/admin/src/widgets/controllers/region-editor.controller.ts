@@ -40,6 +40,12 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
       store.set({ patch: { placements: store.getSnapshot().placements.map(p => p.placementId === draft.placementId ? { ...p, widgetTitle: widget.title, widgetType: widget.widgetType } : p) } });
     }), fallback: undefined, step: 'read draft widget details' });
   }
+  async function refreshAfterSave({ ticket, saved }: { ticket: number; saved: AdminWidgetArea }) {
+    if (!isLiveRead({ ticket })) return;
+    store.set({ patch: { area: saved, message: t('Saved · version {version}').replace('{version}', String(saved.version)) } });
+    // A stale save must never mint a read generation that supersedes the new region's load.
+    if (isLiveRead({ ticket })) await readRegion();
+  }
   async function save(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     const { area, placements, loading, saving } = store.getSnapshot();
     if (!area || loading || saving) return;
@@ -47,10 +53,7 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
     store.set({ patch: { saving: true, message: null, error: null } });
     try {
       const { area: saved } = await api.mutateWidgetRegionPlacements({ regionKey, baseVersion: area.version, placements: placements.map(p => ({ placementId: p.placementId, widgetEntryId: p.widgetEntryId, enabled: p.enabled })) }, { signal: store.signal });
-      if (!isLiveRead({ ticket })) return;
-      store.set({ patch: { area: saved, message: t('Saved · version {version}').replace('{version}', String(saved.version)) } });
-      // A stale save must never mint a read generation that supersedes the new region's load.
-      if (isLiveRead({ ticket })) await readRegion();
+      await refreshAfterSave({ ticket, saved });
     } catch (error) {
       if (isLiveRead({ ticket })) store.set({ patch: { error: resolveWidgetRegionSaveError({ error }, { t }) } });
     } finally { if (isLiveRead({ ticket })) store.set({ patch: { saving: false } }); }

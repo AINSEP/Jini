@@ -19,6 +19,9 @@ export function createWidgetRegionsController({ api }: { api: AdminWidgetsPort }
       if (ticket === generation && !store.signal.aborted) store.set({ patch: { error: describeLoadError({ e: widgetApiError({ error }) ?? error, fallback: t('failed to load regions') }) } });
     }
   }
+  function recordBindError({ error }: { error: unknown }) {
+    store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('bind failed') }) } });
+  }
   async function bind(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     const { newRegionKey, binding } = store.getSnapshot();
     const regionKey = newRegionKey.trim();
@@ -31,7 +34,7 @@ export function createWidgetRegionsController({ api }: { api: AdminWidgetsPort }
       store.set({ patch: { newRegionKey: '' } });
       navigate?.(`/widgets/regions/${encodeURIComponent(regionKey)}`);
     } catch (error) {
-      if (isCurrent()) store.set({ patch: { error: describeApiError({ e: widgetApiError({ error }) ?? error, fallback: t('bind failed') }) } });
+      if (isCurrent()) recordBindError({ error });
     } finally { store.set({ patch: { binding: false } }); }
   }
   return {
