@@ -2,7 +2,7 @@
  * how a change applies and the run options they mean. Browser-safe and pure; hosts own storage. */
 import type { NativeCapabilities, RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 import { NATIVE_CAPABILITY_LABELS } from './native-capability-labels.js';
-import { createMcpOnlyToolPolicy, LOCAL_HOST_DEFAULT_PERMISSIONS, resolveNativeToolPolicy } from './core/native-tool-policy-presets.js';
+import { createMcpOnlyToolPolicy, LOCAL_HOST_DEFAULT_PERMISSIONS, resolveNativeToolPolicy } from './core/native-tool-presets.js';
 
 /** What a host stores. A switch the user never changed is absent and counts as on. */
 export type SavedAgentPermissions = Readonly<Partial<NativeCapabilities>>;

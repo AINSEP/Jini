@@ -16,18 +16,21 @@ it('shows stored switches, everything else on, and saves a change', async () => 
   expect(view.result.current.nativeToolPolicy?.nativeCapabilities?.shell).toBe(false);
 });
 
-it('shows a diagnostic reference when the switches could not be read', async () => {
-  const error = new Error('settings.json is not readable');
-  const store = { load: async () => { throw error; }, save: async () => undefined };
-  const reporter = { record: vi.fn(() => ({ errorId: 'ERR-1234-5678-9abc-def0' })) };
-  const view = renderHook(() => useAgentPermissions({ store, policy }, { reporter }));
+it('says why the switches could not be read', async () => {
+  const store = { load: async () => { throw new Error('settings.json is not readable'); }, save: async () => undefined };
+  const view = renderHook(() => useAgentPermissions({ store, policy }));
   await waitFor(() => expect(view.result.current.error)
-    .toBe('Could not load Agent permissions. (error ERR-1234-5678-9abc-def0)'));
-  expect(reporter.record).toHaveBeenCalledWith({
-    error,
-    step: 'Could not load Agent permissions.',
-    operation: 'chat.agent-permissions',
-  });
-  expect(view.result.current.error).not.toContain(error.message);
+    .toBe('Could not load Agent permissions: settings.json is not readable'));
   expect(view.result.current.enabled).toBe(false);
+});
+
+it('removes credentials and control sequences from a failed save', async () => {
+  const store = {
+    load: async () => ({}),
+    save: async () => { throw new Error(`Write was refused; password=fixture-secret ${String.fromCharCode(27)}[31mretry`); },
+  };
+  const view = renderHook(() => useAgentPermissions({ store, policy }));
+  await waitFor(() => expect(view.result.current.canEdit).toBe(true));
+  await act(async () => view.result.current.onChange({ key: 'shell', enabled: false }));
+  expect(view.result.current.error).toBe('Could not save Agent permissions: Write was refused; password=[redacted] retry');
 });

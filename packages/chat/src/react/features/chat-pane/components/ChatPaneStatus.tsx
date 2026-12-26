@@ -13,6 +13,11 @@ function openRuntimePicker({ currentTarget }: MouseEvent<HTMLButtonElement>): vo
   currentTarget.closest('.jini-chat-pane')?.querySelector<HTMLButtonElement>('.jini-composer .jini-runtime-trigger')?.click();
 }
 
+/** What was checked and what to do about it, under every form of the "no usable CLI" line. */
+function ChatPaneNoUsableCliHint({ t }: { t: (key: string) => string }): ReactNode {
+  return <span className="jini-chat-pane__error-hint">{t('None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.')}</span>;
+}
+
 function ChatPaneChooseAgentButton({ base, t }: { base: string | undefined; t: (key: string) => string }): ReactNode {
   return (
     <button
@@ -65,6 +70,7 @@ function ChatPaneNoUsableCliMessage({
       <div className="jini-chat-pane__error" role="alert">
         {t('No usable CLI is selected.')}
         {chooseAgent ? <>{' '}<ChatPaneChooseAgentButton base={chooseAgent.base} t={t} /></> : null}
+        {' '}<ChatPaneNoUsableCliHint t={t} />
       </div>
     );
   }
@@ -72,6 +78,7 @@ function ChatPaneNoUsableCliMessage({
     return (
       <div className="jini-chat-pane__error" role="alert">
         {t('No usable CLI is selected — switch to BYOK to use your own API key.')}
+        {' '}<ChatPaneNoUsableCliHint t={t} />
       </div>
     );
   }
@@ -85,6 +92,7 @@ function ChatPaneNoUsableCliMessage({
       >
         {t('Switch to BYOK')}
       </button>
+      {' '}<ChatPaneNoUsableCliHint t={t} />
     </div>
   );
 }

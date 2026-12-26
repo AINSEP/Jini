@@ -121,7 +121,5 @@ function planConsent({ host, keys }: { host: RunPlanHost; keys: RunConsentKey[] 
   return { verdict: 'ASK', keys, ...(host.isolationBlocked ? { why: 'isolation_blocked' as const } : {}) };
 }
 
-export {
-  createMcpOnlyToolPolicy, LOCAL_HOST_DEFAULT_PERMISSIONS, resolveNativeToolPolicy,
-} from './core/native-tool-policy-presets.js';
+export { createMcpOnlyToolPolicy, LOCAL_HOST_DEFAULT_PERMISSIONS, resolveNativeToolPolicy } from './core/native-tool-presets.js';
 export * from './native-delete-policy.js';
