@@ -1,3 +1,5 @@
+import { AGENT_BEHAVIOR_NAMESPACE } from "./agent-behavior.js";
+
 /** One key or an entire namespace governed by a host's agent-write policy. */
 export interface AgentSettingWriteRule {
   readonly namespace: string;
@@ -9,6 +11,7 @@ export interface AgentSettingWriteRule {
  * Schema validation bounds the value, not which key. Keep that original concern explicit:
  * telemetry must record a human decision; custom instructions modify the assistant itself. */
 export const AGENT_WRITE_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
+  { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "askBeforeBrowserPosting", reason: "Browser posting approval is a user permission" },
   { namespace: "core.privacy", reason: "Telemetry consent must record a human decision" },
   { namespace: "core.instructions", key: "custom", reason: "The assistant's own standing instructions are self-modification" },
 ];
