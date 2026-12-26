@@ -50,9 +50,9 @@ export function createSettingsSession(): SettingsSession {
     },
     grant: ({ partitionKey }) => {
       const current = grant({ partitionKey });
-      grants.set(partitionKey, current.revoked
-        ? { epoch: current.epoch + 1, revoked: false }
-        : current);
+      if (current.revoked) {
+        grants.set(partitionKey, { epoch: current.epoch + 1, revoked: false });
+      }
     },
     cursor: ({ partitionKey }) => cursors.get(partitionKey) ?? null,
     saveCursor: ({ partitionKey, seq }) => { cursors.set(partitionKey, seq); },
