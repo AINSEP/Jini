@@ -199,3 +199,42 @@ it('expires an idle read child and discards a failed one without retrying the ca
     vi.useRealTimers();
   }
 });
+
+it('does not open a replacement if the request is cancelled while the prior child closes', async () => {
+  const f = fixture(() => true);
+  const controller = new AbortController();
+  await f.api.call(f.request);
+  f.session.close.mockImplementationOnce(async () => { controller.abort(); });
+
+  const request = { ...f.request, workspaceId: 'other', signal: controller.signal };
+  await expect(f.api.call(request)).rejects.toThrow('Plugin request failed');
+  expect(f.open).toHaveBeenCalledTimes(1);
+  expect(f.session.close).toHaveBeenCalledTimes(1);
+});
+
+it('checks elapsed idle time even when the cleanup timer has not run', async () => {
+  const f = fixture(() => true);
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+  try {
+    await f.api.call(f.request);
+    clock.mockReturnValue(30_101);
+    await f.api.call(f.request);
+    expect(f.open).toHaveBeenCalledTimes(2);
+    expect(f.session.close).toHaveBeenCalledTimes(1);
+  } finally {
+    clock.mockRestore();
+    await f.api.closeIdleSession();
+  }
+});
+
+it('rechecks the revision when replacing an idle child after an asynchronous close', async () => {
+  const f = fixture(() => true);
+  await f.api.call(f.request);
+  f.session.close.mockImplementationOnce(async () => {
+    f.resolveRevision.mockResolvedValue({ ...revision, archiveDigest: 'changed' });
+  });
+
+  await expect(f.api.call({ ...f.request, workspaceId: 'other' })).rejects.toThrow('Plugin request failed');
+  expect(f.open).toHaveBeenCalledTimes(1);
+  expect(f.session.callTool).toHaveBeenCalledTimes(1);
+});

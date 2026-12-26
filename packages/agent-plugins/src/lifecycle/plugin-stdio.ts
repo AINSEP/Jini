@@ -35,7 +35,7 @@ function scrubResult(required: { value: unknown; env: Readonly<Record<string, st
 
 type SessionInput = { scope: PluginCallScope; launch: PluginStdioLaunch };
 const IDLE_SESSION_MS = 30_000;
-type IdleSession = SessionInput & { session: PluginStdioSession; timer: ReturnType<typeof setTimeout> };
+type IdleSession = SessionInput & { session: PluginStdioSession; expiresAt: number; timer: ReturnType<typeof setTimeout> };
 
 function createIdleSession() {
   let idle: IdleSession | undefined;
@@ -48,13 +48,17 @@ function createIdleSession() {
   async function close() {
     await take()?.session.close({});
   }
-  async function checkout(input: SessionInput, open: PluginStdioPorts['open']) {
+  async function checkout(input: SessionInput, open: PluginStdioPorts['open'], recheck: () => Promise<void>) {
     const previous = take();
     if (!previous) return open(input);
-    if (sameScope({ a: previous.scope, b: input.scope }) && isDeepStrictEqual(previous.launch, input.launch)) {
+    // A busy event loop can delay cleanup beyond the idle deadline.
+    if (performance.now() < previous.expiresAt &&
+        sameScope({ a: previous.scope, b: input.scope }) && isDeepStrictEqual(previous.launch, input.launch)) {
       return previous.session;
     }
     await previous.session.close({});
+    // The replacement may have been cancelled or disabled while closing the old child.
+    await recheck();
     return open(input);
   }
   async function retain(input: SessionInput, session: PluginStdioSession) {
@@ -65,7 +69,7 @@ function createIdleSession() {
       void close().catch(() => {});
     }, IDLE_SESSION_MS);
     timer.unref();
-    idle = { ...input, session, timer };
+    idle = { ...input, session, timer, expiresAt: performance.now() + IDLE_SESSION_MS };
   }
   return { checkout, retain, close };
 }
@@ -104,7 +108,11 @@ export function createPluginStdioCaller(required: PluginStdioPorts, options: {
   }
   async function runSession(input: PluginStdioRequest, prepared: SessionInput, reuse: boolean, started: number) {
     const { scope, launch } = prepared;
-    const session = await (reuse ? idle.checkout(prepared, request => required.open(request)) : required.open(prepared));
+    const open = (request: SessionInput) => {
+      input.signal.throwIfAborted();
+      return required.open(request);
+    };
+    const session = await (reuse ? idle.checkout(prepared, open, () => verifyLaunch(prepared)) : open(prepared));
     let keep = false;
     try {
       input.signal.throwIfAborted();
