@@ -33,8 +33,6 @@ import type { QueryKey } from '@jini-ai/core/fetch';
 import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorTarget, Locale, SettingsDialogTab, AdminKitComponents, KitCodeHighlighter } from './kit-components.js';
 import { resolveAdminKit, type AdminKitInput } from './kit-validation.js';
 export type * from './kit-components.js';
-export { assertAdminKit, validateAdminKit } from './kit-validation.js';
-export type { AdminKitInput, AdminKitIssue } from './kit-validation.js';
 
 /* ---------- hooks ---------- */
 type Action = (required: Record<string, never>, optional?: Record<string, never>) => void;
@@ -591,3 +589,8 @@ export function useAdminKitValues(_required: Record<string, never> = {}, _option
 
 export type * from './kit-admin-surfaces.js';
 export type { MediaProviderCatalogPolicy, MediaProviderOption };
+
+/* ---------- kit validation ---------- */
+// Kept last: the capability manifest names this entry after its first verb export, which must stay `useAdminKit`.
+export { assertAdminKit, validateAdminKit } from './kit-validation.js';
+export type { AdminKitInput, AdminKitIssue } from './kit-validation.js';

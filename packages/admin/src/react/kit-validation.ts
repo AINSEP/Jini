@@ -118,7 +118,7 @@ export interface AdminKitIssue {
   readonly expected: Kind | 'object';
 }
 
-const componentTags = new Set<unknown>([Symbol.for('react.forward_ref'), Symbol.for('react.memo'), Symbol.for('react.lazy')]);
+const componentTags: ReadonlySet<unknown> = new Set([Symbol.for('react.forward_ref'), Symbol.for('react.memo'), Symbol.for('react.lazy')]);
 
 function isDictionaries(value: unknown): value is KitDictionaries {
   const input = { value };
