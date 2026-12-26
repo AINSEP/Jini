@@ -53,10 +53,10 @@ import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
 import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
 import { compileToolSchema, inspectCommand } from './command-validation.js';
-import { isCommandRefusal, type CommandRefusal } from './command-refusal.js';
+import { isCommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
-import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
+import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, readDaemonRefusalCopy, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
 import { bestEffort, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
@@ -523,7 +523,10 @@ function daemonRefusalResult({ error, ctx }: { error: DaemonHttpError; ctx: McpT
     const message = safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx }));
     return errorResult({ message: formatIncidentCopy({ message, reference: id === UNAVAILABLE_ERROR_ID ? undefined : id }) });
   }
-  const result = errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) });
+  const refusal = readDaemonRefusalCopy({ error });
+  const result = refusal === undefined
+    ? errorResult({ message: safeDiagnostic({ text: error.message }, daemonCallOptions({ ctx })) })
+    : commandRefusalResult({ refusal, ctx });
   return includeRefusalRecordIds(result, error.recordIds);
 }
 
@@ -556,7 +559,9 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
   return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
 }
 
-function commandRefusalResult({ refusal, ctx }: { refusal: CommandRefusal; ctx: McpToolContext }): CallToolResult {
+function commandRefusalResult({ refusal, ctx }: {
+  refusal: { code: string; message: string; userAction?: string | undefined }; ctx: McpToolContext;
+}): CallToolResult {
   const options = daemonCallOptions({ ctx });
   const safe = (text: string) => safeDiagnostic({ text }, options);
   const { code, message, userAction } = refusal;

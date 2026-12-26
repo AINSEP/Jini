@@ -10,6 +10,7 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import type { ToolExecutionResult } from '../../tool-executor-types.js';
 import { createFakeChild, createDef, stopResult, flush } from './r8a-rig.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
+import type { LiveTurn } from '../live-chat/session.js';
 import type { AgentStreamSink } from '../../ports/agent-runtime.js';
 import type { ObjectStore } from '@jini-ai/core/object-store';
 
@@ -63,6 +64,41 @@ async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[
   };
   return { ctx, child, lifecycle, runId: run.id, events };
 }
+
+it.each([true, false])('publishes a live turn session only for a persistent home (scratch: %s)', async scratchSession => {
+  const sessionId = 'live-thread';
+  const attach = vi.fn<LiveTurn['attach']>();
+  const rig = await fixture({
+    scratchSession,
+    def: createDef({ id: 'codex', eventParser: 'codex', streamFormat: 'json-event-stream' }),
+    streamFormat: 'json-event-stream',
+    warm: { sessionId, ownerMessageId: 'turn', attach, complete() {}, peer() {}, stop: async () => {} },
+  });
+  wireChildLifecycle(rig.ctx);
+  const [sink] = attach.mock.calls[0]!;
+  // The live turn already knows its thread ID before the stream reports it.
+  for (const frame of [
+    { type: 'thread.started', thread_id: sessionId },
+    ...['call-1', 'call-2'].map(id => ({ type: 'item.completed',
+      item: { type: 'mcp_tool_call', id, server: 'fixture', tool: 'read', status: 'failed', error: { message: 'Try another input.' } } })),
+    { type: 'item.completed', item: { type: 'agent_message', text: 'Reply after tool refusals.' } },
+  ]) {
+    sink.stdout(JSON.stringify(frame) + '\n');
+  }
+  await sink.finish(0, null);
+  const checkpoint = rig.events.find(event => event.kind === 'agent' && event.payload.type === 'status');
+  const end = rig.events.find(event => event.kind === 'end');
+  expect(rig.events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result' && event.payload.isError)).toHaveLength(2);
+  expect(checkpoint).toMatchObject({ payload: { label: 'initializing' } });
+  expect(end).toMatchObject({ payload: { status: 'succeeded', resumable: false } });
+  if (scratchSession) {
+    expect(checkpoint?.payload).not.toHaveProperty('sessionId');
+    expect(end?.payload).not.toHaveProperty('sessionRef');
+  } else {
+    expect(checkpoint).toMatchObject({ payload: { sessionId } });
+    expect(end).toMatchObject({ payload: { sessionRef: sessionId } });
+  }
+});
 
 it.each([true, false])('keeps OpenCode requested and observed models distinct (receipt: %s)', async hasReceipt => {
   const model = 'opencode/free-model';
