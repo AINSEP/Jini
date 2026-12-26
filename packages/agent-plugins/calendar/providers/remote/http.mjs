@@ -39,12 +39,15 @@ async function readResponse(body) {
       if (bytes > maxResponseBytes) throw new Error('Use a smaller calendar page or time range.');
       chunks.push(value);
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
   } finally {
-    await reader.cancel();
+    // Cleanup must preserve the read outcome even if the provider fails to cancel.
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 
+/** @returns {RequestInit} */
 function requestOptions({ method, body, etag, signal, token }) {
   const headers = { accept: 'application/json', authorization: 'Bearer ' + token };
   if (body !== undefined) headers['content-type'] = 'application/json';
@@ -60,7 +63,7 @@ function requestOptions({ method, body, etag, signal, token }) {
 export async function request({ path, query, method = 'GET', body, etag }, { token, signal, fetch = globalThis.fetch }) {
   // Concatenate the operation path so an absolute-looking value cannot replace the provider origin.
   const url = new URL(base + path);
-  url.search = new URLSearchParams(query);
+  url.search = new URLSearchParams(query).toString();
   const response = await fetch(url, requestOptions({ method, body, etag, signal, token }));
   if (!response.ok || !response.body) {
     await response.body?.cancel();

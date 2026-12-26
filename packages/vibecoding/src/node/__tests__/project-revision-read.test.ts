@@ -117,6 +117,8 @@ test('metadata-only open and capture read changed files, and bulk reads load onl
   const read = await project.readRevision({ revisionId: captured.revisionId, paths: ['index.ts'] });
   expect({ ...read.parts }).toEqual({ 'index.ts': 'changed' });
   expect(read.binaries).toEqual([]);
+  const empty = await project.readRevision({ revisionId: captured.revisionId, paths: [] });
+  expect(empty).toMatchObject({ parts: {}, binaries: [] });
   await expect(project.readRevision({ revisionId: captured.revisionId })).rejects.toMatchObject({ code: 'CORRUPT' });
 });
 

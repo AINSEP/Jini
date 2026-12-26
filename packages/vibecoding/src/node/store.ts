@@ -355,7 +355,7 @@ async function scanFile(context: StoreContext, { path, previous, observed, verif
 /** A metadata capture trusts the unchanged fingerprint already bound to the manifest.
  * Exact content reads still authenticate object bytes against that manifest. */
 async function reuseObjectMetadata(context: StoreContext, file: ManifestFile): Promise<{ file: ManifestFile }> {
-  const info = await statIfPresent(context.objectPath(file.hash));
+  const info = await lstatIfPresent(context.objectPath(file.hash));
   if (!info?.isFile() || info.size !== file.size) corrupt('referenced object is missing or has the wrong size');
   return { file };
 }
