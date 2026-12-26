@@ -61,7 +61,7 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError, to
     case 'text':
       if (typeof obj.delta !== 'string') throw new Error('Invalid text frame');
       return { event: { kind: 'text', text: obj.delta } };
-    case 'error': return { error: chatResponseError(obj, () => streamError) };
+    case 'error': return { error: streamFrameError(obj, streamError) };
     case 'end': return mapEndFrame(obj, streamError);
     default:
       if (frame.event === directiveEventName) return { event: { kind: 'ext', name: directiveEventName, data } };
@@ -94,10 +94,14 @@ export function resolveChatEndError({ status, message }: { status: unknown; mess
   return UNSUCCESSFUL_ENDS.has(status) ? new Error(message) : undefined;
 }
 
+function streamFrameError(frame: Record<string, unknown>, streamError: string): Error {
+  return chatResponseError(frame, () => nonEmptyString(frame.message) ?? streamError);
+}
+
 function mapEndFrame(frame: Record<string, unknown>, streamError: string): FetchSseFrameResult {
-  const error = resolveChatEndError({ status: frame.status ?? frame.reason, message: nonEmptyString(frame.message) ?? streamError });
-  if (error === undefined) return { done: true };
   const status = frame.status ?? frame.reason;
+  if (!UNSUCCESSFUL_ENDS.has(status)) return { done: true };
+  const error = streamFrameError(frame, streamError);
   return status === 'cancelled' || status === 'canceled' ? { done: true, error, canceled: true } : { done: true, error };
 }
 

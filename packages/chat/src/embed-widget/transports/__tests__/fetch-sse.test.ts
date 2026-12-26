@@ -164,6 +164,17 @@ describe("createTransport", () => {
     assert.deepEqual(events, []);
   });
 
+  it.each([
+    sseFrame("end", { status: "failed", error: { code: "LIMIT", message: "slow down", details: { errorId: "ref" } } }),
+    sseFrame("error", { message: "slow down", error: { code: "LIMIT" }, errorId: "ref" }),
+  ])("preserves structured failure details from %s", async frame => {
+    fetchPort = async () => streamResponse([frame]);
+    const { handlers, donePromise, errors } = makeHandlers();
+    await transport.startRun(baseInput([userMessage("hello")]), handlers);
+    await donePromise;
+    assert.deepEqual(errors, [Object.assign(new Error("slow down (error ref)"), { code: "LIMIT" })]);
+  });
+
   it("keeps the explicit error when a failed end frame follows it", async () => {
     fetchPort = async () => streamResponse([
       sseFrame("error", { message: "specific failure" }), sseFrame("end", { status: "failed" }),
