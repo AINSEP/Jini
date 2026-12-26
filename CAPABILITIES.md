@@ -1543,8 +1543,8 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
-| `@jini-ai/agent-plugins/memory` | Removable host-bound memory plugin with typed records, recall, tool lessons, profiles, chat summaries and pruning. | Plugin manifest |
-| `@jini-ai/agent-plugins/memory/*` | Host binding, borrowed SQLite store, admin view, importer and guidance assets. | Shipped plugin files |
+| `@jini-ai/agent-plugins/agent-memory` | Removable host-bound memory plugin with typed records, recall, tool lessons, profiles, chat summaries and pruning. | Plugin manifest |
+| `@jini-ai/agent-plugins/agent-memory/*` | Host binding, borrowed SQLite store, admin view, importer and guidance assets. | Shipped plugin files |
 | `@jini-ai/agent-plugins/office` | Office plugin manifest with piece routes and workspace tool groups. | Plugin manifest |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
 | `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |

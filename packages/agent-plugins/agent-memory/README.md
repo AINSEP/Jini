@@ -9,7 +9,7 @@ host's SQLite schema version intact.
 ## Connect the host
 
 Bind the enabled plugin's `createMemoryPlugin` from
-`@jini-ai/agent-plugins/memory/dist/recall.js` in application composition. Supply the host's
+`@jini-ai/agent-plugins/agent-memory/dist/recall.js` in application composition. Supply the host's
 better-sqlite3 connection, its IANA time zone and the authenticated owner. Omit the binding when
 the plugin is absent or disabled. Disabling it removes the runtime contributions and leaves the
 data available if the plugin is re-enabled.
@@ -56,7 +56,7 @@ uses its own approval card.
 
 ## Mount the page and schedule maintenance
 
-Mount `MemoryRecordsPage` from `@jini-ai/agent-plugins/memory/dist/react.js` with the host's
+Mount `MemoryRecordsPage` from `@jini-ai/agent-plugins/agent-memory/dist/react.js` with the host's
 admin kit and authenticated API. Bind `list`, `listFields`, `read`, `save`, `delete` and
 `restore` to the matching store operations with the caller's user and app IDs. Forward
 `includeDeleted` to `read` and bind the save author on the server. Supply `lastTidyReport` from
@@ -90,7 +90,7 @@ A supplied `fields` array replaces the record's field collection. `between` incl
 bounds. Lists sort lexicographically by their typed elements, with a shorter equal prefix first.
 Missing values sort last and equal values have a consistent order.
 
-Use `importMarkdownMemory` from `@jini-ai/agent-plugins/memory/dist/import.js` with the store
+Use `importMarkdownMemory` from `@jini-ai/agent-plugins/agent-memory/dist/import.js` with the store
 and either `{ legacy: markdownNoteStore, dataDir }` or `{ folder }`. Repeat runs use paths
 relative to the source. Set `sourceKey` to distinguish independent sources whose relative paths
 overlap. A transaction applies the staged imports, with errors reported per file. Recognizable
