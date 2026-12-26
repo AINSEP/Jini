@@ -1,4 +1,5 @@
 import { isExif, malformed, scrubExif } from './exif.js';
+import { assertIccProfile } from './icc.js';
 
 const APP0 = 0xe0;
 const APP1 = 0xe1;
@@ -77,7 +78,31 @@ function jpegSegment(bytes: Buffer, start: number) {
   return { marker, data, end: marker === SOS ? scanEnd(bytes, end) : end };
 }
 
-function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: { exif: boolean }, allow: ReadonlySet<number>): Buffer | undefined {
+interface JpegMetadata {
+  exif: boolean;
+  profileCount: number;
+  profileParts: Map<number, Buffer>;
+}
+
+function rememberProfilePart(data: Buffer, metadata: JpegMetadata): void {
+  const index = data[12];
+  const total = data[13];
+  if (data.length < 15 || !index || !total || index > total) malformed();
+  if (metadata.profileCount && metadata.profileCount !== total) malformed();
+  if (metadata.profileParts.has(index)) malformed();
+  metadata.profileCount = total;
+  metadata.profileParts.set(index, data.subarray(14));
+}
+
+function assertJpegProfile(metadata: JpegMetadata): void {
+  const { profileCount, profileParts } = metadata;
+  if (!profileCount) return;
+  if (profileCount !== profileParts.size) malformed();
+  const parts = Array.from({ length: profileCount }, (_, index) => profileParts.get(index + 1) ?? malformed());
+  assertIccProfile(Buffer.concat(parts));
+}
+
+function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: JpegMetadata, allow: ReadonlySet<number>): Buffer | undefined {
   if (marker === APP1 && isExif(data)) {
     if (seen.exif) return malformed();
     seen.exif = true;
@@ -85,25 +110,27 @@ function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: {
   }
   if (!keepSegment(marker, data)) return undefined;
   if (marker === APP0) return jfifSegment(data, buffer);
+  if (marker === APP2) rememberProfilePart(data, seen);
   if (marker === APP14 && data.length !== ADOBE_LENGTH) return malformed();
   return buffer;
 }
 
-function finishJpeg(bytes: Buffer, start: number, end: number, scanned: boolean, chunks: Buffer[]): Buffer {
+function finishJpeg(bytes: Buffer, start: number, end: number, scanned: boolean, chunks: Buffer[], seen: JpegMetadata): Buffer {
   if (!scanned || end !== bytes.length) return malformed();
+  assertJpegProfile(seen);
   return Buffer.concat([...chunks, bytes.subarray(start)]);
 }
 
 export function stripJpeg(bytes: Buffer, allow: ReadonlySet<number>): Buffer {
   const chunks = [bytes.subarray(0, 2)];
-  const seen = { exif: false };
+  const seen: JpegMetadata = { exif: false, profileCount: 0, profileParts: new Map() };
   let scanned = false;
   let segments = 0;
   for (let start = 2; start < bytes.length;) {
     segments += 1;
     if (segments > 65_536) return malformed();
     const { marker, data, end } = jpegSegment(bytes, start);
-    if (marker === EOI) return finishJpeg(bytes, start, end, scanned, chunks);
+    if (marker === EOI) return finishJpeg(bytes, start, end, scanned, chunks, seen);
     if (marker === SOS) scanned = true;
     const segment = jpegOutputSegment(marker, data, bytes.subarray(start, end), seen, allow);
     if (segment) chunks.push(segment);

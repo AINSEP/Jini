@@ -1,4 +1,5 @@
 import { malformed } from './exif.js';
+import { assertIccProfile } from './icc.js';
 
 function colorTableLength(flags: number): number {
   return flags & 0x80 ? 3 * (2 << (flags & 7)) : 0;
@@ -28,11 +29,27 @@ function loopEnd(bytes: Buffer, start: number): number {
   return start + 5;
 }
 
+function assertGifProfile(bytes: Buffer, start: number, end: number): void {
+  const profile = Buffer.alloc(end - start - 1);
+  let written = 0;
+  for (let at = start; at < end - 1;) {
+    const size = bytes[at]!;
+    bytes.copy(profile, written, at + 1, at + 1 + size);
+    written += size;
+    at += size + 1;
+  }
+  assertIccProfile(profile.subarray(0, written));
+}
+
 function applicationExtension(bytes: Buffer, data: number): { keep: boolean; end: number } {
   const application = bytes.toString('latin1', data, data + 11);
   if (application === 'NETSCAPE2.0' || application === 'ANIMEXTS1.0') return { keep: true, end: loopEnd(bytes, data + 11) };
   // The colour profile is the one other application block that changes how the picture looks.
-  return { keep: application === 'ICCRGBG1012', end: subBlocksEnd(bytes, data + 11) };
+  const start = data + 11;
+  const end = subBlocksEnd(bytes, start);
+  const keep = application === 'ICCRGBG1012';
+  if (keep) assertGifProfile(bytes, start, end);
+  return { keep, end };
 }
 
 function gifExtension(bytes: Buffer, start: number): { keep: boolean; end: number } {

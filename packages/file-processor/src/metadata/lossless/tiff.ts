@@ -1,4 +1,5 @@
 import { malformed } from './exif.js';
+import { assertIccProfile } from './icc.js';
 
 const ORIENTATION = 274;
 const ICC = 34675;
@@ -11,6 +12,7 @@ const IMAGE_TAGS = new Set([
   529, 530, 531, 532,
 ]);
 // Opaque maker directories and obsolete JPEG offsets cannot be copied as ordinary EXIF values.
+const IMAGE_STORAGE_TAGS = new Set([273, 279, 324, 325, 347]);
 const UNSAFE_TAGS = new Set([288, 289, 513, 514, 519, 520, 521, 37500]);
 
 interface Range { start: number; end: number }
@@ -148,13 +150,20 @@ function validateImageField({ tag, type, count }: Field): boolean {
   return true;
 }
 
+function validateProfile(tiff: Layout, field: Field): true {
+  if (field.type !== 1 && field.type !== 7) return malformed();
+  assertIccProfile(tiff.bytes.subarray(field.start, field.end));
+  return true;
+}
+
 function keepField(tiff: Layout, field: Field, image: boolean, allow: ReadonlySet<number>): boolean {
   const { tag, type } = field;
   if (tag === ORIENTATION) return validateOrientation(tiff, field);
-  if (tag === ICC) return [1, 7].includes(type) || malformed();
+  if (tag === ICC) return validateProfile(tiff, field);
   if (LINKS.has(tag)) return true;
   if (UNSAFE_TAGS.has(tag) || type === 13) return false;
-  if (IMAGE_TAGS.has(tag)) return image && validateImageField(field);
+  if (image && IMAGE_TAGS.has(tag)) return validateImageField(field);
+  if (IMAGE_STORAGE_TAGS.has(tag)) return false;
   return allow.has(tag);
 }
 

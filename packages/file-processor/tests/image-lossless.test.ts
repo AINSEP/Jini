@@ -170,6 +170,7 @@ function tiffFixture(order: 'II' | 'MM', profile: Buffer, embedded = false) {
   const imageTags: Tag[] = [[256, 3, 1, 1], [257, 3, 1, 1], [258, 3, 1, 8], [259, 3, 1, 8],
     [262, 3, 1, 1], [273, 4, 1, 470], [277, 3, 1, 1], [278, 4, 1, 1], [279, 4, 1, pixels.length]];
   const sharedTags: Tag[] = [[271, 2, 8, 420], [274, 3, 1, 6], [34665, 4, 1, 208]];
+  if (embedded) sharedTags.push([282, 5, 1, 480]);
   if (profile.length) sharedTags.push([34675, 7, profile.length, 512]);
   const tags = [...(embedded ? [] : imageTags), ...sharedTags].sort(([a], [b]) => a - b);
   bytes.write(order);
@@ -183,6 +184,8 @@ function tiffFixture(order: 'II' | 'MM', profile: Buffer, embedded = false) {
   bytes.write('lens-id\0', 440);
   bytes.write('artist!\0', 450);
   bytes.write('padding', 460);
+  long(480, 72);
+  long(484, 1);
   if (!embedded) pixels.copy(bytes, 470);
   profile.copy(bytes, 512);
   bytes.write('trailer', 512 + profile.length);
@@ -209,11 +212,13 @@ it.each(['II', 'MM'] as const)('keeps expressly allowed fields in linked %s JPEG
   const marker = Buffer.from([0xff, 0xe1, 0, 0]);
   marker.writeUInt16BE(exif.length + 2, 2);
   const input = Buffer.concat([jpeg.subarray(0, 2), marker, exif, jpeg.subarray(2)]);
-  const output = Buffer.from(await stripImageMetadataLosslessly({ bytes: input }, { allowedExifTags: [315, 36867] }));
+  const output = Buffer.from(await stripImageMetadataLosslessly({ bytes: input }, { allowedExifTags: [282, 315, 36867] }));
   const metadata = await sharp(output).metadata();
   expect(metadata.orientation).toBe(6);
   expect(metadata.exif?.includes('allowed')).toBe(true);
   expect(metadata.exif?.includes('artist!')).toBe(true);
+  // XResolution has rendering semantics in standalone TIFF and is opt-in here.
+  expect(metadata.exif?.subarray(486, 494)).toEqual(bytes.subarray(480, 488));
   for (const text of ['camera!', 'lens-id', 'padding', 'trailer']) expect(metadata.exif?.includes(text)).toBe(false);
   expect(pictureBytes(output, 'jpeg')).toEqual(pictureBytes(jpeg, 'jpeg'));
 });
@@ -279,4 +284,90 @@ it('reports malformed directory cycles, lying lengths and truncated payloads wit
   }
   await expect(stripImageMetadataLosslessly({ bytes: new Uint8Array(32 * 1024 * 1024 + 1) }))
     .rejects.toMatchObject({ code: 'size-limit' });
+});
+
+function jpegProfilePart(index: number, count: number, bytes: Buffer): Buffer {
+  const header = Buffer.from([0xff, 0xe2, 0, 0]);
+  header.writeUInt16BE(bytes.length + 16, 2);
+  return Buffer.concat([header, Buffer.from('ICC_PROFILE\0'), Buffer.from([index, count]), bytes]);
+}
+
+it('keeps split JPEG profiles intact and rejects incomplete, duplicate or oversized profile payloads', async () => {
+  const jpeg = await image().jpeg().toBuffer();
+  const icc = (await sharp(await image().withMetadata().jpeg().toBuffer()).metadata()).icc!;
+  const first = jpegProfilePart(1, 2, icc.subarray(0, 128));
+  const second = jpegProfilePart(2, 2, icc.subarray(128));
+  const withProfile = (...parts: Buffer[]) => Buffer.concat([jpeg.subarray(0, 2), ...parts, jpeg.subarray(2)]);
+  const complete = withProfile(second, first);
+  expect(await stripImageMetadataLosslessly({ bytes: complete })).toEqual(complete);
+  for (const bytes of [
+    withProfile(first),
+    withProfile(first, first, second),
+    withProfile(jpegProfilePart(1, 1, Buffer.from('untyped bytes'))),
+    withProfile(jpegProfilePart(1, 1, Buffer.concat([icc, Buffer.from('extra')]))),
+  ]) {
+    await expect(stripImageMetadataLosslessly({ bytes })).rejects.toMatchObject({ code: 'invalid-image' });
+  }
+});
+
+it('verifies ICC payload size and compressed stream boundaries in TIFF, GIF and PNG', async () => {
+  const icc = (await sharp(await image().withMetadata().jpeg().toBuffer()).metadata()).icc!;
+  const gif = await image().gif().toBuffer();
+  const png = await image().png().toBuffer();
+  const tail = Buffer.from('extra');
+  const withGifProfile = (profile: Buffer) => {
+    const blocks = [];
+    for (let at = 0; at < profile.length; at += 255) {
+      const part = profile.subarray(at, at + 255);
+      blocks.push(Buffer.from([part.length]), part);
+    }
+    return Buffer.concat([
+      gif.subarray(0, -1), Buffer.from([0x21, 0xff, 11]), Buffer.from('ICCRGBG1012'),
+      ...blocks, Buffer.from([0]), gif.subarray(-1),
+    ]);
+  };
+  const withPngProfile = (compressed: Buffer) => Buffer.concat([
+    png.subarray(0, 33), pngChunk('iCCP', Buffer.concat([Buffer.from('icc\0\0'), compressed])), png.subarray(33),
+  ]);
+  const validGif = withGifProfile(icc);
+  const validPng = withPngProfile(deflateSync(icc));
+  expect(await stripImageMetadataLosslessly({ bytes: validGif })).toEqual(validGif);
+  expect(await stripImageMetadataLosslessly({ bytes: validPng })).toEqual(validPng);
+
+  const paddedProfile = Buffer.concat([icc, tail]);
+  const relabeledProfile = Buffer.from(paddedProfile);
+  relabeledProfile.writeUInt32BE(relabeledProfile.length);
+  for (const bytes of [
+    tiffFixture('II', paddedProfile).bytes,
+    withGifProfile(relabeledProfile),
+    withPngProfile(Buffer.concat([deflateSync(icc), tail])),
+  ]) {
+    await expect(stripImageMetadataLosslessly({ bytes })).rejects.toMatchObject({ code: 'invalid-image' });
+  }
+});
+
+it('checks WebP still-picture and animation layouts even when a decoder ignores extra picture data', async () => {
+  const still = await image().webp().toBuffer();
+  const picture = still.subarray(12);
+  const webp = (...chunks: Buffer[]) => riffChunk('RIFF', Buffer.concat([Buffer.from('WEBP'), ...chunks]));
+  const extended = (flags: number) => riffChunk('VP8X', Buffer.from([flags, 0, 0, 0, 3, 0, 0, 2, 0, 0]));
+  const control = riffChunk('ANIM', Buffer.alloc(6));
+  const frame = (x: number) => riffChunk('ANMF', Buffer.concat([
+    Buffer.from([x, 0, 0, 0, 0, 0, 3, 0, 0, 2, 0, 0, 100, 0, 0, 0]), picture,
+  ]));
+  for (const bytes of [
+    webp(picture, picture),
+    webp(extended(0x02), control, picture),
+    webp(extended(0x02), control, frame(1)),
+    webp(extended(0x02), control, frame(0), picture),
+    webp(extended(0x20), riffChunk('ICCP', Buffer.from('untyped bytes')), picture),
+  ]) {
+    await expect(stripImageMetadataLosslessly({ bytes })).rejects.toMatchObject({ code: 'invalid-image' });
+  }
+
+  const alpha = riffChunk('ALPH', Buffer.alloc(13, 0).fill(0x80, 1));
+  const withAlpha = webp(extended(0x10), alpha, picture);
+  expect(await stripImageMetadataLosslessly({ bytes: withAlpha })).toEqual(withAlpha);
+  await expect(stripImageMetadataLosslessly({ bytes: webp(extended(0), alpha, picture) }))
+    .rejects.toMatchObject({ code: 'invalid-image' });
 });

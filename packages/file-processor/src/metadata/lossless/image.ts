@@ -55,9 +55,9 @@ export async function stripImageMetadataLosslessly(
   const allow = allowedTags(allowedExifTags);
   const output = stripContainer(Buffer.from(bytes), allow);
   assertScrubbedContainer(output, allow);
+  if (isPng(output)) await assertPngImageData(output);
   await assertImageDecodes({ bytes: output }).catch((cause: unknown) => {
     throw new ImageMetadataScrubError('invalid-image', { cause });
   });
-  if (isPng(output)) await assertPngImageData(output);
   return output;
 }
