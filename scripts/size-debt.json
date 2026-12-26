@@ -74,7 +74,7 @@
     "function": "createCookieConsent",
     "line": 26,
     "rule": "max-lines-per-function",
-    "value": 133
+    "value": 132
   },
   {
     "file": "packages/ui/src/features/connectors/components/ConnectorDetailDrawer.tsx",
@@ -102,7 +102,7 @@
     "function": "useAnnotationCanvas",
     "line": 179,
     "rule": "max-lines-per-function",
-    "value": 737
+    "value": 735
   },
   {
     "file": "packages/canvas/src/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
