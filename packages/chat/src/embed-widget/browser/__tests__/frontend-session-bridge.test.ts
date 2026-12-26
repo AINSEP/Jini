@@ -545,3 +545,28 @@ it('a reopen that throws rejects the rebind and retires run work claimed while d
   expect(bridge.bindToken()).toBeUndefined();
   bridge.close();
 });
+
+it('closes the attachment whose answer was forbidden, so the waiting call ends, then attaches again', async () => {
+  const { bridge, sources, frame } = forbiddenHarness();
+  try {
+    frame(0, { type: 'attached', sessionId: 's', bindToken: 'token' });
+    await bridge.ready;
+    frame(0, { type: 'invocation', invocationId: 'i', capabilityId: 'fixture.read', input: {} });
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    expect(sources[0]!.close).toHaveBeenCalledTimes(1);
+    expect(bridge.bindToken()).toBeUndefined();
+  } finally { bridge.close(); }
+});
+
+function forbiddenHarness() {
+  const sources: Array<EventTarget & { close: ReturnType<typeof vi.fn> }> = [];
+  const bridge = createFrontendSessionBridge({ baseUrl: '', fetch: vi.fn<typeof fetch>(async () => new Response(null, { status: 403 })),
+    openStream: () => {
+      const source = Object.assign(new EventTarget(), { close: vi.fn() });
+      sources.push(source);
+      return { addEventListener: source.addEventListener.bind(source) as EventSource['addEventListener'], close: source.close };
+    },
+  }, { executors: { 'fixture.': async () => 'answer' }, onError: () => {} });
+  const frame = (index: number, data: unknown) => sources[index]!.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(data) }));
+  return { bridge, sources, frame };
+}
