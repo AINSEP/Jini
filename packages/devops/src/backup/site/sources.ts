@@ -1,3 +1,4 @@
+import type { RepositoryMediaSource } from "./repository-media.js";
 import { reportBackupFailure, snapshotFailure, type BackupDiagnostics } from "./source-diagnostics.js";
 import { createHash } from "node:crypto";
 import type { BigIntStats, Dirent, Stats } from "node:fs";
@@ -129,6 +130,8 @@ export interface SiteBackupSources {
    *  answers `true` the uploads folder is not walked (it is not where media lives) and the scope
    *  note is written, exactly as for a `null` {@link mediaUploadsDir}. */
   readonly isMediaRemote?: () => Promise<boolean>;
+  /** Workspace-scoped originals and renditions with the same upload keys used by a local restore. */
+  readonly repositoryMedia?: RepositoryMediaSource;
   readonly themesDir: string;
   /** The installer's own layout (`features/agent-plugins/layout.ts`), never a re-derived path: every
    *  plugin folder the backup reads comes from the same helpers `install.ts` writes through, so a
@@ -654,7 +657,7 @@ export function formatByteSize({ bytes }: { bytes: number }, _optional: Record<s
  *
  * @complexity O(n).
  */
-export function skipOversizedFiles({ files, host }: { files: readonly PlannedDiskFile[]; host: SiteBackupHostLimit }, _optional: Record<string, never> = {}): { files: PlannedDiskFile[]; skipped: SkippedSiteBackupFile[] } {
+export function skipOversizedFiles<T extends { path: string; bytes: number }>({ files, host }: { files: readonly T[]; host: SiteBackupHostLimit }, _optional: Record<string, never> = {}): { files: T[]; skipped: SkippedSiteBackupFile[] } {
   const maxFileBytes = host.maxFileBytes;
   if (maxFileBytes === undefined) return { files: [...files], skipped: [] };
   const skipped = files

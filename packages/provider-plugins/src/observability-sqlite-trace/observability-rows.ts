@@ -92,12 +92,16 @@ export function errorStatement({ input, settings, blank }: { input: TraceErrorRe
   } });
 }
 
+function machineLoad(value: number | undefined): number | null {
+  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 /** One resource sample; a repeated ts/role/pid in the same context is the same reading and updates in place. */
 export function resourceSampleStatement({ input, settings }: { input: ResourceSampleRecord; settings: RowSettings }): Statement {
   return upsert({ table: 'resource_samples', conflictOn: [], row: {
     ...settings.tags, ts: input.ts, role: input.role, pid: input.pid,
     rss: input.rss, heap_used: input.heapUsed ?? null, external: input.external ?? null,
-    array_buffers: input.arrayBuffers ?? null,
+    array_buffers: input.arrayBuffers ?? null, machine_load_1: machineLoad(input.machineLoad1),
     sqlite_memory_used: input.sqliteMemoryUsed ?? null,
     event_log_retained_bytes: input.eventLogRetainedBytes ?? null,
     trace_id: input.traceId ?? null, run_id: input.runId ?? null, turn_id: input.turnId ?? null,

@@ -95,7 +95,7 @@ describe('versioned schema migration', () => {
       .toEqual(expect.arrayContaining(['code', 'details']));
     expect((await db.query({ sql: 'PRAGMA table_info(resource_samples)' })).map(row => row.name))
       .toEqual(['app', 'scenario', 'commit', 'ts', 'role', 'pid', 'rss', 'heap_used', 'external', 'array_buffers',
-        'sqlite_memory_used', 'event_log_retained_bytes', 'trace_id', 'run_id', 'turn_id']);
+        'sqlite_memory_used', 'event_log_retained_bytes', 'trace_id', 'run_id', 'turn_id', 'machine_load_1']);
   });
 });
 

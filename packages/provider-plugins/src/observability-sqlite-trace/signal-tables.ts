@@ -49,7 +49,7 @@ const TABLES = {
   process_samples: {
     time: 'at',
     columns: `at INTEGER NOT NULL, role TEXT NOT NULL, pid INTEGER, rss INTEGER, heap_used INTEGER,
-      external INTEGER, array_buffers INTEGER, cpu_cores REAL`,
+      external INTEGER, array_buffers INTEGER, cpu_cores REAL, machine_load_1 REAL`,
   },
   run_timings: {
     time: 'at',
@@ -102,4 +102,24 @@ export function createSignalTable(name: SignalTableName): readonly Statement[] {
 export async function tableNames(db: SqliteTraceDatabase): Promise<ReadonlySet<string>> {
   const rows = await db.query({ sql: "SELECT name FROM sqlite_master WHERE type = 'table'" });
   return new Set(rows.map(row => String(row.name)));
+}
+
+const LOAD_TABLES = ['resource_samples', 'process_samples'] as const;
+
+async function tablesMissingMachineLoad(db: SqliteTraceDatabase): Promise<readonly string[]> {
+  const results = await Promise.all(LOAD_TABLES.map(async table => {
+    const fields = await db.query({ sql: `PRAGMA table_info(${table})` });
+    return fields.length > 0 && !fields.some(field => field.name === 'machine_load_1');
+  }));
+  return LOAD_TABLES.filter((_table, index) => results[index]);
+}
+
+/** Upgrade existing tables without creating the optional signal table ahead of a sample. */
+export async function ensureMachineLoadColumns(db: SqliteTraceDatabase): Promise<void> {
+  if ((await tablesMissingMachineLoad(db)).length === 0) return;
+  await db.transaction({ work: async () => {
+    for (const table of await tablesMissingMachineLoad(db)) {
+      await db.exec({ sql: `ALTER TABLE ${table} ADD COLUMN machine_load_1 REAL` });
+    }
+  } });
 }

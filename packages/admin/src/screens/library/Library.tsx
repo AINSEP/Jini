@@ -33,8 +33,7 @@ import { VIEWER_TIME_ZONE } from "../../shell/lib/viewer-time-zone.js";
  * media-page version would need the parked module's ports wired first.
  *
  * Previews never run document content: Markdown renders with raw HTML off inside a scriptless,
- * network-blocked frame; text is React-escaped; PDF opens in the browser's PDF viewer from a blob
- * typed `application/pdf`; Office/iWork/RTF documents download.
+ * network-blocked frame; text is React-escaped; PDF opens in the browser's PDF viewer; Office/iWork/RTF documents download.
  */
 interface LibraryProps {
   /** The `?tab=` query value; guarded by `resolveLibraryTabId`. */
@@ -320,7 +319,7 @@ function PreviewBody({ preview, controller }: { preview: LibraryPreviewState; co
   if (preview.kind === "pdf" && preview.pdfUrl) {
     // Not a sandboxed iframe: Chrome shows "This page has been blocked" for a PDF inside
     // `sandbox=""` (seen 2026-10-18). `<object>` hands the bytes to the browser's own PDF viewer;
-    // the hook re-types the blob as `application/pdf`, so it can never load as an HTML page. The
+    // the host serves a named inline PDF, or the hook types its fallback blob as `application/pdf`. The
     // fallback shows when the browser has no inline PDF viewer.
     return (
       <object className="jini-library-preview-frame jini-library-preview-pdf" title={name} type="application/pdf" data={preview.pdfUrl}>
