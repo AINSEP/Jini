@@ -243,13 +243,19 @@ async function loadAgentBehavior({ scope, input }: { scope: ExecutorScope; input
   try {
     input.agentBehavior = await scope.options.readAgentBehavior({ runId: input.runId });
   } catch {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
       message: 'The agent behavior preferences could not be read.' });
   }
 }
 
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   Object.assign(input, scope.agentRuntime.launch.resolveNativeToolPolicy({ def, policy: input }));
+  // The user preference can narrow the launch policy. Enabling it leaves the host's limits intact.
+  if (input.agentBehavior?.allowBuiltInTools === false) {
+    input.nativeToolAccess = false;
+    input.disableNativeBuiltins = true;
+    input.chromeIntegration = false;
+  }
   // Never silently ignore a host's locked native-tool policy on another CLI.
   // Parity cannot override an explicit lock or a restricted run.
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
