@@ -957,7 +957,6 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views` | Edit a component's props as fields drawn from its catalog schema, bind properties to page data, and follow draft changes. | `CanvasNodeSettings`, `CanvasDataOptions`, `CanvasSchemaFor` |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
-| `@jini-ai/canvas/views/core` | Store custom view structure with a host-owned root ID, keep approved bindings in a separate sidecar, and rebase against the latest host base through a revision-checked store. | `CustomViewStore`, `createCustomViews`, `materializeCustomView`, `createCustomViewToolRegistrations` |
 | `@jini-ai/canvas/views/core` | Read a catalog component's props as JSON Schema and check props with the catalog's own parse. | `canvasPropsSchema`, `canvasPropsProblems` |
 | `@jini-ai/canvas/settings-form` | Let a person edit settings described by a JSON Schema without writing JSON: lists of objects, empty values, host-supplied sub-schemas and rules, and a data picker behind a binding port. | `SchemaForm`, `schemaProblems`, `hasUnparsedInput`, `SchemaBindingPort` |
 | `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
@@ -965,7 +964,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/prototype` | Animate prototype links with dissolve, slide, push and smart motion for shared handles, with instant playback for reduced motion or unavailable native support. | `PrototypePlayer`, `CanvasTransitionPort` |
 | `@jini-ai/canvas/adapters/excalidraw/fonts` | Copy Excalidraw webfonts into host public assets for offline whiteboards. | `copyExcalidrawFonts` |
 
-For a custom view, assign the same root node ID and document `rootId` to its base and saved structure. Store the approved bindings separately and read them with the base and document from a consistent snapshot. Advance the view revision when approvals change. Call `materializeCustomView` to validate and overlay the bindings for rendering with host-resolved data. Register `view.inspect`, `view.update`, and `view.rebase` with a host tool policy. Rebase preserves the approvals and refuses changes that invalidate their targets.
+Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Assign the same root node ID and document `rootId` to the base and saved structure. Store the approved bindings separately and read them with the base and document from a consistent snapshot. Advance the view revision when approvals change. Call `materializeCustomView` to validate and overlay the bindings for rendering with host-resolved data. Use `createCustomViewToolRegistrations` with a host policy to register `view.inspect`, `view.update`, and `view.rebase`. Rebase preserves the approvals and refuses changes that invalidate their targets.
 
 | Prefix | Subpaths |
 |---|---|
