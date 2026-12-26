@@ -410,6 +410,7 @@ type AssistantMessageRowHooks = typeof defaultAssistantMessageRowHooks;
 
 function AssistantMessageRow({
   showAccessNotice = true,
+  notice,
   message,
   usageSummary,
   showUsageTotal,
@@ -456,7 +457,7 @@ function AssistantMessageRow({
     toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
     questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,
-    visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
+    visibleContent, fallback, notice, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
   }, { report });
   // The lossless fallback keeps the host's text intact; user receipts still own separate rows,
   // in their original receipt order, outside the assistant's actions and usage footer.

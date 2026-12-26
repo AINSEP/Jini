@@ -184,6 +184,7 @@ export const TH: ChatDictionary = {
   "Still checking the working directory.": "ยังตรวจสอบไดเรกทอรีทำงานอยู่",
   "Still generating…": "ยังกำลังสร้าง…",
   "Stop AI chat when you exit chat assistant": "หยุดแชต AI เมื่อคุณออกจากผู้ช่วยแชต",
+  "Stop the AI when I close the chat": "หยุด AI เมื่อฉันปิดแชต",
   "Stop run": "หยุดการทำงาน",
   "Stop using": "หยุดใช้",
   "Stops the current reply when you close the chat assistant.": "หยุดคำตอบที่กำลังทำงานเมื่อคุณปิดผู้ช่วยแชต",

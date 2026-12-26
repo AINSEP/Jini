@@ -184,6 +184,7 @@ export const KO: ChatDictionary = {
   "Still checking the working directory.": "작업 디렉터리를 아직 확인 중입니다.",
   "Still generating…": "아직 생성 중…",
   "Stop AI chat when you exit chat assistant": "채팅 도우미를 나가면 AI 채팅 중지",
+  "Stop the AI when I close the chat": "채팅을 닫으면 AI 중지",
   "Stop run": "실행 중지",
   "Stop using": "사용 중지",
   "Stops the current reply when you close the chat assistant.": "채팅 도우미를 닫으면 진행 중인 답변을 중지합니다.",

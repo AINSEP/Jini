@@ -184,6 +184,7 @@ export const JA: ChatDictionary = {
   "Still checking the working directory.": "作業ディレクトリをまだ確認中です。",
   "Still generating…": "まだ生成中…",
   "Stop AI chat when you exit chat assistant": "チャットアシスタントを終了したら AI チャットを停止",
+  "Stop the AI when I close the chat": "チャットを閉じたらAIを停止する",
   "Stop run": "実行を停止",
   "Stop using": "使用を停止",
   "Stops the current reply when you close the chat assistant.": "チャットアシスタントを閉じると、実行中の返信を停止します。",

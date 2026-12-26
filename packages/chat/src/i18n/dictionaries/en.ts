@@ -183,6 +183,7 @@ export const EN = {
   "Still checking the working directory.": "Still checking the working directory.",
   "Still generating…": "Still generating…",
   "Stop AI chat when you exit chat assistant": "Stop AI chat when you exit chat assistant",
+  "Stop the AI when I close the chat": "Stop the AI when I close the chat",
   "Stop run": "Stop run",
   "Stop using": "Stop using",
   "Stops the current reply when you close the chat assistant.": "Stops the current reply when you close the chat assistant.",

@@ -184,6 +184,7 @@ export const FA: ChatDictionary = {
   "Still checking the working directory.": "پوشهٔ کاری هنوز در حال بررسی است.",
   "Still generating…": "هنوز در حال تولید…",
   "Stop AI chat when you exit chat assistant": "توقف گفتگوی هوش مصنوعی هنگام خروج از دستیار گفتگو",
+  "Stop the AI when I close the chat": "وقتی گفتگو را می‌بندم، هوش مصنوعی را متوقف کن",
   "Stop run": "توقف اجرا",
   "Stop using": "توقف استفاده",
   "Stops the current reply when you close the chat assistant.": "با بستن دستیار گفتگو، پاسخ در حال انجام متوقف می‌شود.",
