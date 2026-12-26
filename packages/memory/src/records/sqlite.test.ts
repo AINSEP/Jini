@@ -19,10 +19,7 @@ function record(type: MemoryType, title: string): SaveMemory {
     : { type, title, whenToUse: 'before serving', steps: 'stir thoroughly', watchFor: 'lumps' };
 }
 
-describe.each([
-  ['note', 'notes'],
-  ['procedure', 'procedures'],
-] as const)('%s index', (type, table) => {
+describe.each(['note', 'procedure'] as const)('%s index', type => {
   it('tracks SQL inserts, edits and physical removal and survives remounts', () => {
     const first = store.save({ ...record(type, 'Mortar'), tags: ['granite'] }, author);
     migrateMemory(db);
@@ -30,13 +27,14 @@ describe.each([
       { type, id: first.id, title: 'Mortar', appId: null, snippet: 'granite' },
     ]);
 
-    db.prepare(`UPDATE ${table} SET title = ?, tags = ? WHERE id = ?`)
-      .run('Pestles', JSON.stringify(['marble']), first.id);
+    db.prepare('UPDATE mem_records SET title = ?, tags = ? WHERE type = ? AND id = ?')
+      .run('Pestles', JSON.stringify(['marble']), type, first.id);
+    db.exec('VACUUM');
     expect(store.search({ query: 'granite mortar' })).toEqual([]);
     expect(store.search({ query: 'pestle' }).map(hit => hit.title)).toEqual(['Pestles']);
 
-    db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(first.id);
-    expect(db.prepare(`SELECT title FROM ${table}_fts`).all()).toEqual([]);
+    db.prepare('DELETE FROM mem_records WHERE type = ? AND id = ?').run(type, first.id);
+    expect(db.prepare('SELECT title FROM mem_search').all()).toEqual([]);
     expect(store.search({ query: 'marble' })).toEqual([]);
   });
 
@@ -49,7 +47,7 @@ describe.each([
     expect(() => store.read(ref)).toThrow('Memory record not found.');
     expect(store.read(ref, { includeDeleted: true }).id).toBe(first.id);
     expect(() => store.save({ ...ref, title: 'Changed' }, author)).toThrow('Restore a deleted record before editing it.');
-    expect(db.prepare(`SELECT title FROM ${table}_fts`).all()).toEqual([]);
+    expect(db.prepare('SELECT title FROM mem_search').all()).toEqual([]);
     expect(store.restore(ref)).toEqual({ ...first, updatedAt: expect.any(Number) });
     expect(store.search({ query: 'tea' }).map(hit => hit.id)).toEqual([first.id]);
     expect(store.list({ deleted: true })).toEqual([]);
@@ -68,7 +66,7 @@ it('finds all procedure fields and weights title over tags and steps', () => {
   store.save({ type: 'procedure', title: 'Dusting', tags: ['cleaning'], steps: 'Record', whenToUse: 'before guests', watchFor: 'dents' }, author);
   store.save({ type: 'procedure', title: 'Cleaning', tags: ['record'], steps: 'Record', whenToUse: 'before guests', watchFor: 'marks' }, author);
   expect(store.search({ query: 'clean' }).map(hit => hit.title)).toEqual(['Cleaning', 'Dusting', 'Record']);
-  expect(store.search({ query: 'scratches' })[0]?.snippet).toBe('scratches');
+  expect(store.search({ query: 'scratches' })[0]?.snippet).toBe('before guests\nCleaning\nscratches');
   expect(store.search({ query: 'guests' })).toHaveLength(3);
 });
 
@@ -125,4 +123,41 @@ it.each([
 it.each(['location', 'note'] as const)('preserves the explicit %s kind', kind => {
   const stored = store.save({ type: 'note', title: 'Place', kind }, author);
   expect(store.read(stored)).toMatchObject({ type: 'note', kind });
+});
+
+it('migrates legacy memory by its owned trigger and keeps host schema versions intact', () => {
+  const legacy = openNodeSqliteClient(':memory:');
+  try {
+    legacy.exec(`
+      PRAGMA user_version = 73;
+      CREATE TABLE notes(id TEXT PRIMARY KEY, title TEXT, tags TEXT, app_id TEXT,
+        created_by TEXT, created_at INTEGER, updated_at INTEGER, deleted_at INTEGER, body TEXT, kind TEXT);
+      CREATE VIRTUAL TABLE notes_fts USING fts5(title);
+      CREATE TRIGGER notes_fts_insert AFTER INSERT ON notes BEGIN
+        INSERT INTO notes_fts(rowid, title) VALUES(new.rowid, new.title);
+      END;
+      INSERT INTO notes VALUES('legacy', 'Existing note', '[]', NULL, 'owner', 1, 2, NULL, 'marigold', 'note');
+      CREATE TABLE procedures(host_data TEXT);
+      INSERT INTO procedures VALUES('host content');
+    `);
+    const mounted = createSqliteMemoryStore({ db: legacy });
+    expect(mounted.search({ query: 'marigold' }).map(hit => hit.id)).toEqual(['legacy']);
+    expect(mounted.read({ type: 'note', id: 'legacy' })).toMatchObject({ body: 'marigold', createdAt: 1 });
+    expect(legacy.prepare('SELECT host_data FROM procedures').get()).toEqual({ host_data: 'host content' });
+    expect(legacy.pragma('user_version', { simple: true })).toBe(73);
+    migrateMemory(legacy);
+    expect(legacy.prepare('SELECT id FROM mem_migrations').all()).toEqual([{ id: 1 }]);
+  } finally {
+    legacy.close();
+  }
+});
+
+it('keeps full-text row identity through VACUUM after a physical deletion', () => {
+  const removed = store.save(record('note', 'Unneeded'), author);
+  const procedure = store.save(record('procedure', 'Compass'), author);
+  const note = store.save(record('note', 'Map'), author);
+  db.prepare('DELETE FROM mem_records WHERE id = ?').run(removed.id);
+  db.exec('VACUUM');
+  expect(store.search({ query: 'compass' }).map(hit => [hit.type, hit.id])).toEqual([['procedure', procedure.id]]);
+  expect(store.search({ query: 'map' }).map(hit => [hit.type, hit.id])).toEqual([['note', note.id]]);
 });
