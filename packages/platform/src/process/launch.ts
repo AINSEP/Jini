@@ -1,5 +1,6 @@
 import { ChildProcess, spawn, type SpawnOptions, type StdioOptions } from "node:child_process";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCommandInvocation } from "../command.js";
 import { readProcessEnvironment } from "../windows-system-tools.js";
@@ -48,8 +49,8 @@ function supervisorArgs(path: string, args: string[], useSource: boolean): strin
   // Only the default script in a source checkout needs tsx. An explicit path is a Node entry point.
   if (!useSource || !path.endsWith(".ts")) return [path, ...args];
   try {
-    const loader = createRequire(import.meta.url).resolve("tsx");
-    return ["--import", pathToFileURL(loader).href, path, ...args];
+    const resolveLoader = createRequire(path)(join(dirname(path), "supervisor-source.cjs")) as () => string;
+    return ["--import", pathToFileURL(resolveLoader()).href, path, ...args];
   } catch (cause) {
     throw new SupervisorStartupError(path, "Install tsx to run the default process supervisor from TypeScript source.", cause);
   }
