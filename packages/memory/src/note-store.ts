@@ -45,7 +45,7 @@
 import { promises as nodeFilesystem } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
+import { normalizeEntryMetadata, parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
 import { randomUUID } from 'node:crypto';
 import { buildUpsertChangeEvent, isValidUpsertInput, resolveUpsertEntryId } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
@@ -187,7 +187,7 @@ function isValidId(id: string): boolean {
  */
 function escapeIndexText(value: string): string {
   return value
-    .replace(/\r\n|\r|\n/g, ' ')
+    .replace(/\r\n|[\r\n\u2028\u2029]/g, ' ')
     .replace(/[\\[\]()]/g, (c) => `\\${c}`)
     .trim();
 }
@@ -289,14 +289,14 @@ function dir(s: NoteStoreState, { dataDir }: { dataDir: string }): string {
 
 function deriveId({ state, type, name }: { state: NoteStoreState; type: string; name: string }): string {
   const safeType = isValidType(state, type) ? type : state.config.defaultType;
-  const raw = String(name || '');
+  const raw = normalizeEntryMetadata(String(name || ''));
   // Each run of non-slug characters becomes one underscore, so one at either end is enough.
   const cleaned = raw
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '').slice(0, 48);
   if (cleaned.length > 0) return `${safeType}_${cleaned}`;
-  // FNV-1a 32-bit on the original name — deterministic, dependency-free,
+  // FNV-1a 32-bit on the stored name — deterministic, dependency-free,
   // and avoids colliding two purely-non-ASCII names on the same fallback slug.
   let h = 0x811c9dc5 >>> 0;
   for (let i = 0; i < raw.length; i++) {
@@ -441,10 +441,9 @@ function parseIndexLinkIds(indexBody: string): Set<string> {
   return ids;
 }
 
-async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string },
-  { indexSnapshot }: { indexSnapshot?: string | undefined } = {},
-): Promise<void> {
-  const current = indexSnapshot ?? await readIndex(s, { dataDir });
+async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string }): Promise<void> {
+  // A manual edit can land while the entry file is being published.
+  const current = await readIndex(s, { dataDir }, { strict: true });
   const lines = current.split(/\r?\n/);
   const link = `${id}.md`;
   const safeName = escapeIndexText(name) || id;
@@ -462,8 +461,8 @@ async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, descr
 }
 
 async function removeIndexLine(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
-  const current = await readIndex(s, { dataDir });
   const link = `${id}.md`;
+  const current = await readIndex(s, { dataDir }, { strict: true });
   const lines = current.split(/\r?\n/).filter((line) => {
     const m = INDEX_LINK_RE.exec(line);
     return !m || m[2] !== link;
@@ -489,10 +488,10 @@ async function writeEntryFile(s: NoteStoreState, { dataDir, id, input }: { dataD
 }
 
 async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput },
-  { silent, source, strict = false, indexSnapshot }: { silent?: boolean; source?: string; strict?: boolean; indexSnapshot?: string } = {},
+  { silent, source, strict = false }: { silent?: boolean; source?: string; strict?: boolean } = {},
 ): Promise<NoteEntry> {
   const { name, description = '' } = input;
-  await ensureIndexHasEntry(s, { dataDir, id, name, description }, { indexSnapshot });
+  await ensureIndexHasEntry(s, { dataDir, id, name, description });
   const entry = await readEntry(s, { dataDir, id }, { strict });
   if (!entry) throw new Error('failed to read note entry after write');
   if (!silent) emitChange(s, buildUpsertChangeEvent({ entry }, { source }));
@@ -501,12 +500,13 @@ async function finishEntryWrite(s: NoteStoreState, { dataDir, id, input }: { dat
 
 async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, optional: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
   const id = checkedEntryId(s, input);
+  await readIndex(s, { dataDir }, { strict: true });
   await writeEntryFile(s, { dataDir, id, input });
   return finishEntryWrite(s, { dataDir, id, input }, optional);
 }
 
 function matchesNoteIdentity(note: NoteEntrySummary, input: Pick<NoteUpsertInput, 'name' | 'type'>): boolean {
-  return note.type === input.type && note.name === input.name;
+  return note.type === input.type && note.name === normalizeEntryMetadata(input.name);
 }
 
 async function findCreateTarget(s: NoteStoreState, { dataDir, id, input }: { dataDir: string; id: string; input: NoteUpsertInput }): Promise<NoteEntrySummary | null> {
@@ -528,25 +528,23 @@ async function createEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   if (existing && !replace) return { kind: 'exists' };
   const target = { dataDir, id: existing?.id ?? id, input };
   // Read the index before publication so a read failure leaves both files intact.
-  const indexSnapshot = await readIndex(s, { dataDir }, { strict: true });
+  await readIndex(s, { dataDir }, { strict: true });
   if (!await writeEntryFile(s, target, { exclusive: !existing })) return { kind: 'exists' };
-  const entry = await finishEntryWrite(s, target, { strict: true, indexSnapshot });
+  const entry = await finishEntryWrite(s, target, { strict: true });
   return { kind: existing ? 'replaced' : 'created', entry };
 }
 
 async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<void> {
+  if (!isValidId(id)) return;
   const { fsp } = s;
+  await readIndex(s, { dataDir }, { strict: true });
+  const filePath = await containedEntryPath(s, { dataDir, id, create: false });
   await s.assertHeld?.();
   try {
-    // `unlink` removes the directory entry itself and never dereferences
-    // a symlink to delete its target, so this is safe even if the path
-    // turns out to be a planted symlink; a missing/invalid/escaping path
-    // is treated the same as "already gone" — the caller doesn't need to
-    // distinguish those for a best-effort delete of the primary file.
-    const filePath = await containedEntryPath(s, { dataDir, id, create: false });
+    // Only a missing entry at unlink time counts as already deleted.
     await fsp.unlink(filePath);
-  } catch {
-    // Already gone — fine, caller doesn't care.
+  } catch (error) {
+    if (!isMissingFile(error)) throw error;
   }
   await removeIndexLine(s, { dataDir, id });
   emitChange(s, { kind: 'delete', id });

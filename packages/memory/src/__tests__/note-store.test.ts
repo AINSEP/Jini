@@ -48,6 +48,13 @@ describe('createNoteStore', () => {
     expect(customStore.dir({ dataDir: dataDir })).toBe(join(dataDir, 'memory'));
   });
 
+  it('rejects names that would leave an empty stored identity', async () => {
+    const input = { type: 'user', name: ' \r\n\u2028 ' };
+    await expect(store.createEntry!({ dataDir, input })).rejects.toThrow(/requires/);
+    await expect(store.upsertEntry({ dataDir, input })).rejects.toThrow(/requires/);
+    expect(await store.listEntries({ dataDir })).toEqual([]);
+  });
+
   it('serializes concurrent create attempts for the same note and keeps the first body', async () => {
     const input = { type: 'user', name: 'Preferences', body: 'first request' };
     const results = await Promise.all([
@@ -110,6 +117,27 @@ describe('createNoteStore', () => {
     expect(await store.readEntry({ dataDir, id: original.id })).toEqual(original);
   });
 
+  it('keeps manual index edits made during entry publication and removal', async () => {
+    const index = join(store.dir({ dataDir }), 'INDEX.md');
+    await store.writeIndex({ dataDir, body: '# Notes' });
+    const editing = createNoteStore(config, { filesystem: {
+      ...filesystem,
+      async rename(from, to) {
+        await filesystem.rename(from, to);
+        if (String(to).endsWith('user_a.md')) await filesystem.appendFile(index, '\nDuring write');
+      },
+      async unlink(file) {
+        await filesystem.unlink(file);
+        if (String(file).endsWith('user_a.md')) await filesystem.appendFile(index, '\nDuring delete');
+      },
+    } });
+    const { id } = await editing.upsertEntry({ dataDir, input: { type: 'user', name: 'A' } });
+    expect(await store.readIndex({ dataDir })).toContain('During write');
+    await editing.deleteEntry({ dataDir, id });
+    expect(await store.readIndex({ dataDir })).toContain('During delete');
+    expect(await store.readIndex({ dataDir })).not.toContain('user_a.md');
+  });
+
   it('does not publish a note over an unreadable index', async () => {
     await store.writeIndex({ dataDir, body: '# Existing index' });
     const failure = Object.assign(new Error('Could not read note index'), { code: 'EIO' });
@@ -163,6 +191,11 @@ describe('createNoteStore', () => {
       const id = store.deriveId({ type: 'user', name: '设计思路' });
       expect(id).toMatch(/^user_n[0-9a-z]+$/);
       expect(store.deriveId({ type: 'user', name: '设计思路' })).toBe(id);
+    });
+
+    it('derives the same fallback id from input and stored metadata', () => {
+      expect(store.deriveId({ type: 'user', name: ' 设计\r\n思路\u2028' }))
+        .toBe(store.deriveId({ type: 'user', name: '设计 思路' }));
     });
 
     it('produces different hash ids for different non-ASCII names', () => {

@@ -54,6 +54,10 @@ export function parseEntryFrontmatter({ raw }: { raw: string }, _optional: Recor
   return { data, body };
 }
 
+export function normalizeEntryMetadata(value: string): string {
+  return value.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ').trim();
+}
+
 /**
  * Render an entry file: the three frontmatter fields (single-line-sanitized)
  * followed by the trimmed-leading-whitespace body, ending with a newline.
@@ -63,9 +67,9 @@ export function parseEntryFrontmatter({ raw }: { raw: string }, _optional: Recor
  * @returns The full file contents, ready to write to disk.
  */
 export function renderEntryFrontmatter({ fields, body }: { fields: EntryFrontmatter; body: string }, _optional: Record<string, never> = {}): string {
-  const safeName = fields.name.replace(/\r?\n/g, ' ').trim();
-  const safeDescription = fields.description.replace(/\r?\n/g, ' ').trim();
-  const safeType = fields.type.replace(/\r?\n/g, ' ').trim();
+  const safeName = normalizeEntryMetadata(fields.name);
+  const safeDescription = normalizeEntryMetadata(fields.description);
+  const safeType = normalizeEntryMetadata(fields.type);
   const trimmedBody = body.replace(/^\s+/, '');
   // Metadata-only edits feed the stored body back here; keep its existing
   // newline rather than growing it on each render. Markdown spaces stay intact.
