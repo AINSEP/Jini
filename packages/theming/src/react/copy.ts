@@ -6,6 +6,8 @@ export type AppearanceCopy = {
   optionsLabel: string; modeLabel: string; modes: Record<ColorMode, string>;
   fontLabel: string; themeFont: string; accentLabel: string; resetAccent: string;
   addTheme: string; uploadFolder: string; uploadZip: string; remove: string; removeTheme: (name: string) => string;
+  editCss: string; duplicateTheme: string; saveCopy: string; exportCss: string; downloadTemplate: string;
+  copyName: string; cssLabel: string; copyOf: (name: string) => string;
   exportTheme: string; needsTitle: string; needsIntro: string; required: string; close: string;
   notSaved: string; notRemoved: string; notImported: string; notExported: string;
   refusals: Record<AppearanceRefusalCode, string>;
@@ -22,6 +24,9 @@ export const defaultAppearanceCopy: AppearanceCopy = {
   fontLabel: 'Font', themeFont: 'Theme default', accentLabel: 'Accent colour', resetAccent: 'Reset to default',
   addTheme: 'Add a theme', uploadFolder: 'Upload folder', uploadZip: 'Upload zip', remove: 'Remove',
   removeTheme: name => `Remove ${name}`,
+  editCss: 'Edit theme.css', duplicateTheme: 'Duplicate theme', saveCopy: 'Save theme copy',
+  exportCss: 'Download theme.css', downloadTemplate: 'Download theme template',
+  copyName: 'Theme name', cssLabel: 'theme.css', copyOf: name => `${name} copy`,
   exportTheme: 'Export theme', needsTitle: 'What a theme needs',
   needsIntro: 'Include manifest.json and theme.css. Tokens marked required define the theme.',
   required: 'Required', close: 'Close',

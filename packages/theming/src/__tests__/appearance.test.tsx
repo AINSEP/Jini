@@ -98,3 +98,21 @@ it('names the id when two tabs share one', () => {
   expect(() => render(<Appearance state={systemState} client={client} resolvedScheme="light"
     extraTabs={[{ id: 'themes', label: 'Again', content: null }]} />)).toThrow('"themes" is used twice');
 });
+
+it('allows a host to extend Theme files and saves edited CSS as a new theme', async () => {
+  const importTheme = vi.fn().mockResolvedValue(undefined);
+  const source = await client.exportActive();
+  render(<Appearance tab="files" themeFileTools extraThemeFiles={<button>Host action</button>}
+    state={systemState} resolvedScheme="light" client={{ ...client, importTheme }} />);
+  expect(screen.getByRole('button', { name: 'Host action' })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Download theme.css' })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Download theme template' })).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit theme.css' }));
+  const field = await screen.findByLabelText('theme.css');
+  const css = ':root { --font-ui: system-ui; }';
+  fireEvent.change(field, { target: { value: css } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save theme copy' }));
+  await waitFor(() => expect(importTheme).toHaveBeenCalledWith({ package: {
+    ...source, css, manifest: { ...source.manifest, name: 'Glide copy' },
+  } }));
+});
