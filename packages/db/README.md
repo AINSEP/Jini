@@ -391,3 +391,30 @@ and `ownerStoreMigration` stay here.
 - `@jini-ai/db/pglite`: `copyPgliteSourceTo({ sourceDataDir, targetDataDir, ports })` owns the served-versus-stopped
   copy and owner-lock lifecycle of a PGlite data dir. The host supplies `runningOwner`, `copyServed`,
   `acquireOwnerLock` (mapping a refused lock to its own error), `openStopped` and `copyStopped`.
+
+### Host-mounted SQLite reads
+
+Use `createSqliteReadQuery` from `@jini-ai/db/sql-query` with a database file
+and explicit grants such as `readable: [{ table: "entries", columns: ["id", "title"] }]`.
+An empty grant list makes no tables readable. `list()` reports the effective
+projection. Mount `createSqliteReadQueryTools` from `@jini-ai/db/tools/sql-query`
+only for runs entitled to that projection and add
+`SQLITE_READ_QUERY_CHAT_INSTRUCTIONS` to their chat instructions.
+
+Queries run on a separate read-only SQLite connection. The SQLite authorizer
+enforces access to declared columns on ordinary main-database tables. Stored
+views, generated columns, virtual tables, schema tables and attachment are
+excluded. Use CTE names distinct from stored view names. The SQL surface
+supports a fixed set of built-in functions for scalar operations and aggregates.
+Results contain column labels and row arrays, preserving duplicate labels.
+Strings use the shared secret redactor, optionally with host-supplied
+`exactSecrets`. Binary values are withheld and integers outside JavaScript's
+safe range are returned as strings.
+
+The defaults are 2 seconds, 100 rows and 128 KiB of UTF-8 JSON per result. Hosts
+can override `timeoutMs`, `maxRows` and `maxBytes`. A result reports whether the
+row or byte cap cut it short. The deadline covers the isolated process, which
+is terminated when the deadline expires. The feature requires a runtime with
+`node:sqlite`'s `DatabaseSync.setAuthorizer` (Node 24.10 or newer in the 24.x
+line). Electron also needs the RunAsNode fuse and an unpacked child entry if
+using ASAR packaging.

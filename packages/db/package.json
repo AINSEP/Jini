@@ -66,6 +66,8 @@
       "./kernel/postgres": "node",
       "./migrate": "node",
       "./testing/pg-fixture": "node",
+      "./sql-query": "node",
+      "./tools/sql-query": "node",
       "./package.json": "node",
       "./transfer": "node",
       "./tools": "node",
@@ -141,6 +143,16 @@
       "types": "./dist/pg-fixture.d.ts",
       "import": "./dist/pg-fixture.js",
       "default": "./dist/pg-fixture.js"
+    },
+    "./sql-query": {
+      "types": "./dist/sql-query/index.d.ts",
+      "import": "./dist/sql-query/index.js",
+      "default": "./dist/sql-query/index.js"
+    },
+    "./tools/sql-query": {
+      "types": "./dist/tools/sql-query.d.ts",
+      "import": "./dist/tools/sql-query.js",
+      "default": "./dist/tools/sql-query.js"
     },
     "./package.json": "./package.json",
     "./transfer": {
@@ -309,6 +321,12 @@
       ],
       "data-modules": [
         "./dist/data-modules/index.d.ts"
+      ],
+      "sql-query": [
+        "./dist/sql-query/index.d.ts"
+      ],
+      "tools/sql-query": [
+        "./dist/tools/sql-query.d.ts"
       ],
       "watermark/kernel": [
         "./dist/watermark/kernel.d.ts"
