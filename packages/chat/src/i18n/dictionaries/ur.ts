@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const UR: ChatDictionary = {
+  "Approval wait": "منظوری کا انتظار",
+  "Attempt {n}": "کوشش {n}",
+  "First token": "پہلا ٹوکن",
+  "Run timing": "عمل درآمد کی اوقات",
+  "Started": "آغاز",
   "Approve: {target}": "منظور کریں: {target}",
   "Deny: {target}": "مسترد کریں: {target}",
   "Could not send your decision for {target}.": "{target} کے بارے میں آپ کا فیصلہ نہیں بھیجا جا سکا۔",

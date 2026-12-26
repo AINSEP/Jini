@@ -482,24 +482,23 @@ function decodeStaticLiteral({ content }: { content: string }, _options = {}): s
 }
 
 function redactCodeTokenContent(
-  { content, literal, adjacentSecret, policy }: {
-    content: string; literal: boolean; adjacentSecret: boolean; policy: RedactionPolicy;
+  { content, literal, adjacentSecret, rules }: {
+    content: string; literal: boolean; adjacentSecret: boolean; rules: readonly (RedactionRule | BuiltInRule)[];
   },
   _options = {},
 ): SecretRedaction {
-  const strict = redactSecretShapes({ text: content, policy: { ...policy, codeAware: false } });
-  const vendor = applyRedactionRules({ text: strict.text, rules: CODE_VENDOR_RULES });
+  if (!content) return { text: content, redactions: 0 };
+  const result = applyRedactionRules({ text: content, rules });
   // Do not reclassify an existing replacement marker or count its bytes as another key.
-  if (literal && strict.redactions === 0 && vendor.text === content && !content.includes("[REDACTED:")) {
+  if (literal && result.redactions === 0 && !content.includes("[REDACTED:")) {
     return redactUnclassifiedLiteral({ content, adjacentSecret });
   }
-  return { text: vendor.text, redactions: strict.redactions + vendor.redactions };
+  return result;
 }
 
 /** Preserves nonsecret source spelling; escaped secrets become one syntax-safe replacement.
  * O(n) time/space in token length. */
 function renderRedactedLiteral({ content, classified, result }: { content: string; classified: string; result: SecretRedaction }, _options = {}): string {
-  if (result.redactions === 0) return content;
   if (content === classified) return result.text;
   return result.text.match(/\[REDACTED:[^\]]+\]/)?.[0] ?? "[REDACTED:escaped_secret]";
 }
@@ -518,30 +517,52 @@ function rememberSignificantCodeToken(
  * Regexes, references and interpolation syntax never reach it; nested literals do.
  * O(r*n) time and O(n) space for fixed strict rule count r and source length n. */
 function redactCodeLiterals(
-  { source, policy }: { source: string; policy: RedactionPolicy },
-  { jsx = true }: { jsx?: boolean } = {},
-): SecretRedaction {
+  { source, rules, tokens }: {
+    source: string; rules: readonly (RedactionRule | BuiltInRule)[]; tokens: Iterable<CodeToken>;
+  },
+): SecretRedaction & { usedJsx: boolean } {
   const parts: string[] = [];
   let redactions = 0;
-  const tokens = jsx ? jsTokens(source, { jsx: true }) : jsTokens(source);
+  let offset = 0;
+  let copiedThrough = 0;
+  let usedJsx = false;
   const previous: { type: string; value: string }[] = [];
   for (const token of tokens) {
+    const tokenStart = offset;
+    offset += token.value.length;
+    usedJsx ||= token.type === "JSXPunctuator";
     const adjacentSecret = /^(StringLiteral|NoSubstitutionTemplate|TemplateHead)$/.test(token.type) &&
       hasSecretLiteralContext({ previous });
     rememberSignificantCodeToken({ previous, token });
     const span = codeTokenSpan({ token });
-    if (!span) {
-      parts.push(token.value);
-      continue;
-    }
+    if (!span) continue;
+
     const { start, end, literal } = span;
     const content = token.value.slice(start, end);
     const classified = literal ? decodeStaticLiteral({ content }) : content;
-    const result = redactCodeTokenContent({ content: classified, literal, adjacentSecret, policy });
+    const result = redactCodeTokenContent({ content: classified, literal, adjacentSecret, rules });
+    // Unchanged tokens are copied as part of one source slice, even across long stretches of code.
+    if (result.redactions === 0) continue;
+    parts.push(source.slice(copiedThrough, tokenStart + start), renderRedactedLiteral({ content, classified, result }));
+    copiedThrough = tokenStart + end;
     redactions += result.redactions;
-    parts.push(token.value.slice(0, start), renderRedactedLiteral({ content, classified, result }), token.value.slice(end));
   }
-  return { text: parts.join(""), redactions };
+  const text = parts.length ? parts.join("") + source.slice(copiedThrough) : source;
+  return { text, redactions, usedJsx };
+}
+
+function redactCode({ source, policy }: { source: string; policy: RedactionPolicy }): SecretRedaction {
+  const rules = [...strictRedactionRules(policy), ...CODE_VENDOR_RULES];
+  // The flag covers both TS and TSX, whose angle syntax is ambiguous to a tokenizer:
+  // JSX mode consumes <T>'key' as JSX text; JS mode consumes closing JSX tags as regexes.
+  // Both library modes are needed; the second pass cannot re-count redacted literals.
+  const first = redactCodeLiterals({ source, rules, tokens: jsTokens(source, { jsx: true }) });
+  // An unchanged script for which the first pass never entered JSX would tokenize the same way again.
+  if (!first.usedJsx && first.redactions === 0 && !policy.additionalRules?.length) {
+    return { text: first.text, redactions: 0 };
+  }
+  const second = redactCodeLiterals({ source: first.text, rules, tokens: jsTokens(first.text) });
+  return { text: second.text, redactions: first.redactions + second.redactions };
 }
 
 /**
@@ -587,27 +608,22 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
     return applyRedactionRules({ text, rules: [...vendorRules, ...CODE_VENDOR_RULES, ...(policy.additionalRules ?? [])] });
   }
 
-  if (policy.codeAware) {
-    // The flag covers both TS and TSX, whose angle syntax is ambiguous to a tokenizer:
-    // JSX mode consumes <T>'key' as JSX text; JS mode consumes closing JSX tags as regexes.
-    // Both library modes are needed; the second pass cannot re-count redacted literals.
-    const jsx = redactCodeLiterals({ source: text, policy });
-    const plain = redactCodeLiterals({ source: jsx.text, policy }, { jsx: false });
-    return { text: plain.text, redactions: jsx.redactions + plain.redactions };
-  }
+  if (policy.codeAware) return redactCode({ source: text, policy });
+  return applyRedactionRules({ text, rules: strictRedactionRules(policy) });
+}
 
+function strictRedactionRules(policy: RedactionPolicy): readonly (RedactionRule | BuiltInRule)[] {
   // Preserve the original policy slot: vendor/JWT matches take precedence over host formats.
   const builtIn = policy.keepPlaceholders
     ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
       .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
     : REDACTION_RULES;
   const applicationRuleSlot = builtIn.findIndex(rule => rule.kind === "bearer_token");
-  const rules = [
+  return [
     ...builtIn.slice(0, applicationRuleSlot),
     ...(policy.additionalRules ?? []),
     ...builtIn.slice(applicationRuleSlot),
   ];
-  return applyRedactionRules({ text, rules });
 }
 
 // Preserve the public scanner vocabulary while core owns the single pattern catalog.

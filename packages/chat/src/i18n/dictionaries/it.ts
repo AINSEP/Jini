@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const IT: ChatDictionary = {
+  "Approval wait": "Attesa dell’approvazione",
+  "Attempt {n}": "Tentativo {n}",
+  "First token": "Primo token",
+  "Run timing": "Tempi di esecuzione",
+  "Started": "Avvio",
   "Approve: {target}": "Approva: {target}",
   "Deny: {target}": "Nega: {target}",
   "Could not send your decision for {target}.": "Impossibile inviare la tua decisione su {target}.",

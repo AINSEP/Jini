@@ -1,6 +1,7 @@
 import type { Logger } from '@jini-ai/core/primitives';
 import { FolderChips } from './FolderChips.js';
 import { TerminalNotice } from './TerminalNotice.js';
+import { RunTimingDetails } from './RunTimingDetails.js';
 import { projectAcceptedInputEvents } from '../../core/accepted-input.js';
 import { MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
 import { useSurfaceAnswerContexts } from './mcp-ui-question-input.js';
@@ -277,6 +278,7 @@ export function AssistantMessageFooter(
       {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
         awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
       {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
+      <RunTimingDetails events={message.events} inProgress={runInProgress} />
       {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
         sending={runSending} sendingLabel={sendingLabel} /> : null}
   </>;

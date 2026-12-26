@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const FA: ChatDictionary = {
+  "Approval wait": "انتظار برای تأیید",
+  "Attempt {n}": "تلاش {n}",
+  "First token": "نخستین توکن",
+  "Run timing": "زمان‌بندی اجرا",
+  "Started": "زمان شروع",
   "Approve: {target}": "تأیید: {target}",
   "Deny: {target}": "رد: {target}",
   "Could not send your decision for {target}.": "ارسال تصمیم شما دربارهٔ {target} ممکن نبود.",

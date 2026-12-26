@@ -123,6 +123,14 @@ test.each([
   expect(redactSecretShapes({ text, policy: codePolicy })).toEqual({ text, redactions: 0 });
 });
 
+test("preserves source between distant redacted tokens in a bundle", () => {
+  const code = 'if (a < b) logger.log("status 🟢", name);\r\n'.repeat(2000);
+  const input = `${code}// ${vendor}\r\n${code}const token = '${oauth}';\r\n${code}`;
+  const expected = `${code}// [REDACTED:openai_key]\r\n${code}const token = '[REDACTED:google_oauth]';\r\n${code}`;
+  expect(redactSecretShapes({ text: input, policy: codePolicy })).toEqual({ text: expected, redactions: 2 });
+  expect(redactSecretShapes({ text: code, policy: codePolicy })).toEqual({ text: code, redactions: 0 });
+});
+
 test("independent code tokens do not inherit a prior secret label", () => {
   const text = "{ token: 'abcdefgh', message: 'ijklmnop', password: 'qrstuvwx' }";
   expect(redactSecretShapes({ text, policy: codePolicy })).toEqual({

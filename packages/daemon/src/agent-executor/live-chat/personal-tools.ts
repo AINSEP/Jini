@@ -4,19 +4,24 @@
  * person approved along with the run's schedule.
  */
 import type { PersonalToolBinding, RunRef } from '@jini-ai/core';
+import { randomUUID } from 'node:crypto';
 import { approvedWithSchedule } from '../../routines/action-gate.js';
+import { emitApprovalTiming } from '../../run-approval-timing.js';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope } from '../launch.js';
 
 /** Human decision time does not count toward the slow run notice. */
 export async function duringApprovalWait<T>(scope: ExecutorScope, runId: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
   scope.lifecycle.suspendSlowRunNotice({ runId });
+  const id = signal.aborted ? undefined : randomUUID();
+  if (id !== undefined) emitApprovalTiming(scope.lifecycle, runId, { id, pending: true });
   let resumed = false;
   const resume = () => {
     if (resumed) return;
     resumed = true;
     signal.removeEventListener('abort', resume);
     scope.lifecycle.resumeSlowRunNotice({ runId });
+    if (id !== undefined) emitApprovalTiming(scope.lifecycle, runId, { id, pending: false });
   };
   // Withdrawal ends the wait even if the host never settles its approval promise.
   signal.addEventListener('abort', resume, { once: true });

@@ -123,7 +123,7 @@ function axisChart(scene: Scene, type: 'bar' | 'line', points: ChartData['points
     }
     const align = 'center' as const;
     text(scene, label, box(left + 2, 568, band - 4, 82), { color: theme.secondary, size: 22, align });
-    const valueY = value < 0 ? spot.y + 6 : spot.y - 34;
+    const valueY = value < 0 ? spot.y + 6 : spot.y - 28;
     text(scene, numberFormat.format(value), box(left, valueY, band, 34), { color: theme.ink, size: 20, align });
   });
 }

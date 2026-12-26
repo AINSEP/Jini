@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const RU: ChatDictionary = {
+  "Approval wait": "Ожидание подтверждения",
+  "Attempt {n}": "Попытка {n}",
+  "First token": "Первый токен",
+  "Run timing": "Время выполнения",
+  "Started": "Начало",
   "Approve: {target}": "Одобрить: {target}",
   "Deny: {target}": "Отклонить: {target}",
   "Could not send your decision for {target}.": "Не удалось отправить ваше решение по запросу {target}.",

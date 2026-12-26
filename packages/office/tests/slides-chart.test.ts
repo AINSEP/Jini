@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import { pointsFrom } from '../src/slides/chart.js';
+import { makeScene } from '../src/slides/react/slide-design.js';
 
 it('plots currency, grouped decimals and percentages from text cells', () => {
   const chart = pointsFrom({ rows: 3, columns: 2, cells: [
@@ -25,4 +26,14 @@ it.each(['1.234,5', '1,23', 'missing'])('reports the coordinates and text for an
   expect(() => pointsFrom({ rows: 4, columns: 5, cells: [{ row: 3, column: 4, value }] },
     { reference: 'LIB:00000000-0000-4000-8000-000000000001', worksheet: 'Regions', range: 'D4:E4', headers: false }))
     .toThrow(`The value on row 4, column 5 must be a number. Found "${value}".`);
+});
+
+it.each(['bar', 'line'] as const)('places %s chart values beside their data marks', (chartType) => {
+  const context = { measureText: (text: string) => ({ width: text.length * 12 }) } as CanvasRenderingContext2D;
+  const points = [{ label: 'Gain', value: 10 }, { label: 'Loss', value: -10 }];
+  const scene = makeScene(context, { layout: 'chart', title: 'Totals', notes: '', source: null, chartType },
+    'paper', { chart: { series: 'Change', points } });
+  const format = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 });
+  expect(scene.graphics.filter((graphic) => graphic.type === 'text' && graphic.size === 20))
+    .toMatchObject([{ line: format.format(10), y: 202 }, { line: format.format(-10), y: 536 }]);
 });

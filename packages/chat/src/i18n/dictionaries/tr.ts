@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const TR: ChatDictionary = {
+  "Approval wait": "Onay bekleme süresi",
+  "Attempt {n}": "{n}. deneme",
+  "First token": "İlk belirteç",
+  "Run timing": "Çalışma süreleri",
+  "Started": "Başlangıç",
   "Approve: {target}": "Onayla: {target}",
   "Deny: {target}": "Reddet: {target}",
   "Could not send your decision for {target}.": "{target} için kararınız gönderilemedi.",
