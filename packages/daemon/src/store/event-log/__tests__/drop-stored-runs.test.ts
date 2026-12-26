@@ -68,6 +68,41 @@ describe.each(Object.entries(factories))('%s event log — dropStoredRuns', (_na
     } finally { db.close(); }
   });
 
+  it.each(['maxBytesPerTable', 'maxTotalBytes'] as const)('enforces %s oldest first and counts protected runs', async limit => {
+    const db = new Database(':memory:');
+    try {
+      const { log } = await seededLog(open, db);
+      const lifecycle = createRunLifecycle({ eventLog: log }, { slowRunThresholdMs: null });
+      const rows = await log.measureStoredRuns();
+      const oldest = rows.find(row => row.runId === 'ended-100h')!;
+      const others = rows.filter(row => row !== oldest);
+      const entryBytes = others.reduce((total, row) => total + row.entryBytes, 0);
+      const runBytes = others.reduce((total, row) => total + row.runBytes, 0);
+      const bytes = limit === 'maxBytesPerTable' ? Math.max(runBytes, entryBytes) : runBytes + entryBytes;
+      expect(await lifecycle.dropStoredRuns!({})).toEqual({ dropped: 0 });
+      expect(await lifecycle.dropStoredRuns!({ [limit]: bytes })).toEqual({ dropped: 1 });
+      expect(await log.listRunIds({})).toEqual(['ended-1h', 'ended-50h', 'waiting-100h']);
+      expect(await lifecycle.dropStoredRuns!({ [limit]: 0 })).toEqual({ dropped: 1 });
+      expect(await log.listRunIds({})).toEqual(['ended-1h', 'waiting-100h']);
+    } finally { db.close(); }
+  });
+
+  it('rechecks the durable end marker before deleting a measured run', async () => {
+    const db = new Database(':memory:');
+    try {
+      const { log } = await seededLog(open, db);
+      const originalMeasure = log.measureStoredRuns;
+      vi.spyOn(log, 'measureStoredRuns').mockImplementation(async () => {
+        const sizes = await originalMeasure();
+        await log.append({ runId: 'ended-100h', event: 'agent', data: {} });
+        return sizes;
+      });
+      const lifecycle = createRunLifecycle({ eventLog: log }, { slowRunThresholdMs: null });
+      expect(await lifecycle.dropStoredRuns!({ maxTotalBytes: 0 })).toEqual({ dropped: 0 });
+      expect(await log.listRunIds({})).toContain('ended-100h');
+    } finally { db.close(); }
+  });
+
   it('is never run by start-up itself', async () => {
     const db = new Database(':memory:');
     try {

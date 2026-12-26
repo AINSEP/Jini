@@ -1,3 +1,4 @@
+import type { StoredRunSize } from '../../../run-lifecycle-stored-runs.js';
 import type { Clock } from '@jini-ai/core/primitives';
 /**
  * `createSqliteEventLog` — the durable `EventLog` adapter (extraction-plan §8 task 8,
@@ -33,7 +34,7 @@ import type {
 import {
   resolveMaxEntriesPerRun, assertValidReplayCursor, existingAppendResult,
   replayResult, replayLimit, rowToEntry, SQLITE_EVENT_LOG_SCHEMA, type SqliteEventLogReplayOptions,
-  RUN_END_EVENT, type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
+  MEASURE_STORED_RUNS, DELETE_FINISHED_RUN, RUN_END_EVENT, type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
 } from './sqlite-policy.js';
 export { DEFAULT_MAX_ENTRIES_PER_RUN, SQLITE_EVENT_LOG_SCHEMA } from './sqlite-policy.js';
@@ -210,6 +211,13 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
     deleteRunStmt.run(runId);
   });
 
+  const deleteFinished = db.prepare<[string, number]>(DELETE_FINISHED_RUN);
+  const dropFinishedTxn = db.transaction((runId: string, endedBefore: number) => {
+    if (deleteFinished.run(runId, endedBefore).changes === 0) return false;
+    deleteRunEntriesStmt.run(runId);
+    return true;
+  });
+
   // Keep gap detection and bounded page reads on one SQLite snapshot.
   const replayTxn = db.transaction((runId: string, afterCursor: string | null, limit: number) => replaySync(statements, runId, afterCursor, limit));
 
@@ -240,6 +248,12 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
     },
     async listRunIdsToRestore({ endedBefore }: { endedBefore: number }): Promise<readonly string[]> {
       return statements.selectRunIdsToRestoreStmt.all(RUN_END_EVENT, endedBefore).map((row) => row.run_id);
+    },
+    async measureStoredRuns() {
+      return db.prepare<[], StoredRunSize>(MEASURE_STORED_RUNS).all();
+    },
+    async dropFinishedRun({ runId, endedBefore }) {
+      return dropFinishedTxn(runId, endedBefore);
     },
     async drop({ runId }: { runId: string }): Promise<void> {
       dropTxn(runId);

@@ -1,13 +1,14 @@
 /** Async SQLite execution over the host kernel; event-log policy lives in sqlite-policy. */
 // Previously kept the synchronous factory free of an eager peer import; Kysely is declared,
 // so this adapter now imports sql statically.
+import type { StoredRunSize } from '../../../run-lifecycle-stored-runs.js';
 import { sql } from 'kysely';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Kysely } from 'kysely';
 import type { EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 import {
-  SQLITE_EVENT_LOG_SCHEMA, RUN_END_EVENT, resolveMaxEntriesPerRun, assertValidReplayCursor,
+  MEASURE_STORED_RUNS, SQLITE_EVENT_LOG_SCHEMA, RUN_END_EVENT, resolveMaxEntriesPerRun, assertValidReplayCursor,
   existingAppendResult, replayResult, rowToEntry, replayLimit, type SqliteEventLogReplayOptions,
   type SqliteEventLogDatabase, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
@@ -73,6 +74,22 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
     },
     listRunIdsToRestore({ endedBefore }: { endedBefore: number }): Promise<readonly string[]> {
       return run(db => runIdsToRestore({ db, endedBefore }));
+    },
+    async measureStoredRuns() {
+      return run(async db => (await sql.raw<StoredRunSize>(MEASURE_STORED_RUNS).execute(db)).rows);
+    },
+    dropFinishedRun({ runId, endedBefore }) {
+      return kernel.transaction(() => run(async db => {
+        const deleted = await db.deleteFrom('jini_event_log_runs').where('run_id', '=', runId)
+          .where(eb => eb.exists(eb.selectFrom('jini_event_log_entries as e').select('e.cursor')
+            .whereRef('e.run_id', '=', 'jini_event_log_runs.run_id')
+            .where('e.cursor', '=', sql<number>`jini_event_log_runs.next_cursor - 1`)
+            .where('e.event', '=', RUN_END_EVENT).where('e.recorded_at', '<', endedBefore)))
+          .executeTakeFirst();
+        if (deleted.numDeletedRows === 0n) return false;
+        await db.deleteFrom('jini_event_log_entries').where('run_id', '=', runId).execute();
+        return true;
+      }));
     },
     drop({ runId }: { runId: string }): Promise<void> {
       return kernel.transaction(() => run(async db => {
