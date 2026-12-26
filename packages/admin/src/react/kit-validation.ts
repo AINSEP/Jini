@@ -179,8 +179,9 @@ function inspectMembers(value: unknown, members: Members, path: string, issues: 
     // Some hosts defer bindings until the screen that needs them reads the getter.
     if (hasGetter(input.value, name)) continue;
     const childValue = input.value[name];
+    const childPath = path ? `${path}.${name}` : name;
     if (!isOmittedSection(path, name, childValue)) {
-      inspectMember(childValue, child, path ? `${path}.${name}` : name, issues);
+      inspectMember(childValue, child, childPath, issues);
     }
   }
 }
