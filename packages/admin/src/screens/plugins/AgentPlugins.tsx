@@ -142,6 +142,8 @@ function AgentPluginsView({ props, themeBoundary, tab, controller, tabs, pending
   const { t, locale } = controller;
   return (
     <I18nProvider
+      // The provider reads `initialLocale` once, so a new locale needs a new mount.
+      key={locale}
       initialLocale={locale}
       dictionaries={props.deps.dictionaries}
       fallbackLocale="en"

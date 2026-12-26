@@ -59,6 +59,25 @@ for (const failAt of ["revision", "watermark", "outbox"] as const) {
   });
 }
 
+// Without the row lock, two Postgres renames read the same version and one write is lost.
+test("rename reads and writes the term under its row lock", async () => {
+  const f = fixture();
+  const locked: (readonly string[])[] = [];
+  let held = false;
+  const { findByIdFull, update } = f.deps.terms;
+  Object.assign(f.deps.terms, {
+    withMergeLock: async <T>({ termIds, fn }: { termIds: readonly string[]; fn: () => Promise<T> }) => {
+      locked.push(termIds);
+      held = true;
+      try { return await fn(); } finally { held = false; }
+    },
+    findByIdFull: async (required: { id: string }) => { assert.equal(held, true); return findByIdFull(required); },
+    update: async (row: Term) => { assert.equal(held, true); return update(row); },
+  });
+  await renameTerm({ deps: f.deps, principalId: "actor", termId: "term-1", newName: "After" });
+  assert.deepEqual(locked, [["term-1"]]);
+});
+
 // REGRESSION: fails if renameTerm again discovers a transaction by casting the repo.
 test("rename requires an explicitly bound transaction even when the repo has one", async () => {
   const f = fixture();

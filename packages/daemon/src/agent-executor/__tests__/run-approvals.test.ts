@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ExecutorScope, MutableRunInput } from '../launch.js';
+import { applyUnattendedPolicy, scopeForRunApprovals } from '../run-approvals.js';
+
+const def = { id: 'agent' } as never;
+const port = { approve: vi.fn(async () => ({ approved: true as const })) };
+const deletes = { requestApproval: vi.fn(async () => ({ approved: true as const })) };
+
+function scopeFor(strategies: Record<string, unknown>): ExecutorScope {
+  return { agentRuntime: { strategies: { for: () => strategies } },
+    options: { personalToolApproval: port, nativeDeleteApproval: deletes } } as unknown as ExecutorScope;
+}
+
+const runInput = (approvals?: MutableRunInput['approvals']): MutableRunInput =>
+  ({ runId: 'run', agentId: 'agent', prompt: 'p', cwd: '/w', chromeIntegration: true,
+    ...(approvals ? { approvals } : {}) });
+
+describe('per-run approvals', () => {
+  it('keeps the executor scope when the run names none', () => {
+    const scope = scopeFor({});
+    const input = runInput();
+    expect(scopeForRunApprovals({ scope, input, def })).toBe(scope);
+    applyUnattendedPolicy({ scope, input, def });
+    expect(input.chromeIntegration).toBe(true);
+    expect(input.nativeCapabilities).toBeUndefined();
+  });
+
+  it('replaces only the port given for the run', () => {
+    const other = { approve: vi.fn(async () => ({ approved: false as const, reason: 'no' })) };
+    const scoped = scopeForRunApprovals({ scope: scopeFor({}), input: runInput({ personalToolApproval: other }), def });
+    expect(scoped.options.personalToolApproval).toBe(other);
+    expect(scoped.options.nativeDeleteApproval).toBe(deletes);
+  });
+
+  it('drops both cards and the personal servers for an unattended run that can', () => {
+    const scope = scopeFor({ cliIsolation: { strictMcp: true } });
+    const input = runInput('unattended');
+    const scoped = scopeForRunApprovals({ scope, input, def });
+    applyUnattendedPolicy({ scope: scoped, input, def });
+    expect(scoped.options.personalToolApproval).toBeUndefined();
+    expect(scoped.options.nativeDeleteApproval).toBeUndefined();
+    expect(input).toMatchObject({ liveChat: false, chromeIntegration: false, nativeCapabilities: { userMcp: false } });
+    expect(scope.options.personalToolApproval).toBe(port);
+  });
+
+  it('refuses personal calls in an unattended run whose CLI keeps its servers', async () => {
+    const input = runInput('unattended');
+    const scoped = scopeForRunApprovals({ scope: scopeFor({}), input, def });
+    applyUnattendedPolicy({ scope: scoped, input, def });
+    expect(input.nativeCapabilities).toBeUndefined();
+    await expect(scoped.options.personalToolApproval!.approve({ toolName: 'send_mail' } as never, {} as never))
+      .resolves.toEqual({ approved: false, reason: expect.stringContaining('PERSONAL_TOOL_UNATTENDED') });
+    expect(port.approve).not.toHaveBeenCalled();
+  });
+});

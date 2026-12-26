@@ -117,6 +117,11 @@ export function SourceConfigItemCard<TSource extends SourceConfigItem>({ useItem
         <ItemCardActions {...props} label={label} />
       </div>
 
+      {/* The open editor already shows a refused save's reason, so it is not repeated above it. */}
+      {source.statusMessage && !(expanded && edit.editing) ? (
+        <p className="jini-ui-source-config-item-card-status" role="status">{source.statusMessage}</p>
+      ) : null}
+
       {expanded ? <ItemCardBody {...props} label={label} edit={edit} /> : null}
     </article>
   );

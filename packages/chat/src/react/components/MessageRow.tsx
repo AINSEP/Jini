@@ -7,7 +7,7 @@ import { MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
 import { useSurfaceAnswerContexts } from './mcp-ui-question-input.js';
 import { terminalMessageNotice, continuingRunNotice } from '../../core/durable-projection.js';
 import type { ChatUsageSummary } from '../../core/turn-usage.js';
-import { toolErrorEndLabel, usageEndLabel, usageLayout, useMessageUsage, useUsageSummary } from './MessageRow.usage.js';
+import { messageTimeTitle, toolErrorEndLabel, usageEndLabel, usageLayout, useMessageUsage, useUsageSummary } from './MessageRow.usage.js';
 /**
  * @module MessageRow
  *
@@ -67,7 +67,7 @@ import { useRunActivity } from '../hooks/useRunActivity.js';
 import { useAnsweredCards } from '../hooks/useAnsweredCards.js';
 import { interleaveMessageBlocks, splitMidRunBlocks, type MessageBlock } from '../message-blocks.js';
 import { RunTiming } from './RunTiming.js';
-import { useT, useExtEventRendererRegistry } from '../hooks/context.js';
+import { useT, useI18n, useExtEventRendererRegistry } from '../hooks/context.js';
 import type { ExtEventRendererRegistry } from '../ext-event-renderer-registry.js';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
 import { SentAttachmentButton } from './SentAttachment.js';
@@ -175,14 +175,16 @@ type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
  * assistive technology and in the tooltip. */
 export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks = defaultUsageSummaryHooks }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined }) {
   const t = hooks.useT();
+  const { locale } = useI18n();
   const label = usageEndLabel({ usage, ...(message === undefined ? {} : { message }), ...(awaitingAnswer === undefined ? {} : { awaitingAnswer }) });
   const end = toolErrorEndLabel({ label, ...(message === undefined ? {} : { message }) });
   const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label: end.key, labelValues: end.values });
   // An empty success summary stays hidden, but a terminal label or token count is useful on its own.
   if (!text && title === undefined && end.key === 'Done') return null;
+  const hoverTitle = [messageTimeTitle({ at: message?.endedAt, locale }), title].filter(Boolean).join(' · ') || undefined;
   const footerText = [t(end.key, end.values), text].filter(Boolean).join(' · ');
   return (
-    <div className="jini-message-usage" title={title} role="note" aria-label={ariaLabel}>
+    <div className="jini-message-usage" title={hoverTitle} role="note" aria-label={ariaLabel}>
       {label === 'Done' ? <span className="jini-message-usage-dot" aria-hidden>●</span> : null}
       {footerText}
     </div>
@@ -363,6 +365,7 @@ function UserMessageRow({ message, notice, renderAttachment, renderMessageAction
   // different messages opening their own attachments independently is fine and expected.
   // Previous/next steps through this message's images only.
   const gallery = hooks.useAttachmentGallery({ attachments: message.attachments ?? NO_ATTACHMENTS });
+  const { locale } = useI18n();
   return (
     <div
       className="jini-message jini-message-user"
@@ -372,7 +375,7 @@ function UserMessageRow({ message, notice, renderAttachment, renderMessageAction
       data-agent-label="A message from the user"
     >
       <SentAttachments message={message} onOpen={gallery.open} renderAttachment={renderAttachment} />
-      <div className="jini-message-content">{message.content}</div>
+      <div className="jini-message-content" title={messageTimeTitle({ at: message.createdAt, locale })}>{message.content}</div>
       {notice ? <div className="jini-message-notice" role="status">{notice}</div> : null}
       <div className="jini-message-actions jini-message-actions--user">
         <CopyMessageButton text={message.content} label={t('Copy message')} />

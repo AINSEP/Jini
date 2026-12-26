@@ -189,6 +189,16 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** The run's scheduled grant. A call approved with the schedule runs without a second card. */
   readonly approvedSchedule?: Pick<import('@jini-ai/core').RunRef, 'scheduled' | 'actionGate'>;
+  /**
+   * This run's approval cards. A port given here is used in place of the executor's; an omitted one
+   * keeps the executor's. `'unattended'` is for a scheduled or background run nobody is watching: it
+   * shows no card, takes no live session for one, does not join a chat's process and does not get the
+   * person's browser or own MCP servers. A CLI that can not drop those servers refuses their calls
+   * where it can ask over its protocol, and otherwise reports `personal_tool_approval_unsupported`.
+   * Native deletes then follow the run's permissions. An `approvedSchedule` grant for a personal tool
+   * needs ports here, not `'unattended'`.
+   */
+  readonly approvals?: 'unattended' | Pick<CreateAgentExecutorOptions, 'personalToolApproval' | 'nativeDeleteApproval'>;
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
   readonly argvPromptVariants?: ArgvPromptVariants;
   /** Host-selected mandatory filesystem boundary; no user grant may widen it. */
@@ -327,7 +337,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "approvals" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message

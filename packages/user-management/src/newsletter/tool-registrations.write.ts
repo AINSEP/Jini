@@ -72,10 +72,12 @@ export async function resendPendingSubscriptionConfirmation(
     const contact = await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId });
     if (signal.aborted) return { confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true };
     if (contact) {
-      await issueConfirmationToken({
+      const issued = await issueConfirmationToken({
         deps: deps.buildConfirmationDeps({ deps }),
         input: { workspaceId: deps.workspaceId, subscriptionId: subscription.id, recipientEmail: contact.email },
       });
+      // Logged only: the acknowledgement below stays the same for every subscription.
+      if (issued.delivered === false) (deps.logger ?? createConsoleLogger({ prefix: "[newsletter]" })).error({ message: "The mail provider refused a newsletter confirmation message. Check mail configuration." });
     }
   } catch (error) {
     // A contact-specific failure must not turn this acknowledgement into an enumeration oracle.

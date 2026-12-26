@@ -96,6 +96,11 @@ describe("pluginRemoveAriaLabel", () => {
 });
 
 describe("buildPluginRemoveConfirmCopy", () => {
+  it("asks in the translated sentence, keeping a `$` in the plugin's name", () => {
+    const copy = buildPluginRemoveConfirmCopy({ name: "Metrics $&" }, { translate: (key) => `es: ${key}` });
+    expect(copy.title).toBe('es: Move "Metrics $&" to trash?');
+  });
+
   it("names the exact plugin and explains the shared, restorable removal", () => {
     const copy = buildPluginRemoveConfirmCopy({ name: "Valid Site Plugin" });
     expect(copy.title).toBe('Move "Valid Site Plugin" to trash?');
@@ -267,7 +272,7 @@ describe("package file presentation", () => {
       files: [], selectedFile: null, status: { role: "status", text: "Loading package files…" }, listNotice: null,
     });
     expect(view(rules.packageFilesRead({ error: new Error("Manifest access denied") }))).toEqual({
-      files: [], selectedFile: null, status: { role: "alert", text: "failed to load package files (error ERR-0000-0000-0000-0000)" }, listNotice: null,
+      files: [], selectedFile: null, status: { role: "alert", text: "failed to load package files" }, listNotice: null,
     });
     expect(view(rules.packageFilesRead({ data: { files: [], truncated: false }, error: new Error("Old error") }))).toEqual({
       files: [], selectedFile: null, status: { role: "status", text: "No files to show for this plugin." }, listNotice: null,

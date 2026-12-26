@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_12: Record<string, Record<string, string>> = {
     "Move to trash": "Przenieś do Kosza",
     "This plugin is already in the Trash. Restore or delete it there first.": "Ta wtyczka jest już w Koszu. Najpierw przywróć ją lub usuń stamtąd.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Spowoduje to usunięcie jej ze wszystkich obszarów roboczych w tej witrynie. Możesz ją przywrócić z Kosza przez 60 dni.",
+    "Move \"{name}\" to trash?": "Przenieść „{name}” do Kosza?",
     "Inspect package files": "Sprawdź pliki pakietu",
     Plugins: "Wtyczki",
     "Loading plugins…": "Wczytywanie wtyczek…",

@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_6: Record<string, Record<string, string>> = {
     "Move to trash": "Mover para a Lixeira",
     "This plugin is already in the Trash. Restore or delete it there first.": "Este plugin já está na Lixeira. Restaure-o ou exclua-o lá primeiro.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Isso o remove de todos os espaços de trabalho deste site. Você pode restaurá-lo da Lixeira por 60 dias.",
+    "Move \"{name}\" to trash?": "Mover \"{name}\" para a Lixeira?",
     "Inspect package files": "Inspecionar arquivos do pacote",
     Plugins: "Plugins",
     "Loading plugins…": "Carregando plugins…",

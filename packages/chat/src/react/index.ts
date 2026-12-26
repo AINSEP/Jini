@@ -458,3 +458,5 @@ export type { ChatPaneTransportInput } from './features/chat-pane/hooks/useChatP
 export type { ChatPersonalCliToolsPort } from './components/PersonalCliToolsSwitch.hooks.js';
 
 export { useForkFromMessage } from './hooks/fork-from-message.js';
+export { useAgentPermissions } from './hooks/useAgentPermissions.js';
+export type { AgentPermissionsController, AgentPermissionsStore, UseAgentPermissionsOptions } from './hooks/useAgentPermissions.js';

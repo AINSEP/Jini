@@ -5,6 +5,7 @@ import type { ChatMessage } from "../messages.js";
 import type { RunHandlers, StartRunInput } from "../transport.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import { frontendBinding, historyForTranscript, localCliReplayHistory, newestUserMessage, resolveLocalCliPrompt, runPrompt } from "./transport-prompt.js";
+import { toolReplay } from "../durable-runs/continuation.js";
 import { capturePluginUsage, consumeByokStream, subscribeToRun, type TransportCtx } from "./transport-stream.js";
 import type { AssistantExecutionConfig, AssistantTransportOptions } from "./transport.js";
 import type { LocalRunLaunch } from "./ag-ui-transport.js";
@@ -23,11 +24,17 @@ function byokMessages({ history }: { history: readonly ChatMessage[] }, _optiona
   // hides a failed run that produced nothing, but NOT one that emitted a few tokens before dying —
   // that partial output would be sent to the provider as if it were the assistant's answer. This is
   // the same defect as on the Local CLI path, reachable by a second route.
-  return historyForTranscript({ history })
+  const messages = historyForTranscript({ history })
     .filter((message) => message.content.trim().length > 0)
     .map((message) => ({ role: message.role, content: message.content,
       ...(message.secretRedaction?.secretRedacted ? { secretRedacted: true } : {}),
     }));
+  // A BYOK provider only sees these messages, so without the replay it forgets which tools ran
+  // and may run them again. The Local CLI path replays the same block.
+  const replay = toolReplay({ events: history.flatMap((message) => message.events ?? []) });
+  const newest = messages.map((message) => message.role).lastIndexOf("user");
+  if (replay === null) return messages;
+  return messages.map((message, index) => index === newest ? { ...message, content: `${replay}\n\n## user\n${message.content}` } : message);
 }
 
 /** The credential block of a BYOK turn; an empty base URL and an unset token cap are omitted. */
