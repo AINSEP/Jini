@@ -55,6 +55,7 @@ export function createReactStarterChecks() {
     },
     devDependencies: {
       "@eslint/js": "^9.39.0",
+      "@types/node": "^22.0.0",
       eslint: "^9.39.0",
       typescript: "^5.9.0",
       "typescript-eslint": "^8.48.0",
