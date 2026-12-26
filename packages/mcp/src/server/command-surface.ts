@@ -147,7 +147,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
   );
   const scopeOf = (ctx: HostContext) => createCommandScope({
     snapshot: snapshot(),
-    host, context: contextOf(ctx), signal: ctx.signal,
+    host, context: contextOf(ctx), signal: ctx.signal, reservedId: pages.tool.name,
   });
   const pageTools = buildToolIndex({ tools: [pages.tool] });
   const options = { dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
@@ -159,7 +159,10 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     return pages.project({ result, ctx });
   } };
   const tools = [
-    ...createScopedToolCatalogTools(scopeOf, { unavailableReason: COMMAND_NOT_FOUND,
+    ...createScopedToolCatalogTools(ctx => {
+      const { describeForCatalog, search } = scopeOf(ctx);
+      return { describe: describeForCatalog, search };
+    }, { unavailableReason: COMMAND_NOT_FOUND,
       executeInstruction: ({ descriptor }) => toolCallText({ toolId: descriptor.id }, { readOnly: isReadOnlyTool({ descriptor }) }),
     }).map(tool => pagedCatalogTool(tool, pages)),
     commandGateway(createExecuteDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: false }),
