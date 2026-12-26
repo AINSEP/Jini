@@ -2,6 +2,12 @@ import { MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH } from '../widgets/marker
 import { scanEmbedMarkers, type EmbedMarker } from '../widgets/markers/marker.js';
 
 /**
+ * Canonical reference projection for page HTML.
+ * A slug addresses a single record through its unique workspace-scoped key. A name was reserved
+ * for fuzzy lookup across records. The renderer has no resolver for that hint.
+ */
+
+/**
  * One embed reference found in a Page's `body_html`. `type` is deliberately a free string (see the
  * HTML renderer's embed rationale). The scanner leaves type validation to the resolver. `id`, `slug`,
  * `name`, and `variant` are `null` when the config key is absent or not a string (or, for `id`/
@@ -19,7 +25,8 @@ export interface PageHtmlEmbedRef {
   readonly placementKey?: string;
   readonly type: string;
   readonly id: string | null;
-  /** `slug` targets a database-unique column. `name` was reserved for a fuzzy lookup that has never shipped. */
+  /** See this file's header for why this is NOT the same mechanism as `name` below, despite the
+   *  similar shape — `slug` targets a database-unique column, `name` a never-implemented fuzzy match. */
   readonly slug: string | null;
   readonly name: string | null;
   readonly variant: string | null;
