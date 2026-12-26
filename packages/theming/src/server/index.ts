@@ -128,7 +128,9 @@ async function deleteThemeFiles(store: AppearanceStore, theme: ImportedTheme): P
   const backups = await awaitThemeReads(themeFileKeys(theme).map(async key => ({ key, bytes: (await store.read(key))?.slice() })));
   const restore = async (): Promise<void> => {
     // Keep the original removal or settings error if restoration also encounters a storage fault.
-    await Promise.allSettled(backups.flatMap(({ key, bytes }) => bytes ? [store.write(key, bytes)] : []));
+    await Promise.allSettled(backups.map(async ({ key, bytes }) => {
+      if (bytes) await store.write(key, bytes);
+    }));
   };
   try {
     for (const { key } of backups) await store.remove(key);
@@ -234,7 +236,7 @@ async function saveSettings(context: StoreContext, stored: Stored, rollback: voi
 function discardCandidateFiles(store: AppearanceStore, candidate: ImportedTheme): Rollback {
   return async () => {
     // Cleanup must not hide the original storage failure. Removing an absent key is harmless.
-    await Promise.allSettled(themeFileKeys(candidate).map(key => store.remove(key)));
+    await Promise.allSettled(themeFileKeys(candidate).map(async key => store.remove(key)));
   };
 }
 
