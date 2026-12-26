@@ -1,4 +1,4 @@
-/** @file HTML transforms for a downloadable static copy. */
+/** @file Download-only HTML transforms for the backup/share static copy: backend forms are disabled and document bases rebased. */
 import type { DownloadHtmlSourceEdits, Edit, Element } from "../../core/static-form-edits.js";
 
 export { downloadForms, withoutExportPrefix } from "../../core/static-form-edits.js";
