@@ -156,7 +156,10 @@ function clearedCredentialFields(spec: AdminPublishTargetCredentialSpec, values:
   return spec.fields.filter(field => values[field.name] === null && isRemovableCredentialField(field, spec));
 }
 
-/** Blank values keep saved secrets. A removal can be saved using the stored main token. */
+/** Whether a credential form has enough typed to save: a non-blank token (a blank one on a
+ *  connected row means "keep the stored secret", so there is nothing to send) plus every required
+ *  field the host's descriptor declares. @complexity O(f).
+ *  An explicit optional-secret removal can use the stored main token. */
 export function credentialFormReadyToSave(
   { spec, values, updating = false }: { spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string | null>>; updating?: boolean },
   _optional: Record<string, never> = {},
@@ -165,7 +168,8 @@ export function credentialFormReadyToSave(
   return (values[spec.tokenField] ?? "").trim() !== "" && requiredFieldsFilled({ fields: spec.fields, values });
 }
 
-/** The wire connection contains only declared, non-blank values. */
+/** The wire connection for one host's credential form: its id plus the declared fields' trimmed,
+ *  non-blank values. @complexity O(f). */
 export function buildCredentialConnectionInput(
   { providerId, spec, values }: { providerId: AdminPublishCredentialProviderId; spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string | null>> },
   _options = {},
