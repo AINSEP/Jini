@@ -130,10 +130,8 @@ export function useChatSettingsView(required: {
   const hostTabs = uniqueHostTabs(required.hostTabs ?? []);
   const tabs = settingsTabs({ behavior: [alwaysOn, multipleAgents, historyCompaction, stopOnExit, memory, behaviorRow].some(Boolean),
     hostTabs, t, base: required.agentHandle });
-  const active = tabs.find(entry => entry.id === tab) ?? tabs[0]!;
   return { t, permissions,
-    tab: active.id, tabLabel: active.label, tabs,
-    hostSwitches: hostTabs.find(entry => entry.id === active.id)?.switches ?? [],
+    ...selectedSettingsTab({ tab, tabs, hostTabs }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
     display: required.displaySections.map(section => ({ ...section,
       radio: section.items[0]?.role === 'menuitemradio',
@@ -156,6 +154,17 @@ export function useChatSettingsView(required: {
       control: { label: item.label, checked: item.enabled, disabled,
         onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ key: item.key, enabled: checked }); } },
     })),
+  };
+}
+
+function selectedSettingsTab({ tab, tabs, hostTabs }: {
+  tab: string; tabs: readonly { id: string }[]; hostTabs: readonly ChatSettingsHostTab[];
+}) {
+  const active = tabs.find(entry => entry.id === tab)?.id ?? 'display';
+  const hostTab = hostTabs.find(entry => entry.id === active);
+  return {
+    tab: active, tabLabel: hostTab?.label ?? TAB_LABELS[active as ChatSettingsTab],
+    hostTabLabel: hostTab?.label, hostSwitches: hostTab?.switches ?? [],
   };
 }
 

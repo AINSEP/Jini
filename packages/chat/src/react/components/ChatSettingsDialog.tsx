@@ -243,7 +243,7 @@ function ChatSettingsBody({ open, personalCliToolsFetch, vm, titleId, closeRef, 
     </header>
     <TabBar tabs={vm.tabs} activeId={vm.tab} onChange={vm.setTab} ariaLabel={vm.t('Chat settings')} />
     <div className="jini-chat-settings-body" role="tabpanel"
-      aria-label={vm.tabLabel}>
+      aria-label={vm.hostTabLabel ?? vm.t(vm.tabLabel)}>
       {renderPanel({ vm, open, personalCliToolsFetch, displayExtra })}
     </div>  </>;
 }
