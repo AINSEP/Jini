@@ -41,7 +41,7 @@ export function buildRecordQueries(
   lookup: (field: string) => MemoryFieldDefinition | undefined,
   zone: string,
 ) {
-  function query<T>(opts: MemorySearch, withSnippet: boolean): T[] {
+  function query<T>(opts: MemorySearch, withSnippet: boolean, types: readonly string[]): T[] {
     const terms = queryTerms(opts.query);
     const words = keywordQuery(terms);
     const filters = fieldFilters(opts.filters, lookup, zone);
@@ -53,13 +53,14 @@ export function buildRecordQueries(
     return db.prepare<unknown[], T>(`
       SELECT n.type, n.id, n.title, n.app_id AS appId${projection}
       FROM ${words.source} ${ordering.join.sql}
-      WHERE ${QUALIFIED_ACCESS_SQL} AND n.type IN ('note', 'procedure')${deletionFilter(opts.deleted)}${words.match}${filters.sql}
+      WHERE ${QUALIFIED_ACCESS_SQL} AND n.type IN (${types.map(() => '?').join(', ')})${deletionFilter(opts.deleted)}${words.match}${filters.sql}
       ORDER BY ${ordering.order} LIMIT ? OFFSET ?
-    `).all(...ordering.join.bindings, ...accessValues(opts), ...words.bindings, ...filters.bindings, ...ordering.bindings, limit, offset);
+    `).all(...ordering.join.bindings, ...accessValues(opts), ...types, ...words.bindings, ...filters.bindings, ...ordering.bindings, limit, offset);
   }
 
   return {
-    search: (opts: MemorySearch = {}) => query<MemoryHit>(opts, true),
-    list: (opts: BrowseMemory = {}) => query<MemorySummary>(opts, false),
+    search: (opts: MemorySearch = {}) => query<MemoryHit>(opts, true, ['note', 'procedure']),
+    chats: (opts: MemorySearch = {}) => query<import('./chats.js').ChatMemoryHit>(opts, true, ['chat']),
+    list: (opts: BrowseMemory = {}) => query<MemorySummary>(opts, false, ['note', 'procedure']),
   };
 }
