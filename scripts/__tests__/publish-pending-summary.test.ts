@@ -57,6 +57,22 @@ it('writes the step summary for a read-only publication plan', async () => {
   expect(release.check).not.toHaveBeenCalled();
 });
 
+it('reports packages excluded from a selective release plan', async () => {
+  const selected = '@jini-ai/selected';
+  const excluded = '@jini-ai/excluded';
+  const version = '1.0.0';
+  process.argv.push('--plan', '--only', selected);
+  release.registry.mockReturnValue(new Map([selected, excluded].map(name => [name, { dir: scratch, pkg: { name, version } }])));
+  release.registryView.mockReturnValue({ status: 0, stdout: JSON.stringify({ version, versions: [version] }) });
+
+  await main();
+
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain(`${selected}@${version}\` | skipped: already on npm`);
+  expect(notes).toContain(`${excluded}@${version}\` | skipped: outside the release selection`);
+  expect(release.registryView).toHaveBeenCalledTimes(1);
+});
+
 it('writes a stopped result when release consistency fails before any upload', async () => {
   release.check.mockRejectedValue(new Error('Catalog fixture mismatch'));
   await expect(main()).rejects.toThrow('Catalog fixture mismatch');
@@ -216,6 +232,9 @@ it('drains a failed level and resumes from registry state without repeating succ
   expect(active).toBe(0);
   expect(peak).toBe(4);
   expect(attempts).not.toContain('last');
+  const stopped = readFileSync(summary, 'utf8');
+  expect(stopped).toContain('`@jini-ai/a@1.0.1` | published');
+  expect(stopped).toContain('`@jini-ai/last@1.0.1` | unconfirmed: release stopped');
   await main();
   expect(attempts.sort()).toEqual([...names, 'b'].sort());
   expect(readFileSync(summary, 'utf8')).toContain('skipped: already on npm');
@@ -451,4 +470,27 @@ it('stages check-only archives without making them eligible for upload', async (
   await main();
   expect(release.upload).toHaveBeenCalledTimes(1);
   expect(release.pack.mock.calls.filter(([cmd]) => cmd === 'pnpm')).toHaveLength(1);
+});
+
+it('retains exclusions and unconfirmed packages when registry discovery stops', async () => {
+  const selected = '@jini-ai/selected';
+  const excluded = '@jini-ai/excluded';
+  process.argv.push('--plan', '--only', selected);
+  release.registry.mockReturnValue(new Map([selected, excluded].map(name => [name, { dir: scratch, pkg: { name, version: '1.0.0' } }])));
+  release.registryView.mockImplementation(() => { throw new Error('registry unavailable'); });
+  await expect(main()).rejects.toThrow('registry unavailable');
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain('selected@1.0.0` | unconfirmed: release stopped');
+  expect(notes).toContain('excluded@1.0.0` | skipped: outside the release selection');
+});
+
+it('summarizes a selection stopped by peer validation before registry access', async () => {
+  const name = '@jini-ai/selected';
+  process.argv.push('--plan', '--only', name);
+  release.registry.mockReturnValue(new Map([[name, {
+    dir: scratch, pkg: { name, version: '1.0.0', peerDependencies: { peer: 'invalid' } },
+  }]]));
+  await expect(main()).rejects.toThrow('invalid peer range');
+  expect(release.registryView).not.toHaveBeenCalled();
+  expect(readFileSync(summary, 'utf8')).toContain('selected@1.0.0` | unconfirmed: release stopped');
 });

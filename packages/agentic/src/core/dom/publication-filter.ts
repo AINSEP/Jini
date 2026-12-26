@@ -2,9 +2,14 @@ import type { PagePublication, PublishedPageElement } from '@jini-ai/core/contra
 import { findFieldReadRefusal } from '../guards.js';
 import type { FieldDescriptor } from '@jini-ai/core/agent-handles';
 
-const EXCLUDED = '[hidden], [inert], [aria-hidden="true"], [data-agent-private], [data-agent-personalized], dialog:not([open]), script, style, template, noscript';
+const EXCLUDED = '[hidden], [inert], [aria-hidden="true"], dialog:not([open]), script, style, template, noscript';
+const PRIVATE = '[data-agent-private], [data-agent-personalized]';
 /** Rendering/private checks include ancestors, even where checkVisibility is unavailable. */
 export function publicElement({ element }: { element: Element }, _options = {}): boolean {
+  return !element.closest(PRIVATE) && renderedElement({ element });
+}
+
+export function renderedElement({ element }: { element: Element }, _options = {}): boolean {
   if (!element.isConnected || element.closest(EXCLUDED) || !visibleInDetails(element)) return false;
   if (!platformVisible(element)) return false;
   for (let current: Element | null = element; current; current = current.parentElement) {

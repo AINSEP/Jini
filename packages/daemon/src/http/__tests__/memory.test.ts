@@ -656,7 +656,7 @@ describe('memoryRoutes — every route end to end on a route table', () => {
     expect(await send(deps, 'POST', '/api/memory', input)).toMatchObject({ status: 409, body: { error: { code: 'CONFLICT' } } });
     expect(notes.upsertEntry).not.toHaveBeenCalled();
     expect(await send(deps, 'POST', '/api/memory', { ...input, replace: true })).toMatchObject({
-      status: 200, body: { entry: { id: entry.id, body: input.body } },
+      status: 200, body: { replaced: true, entry: { id: entry.id, body: input.body } },
     });
     expect(notes.upsertEntry).toHaveBeenCalledExactlyOnceWith({ dataDir: deps.dataDir, input: { ...input, id: entry.id } });
   });
