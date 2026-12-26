@@ -49,7 +49,7 @@ export function buildRecordQueries(
     const projection = withSnippet ? `, ${words.snippet} AS snippet` : '';
     const limit = resultLimit(opts.limit ?? (withSnippet ? 20 : 25));
     const offset = browseOffset(opts.offset ?? 0);
-    if (terms?.all === '') return [];
+    if (terms?.all === '' || types.length === 0) return [];
     return db.prepare<unknown[], T>(`
       SELECT n.type, n.id, n.title, n.app_id AS appId${projection}
       FROM ${words.source} ${ordering.join.sql}
@@ -60,6 +60,8 @@ export function buildRecordQueries(
 
   return {
     search: (opts: MemorySearch = {}) => query<MemoryHit>(opts, true, ['note', 'procedure']),
+    searchTypes: (opts: MemorySearch, types: readonly ('note' | 'procedure' | 'chat')[]) =>
+      query<MemoryHit | import('./chats.js').ChatMemoryHit>(opts, true, types),
     chats: (opts: MemorySearch = {}) => query<import('./chats.js').ChatMemoryHit>(opts, true, ['chat']),
     list: (opts: BrowseMemory = {}) => query<MemorySummary>(opts, false, ['note', 'procedure']),
   };

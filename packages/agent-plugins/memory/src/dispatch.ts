@@ -1,9 +1,11 @@
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { SqliteMemoryStore } from './sqlite.js';
+import type { MemorySearchHandler } from './unified-search.js';
 import { buildMemoryRegistrations } from './tools.js';
 
 interface MemoryCapability {
   readonly store: SqliteMemoryStore;
+  readonly search?: MemorySearchHandler;
   readonly appId?: string;
   readonly principal: ToolExecutionContext['principal'];
 }

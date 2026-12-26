@@ -1,5 +1,9 @@
 import type { MemoryHostBinding } from '@jini-ai/core/contracts/memory';
 import { MEMORY_CHAT_INSTRUCTIONS } from './index.js';
+import { createMemoryChats, type MemoryChatSource } from './chats.js';
+import type { MemoryAccess } from './index.js';
+import { createUnifiedMemorySearch, type ExtraMemorySource } from './unified-search.js';
+import { buildMemoryRegistrations } from './tools.js';
 import { createMemoryLessons } from './lessons.js';
 import { createMemoryProfiles } from './profile.js';
 import { createMemorySettings } from './settings.js';
@@ -38,14 +42,18 @@ function recallQuery(message: string): string {
 }
 
 /** Run this in host composition. Disabled plugins return no binding or prompt data. */
-export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRecall }: {
-  db: MemorySqliteDb; enabled?: boolean; timeZone?: string; onRecall?: (event: RecallEvent) => void;
+export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRecall, chatsFor, sources }: {
+  db: MemorySqliteDb; enabled?: boolean; timeZone?: string;
+  chatsFor?: (owner: MemoryAccess & { userId: string }) => MemoryChatSource; sources?: readonly ExtraMemorySource[];
+  onRecall?: (event: RecallEvent) => void;
 }) {
   if (!enabled) return undefined;
   const store = createSqliteMemoryStore({ db, timeZone });
   const profiles = createMemoryProfiles(db);
   const settings = createMemorySettings(db);
   const lessons = createMemoryLessons(db);
+  const chats = chatsFor && createMemoryChats({ db, chatsFor, timeZone });
+  const search = createUnifiedMemorySearch({ store, ...(chats ? { chats } : {}), ...(sources ? { sources } : {}) });
 
   function profileForChat(user: string): string {
     const preferences = settings.get();
@@ -71,7 +79,8 @@ export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRec
 
   const binding = {
     store, instructions: MEMORY_CHAT_INSTRUCTIONS, recall, lessonForToolFailure: lessons.lessonForToolFailure,
-    profileForChat, profiles, settings, lessons,
+    profileForChat, profiles, settings, lessons, chats, search,
+    registrations: (appId: string | null = null) => buildMemoryRegistrations({ store, appId, search }),
   } satisfies MemoryHostBinding & Record<string, unknown>;
   return binding;
 }
