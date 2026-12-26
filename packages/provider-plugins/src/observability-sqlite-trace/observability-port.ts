@@ -22,6 +22,8 @@ export interface SqliteTraceObservabilityOptions {
   /** `'failed'` records only failed database queries; a number also records those slower than that many
    * milliseconds. The rest are never written. @default 'all' */
   readonly recordDbQueries?: 'all' | 'failed' | number | undefined;
+  /** Keep redacted outbound exception messages when the store's error text policy allows them. */
+  readonly recordOutboundFailureText?: boolean;
 }
 
 /** The shared port plus the two memory-observability signals the trace file owns. */
@@ -231,7 +233,12 @@ function databaseTracking({ span, totals, now }: {
   };
 }
 
-function outboundTracking({ span }: { span: StartSpan }): ObservabilityPort['trackOutboundCall'] {
+function outboundFailureText(error: unknown): string | undefined {
+  if (error instanceof Error) return error.message;
+  return typeof error === 'string' ? error : undefined;
+}
+
+function outboundTracking({ span, keepText }: { span: StartSpan; keepText: boolean }): ObservabilityPort['trackOutboundCall'] {
   return ({ method, url }) => {
     const target = safeTarget({ url });
     const tracked = span({ kind: 'http.outbound', name: `${method} ${target['server.address'] ?? 'unknown'}`, attributes: { 'http.request.method': method, ...target } });
@@ -242,6 +249,7 @@ function outboundTracking({ span }: { span: StartSpan }): ObservabilityPort['tra
         failed: error !== undefined || (statusCode ?? 0) >= 400,
         attributes: definedAttributes({ entries: { 'http.response.status_code': statusCode } }),
         errorType: errorTypeOf({ error }),
+        ...(keepText && { errorMessage: outboundFailureText(error) }),
       }),
     };
   };
@@ -412,7 +420,9 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     metric: () => {},
     trackRequest: safeTracker(requestTracking({ span, totals }), noop.trackRequest, store),
     trackDbQuery: safeTracker(databaseTracking({ span: dbSpan, totals, now }), noop.trackDbQuery, store),
-    trackOutboundCall: safeTracker(outboundTracking({ span }), noop.trackOutboundCall, store),
+    trackOutboundCall: safeTracker(outboundTracking({
+      span, keepText: options.recordOutboundFailureText === true && store.errorText === 'redacted',
+    }), noop.trackOutboundCall, store),
     trackAgentRun: safeTracker(runTracking({ span }), noop.trackAgentRun, store),
     trackOperation: safeTracker(operationTracking({ span }), noop.trackOperation, store),
     recordFinished: operation => {

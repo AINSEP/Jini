@@ -1305,6 +1305,34 @@ describe('useChatPane', () => {
       expect(result.current.queuedPrompt).toBe('do the next step');
       expect(result.current.composer.draft).toBe('keep this draft');
       expect(result.current.composer.attachments).toEqual([attachment]);
+});
+
+    it.each([false, true])('sends explicit text without taking the draft or staged files (streaming: %s)', async streaming => {
+      const transport = createFakeChatTransport();
+      const { result } = renderHook(() => useChatPane({
+        transport, agents, selection: { agentId: 'codex' }, initialDraft: 'first message',
+      }));
+      if (streaming) {
+        await act(() => result.current.send());
+        await waitFor(() => expect(transport.calls).toHaveLength(1));
+      }
+      const file = { path: 'staged.txt', name: 'staged.txt', kind: 'file' as const };
+      act(() => {
+        result.current.composer.setDraft('unfinished draft');
+        result.current.composer.addAttachment(file);
+      });
+
+      await act(() => result.current.sendAsNewMessage('repeat this step'));
+      if (streaming) {
+        expect(result.current.queuedMessages.map(message => message.text)).toEqual(['repeat this step']);
+        expect(transport.calls).toHaveLength(1);
+        act(() => transport.finish());
+      }
+      await waitFor(() => expect(transport.calls).toHaveLength(streaming ? 2 : 1));
+      expect(transport.calls.at(-1)?.input.history.at(-1)).toMatchObject({ content: 'repeat this step' });
+      expect(transport.calls.at(-1)?.input.history.at(-1)?.attachments).toBeUndefined();
+      expect(result.current.composer.draft).toBe('unfinished draft');
+      expect(result.current.composer.attachments).toEqual([file]);
     });
 
     it('interruptSend leaves the running turn alone when there is nothing to send', async () => {

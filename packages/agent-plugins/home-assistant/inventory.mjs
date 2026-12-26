@@ -113,10 +113,14 @@ export function controlInventory({ areas, devices, entities }, { offset = 0 }) {
   for (const entity of entities) {
     const scope = controlScope(entity);
     if (scope && !resources.has(scope.resource)) {
-      const optionLabel = isAutomation(entity.domain) ? `${entity.name} (can affect multiple devices)` : entity.name;
+      const automation = isAutomation(entity.domain);
+      const optionLabel = automation ? `${entity.name} (can affect multiple devices)` : entity.name;
       const areaName = scope.resource.startsWith("device:")
         ? roomName(areas, devices.get(entity.deviceId)?.area_id) : entity.areaName;
-      resources.set(scope.resource, { kind: 'resource', id: scope.resource, label: optionLabel, areaName });
+      resources.set(scope.resource, {
+        kind: 'resource', id: scope.resource, label: optionLabel, areaName,
+        ...(automation ? { warning: 'may-affect-multiple-devices' } : {}),
+      });
     }
   }
   const { items, nextOffset } = page([...collections, ...resources.values()], { offset, limit: 16 });

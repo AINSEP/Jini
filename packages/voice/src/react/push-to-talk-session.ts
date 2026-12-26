@@ -98,7 +98,8 @@ type StartOutcome = Extract<PushToTalkEvent, { type: "mic-granted" | "mic-denied
 
 /** Both ways of failing to open the microphone report here: logged redacted, and classified. */
 function micOpenFailed(error: unknown): Extract<PushToTalkEvent, { type: "mic-denied" }> {
-  const denied = errorName(error) === "NotAllowedError";
+  const denied = errorName(error) === "NotAllowedError"
+    || (error !== null && typeof error === "object" && "code" in error && error.code === "microphone-access-denied");
   logVoiceFailure({ message: denied ? "Could not open the microphone: permission denied" : "Could not open the microphone", error });
   return { type: "mic-denied", reason: microphoneFailure(error), micFailure: denied ? "permission-denied" : "open-failed" };
 }

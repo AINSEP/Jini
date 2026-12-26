@@ -24,6 +24,16 @@ it('reads the same package from a picked folder and a zip with one enclosing dir
   await expect(readThemeUpload([new File([Uint8Array.from(zipped)], 'design.zip')])).resolves.toEqual(expected);
 });
 
+it('accepts loose files and reports an omitted font only when asked', async () => {
+  const themeFiles = [new File([manifest], 'manifest.json'), new File([css], 'theme.css')];
+  const looseFont = new File([Uint8Array.from(fontBytes())], fontPath.split('/').at(-1)!);
+  await expect(readThemeUpload([...themeFiles, looseFont], { looseFiles: true })).resolves.toEqual({ ok: true, value: uploadWithFont() });
+  await expect(readThemeUpload(themeFiles)).resolves.toMatchObject({ ok: false });
+  await expect(readThemeUpload(themeFiles, { skipMissingFonts: true })).resolves.toEqual({
+    ok: true, missingFonts: [fontPath], value: { manifest: { ...JSON.parse(manifest), fonts: [] }, css, fonts: {} },
+  });
+});
+
 it('reads only bounded zip entries and rejects oversized manifest or ambiguous duplicates', async () => {
   const entries = { 'manifest.json': encode(manifest), 'theme.css': encode(css), [fontPath]: fontBytes() };
   const fail = { ok: false, error: 'The zip contains duplicate theme files or exceeds the package limits.' };

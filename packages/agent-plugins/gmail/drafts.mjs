@@ -1,3 +1,4 @@
+import { addDraftFiles, replaceMixedBody } from './attach.mjs';
 import { MailError } from './client.mjs';
 import { displayHeader, encodeMessage, excerpt, header, htmlText, messageIds, partText, replyThread } from './message.mjs';
 
@@ -101,7 +102,7 @@ async function sender(request) {
   return profile.emailAddress;
 }
 
-export async function createDraft(request, input) {
+export async function createDraft(request, input, options = {}) {
   const context = input.replyToMessageId ? await readReplyContext(request, input.replyToMessageId) : { subject: input.subject };
   // Replies inherit the selected subject and new messages need an explicit subject.
   if (context.subject === undefined) throw new MailError('Provide a subject for a new message.');
@@ -110,7 +111,9 @@ export async function createDraft(request, input) {
   }
 
   const from = await sender(request);
-  const draft = await request({ path: 'drafts', method: 'POST', body: { message: encodeMessage({ ...input, ...context, from }) } });
+  const encoded = encodeMessage({ ...input, ...context, from });
+  const message = await addDraftFiles(encoded, input.files ?? [], options);
+  const draft = await request({ path: 'drafts', method: 'POST', body: { message } });
   return reviewSavedDraft(request, draft, input.body);
 }
 
@@ -118,10 +121,18 @@ function canReplaceAsPlainText(payload) {
   return payload?.mimeType === 'text/plain' && !payload.filename && !payload.body?.attachmentId;
 }
 
+function canKeepAttachments(payload) {
+  if (payload?.mimeType !== 'multipart/mixed' || payload.filename) return false;
+  const [body, ...attachments] = payload.parts ?? [];
+  return canReplaceAsPlainText(body) && attachments.length > 0 &&
+    attachments.every(part => Boolean(part.filename) || /^attachment(?:\s*;|$)/i.test(header(part, 'Content-Disposition')));
+}
+
 function editableContext(current, input) {
   const { payload, threadId } = current;
+  const keepAttachments = canKeepAttachments(payload);
   // Reconstructing rich or attached MIME as text would silently drop content.
-  if (!canReplaceAsPlainText(payload)) {
+  if (!canReplaceAsPlainText(payload) && !keepAttachments) {
     throw new MailError('Edit this draft in the mailbox to preserve attachments or rich formatting.');
   }
   const [parent] = messageIds(header(payload, 'In-Reply-To'));
@@ -132,17 +143,21 @@ function editableContext(current, input) {
   }
   const thread = parent && threadId
     ? replyThread({ id: threadId, parent, references: header(payload, 'References') }) : undefined;
-  return { from: header(payload, 'From'), subject: input.subject ?? original, thread };
+  return { from: header(payload, 'From'), subject: input.subject ?? original, thread, keepAttachments };
 }
 
-export async function updateDraft(request, input) {
+export async function updateDraft(request, input, options = {}) {
   const current = await readVersion(request, input, 'full');
   const context = editableContext(current, input);
   const from = context.from || await sender(request);
-  const draft = await request({
-    path: draftPath(input.draftId), method: 'PUT',
-    body: { message: encodeMessage({ ...input, ...context, from }) },
-  });
+  const encoded = encodeMessage({ ...input, ...context, from });
+  if (context.keepAttachments) {
+    const { raw } = await readVersion(request, input, 'raw');
+    if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the draft contents.');
+    encoded.raw = replaceMixedBody(raw, encoded.raw);
+  }
+  const message = await addDraftFiles(encoded, input.files ?? [], options);
+  const draft = await request({ path: draftPath(input.draftId), method: 'PUT', body: { message } });
   return reviewSavedDraft(request, draft, input.body);
 }
 

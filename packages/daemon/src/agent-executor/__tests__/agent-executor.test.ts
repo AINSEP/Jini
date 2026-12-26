@@ -2180,7 +2180,7 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
   });
 
   describe('translateAcpError (exercised via send("error", payload), since the function itself is not exported)', () => {
-    it('a non-record, non-string payload falls back to a default message', async () => {
+    it('a non-record, non-string payload gets the ACP fallback code and message', async () => {
       const { lifecycle, executor, child, attachCalls } = createAcpHarness();
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' });

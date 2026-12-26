@@ -29,7 +29,7 @@ interface RefusedSend {
 /** Staged files belong to one queued message, including a message without any files. */
 export type QueuedChatInput = AcceptedChatInput & { attachments: ChatAttachment[]; liveMessageId?: string; restored?: boolean; needsReattach?: string[]; storedId?: string;
   /** The reply the host had asked to stop when this was submitted. Never stored: a reloaded row stays held. */
-  afterStopOf?: string };
+  afterStopOf?: string; preserveComposer?: boolean };
 
 export interface PaneState {
   guard: ReturnType<typeof useUserTextGuard>;
