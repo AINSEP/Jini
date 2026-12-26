@@ -33,9 +33,10 @@ it('native controls publish semantic change events on the focusable element', ()
   expect(view.container.querySelector('[data-agent-element="name"]')?.tagName).toBe('INPUT');
   expect(screen.getByRole('button', { name: 'Remove' }).textContent).toBe('×');
 });
-it.each([true, false])('enhances the closed select only when base-select is supported (%s)', supported => {
+it.each([true, false, undefined])('enhances the closed select only when base-select is supported (%s)', supported => {
   const original = Object.getOwnPropertyDescriptor(window, 'CSS');
-  Object.defineProperty(window, 'CSS', { configurable: true, value: { supports: () => supported } });
+  const css = supported === undefined ? {} : { supports: () => supported };
+  Object.defineProperty(window, 'CSS', { configurable: true, value: css });
   try {
     const props = { label: 'Choice', value: 'a', options: [{ value: 'a', label: 'Long choice' }], onValueChange: vi.fn() };
     const view = render(h(Select, props));
