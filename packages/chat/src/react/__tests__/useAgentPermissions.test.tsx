@@ -1,11 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import * as policy from '@jini-ai/agent-runtime/agent-permissions';
 import { useAgentPermissions } from '../hooks/useAgentPermissions.js';
 
 it('shows stored switches, everything else on, and saves a change', async () => {
   const save = vi.fn(async () => undefined);
   const store = { load: async () => ({ web: false }), save };
-  const view = renderHook(() => useAgentPermissions({ store }));
+  const view = renderHook(() => useAgentPermissions({ store, policy }));
   expect(view.result.current.canEdit).toBe(false);
   expect(view.result.current.nativeToolPolicy).toBeUndefined();
   await waitFor(() => expect(view.result.current.canEdit).toBe(true));
@@ -17,7 +18,7 @@ it('shows stored switches, everything else on, and saves a change', async () => 
 
 it('says why the switches could not be read', async () => {
   const store = { load: async () => { throw new Error('settings.json is not readable'); }, save: async () => undefined };
-  const view = renderHook(() => useAgentPermissions({ store }));
+  const view = renderHook(() => useAgentPermissions({ store, policy }));
   await waitFor(() => expect(view.result.current.error)
     .toBe('Could not load Agent permissions: settings.json is not readable'));
   expect(view.result.current.enabled).toBe(false);
@@ -28,7 +29,7 @@ it('removes credentials and control sequences from a failed save', async () => {
     load: async () => ({}),
     save: async () => { throw new Error(`Write was refused; password=fixture-secret ${String.fromCharCode(27)}[31mretry`); },
   };
-  const view = renderHook(() => useAgentPermissions({ store }));
+  const view = renderHook(() => useAgentPermissions({ store, policy }));
   await waitFor(() => expect(view.result.current.canEdit).toBe(true));
   await act(async () => view.result.current.onChange({ key: 'shell', enabled: false }));
   expect(view.result.current.error).toBe('Could not save Agent permissions: Write was refused; password=[redacted] retry');

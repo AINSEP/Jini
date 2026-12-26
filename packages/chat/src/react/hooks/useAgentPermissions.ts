@@ -1,13 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AGENT_PERMISSION_SWITCHES, agentPermissionRunOptions, changeAgentPermissions, grantedAgentCapabilities,
-  type SavedAgentPermissions,
-} from '@jini-ai/agent-runtime/agent-permissions';
 import type { NativeCapabilities, NativeToolPolicyInput } from '@jini-ai/core/contracts/agents';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 
 import type { ChatPermissionsPort } from '../components/ChatSettingsDialog.hooks.js';
+
+type SavedAgentPermissions = Readonly<Partial<NativeCapabilities>>;
+
+/** The host supplies its runtime's switch definitions and launch policy together. */
+export interface AgentPermissionsPolicy {
+  readonly AGENT_PERMISSION_SWITCHES: readonly {
+    key: keyof NativeCapabilities;
+    label: string;
+    description: string;
+  }[];
+  grantedAgentCapabilities(required: { saved?: SavedAgentPermissions | undefined }): NativeCapabilities;
+  changeAgentPermissions(required: {
+    saved?: SavedAgentPermissions | undefined; enabled: boolean; key?: string | undefined;
+  }): NativeCapabilities;
+  agentPermissionRunOptions(required: {
+    agentId?: string | undefined; saved?: SavedAgentPermissions | undefined;
+  }): NativeToolPolicyInput;
+}
 
 /** Where the host keeps the switches. Create it once (module scope or `useMemo`): a new object reloads. */
 export interface AgentPermissionsStore {
@@ -86,7 +100,7 @@ function useStoredAgentPermissions(store: AgentPermissionsStore) {
  * store is unread, every switch shows off and cannot be changed. The run itself is decided by the
  * server with `agentPermissionRunOptions` from the same stored value.
  */
-export function useAgentPermissions({ store }: { store: AgentPermissionsStore },
+export function useAgentPermissions({ store, policy }: { store: AgentPermissionsStore; policy: AgentPermissionsPolicy },
   { agentId, t = key => key, canEdit = true, unavailableReason, onMoreSettings }: UseAgentPermissionsOptions = {},
 ): AgentPermissionsController {
   const { saved, busy, failure, save } = useStoredAgentPermissions(store);
@@ -96,15 +110,15 @@ export function useAgentPermissions({ store }: { store: AgentPermissionsStore },
   }
   const loaded = saved !== undefined;
   const error = failure ? t(failure.message).replace('{reason}', () => failure.reason) : null;
-  const granted = grantedAgentCapabilities({ saved });
-  const capabilities = AGENT_PERMISSION_SWITCHES.map(({ key, label, description }) =>
+  const granted = policy.grantedAgentCapabilities({ saved });
+  const capabilities = policy.AGENT_PERMISSION_SWITCHES.map(({ key, label, description }) =>
     ({ key, label: t(label), description: t(description), enabled: loaded && granted[key] }));
   return {
     enabled: capabilities.every(item => item.enabled), canEdit: canEdit && loaded, busy, error, capabilities,
     onChange: ({ key, enabled }) => {
-      if (canEdit && loaded) void save(changeAgentPermissions({ saved, enabled, key }));
+      if (canEdit && loaded) void save(policy.changeAgentPermissions({ saved, enabled, key }));
     },
-    nativeToolPolicy: loaded ? agentPermissionRunOptions({ agentId, saved }) : undefined,
+    nativeToolPolicy: loaded ? policy.agentPermissionRunOptions({ agentId, saved }) : undefined,
     onMoreSettings,
   };
 }
