@@ -42,13 +42,16 @@ export async function assertPageMediaReferences({ html, workspaceId, resolveMedi
 }, _options = {}): Promise<void> {
   for (const ref of scanHtmlEmbeds({ html })) {
     if (ref.type !== 'media') continue;
-    const variant = ref.config?.variant;
-    if (!isPlausibleMediaRefId({ value: ref.id ?? ref.slug }) ||
-        (variant !== undefined && !isPlausibleMediaRefId({ value: ref.variant }))) {
+    if (!hasUsableMediaReference(ref)) {
       throw new ToolInputError({ message: 'A media embed needs a valid asset ID or slug and, if supplied, a valid variant. Copy the embed code from the media library.' });
     }
     if (resolveMediaEmbed && !await resolveMediaEmbed({ workspaceId, ref })) {
       throw new ToolInputError({ message: 'A media asset or its selected variant is unavailable in this workspace. Choose a current asset from the media library.' });
     }
   }
+}
+
+function hasUsableMediaReference(ref: PageHtmlEmbedRef): boolean {
+  return isPlausibleMediaRefId({ value: ref.id ?? ref.slug }) &&
+    (ref.config?.variant === undefined || isPlausibleMediaRefId({ value: ref.variant }));
 }
