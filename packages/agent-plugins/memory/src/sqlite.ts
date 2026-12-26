@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
 import type {
-  BrowseMemory, MemoryHit, MemoryRecord, MemoryRef, MemorySummary, MemoryType, SaveMemory, SaveNote,
+  MemoryRecord, MemoryRef, MemoryType, SaveMemory, SaveNote,
 } from './index.js';
 import { migrateMemory } from './schema.js';
 import { buildFieldStore } from './field-store.js';
+import { buildRecordQueries } from './record-query.js';
 import {
-  appScope, authorId, browseOffset, invalid, memoryType, nonblank, parseSave, queryMatch, resultLimit,
+  authorId, invalid, memoryType, nonblank, parseSave,
 } from './validation.js';
 
 export { migrateMemory } from './schema.js';
@@ -14,10 +15,10 @@ export { migrateMemory } from './schema.js';
 export type MemorySqliteDb = Pick<SqliteSyncClient, 'exec' | 'prepare' | 'transaction'>;
 
 type SqlValue = string | number | null;
-type RecordRow<T extends MemoryRecord = MemoryRecord> = T extends MemoryRecord ? Omit<T, 'tags' | 'fields'> & { tags: string } : never;
+type RecordRow<T extends MemoryRecord = MemoryRecord> = T extends MemoryRecord ? Omit<T, 'tags' | 'fields' | 'aliases'> & { tags: string; aliases: string } : never;
 
 function projection(type: MemoryType): string {
-  const common = `'${type}' AS type, id, title, tags, app_id AS appId, created_by AS createdBy,
+  const common = `'${type}' AS type, id, title, tags, aliases, app_id AS appId, created_by AS createdBy,
     created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`;
   const content = type === 'note' ? 'body, kind' :
     'when_to_use AS whenToUse, steps, watch_for AS watchFor, last_used_at AS lastUsedAt';
@@ -26,40 +27,7 @@ function projection(type: MemoryType): string {
 
 function decode(row: RecordRow | undefined, message: string): MemoryRecord {
   if (!row) return invalid(message);
-  return { ...row, fields: [], tags: JSON.parse(row.tags) as string[] };
-}
-
-function buildSearch(db: MemorySqliteDb) {
-  const statement = db.prepare<[string, string | null, number, number], MemoryHit>(`
-    SELECT n.type, n.id, n.title, n.app_id AS appId,
-      substr(snippet(mem_search, -1, '', '', '…', 24), 1, 500) AS snippet
-    FROM mem_search JOIN mem_records n ON n.record_key = mem_search.rowid
-    WHERE mem_search MATCH ?
-    ORDER BY CASE WHEN n.app_id IS NULL OR n.app_id = ? THEN 0 ELSE 1 END,
-      bm25(mem_search, 0, 8, 1, 4, 6), n.updated_at DESC, n.type, n.id LIMIT ? OFFSET ?
-  `);
-  return ({ query, appId = null, limit = 20, offset = 0 }: {
-    query: string; appId?: string | null; limit?: number; offset?: number;
-  }): MemoryHit[] => {
-    const match = queryMatch(query);
-    const scope = appScope(appId);
-    const count = resultLimit(limit);
-    const start = browseOffset(offset);
-    return match ? statement.all(match, scope, count, start) : [];
-  };
-}
-
-function buildBrowse(db: MemorySqliteDb) {
-  function listSql(deleted: boolean): string {
-    const filter = deleted ? 'IS NOT NULL' : 'IS NULL';
-    return `SELECT type, id, title, app_id AS appId FROM mem_records
-      WHERE type IN ('note', 'procedure') AND deleted_at ${filter}
-      ORDER BY updated_at DESC, type, id LIMIT ? OFFSET ?`;
-  }
-  const active = db.prepare<[number, number], MemorySummary>(listSql(false));
-  const deleted = db.prepare<[number, number], MemorySummary>(listSql(true));
-  return ({ deleted: trash = false, limit = 25, offset = 0 }: BrowseMemory = {}): MemorySummary[] =>
-    (trash ? deleted : active).all(resultLimit(limit), browseOffset(offset));
+  return { ...row, fields: [], tags: JSON.parse(row.tags) as string[], aliases: JSON.parse(row.aliases) as string[] };
 }
 
 const CONTENT_COLUMNS = {
@@ -91,9 +59,9 @@ function insertRecord(db: MemorySqliteDb, input: SaveMemory, id: string, created
   const fields = CONTENT_COLUMNS[type];
   const now = Date.now();
   const title = nonblank(input.title, 'title', 200);
-  const values = [type, id, title, JSON.stringify(input.tags ?? []), input.appId ?? null, createdBy, now, now, ...contentValues(input, true)];
+  const values = [type, id, title, JSON.stringify(input.tags ?? []), JSON.stringify(input.aliases ?? []), input.appId ?? null, createdBy, now, now, ...contentValues(input, true)];
   return db.prepare<SqlValue[], RecordRow>(`
-    INSERT INTO mem_records(type, id, title, tags, app_id, created_by, created_at, updated_at, ${fields.join(', ')})
+    INSERT INTO mem_records(type, id, title, tags, aliases, app_id, created_by, created_at, updated_at, ${fields.join(', ')})
     VALUES (${values.map(() => '?').join(', ')})
     ${skipDuplicate ? 'ON CONFLICT(type, id) DO NOTHING' : ''}
     RETURNING ${projection(type)}
@@ -104,11 +72,11 @@ function updateRecord(db: MemorySqliteDb, input: SaveMemory, id: string): Memory
   const fields = CONTENT_COLUMNS[input.type];
   const assignments = fields.map(field => `${field} = COALESCE(?, ${field})`).join(', ');
   return decode(db.prepare<SqlValue[], RecordRow>(`
-    UPDATE mem_records SET title = COALESCE(?, title), tags = COALESCE(?, tags),
+    UPDATE mem_records SET title = COALESCE(?, title), tags = COALESCE(?, tags), aliases = COALESCE(?, aliases),
       app_id = CASE WHEN ? THEN ? ELSE app_id END, updated_at = ?, ${assignments}
     WHERE type = ? AND id = ? AND deleted_at IS NULL RETURNING ${projection(input.type)}
   `).get(input.title ?? null, input.tags ? JSON.stringify(input.tags) : null,
-    Number(input.appId !== undefined), input.appId ?? null, Date.now(), ...contentValues(input, false), input.type, id),
+    input.aliases ? JSON.stringify(input.aliases) : null, Number(input.appId !== undefined), input.appId ?? null, Date.now(), ...contentValues(input, false), input.type, id),
   'Active memory record not found. Restore a deleted record before editing it.');
 }
 
@@ -145,8 +113,7 @@ export function createSqliteMemoryStore({ db, timeZone = 'UTC' }: { db: MemorySq
     ...record, fields: fields.read(recordKey.get(record.type, record.id)!.key),
   });
   return {
-    search: buildSearch(db),
-    list: buildBrowse(db),
+    ...buildRecordQueries(db, fields.definition, timeZone),
     listFields: fields.listDefinitions,
     read: (ref: MemoryRef, { includeDeleted = false } = {}) => db.transaction(() => hydrate(selectRecord(db, ref, includeDeleted))).deferred(),
     save(input: SaveMemory, { createdBy }: { createdBy: string }): MemoryRecord {

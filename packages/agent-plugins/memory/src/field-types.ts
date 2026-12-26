@@ -13,3 +13,17 @@ export interface MemoryFieldDefinition {
 export interface MemoryField extends MemoryFieldDefinition {
   readonly value: MemoryScalar | readonly MemoryScalar[];
 }
+
+export type MemoryFilterOperator = 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte' | 'between' | 'contains' | 'in' | 'set' | 'notSet';
+
+export interface MemoryFilter {
+  readonly field: string;
+  readonly op: MemoryFilterOperator;
+  readonly value?: unknown;
+  readonly unit?: string;
+}
+
+export interface MemorySort {
+  readonly field: string;
+  readonly direction?: 'asc' | 'desc';
+}
