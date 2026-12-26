@@ -1,5 +1,5 @@
 import type { DeployFile } from "@jini-ai/devops/deploy";
-import { downloadForms, type DownloadHtmlSourceEdits } from "../../../backup/site/static-download-html.js";
+import { downloadForms, type DownloadHtmlSourceEdits } from "../../../core/static-form-edits.js";
 import type { StaticPublishFormsWarning } from "./types.js";
 
 /**

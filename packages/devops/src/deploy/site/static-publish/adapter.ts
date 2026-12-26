@@ -1,7 +1,7 @@
 import { planStaticPublish, publishOutputDir, resolvePublishPlan, credentialBindingOf, type StaticPublishPlan } from './adapter-plan.js';
 import { runExportForPublish, buildDeployFilesForPublish } from './adapter-export.js';
 import { disableFormsWithoutServer, findFormsWithoutReceiver } from './forms-warning.js';
-import type { DownloadHtmlSourceEdits } from '../../../backup/site/static-download-html.js';
+import type { DownloadHtmlSourceEdits } from '../../../core/static-form-edits.js';
 export { planStaticPublish, missingRequiredFieldMessage, unknownTargetMessage, readStaticPublishConfig, publishOutputDir } from './adapter-plan.js';
 export { toDeployFile } from './adapter-export.js';
 export type { StaticPublishPlan } from './adapter-plan.js';
