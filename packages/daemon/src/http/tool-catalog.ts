@@ -46,7 +46,7 @@ export interface ToolCatalogSearchHit extends ToolCatalogProvenance {
 }
 
 export interface ToolCatalogEntry extends ToolCatalogProvenance {
-  readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
+  readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'> & { readonly mcpGatewayOnly?: true };
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect | 'unknown';
   readonly id: string;

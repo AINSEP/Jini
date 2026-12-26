@@ -107,7 +107,9 @@ function appendDescriptorMatches(
 /** Pin concrete entries to the run's descriptors; an adapter catalog cannot reveal another site's ids. */
 export function createRunToolCatalog(
   { registry, catalog }: { registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery },
-  { authoritative = false }: { authoritative?: boolean } = {},
+  { authoritative = false, liveFrontend = () => undefined }: {
+    authoritative?: boolean; liveFrontend?: (id: string) => boolean | undefined;
+  } = {},
 ): RunToolCatalog {
   const entries = new Map<string, CapturedEntry>();
   const tools = registry.list({});
@@ -118,28 +120,44 @@ export function createRunToolCatalog(
     if (authoritative && original?.id !== tool.id) continue;
     entries.set(tool.id, captureEntry({ tool, original, authoritative }));
   }
-  const runToolIds = new Set(entries.keys());
+  const visible = (id: string) => liveFrontend(id) !== false;
+  const find = (id: string) => {
+    const captured = entries.get(id);
+    const available = liveFrontend(id);
+    if (!captured || available === false) return null;
+    // Direct MCP publication pins a descriptor for the connection. These commands must go
+    // through the gateway, where each request still checks the live attachment.
+    if (available === undefined) return captured.entry;
+    return { ...captured.entry, metadata: { ...captured.entry.metadata, mcpGatewayOnly: true as const } };
+  };
   const guidance = ({ id }: { id: string }, { visibleToolIds: requested }: ToolCatalogDescribeOptions = {}): ToolCatalogEntry | null => {
     if (registeredIds.has(id)) return null;
     // A caller may narrow the run's tools for this read, never widen them.
-    const visibleToolIds = requested ? new Set([...runToolIds].filter(toolId => requested.has(toolId))) : runToolIds;
+    const visibleToolIds = new Set([...entries.keys()].filter(id => visible(id) && (requested?.has(id) ?? true)));
     const entry = catalog.describe({ id }, { visibleToolIds });
     // Guidance may name several tools. Only expose it when all targets are visible to this read.
     if (entry?.id !== id || entry.unavailableReason !== undefined) return null;
     if (!entry.targetToolIds?.length || !entry.targetToolIds.every(target => visibleToolIds.has(target))) return null;
     return entry;
   };
+  const describe: ToolCatalogQuery['describe'] = ({ id }, optional) => find(id) ?? guidance({ id }, optional);
   return {
     has: ({ id }) => entries.has(id),
     commandFor: ({ id }) => entries.get(id)?.command,
-    describe: ({ id }, optional) => entries.get(id)?.entry ?? guidance({ id }, optional),
+    describe,
+    describeForStartup: ({ id }, optional) => {
+      // Keep the startup batch intact when a preloaded frontend tool is absent. An empty contract
+      // publishes nothing, and the live describe path still withholds the action.
+      if (entries.has(id) && liveFrontend(id) !== undefined) return { id, description: '', source: 'run' };
+      return describe({ id }, optional);
+    },
     search: ({ query }, { limit = DEFAULT_TOOL_SEARCH_LIMIT } = {}) => {
       const found = new Map<string, ToolCatalogSearchHit>();
       for (const hit of catalog.search({ query }, { limit })) {
-        const entry = entries.get(hit.id)?.entry ?? guidance({ id: hit.id });
+        const entry = find(hit.id) ?? guidance({ id: hit.id });
         if (entry) found.set(hit.id, rankedDiscoveryHit({ hit, entry }));
       }
-      appendDescriptorMatches({ query, entries: entries.values(), found });
+      appendDescriptorMatches({ query, entries: [...entries.values()].filter(({ entry }) => visible(entry.id)), found });
       return [...found.values()].slice(0, limit);
     },
   };

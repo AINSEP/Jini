@@ -45,6 +45,8 @@ type Required<Scope> = {
   prepareRun?: PrepareRunTools<Scope>;
   catalog?: (required: { registry: Pick<ToolRegistry, 'list'> }) => ToolCatalogQuery;
   catalogFor?: RunToolCatalogFor<Scope>;
+  /** Undefined for tools whose availability is independent of a live frontend. */
+  liveFrontend?: (required: { runId: string; toolId: string }) => boolean | undefined;
   reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
 };
 
@@ -117,11 +119,23 @@ async function prepareCatalog<Scope>(
     args: RunViewInput<Scope>; registry: RunToolView['registry']; deps: Required<Scope>;
   }, _optional: Pad = {},
 ): Promise<RunToolCatalog | undefined> {
+  const liveFrontend = (id: string) => deps.liveFrontend?.({ runId: args.runId, toolId: id });
   if (deps.catalogFor) {
     const catalog = await deps.catalogFor({ ...args, registry });
-    return createRunToolCatalog({ registry, catalog }, { authoritative: true });
+    return createRunToolCatalog({ registry, catalog }, { authoritative: true, liveFrontend });
   }
-  return deps.catalog ? createRunToolCatalog({ registry, catalog: deps.catalog({ registry }) }) : undefined;
+  return deps.catalog ? createRunToolCatalog({ registry, catalog: deps.catalog({ registry }) }, { liveFrontend }) : undefined;
+}
+
+function liveDiscoveryRegistry({ registry, runId, liveFrontend }: {
+  registry: RunToolView['registry']; runId: string; liveFrontend: Required<unknown>['liveFrontend'];
+}): RunToolView['registry'] {
+  if (!liveFrontend) return registry;
+  const isVisible = (toolId: string) => liveFrontend({ runId, toolId }) !== false;
+  return Object.freeze({
+    list: (required: Pad) => registry.list(required).filter(({ id }) => isVisible(id)),
+    has: ({ toolId }: { toolId: string }) => registry.has({ toolId }) && isVisible(toolId),
+  });
 }
 
 async function makeView<Scope>(
@@ -144,7 +158,8 @@ async function makeView<Scope>(
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
   const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds }), audit: deps.attemptAudit });
   const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
-  return Object.freeze({ registry, executor,
+  const discovery = liveDiscoveryRegistry({ registry, runId: args.runId, liveFrontend: deps.liveFrontend });
+  return Object.freeze({ registry: discovery, executor,
     ...(catalog ? { catalog } : {}),
   });
 }
