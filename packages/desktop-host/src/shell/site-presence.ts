@@ -28,10 +28,10 @@ export function createSitePresence<Sender extends PresenceSender>(
   const release = (sender: Sender) => {
     const owner = owners.get(sender);
     if (!owner) return;
-    onRelease();
     owners.delete(sender);
     sender.removeListener('destroyed', owner.release);
     sender.removeListener('render-process-gone', owner.release);
+    onRelease();
   };
   const replace = ({ sender, siteIds }: { sender: Sender; siteIds: unknown }) => {
     if (sender.isDestroyed() || !allowed(sender)) throw new Error('UNTRUSTED_SITE_PRESENCE_SENDER');
