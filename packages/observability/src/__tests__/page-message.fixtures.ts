@@ -17,6 +17,17 @@ export const pageCases: [string, number, string][] = [
   ['a'.repeat(4090) + ' ghp_abcdef', 4096, 'a'.repeat(4090) + ' [REDA'],
 ];
 
+const prefixBoundaries = ['', '(', '"', "'", '=', ':', '_', '\\n', '\\u003d', '%3D'];
+for (const before of prefixBoundaries) {
+  pageCases.push([before + 'sk-example', 500, before + '[REDACTED]']);
+  pageCases.push([before + 'ghp_example', 500, before + '[REDACTED]']);
+}
+pageCases.push(
+  ['desk-1 task-2 risk-free signnpm_example', 500, 'desk-1 task-2 risk-free signnpm_example'],
+  ['x'.repeat(4090) + '%3Dsk-example', 4096, 'x'.repeat(4090) + '%3D[RE'],
+  ['x'.repeat(4092) + '_sk-example', 4096, 'x'.repeat(4092) + '_[RE'],
+);
+
 export const sensitiveCases = [
   'https://example.invalid/a?q=hidden', 'blob:https://example.invalid/hidden',
   'data:text/plain,hidden', 'file:///home/hidden', '/home/hidden',
@@ -30,6 +41,9 @@ export const sensitiveCases = [
   'https://example.invalid/a,apiKey: hidden', 'token=a,token= Bearer hidden',
   'token=Bearer hidden', 'api-key=,hidden', 'password="a",token="b hidden"',
   'token="cut off\\', 'token="a\\" hidden"', 'secret=\x60two hidden words\x60',
+  'session=short', 'session: short', 'session_id=short', 'sessionId=short',
+  '"session_id"="two words"', "'session': 'two words'", '"sessionId":"two words"',
+  String.raw`\"sessionId\":\"two words\"`,
   'data:text/plain,two hidden words', 'file:/hidden', 'ftp://example.invalid/hidden',
   'token=\u0000hidden', 'token="hidden', 'token=\'two hidden words',
 ];

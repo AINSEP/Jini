@@ -2,7 +2,7 @@ import { PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES, SIGNED_QUE
 import jsTokens, { type JSXToken, type Token } from "js-tokens";
 import {
   AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
-  LABELED_SECRET_LABELS, LISTED_STARTS, OBJECT_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
+  LABELED_SECRET_LABELS, LISTED_STARTS, OBJECT_START, SESSION_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
 } from "./secrets-only-names.js";
 
 // Paths and network addresses are useful failure diagnostics and are not credential values.
@@ -69,12 +69,12 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
 // `currentPwd: /srv/app` is a working directory.
 const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 
-/** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
- *  adds a lookahead for values to leave alone. A value behind `\"` belongs to the quoted rules. */
-function assignmentRule(keep: string): BuiltInRule {
+/** The named start supplies the assignment syntax. `keep` adds a lookahead for values
+ *  to leave alone, and a value behind `\"` belongs to the quoted rules. */
+function assignmentRule(keep: string, { start, flags }: NamedStart): BuiltInRule {
   return {
     kind: "labeled_secret",
-    pattern: new RegExp(String.raw`${WHOLE_NAME.start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, WHOLE_NAME.flags),
+    pattern: new RegExp(String.raw`${start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, flags),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   };
 }
@@ -127,7 +127,9 @@ const assignmentRules = (keep: { readonly bare: string; readonly quoted: string 
   [
     // Lists first: an unquoted first item (`[1, "x"]`) is masked with its bracket by the next rules.
     ...LISTED_STARTS.flatMap(start => quotedAssignmentRules(keep.quoted, start)),
-    assignmentRule(keep.bare), ...quotedAssignmentRules(keep.quoted, WHOLE_NAME),
+    ...[WHOLE_NAME, SESSION_START].flatMap(start => [
+      assignmentRule(keep.bare, start), ...quotedAssignmentRules(keep.quoted, start),
+    ]),
     ...camelBareRules(keep.bare), ...quotedAssignmentRules(keep.quoted, { start: CAMEL_CLOSED, flags: "g" }),
     ...[...WRAPPED_STARTS, COOKIE_KEY_START, OBJECT_START, ...BRACKET_STARTS, ...AUTH_QUOTED_STARTS]
       .flatMap(start => quotedAssignmentRules(keep.quoted, start)),
