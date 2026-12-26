@@ -207,6 +207,7 @@ export function useFabPosition(options: FabPositionInput, _optional: Record<stri
   const { viewport: window, pointerEvents: document, edgeMargin: FAB_EDGE_MARGIN, sizePx: FAB_SIZE_PX, dragThresholdPx: DRAG_THRESHOLD_PX } = environment;
   const { dockOpen, avoidBottomPx } = options;
   const avoidRightPx = options.avoidRightPx ?? 0;
+  const avoidLeftPx = options.avoidLeftPx ?? 0;
   const [persisted, setPersisted] = useState<StoredFabPosition>(() => readPersisted(environment) ?? DEFAULT_POSITION);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -342,19 +343,22 @@ export function useFabPosition(options: FabPositionInput, _optional: Record<stri
   const dragging = draggingRef.current;
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
+  // A rail reserves shell space even when the dock is closed. Clamp the display position
+  // without rewriting the saved fractions so removing the rail restores the original placement.
+  const maxRightPx = Math.max(FAB_EDGE_MARGIN, viewportWidth - FAB_EDGE_MARGIN - FAB_SIZE_PX - avoidLeftPx);
   const style = useMemo(() => {
     if (dragging && live) {
       // Clamped live so a fast drag can't throw the FAB fully off-screen mid-gesture, only to
       // have it snap back on release — the same margin used for the resting position below.
       return {
-        right: clamp(live.right, FAB_EDGE_MARGIN, viewportWidth - FAB_EDGE_MARGIN - FAB_SIZE_PX),
+        right: clamp(live.right, FAB_EDGE_MARGIN, maxRightPx),
         bottom: clamp(live.bottom, FAB_EDGE_MARGIN, viewportHeight - FAB_EDGE_MARGIN - FAB_SIZE_PX),
       };
     }
     const rightPx = clamp(
       persisted.rightFraction * viewportWidth,
       FAB_EDGE_MARGIN,
-      viewportWidth - FAB_EDGE_MARGIN - FAB_SIZE_PX,
+      maxRightPx,
     );
     const bottomPx = clamp(
       persisted.bottomFraction * viewportHeight,
@@ -401,10 +405,10 @@ export function useFabPosition(options: FabPositionInput, _optional: Record<stri
     const effectiveRight = clamp(
       avoidDock ? Math.max(rightPx, avoidRightPx + FAB_EDGE_MARGIN) : rightPx,
       FAB_EDGE_MARGIN,
-      Math.max(FAB_EDGE_MARGIN, viewportWidth - FAB_EDGE_MARGIN - FAB_SIZE_PX),
+      maxRightPx,
     );
     return { right: effectiveRight, bottom: effectiveBottom };
-  }, [persisted, dockOpen, avoidBottomPx, avoidRightPx, live, dragging, viewportWidth, viewportHeight, FAB_EDGE_MARGIN, FAB_SIZE_PX]);
+  }, [persisted, dockOpen, avoidBottomPx, avoidRightPx, live, dragging, viewportWidth, viewportHeight, FAB_EDGE_MARGIN, FAB_SIZE_PX, maxRightPx]);
 
   return { style, onPointerDown, consumeDragFlag, isDragging };
 }
@@ -412,6 +416,8 @@ export function useFabPosition(options: FabPositionInput, _optional: Record<stri
 /** Storage and DOM handles are host ports; geometry matches the host button CSS. */
 export interface FabPositionInput {
  readonly dockOpen: boolean; readonly avoidBottomPx: number; readonly avoidRightPx?: number;
+ /** Width in pixels reserved at the left edge by the shell. */
+ readonly avoidLeftPx?: number | undefined;
  readonly storageKey: string; readonly storage: Pick<Storage, "getItem" | "setItem">;
  readonly viewport: Window; readonly pointerEvents: Document;
  /** Keeps the FAB's edge margin and the sheet-avoidance gap in one place instead of duplicating

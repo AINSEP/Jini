@@ -10,7 +10,7 @@ export const FAB_RESERVE_VARIABLE = "--jini-chat-fab-reserve";
  * `storageKey` is required and host-supplied: it names the `localStorage` entry that already holds
  * every operator's saved FAB position, so the host keeps passing its existing key unchanged.
  */
-export function useFabPosition(options: { dockOpen: boolean; avoidBottomPx: number; avoidRightPx?: number; storageKey: string }) {
+export function useFabPosition(options: { dockOpen: boolean; avoidBottomPx: number; avoidRightPx?: number; avoidLeftPx?: number | undefined; storageKey: string }) {
  return usePosition({ ...options,
   storage: { getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) },
   viewport: window, pointerEvents: document, edgeMargin: FAB_EDGE_MARGIN, sizePx: FAB_SIZE_PX, dragThresholdPx: 5,
