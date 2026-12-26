@@ -1,4 +1,5 @@
 /** @file Memory and processor samples, and event-loop freezes, of the process this runs in. */
+import { loadavg } from 'node:os';
 import process from 'node:process';
 import { performance } from 'node:perf_hooks';
 import type {
@@ -28,6 +29,7 @@ export interface ProcessWatchHost {
   readonly memoryUsage: () => { rss: number; heapUsed: number; external: number; arrayBuffers: number };
   /** Total processor time of this process so far, in microseconds. */
   readonly cpuUsage: () => { user: number; system: number };
+  readonly machineLoad1?: (() => number | undefined) | undefined;
   /** Repeats `work` without keeping the process alive; returns the cancel function. */
   readonly every: (required: { readonly intervalMs: number; readonly work: () => void }) => () => void;
 }
@@ -58,6 +60,7 @@ export function nodeHost(overrides: Partial<ProcessWatchHost>): ProcessWatchHost
     monotonicNow: () => performance.now(),
     memoryUsage: () => process.memoryUsage(),
     cpuUsage: () => process.cpuUsage(),
+    machineLoad1: () => process.platform === "win32" ? undefined : loadavg()[0],
     every: ({ intervalMs, work }) => {
       const timer = setInterval(work, intervalMs);
       timer.unref();
@@ -98,7 +101,7 @@ function createSampleReader({ role, host }: WatchContext): () => ResourceSampleS
   return () => {
     const cpuCores = cpuShare();
     const { rss, heapUsed, external, arrayBuffers } = host.memoryUsage();
-    return { kind: 'resource_sample', at: host.now(), role, pid: host.pid, rss, heapUsed, external, arrayBuffers, cpuCores };
+    return { kind: 'resource_sample', at: host.now(), role, pid: host.pid, rss, heapUsed, external, arrayBuffers, cpuCores, machineLoad1: host.machineLoad1?.() };
   };
 }
 
