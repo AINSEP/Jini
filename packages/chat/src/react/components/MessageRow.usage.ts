@@ -91,6 +91,11 @@ export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { showTo
   return { text, title, ariaLabel: title === undefined ? undefined : [t(label, labelValues), text, title].filter(Boolean).join(' · ') };
 }
 
+/** A message's time for a hover title, in the app's language; undefined when the message has none. */
+export function messageTimeTitle({ at, locale }: { at: number | undefined; locale: string }): string | undefined {
+  return at === undefined ? undefined : new Date(at).toLocaleString(locale);
+}
+
 function usageDuration({ durationMs }: { durationMs: number | undefined }, _options = {}): string | undefined {
   if (durationMs === undefined) return undefined;
   const seconds = Math.round(durationMs / 1000);

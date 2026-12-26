@@ -62,6 +62,17 @@ describe('MessageRow toolCallDisplay', () => {
     expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
   });
 
+  it('gives a sent message and its reply footer their time on hover', () => {
+    const at = Date.UTC(2026, 0, 2, 3, 4, 5);
+    const { container } = render(<>
+      <MessageRow message={{ id: 'sent', role: 'user', content: 'Go', createdAt: at }} />
+      <MessageRow message={{ ...turn, endedAt: at }} runSucceeded />
+    </>);
+    const time = new Date(at).toLocaleString('en');
+    expect(screen.getByText('Go')).toHaveAttribute('title', time);
+    expect(container.querySelector('.jini-message-usage')?.getAttribute('title')?.startsWith(time)).toBe(true);
+  });
+
   it('show (default) renders every card where it happened', () => {
     render(<MessageRow message={turn} runSucceeded />);
     expect(cardTitles()).toHaveLength(3);
