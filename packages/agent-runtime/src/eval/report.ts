@@ -1,3 +1,5 @@
+import type { EvalCaseResult } from "./runner.js";
+
 interface ReportAnnotation { readonly type: string; readonly description?: string }
 interface ReportResult {
   readonly annotations?: readonly ReportAnnotation[];
@@ -72,6 +74,10 @@ export function summarizeEvalReport({
     return { markdown: `## ${title}\n\nNo test JSON report${location}: the suite did not run.\n`, ok: false, rows: [] };
   }
   const rows = (report.suites ?? []).flatMap(suiteRows);
+  return formatEvalRows({ rows, title, model });
+}
+
+function formatEvalRows({ rows, title, model }: { rows: readonly EvalReportRow[]; title: string; model?: string | undefined }) {
   const passed = rows.filter((row) => row.status === "pass").length;
   const heading = model ? `${title} (${model})` : title;
   const markdown = [
@@ -82,4 +88,12 @@ export function summarizeEvalReport({
     "",
   ].join("\n");
   return { markdown, ok: rows.length > 0 && rows.every((row) => row.status !== "FAIL"), rows };
+}
+
+/** Produce a report from the case runner's results. */
+export function summarizeEvalCases({ results, title }: { results: readonly EvalCaseResult[]; title: string }) {
+  const statuses = { passed: "pass", failed: "FAIL", "timed-out": "FAIL", skipped: "skipped" } as const;
+  return formatEvalRows({ title, rows: results.map(result => ({
+    title: result.id, status: statuses[result.status], failed: result.errors.join("\n"), incidents: "none",
+  })) });
 }

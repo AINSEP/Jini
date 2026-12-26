@@ -1,6 +1,6 @@
 import type { ToastProps } from '../types.js';
 import { useNativeToast } from './Controls.hooks.js';
-import { forwardRef } from 'react';
+import { forwardRef, useEffect, useRef } from 'react';
 import type { ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, CheckboxProps, SwitchProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
 import { useNativeButton, useNativeIconButton, useNativeTextField, useNativeTextArea, useNativeSelect, useNativeCheckbox, useNativeNotice, useNativeSpinner, useNativeBadge } from './Controls.hooks.js';
 // React's forwardRef callback is the framework-mandated positional exception; exported factories use two objects.
@@ -23,9 +23,27 @@ export const NativeTextArea = forwardRef<HTMLTextAreaElement, TextAreaProps & { 
   const vm = useNativeTextAreaHook({ ...props, ref });
   return <label htmlFor={vm.id} {...vm.labelAttrs}><span className="jini-field-label">{vm.label}</span><textarea {...vm.props} /></label>;
 });
+function addSelectedContent(select: HTMLSelectElement): (() => void) | undefined {
+  const document = select.ownerDocument;
+  if (!document.defaultView?.CSS?.supports('appearance', 'base-select')) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  const selected = document.createElement('selectedcontent');
+  Object.assign(selected.style, { display: 'block', minWidth: '0', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' });
+  button.append(selected);
+  select.prepend(button);
+  return () => button.remove();
+}
+
 export const NativeSelect = forwardRef<HTMLSelectElement, SelectProps & { useNativeSelectHook?: typeof useNativeSelect }>(function NativeSelect({ useNativeSelectHook = useNativeSelect, ...props }, ref) {
   const vm = useNativeSelectHook({ ...props, ref });
-  return <label htmlFor={vm.id} {...vm.labelAttrs}><span className="jini-field-label">{vm.label}</span><select {...vm.props}>{vm.options}</select></label>;
+  const label = useRef<HTMLLabelElement>(null);
+  useEffect(() => {
+    // React and older HTML parsers still reject a button in server-rendered select markup.
+    const select = label.current?.querySelector('select');
+    if (select) return addSelectedContent(select);
+  }, []);
+  return <label ref={label} htmlFor={vm.id} {...vm.labelAttrs}><span className="jini-field-label">{vm.label}</span><select {...vm.props}>{vm.options}</select></label>;
 });
 export const NativeCheckbox = forwardRef<HTMLInputElement, CheckboxProps & { useNativeCheckboxHook?: typeof useNativeCheckbox }>(function NativeCheckbox({ useNativeCheckboxHook = useNativeCheckbox, ...props }, ref) {
   const vm = useNativeCheckboxHook({ ...props, ref });
