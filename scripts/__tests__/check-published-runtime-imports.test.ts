@@ -79,3 +79,20 @@ it('checks source exports, dynamic imports and CommonJS loads and ignores erased
     expect.stringContaining('"common"'), expect.stringContaining('"resolution"'),
   ]);
 });
+
+it('uses a packed tool project’s own manifest and keeps skill examples as documentation', async () => {
+  manifest('skills', { files: ['skills'] });
+  write('packages/skills/skills/example/examples/widget.tsx', 'import { Button } from "@/ui";');
+  write('packages/skills/skills/example/scripts/run.mjs', 'import "tool-library";');
+  write('packages/skills/skills/example/scripts/package.json', JSON.stringify({
+    name: 'standalone-tool', private: true, dependencies: { 'tool-library': '^1.0.0' },
+  }));
+  expect(await checkPublishedRuntimeImports({ repoRoot })).toEqual([]);
+
+  write('packages/skills/skills/example/scripts/package.json', JSON.stringify({
+    name: 'standalone-tool', private: true, devDependencies: { 'tool-library': '^1.0.0' },
+  }));
+  expect(await checkPublishedRuntimeImports({ repoRoot })).toMatchObject([{
+    file: 'packages/skills/skills/example/scripts/run.mjs:1', reason: expect.stringContaining('standalone-tool'),
+  }]);
+});

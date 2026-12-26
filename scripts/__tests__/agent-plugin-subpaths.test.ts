@@ -61,7 +61,7 @@ test('includes the generated Office assets and excludes local Slides build files
   }
 });
 
-it.each([
+test.each([
   { pluginId: 'office', path: 'pdf/src/mount.tsx' },
   { pluginId: 'spreadsheets', path: 'lib/server.ts' },
 ])('tracks $pluginId bundle inputs for release versioning without publishing them', source => {

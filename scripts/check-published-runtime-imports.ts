@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
-import { isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { packlist } from '@pnpm/fs.packlist';
 import ts from 'typescript';
 import {
@@ -38,21 +38,43 @@ function scanFile({ file, source, manifest }: { file: string; source: string; ma
     }));
 }
 
-function isCode(file: string): boolean {
-  return /\.[cm]?[jt]sx?$/.test(file) && !/\.d\.[cm]?ts$/.test(file);
+function isRuntimeModule(file: string): boolean {
+  // Skills ship code samples to copy into a consumer project, where that project's manifest applies.
+  const sample = /(?:^|\/)skills\/[^/]+\/examples\//.test(file);
+  return !sample && /\.[cm]?[jt]sx?$/.test(file) && !/\.d\.[cm]?ts$/.test(file);
+}
+
+function packedManifests({ directory, paths, root }: {
+  directory: string; paths: string[]; root: Manifest;
+}): Map<string, Manifest> {
+  const manifests = new Map([['.', root]]);
+  for (const path of paths.filter(path => path.endsWith('/package.json'))) {
+    const manifest: Manifest = JSON.parse(readFileSync(join(directory, path), 'utf8'));
+    // Some vendored tools ship as separate installable projects. A nameless manifest just sets module type.
+    if (manifest.name) manifests.set(dirname(path), manifest);
+  }
+  return manifests;
+}
+
+function packageOwner({ path, manifests }: { path: string; manifests: Map<string, Manifest> }): Manifest {
+  let directory = dirname(path);
+  while (!manifests.has(directory)) directory = dirname(directory);
+  return manifests.get(directory)!;
 }
 
 async function checkPackage({ entry, repoRoot }: { entry: JiniPackageEntry; repoRoot: string }): Promise<Violation[]> {
   const { dir, pkg } = entry;
   const paths = await packlist(dir);
-  const code = paths.filter(isCode);
+  const code = paths.filter(isRuntimeModule);
   const expectsDist = Array.isArray(pkg.files) && pkg.files.some(path => typeof path === 'string' && /^dist(?:\/|$)/.test(path));
   if (expectsDist && !code.some(path => path.startsWith('dist/'))) {
     throw new Error('No packed dist modules. Build the workspace before running the guard.');
   }
+  const manifests = packedManifests({ directory: dir, paths, root: pkg as Manifest });
   return code.flatMap(path => {
     const absolute = join(dir, path);
-    return scanFile({ file: relative(repoRoot, absolute), source: readFileSync(absolute, 'utf8'), manifest: pkg as Manifest });
+    return scanFile({ file: relative(repoRoot, absolute), source: readFileSync(absolute, 'utf8'),
+      manifest: packageOwner({ path, manifests }) });
   });
 }
 
