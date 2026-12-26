@@ -85,10 +85,8 @@ jobs:
       # not source. A fresh checkout has no `dist/` at all, so `pnpm typecheck`'s cross-package
       # resolution fails without a build first (verified: this is exactly what a clean checkout would
       # hit — a local dev tree only avoids it because a prior `pnpm -r --no-bail run build` left `dist/` on
-      # disk). `pnpm guard` and `pnpm complexity` don't need this — the former scans import
-      # specifiers as text/AST, the latter isn't type-aware (no `parserOptions.project` in
-      # `eslint.config.mjs`) — but building once up front is cheaper than reasoning per-gate about
-      # which ones can skip it.
+      # disk). The published runtime import guard also needs the built files so it can audit
+      # the modules in the actual publish inventory, including private dist modules.
       - run: pnpm -r --no-bail run build
         id: workspace_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
