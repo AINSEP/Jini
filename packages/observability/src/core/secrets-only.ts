@@ -2,7 +2,7 @@ import { PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES, SIGNED_QUE
 import jsTokens, { type JSXToken, type Token } from "js-tokens";
 import {
   AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
-  LABELED_SECRET_LABELS, LISTED_STARTS, OBJECT_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
+  LABELED_SECRET_LABELS, LISTED_STARTS, LISTED_STRING, OBJECT_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
 } from "./secrets-only-names.js";
 
 // Paths and network addresses are useful failure diagnostics and are not credential values.
@@ -56,9 +56,16 @@ const OPENED_STRING = String.raw`(?:(?<=${OPENS_STRING})(?:"[^"\\\r\n]*(?:\\[^\r
   String.raw`|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'?)` +
   String.raw`|(?<=${OPENS_STRING}\\)["'][^\\\r\n]*(?:\\(?!["'])[^\\\r\n]*)*(?:\\["'])?)?`;
 const AUTH_VALUE = String.raw`${NOT_WRAPPED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))(?!\\["'])[^\s"'),;])+${OPENED_STRING}`;
-const DIGEST_PARAMETER = String.raw`[\w-]+[ \t]*=[ \t]*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"',;}]+)`;
+// A custom header carrying an explicit HTTP auth scheme supplies credential context even when
+// its name is otherwise opaque. Generic headers with bare values still use the name allowlist.
+const SCHEME_HEADER_NAMES = String.raw`(?:proxy-)?authorization|api-key|x-[a-z0-9]+(?:-[a-z0-9]+)*`;
+const SCHEME_HEADER = String.raw`(?<![a-z0-9-])(${SCHEME_HEADER_NAMES})(\s*(?:\\?["']\s*)?[:=]\s*(?:\\?["'])?)`;
+const DIGEST_PARAMETER = String.raw`[\w-]+[ \t]*=[ \t]*(?:${LISTED_STRING}|[^\s"'\\,;}]+)`;
 const DIGEST_AUTH_HEADER_RE = new RegExp(
-  String.raw`(?<![a-z0-9-])(${AUTH_HEADER_NAMES})(\s*(?:["']\s*)?[:=]\s*["']?)(Digest[ \t]+)${DIGEST_PARAMETER}(?:,[ \t]*${DIGEST_PARAMETER})*`, 'gi',
+  String.raw`${SCHEME_HEADER}(Digest[ \t]+)${DIGEST_PARAMETER}(?:[ \t]*,[ \t]*${DIGEST_PARAMETER})*`, 'gi',
+);
+const CUSTOM_SCHEME_VALUE_RE = new RegExp(
+  String.raw`${SCHEME_HEADER}((?:Basic|Bearer|Token|ApiKey)[ \t]+)${AUTH_VALUE}`, 'gi',
 );
 const AUTH_HEADER_VALUE_RE = new RegExp(
   String.raw`(?<![a-z0-9-])(${AUTH_HEADER_NAMES})(\s*(?:\\?["']\s*)?[:=]\s*(?:\\?["'])?)` +
@@ -178,6 +185,11 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
   },
   {
     kind: "auth_header",
+    pattern: CUSTOM_SCHEME_VALUE_RE,
+    replacement: `$1$2$3[REDACTED:auth_header]`,
+  },
+  {
+    kind: "auth_header",
     // The value is ONE token after an optional known scheme, never the rest of the line — a
     // rest-of-line value would eat a trailing IP/cause in a message like `request failed
     // (Authorization: Bearer <tok>): connect ECONNREFUSED 10.0.4.7:443`.
@@ -217,7 +229,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
   },
   {
     kind: "url_credentials",
-    // Host, port, IP and path all stay — only the `user:pass@` half is replaced. The password class
+    // Host, port, IP and path all stay — only the userinfo before `@` is replaced. The password class
     // ADMITS `@` and backtracks to the LAST one before the authority ends (2026-09-16 security
     // review): a password that was never percent-encoded — `postgres://u:p@ss4@host/db` — otherwise
     // matched only up to its FIRST `@`, leaving the tail (`ss4`) of the password in the output.
@@ -225,7 +237,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // Find the delimiter before checking the original scheme grammar. Starting at each word
     // boundary rescans long dashed runs quadratically; delimiter-first checks disjoint runs once.
     // The scheme stays outside the replacement, including suffixes after malformed prefixes.
-    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:]+:[^\s/?]+@/gi,
+    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:#"'<>\x60,;]+(?::[^\s/?#"'<>\x60]*)?@/gi,
     replacement: "://[REDACTED:url_credentials]@",
   },
   /** {@link SECRET_SHAPE_PATTERNS} reused for redaction — see this file's header. Each vendor pattern is
@@ -279,7 +291,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     kind: "labeled_secret",
     // Query-string form: `?key=value` / `&token=value`.
     pattern: new RegExp(
-      String.raw`([?&](?:key|api_key|api-key|token|access_token|sig|signature|(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code)=)` +
+      String.raw`([?&](?:key|api_key|api-key|token|access_token|sig|signature)=|[?&#](?:(?:activation|authorization|auth|device|user|recovery)[._-]?)?code=)` +
         String.raw`${NOT_WRAPPED}(?!\[REDACTED)[^&#\s"']+${OPENED_STRING}`, "gi",
     ),
     replacement: `$1[REDACTED:labeled_secret]`,
@@ -566,9 +578,27 @@ export interface RedactionPolicy {
    *  field labels ("API token": "Token de API") and placeholders (`Authorization: Bearer <API_KEY>`)
    *  are not owner secrets. Applies vendor key formats, PEM, JWT and `additionalRules` only. */
   readonly vendorOnly?: boolean;
+  /** Require whole identifiers for fixed-width access key IDs in chat. Diagnostic scans still
+   * mask these shapes inside larger strings, where they may be concatenated with other fields. */
+  readonly wholeAccessKeyIds?: boolean;
   /** Opt in only for text a person reads back as they wrote it: a bare `password={pwd}` template,
    *  quoted or not, stays. Logs, saved errors and exports stay strict. Applies to the default scan only. */
   readonly keepPlaceholders?: boolean;
+}
+
+const WHOLE_ACCESS_KEY_RULES = new Map(
+  VENDOR_KEY_RULES.filter(rule => rule.prefixes.some(prefix => prefix === "AKIA" || prefix === "ASIA")).map(rule => [rule.pattern, {
+    ...rule, pattern: new RegExp(String.raw`(?<!\w)(?:${rule.pattern.source})(?!\w)`, rule.pattern.flags),
+  }] as const),
+);
+
+function textRules(policy: RedactionPolicy): readonly BuiltInRule[] {
+  const builtIn = policy.keepPlaceholders
+    ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
+      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
+    : REDACTION_RULES;
+  if (!policy.wholeAccessKeyIds) return builtIn;
+  return builtIn.map(rule => WHOLE_ACCESS_KEY_RULES.get(rule.pattern) ?? rule);
 }
 
 // Context rules guess from labels/headers/prose; on public package files they only produce false
@@ -594,10 +624,7 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
   }
 
   // Preserve the original policy slot: vendor/JWT matches take precedence over host formats.
-  const builtIn = policy.keepPlaceholders
-    ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
-      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
-    : REDACTION_RULES;
+  const builtIn = textRules(policy);
   const applicationRuleSlot = builtIn.findIndex(rule => rule.kind === "bearer_token");
   const rules = [
     ...builtIn.slice(0, applicationRuleSlot),

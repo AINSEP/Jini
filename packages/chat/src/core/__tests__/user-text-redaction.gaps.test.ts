@@ -39,6 +39,31 @@ describe('redactUserText', () => {
     expect(signals).toEqual([{ secretRedacted: true, count: 1 }]);
   });
 
+  it.each([
+    ['X-Custom: Basic fixture', 'X-Custom: Basic [token removed]'],
+    ['Bearer token.fixture', 'Bearer [token removed]'],
+    [String.raw`{"X-Custom":"Digest username=\"fixture user\", nonce=\"fixture nonce\""}`,
+      '{"X-Custom":"Digest [token removed]"}'],
+    ['https://example.test/#activation_code=fixture&next=1', 'https://example.test/#activation_code=[token removed]&next=1'],
+    ['https://fixture-user@example.test/path', 'https://[token removed]@example.test/path'],
+  ])('masks the complete credential in %s', (text, safe) => {
+    expect(redactUserText({ text })).toEqual({ text: safe, secretRedacted: true, count: 1 });
+    expect(redactUserText({ text: safe })).toEqual({ text: safe, secretRedacted: false, count: 0 });
+  });
+
+  it.each(['AKIA', 'ASIA'])('requires an identifier boundary for a fixed-length vendor key with prefix %s', prefix => {
+    const key = prefix + 'A1B2C3D4E5F6G7H8';
+    const identifier = `prefix_${key}_suffix`;
+    expect(redactUserText({ text: identifier })).toEqual({ text: identifier, secretRedacted: false, count: 0 });
+    expect(redactUserText({ text: `use ${key}` }).text).toBe('use [token removed]');
+  });
+
+  it('scans many unfinished markers and an existing marker without repeatedly searching their suffixes', () => {
+    const prefix = '[REDACTED:'.repeat(20_000);
+    const text = prefix + '[REDACTED:api_key] ' + 'chat_literal_' + '_'.repeat(8_000);
+    expect(redactUserText({ text })).toEqual({ text, secretRedacted: false, count: 0 });
+  });
+
   it('keeps prose that happens to contain its internal marker prefix and an existing removal marker', () => {
     const text = 'see chat_literal_ and chat_literal__ beside [REDACTED:api_key] here';
     expect(redactUserText({ text })).toEqual({ text, secretRedacted: false, count: 0 });

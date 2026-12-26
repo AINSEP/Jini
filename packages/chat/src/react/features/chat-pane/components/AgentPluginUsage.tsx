@@ -6,13 +6,13 @@ import { useT } from '../../../hooks/context.js';
 
 type AgentPluginChatState = ReturnType<typeof readAgentPluginChatState>;
 
-/** The newest `agent_plugins` usage event across the transcript, if any turn reported one. */
+/** Usage belongs to the current turn. A new user message or assistant reply without
+ * delivery evidence must clear the previous turn's names. */
 function findLatestAgentPluginUsage(messages: readonly ChatMessage[]): Usage | undefined {
-  let latest: Usage | undefined;
-  for (const message of messages) for (const event of message.events ?? []) {
-    if (event.kind === 'ext' && event.name === 'agent_plugins') latest = event.data as Usage;
-  }
-  return latest;
+  const current = messages.at(-1);
+  if (current?.role !== 'assistant') return undefined;
+  const event = current.events?.findLast(event => event.kind === 'ext' && event.name === 'agent_plugins');
+  return event?.kind === 'ext' ? event.data as Usage : undefined;
 }
 
 /** What the strip shows for this chat: the latest usage's plugins minus the ones the human
