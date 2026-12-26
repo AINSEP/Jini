@@ -84,7 +84,19 @@ it('accepts the other spellings of the search and describe arguments', async () 
   expect(await call({ name: 'search_tools', input: {} })).toEqual({
     isError: true, code: 'INVALID_TOOL_INPUT', error: 'Expected search query',
   });
+  expect(await call({ name: 'search_tools', input: { query: 'posts', limit: 3, max_results: 8 } })).toEqual({
+    isError: true, code: 'INVALID_TOOL_INPUT', error: 'Expected one value for limit',
+  });
   expect(fetcher).toHaveBeenCalledTimes(6);
+});
+
+it('keeps bridge request exceptions out of the returned tool error', async () => {
+  const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new Error('Private upstream diagnostic'));
+  const { call } = await runTools({ ...turn('unavailable'), bridge: { daemonUrl: 'http://127.0.0.1:4321' } }, fetcher);
+  expect(await call({ name: 'search_tools', input: { query: 'posts' } })).toEqual({
+    isError: true, error: 'No confirmed result. Verify state before retrying.',
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
 it('reports an unencodable tool id before any request', async () => {

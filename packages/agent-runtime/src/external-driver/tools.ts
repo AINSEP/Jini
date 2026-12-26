@@ -5,8 +5,19 @@ export type Turn = Parameters<ExternalDriverPort['run']>[0];
 export interface Call { name: string; input: Record<string, unknown> }
 
 // These messages are generated locally before a request, so the caller can safely correct its input.
+const discoveryInputMessages = {
+  invalidId: 'Invalid tool id',
+  id: 'Expected one value for id',
+  query: 'Expected search query',
+  limit: 'Expected one value for limit',
+} as const;
+
 class DiscoveryInputError extends Error {
   readonly code = 'INVALID_TOOL_INPUT';
+
+  constructor(readonly issue: keyof typeof discoveryInputMessages) {
+    super(discoveryInputMessages[issue]);
+  }
 }
 
 const search = {
@@ -54,23 +65,23 @@ async function requestFor({ bridge, runId, signal }: Turn, fetcher: typeof fetch
 }
 
 function describe(request: Request, id: unknown): Promise<unknown> {
-  if (typeof id !== 'string' || !id || id === '.' || id === '..') throw new DiscoveryInputError('Invalid tool id');
+  if (typeof id !== 'string' || !id || id === '.' || id === '..') throw new DiscoveryInputError('invalidId');
   // In Unicode mode this matches only unpaired surrogates, which encodeURIComponent rejects.
-  if (/[\uD800-\uDFFF]/u.test(id)) throw new DiscoveryInputError('Invalid tool id');
+  if (/[\uD800-\uDFFF]/u.test(id)) throw new DiscoveryInputError('invalidId');
   return request('/api/tools/' + encodeURIComponent(id));
 }
 
 /** Read an argument under its own name or another spelling the tool server also accepts; two different values are refused. */
-function argument(input: Record<string, unknown>, names: readonly string[]): unknown {
+function argument(input: Record<string, unknown>, names: readonly ['id' | 'limit', ...string[]]): unknown {
   const values = [...new Set(names.map(name => input[name]).filter(value => value !== undefined))];
-  if (values.length > 1) throw new DiscoveryInputError('Expected one value for ' + names[0]);
+  if (values.length > 1) throw new DiscoveryInputError(names[0]);
   return values[0];
 }
 
 function invoke(request: Request, runId: string, { name, input }: Call): Promise<unknown> {
   if (name === 'describe_tool') return describe(request, argument(input, ['id', 'toolId', 'tool_id', 'name']));
   if (name === 'search_tools') {
-    if (typeof input.query !== 'string') throw new DiscoveryInputError('Expected search query');
+    if (typeof input.query !== 'string') throw new DiscoveryInputError('query');
     const params = new URLSearchParams({ q: input.query });
     const limit = argument(input, ['limit', 'max_results']);
     // Models also send the number as text, which the tool server reads as the number it spells.
@@ -96,7 +107,7 @@ export async function runTools(turn: Turn, fetcher?: typeof fetch) {
       try { return await invoke(request, turn.runId, call); }
       catch (error) {
         turn.signal.throwIfAborted();
-        if (error instanceof DiscoveryInputError) return { isError: true, code: error.code, error: error.message };
+        if (error instanceof DiscoveryInputError) return { isError: true, code: error.code, error: discoveryInputMessages[error.issue] };
         return { isError: true, error: 'No confirmed result. Verify state before retrying.' };
       }
     },
