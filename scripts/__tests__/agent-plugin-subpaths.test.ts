@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { AGENT_PLUGINS_PACKAGE, agentPluginEntryRuntimes, agentPluginExports, agentPluginPackages, agentPluginSubpath,
-  defineAgentPluginPackages, isPublishedAgentPluginFile } from '../lib/agent-plugin-packages.js';
+  changesAgentPluginPayload, defineAgentPluginPackages, isPublishedAgentPluginFile } from '../lib/agent-plugin-packages.js';
 const workspace = fileURLToPath(new URL('../../', import.meta.url));
 
 test('every table row is a real plugin folder published as its own subpath of the agent-plugins package', async () => {
@@ -59,4 +59,12 @@ test('includes the generated Office assets and excludes local Slides build files
   for (const path of ['slides/mount.tsx', 'slides/react.bundle.mjs']) {
     expect(isPublishedAgentPluginFile({ path, pluginId: 'office' })).toBe(false);
   }
+});
+
+it.each([
+  { pluginId: 'office', path: 'pdf/src/mount.tsx' },
+  { pluginId: 'spreadsheets', path: 'lib/server.ts' },
+])('tracks $pluginId bundle inputs for release versioning without publishing them', source => {
+  expect(isPublishedAgentPluginFile(source)).toBe(false);
+  expect(changesAgentPluginPayload(source)).toBe(true);
 });

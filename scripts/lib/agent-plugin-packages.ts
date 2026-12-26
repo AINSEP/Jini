@@ -47,11 +47,18 @@ export function agentPluginExports(row: AgentPluginPackageRow, _optional: Record
   return { [root]: `${root}/plugin.json`, [`${root}/*`]: `${root}/*`, ...aliases };
 }
 
+/** These sources reach consumers through generated bundles. Keep them in release change detection. */
+function isBundledSource({ pluginId, path }: { pluginId: string | undefined; path: string }): boolean {
+  return (pluginId === 'office' && path.startsWith('pdf/src/'))
+    || (pluginId === 'spreadsheets' && path.startsWith('lib/'));
+}
+
 /** Whether a file path relative to a plugin folder is part of the published payload.
  * Tests, dependency trees, build caches and compiled-test artefacts stay in the checkout.
  * @complexity O(d) for d path segments. */
 export function isPublishedAgentPluginFile(required: { path: string; pluginId?: string }, _optional: Record<string, never> = {}): boolean {
   const path = required.path.replaceAll('\\', '/');
+  if (isBundledSource({ pluginId: required.pluginId, path })) return false;
   let segments = path.split('/');
   if (compiledPlugins.has(required.pluginId ?? '')) {
     if (compiledBuildOnly.test(path)) return false;
@@ -68,6 +75,7 @@ export function isPublishedAgentPluginFile(required: { path: string; pluginId?: 
  * @complexity O(d) for d path segments. */
 export function changesAgentPluginPayload(required: { path: string; pluginId: string }, _optional: Record<string, never> = {}): boolean {
   const path = required.path.replaceAll('\\', '/');
+  if (isBundledSource({ pluginId: required.pluginId, path })) return !/\.(?:test|spec)\.[^/]*$/.test(path);
   if (compiledPlugins.has(required.pluginId) && path.startsWith('src/')) return !/\.(?:test|spec)\.[^/]*$|\/test-sqlite\./.test(path);
   return isPublishedAgentPluginFile(required);
 }
