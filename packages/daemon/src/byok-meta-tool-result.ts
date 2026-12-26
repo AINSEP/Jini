@@ -67,7 +67,10 @@ function imageResultDetails({ output }: { output: unknown }): string {
   if (!isNonArrayRecord(candidate)) return "";
   // Content already has its own blocks. The error flag travels on the provider result, and
   // client metadata stays out of model text.
-  const { content: _content, isError: _isError, _meta, untrusted, ...details } = candidate.value;
+  const { untrusted, ...details } = candidate.value;
+  delete details.content;
+  delete details.isError;
+  delete details._meta;
   const metadata = JSON.stringify(details);
   return [metadata === "{}" ? "" : metadata, typeof untrusted === "string" ? untrusted : ""].filter(Boolean).join("\n\n");
 }
