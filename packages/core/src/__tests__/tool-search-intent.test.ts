@@ -3,7 +3,7 @@ import { createToolSearchIndex } from '../tool-search-ranker.js';
 import { toolMetadata as comments } from '../tool-metadata/comments.js';
 import { toolMetadata as credentials } from '../tool-metadata/custom-credentials.js';
 import { toolMetadata as identity } from '../tool-metadata/identity.js';
-import { toolMetadata as plugins } from '../tool-metadata/plugin-runtime.js';
+import { createPluginRuntimeToolMetadata } from '../tool-metadata/plugin-runtime.js';
 import { toolMetadata as settings } from '../tool-metadata/settings.js';
 
 const rows = [
@@ -83,6 +83,7 @@ describe('search intent with competing tools', () => {
 });
 
 describe('declared operator requests', () => {
+  const plugins = createPluginRuntimeToolMetadata({ pluginKeyword: 'host-plugin' });
   const declared = Object.entries({
     plugins_set_enabled: plugins.plugins_set_enabled.search,
     comments_update_settings: comments.comments_update_settings.search,
