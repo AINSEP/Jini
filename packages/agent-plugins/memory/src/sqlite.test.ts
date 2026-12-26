@@ -114,7 +114,7 @@ it.each([
   [{ type: 'note', title: '  ' }, 'title must not be blank.'],
   [{ type: 'note', title: 'First\nSecond' }, 'title must be on a single line.'],
   [{ type: 'note', title: 'Note', body: 'before\0after' }, 'body must not contain NUL characters.'],
-  [{ type: 'note', title: 'Note', kind: 'memo' }, 'kind must be preference, location or note.'],
+  [{ type: 'note', title: 'Note', kind: 'memo' }, 'kind must be preference, location, note, person, project, account or thing.'],
   [{ type: 'note', title: 'Note', tags: 'tag' }, 'tags must be an array of strings.'],
   [{ type: 'note', title: 'Note', tags: Array(33).fill('tag') }, 'tags must contain at most 32 entries.'],
 ])('rejects invalid content before creating a row', (input, message) => {
@@ -177,4 +177,10 @@ it('isolates private rows by the authenticated user and both kinds by applicatio
   expect(store.search({ userId: 'one', appId: 'other', query: 'garden' })).toEqual([]);
   expect(() => store.save({ type: 'note', title: 'Wrong app', appId: 'other' }, one)).toThrow('another app');
   expect(store.search({ ...one, query: 'garden' }).map(hit => hit.id).sort()).toEqual([personal.id, shared.id].sort());
+});
+
+it.each(['person', 'project', 'account', 'thing'] as const)('recalls an entity note of kind %s by another name', kind => {
+  const saved = store.save({ type: 'note', title: 'Primary name', kind, aliases: ['Little Orchard'] }, author);
+  expect(store.search({ query: 'little orchard' }).map(hit => hit.id)).toEqual([saved.id]);
+  expect(store.read(saved)).toMatchObject({ kind, aliases: ['Little Orchard'] });
 });

@@ -177,7 +177,11 @@
             "enum": [
               "preference",
               "location",
-              "note"
+              "note",
+              "person",
+              "project",
+              "account",
+              "thing"
             ]
           },
           "whenToUse": {

@@ -60,8 +60,8 @@ function tags(value: unknown, field = 'tags'): readonly string[] | undefined {
 }
 
 function noteKind(value: unknown): typeof NOTE_KINDS[number] | undefined {
-  if (value === undefined || value === 'preference' || value === 'location' || value === 'note') return value;
-  return invalid('kind must be preference, location or note.');
+  if (value === undefined) return undefined;
+  return NOTE_KINDS.find(kind => kind === value) ?? invalid('kind must be preference, location, note, person, project, account or thing.');
 }
 
 export function parseSave(input: Record<string, unknown>): SaveMemory {

@@ -4,7 +4,7 @@ export * from './field-types.js';
 
 /** Browser-safe contracts for the host's private memory database. */
 export const MEMORY_TYPES = ['note', 'procedure'] as const;
-export const NOTE_KINDS = ['preference', 'location', 'note'] as const;
+export const NOTE_KINDS = ['preference', 'location', 'note', 'person', 'project', 'account', 'thing'] as const;
 
 export type MemoryType = typeof MEMORY_TYPES[number];
 export type MemoryVisibility = 'private' | 'shared';
