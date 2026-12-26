@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import type { FatalCrashReporter } from '@jini-ai/core/contracts/observability-module';
+import { LOCAL_NATIVE_DESKTOP_CRASH_ROLE, type FatalCrashReporter } from '@jini-ai/core/contracts/observability-module';
 
 const dumpName = /^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.dmp$/i;
 
@@ -38,7 +38,7 @@ function importDump(directory: string, name: string, capture: CrashCaptureOption
   const result = capture.fatal.reportFatal({
     crash: {
       kind: 'process_crash', crashId: `native-${id.toLowerCase()}`, at: Math.trunc(stats.mtimeMs),
-      role: 'desktop-native', launchId: null, appVersion: null, reason: 'native-crash', exitCode: null,
+      role: LOCAL_NATIVE_DESKTOP_CRASH_ROLE, launchId: null, appVersion: null, reason: 'native-crash', exitCode: null,
     },
   });
   if (result.saved) unlinkSync(file);

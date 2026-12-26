@@ -414,6 +414,17 @@ describe('export', () => {
   });
 });
 
+it('keeps native desktop crash metadata local even when export is enabled', async () => {
+  const sent: ExportedRecord[] = [];
+  const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'redacted' });
+  subject.crash()?.({ at: 1, role: 'desktop-native', appVersion: null, errorType: 'Error', errorCode: null,
+    traceId: null, message: null, stack: null });
+  subject.crash()?.({ at: 2, role: 'main', appVersion: null, errorType: 'TypeError', errorCode: null,
+    traceId: null, message: null, stack: null });
+  await subject.server.close();
+  expect(sent).toEqual([expect.objectContaining({ type: 'TypeError' })]);
+});
+
 it('exports an imported crash with its saved stack intact', async () => {
   const sent: ExportedRecord[] = [];
   const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'redacted' });
