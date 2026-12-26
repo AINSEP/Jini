@@ -11,8 +11,46 @@ const effortCases = [
 ];
 
 test('composer actions keep their coordinate hit targets beside the effort selector', async t => {
-  const browser = await launchChromiumOrSkip(t);
+  const { browser, baseUrl } = await startFixture(t);
   if (!browser) return;
+  const page = await browser.newPage({ viewport: { width: 420, height: 900 } });
+  for (const [variant, effortText] of effortCases) {
+    for (const width of [320, 380]) {
+      await t.test(`${variant} effort at ${width}px`, () =>
+        testNarrowDockActions(page, baseUrl, variant, effortText, width));
+    }
+  }
+});
+
+test('the microphone and runtime controls stay reachable beside a long host chip', async t => {
+  const { browser, baseUrl } = await startFixture(t);
+  if (!browser) return;
+  const page = await browser.newPage({ viewport: { width: 420, height: 900 } });
+  await page.goto(`${baseUrl}e2e/composer-hit-targets.html?effort=long&mic=1`);
+  const pane = page.locator('.jini-chat-pane').last();
+  const mic = pane.getByRole('button', { name: 'Microphone' });
+  const picker = pane.locator('.jini-runtime-picker');
+  await mic.waitFor();
+  for (const width of [240, 280, 380]) {
+    await pane.evaluate((node, width) => { node.style.width = `${width}px`; }, width);
+    const [micBox, pickerBox] = await Promise.all([mic.boundingBox(), picker.boundingBox()]);
+    const sameRow = micBox.y < pickerBox.y + pickerBox.height && pickerBox.y < micBox.y + micBox.height;
+    assert.deepEqual([micBox.width, micBox.height], [28, 28]);
+    assert.ok(!sameRow || micBox.x + micBox.width <= pickerBox.x, `${width}px: the picker must clear the microphone`);
+    if (width === 380) assert.ok(sameRow, 'controls share a row when they fit');
+    const dock = await pane.boundingBox();
+    const send = await pane.getByRole('button', { name: 'Send', exact: true }).boundingBox();
+    assert.ok(send.x + send.width <= dock.x + dock.width, `${width}px: Send must fit inside the dock`);
+    assert.ok(await mic.evaluate(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), `${width}px: the microphone centre must receive pointer events`);
+  }
+});
+
+async function startFixture(t) {
+  const browser = await launchChromiumOrSkip(t);
+  if (!browser) return {};
   const server = await createServer({ configFile: false,
     root: fileURLToPath(new URL('..', import.meta.url)),
     resolve: { dedupe: ['react', 'react-dom'] },
@@ -21,14 +59,8 @@ test('composer actions keep their coordinate hit targets beside the effort selec
   });
   t.after(() => server.close());
   await server.listen();
-  const page = await browser.newPage({ viewport: { width: 420, height: 900 } });
-  for (const [variant, effortText] of effortCases) {
-    for (const width of [320, 380]) {
-      await t.test(`${variant} effort at ${width}px`, () =>
-        testNarrowDockActions(page, server.resolvedUrls.local[0], variant, effortText, width));
-    }
-  }
-});
+  return { browser, baseUrl: server.resolvedUrls.local[0] };
+}
 
 async function testNarrowDockActions(page, baseUrl, variant, effortText, width) {
   await page.goto(`${baseUrl}e2e/composer-hit-targets.html?effort=${variant}`);
