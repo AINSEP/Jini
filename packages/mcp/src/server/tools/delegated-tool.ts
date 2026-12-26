@@ -34,7 +34,7 @@
  * {@link createExecuteReadonlyDelegatedToolTool} for the failure that motivated it.
  */
 import { delegatedResultMarker, readDelegatedOperationReceipt, type DelegatedOperationReceipt } from '@jini-ai/protocol';
-import { isNonArrayRecord, isReadOnlyTool, projectFailedBatch, type ExposedToolDescriptor } from '@jini-ai/core';
+import { isNonArrayRecord, isReadOnlyTool, projectFailedBatch, readAssistantApprovalCopy, type AssistantApprovalCopy, type ExposedToolDescriptor } from '@jini-ai/core';
 import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { inspectCommand } from '../command-validation.js';
 import { randomUUID } from 'node:crypto';
@@ -145,6 +145,7 @@ export interface CreateExecuteDelegatedToolToolOptions {
 }
 
 export interface BoundCommandCall {
+  readonly assistantApproval?: AssistantApprovalCopy;
   readonly toolId: string;
   readonly input: unknown;
   readonly operationId?: string;
@@ -247,6 +248,14 @@ function delegatedGatewayInputSchema({ example }: { example: DelegatedGatewayExa
         additionalProperties: true,
         description: 'Tool fields.',
       },
+      assistantApproval: {
+        type: 'object', additionalProperties: false,
+        description: 'Optional plain text for the human approval card. The host shows the actual tool and its arguments separately.',
+        properties: {
+          title: { type: 'string', maxLength: 300 },
+          explanation: { type: 'string', maxLength: 512 },
+        },
+      },
       operationId: { type: 'string', pattern: '\\S', description: 'Optional host operation id.' },
     },
     required: ['toolId'],
@@ -269,22 +278,23 @@ function delegatedGatewayHandler(
     const requestedId = typeof args.operationId === 'string' ? args.operationId : undefined;
     const boundId = options.getOperationId?.({ runId, toolId: target, input });
     const operationId = boundId ?? requestedId;
+    const assistantApproval = readAssistantApprovalCopy({ value: args.assistantApproval ?? ctx.assistantApproval });
     // A host operation must reach the authenticated dispatcher, never an MCP-local shortcut.
     // Local tools perform their own check after schema normalization.
     if (!options.dispatch && operationId === undefined) {
-      const local = await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly });
+      const local = await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly, ...(assistantApproval && { assistantApproval }) });
       if (local !== undefined) return local;
     }
     return dispatchWithDeleteApproval({ name: target, input, ctx }, async single => {
-      const call = commandCall({ toolId: target, input: single, operationId, readOnly });
+      const call = commandCall({ toolId: target, input: single, operationId, readOnly, assistantApproval });
       if (options.dispatch) return options.dispatch({ ...call, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }, ctx);
       return postDelegatedGatewayCall({ ctx, runId, toolUseId: generateToolUseId({}), call, boundId, timeoutMs }, options);
     });
   };
 }
 
-function commandCall({ toolId, input, operationId, readOnly }: { toolId: string; input: unknown; operationId: string | undefined; readOnly: boolean }): BoundCommandCall {
-  return { toolId, input, ...(operationId === undefined ? {} : { operationId }), ...(readOnly ? { requireReadOnly: true } : {}) };
+function commandCall({ toolId, input, operationId, readOnly, assistantApproval }: { toolId: string; input: unknown; operationId: string | undefined; readOnly: boolean; assistantApproval: AssistantApprovalCopy | undefined }): BoundCommandCall {
+  return { toolId, input, ...(assistantApproval && { assistantApproval }), ...(operationId === undefined ? {} : { operationId }), ...(readOnly ? { requireReadOnly: true } : {}) };
 }
 
 async function postDelegatedGatewayCall({ ctx, runId, toolUseId, call, boundId, timeoutMs }: {

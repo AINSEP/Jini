@@ -1,4 +1,4 @@
-import { canonicalCommandInput, CommandInvocationError, describeToolApproval, type CommandCommit, type InvocationRetirement, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
+import { canonicalCommandInput, CommandInvocationError, describeToolApproval, readAssistantApprovalCopy, type CommandCommit, type InvocationRetirement, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
 import type { createExecutionOpenAudit, createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionFailureResult, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
@@ -16,6 +16,11 @@ function needsConfirmation({ descriptor, requireConfirmation }: {
   return descriptor.requiresConfirmation === true || requireConfirmation === true;
 }
 
+function approvalCopyOption({ assistantApproval }: { assistantApproval?: unknown }) {
+  const copy = readAssistantApprovalCopy({ value: assistantApproval });
+  return copy ? { assistantApproval: copy } : {};
+}
+
 type Confirmation = { confirmGate: ReturnType<typeof createExecutionConfirmGate>; appendEvent: ReturnType<typeof createExecutionAppendEvent> };
 
 /** Ask the person, unless they approved this exact call together with the schedule that is running it. */
@@ -31,7 +36,7 @@ async function confirmCall({ call, confirmGate, appendEvent }: Confirmation & { 
   }
   // The trusted describer looks up normalized values before presentation redaction.
   const description = describeApproval ? { description: { describe: describeApproval, input: descriptionInput } } : {};
-  return confirmGate({ controller, request: request(), ...description });
+  return confirmGate({ controller, request: { ...request(), ...(call.assistantApproval && { assistantApproval: call.assistantApproval }) }, ...description });
 }
 
 async function confirmAndRun(
@@ -48,7 +53,7 @@ async function confirmAndRun(
     const declined = await confirmCall({ call, confirmGate, appendEvent }, () => ({
       executionId, principal, run, tool: descriptor,
       presentation: describeToolApproval({ descriptor, input, format: call.summarizeApproval }),
-      input: call.summarizeApproval || call.describeApproval ? structuredClone(input) : input,
+      input: call.summarizeApproval || call.describeApproval || call.assistantApproval ? structuredClone(input) : input,
     }));
     if (declined) {
       cleanupCancellation();
@@ -190,12 +195,13 @@ function dispatchAdmitted(args: Parameters<typeof dispatchAuthorized>[0], option
   return needsSpendApproval(args.call) ? dispatchSpending(args, options) : dispatchAuthorized(args, options);
 }
 
-function prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation }: {
+function prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation, hasAssistantApproval }: {
   admitted: AllowedInvocation;
   executionId: string;
   appendEvent: ReturnType<typeof createExecutionAppendEvent>;
   validateCommandInput: true | undefined;
   requireConfirmation: true | undefined;
+  hasAssistantApproval: boolean;
 }): { input: unknown } | { failure: ToolExecutionResult } {
   const { input, descriptor, commandContract } = admitted;
   const failure = commandFailure({ executionId: () => executionId, commandContract, input,
@@ -204,7 +210,7 @@ function prepareAdmittedInput({ admitted, executionId, appendEvent, validateComm
     appendEvent(executionId, 'failed', failure.error);
     return { failure };
   }
-  if ((admitted.summarizeApproval || admitted.describeApproval) && needsConfirmation({ descriptor, requireConfirmation })) {
+  if (hasAssistantApproval || ((admitted.summarizeApproval || admitted.describeApproval) && needsConfirmation({ descriptor, requireConfirmation }))) {
     // The rendered formatter output and the approved effect must describe the same arguments.
     return { input: structuredClone(input) };
   }
@@ -283,9 +289,10 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       return settleEarlyRefusal(commandInvocation, invocation, gate.refusal);
     }
     const admitted = gate.allowed;
+    const approval = approvalCopyOption(invocation);
     let prepared: ReturnType<typeof prepareAdmittedInput>;
     try {
-      prepared = prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation });
+      prepared = prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation, hasAssistantApproval: approval.assistantApproval !== undefined });
     } catch (err) {
       cleanupCancellation();
       return failureResult({ executionId, err, timedOut: false, aborted: false });
@@ -294,7 +301,7 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       cleanupCancellation();
       return prepared.failure;
     }
-    const call: AdmittedCall = { executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
+    const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
         summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId };
     return dispatchAdmitted({
       call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,

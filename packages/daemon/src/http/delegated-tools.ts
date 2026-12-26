@@ -1,3 +1,4 @@
+import { readAssistantApprovalCopy, type AssistantApprovalCopy } from '@jini-ai/core';
 import { CORE_ERROR_SENTENCES, interpolateSentence } from '@jini-ai/core/errors/sentences';
 import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
 import { orFallback } from '@jini-ai/core/errors/idioms';
@@ -67,6 +68,7 @@ import type { DelegatedToolErrorDisclosureResult } from '../tool-recovery/redact
 import { TOOL_ERROR_ID_PATTERN } from '../core/tool-error-id.js';
 
 export interface DelegatedToolExecuteRequest {
+  readonly assistantApproval?: AssistantApprovalCopy;
   readonly runId: string;
   readonly toolUseId: string;
   readonly operationId?: string;
@@ -360,7 +362,10 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   }
   const flags = delegatedExecuteFlags({ body: bodyRecord.value, operationId });
   const continuation = familyCursor === undefined ? {} : { familyCursor };
-  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...flags, ...continuation } });
+  const assistantApproval = readAssistantApprovalCopy({ value: bodyRecord.value.assistantApproval });
+  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...flags, ...continuation,
+    ...(assistantApproval && { assistantApproval }),
+  } });
 }
 
 function isFamilyCursor(value: unknown): value is number {
@@ -607,6 +612,7 @@ function executeDelegatedCall(
   // behaviour in the bridge or `ToolExecutor`.
   return bridge.execute({
     runId, toolUseId, toolId, principal, input: input.input, ...identity,
+    ...(input.assistantApproval && { assistantApproval: input.assistantApproval }),
     // Keep replay authority out of the parsed HTTP request body.
     ...(deps.commandInvocation === undefined ? {} : { commandInvocation: deps.commandInvocation }),
     ...(signal !== undefined ? { signal } : {}),
