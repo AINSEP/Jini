@@ -129,7 +129,7 @@ export interface ChatPaneWorkingDirectoryAccess {
   directoryExists: (directory: string) => Promise<boolean>;
 }
 export interface FabPositionInput {
-  readonly dockOpen: boolean; readonly avoidBottomPx: number; readonly avoidRightPx?: number; readonly storageKey: string;
+  readonly dockOpen: boolean; readonly avoidBottomPx: number; readonly avoidRightPx?: number; avoidLeftPx?: number | undefined; readonly storageKey: string;
   readonly storage: Pick<Storage, 'getItem' | 'setItem'>; readonly viewport: Window; readonly pointerEvents: Document;
   readonly edgeMargin: number; readonly sizePx: number; readonly dragThresholdPx: number;
 }

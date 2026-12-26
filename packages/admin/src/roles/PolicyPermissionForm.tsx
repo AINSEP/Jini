@@ -29,21 +29,24 @@ function PolicyPermissionList({ policyId, permission, t }: PolicyPermissionListP
   );
   return (
     <ul className="jini-roles-permission-list">
-      {permission.rows.map((row, index) => (
-        <li key={row.id}>
-          <code>{row.permission}</code>
-          {row.resourceType ? <span className="jini-roles-muted-cell"> ({row.resourceType})</span> : null}
-          <button
-            type="button"
-            disabled={permission.removingId === row.id}
-            aria-label={`${t({ key: "Remove permission" })} ${row.permission}`}
-            onClick={() => permission.requestRemove({ policyId, row })}
-            {...agentHandle({ handle: removeHandles[index]! }, { role: "button", label: `Remove the "${row.permission}" permission from this policy` })}
-          >
-            {permission.removingId === row.id ? t({ key: "Removing…" }) : t({ key: "Remove" })}
-          </button>
-        </li>
-      ))}
+      {permission.rows.map((row, index) => {
+        const removing = permission.isRemoving?.(row.id) ?? permission.removingId === row.id;
+        return (
+          <li key={row.id}>
+            <code>{row.permission}</code>
+            {row.resourceType ? <span className="jini-roles-muted-cell"> ({row.resourceType})</span> : null}
+            <button
+              type="button"
+              disabled={removing}
+              aria-label={`${t({ key: "Remove permission" })} ${row.permission}`}
+              onClick={() => permission.requestRemove({ policyId, row })}
+              {...agentHandle({ handle: removeHandles[index]! }, { role: "button", label: `Remove the "${row.permission}" permission from this policy` })}
+            >
+              {removing ? t({ key: "Removing…" }) : t({ key: "Remove" })}
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
