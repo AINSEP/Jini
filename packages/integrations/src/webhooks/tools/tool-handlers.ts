@@ -52,9 +52,14 @@ interface WebhookHandlerArgs {
 }
 
 /** The deps bag the subscription write-service takes, over the route deps and its egress check. */
-function subscriptionServiceDeps(deps: WebhooksPackageToolDeps, _optional = {}) {
+function subscriptionServiceDeps(deps: WebhooksPackageToolDeps, { signal }: { signal?: AbortSignal } = {}) {
   return { clock: deps.clock, repo: deps.webhookSubscriptionRepo, idGenerator: deps.idGen,
-    isAllowedTarget: ({ url }: { url: string }, _optional = {}) => deps.originRegistry.isAllowedEgressTarget({ context: { workspaceId: deps.workspaceId }, url }),
+    // The egress check is the last wait before a write, so a run that ended during it stops here.
+    isAllowedTarget: async ({ url }: { url: string }, _optional = {}) => {
+      const allowed = await deps.originRegistry.isAllowedEgressTarget({ context: { workspaceId: deps.workspaceId }, url });
+      signal?.throwIfAborted();
+      return allowed;
+    },
   };
 }
 
@@ -100,7 +105,7 @@ export const webhooksCreateSubscriptionHandler = ({ deps }: WebhookHandlerArgs, 
   const rawTopics = input.topics;
   ctx.signal.throwIfAborted();
   const { subscription } = await createSubscription({
-    deps: subscriptionServiceDeps(deps),
+    deps: subscriptionServiceDeps(deps, { signal: ctx.signal }),
     input: {
       workspaceId: deps.workspaceId,
       // Mirrors the host's admin create route (its dev-mode placeholder): there is no per-agent-run
@@ -128,7 +133,7 @@ export const webhooksUpdateSubscriptionHandler = ({ deps, hostReads }: WebhookHa
   }
   ctx.signal.throwIfAborted();
   const { subscription } = await updateSubscription({
-    deps: subscriptionServiceDeps(deps),
+    deps: subscriptionServiceDeps(deps, { signal: ctx.signal }),
     input: { workspaceId: deps.workspaceId, id: subscriptionId, label: requireString({ input, key: "label" }), targetUrl: requireString({ input, key: "targetUrl" }), topics: input.topics },
   }, { expectedVersion });
   const deliveries = await deps.webhookDeliveryRepo.listBySubscription({

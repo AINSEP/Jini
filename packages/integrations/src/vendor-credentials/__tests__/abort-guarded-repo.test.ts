@@ -4,7 +4,7 @@ import { test } from "vitest";
 import { abortGuardedCredentialRepo } from "../abort-guarded-repo.js";
 
 function recordingRepo(calls: string[]) {
-  const vault = { put: () => calls.push("vault.put"), applyBatch: () => calls.push("vault.applyBatch"), get: () => calls.push("vault.get"), name: "vault" };
+  const vault = { put: () => calls.push("vault.put"), applyBatch: () => calls.push("vault.applyBatch"), patchMeta: () => calls.push("vault.patchMeta"), get: () => calls.push("vault.get"), name: "vault" };
   return { vault, insert: () => calls.push("insert"), update: () => calls.push("update"), get: () => calls.push("get"), delete: () => calls.push("delete"), label: "repo" };
 }
 
@@ -17,6 +17,7 @@ test("an aborted signal refuses insert, update and the vault's put/applyBatch be
   assert.throws(() => guarded.update(), /cancelled/);
   assert.throws(() => guarded.vault.put(), /cancelled/);
   assert.throws(() => guarded.vault.applyBatch(), /cancelled/);
+  assert.throws(() => guarded.vault.patchMeta(), /cancelled/);
   assert.deepEqual(calls, []);
 });
 

@@ -382,3 +382,15 @@ test("publishes schema-valid examples for webhook writes and reading deliveries"
     "webhooks_pause_subscription", "webhooks_delete_subscription",
   ]);
 });
+
+test("create and update: a run aborted during the egress check writes nothing", async () => {
+  const fixture = await makeFixture();
+  const fields = { label: "Late", targetUrl: "https://example.test/hook", topics: ["post.published"] };
+  for (const [tool, input] of [["webhooks_create_subscription", fields], ["webhooks_update_subscription", { ...fields, subscriptionId: "sub-1", expectedVersion: 1 }]] as const) {
+    const controller = new AbortController();
+    fixture.deps.originRegistry.isAllowedEgressTarget = async () => { controller.abort(new Error("cancelled")); return true; };
+    await assert.rejects(caller(fixture)(tool, input, controller.signal), /cancelled/);
+  }
+  assert.equal(fixture.saves.count, 0);
+  assert.equal((await fixture.repo.listByWorkspace({ workspaceId: WORKSPACE_ID })).length, 1);
+});
