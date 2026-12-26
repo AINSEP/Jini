@@ -1,5 +1,6 @@
 import type { NativeCapabilities, NativeToolPolicyInput, RuntimeBuildOptions, RunConsentKey, RunPlan, RunPlanHost } from '@jini-ai/core/contracts/agents';
 import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
+import { NATIVE_CAPABILITY_LABELS } from './native-capability-labels.js';
 /** Native fallback tools, independent of a host's catalog and identity policy. */
 export const NATIVE_FALLBACK_TOOLS: readonly string[] = Object.freeze([
   'Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'BashOutput', 'KillShell',
@@ -88,12 +89,6 @@ function mcpOnlyPersonalPolicy({ def, policy }: { def: { id?: string }; policy: 
     chromeIntegration: false,
   };
 }
-
-/** Switch names a person sees for each native capability (the host's settings use the same words). */
-const NATIVE_CAPABILITY_LABELS: Readonly<Record<string, string>> = {
-  shell: 'Bash/shell', fileWrite: 'File edit/write', userMcp: 'Your MCP servers', subagents: 'Subagents/Task',
-  userSettings: 'Your skills and settings', web: 'Web fetch/search', workflows: 'Workflows', loginEnvironment: 'Your shell environment',
-};
 
 /** The refusal a person reads when a CLI without a native-tool policy cannot honor this run's switches:
  * it names the CLI and the switch to turn on. Owner 2026-10-27: the old "no native-tool policy and
