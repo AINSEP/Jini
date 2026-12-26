@@ -58,7 +58,8 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
     const batchId = attachmentBatchIdRef.current;
     if (options.openingDraft && options.conversationId == null) options.openingDraft.batchId = batchId;
     const controller = new AbortController();
-    activeUploadsRef.current.set(controller, files.map(file => file.name));
+    const { queueOwner, assignOwner } = watchUploadOwner(controller.signal);
+    activeUploadsRef.current.set(controller, { names: files.map(file => file.name), assignOwner });
     setActiveUploadCount(activeUploadsRef.current.size);
     setAttachmentError(null);
     try {
@@ -66,6 +67,7 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
         upload: options.uploadAttachments,
         signal: controller.signal,
         batchId,
+        queueOwner,
         stillWanted: () => mountedRef.current
           && !controller.signal.aborted
           && generation === attachmentGenerationRef.current,
@@ -86,12 +88,26 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
         onError: setAttachmentError,
       });
     } finally {
+      assignOwner(undefined);
       queuedUploadOwnersRef.current.delete(controller);
       if (activeUploadsRef.current.delete(controller) && mountedRef.current) {
         setActiveUploadCount(activeUploadsRef.current.size);
       }
     }
   }, [composer, options.conversationId, options.openingDraft, options.uploadAttachments]);
+}
+
+/** The uploader can observe the first assignment even after its pane starts switching away. */
+function watchUploadOwner(signal: AbortSignal) {
+  type Owner = Awaited<ChatPaneAttachmentUploadOptions['queueOwner']>;
+  let resolveOwner!: (owner: Owner) => void;
+  const queueOwner = new Promise<Owner>(resolve => { resolveOwner = resolve; });
+  const onAbort = () => resolveOwner(undefined);
+  signal.addEventListener('abort', onAbort, { once: true });
+  return { queueOwner, assignOwner: (owner: Owner) => {
+    signal.removeEventListener('abort', onAbort);
+    resolveOwner(owner);
+  } };
 }
 
 /** Acceptance is the only writer of local recall and optimistic in-run bubbles. */
@@ -460,13 +476,14 @@ async function uploadAttachmentBatch(
     upload: (files: File[], options: ChatPaneAttachmentUploadOptions) => Promise<ChatAttachment[]>;
     signal: AbortSignal;
     batchId: string;
+    queueOwner: NonNullable<ChatPaneAttachmentUploadOptions['queueOwner']>;
     stillWanted: () => boolean;
     onAttachment: (attachment: ChatAttachment, file: File | undefined) => void;
     onError: (error: Error) => void;
   },
 ): Promise<void> {
   try {
-    const uploaded = await effects.upload(files, { signal: effects.signal, batchId: effects.batchId });
+    const uploaded = await effects.upload(files, { signal: effects.signal, batchId: effects.batchId, queueOwner: effects.queueOwner });
     if (!effects.stillWanted()) return;
     uploaded.forEach((attachment, index) => effects.onAttachment(attachment, files[index]));
   } catch (error) {

@@ -34,7 +34,7 @@ export function usePaneTurns({ environment, prompt }: { environment: PaneEnviron
 
 // Every queue path retains per-message receipts; appendQueuedTurn owns their one-turn delivery.
 function useEnqueueTurn({ state, controllers, composerState, options, recordAcceptedInput }: PaneEnvironment & Pick<PanePrompt, 'recordAcceptedInput'>, _optional = {}) {
-  const { queuedConversationIdRef, activeUploadsRef, queuedUploadOwnersRef, setQueuedInputs } = state;
+  const { queuedConversationIdRef, setQueuedInputs } = state;
   const { composer } = controllers;
   const { latestComposerRef } = composerState;
   return useCallback((
@@ -45,15 +45,24 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
     const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin, provenance, afterStop })];
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
-    for (const controller of activeUploadsRef.current.keys()) {
-      if (!queuedUploadOwnersRef.current.has(controller)) queuedUploadOwnersRef.current.set(controller, accepted.at(-1)!.id);
-    }
+    assignQueuedUploads(state, options.conversationId, accepted.at(-1)?.id);
     recordAcceptedInput({ inputs: accepted });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
     // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
     for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
     for (const path of composer.folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
   }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput]);
+}
+
+function assignQueuedUploads({ activeUploadsRef, queuedUploadOwnersRef }: PaneEnvironment['state'],
+  conversationId: string | null | undefined, inputId: string | undefined,
+): void {
+  if (inputId === undefined) return;
+  for (const [controller, upload] of activeUploadsRef.current) {
+    if (queuedUploadOwnersRef.current.has(controller)) continue;
+    queuedUploadOwnersRef.current.set(controller, inputId);
+    upload.assignOwner({ conversationId: conversationId ?? null, inputId });
+  }
 }
 
 function useAnswerWaitingQuestion({ state, composerState, enqueueTurn, recordAcceptedInput }: PaneEnvironment & Pick<PanePrompt, 'recordAcceptedInput'> & {

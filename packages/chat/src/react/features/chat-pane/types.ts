@@ -514,6 +514,11 @@ export interface ChatPaneAttachmentUploadOptions {
   signal: AbortSignal;
   /** Stable identifier shared by uploads staged for the same composer turn. */
   batchId: string;
+  /**
+   * Resolves when this upload is assigned to a waiting message, or to undefined if it ends first.
+   * A host can observe this alongside the upload to retain the files independently of the pane.
+   */
+  queueOwner?: Promise<{ readonly conversationId: string | null; readonly inputId: string } | undefined>;
 }
 
 export type { ByokRuntimeSummary } from './byok-runtime-types.js';
