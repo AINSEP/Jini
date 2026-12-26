@@ -125,6 +125,8 @@ export interface CreateExecuteDelegatedToolToolRequiredArgs {
 
 /** Optional correlation-id source and deadline override. */
 export interface CreateExecuteDelegatedToolToolOptions {
+  /** Publish the validation schema alone on surfaces that send it with every request. */
+  readonly compactInputSchema?: boolean;
   /** Caller-scoped, host-owned dispatch used by the shared app surface. */
   readonly dispatch?: (call: BoundCommandCall, ctx: McpToolContext) => Promise<unknown> | unknown;
   /** Generates each call's `toolUseId`. @default node:crypto randomUUID */
@@ -200,7 +202,7 @@ function createDelegatedGateway(
     metadata: { title: variant.discoveryTitle, search: variant.search },
     inputExample: example,
     argumentNormalization: { foldIntoInput: true },
-    inputSchema: delegatedGatewayInputSchema({ example }),
+    inputSchema: delegatedGatewayInputSchema({ example, compact: options.compactInputSchema === true }),
     annotations: delegatedAnnotations({ title: variant.title, readOnly: variant.readOnly }),
     handler: delegatedGatewayHandler({ runId, readOnly: variant.readOnly }, options),
   });
@@ -211,7 +213,7 @@ function delegatedGatewayDescription({ variant, options, example }: { variant: D
     variant.purpose,
     `Use when: ${variant.useWhen}`,
     `Don't use when: ${variant.dontUseWhen}`,
-    `Arguments: ${JSON.stringify(example)}. toolId comes from search_tools or an advertised local command; the tool's own fields go inside input ({} if none).`,
+    `Arguments: ${JSON.stringify(example)}. toolId comes from search_tools or an advertised local command; the tool's own fields go inside input ({} if none). assistantApproval adds optional plain-text card copy.`,
     `Returns: The tool’s status and result.${operationGuidance(options)}`,
     `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
     `Fails when: BAD_REQUEST means invalid arguments: check describe_tool, fix input and retry. ${variant.extraRefusal} A missing toolId raises ToolInputError; other daemon errors carry their own code.`,
@@ -224,10 +226,11 @@ function operationGuidance({ getOperationId }: CreateExecuteDelegatedToolToolOpt
 
 type DelegatedGatewayExample = { toolId: string; input: { runId: string } };
 
-function delegatedGatewayInputSchema({ example }: { example: DelegatedGatewayExample }): McpToolDef['inputSchema'] {
-  return {
-    type: 'object',
-    examples: [example],
+function delegatedGatewayInputSchema({ example, compact }: {
+  example: DelegatedGatewayExample; compact: boolean;
+}): McpToolDef['inputSchema'] {
+  const schema = {
+    type: 'object' as const,
     properties: {
       toolId: {
         type: 'string',
@@ -245,21 +248,33 @@ function delegatedGatewayInputSchema({ example }: { example: DelegatedGatewayExa
         // what every registered tool accepts today, it matches MCP's own convention that tool
         // arguments are objects, and widening it later (a union type, say) is additive.
         type: 'object',
-        additionalProperties: true,
-        description: 'Tool fields.',
       },
       assistantApproval: {
         type: 'object', additionalProperties: false,
-        description: 'Optional plain text for the human approval card. The host shows the actual tool and its arguments separately.',
         properties: {
           title: { type: 'string', maxLength: 300 },
           explanation: { type: 'string', maxLength: 512 },
         },
       },
-      operationId: { type: 'string', pattern: '\\S', description: 'Optional host operation id.' },
+      operationId: { type: 'string', pattern: '\\S' },
     },
     required: ['toolId'],
     additionalProperties: false,
+  };
+  // JSON Schema permits undeclared input fields by default. The compact form keeps every constraint.
+  if (compact) return schema;
+  return {
+    ...schema,
+    examples: [example],
+    properties: {
+      ...schema.properties,
+      input: { ...schema.properties.input, additionalProperties: true, description: 'Tool fields.' },
+      assistantApproval: {
+        ...schema.properties.assistantApproval,
+        description: 'Optional plain text for the human approval card. The host shows the actual tool and its arguments separately.',
+      },
+      operationId: { ...schema.properties.operationId, description: 'Optional host operation id.' },
+    },
   };
 }
 

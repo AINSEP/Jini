@@ -150,7 +150,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     host, context: contextOf(ctx), signal: ctx.signal,
   });
   const pageTools = buildToolIndex({ tools: [pages.tool] });
-  const options = { dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
+  const options = { compactInputSchema: true, dispatch: async (call: BoundCommandCall, ctx: HostContext) => {
     const canPage = host.resultScope !== undefined || host.commandInvocation !== undefined || ctx[boundScopeKey] !== undefined;
     if (canPage && call.toolId === pages.tool.name) {
       return handleToolCall({ name: pages.tool.name, tools: pageTools, ctx }, { rawArgs: call.input as Record<string, unknown>, renderNotes: false });
@@ -223,19 +223,19 @@ function commandGateway(tool: McpToolDef, { legacy, readOnly }: { legacy: boolea
   const { operationId: _operation, ...properties } = tool.inputSchema.properties ?? {};
   const description = readOnly
     ? 'Run a read-only command by toolId.\n' +
-      'Use when: You found it with search_tools or describe_tool.\n' +
-      'Don\'t use when: It can make changes: use execute_delegated_tool. No toolId yet: search_tools first.\n' +
-      'Arguments: toolId, plus its arguments under input (omit if none).\n' +
-      'Returns: Command output. If arguments are invalid, fix input from the returned issues and retry.\n' +
-      'Side effects: None; a command that can change state is refused.\n' +
-      'Fails when: Unknown toolId or schema, non-object input, a command needing the standard gateway, or a host error.'
+      'Use when: Search or describe identifies a read-only command.\n' +
+      'Don\'t use when: The command changes state. Use execute_delegated_tool.\n' +
+      'Arguments: toolId, optional input, and optional assistantApproval card copy.\n' +
+      'Returns: Command output or input repair details.\n' +
+      'Side effects: None.\n' +
+      'Fails when: Unknown command or schema, non-object input, a write command, or a host error.'
     : 'Run a command by toolId.\n' +
-      'Use when: The command you found may make changes.\n' +
-      'Don\'t use when: It only reads: use execute_readonly_delegated_tool. No toolId yet: search_tools first.\n' +
-      'Arguments: toolId, plus its arguments under input (omit if none).\n' +
-      'Returns: Command output. If arguments are invalid, fix input from the returned issues and retry.\n' +
-      'Side effects: May change state or need confirmation.\n' +
-      'Fails when: Unknown toolId or schema, non-object input, or a host error.';
+      'Use when: The command may change state.\n' +
+      'Don\'t use when: It only reads. Use execute_readonly_delegated_tool.\n' +
+      'Arguments: toolId and optional input. assistantApproval supplies optional card title and explanation.\n' +
+      'Returns: Command output or input repair details.\n' +
+      'Side effects: May change state. The host shows the action and inputs when confirmation is required.\n' +
+      'Fails when: Unknown command or schema, non-object input, or a host error.';
   const { examples: _example, ...inputSchema } = tool.inputSchema;
   return { ...tool, description, inputSchema: { ...inputSchema, properties } };
 }

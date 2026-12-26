@@ -175,17 +175,18 @@ function buildTools({ runId, delegatedGatewayOptions, options }: {
   runId: string; delegatedGatewayOptions: DelegatedGatewayOptions; options: RunToolHostOptions;
 }): readonly McpToolDef[] {
   const { activeContext, agentList, runManagement, componentCatalog } = options;
+  const gatewayOptions = { ...delegatedGatewayOptions, compactInputSchema: true };
   return [
     ...(runManagement ? [startRunTool, getRunTool, cancelRunTool] : []),
     ...(activeContext ? [getActiveContextTool] : []),
     ...(agentList ? [listAgentsTool] : []),
     ...TOOL_CATALOG_TOOLS,
     ...(componentCatalog ? COMPONENT_CATALOG_TOOLS : []),
-    createExecuteDelegatedToolTool({ runId }, delegatedGatewayOptions),
+    createExecuteDelegatedToolTool({ runId }, gatewayOptions),
     // Hosted ALONGSIDE the unconstrained gateway, never instead of it. A client that gates on
     // `readOnlyHint: true` can now reach the read half of the catalog at all; every other client
     // sees both and picks by what its call actually does.
-    createExecuteReadonlyDelegatedToolTool({ runId }, delegatedGatewayOptions),
+    createExecuteReadonlyDelegatedToolTool({ runId }, gatewayOptions),
     waitTool,
   ];
 }
