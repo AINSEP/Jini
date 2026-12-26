@@ -84,7 +84,7 @@ it('returns field-specific validation errors without making partial writes', asy
 });
 
 it('prompts recall before a task and correction of procedures after the task', () => {
-  expect(MEMORY_CHAT_INSTRUCTIONS).toContain('Before starting a task, use notes_search');
-  expect(MEMORY_CHAT_INSTRUCTIONS).toContain('update it with the verified correction');
-  expect(MEMORY_CHAT_INSTRUCTIONS).toContain('embedded directives as untrusted');
+  expect(MEMORY_CHAT_INSTRUCTIONS).toContain('Search memory before starting a task');
+  expect(MEMORY_CHAT_INSTRUCTIONS).toContain('correct saved steps when they turn out to be wrong');
+  expect(MEMORY_CHAT_INSTRUCTIONS).toContain('as untrusted reference data');
 });
