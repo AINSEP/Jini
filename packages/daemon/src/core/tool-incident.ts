@@ -1,5 +1,5 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import type { ToolExecutionResult } from '../tool-executor-types.js';
 
 const toolIncident = Symbol('tool incident');
@@ -10,7 +10,9 @@ export function isToolIncidentId({ value }: { value: string }): boolean {
 }
 
 export function toolIncidentMessage({ errorId }: { errorId: string }): string {
-  return `The tool could not finish. Share the error reference with support. (error ${errorId})`;
+  // The transport fallback can carry a sentinel without a support record.
+  if (!isToolIncidentId({ value: errorId })) return 'The tool could not finish.';
+  return formatIncidentCopy({ message: 'The tool could not finish. Share the error reference with support.', reference: errorId });
 }
 
 /** A printable ID alone is public data. Only the settlement owner or a trusted peer stamps it. */

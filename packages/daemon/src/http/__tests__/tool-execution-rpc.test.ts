@@ -27,7 +27,6 @@ import { hasUnknownToolCall } from '@jini-ai/chat/server/durable-runs';
 import { translateRunAgentPayload, type RunAgentPayload } from '@jini-ai/chat/core/run-events';
 import { LOOPBACK_TLS_CERT, LOOPBACK_TLS_KEY } from './fixtures/loopback-tls.js';
 import { recordedToolIncident, stampToolIncident } from '../../core/tool-incident.js';
-import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
 const TOKEN = 'tool-exec-secret';
 const env = { JINI_TOOL_EXEC_TOKEN: TOKEN };
@@ -230,7 +229,7 @@ describe('remote tool RPC — results', () => {
     const execution = client(baseUrl).execute({ principal, run, toolId: 'x', input: {} });
     await expect(execution).rejects.toMatchObject({
       name: 'ToolExecutionFailure', code: 'INTERNAL_ERROR',
-      message: `The tool could not finish. Share the error reference with support. (error ${UNAVAILABLE_ERROR_ID})`,
+      message: 'The tool could not finish.',
     });
     await expect(execution).rejects.not.toHaveProperty('errorId');
   });
