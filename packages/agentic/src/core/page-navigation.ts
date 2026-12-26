@@ -50,7 +50,7 @@ export async function resolvePageNavigation(
   return {
     path: `${path}${query}`,
     ...(entity.control ? { nextAction: entity.control } : {}),
-    ...bindSelectionObservation({ page: screen.id, entityId: entity.entityId ?? input.entity.id }, { acknowledgeSelection }),
+    ...bindSelectionObservation({ page: screen.id, entityId: entity.entityId ?? entityId }, { acknowledgeSelection }),
   };
 }
 

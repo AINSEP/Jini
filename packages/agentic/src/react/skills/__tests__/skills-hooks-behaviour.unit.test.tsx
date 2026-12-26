@@ -113,13 +113,18 @@ describe("useSkills", () => {
     const view = await mount(useSkills, harness.props);
     await act(async () => { view.current().rows[0]!.onRemove(); });
     expect(view.current().removing).toBe(uploaded);
+    const cancelled = view.current().onConfirmRemove;
     await act(async () => { view.current().onCancelRemove(); });
     expect(view.current().removing).toBeNull();
     // Confirming with nothing pending writes nothing.
     await act(async () => { view.current().onConfirmRemove(); });
     expect(harness.port.removeSkill).not.toHaveBeenCalled();
     await act(async () => { view.current().rows[0]!.onRemove(); });
+    await act(async () => { cancelled(); });
+    expect(harness.port.removeSkill).not.toHaveBeenCalled();
+    const confirmed = view.current().onConfirmRemove;
     await act(async () => { view.current().onConfirmRemove(); });
+    await act(async () => { confirmed(); });
     expect(harness.port.removeSkill).toHaveBeenCalledExactlyOnceWith({ toolId: "skill_notes" });
     expect(view.current().removing).toBeNull();
     expect(view.current().busy).toBe(false);
@@ -383,6 +388,18 @@ describe("useSkillInstall failures", () => {
     await act(async () => { view.current().propose({ githubUrl: "https://github.com/acme/skills" }); });
     await act(async () => { await view.current().confirm(); });
     expect(translated).toEqual(["Could not read skill.", "Could not install skill."]);
+  });
+
+  it("keeps a newer proposal clear of an earlier install failure", async () => {
+    const installSkill = async () => { throw new Error("previous install failed"); };
+    const view = await mount(useSkillInstall, { installSkill, prepareSkillUpload: async () => ({ githubUrl: "u" }), describeFailure: failureOf });
+    await act(async () => { view.current().propose({ githubUrl: "first" }); });
+    await act(async () => {
+      const previous = view.current().confirm();
+      view.current().propose({ githubUrl: "second" });
+      await previous;
+    });
+    expect(view.current()).toMatchObject({ pending: { githubUrl: "second" }, error: null, busy: false });
   });
 
   it("a confirmed install with no onInstalled callback clears the proposal without an error", async () => {
