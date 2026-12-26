@@ -23,14 +23,16 @@ export const AGENT_PLUGINS_ROOT = 'packages/agent-plugins';
 const localName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const sourceRoot = `${AGENT_PLUGINS_ROOT}/`;
 // Plugin folders share the package root with the library, so its own folders can never be plugin names.
-const reservedNames = new Set(['plugins', 'node_modules', 'src', 'dist', 'core', 'docs', 'coverage']);
+// The last four are workspace directory names that plugin state paths refuse as ids
+// (`pluginStatePaths` in agent-plugins/core/persistent-state.js), so such a plugin could never install.
+const reservedNames = new Set(['plugins', 'node_modules', 'src', 'dist', 'core', 'docs', 'coverage', 'staging', 'packages', 'memory', 'data']);
 // Never published: the package's `files` carries `!**/__tests__/**`; the rest mirror npm's own ignores.
 const unpublishedSegments = new Set(['__tests__', 'node_modules', '.git', '.DS_Store', 'coverage', 'dist', '.cache', '.gitignore', '.npmignore']);
 // Keep this in sync with office/slides/.npmignore, which excludes local build inputs and outputs.
 const officeBuildOnly = new Set(['slides/mount.tsx', 'slides/react.bundle.mjs']);
 // Plugins that publish compiled output: their `dist/` ships, their TypeScript sources and compiler
 // config do not. Keep these in sync with the package's `files` exclusions.
-const compiledPlugins = new Set(['memory']);
+const compiledPlugins = new Set(['agent-memory']);
 const compiledBuildOnly = /^(?:src\/|tsconfig\.json$)|^dist\/(?:.*\/)?(?:test-sqlite\.[^/]*|[^/]*\.map)$/;
 
 /** Import name of a row: `@jini-ai/agent-plugins/<name>`. */
@@ -118,10 +120,10 @@ const NODE_SUBPATHS: Readonly<Record<string, readonly string[]>> = { scheduler: 
 /** Reviewed rows, in name order. INT is the only editor; a row lands with its complete source folder
  * and its exports/files entries in packages/agent-plugins/package.json. */
 export const agentPluginPackages = defineAgentPluginPackages({ rows: [
-  'ai-engineering', 'ainsep-browser', 'apply-to-jobs', 'calendar', 'calendly', 'charts-echarts', 'charts-recharts', 'cloudflare', 'commerce',
+  'agent-memory', 'ai-engineering', 'ainsep-browser', 'apply-to-jobs', 'calendar', 'calendly', 'charts-echarts', 'charts-recharts', 'cloudflare', 'commerce',
   'composio', 'computer-use', 'database', 'design-taste', 'diagrams', 'discord', 'email', 'expo-rn', 'ffmpeg-transcode', 'fly', 'formspree',
   'github', 'github-pages', 'gmail', 'google-forms', 'google-login', 'google-workspace', 'higgsfield-media', 'home-assistant', 'jev', 'kuinetic',
-  'langfuse', 'meetings', 'meilisearch', 'memory', 'netlify', 'notion', 'observability', 'office', 'opentelemetry', 'operations', 'posthog', 'railway', 'react', 'render',
+  'langfuse', 'meetings', 'meilisearch', 'netlify', 'notion', 'observability', 'office', 'opentelemetry', 'operations', 'posthog', 'railway', 'react', 'render',
   'resend', 's3-compatible', 'scheduler', 'security-guidance', 'sentry', 'shadcn-ui', 'shopify', 'signal', 'site-compliance', 'site-import', 'slack',
   'slide-design', 'software-engineering', 'spreadsheets', 'stripe', 'supabase', 'telegram', 'ui-ux-design', 'vercel', 'weather', 'web-search',
   'whatsapp', 'wordpress',
