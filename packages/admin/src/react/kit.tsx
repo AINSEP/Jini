@@ -6,7 +6,7 @@ export type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, Standin
  * and theme functions it needs, with only the props it passes, and the host supplies them once via
  * <AdminKitProvider kit={...}>. Shapes are local copies so this package's published types pin no
  * UI library. Hosts use `satisfies AdminKitInput` to check their bindings, including any sections
- * they explicitly omit. The provider validates the first kit before rendering its children.
+ * they omit. The provider validates eager bindings in the first kit before rendering its children.
  *
  * Hook slots are only legal because the provider keeps the FIRST kit it receives: a kit whose hooks
  * changed identity between renders would break React's hook order (same rule as fetch-query's
