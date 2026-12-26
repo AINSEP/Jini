@@ -48,7 +48,7 @@ function moveQueuedComposerFiles({ latestComposerRef, attachments, folders }: Qu
 
 // Every queue path retains per-message receipts; appendQueuedTurn owns their one-turn delivery.
 function useEnqueueTurn({ state, controllers, composerState, options, recordAcceptedInput }: PaneEnvironment & Pick<PanePrompt, 'recordAcceptedInput'>, _optional = {}) {
-  const { queuedConversationIdRef, activeUploadsRef, queuedUploadOwnersRef, setQueuedInputs } = state;
+  const { queuedConversationIdRef, setQueuedInputs } = state;
   const { composer } = controllers;
   const { latestComposerRef } = composerState;
   return useCallback((
@@ -59,13 +59,22 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
     const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin, provenance, afterStop })];
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
-    for (const controller of takeComposerFiles ? activeUploadsRef.current.keys() : []) {
-      if (!queuedUploadOwnersRef.current.has(controller)) queuedUploadOwnersRef.current.set(controller, accepted.at(-1)!.id);
-    }
+    if (takeComposerFiles) assignQueuedUploads(state, options.conversationId, accepted.at(-1)?.id);
     recordAcceptedInput({ inputs: accepted }, { preserveComposer: !takeComposerFiles });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
     if (takeComposerFiles) moveQueuedComposerFiles({ latestComposerRef, attachments, folders: composer.folders });
   }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput]);
+}
+
+function assignQueuedUploads({ activeUploadsRef, queuedUploadOwnersRef }: PaneEnvironment['state'],
+  conversationId: string | null | undefined, inputId: string | undefined,
+): void {
+  if (inputId === undefined) return;
+  for (const [controller, upload] of activeUploadsRef.current) {
+    if (queuedUploadOwnersRef.current.has(controller)) continue;
+    queuedUploadOwnersRef.current.set(controller, inputId);
+    upload.assignOwner({ conversationId: conversationId ?? null, inputId });
+  }
 }
 
 function useAnswerWaitingQuestion({ state, composerState, enqueueTurn, recordAcceptedInput }: PaneEnvironment & Pick<PanePrompt, 'recordAcceptedInput'> & {

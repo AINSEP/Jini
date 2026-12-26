@@ -69,6 +69,14 @@ test('Sunday week navigation and Today pass matching ranges to the list tool', a
   assert.deepEqual(calls[2], current);
 });
 
+test('a full page in every subrange stays within the request budget', async (t) => {
+  const events = Array.from({ length: 200 }, (_, index) => ({ ...item, id: `full${index}` }));
+  const { calls, find } = await mount(t, () => ({ events }));
+  await setImmediate();
+  assert.ok(calls.length <= 32, `made ${calls.length} requests`);
+  assert.match(find('[role="status"]').textContent, /Too many events/);
+});
+
 test('a range past one page of events is read in halves, and a save says so', async (t) => {
   const events = Array.from({ length: 201 }, (_, index) => ({
     ...item, id: `e${index}`, start: new Date(Date.parse(item.start) + index * 60000).toISOString(),
