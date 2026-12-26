@@ -1,6 +1,7 @@
 import { planStaticPublish, publishOutputDir, resolvePublishPlan, credentialBindingOf, type StaticPublishPlan } from './adapter-plan.js';
 import { runExportForPublish, buildDeployFilesForPublish } from './adapter-export.js';
-import { findFormsWithoutReceiver } from './forms-warning.js';
+import { disableFormsWithoutServer, findFormsWithoutReceiver } from './forms-warning.js';
+import type { DownloadHtmlSourceEdits } from '../../../backup/site/static-download-html.js';
 export { planStaticPublish, missingRequiredFieldMessage, unknownTargetMessage, readStaticPublishConfig, publishOutputDir } from './adapter-plan.js';
 export { toDeployFile } from './adapter-export.js';
 export type { StaticPublishPlan } from './adapter-plan.js';
@@ -95,6 +96,8 @@ export interface StaticPublishDeps {
   readonly warn: typeof console.warn;
   readonly reporter?: Pick<ErrorReporter, "record">;
   readonly rewriteFormActions: (required: { files: DeployFile[]; submitUrl: string }) => DeployFile[];
+  /** The host's source-located HTML editor. When present, a publish turns off forms that no server will receive. */
+  readonly formSourceEdits?: DownloadHtmlSourceEdits;
   readonly issueCredentialSetup: (required: { setupToolId: string; prefill: Readonly<Record<string, string | number | boolean | null>> }, optional: Record<string, never>) => ToolFailureDiagnostic;
   readonly credentialSource: PublishCredentialSource;
   /** Current public policy supplied by the host; publishing carries it to the target as data. */
@@ -379,7 +382,7 @@ async function publishStaticSiteSteps({ deps, input, plan }: { deps: StaticPubli
 
   const forms = await prepareFormDestination({ deps, input });
   if (!forms.ok) return forms.outcome;
-  const publishInput: DeployPublishInput = { files: filesForReceiver({ deps, files, submitUrl: forms.submitUrl }), projectName: input.projectName };
+  const publishInput: DeployPublishInput = { files: filesForReceiver({ deps, files, forms, basePath: plan.basePath }), projectName: input.projectName };
   const hosts = await readPluginExportHosts({ deps });
   const baseHeaders = deps.publicPageSecurityHeaders ?? deps.defaultPublicPageSecurityHeaders;
   const outcome = await publishAndMapOutcome({ jiniTarget: targetResult.target, publishInput, input, basePath: plan.basePath }, {
@@ -441,8 +444,11 @@ async function prepareFormDestination({ deps, input }: { deps: StaticPublishDeps
 }
 
 /** An external receiver: exported pages post to its address instead of the site's own path. @complexity O(HTML bytes). */
-function filesForReceiver({ deps, files, submitUrl }: { deps: StaticPublishDeps; files: DeployFile[]; submitUrl?: string | undefined }, _options = {}): DeployFile[] {
-  return submitUrl ? deps.rewriteFormActions({ files, submitUrl }) : files;
+function filesForReceiver({ deps, files, forms, basePath }: { deps: StaticPublishDeps; files: DeployFile[]; forms: FormReceiverPlan; basePath: string | undefined }, _options = {}): DeployFile[] {
+  const addressed = forms.submitUrl ? deps.rewriteFormActions({ files, submitUrl: forms.submitUrl }) : files;
+  // A co-hosted add-on answers posts on the site's own paths, so its pages stay as exported.
+  if (!deps.formSourceEdits || forms.hosting?.forms.length) return addressed;
+  return disableFormsWithoutServer({ files: addressed, sourceEdits: deps.formSourceEdits, basePath });
 }
 
 /** Saves the receiver key (new, or moved after a rename) once the host has it. A failed save is logged, not fatal: the

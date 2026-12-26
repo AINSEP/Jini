@@ -1,4 +1,5 @@
 import type { DeployFile } from "@jini-ai/devops/deploy";
+import { downloadForms, type DownloadHtmlSourceEdits } from "../../../backup/site/static-download-html.js";
 import type { StaticPublishFormsWarning } from "./types.js";
 
 /**
@@ -31,4 +32,19 @@ export function findFormsWithoutReceiver({ files }: { files: readonly DeployFile
     code: "FORMS_WITHOUT_RECEIVER", pages: pages.sort(), forms: names,
     message: `Forms on the published site will not work because no form receiver is set up. Forms: ${names.join(", ")}. Pages: ${pages.join(", ")}.`,
   };
+}
+
+/**
+ * Turns off forms that would post to a server the published host does not have. A form posting to
+ * another origin, such as an external receiver, is left as it is.
+ * @returns The same files, with only the changed HTML pages replaced.
+ * @complexity O(total HTML bytes).
+ */
+export function disableFormsWithoutServer({ files, sourceEdits, basePath }: { files: DeployFile[]; sourceEdits: DownloadHtmlSourceEdits; basePath?: string | undefined }, _optional: Record<string, never> = {}): DeployFile[] {
+  return files.map((file) => {
+    if (!file.file.toLowerCase().endsWith(".html")) return file;
+    const html = typeof file.data === "string" ? file.data : new TextDecoder().decode(file.data);
+    const result = downloadForms({ html, page: `/${file.file}`, basePath, sourceEdits });
+    return result.removed.length > 0 || result.serverLinks.length > 0 ? { ...file, data: result.html } : file;
+  });
 }
