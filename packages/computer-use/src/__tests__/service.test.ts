@@ -122,8 +122,22 @@ describe('provider choice', () => {
 });
 
 describe('authorization and capabilities', () => {
+  it('checks the desktop setting for each agent operation and leaves manual access available', async () => {
+    let enabled = true;
+    const { service, ports, driver, run } = await started({ options: { allowAgentControl: () => enabled } });
+    const signal = new AbortController().signal;
+    await service.run('snapshot', window, signal, { caller: 'agent' });
+    enabled = false;
+    const driverCalls = [...driver.calls];
+    await expect(service.run('snapshot', window, signal, { caller: 'agent' })).rejects.toThrow('Desktop control is turned off');
+    expect(driver.calls).toEqual(driverCalls);
+    expect(ports.events.authorized).toEqual([{ app: 'Notes Editor', operation: 'snapshot', caller: 'agent' }]);
+    await run('snapshot');
+    expect(driver.calls.length).toBeGreaterThan(driverCalls.length);
+  });
+
   it('asks the host only for a caller acting on a granted app', async () => {
-    const { service, ports, run } = await started();
+    const { service, ports, run } = await started({ options: { allowAgentControl: () => true } });
     const signal = new AbortController().signal;
     await run('snapshot');
     await service.run('list_apps', {}, signal, { caller: 'agent' });
