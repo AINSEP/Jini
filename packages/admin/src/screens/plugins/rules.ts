@@ -1,5 +1,4 @@
 import { rowActionName } from "../../core/row-action-name.js";
-import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { humanizeAgentPluginId } from "../../agent-plugins/rules.js";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
 import type { AdminPluginProviderSettingField } from "./api/plugins-api.types.js";
@@ -743,7 +742,7 @@ function createPackageFilesRules() {
   function packageFilesRead(query: { data?: PackageFilesListing | undefined; error?: Error | null | undefined }): PackageFilesRead | null {
     if (query.data) return { listing: query.data, error: null };
     if (query.error) {
-      const fallback = `failed to load package files (error ${UNAVAILABLE_ERROR_ID})`;
+      const fallback = 'failed to load package files';
       return { listing: null, error: query.error instanceof PackageFilesReadFailure ? query.error.copy : fallback };
     }
     return null;
