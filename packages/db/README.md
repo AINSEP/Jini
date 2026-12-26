@@ -413,8 +413,58 @@ safe range are returned as strings.
 
 The defaults are 2 seconds, 100 rows and 128 KiB of UTF-8 JSON per result. Hosts
 can override `timeoutMs`, `maxRows` and `maxBytes`. A result reports whether the
-row or byte cap cut it short. The deadline covers the isolated process, which
-is terminated when the deadline expires. The feature requires a runtime with
+row or byte cap cut it short. The execution deadline starts when the isolated
+process is ready. The host terminates that process when either the execution
+deadline or the separate ten-second startup limit expires. The feature requires a runtime with
 `node:sqlite`'s `DatabaseSync.setAuthorizer` (Node 24.10 or newer in the 24.x
 line). Electron also needs the RunAsNode fuse and an unpacked child entry if
 using ASAR packaging.
+
+### Approved SQLite writes and restores
+
+Mount `createSqliteWriteCommands` from `@jini-ai/db/sql-write` with a separate
+`writable` table and column list, the host connection's `foreignKeys` setting,
+and a private `snapshotDirectory`. Pass the readable projection separately for
+columns referenced by predicates, expressions and triggers. Writable columns do
+not implicitly grant reads. `UPDATE` checks each assigned column. `INSERT` and
+`DELETE` require all columns of the target table because SQLite authorizes them
+at table granularity. An empty writable list grants no changes.
+
+Keep credentials, permissions, approvals, audit and migration records, and agent
+settings out of the writable list. Supply `protectedTables` for host-specific
+names in these classes. The library also reserves known control-table names,
+recognized sensitive names, the `sqlite_` namespace, and its own `sql_query_`
+namespace. Tables with generated columns or default `REPLACE` constraints are
+excluded. Explicit `REPLACE` strategies and inserts that would update
+`sqlite_sequence` are refused. SQLite's authorizer checks indirect writes too.
+
+Bind `approval` to the existing `createApprovalProposalStore<SqliteChangeCard>`
+and expose replies only through the authenticated owner dialog. Render the full
+`sql`, effect counts, redacted samples, restoration guidance and expiry on the
+write card. SQL can contain user-supplied literals, so keep the card payload in
+the owner dialog. Tool receipts contain counts and the recovery snapshot ID.
+Mount `createSqliteWriteTools` from `@jini-ai/db/tools/sql-write` on authorized
+owner runs and add `SQLITE_WRITE_CHAT_INSTRUCTIONS` to their instructions.
+
+The preview runs inside a transaction that rolls back before the card appears.
+Counts include trigger and cascade operations. Approval expires after two
+minutes by default and applies to one invocation. Execution takes a
+`BEGIN IMMEDIATE` lock, verifies the database fingerprint, saves a verified
+SQLite backup, reruns the SQL, and compares the exact effect before commit.
+Plan for a fresh preview if the data or effect changed.
+
+The isolated process defaults to five seconds, 100 changed rows including
+indirect changes, and 128 MiB of database pages for fingerprinting. The host
+can change `timeoutMs`, `maxRows`, `maxDatabaseBytes` and `approvalTimeoutMs`.
+The connection waits at most 150 ms for SQLite locks. The runtime must also
+provide `DatabaseSync.serialize` and the SQLite backup API. Snapshot retention
+defaults to five copies and 512 MiB across copies, configurable through
+`snapshotKeepCount` and `snapshotKeepBytes`.
+
+Restore asks separately and warns that changes after the chosen snapshot will
+be lost. To enable it, supply `withDatabaseQuiesced`. The hook must drain
+operations, close all host connections to the file, prevent concurrent opens
+and writers for the duration of the callback, and reopen in a `finally` block.
+Restore confirms the live database and selected snapshot still match what was
+reviewed, takes a fresh backup of the live database, and uses the SQLite backup
+API to apply the selected snapshot.

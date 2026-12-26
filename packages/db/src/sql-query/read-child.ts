@@ -1,10 +1,19 @@
 import type { DatabaseSync, SQLOutputValue, StatementSync } from "node:sqlite";
 import { redactSecrets } from "@jini-ai/core";
 import { openConfiguredNodeSqlite, requireSqliteAuthorizer } from "../sqlite/node-sqlite.js";
-import type { SqliteReadableTable, SqliteReadQueryResult, SqliteReadRequest } from "./index.js";
+import type { SqliteReadableTable, SqliteReadQueryResult } from "./index.js";
 import { readFunctions, readableSchema, sqliteName } from "./policy.js";
 import { handleSqliteProcess } from "./process.js";
 import { requireSingleStatement, statementForm } from "./statement.js";
+
+export interface SqliteReadRequest {
+  readonly filePath: string;
+  readonly readable: readonly SqliteReadableTable[];
+  readonly maxRows: number;
+  readonly maxBytes: number;
+  readonly exactSecrets: readonly string[];
+  readonly sql?: string;
+}
 
 function readRefusal(granted: Map<string, Set<string>>, table: string | null, column: string | null, schema: string | null): string | undefined {
   // For count(*) and other zero-column reads SQLite may report an empty column

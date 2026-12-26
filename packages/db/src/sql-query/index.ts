@@ -1,6 +1,8 @@
 import { resolve } from "node:path";
 import { requireSqliteAuthorizer } from "../sqlite/node-sqlite.js";
 import { runSqliteProcess } from "./process.js";
+import type { SqliteReadRequest } from "./read-child.js";
+import { validateSqlInput } from "./statement.js";
 
 export interface SqliteReadableTable {
   readonly table: string;
@@ -28,26 +30,11 @@ export interface SqliteReadQuery {
   query(sql: string, signal?: AbortSignal): Promise<SqliteReadQueryResult>;
 }
 
-export interface SqliteReadRequest {
-  readonly filePath: string;
-  readonly readable: readonly SqliteReadableTable[];
-  readonly maxRows: number;
-  readonly maxBytes: number;
-  readonly exactSecrets: readonly string[];
-  readonly sql?: string;
-}
-
 function limit(name: string, value: number, min: number, max = 0x7fff_ffff): number {
   if (!Number.isSafeInteger(value) || value < min || value > max) {
     throw new RangeError(`${name} must be an integer from ${min} to ${max}.`);
   }
   return value;
-}
-
-export function validateSqlInput(sql: string, maxBytes: number): void {
-  if (typeof sql !== "string" || !sql.trim()) throw new Error("Supply a SQL statement.");
-  if (sql.includes("\0")) throw new Error("SQL refused because it contains a NUL byte.");
-  if (Buffer.byteLength(sql) > maxBytes) throw new Error(`SQL refused because it exceeds ${maxBytes} UTF-8 bytes.`);
 }
 
 /** An explicit mount over a regular SQLite file, using a fresh read-only connection per call. */

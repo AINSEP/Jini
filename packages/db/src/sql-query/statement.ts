@@ -62,3 +62,9 @@ export function requireSingleStatement(sql: string, source: string, { allowTrail
     throw new Error("SQL refused because it contains text after the first statement. Supply one statement.");
   }
 }
+
+export function validateSqlInput(sql: string, maxBytes: number): void {
+  if (typeof sql !== "string" || !sql.trim()) throw new Error("Supply a SQL statement.");
+  if (sql.includes("\0")) throw new Error("SQL refused because it contains a NUL byte.");
+  if (Buffer.byteLength(sql) > maxBytes) throw new Error(`SQL refused because it exceeds ${maxBytes} UTF-8 bytes.`);
+}

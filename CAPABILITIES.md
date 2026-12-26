@@ -106,6 +106,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Coordinate SQLite copy publication and readers, count sidecar bytes, and prune after verifying the newest copy. | `@jini-ai/db/sqlite` | `createCopyCoordinator`, `listMigrationCopies`, `pruneMigrationCopies`, `quickCheckSqliteCopy` |
 | `@jini-ai/db/sql-query` | Host-configured SQLite read projection with a native authorizer and isolated query deadlines. | `createSqliteReadQuery` | node | none yet |
 | `@jini-ai/db/tools/sql-query` | Register agent tools for listing the read projection and running bounded SELECTs. | `createSqliteReadQueryTools`, `SQLITE_READ_QUERY_CHAT_INSTRUCTIONS` | node | none yet |
+| `@jini-ai/db/sql-write` | Host-configured SQLite changes with rollback previews, human approval, SQLite recovery snapshots and approved restore. | `createSqliteWriteCommands` | node | none yet |
+| `@jini-ai/db/tools/sql-write` | Register SQLite write and restore proposals for authorized owner runs. | `createSqliteWriteTools`, `SQLITE_WRITE_CHAT_INSTRUCTIONS` | node | none yet |
 | Keep owner chat sessions on a local host | `@jini-ai/daemon/host` | `createAssistantHost` |
 | Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
