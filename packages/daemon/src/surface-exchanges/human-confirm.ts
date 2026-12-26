@@ -133,7 +133,8 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
     onApprovalReceipt(input, options) {
       const { receipt } = input;
       recordRunApprovalTiming(ctx.run, { id: `exchange:${receipt.exchangeId}`, pending: receipt.kind === 'open' });
-      receipts?.onApprovalReceipt(input, options);
+      // The exchange catches rejected observer promises without delaying the answer.
+      return receipts?.onApprovalReceipt(input, options);
     },
   });
 }
