@@ -16,6 +16,49 @@ function host() {
   };
 }
 
+it('describes members with a validated parent call and sends only the parent to dispatch', async () => {
+  const parent = { ...command, readOnly: false };
+  const member = { id: 'records.open-current', description: 'Open the current record.', parentToolId: parent.id,
+    parentInput: { id: 'current' } };
+  const hidden = { ...member, id: 'records.hidden', parentToolId: 'records.out-of-scope' };
+  const invalid = { ...member, id: 'records.invalid', parentInput: { unknown: 'current' } };
+  const members = [hidden, invalid, member];
+  const invocation = { actor: { scope: 'team', principal: 'operator', run: 'run' }, invocationId: 'open' };
+  const context = { context: invocation };
+  const dispatch = vi.fn(() => ({ opened: true }));
+  let revision = 0;
+  const surface = mcp.createCommandSurface<typeof invocation>({
+    commands: () => ({ revision, commands: revision === 0 ? [parent] : [] }),
+    catalog: {
+      search: () => members.map(({ id }) => ({ id, description: 'Stale preview', score: 1, source: 'host', readOnly: true })),
+      describe: () => null,
+      describeMember: ({ id, context: caller }) => caller === invocation ? members.find(row => row.id === id) : undefined,
+    },
+    commandInvocation: caller => caller,
+    dispatch,
+  });
+  const search = { name: 'search_tools', input: { query: 'current', limit: 1 } };
+  const describe = (id: string) => surface.executeTool({ name: 'describe_tool', input: { id } }, context);
+  expect(JSON.parse(String((await surface.executeTool(search, context)).content))).toEqual([{
+    id: member.id, description: member.description, parentToolId: parent.id, score: 1, source: 'host',
+    readOnly: false, provenance: 'first-party', inputSignature: 'call describe_tool for the arguments',
+  }]);
+  const described = JSON.parse(String((await describe(member.id)).content));
+  expect(described).toEqual({
+    id: member.id, description: member.description, parentToolId: parent.id, provenance: 'first-party',
+    readOnly: false, callAs: 'gateway', call: 'execute_delegated_tool({"toolId":"records.open","input":{"id":"current"}})',
+  });
+  expect(await describe(hidden.id)).toMatchObject({ isError: true });
+  expect(await surface.executeTool(mcp.scriptedCall(member.id, {}), context)).toMatchObject({ isError: true });
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(await surface.executeTool(mcp.scriptedCall(parent.id, member.parentInput), context)).toEqual({ content: '{"opened":true}' });
+  expect(dispatch).toHaveBeenCalledExactlyOnceWith({
+    toolId: parent.id, command: parent, input: member.parentInput, context: invocation, invocation,
+  }, invocation);
+  revision = 1;
+  expect(await describe(member.id)).toMatchObject({ isError: true });
+});
+
 it('ignores unreadable examples from a legacy ranking catalog before projecting describe', async () => {
   const adapter = host();
   const surface = mcp.createCommandSurface({ ...adapter, catalog: { ...adapter.catalog, describe: () => ({ ...command,

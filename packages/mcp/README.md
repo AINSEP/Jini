@@ -176,6 +176,15 @@ catalog both rank with `@jini-ai/core/tool-search-ranker`, and `searchEngine` sw
 scoring engine. Jini projects matching registered fields and uses the built-in index to fill
 gaps in adapter results.
 
+A catalog can include member IDs in its ranked results and return their details from
+`catalog.describeMember({ id, context })`. Use this for actions selected by an argument on an
+existing parent command. Each member supplies its own ID and description, the registered
+`parentToolId`, and a `parentInput` example that selects the member. The surface uses the current
+parent schema to check the example and describes the member with a call to that parent. The gateway
+then applies the parent's normal validation, approval and execution path. Registered command IDs
+take precedence. Keep the member rankings in the host's catalog so changing them needs no command
+revision or command index rebuild.
+
 An authored `example` is shown only if it validates. Jini can generate examples for ordinary required
 fields, but never invents money, URLs, identifiers, or contact information. When no valid example is
 available, the command stays callable and `describe_tool` shows its schema and a short argument
