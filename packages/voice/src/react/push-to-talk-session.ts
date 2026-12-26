@@ -243,6 +243,10 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): HoldA
   return startHold;
 }
 
+function hasDifferentOwner<T>(input: T | undefined, current: T | undefined): boolean {
+  return input !== undefined && current !== undefined && input !== current;
+}
+
 function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: SessionInput["deliver"] }): ReleaseAttempt {
   const { getSnapshot, transition, getAttempt, setAttempt } = memory;
 
@@ -257,9 +261,9 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
 
   function ownedAttempt(input: HoldInput | undefined): Attempt | null {
     const attempt = getAttempt();
-    const other = input?.trigger !== undefined && attempt?.trigger !== undefined && input.trigger !== attempt.trigger;
-    const otherPointer = input?.pointerId !== undefined && attempt?.pointerId !== undefined && input.pointerId !== attempt.pointerId;
-    return other || otherPointer ? null : attempt;
+    const otherTrigger = hasDifferentOwner(input?.trigger, attempt?.trigger);
+    const otherPointer = hasDifferentOwner(input?.pointerId, attempt?.pointerId);
+    return otherTrigger || otherPointer ? null : attempt;
   }
 
   function cancelHold(input?: HoldInput): void {
