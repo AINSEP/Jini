@@ -27,15 +27,14 @@ function optionLabel({ group, value }: { group: unknown; value: string }, _optio
 }
 
 function selectedAnswerText(
-  { result, input, customText }: { result: Record<string, unknown>; input: unknown; customText?: string }, _options = {},
+  { result, input }: { result: Record<string, unknown>; input: unknown }, _options = {},
 ): string | undefined {
   const question = record(input);
   const labels: string[] = [];
-  if (customText === undefined && typeof result.choice === 'string') labels.push(optionLabel({ group: question.singleSelect ?? question, value: result.choice }));
+  if (typeof result.choice === 'string') labels.push(optionLabel({ group: question.singleSelect ?? question, value: result.choice }));
   if (Array.isArray(result.selections)) {
     for (const label of selectionLabels({ selections: result.selections, question })) labels.push(label);
   }
-  if (customText !== undefined) labels.push(customText);
   if (labels.length > 0) return labels.join(', ');
   return Array.isArray(result.selections) && result.selections.length === 0 ? 'None selected' : undefined;
 }
@@ -46,6 +45,15 @@ function selectionLabels({ selections, question }: { selections: unknown[]; ques
     if (typeof selection === 'string') labels.push(optionLabel({ group: question.multiSelect ?? question, value: selection }));
   }
   return labels;
+}
+
+function customAnswerText({ result, input, text }: { result: Record<string, unknown>; input: unknown; text: string }): string {
+  // A saved custom multi-select answer can still contain picks. The raw typed callback
+  // has no such receipt and can carry stale selection fields.
+  if (typeof result.freeText !== 'string' || !Array.isArray(result.selections)) return text;
+  const labels = selectionLabels({ selections: result.selections, question: record(input) });
+  labels.push(text);
+  return labels.join(', ');
 }
 
 /** Read a classified result or delivered callback as plain user text. Decline wins over other fields;
@@ -63,10 +71,7 @@ export function questionAnswerText(
   const freeText = result.freeText ?? result.__typedAnswer;
   const customText = typeof freeText === 'string' ? freeText.trim() : '';
   if (!customText) return selectedAnswerText({ result, input });
-  // A saved custom multi-select answer can still contain picks. The raw typed callback
-  // has no such receipt and can carry stale selection fields.
-  if (typeof result.freeText === 'string') return selectedAnswerText({ result, input, customText });
-  return customText;
+  return customAnswerText({ result, input, text: customText });
 }
 
 /** Decode the persisted JSON result; failed tools and non-answer payloads never become user text.
