@@ -44,7 +44,7 @@ function renderNewContentTypeFields(
         id="ct-key"
         value={key}
         onChange={(e) => setKey(e.target.value)}
-        placeholder="e.g. recipe"
+        placeholder={t({ key: "e.g. {example}" }).replace("{example}", "recipe")}
         {...agentHandle({ handle: "new-content-type-key" }, {
           role: "field",
           label: "This content type's machine key — used in its entries' URLs",
