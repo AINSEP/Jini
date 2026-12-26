@@ -404,7 +404,10 @@ function upload(name: string, version: string, tarball: string): Promise<'publis
     child.once('error', reject);
     child.once('close', (code, signal) => {
       if (code === 0) resolve('published');
-      else if (isDuplicatePublish(output)) resolve('duplicate');
+      else if (isDuplicatePublish(output)) {
+        // npm refused these as already published; accept each only if npm holds this exact archive.
+        resolve('duplicate');
+      }
       else reject(new Error(`${name}@${version}: npm publish failed (${signal ?? code})`));
     });
   });
