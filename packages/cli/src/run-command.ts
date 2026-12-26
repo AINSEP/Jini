@@ -118,7 +118,7 @@ export async function runCancelCommand({ args, resolveBaseUrl: resolveBaseUrlPor
 const MAX_SSE_BUFFER_CHARS = 10 * 1024 * 1024;
 
 /**
- * At EOF, after it reads complete records, this adapter releases the lock without canceling the host's body.
+ * At EOF the reader reads complete records; this adapter releases the lock without canceling the host's body.
  * When the consumer stops early, cancel before releasing the lock so the response closes promptly.
  */
 async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array> }): AsyncGenerator<string> {
