@@ -10,7 +10,7 @@ verification are recorded below. Other tools have separate execution evidence.
 | Tool | What it checks | Run from the root | Read the output |
 | --- | --- | --- | --- |
 | Knip 5.61.3 | Unused files, exports, dependencies; unresolved references | `pnpm quality:knip` | Inspect each category and confirm public/consumer use before deleting anything. |
-| dependency-cruiser 18.1.0 | Cycles, resolved package boundaries, production-to-test imports, orphans | `pnpm quality:depcruise` | Each warning names its rule and source/target edge; cycles include their path. |
+| dependency-cruiser 18.7.2 | Cycles, resolved package boundaries, production-to-test imports, orphans | `pnpm quality:depcruise` | Each warning names its rule and source/target edge; cycles include their path. |
 | Gitleaks 8.28.0 | Default secret rules over every fetched git ref and merge history | `pnpm quality:secrets` | Redacted findings name the rule, file and commit. A skipped scan is not a clean result. |
 | fast-check 4.3.0 | Generated parser/validator invariants via package-local Vitest | `pnpm quality:properties` | A failure includes a minimized counterexample and replay path; each suite prints its seed. |
 | SonarJS 4.2.0 | Bug, security-hotspot, reliability and maintainability rules on production package source | `pnpm quality:sonar` | Compact totals and counts per rule; review parser/configuration errors separately. |
@@ -424,7 +424,7 @@ when workspace membership changes. It is not a runtime package resolver.
 All dependency rules currently warn. Configuration/resolution warnings still deserve
 attention: an incomplete graph can hide cycles. `no-unresolved` surfaces those edges
 instead of turning an absent dependency into clean architecture evidence. Dependency
-cruiser's [rule reference](https://github.com/sverweij/dependency-cruiser/blob/v18.1.0/doc/rules-reference.md)
+cruiser's [rule reference](https://github.com/sverweij/dependency-cruiser/blob/v18.7.2/doc/rules-reference.md)
 defines cycle, orphan and dependency-type matching.
 
 | Rule/report | Purpose and boundary |

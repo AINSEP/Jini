@@ -151,7 +151,6 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
     let stderr = Buffer.alloc(0);
     let stopped: { reason: unknown } | undefined;
     let exited = false;
-    let drainExpired = false;
     let finished = false;
 
     function closePipes() {
@@ -177,7 +176,7 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
       request.signal.removeEventListener('abort', abort);
       // Descendants may still be alive after the leader exits.
       // Closing all pipes does not imply the POSIX process group is empty.
-      if (stopped || drainExpired || (posix && code === 0)) signalChild(child, 'SIGKILL');
+      if (stopped || posix) signalChild(child, 'SIGKILL');
       if (stopped) {
         failed(stderr.toString('utf8'));
         reject(stopped.reason);
@@ -198,10 +197,7 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
         closePipes();
       } else {
         // Bound pipe draining even when a descendant holds an inherited descriptor.
-        later(drainMs, () => {
-          drainExpired = true;
-          closePipes();
-        });
+        later(drainMs, closePipes);
       }
     }
 

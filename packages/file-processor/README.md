@@ -200,8 +200,8 @@ input bytes, output bytes and item caps. Output is `{ mime, bytes }` and is neve
 by the exporter. Pass one-based `pages` to `pdfExtractor.extract` and set `layout: true` for normalized boxes and scan detection. Pass `{ bytes, pages, scale }` entries to `mergePdfs` when an input needs selection or scaling. Both exporters accept a document title. PDF text uses an embedded DejaVu Sans font by default, and the PDF document can supply font bytes for other glyphs.
 
 For typed XLSX imports, `readXlsx` includes merged ranges in the sheet dimensions
-and emits the master cell's value only. The default Office policy includes a 100:1 ratio
-check. For highly compressible files, pass both caps explicitly:
+and emits the master cell's value only. XLSX defaults to a 500:1 expansion ratio and
+a 128 MiB absolute expanded-size cap. For more compressible files, pass both byte caps explicitly:
 
 ```ts
 const archiveBudget = { maxInputBytes: 12 * 1024 ** 2, maxExpandedBytes: 48 * 1024 ** 2 };

@@ -76,6 +76,7 @@
     },
     "isolation": {
       "entries": {
+        "./asset-cache": "fs",
         "./installer": "fs",
         "./command": "os",
         "./process": "os",

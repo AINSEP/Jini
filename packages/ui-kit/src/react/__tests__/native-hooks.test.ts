@@ -134,6 +134,16 @@ describe('native dialog', () => {
     expect(document.activeElement?.tagName).toBe('DIALOG');
   });
 
+  it('can show an icon close button with a localized name and tooltip', () => {
+    const onClose = vi.fn();
+    render(h(nativeKit.Dialog, { open: true, title: 'Edit', closeIcon: true, closeLabel: 'Fermer', onClose }));
+    const close = screen.getByRole('button', { name: 'Fermer' });
+    expect(close.getAttribute('title')).toBe('Fermer');
+    expect(close.textContent).toBe('×');
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('closes on its own close button and on a backdrop click, but not on a click inside', () => {
     const onClose = vi.fn();
     render(h(nativeKit.Dialog, { open: true, title: 'Edit', onClose, children: h('p', null, 'Body') }));

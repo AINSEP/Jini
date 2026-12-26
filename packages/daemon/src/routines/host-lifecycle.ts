@@ -1,3 +1,4 @@
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import type { RoutineDurablePersistence } from './types.js';
 import type { RoutineStore } from './routine-store.js';
 import type { RoutineService } from './scheduler.js';
@@ -7,9 +8,8 @@ type Log = (entry: { event: string; error: unknown }) => void;
 const defaultLog: Log = () => {};
 
 function report(log: Log, event: string, error: unknown): void {
-  // The host's log port receives the original error object.
-  const entry = { event, error };
-  try { log(entry); } catch { /* A diagnostic must not prevent further cleanup. */ }
+  // Storage exceptions can include private data. Give the log port a bounded diagnostic.
+  try { log({ event, error: describeErrorForLog({ err: error }) }); } catch { /* A diagnostic must not prevent further cleanup. */ }
 }
 
 export interface OpenRoutineSidecarRequired<Handle> {

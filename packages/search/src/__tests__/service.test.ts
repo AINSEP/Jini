@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createProviderRegistry, providerOk, providerRejected, providerUnknown } from '@jini-ai/core/provider-registry';
 import { SEARCH_CONTRACT } from '../contract.js';
 import type { SearchHit, SearchPage, SearchProvider, SearchQuery } from '@jini-ai/core/contracts/site/search';
@@ -108,6 +108,17 @@ describe('createSearchService — provider outcomes', () => {
     const { service, vendor } = setup({ optional: { timeoutMs: 5 } });
     vendor.next('query', () => new Promise(() => undefined));
     expect(await service.query(ask('x'))).toEqual({ status: 'unavailable', reason: 'timeout' });
+  });
+
+  it('releases the default deadline timer after a fast response', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service } = setup({ optional: {} });
+      expect((await service.query(ask('x'))).status).toBe('ok');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('maps unknown, throw, invalid_request and other rejections', async () => {

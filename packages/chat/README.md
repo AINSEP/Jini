@@ -320,7 +320,7 @@ longer a dependency of this package.
 React hosts can import `@jini-ai/chat/react/styles/chat-settings.css` for
 `ChatSettingsDialog` and `ChatSettingsSegmented`. `ChatSettingsDialog` takes an optional
 `historyCompaction: ChatHistoryCompactionPort` (`{ on, busy?, error?, onChange({ on }) }`) for the
-host's `historyCompaction` setting. It shows a "Compact chat history" switch in the Display tab,
+host's `historyCompaction` setting. It shows a "Compact chat history" switch in the Agent behavior tab,
 whose info tip carries `HISTORY_COMPACTION_INFO`; absent, no switch is shown. The stylesheet includes standalone
 colors, controls, keyboard focus, and bounded scrolling. Bind its
 `--jini-chat-settings-*` custom properties to the host theme when needed; no
@@ -329,6 +329,50 @@ reference or host stylesheet is required for the settings presentation.
 A `displaySections` item with `role: 'menuitem'` is drawn as a button that runs `onSelect` (set
 `hasPopup: 'dialog'` when it opens one), so a host needs no custom content for such a row. An item's
 `handle` publishes its control to agents, and the dialog's `agentHandle` publishes the tabs.
+
+### Host settings tabs
+
+Pass `hostTabs` to `ChatSettingsDialog` to add tabs alongside Display and Agent permissions.
+Each tab has a unique `id`, a display-ready `label`, and a list of `switches`. The IDs
+`display`, `permissions`, and `behavior` are reserved. For example:
+
+```tsx
+const definition = {
+  key: 'showSummaries',
+  schema: { type: 'boolean' as const },
+  defaultValue: true,
+};
+
+<ChatSettingsDialog
+  {...dialogProps}
+  hostTabs={[{
+    id: 'summaries',
+    label: 'Summaries',
+    switches: [{
+      key: definition.key,
+      label: 'Show summaries',
+      help: 'Adds a summary after replies.',
+      defaultValue: definition.defaultValue,
+      value: summaries.value,
+      busy: summaries.saving,
+      error: summaries.error,
+      onChange: ({ value }) => summaries.save(value),
+    }],
+  }]}
+/>;
+```
+
+Register the definition at host boot with `ensureSettingDefinitions` under a host-owned namespace.
+Wire the switch and the app settings screen to the same observable settings source. In the
+example, `summaries` is the host's binding to that registered key. Pass the current effective
+value whenever available so changes made elsewhere also update the switch. An omitted value shows
+the definition's default.
+
+Install the settings value tools with the host's settings authorization so the assistant can
+change the same value through `settings_set_value`. For a switch that changes a protection,
+add its namespace and key to `extraConfirmationSettings` and connect `confirmWrite` to the host's
+authenticated confirmation card. Protected tool writes require a human decision before saving.
+Keep the setting key, scope, and default shared between the settings definition and both screens.
 
 ## Optional to-do card presentation
 

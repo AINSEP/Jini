@@ -56,8 +56,13 @@ Fails when: The caller cannot access the workspace's routines.`,
         spend: { type: ["object", "null"], properties: { autoPay: { type: "boolean" }, capMicros: { type: "integer" },
           currency: { type: "string" }, per: { enum: ["run", "day", "week", "month"] } }, required: ["autoPay"], additionalProperties: false },
         grants: { type: "object", required: ["actions"], additionalProperties: false, properties: { actions: { type: "array", maxItems: 20,
-          description: "Tool calls each scheduled run may make once without asking again. The owner sees and approves them on this card. List the exact toolId and complete input; any other tool or input still asks during the run. Payments follow `spend` instead.",
-          items: { type: "object", required: ["toolId", "input"], additionalProperties: false, properties: { toolId: { type: "string" }, input: { type: "object" } } } } } },
+          description: "Tool calls the owner can approve for scheduled runs. Supply the tool ID and its complete input, including the destination. For eligible tools, varyingContent lists the host-supported content fields and maximum calls per run. Payments require a separate approval and a spending cap when using varyingContent.",
+          items: { type: "object", required: ["toolId", "input"], additionalProperties: false, properties: {
+            toolId: { type: "string" }, input: { type: "object" },
+            varyingContent: { type: "object", required: ["fields", "maxCallsPerRun"], additionalProperties: false,
+              properties: { fields: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20 },
+                maxCallsPerRun: { type: "integer", minimum: 1, maximum: 20 } } },
+          } } } } },
         name: { type: "string" }, prompt: { type: "string" }, schedule: SCHEDULE_SCHEMA, agentId: { type: "string" }, model: { type: "string" } } } },
   { name: ROUTINE_SET_ENABLED_TOOL_ID, ...detail, description: "Pauses or resumes a routine after the owner confirms a card. Pass the `revision` from routine_list.",
     inputExample: { id: "weekly-traffic-report", enabled: false, revision: 3 },
@@ -142,10 +147,18 @@ function describeSchedule(schedule: unknown): string {
 type CardFields = Pick<HumanConfirmSpec, "errorCode" | "title" | "description" | "details" | "confirmLabel" | "danger">;
 type ApprovalCardRow = { name?: string; prompt?: string; job?: unknown; spend?: unknown; grants?: RoutineGrants | null; schedule?: unknown; agentId?: string | null | undefined; model?: string | null | undefined };
 
+function actionGrantDetail({ toolId, input, varyingContent }: NonNullable<RoutineGrants["actions"]>[number], allowContentChanges: boolean) {
+  const call = `${toolId} ${JSON.stringify(input)}`;
+  if (!varyingContent) return { label: "Runs once per scheduled run without asking", value: call };
+  const { maxCallsPerRun, fields } = varyingContent;
+  const content = allowContentChanges ? `These fields may change during a run: ${JSON.stringify(fields)}.` : "Any input change needs approval.";
+  return { label: `Up to ${maxCallsPerRun} calls per scheduled run`, value: `${call}\n${content}` };
+}
+
 function grantDetails(grants: RoutineGrants | null | undefined): CardFields["details"] {
   return [
     ...(grants?.browser === "full" ? [{ label: "Browser access", value: "This job can act on web pages, including checkout pages. The spending cap does not cover purchases made in the browser." }] : []),
-    ...(grants?.actions ?? []).map(({ toolId, input }) => ({ label: "Runs once per scheduled run without asking", value: `${toolId} ${JSON.stringify(input)}` })),
+    ...(grants?.actions ?? []).map(action => actionGrantDetail(action, grants?.allowContentChanges !== false)),
   ];
 }
 
@@ -246,8 +259,9 @@ async function createHandler(tools: Tools, { ctx, options }: Call) {
   if (invalid) return { created: false, error: invalid };
   const fields = parseJobFields(input);
   if (!fields.ok) {
-    const { message, code } = fields.error;
-    return { created: false, error: message, code };
+    // The validator provides the public refusal and its code as structured data.
+    const { error: refusal } = fields;
+    return { created: false, error: refusal.message, code: refusal.code };
   }
   const draft = { ...fields.value, name, prompt: prompt ?? "", schedule: input.schedule, agentId: optionalText(input.agentId), model: optionalText(input.model) };
   return commitCreation({ tools, ctx, options, draft, actor: checked.actor });

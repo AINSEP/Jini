@@ -1,7 +1,7 @@
 /** Signing over an asynchronous store. `signing.ts` is the synchronous SQLite counterpart. */
 import { CommandRefusal, StaleInverseError } from '../command-errors.js';
 import type { PdfApi } from '../index.js';
-import type { PdfSigningBridge, PdfSigningDraft } from '../workspace.js';
+import type { PdfSigningBridge, PdfSigningDraft, PdfSigningImageLimits } from '../workspace.js';
 import type { AsyncPdfSigningService, SigningBatchTarget } from '../core/pdf-signing-service.js';
 import { createAsyncAccess, type AsyncAccess } from './async-access.js';
 import { asyncFinisher } from './async-finish.js';
@@ -13,8 +13,8 @@ import { createInspectionLookup, editablePageCount, fieldPlacer, requireExpected
 type Shared = { access: AsyncAccess; changed: () => void };
 type DateLocale = (() => string) | undefined;
 
-function draftUpdater({ access, changed, inspect, dateLocale }: Shared & {
-  inspect: ReturnType<typeof createInspectionLookup>; dateLocale: DateLocale;
+function draftUpdater({ access, changed, inspect, dateLocale, imageLimits }: Shared & {
+  inspect: ReturnType<typeof createInspectionLookup>; dateLocale: DateLocale; imageLimits?: PdfSigningImageLimits | undefined;
 }): PdfSigningBridge['update'] {
   return async ({ id, revision, change }) => {
     await access.sourcePdf(id);
@@ -23,17 +23,17 @@ function draftUpdater({ access, changed, inspect, dateLocale }: Shared & {
     await access.sourcePdf(id);
     const saved = await access.saved();
     const current = await access.requireRevision(id, revision);
-    const result = await access.write(id, revision, updatedDraft({ current, change, saved, locale: dateLocale?.() }));
+    const result = await access.write(id, revision, updatedDraft({ current, change, saved, locale: dateLocale?.(), imageLimits }));
     changed();
     return result;
   };
 }
 
-function batchPlanner(access: AsyncAccess, dateLocale: DateLocale): AsyncPdfSigningService['planBatch'] {
+function batchPlanner(access: AsyncAccess, dateLocale: DateLocale, imageLimits?: PdfSigningImageLimits): AsyncPdfSigningService['planBatch'] {
   return async ({ id, revision, batch, expectedAppearance }) => {
     await access.sourcePdf(id);
     const saved = requireExpectedSignature(await access.saved(), expectedAppearance);
-    return planSigningBatch(await access.requireRevision(id, revision), saved, batch, new Date().toISOString(), dateLocale?.());
+    return planSigningBatch(await access.requireRevision(id, revision), saved, batch, new Date().toISOString(), dateLocale?.(), imageLimits);
   };
 }
 
@@ -102,15 +102,15 @@ function draftRestarter({ access, changed, forgetRemoved }: Shared & { forgetRem
   };
 }
 
-export function createAsyncPdfSigning({ scope, store, source, api, changed, dateLocale }: {
-  scope: PdfSigningScope; store: AsyncPdfSigningStore; source: PdfSigningSource; api: PdfApi; changed: () => void; dateLocale?: DateLocale;
+export function createAsyncPdfSigning({ scope, store, source, api, changed, dateLocale, imageLimits }: {
+  scope: PdfSigningScope; store: AsyncPdfSigningStore; source: PdfSigningSource; api: PdfApi; changed: () => void; dateLocale?: DateLocale; imageLimits?: PdfSigningImageLimits | undefined;
 }): AsyncPdfSigningService {
   const access = createAsyncAccess({ scope, store, source });
   const read = access.file;
   const inspect = createInspectionLookup(api, read);
   const blanks = createBlankCache();
   const finish = asyncFinisher({ scope, store, access, api, changed });
-  const plan = batchPlanner(access, dateLocale);
+  const plan = batchPlanner(access, dateLocale, imageLimits);
   const { forgetRemoved, ...removal } = removableFields({ access, changed });
   return {
     inspect,
@@ -130,14 +130,14 @@ export function createAsyncPdfSigning({ scope, store, source, api, changed, date
     blank: blanks.read, placeFields: fieldPlacer(api, read), ...removal,
     newDraft: draftRestarter({ access, changed, forgetRemoved }),
     planBatch: plan,
-    update: draftUpdater({ access, changed, inspect, dateLocale }),
+    update: draftUpdater({ access, changed, inspect, dateLocale, imageLimits }),
     applyBatch: batchApplier({ access, changed, plan }),
     finishBatch: (input, actor, authorize, signal) => finish(input, actor, signal, {
       batch: input.batch, authorize, plan: async () => (await plan(input)).draft,
       checkSaved: async () => requireExpectedSignature(await access.saved(), input.expectedAppearance),
     }),
     adopt: async ({ appearance }) => {
-      checkAppearance(appearance);
+      checkAppearance(appearance, imageLimits);
       await store.saveSignature({ ...scope, appearance });
       changed();
     },

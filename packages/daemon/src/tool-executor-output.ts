@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { CORE_ERROR_SENTENCES, interpolateSentence } from '@jini-ai/core/errors/sentences';
 import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
 import { redactSecrets, ToolInputError, type ToolDescriptor } from '@jini-ai/core';
@@ -111,8 +112,9 @@ export function createExecutionFailureResult(
     if (timedOut) return terminal({ executionId, status: 'timed-out' });
     if (aborted) return terminal({ executionId, status: 'cancelled' });
     if (err instanceof ReportedToolError) {
-      const error = err.message;
+      const error = errorMessageOf({ error: err });
       appendEvent(executionId, 'failed', error);
+      // The result preserves the caller-facing copy of an already recorded incident.
       return stampToolIncident({ result: { executionId, status: 'failed', errorKind: 'internal', error }, errorId: err.errorId });
     }
     const errorKind = handlerErrorKind({ error: err });

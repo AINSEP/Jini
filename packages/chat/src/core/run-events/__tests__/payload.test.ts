@@ -164,11 +164,11 @@ describe("parseUsageEvent", () => {
   test("numeric fields all present are passed through as numbers", () => {
     const event = parseUsageEvent({
       type: "usage",
-      usage: { input_tokens: 120, output_tokens: 45 },
+      usage: { input_tokens: 120, output_tokens: 45, total_tokens: 170 },
       costUsd: 0.012,
       durationMs: 890,
     });
-    expect(event).toEqual({ kind: "usage", inputTokens: 120, outputTokens: 45, costUsd: 0.012, durationMs: 890 });
+    expect(event).toEqual({ kind: "usage", inputTokens: 120, outputTokens: 45, totalTokens: 170, costUsd: 0.012, durationMs: 890 });
   });
 
   test("a missing usage object does not throw — every field falls back to undefined", () => {

@@ -181,7 +181,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
     onInternalError: ({ error, source }) => { reporter.record({ error, step: source, operation: 'assistant-host.lifecycle' }); },
     ...run.lifecycleOptions,
   });
-  await lifecycle.rehydrate({});
+  await lifecycle.rehydrate({}, { reporter });
   const state = createTurnState<Scope>({ lifecycle, identity, crypto: required.credentials });
   state.reportToolReleaseError = error => { reporter.record({ error, step: 'Release assistant tools', operation: 'assistant-host.tools' }); };
   const { credentials } = state;

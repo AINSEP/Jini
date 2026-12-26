@@ -76,15 +76,19 @@ function deliveryErrorClass(error) {
   return 'Error';
 }
 
+function deliveryInput({ peer, text, context, requestReply }) {
+  // Approval and delivery must use the same target and message even if the caller changes its input.
+  return Object.freeze({
+    peer: Object.freeze({ ...peer }),
+    text,
+    ...(context === undefined ? {} : { context }),
+    ...(requestReply === undefined ? {} : { requestReply }),
+  });
+}
+
 function bindDelivery({ credentials, approveDelivery, request }) {
-  return async ({ peer, text, context, requestReply }, signal) => {
-    // Approval and delivery must use the same target and message even if the caller changes its input.
-    const input = Object.freeze({
-      peer: Object.freeze({ ...peer }),
-      text,
-      ...(context === undefined ? {} : { context }),
-      ...(requestReply === undefined ? {} : { requestReply }),
-    });
+  return async (delivery, signal) => {
+    const input = deliveryInput(delivery);
     let config;
     try { config = await credentials(); } catch { return { kind: 'permanent-failure' }; }
     const channel = targetChannel(input, config.channelIds);

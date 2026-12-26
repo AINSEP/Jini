@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const ZH_CN: ChatDictionary = {
+  "Approval wait": "审批等待时间",
+  "Attempt {n}": "第 {n} 次尝试",
+  "First token": "首个令牌",
+  "Run timing": "运行耗时明细",
+  "Started": "开始时间",
   "Approve: {target}": "批准：{target}",
   "Deny: {target}": "拒绝：{target}",
   "Could not send your decision for {target}.": "无法发送你对 {target} 的决定。",
@@ -137,6 +142,9 @@ export const ZH_CN: ChatDictionary = {
   "Pin": "置顶",
   "Preview truncated — this file is larger than the preview limit.": "预览已截断，文件超出预览大小限制。",
   "Previous image": "上一张图片",
+  "Time to first token": "首个词元耗时",
+  "Tool": "工具",
+  "Additional tool timings were omitted": "已省略其他工具的耗时",
   "Queued": "已排队",
   "Restored — send manually": "已恢复 — 请手动发送",
   "Queued message could not be sent. Try Send now again.": "无法发送排队的消息。请再次选择“立即发送”。",
@@ -184,6 +192,7 @@ export const ZH_CN: ChatDictionary = {
   "Still checking the working directory.": "仍在检查工作目录。",
   "Still generating…": "仍在生成…",
   "Stop AI chat when you exit chat assistant": "退出聊天助手时停止 AI 聊天",
+  "Stop the AI when I close the chat": "关闭聊天时停止 AI",
   "Stop run": "停止运行",
   "Stop using": "停止使用",
   "Stops the current reply when you close the chat assistant.": "关闭聊天助手时停止当前回复。",
@@ -203,6 +212,7 @@ export const ZH_CN: ChatDictionary = {
   "This action could not be delivered: {reason}": "无法传递此操作：{reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "此操作面向代理，但宿主尚未配置实时操作转发。",
   "This question expired": "此问题已过期",
+  "The server restarted before the run finished.": "运行尚未结束，服务器就已重启。",
   "This turn failed.": "本轮对话失败。",
   "Todos": "待办事项",
   "Tool call": "工具调用",

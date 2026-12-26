@@ -131,6 +131,25 @@ describe('private key headers', () => {
     expect(redactVendorKeys({ text })).toBe('[REDACTED:private_key]');
   });
 
+  it('masks a cut-off key after a wrapped start with a caption', () => {
+    const text = [BEGIN, `<example ${BEGIN} caption>`, body, tail, 'Done here.'].join('\n');
+    expect(redactVendorKeys({ text })).toBe('[REDACTED:private_key]\nDone here.');
+  });
+
+  it('masks the cut-off key after a run of wrapped starts with captions', () => {
+    const mention = `<example ${BEGIN} caption>`;
+    const text = [BEGIN, mention, mention, mention, body, tail, 'Done here.'].join('\n');
+    expect(redactVendorKeys({ text })).toBe(`${BEGIN}\n${mention}\n<example [REDACTED:private_key]\nDone here.`);
+  });
+
+  it('leaves repeated wrapped start lines readable without rescanning the rest at each line', () => {
+    const line = `<${BEGIN}>\n`;
+    const text = line.repeat(Math.ceil(200_000 / line.length));
+    const started = performance.now();
+    expect(redactVendorKeys({ text })).toBe(text);
+    expect(performance.now() - started).toBeLessThan(2000);
+  }, 60_000);
+
   it('does not let a mention swallow later lines', () => {
     const lines = createPrivateKeyLineRedactor({});
     expect(lines.redact({ text: mentions[0]! })).toBe(mentions[0]);

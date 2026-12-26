@@ -252,7 +252,10 @@ function useWorkingDirFocusHandoff({ open, triggerRef, panelRef }: {
     }
     if (!wasOpenRef.current) return undefined;
     wasOpenRef.current = false;
-    const timeout = window.setTimeout(() => triggerRef.current?.focus(), 0);
+    // An outside click can focus another control before the menu finishes closing.
+    const timeout = window.setTimeout(() => {
+      if (document.activeElement === document.body) triggerRef.current?.focus();
+    }, 0);
     return () => window.clearTimeout(timeout);
   }, [open, panelRef, triggerRef]);
 }

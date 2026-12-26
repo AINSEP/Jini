@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const PL: ChatDictionary = {
+  "Approval wait": "Oczekiwanie na zatwierdzenie",
+  "Attempt {n}": "Próba {n}",
+  "First token": "Pierwszy token",
+  "Run timing": "Czasy wykonania",
+  "Started": "Rozpoczęcie",
   "Approve: {target}": "Zatwierdź: {target}",
   "Deny: {target}": "Odrzuć: {target}",
   "Could not send your decision for {target}.": "Nie udało się wysłać decyzji dotyczącej {target}.",
@@ -137,6 +142,9 @@ export const PL: ChatDictionary = {
   "Pin": "Przypnij",
   "Preview truncated — this file is larger than the preview limit.": "Podgląd skrócono: plik przekracza limit rozmiaru.",
   "Previous image": "Poprzedni obraz",
+  "Time to first token": "Czas do pierwszego tokenu",
+  "Tool": "Narzędzie",
+  "Additional tool timings were omitted": "Pominięto czasy dodatkowych narzędzi",
   "Queued": "W kolejce",
   "Restored — send manually": "Przywrócono — wyślij ręcznie",
   "Queued message could not be sent. Try Send now again.": "Nie udało się wysłać wiadomości z kolejki. Ponownie wybierz „Wyślij teraz”.",
@@ -184,6 +192,7 @@ export const PL: ChatDictionary = {
   "Still checking the working directory.": "Katalog roboczy jest nadal sprawdzany.",
   "Still generating…": "Nadal generuje…",
   "Stop AI chat when you exit chat assistant": "Zatrzymaj czat AI po wyjściu z asystenta czatu",
+  "Stop the AI when I close the chat": "Zatrzymaj AI, gdy zamknę czat",
   "Stop run": "Zatrzymaj uruchomienie",
   "Stop using": "Przestań używać",
   "Stops the current reply when you close the chat assistant.": "Zatrzymuje bieżącą odpowiedź po zamknięciu asystenta czatu.",
@@ -203,6 +212,7 @@ export const PL: ChatDictionary = {
   "This action could not be delivered: {reason}": "Nie udało się przekazać działania: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Działanie jest przeznaczone dla agenta, ale aplikacja nie skonfigurowała przekazywania działań na żywo.",
   "This question expired": "To pytanie wygasło",
+  "The server restarted before the run finished.": "Serwer uruchomił się ponownie przed zakończeniem wykonania.",
   "This turn failed.": "Ta tura zakończyła się niepowodzeniem.",
   "Todos": "Zadania",
   "Tool call": "Wywołanie narzędzia",

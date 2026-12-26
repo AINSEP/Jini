@@ -163,7 +163,11 @@ export async function readCatalogI18nSources({ entry, artifactRoot, readJson }: 
     return readPluginLocalization({ extension: undefined, i18nSources });
   } catch (error) {
     // A malformed optional JSON document need not prevent publication of valid base metadata.
-    if (error instanceof SyntaxError) return {};
+    if (error instanceof SyntaxError) {
+      // Parser messages may quote the sidecar contents.
+      console.warn('CATALOG_I18N_INVALID_JSON: Translation metadata contains invalid JSON. Using manifest defaults.');
+      return {};
+    }
     throw error;
   }
 }

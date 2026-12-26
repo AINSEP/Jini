@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const IT: ChatDictionary = {
+  "Approval wait": "Attesa dell’approvazione",
+  "Attempt {n}": "Tentativo {n}",
+  "First token": "Primo token",
+  "Run timing": "Tempi di esecuzione",
+  "Started": "Avvio",
   "Approve: {target}": "Approva: {target}",
   "Deny: {target}": "Nega: {target}",
   "Could not send your decision for {target}.": "Impossibile inviare la tua decisione su {target}.",
@@ -137,6 +142,9 @@ export const IT: ChatDictionary = {
   "Pin": "Fissa",
   "Preview truncated — this file is larger than the preview limit.": "Anteprima troncata: il file supera il limite di dimensione.",
   "Previous image": "Immagine precedente",
+  "Time to first token": "Tempo al primo token",
+  "Tool": "Strumento",
+  "Additional tool timings were omitted": "I tempi degli altri strumenti sono stati omessi",
   "Queued": "In coda",
   "Restored — send manually": "Ripristinato — invia manualmente",
   "Queued message could not be sent. Try Send now again.": "Impossibile inviare il messaggio in coda. Riprova con «Invia ora».",
@@ -184,6 +192,7 @@ export const IT: ChatDictionary = {
   "Still checking the working directory.": "La directory di lavoro è ancora in verifica.",
   "Still generating…": "Generazione ancora in corso…",
   "Stop AI chat when you exit chat assistant": "Interrompi la chat IA quando esci dall’assistente chat",
+  "Stop the AI when I close the chat": "Ferma l’IA quando chiudo la chat",
   "Stop run": "Interrompi esecuzione",
   "Stop using": "Smetti di usare",
   "Stops the current reply when you close the chat assistant.": "Interrompe la risposta in corso quando chiudi l’assistente chat.",
@@ -203,6 +212,7 @@ export const IT: ChatDictionary = {
   "This action could not be delivered: {reason}": "Impossibile inoltrare questa azione: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Questa azione è destinata all’agente, ma l’app non ha ancora configurato l’inoltro in tempo reale.",
   "This question expired": "Questa domanda è scaduta",
+  "The server restarted before the run finished.": "Il server si è riavviato prima che l’esecuzione terminasse.",
   "This turn failed.": "Questo turno non è riuscito.",
   "Todos": "Attività",
   "Tool call": "Chiamata strumento",

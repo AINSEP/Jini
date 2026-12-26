@@ -1,3 +1,4 @@
+import { assertPageMediaReferences } from './media-embed-references.js';
 import { postEventActor } from "../core/mutation-actor.js";
 import type { PagesHtmlDocumentStoreDeps } from "./html-document-store.js";
 import type { PageHtmlInverse, PagesHtmlDocumentStoreScope, PluginEmbedDiagnostic } from "@jini-ai/core/contracts/site/page-html-store";
@@ -60,9 +61,9 @@ export class InMemoryPagesHtmlDocumentStore {
   private readonly allowedKinds: ReadonlySet<PostKind>;
 
   private readonly scope: PagesHtmlDocumentStoreScope;
-  private readonly deps: { repo: PostRepoPort; clock: ClockPort; entryRefsRepo?: EntryRefsRepoPort; outbox?: OutboxPort; allowedKinds?: ReadonlySet<PostKind>; validatePluginEmbeds?: PagesHtmlDocumentStoreDeps["validatePluginEmbeds"]; widgetSlugLookup?: WidgetSlugLookupPort; reportUnindexedRef: PagesHtmlDocumentStoreDeps["reportUnindexedRef"]; restoredEntryRefs: PagesHtmlDocumentStoreDeps["restoredEntryRefs"] };
+  private readonly deps: { repo: PostRepoPort; clock: ClockPort; entryRefsRepo?: EntryRefsRepoPort; outbox?: OutboxPort; allowedKinds?: ReadonlySet<PostKind>; resolveMediaEmbed?: PagesHtmlDocumentStoreDeps["resolveMediaEmbed"]; validatePluginEmbeds?: PagesHtmlDocumentStoreDeps["validatePluginEmbeds"]; widgetSlugLookup?: WidgetSlugLookupPort; reportUnindexedRef: PagesHtmlDocumentStoreDeps["reportUnindexedRef"]; restoredEntryRefs: PagesHtmlDocumentStoreDeps["restoredEntryRefs"] };
   constructor(
-    { scope, deps }: { scope: PagesHtmlDocumentStoreScope; deps: { repo: PostRepoPort; clock: ClockPort; entryRefsRepo?: EntryRefsRepoPort; outbox?: OutboxPort; allowedKinds?: ReadonlySet<PostKind>; validatePluginEmbeds?: PagesHtmlDocumentStoreDeps["validatePluginEmbeds"]; widgetSlugLookup?: WidgetSlugLookupPort; reportUnindexedRef: PagesHtmlDocumentStoreDeps["reportUnindexedRef"]; restoredEntryRefs: PagesHtmlDocumentStoreDeps["restoredEntryRefs"] } },
+    { scope, deps }: { scope: PagesHtmlDocumentStoreScope; deps: { repo: PostRepoPort; clock: ClockPort; entryRefsRepo?: EntryRefsRepoPort; outbox?: OutboxPort; allowedKinds?: ReadonlySet<PostKind>; resolveMediaEmbed?: PagesHtmlDocumentStoreDeps["resolveMediaEmbed"]; validatePluginEmbeds?: PagesHtmlDocumentStoreDeps["validatePluginEmbeds"]; widgetSlugLookup?: WidgetSlugLookupPort; reportUnindexedRef: PagesHtmlDocumentStoreDeps["reportUnindexedRef"]; restoredEntryRefs: PagesHtmlDocumentStoreDeps["restoredEntryRefs"] } },
     _optional = {},
   ) {
     postEventActor({ actorId: scope.actorId, actor: scope.actor });
@@ -103,6 +104,7 @@ export class InMemoryPagesHtmlDocumentStore {
       return;
     }
 
+    await assertPageMediaReferences({ html: seedHtml, workspaceId: this.scope.workspaceId, resolveMediaEmbed: this.deps.resolveMediaEmbed });
     this.pluginWarnings = await readPageEmbedWarnings({ html: seedHtml, scope: this.scope, deps: this.deps });
     const nextVersion = row.version + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });
@@ -181,6 +183,7 @@ export class InMemoryPagesHtmlDocumentStore {
     // Match the real store: freshness is checked before comparing normalized HTML, so even an
     // identical body cannot make a stale save succeed. No ledger/index writes on this path.
     if (row.bodyHtml === html) return;
+    await assertPageMediaReferences({ html, workspaceId: this.scope.workspaceId, resolveMediaEmbed: this.deps.resolveMediaEmbed });
 
     const nextVersion = expectedVersion + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });

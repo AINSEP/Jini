@@ -1,9 +1,9 @@
 import { mkdtemp, open, rm, truncate, writeFile, appendFile, type FileHandle } from 'node:fs/promises';
 import { createServer, get, type Server } from 'node:http';
-import { gzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sendFileResponse } from '../node-bridge.js';
 
@@ -325,5 +325,23 @@ it('respects a higher explicit preference for identity', async () => {
   const response = await fetch(url, { headers: { 'accept-encoding': 'identity, gzip;q=0.5' } });
   expect(await response.text()).toBe('0123456789');
   expect(openCompressed).not.toHaveBeenCalled();
+  expect((await finished()).error).toBeUndefined();
+});
+
+it.each([
+  { name: 'main-AbCd0123.js', accept: 'gzip', cache: 'private, max-age=31536000, immutable', encoding: 'gzip' },
+  { name: 'index.html', accept: 'gzip;q=0', cache: 'no-store', encoding: null },
+])('serves built file $name with negotiated compression and cache policy', async ({ name, accept, cache, encoding }) => {
+  const compressedPath = join(directory, 'compressed');
+  await writeFile(compressedPath, gzipSync('0123456789'));
+  const openCompressed = vi.fn(async () => open(compressedPath, 'r'));
+  const { url, finished } = await serve(await open(path, 'r'), { builtFile: { name, contentHash: 'AbCd0123', openCompressed } });
+  const response = await fetch(url, { headers: { 'accept-encoding': accept } });
+
+  expect(response.headers.get('cache-control')).toBe(cache);
+  expect(response.headers.get('vary')).toBe('Accept-Encoding');
+  expect(response.headers.get('content-encoding')).toBe(encoding);
+  expect(await response.text()).toBe('0123456789');
+  expect(openCompressed).toHaveBeenCalledTimes(encoding === null ? 0 : 1);
   expect((await finished()).error).toBeUndefined();
 });

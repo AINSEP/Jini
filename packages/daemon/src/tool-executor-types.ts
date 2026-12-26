@@ -1,6 +1,6 @@
 import type { CommandLifecycleOptions } from './command-lifecycle.js';
 import type { ToolFailureReporter } from './tool-recovery/observability.js';
-import type { CommandInputRecovery, ToolApprovalFormatter, ToolApprovalPresentation } from '@jini-ai/core';
+import type { AssistantApprovalCopy, CommandInputRecovery, ToolApprovalFormatter, ToolApprovalPresentation } from '@jini-ai/core';
 import type { CommandInspection } from '@jini-ai/core/tool-command-validation';
 import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
@@ -14,6 +14,8 @@ import type { PrepareToolGuidance } from "@jini-ai/core/contracts/site/daemon";
 export type ConfirmationDecision = 'confirm' | 'deny';
 
 export interface ToolConfirmationRequest {
+  /** Display-only copy. Render separately from the tool and arguments on this request. */
+  readonly assistantApproval?: AssistantApprovalCopy;
   readonly executionId: string;
   /** Remaining lifetime of a durable command preview. */
   readonly expiresInMs?: number;
@@ -116,7 +118,7 @@ export interface ToolExecutor {
    * @param requireConfirmation - Strengthens this call only; cannot bypass a descriptor confirmation.
    * @throws {ToolInputError} If `toolId` isn't registered, with up to eight registered prefix matches.
    */
-  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string; readonly commandScope?: string }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true; readonly commandContract?: CommandInspection }
+  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string; readonly commandScope?: string; readonly assistantApproval?: AssistantApprovalCopy }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true; readonly commandContract?: CommandInspection }
   ): Promise<ToolExecutionResult>;
   /** @throws If `executionId` has no confirmation currently pending (already resumed, never required one, or unknown). */
   resumeConfirmation(args: { readonly executionId: string; readonly decision: ConfirmationDecision }): void;
@@ -140,6 +142,8 @@ export interface ToolOutputValidation {
 }
 
 export interface CreateToolExecutorOptions {
+  /** Observe actual confirmation waits without changing the gate's decision. */
+  readonly onApprovalWait?: (args: { runId: string; id: string; pending: boolean }) => void;
   /** Opt-in reversible command lifecycle. Its journal owns the transaction and replay state. */
   readonly commandLifecycle?: CommandLifecycleOptions;
   /** Report original faults before projecting their safe result and audit detail. */
@@ -165,6 +169,7 @@ export type AllowedInvocation = Extract<ToolInvocationAuthorization, { decision:
 
 /** Everything `runHandler` needs about one authorized (and, if required, confirmed) call. */
 export interface AdmittedCall {
+  readonly assistantApproval?: AssistantApprovalCopy;
   readonly executionId: string;
   readonly operationId?: string | undefined;
   readonly controller: AbortController;

@@ -5,9 +5,13 @@ import module from "../object-stores/vercel-blob.mjs";
 
 // Share fixtures use host-selected suffixes; the provider consumes the host’s exact key rule.
 // Production share wire formats remain host-owned and must not be renamed in place.
-const blobToken = "vercel_blob_rw_store123_secret";
+const blobToken = "vercel_blob_rw_store123_secret_suffix";
 const origin = "https://store123.public.blob.vercel-storage.com";
 const key = `_share/${"a".repeat(16)}/site.alpha.zip`;
+const downloadHeaders = {
+  "content-length": "1", "content-type": "application/zip",
+  "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow",
+};
 
 function store(fetch) {
   const kit = { ...createFakeDeployHostKit(), fetch, isShareArtifactKey: ({ key }) => /^_share\/[A-Za-z]{16}\/[a-z0-9][a-z0-9-]{0,79}\.alpha\.zip$/.test(key) };
@@ -15,8 +19,22 @@ function store(fetch) {
 }
 
 test("the injected .alpha.zip share key uploads and keeps its public URL", async () => {
-  const s = await store(async () => new Response(JSON.stringify({ url: `${origin}/${key}` }), { status: 200 }));
+  const s = await store(async (_url, init) => {
+    assert.equal(new Headers(init.headers).get("x-cache-control-max-age"), "60");
+    return new Response(JSON.stringify({ url: `${origin}/${key}` }), { status: 200 });
+  });
   assert.deepEqual(await s.upload({ key, bytes: new Uint8Array([1]), headers: {} }), { url: `${origin}/${key}?download=1` });
+});
+
+test("upload sends only the artifact bytes from a shared backing buffer", async () => {
+  const backing = new Uint8Array(new SharedArrayBuffer(3));
+  backing.set([1, 2, 3]);
+  const s = store(async (_url, init) => {
+    assert.ok(init.body.buffer instanceof ArrayBuffer);
+    assert.deepEqual([...init.body], [2]);
+    return new Response(JSON.stringify({ url: `${origin}/${key}` }), { status: 200 });
+  });
+  await s.upload({ key, bytes: backing.subarray(1, 2), headers: {} });
 });
 
 test("a key with another suffix is refused rather than guessed at", async () => {
@@ -34,7 +52,7 @@ test("the same provider follows the key rule of the host that built it", async (
       fetch: async (url, init) => {
         calls.push(init.method);
         return init.method === "PUT" ? new Response(JSON.stringify({ url: `${origin}/${key}` }), { status: 200 })
-          : new Response(null, { status: 200, headers: { "content-length": "1", "content-type": "application/zip" } });
+          : new Response(null, { status: 200, headers: downloadHeaders });
       },
     };
     const s = await module.createArtifactStore({ credential: { blobToken }, kit });
@@ -50,6 +68,15 @@ test("the same provider follows the key rule of the host that built it", async (
     delete kit.isShareArtifactKey;
     await assert.rejects(s.delete({ key }), { message: "Invalid share artifact key." });
     assert.deepEqual(calls, []);
+  }
+});
+
+test("a ZIP without either privacy directive does not pass anonymous verification", async () => {
+  for (const header of ["cache-control", "x-robots-tag"]) {
+    const headers = new Headers(downloadHeaders);
+    headers.delete(header);
+    const s = store(async () => new Response(null, { status: 200, headers }));
+    assert.equal(await s.verify({ key, url: `${origin}/${key}?download=1`, present: true, bytes: 1 }), false);
   }
 });
 

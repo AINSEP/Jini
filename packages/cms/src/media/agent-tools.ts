@@ -178,7 +178,7 @@ Fails when: The file type is unsupported, the decoded bytes are invalid or excee
     inputExample: { mediaId: "example-media", expectedVersion: 1, alt: "A bicycle beside a brick wall" },
     purpose: "Change a media asset’s title, accessibility text, or display settings.",
     description: `Change a media asset’s title, accessibility text, or display settings.
-Use when: You need to edit an existing photo or video’s title, alt text, caption, credit, description, or global display settings.
+Use when: You need to edit an existing photo or video’s title, alt text, caption, credit, description, video caption track, or global display settings.
 Don't use when: You want to replace the file. Use media_replace_file. For one placement’s display attributes, use pages_write_region on the page’s marker element.
 Arguments: Get the asset version from media_view_image or media_list_assets and pass expectedVersion. Omit fields to keep them. An empty string is an explicit clear. Preserve human descriptions and previous explicit clears unless asked to change them.
 Returns: Read media for the saved metadata and new version.
@@ -199,6 +199,17 @@ Fails when: The version is stale, the slug is in use, an attribute or value is i
         title: { type: "string", description: "New display title. Omit to leave unchanged; an empty/whitespace value is ignored (the existing title is kept)." },
         alt: { type: "string", description: "New alt text. Omit to leave unchanged." },
         caption: { type: "string", description: "New caption. Omit to leave unchanged." },
+        captions: {
+          anyOf: [
+            { type: "object", additionalProperties: false, required: ["assetId", "srclang"], properties: {
+              assetId: MEDIA_ID_SCHEMA,
+              srclang: { type: "string", description: "Language tag, such as en or pt-BR." },
+              label: { type: "string", description: "Optional label displayed by the video player." },
+            } },
+            { type: "null" },
+          ],
+          description: "Video captions track. Choose an active WebVTT asset in the same media library; null clears the track.",
+        },
         credit: { type: "string", description: "New credit line. Omit to leave unchanged." },
         description: { type: "string", maxLength: MEDIA_MAX_DESCRIPTION_LENGTH, description: "Plain-language description of what the media shows, used by search." },
         slug: {

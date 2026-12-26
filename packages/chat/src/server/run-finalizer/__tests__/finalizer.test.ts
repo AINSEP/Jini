@@ -82,6 +82,20 @@ describe("assistant run finalizer", () => {
     expect(finalizer.activeCount()).toBe(0);
   });
 
+  it("settles the assistant message with the timing summary from the daemon's end frame", async () => {
+    const timing = { startedAt: 100, firstTokenAt: 125, approvalWaitMs: 35, tools: [{ name: "lookup", durationMs: 55 }] };
+    const { options, ledger } = harness({
+      openEvents: async () => new Response(text("Saved reply") + frame("end", { status: "succeeded", timing })),
+      runStatus: async () => 200,
+    });
+    const finalizer = createAssistantRunFinalizer(options);
+    finalizer.watch({ principalId: "owner", conversationId: "conversation", message: message() });
+    await finalizer.idle();
+    expect(ledger.settle).toHaveBeenCalledWith(expect.objectContaining({
+      content: "Saved reply", events: [{ kind: "text", text: "Saved reply" }, { kind: "ext", name: "run_timing", data: timing }],
+    }));
+  });
+
   it("keeps the fuller saved projection during a shorter replay and preserves cancellation", async () => {
     const { options, ledger } = harness({
       openEvents: async () => new Response(text("Hi") + frame("error", { message: "Interrupted" }) + end("canceled")),

@@ -17,6 +17,7 @@ import { SETTINGS_DIALOG_CLIENT_NAMES, SETTINGS_DIALOG_UNTRANSLATED_TERMS } from
 
 
 export const SETTINGS_DIALOG_TH: TranslationDict = {
+  "Dismiss": "ปิด",
 
   "I removed what looked like a key from your message. If it was real, rotate it. Use the secure form to save it.": "ฉันลบข้อความที่ดูเหมือนคีย์ออกจากข้อความของคุณแล้ว หากเป็นคีย์จริง ให้เปลี่ยนคีย์ใหม่ ใช้แบบฟอร์มที่ปลอดภัยเพื่อบันทึก",
   "Use the secure form to save keys, tokens, passwords, and secrets. Chat answers are sent to the assistant.": "ใช้แบบฟอร์มที่ปลอดภัยเพื่อบันทึกคีย์ โทเค็น รหัสผ่าน และข้อมูลลับ คำตอบในแชตจะถูกส่งไปยังผู้ช่วย",

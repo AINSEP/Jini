@@ -41,7 +41,7 @@ export function latestInputTokens({ messages }: { messages: readonly ChatMessage
 /** The id of the last message when it is a finished assistant turn that stopped at the tool-step cap, else `null`. */
 export function toolTurnCapMessageId({ messages }: { messages: readonly ChatMessage[] }, _options = {}): string | null {
   const last = messages[messages.length - 1];
-  if (last?.role !== 'assistant' || !isTerminalRunStatus({ status: last.runStatus })) return null;
+  if (last?.role !== 'assistant' || last.runStatus === 'canceled' || !isTerminalRunStatus({ status: last.runStatus })) return null;
   const capped = (last.events ?? []).some(event => event.kind === 'status' && event.code === MAX_TOOL_TURNS_REASON);
   return capped ? last.id : null;
 }

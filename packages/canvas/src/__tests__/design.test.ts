@@ -2,7 +2,7 @@ import { Validator } from '@cfworker/json-schema';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { scanHtmlRegions } from '@jini-ai/vibecoding/html/node';
-import { createSourceAnalysis } from '../adapters/parse5/index.js';
+import { assignElementHandles, createSourceAnalysis } from '../adapters/parse5/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createCanvasHtmlPort, createDesignCanvas, designCommandSchemas, stepFlow, type CanvasSnapshot, type DesignCommandInput } from '../index.js';
 import { createMemoryCanvasStore } from '../test-support/memory-store.js';
@@ -28,6 +28,33 @@ describe('design commands', () => {
     await call('design.screen.patchElement', { screenId: 'start', handle: 'title', text: '<b>&', expectedRevision: 0 });
     expect((await store.read({ boardId: 'demo' }))?.screens[0]?.html).toBe('<h1 data-agent-element="title">&lt;b&gt;&amp;</h1><!-- keep -->');
     await expect(call('design.screen.patchElement', { screenId: 'start', handle: 'title', style: { background: 'url(x)' }, expectedRevision: 1 })).rejects.toThrow();
+  });
+
+  it('adds stable handles and moves a safe element without undoing component ownership or revision checks', async () => {
+    const { seed, store, dependencies, call } = designFixture();
+    const html = assignElementHandles({ html: '<section data-agent-element="element-1"><p>A</p><img src=x/></section><!-- keep -->' });
+    expect(html).toBe('<section data-agent-element="element-1"><p data-agent-element="element-2">A</p><img src=x/ data-agent-element="element-3"></section><!-- keep -->');
+    expect(assignElementHandles({ html })).toBe(html);
+    const board = { ...seed, revision: 1, screens: [{ ...seed.screens[0]!, html }],
+      components: [{ id: 'card', text: 'A' }],
+      instances: [{ componentId: 'card', screenId: 'start', handle: 'element-1' }],
+    };
+    const put = (next: CanvasSnapshot, expectedRevision: number) =>
+      store.commit({ boardId: seed.id, principal: dependencies.principal, run: { id: 'seed' }, expectedRevision, next });
+    await put(board, 0);
+    const canvas = createDesignCanvas({ ...dependencies,
+      html: createCanvasHtmlPort({ scan: scanHtmlRegions, analyze: createSourceAnalysis() }) });
+    const move = (expectedRevision: number, handle = 'element-2', targetHandle = 'element-1', position = 'before') =>
+      call('design.screen.moveElement', { screenId: 'start', handle, targetHandle, position, expectedRevision }, canvas);
+    await expect(move(1)).rejects.toMatchObject({ code: 'canvas.component.owned' });
+    await put({ ...board, revision: 2, instances: [] }, 1);
+    await expect(move(1)).rejects.toMatchObject({ code: 'canvas.revision.stale' });
+    await expect(move(2, 'element-1', 'element-2', 'inside')).rejects.toMatchObject({ code: 'canvas.handle.unsafe' });
+    await expect(move(2)).resolves.toEqual({ revision: 3 });
+    await expect(move(3, 'element-3', 'element-1', 'after')).resolves.toEqual({ revision: 4 });
+    await expect(move(4, 'element-2', 'element-1', 'inside')).resolves.toEqual({ revision: 5 });
+    expect((await store.read({ boardId: seed.id }))?.screens[0]?.html).toBe(
+      '<section data-agent-element="element-1"><p data-agent-element="element-2">A</p></section><img src=x/ data-agent-element="element-3"><!-- keep -->');
   });
 
   it('links by stable hotspot and models an overlay independently from history', async () => {

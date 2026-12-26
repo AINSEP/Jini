@@ -8,6 +8,9 @@ export const runName = (row: AiRunRow) => row.model ?? row.agentId;
 
 /** `null` when the run ended with no outcome recorded. */
 export function runResult(row: AiRunRow, translate: ColumnContext['translate']): string | null {
+  if (row.outcome === 'succeeded' && (row.toolErrors ?? 0) > 0) {
+    return [translate(row.outcome), translate('Failed tool calls')].join(' · ');
+  }
   if (row.outcome !== null) return translate(row.outcome);
   return row.endedAt === null ? translate('not finished') : null;
 }

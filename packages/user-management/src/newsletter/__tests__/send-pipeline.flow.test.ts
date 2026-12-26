@@ -493,6 +493,22 @@ test("sendTestCampaign mails each address a [TEST] copy and reports per-address 
   assert.equal("text" in (plain.mail[0]?.message ?? {}), false);
 });
 
+test("sendTestCampaign sends the rendered draft to every test address", async () => {
+  const draft = campaign({ preheader: "Preview", bodyJson: { type: "doc" } });
+  const h = harness({ campaigns: [draft] });
+  const rendered = { html: "<p>Actual draft</p>", text: "Actual draft" };
+  const seen: CampaignRecord[] = [];
+  const deps = { ...h.deps, renderTestCampaignBody: async ({ campaign }: { campaign: CampaignRecord }) => {
+    seen.push(campaign);
+    return { ...rendered, to: { email: "ignored@example.test" } };
+  } };
+  const testAddresses = ["a@example.test", "b@example.test"];
+  await sendTestCampaign({ deps, input: { ...input, testAddresses } });
+  assert.deepEqual(seen, [draft]);
+  assert.deepEqual(h.mail.map(({ message }) => ({ email: message.to.email, html: message.html, text: message.text })),
+    testAddresses.map(email => ({ email, ...rendered })));
+});
+
 // ---------------------------------------------------------------- handleSendBatchClaimed
 
 const job = (sendIds: string[]): SendBatchJob => ({ workspaceId: WS, campaignId: "camp-1", audienceSnapshotId: "snap-1", sendIds });

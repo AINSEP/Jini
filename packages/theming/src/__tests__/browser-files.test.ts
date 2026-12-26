@@ -1,5 +1,5 @@
 import { zipSync } from 'fflate';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createJiniFallbackCss, createThemeSheet, themeBridgeCss } from '../fallback.js';
 import { maxManifestBytes } from '../index.js';
 import { readThemeUpload } from '../react/index.js';
@@ -24,6 +24,16 @@ it('reads the same package from a picked folder and a zip with one enclosing dir
   await expect(readThemeUpload([new File([Uint8Array.from(zipped)], 'design.zip')])).resolves.toEqual(expected);
 });
 
+it('accepts loose files and reports an omitted font only when asked', async () => {
+  const themeFiles = [new File([manifest], 'manifest.json'), new File([css], 'theme.css')];
+  const looseFont = new File([Uint8Array.from(fontBytes())], fontPath.split('/').at(-1)!);
+  await expect(readThemeUpload([...themeFiles, looseFont], { looseFiles: true })).resolves.toEqual({ ok: true, value: uploadWithFont() });
+  await expect(readThemeUpload(themeFiles)).resolves.toMatchObject({ ok: false });
+  await expect(readThemeUpload(themeFiles, { skipMissingFonts: true })).resolves.toEqual({
+    ok: true, missingFonts: [fontPath], value: { manifest: { ...JSON.parse(manifest), fonts: [] }, css, fonts: {} },
+  });
+});
+
 it('reads only bounded zip entries and rejects oversized manifest or ambiguous duplicates', async () => {
   const entries = { 'manifest.json': encode(manifest), 'theme.css': encode(css), [fontPath]: fontBytes() };
   const fail = { ok: false, error: 'The zip contains duplicate theme files or exceeds the package limits.' };
@@ -32,6 +42,16 @@ it('reads only bounded zip entries and rejects oversized manifest or ambiguous d
   for (const zip of [large, ambiguous]) {
     await expect(readThemeUpload([new File([Uint8Array.from(zip)], 'design.zip')])).resolves.toEqual(fail);
   }
+});
+
+it.each([
+  ['folder', 'manifest.json', 'Choose readable theme files.'],
+  ['archive', 'theme.zip', 'Choose a readable theme zip file.'],
+])('reports an unreadable %s through the upload result', async (_kind, name, error) => {
+  const file = new File(['unreadable'], name);
+  vi.spyOn(file, 'arrayBuffer').mockRejectedValue(new DOMException('File unavailable', 'NotReadableError'));
+
+  await expect(readThemeUpload([file])).resolves.toEqual({ ok: false, error });
 });
 
 it('refuses an archive above the total upload budget', async () => {

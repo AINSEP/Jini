@@ -17,6 +17,7 @@ import {
   applyComponentBind, applyComponentDetach, applyComponentResetProps, applyComponentSetProps, applyComponentUpdate, applyToken,
   createComponent, link, patchScreenElement, setStart, setViewport, unlink, type Mutation,
 } from './commands/mutations.js';
+import { moveScreenElement } from './commands/move-element.js';
 import { elementsFor, screenById } from './commands/screen.js';
 import { createScreen, duplicateScreen, exploreScreen, removeScreen } from './commands/screen-tools.js';
 import type { DesignCommandId } from './schemas.js';
@@ -138,6 +139,7 @@ export const commands: Record<DesignCommandId, Command> = {
   'design.screen.setLayout': mutation(setLayout),
   'design.screen.setConstraints': mutation(setConstraints),
   'design.screen.patchElement': mutation(patchScreenElement),
+  'design.screen.moveElement': mutation(moveScreenElement),
   'design.screen.setViewport': mutation(setViewport),
   'design.screen.setGrid': mutation(setGrid),
   'design.screen.setGuides': mutation(setGuides),

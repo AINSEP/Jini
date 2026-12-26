@@ -84,7 +84,7 @@ function useCopyRows({ item }: { item: MediaAsset }) {
   // and hosts without a public transform expose no link or copy action at all.
   const publicUrl = item.status === 'active' && item.publicUrl
     ? safeMediaUrl({ url: item.publicUrl }) : undefined;
-  const embed = mediaEmbedSnippet({ slug: item.slug });
+  const embed = mediaEmbedSnippet({ slug: item.slug, id: item.id });
   // Visible text is the legacy "Copy"/"Copied" on every row; the accessible name keeps
   // the value's noun so three identical buttons stay distinguishable, even mid-feedback.
   const markCopied = (id: string, value: boolean) => setCopied(current => ({ ...current, [id]: value }));

@@ -1,3 +1,4 @@
+import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import { createAcpServerNotices } from './acp-server-notices.js';
 import { applyCliIsolationEnv, applyCliIsolationPolicy, createCliIsolationRoot, prepareCliWorkspace, reportCliIsolationCapabilities } from './cli-isolation.js';
 import { legacyWarmOption } from '@jini-ai/core/contracts/agents/live-chat-session';
@@ -15,6 +16,7 @@ import {
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { dispatchExternalDriver } from './external-driver.js';
+import { isNativeChatOverlay, overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { selectRunModel } from './launch-model.js';
@@ -218,7 +220,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { agentBehavior?: AgentBehaviorSettings; cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
@@ -230,14 +232,30 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   }
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
-  const derivedChat = scope.warm?.derive(input);
-  // Install the default before launch staging so it follows the same path as explicit liveChat.
-  if (derivedChat) input.liveChat = derivedChat;
+  await loadAgentBehavior({ scope, input });
+  // Previous launch rule: Install the default before launch staging so it follows the same path as explicit liveChat.
+  // The default is gone because only the host knows which principal owns the process.
   return { input, ...resolved };
+}
+
+async function loadAgentBehavior({ scope, input }: { scope: ExecutorScope; input: MutableRunInput }) {
+  if (!scope.options.readAgentBehavior) return;
+  try {
+    input.agentBehavior = await scope.options.readAgentBehavior({ runId: input.runId });
+  } catch {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+      message: 'The agent behavior preferences could not be read.' });
+  }
 }
 
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   Object.assign(input, scope.agentRuntime.launch.resolveNativeToolPolicy({ def, policy: input }));
+  // The user preference can narrow the launch policy. Enabling it leaves the host's limits intact.
+  if (input.agentBehavior?.allowBuiltInTools === false) {
+    input.nativeToolAccess = false;
+    input.disableNativeBuiltins = true;
+    input.chromeIntegration = false;
+  }
   // Never silently ignore a host's locked native-tool policy on another CLI.
   // Parity cannot override an explicit lock or a restricted run.
   input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
@@ -289,37 +307,6 @@ async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorSc
   } catch {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
   }
-}
-
-function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | undefined }): boolean {
-  return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
-}
-
-const runtimeAbilityTools = {
-  imageGeneration: ['image_gen'], webSearch: ['WebSearch'], webFetch: ['WebFetch'], fileWrite: ['Write', 'Edit'], shell: ['Bash'],
-} as const;
-
-function runtimeAbilityEnabled(ability: keyof typeof runtimeAbilityTools, input: MutableRunInput): boolean {
-  const capability = ability === 'webSearch' || ability === 'webFetch' || ability === 'imageGeneration' ? 'web' : ability;
-  // An explicit capability deny takes precedence over the runtime's supported feature list.
-  if (input.nativeCapabilities?.[capability] === false) return false;
-  // The host may deny individual tools even when the corresponding capability is enabled.
-  return runtimeAbilityTools[ability].some(tool => !input.disallowedTools?.includes(tool));
-}
-
-function runtimeAbilityGuidance(def: RuntimeAgentDef, input: MutableRunInput): string | undefined {
-  // A run that disables native tools should receive only the host's own tool guidance.
-  if (input.nativeToolAccess === false || input.disableNativeBuiltins) return undefined;
-  const abilities = def.runtimeCapabilities?.filter(ability => runtimeAbilityEnabled(ability, input));
-  return abilities?.length
-    ? `Built-in abilities of this runtime: ${abilities.join(', ')}. Prefer these before paid provider tools when they fit and the current permissions allow them.`
-    : undefined;
-}
-
-function overlayWithRuntimeGuidance(hostOverlay: string | null | undefined, def: RuntimeAgentDef, input: MutableRunInput) {
-  const hostInstructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
-  const abilities = runtimeAbilityGuidance(def, input);
-  return abilities ? [hostInstructions, abilities].filter(Boolean).join('\n\n') : hostInstructions;
 }
 
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
@@ -691,7 +678,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "personalToolApproval" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

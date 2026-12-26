@@ -240,3 +240,14 @@ Pass `{ versionedAssets: true }` to put the revision digest in page-file address
 (`/<plugin>/versions/<digest>/assets/<file>`), served with an immutable private cache header. A
 request for any other digest is refused. A host using `createAgentPluginPageHandler` also has to
 route that address and pass the digest as `assetDigest`.
+
+For host navigation, add `route` and `label` next to `html` under
+`extensions.jini.page`. Use a slash-prefixed route with letters, digits,
+underscores, or hyphens in each segment. The optional `icon` and `group` are host
+identifiers. The optional numeric `order` defaults to zero for sorting.
+The handler's `readNav({ workspaceId })` method reads those declarations from
+active trusted plugins in an already-authorized workspace and returns entries
+with the plugin ID and an HTML view descriptor. Labels are plugin-provided
+text. The host resolves route conflicts and renders the view using the
+authorized page endpoint and the entry's plugin ID. Existing HTML-only
+declarations continue to work with the page endpoint.

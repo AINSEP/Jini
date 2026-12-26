@@ -69,6 +69,19 @@ describe('scheduled payment accounting', () => {
     ]);
   });
 
+  it('asks for each payment with a varying content grant and enforces its spending cap', async () => {
+    const f = setup();
+    const approve = vi.fn(async () => true);
+    const gate = createRoutineSpendGate({ ...f.input, requireCappedApproval: true }, { approve });
+    const first = await gate.request(request(30, 'one'));
+    expect(first.decision).toBe('approved');
+    await expect(gate.request(request(30, 'two'))).resolves.toMatchObject({ decision: 'cap-reached' });
+    expect(approve).toHaveBeenCalledTimes(2);
+    const noCap = createRoutineSpendGate({ ...f.input, routine: { ...f.input.routine, spend: null }, requireCappedApproval: true }, { approve });
+    await expect(noCap.request(request(1))).resolves.toMatchObject({ decision: 'declined', code: 'ROUTINE_SPEND_CAP_REQUIRED' });
+    expect(approve).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps crash reservations counted when a new adapter recovers the run', async () => {
     const f = setup();
     await f.gate.request(request(48));

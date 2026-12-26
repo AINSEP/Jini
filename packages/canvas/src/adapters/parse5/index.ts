@@ -199,3 +199,33 @@ export function createSourceAnalysis(): CanvasSourceAnalyzer {
 }
 
 export { parse5SourceRanges } from './source-ranges.js';
+
+function attributeOffset(source: string, { opening, attributes }: CanvasSourceNode): number {
+  const end = opening!.end - 1;
+  // A slash consumed by an unquoted attribute is part of its value, not the tag delimiter.
+  const slash = end - 1;
+  const selfClosing = source[slash] === '/' && !attributes.some(attribute => (attribute.range?.end ?? 0) > slash);
+  return selfClosing ? slash : end;
+}
+
+/** Add unique handles to explicit, safely bounded elements while preserving existing markup. */
+export function assignElementHandles({ html: source }: { readonly html: string }): string {
+  const { nodes } = createSourceAnalysis()({ html: source });
+  const used = new Set(nodes.map(node => node.handle));
+  const candidates = nodes.filter(node => node.opening && node.handle === undefined && !node.recovered && !node.raw);
+  candidates.sort((a, b) => a.opening!.start - b.opening!.start);
+  let sequence = 0;
+  let previous = 0;
+  const result: string[] = [];
+  for (const node of candidates) {
+    let handle: string;
+    do {
+      sequence++;
+      handle = 'element-' + sequence;
+    } while (used.has(handle));
+    const at = attributeOffset(source, node);
+    result.push(source.slice(previous, at), ' data-agent-element="' + handle + '"');
+    previous = at;
+  }
+  return result.join('') + source.slice(previous);
+}

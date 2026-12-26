@@ -25,6 +25,8 @@ export {
   type DeleteWorkspaceRequired,
 } from "./delete.js";
 
+export type { WorkspaceLifecycleEvents } from "./lifecycle-events.js";
+
 export { InMemoryWorkspaceRepo } from "./repo.memory.js";
 
 /** The agent-tool surface for this domain (see `agent-tools.ts` for what is deliberately omitted). */

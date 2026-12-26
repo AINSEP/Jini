@@ -25,7 +25,7 @@ import type { PluginRuntimeCoreRequired, PluginRuntimeCoreOptional } from "./run
 export interface ProviderAttachment {
   readonly version: string;
   /** The load epoch the owner started; a different current epoch means this load is retired. */
-  readonly epoch: number | undefined;
+  readonly epoch: symbol | undefined;
   readonly attached: Promise<void>;
 }
 
@@ -47,7 +47,7 @@ export interface RuntimeState<TEvent, TOptions> {
   browserGeneration: number;
   readonly pluginContributions: ReturnType<typeof createPluginContributionRegistry>;
   readonly providerContributions: ReturnType<typeof createPluginContributionRegistry>;
-  readonly loadEpochs: Map<string, number>;
+  readonly loadEpochs: Map<string, symbol>;
   /** In-flight bounded provider loads, so overlapping callers share one instead of retiring each other. */
   readonly providerAttachments: Map<string, ProviderAttachment>;
   readonly hookRegistry: ReturnType<typeof createHookRegistry>;
@@ -108,7 +108,7 @@ export function createRuntimeState<TEvent, TOptions>(
     browserGeneration: 0,
     pluginContributions: createPluginContributionRegistry({}),
     providerContributions: createPluginContributionRegistry({}),
-    loadEpochs: new Map<string, number>(),
+    loadEpochs: new Map<string, symbol>(),
     providerAttachments: new Map<string, ProviderAttachment>(),
     hookRegistry: createHookRegistry({ pluginSdkBinding: required.pluginSdkBinding }, {
       ...(optional.failureThreshold === undefined ? {} : { failureThreshold: optional.failureThreshold }),

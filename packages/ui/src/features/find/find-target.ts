@@ -39,7 +39,7 @@
  * session (the right value for a fresh or changed query); `false` is a follow-up within the current
  * session (the right value for stepping to the next/previous match). See {@link runFind}.
  */
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { FindInPageResult } from '@jini-ai/core/contracts/find-in-page';
 
 /** The slice of the DOM `Selection` API this file drives — see {@link runFind}. A fake of it is
@@ -151,7 +151,7 @@ export function runFind(
   }
   if (target.kind === 'top' && bridge) {
     selection?.removeAllRanges();
-    void bridge.findInPage({ text, ...options });
+    void orFallback({ work: () => bridge.findInPage({ text, ...options }), fallback: undefined, step: 'Find in the desktop window' });
   }
 }
 
@@ -167,7 +167,9 @@ export function stopFind({ target, bridge }: { target: FindTarget; bridge: FindB
     orFallbackSync({ work: () => target.element.stopFindInPage('clearSelection'), fallback: undefined, step: 'stop find in a guest not yet attached' });
     return;
   }
-  if (target.kind === 'top') void bridge?.stopFindInPage();
+  if (target.kind === 'top' && bridge) {
+    void orFallback({ work: () => bridge.stopFindInPage(), fallback: undefined, step: 'Stop find in the desktop window' });
+  }
 }
 
 /**

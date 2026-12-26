@@ -72,6 +72,7 @@ it('SecretInput reflects the reveal state of the injected hook', () => {
   render(h(SecretInput, { label: 'Key', value: 'abc', onChange: vi.fn(), useSecretRevealHook: useSecretReveal as never }));
   expect(screen.getByRole('button', { name: 'Fake hide' })).toBeTruthy();
   expect(document.querySelector('input')?.getAttribute('type')).toBe('text');
+  expect(screen.getByRole('textbox', { name: 'Key' })).toBeTruthy();
 });
 
 it('NativeBadge, NativeNotice, NativeSpinner and NativeToast render their injected view-models', () => {

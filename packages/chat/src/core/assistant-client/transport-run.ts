@@ -94,8 +94,13 @@ async function startByokRun(
     if (!input.signal.aborted) handlers.onTurnState?.("canceled");
   }, { once: true });
   // Conversation adoption may have yielded while the subscription was torn down.
-  if (input.signal?.aborted) controller.abort();
-  else input.signal?.addEventListener("abort", () => controller.abort());
+  const abortTurn = () => controller.abort();
+  const releaseTurn = () => {
+    input.signal.removeEventListener("abort", abortTurn);
+    transport.byokAbortControllers.delete(runId);
+  };
+  if (input.signal.aborted) abortTurn();
+  else input.signal.addEventListener("abort", abortTurn, { once: true });
 
   let response: Response;
   try {
@@ -107,13 +112,16 @@ async function startByokRun(
       signal: controller.signal,
     });
   } catch (error) {
-    transport.byokAbortControllers.delete(runId);
+    releaseTurn();
     throw error instanceof Error ? error : new Error(String(error));
   }
 
   if (!response.ok || !response.body) {
-    transport.byokAbortControllers.delete(runId);
-    throw await refusalError({ action: "BYOK turn failed to start", response }, {});
+    try {
+      throw await refusalError({ action: "BYOK turn failed to start", response }, {});
+    } finally {
+      releaseTurn();
+    }
   }
 
   const collected: AgentEvent[] = [];
@@ -121,7 +129,7 @@ async function startByokRun(
   const finish = () => {
     if (settled) return;
     settled = true;
-    transport.byokAbortControllers.delete(runId);
+    releaseTurn();
     handlers.onDone(collected);
   };
 

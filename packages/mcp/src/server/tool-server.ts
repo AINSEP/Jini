@@ -457,7 +457,7 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
     const callContext = extra?.signal !== undefined ? { ...ctx, signal: extra.signal } : ctx;
     const resolvedName = resolveMcpToolName({ name: request.params.name }, { isRegistered: candidate => toolIndex.has(candidate) });
     let effectiveName = resolvedName;
-    const callLocalTool: NonNullable<McpToolContext['callLocalTool']> = async ({ name, input, requireReadOnly }, _optional = {}) => {
+    const callLocalTool: NonNullable<McpToolContext['callLocalTool']> = async ({ name, input, requireReadOnly, assistantApproval }, _optional = {}) => {
       const tool = toolIndex.get(resolveMcpToolName({ name }, { isRegistered: candidate => toolIndex.has(candidate) }));
       if (!tool) return undefined;
       if (requireReadOnly && tool.annotations?.readOnlyHint !== true) {
@@ -466,7 +466,7 @@ function createCallToolHandler(cfg: HostConfig, { toolIndex, ctx, resultPages }:
       // The local destination owns the delivery policy and message claims for this call.
       effectiveName = tool.name;
       // Keep nesting bounded: a local gateway's own handler receives the base context.
-      return handleToolCall({ name, tools: toolIndex, ctx: callContext }, { rawArgs: input, renderNotes: false });
+      return handleToolCall({ name, tools: toolIndex, ctx: assistantApproval ? { ...callContext, assistantApproval } : callContext }, { rawArgs: input, renderNotes: false });
     };
     // One keepalive per CLI call: the nested `callLocalTool` await above is deliberately not wrapped.
     const progress = startCallProgress({ extra }, { scheduler: options.progressScheduler, logger: options.logger });

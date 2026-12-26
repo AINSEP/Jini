@@ -52,7 +52,7 @@ export function Tabs({ tabs, label, tab, onTabChange }: AppearanceTabControl & {
         tabIndex={item.id === active ? 0 : -1} onClick={() => select(item.id)}
         onKeyDown={event => onKeyDown(event, index)}>{item.label}</button>)}
     </div>
-    <div className="jini-appearance-panel" role="tabpanel" id={`${prefix}-panel`}
+    <div className="jini-appearance-panel" role="tabpanel" tabIndex={0} id={`${prefix}-panel`}
       aria-labelledby={`${prefix}-tab-${tabs.findIndex(item => item.id === active)}`}>
       {tabs.find(item => item.id === active)?.content}
     </div>

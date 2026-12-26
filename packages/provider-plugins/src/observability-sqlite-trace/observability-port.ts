@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
 import {
-  createNoopObservabilityPort, leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent,
+  createNoopObservabilityPort, SLOW_WORK_MS, leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent,
   type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type RequestSpanAttributes,
   type RequestTrackingOutcome, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
@@ -20,8 +20,10 @@ export interface SqliteTraceObservabilityOptions {
   /** @default cryptographically random hex from the platform */
   readonly mintId?: ((required: { readonly bytes: number }) => string) | undefined;
   /** `'failed'` records only failed database queries; a number also records those slower than that many
-   * milliseconds. The rest are never written. @default 'all' */
+   * milliseconds. 'all' keeps every parented query, plus standalone failures and slow queries. @default 'all' */
   readonly recordDbQueries?: 'all' | 'failed' | number | undefined;
+  /** Keep redacted outbound exception messages when the store's error text policy allows them. */
+  readonly recordOutboundFailureText?: boolean;
 }
 
 /** The shared port plus the two memory-observability signals the trace file owns. */
@@ -231,7 +233,12 @@ function databaseTracking({ span, totals, now }: {
   };
 }
 
-function outboundTracking({ span }: { span: StartSpan }): ObservabilityPort['trackOutboundCall'] {
+function outboundFailureText(error: unknown): string | undefined {
+  if (error instanceof Error) return error.message;
+  return typeof error === 'string' ? error : undefined;
+}
+
+function outboundTracking({ span, keepText }: { span: StartSpan; keepText: boolean }): ObservabilityPort['trackOutboundCall'] {
   return ({ method, url }) => {
     const target = safeTarget({ url });
     const tracked = span({ kind: 'http.outbound', name: `${method} ${target['server.address'] ?? 'unknown'}`, attributes: { 'http.request.method': method, ...target } });
@@ -242,6 +249,7 @@ function outboundTracking({ span }: { span: StartSpan }): ObservabilityPort['tra
         failed: error !== undefined || (statusCode ?? 0) >= 400,
         attributes: definedAttributes({ entries: { 'http.response.status_code': statusCode } }),
         errorType: errorTypeOf({ error }),
+        ...(keepText && { errorMessage: outboundFailureText(error) }),
       }),
     };
   };
@@ -271,19 +279,19 @@ function operationTracking({ span }: { span: StartSpan }): ObservabilityPort['tr
 }
 
 /** Queries at or under this duration are dropped unless they failed; -1 keeps every one. */
-function slowQueryThreshold({ recordDbQueries }: { recordDbQueries: 'all' | 'failed' | number }): number {
-  if (recordDbQueries === 'all') return -1;
+function slowQueryThreshold({ recordDbQueries, parented }: { recordDbQueries: 'all' | 'failed' | number; parented: boolean }): number {
+  if (recordDbQueries === 'all') return parented ? -1 : SLOW_WORK_MS;
   return recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries;
 }
 
 /** Work measured elsewhere keeps its own times. It joins only the trace its `traceparent` names:
  * the caller's async context is that of the delivery, not of the work. */
 function finishedRecording({ store, mint, keepDbQuery }: {
-  store: SpanWriter; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'>) => boolean;
+  store: SpanWriter; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'> & { parented: boolean }) => boolean;
 }): NonNullable<ObservabilityPort['recordFinished']> {
   return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent, traceId: ownTraceId }) => {
-    if (kind === 'db.query' && !keepDbQuery({ failed, durationMs })) return;
     const parent = traceIdsFromTraceparent({ traceparent });
+    if (kind === 'db.query' && !keepDbQuery({ failed, durationMs, parented: parent !== undefined })) return;
     const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
     const traceId = parent?.traceId ?? ownTraceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
     // The time columns are strict integers; a monotonic clock reports fractions of a millisecond.
@@ -400,11 +408,12 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     mintIds: () => ({ traceId: mintHex({ bytes: TRACE_ID_BYTES, mint }), spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }) }) });
   const span = createSpanStarter({ store: spans, now, mint, context });
   const recordDbQueries = options.recordDbQueries ?? 'all';
-  const slowerThanMs = slowQueryThreshold({ recordDbQueries });
-  const dbSpan = recordDbQueries === 'all' ? span : createFilteredSpanStarter({ store: spans, now, mint, context, slowerThanMs });
+  const filteredDbSpan = createFilteredSpanStarter({ store: spans, now, mint, context,
+    slowerThanMs: slowQueryThreshold({ recordDbQueries, parented: false }) });
+  const dbSpan: StartDbSpan = input => recordDbQueries === 'all' && context.getStore() ? span(input) : filteredDbSpan(input);
   const totals = new AsyncLocalStorage<QueryTotals>();
   const noop = createNoopObservabilityPort({});
-  const finished = finishedRecording({ store: spans, mint, keepDbQuery: ({ failed, durationMs }) => failed || durationMs > slowerThanMs });
+  const finished = finishedRecording({ store: spans, mint, keepDbQuery: ({ failed, durationMs, parented }) => failed || durationMs > slowQueryThreshold({ recordDbQueries, parented }) });
   return {
     activeTraceIds: () => context.getStore(),
     supportsMetric: false,
@@ -412,7 +421,9 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     metric: () => {},
     trackRequest: safeTracker(requestTracking({ span, totals }), noop.trackRequest, store),
     trackDbQuery: safeTracker(databaseTracking({ span: dbSpan, totals, now }), noop.trackDbQuery, store),
-    trackOutboundCall: safeTracker(outboundTracking({ span }), noop.trackOutboundCall, store),
+    trackOutboundCall: safeTracker(outboundTracking({
+      span, keepText: options.recordOutboundFailureText === true && store.errorText === 'redacted',
+    }), noop.trackOutboundCall, store),
     trackAgentRun: safeTracker(runTracking({ span }), noop.trackAgentRun, store),
     trackOperation: safeTracker(operationTracking({ span }), noop.trackOperation, store),
     recordFinished: operation => {

@@ -65,6 +65,18 @@ describe('extract-facts L088 characterization', () => {
     expect(f.success).not.toHaveBeenCalled();
   });
 
+  it('keeps the provider failure when recording it throws', async () => {
+    const f = fixture({});
+    f.fetchFn.mockResolvedValueOnce(Response.json({ error: { code: 'limit' } }, { status: 429 }));
+    f.failed.mockImplementationOnce(() => { throw new Error('Diagnostic sink failed.'); });
+
+    await expect(extractFacts({ llmConfig, content: 'content' }, {
+      llm: { fetchFn: f.fetchFn },
+      logging: { log: f.log, kind: 'pin' },
+    })).rejects.toMatchObject({ code: 'limit', message: 'openai 429: request rejected' });
+    expect(f.failed).toHaveBeenCalledOnce();
+  });
+
   it.each([true, false])('omits transport details and preserves optional failure logging (logging=%s)', async (logging) => {
     const f = fixture({ error: new Error('network failed') });
     await expect(extractFacts({ llmConfig, content: 'content' }, { llm: { fetchFn: f.fetchFn }, ...(logging ? { logging: { log: f.log, kind: 'pin' } } : {}) })).rejects.toThrow(/^openai request failed$/);

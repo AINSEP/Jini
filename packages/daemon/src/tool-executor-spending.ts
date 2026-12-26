@@ -76,6 +76,7 @@ function approvalRequest(call: AdmittedCall, summary: string, quote: ToolSpendQu
   const { executionId, principal, run, descriptor, input } = call;
   return {
     executionId, principal, run, tool: descriptor, input: structuredClone(input),
+    ...(call.assistantApproval && { assistantApproval: call.assistantApproval }),
     presentation: { toolId: descriptor.id, title: 'Approve scheduled payment', summary },
     // Binding the card deadline to the provider's deadline avoids stale approvals.
     ...(quote && { expiresInMs: Math.max(0, quote.expiresAt - Date.now()) }),

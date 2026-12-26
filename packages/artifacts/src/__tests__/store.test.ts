@@ -90,6 +90,24 @@ describe('createInMemoryArtifactStore', () => {
     expect(new TextDecoder().decode(got?.content)).toBe('<html>v2</html>');
   });
 
+  it('keeps the previous artifact when decoding a replacement fails', async () => {
+    const decodeError = new Error('Content could not be decoded');
+    const store = createInMemoryArtifactStore({}, {
+      taxonomy,
+      contentCodec: {
+        decode({ content }) {
+          if (content === 'invalid') throw decodeError;
+          return new TextEncoder().encode(content);
+        },
+      },
+    });
+    const original = await store.create(validInput);
+
+    await expect(store.create({ ...validInput, content: 'invalid' })).rejects.toBe(decodeError);
+    expect(await store.get({ name: validInput.name })).toBe(original);
+    expect(await store.list()).toEqual([original]);
+  });
+
   it('list() returns every stored artifact, most-recently-updated first', async () => {
     const store = createInMemoryArtifactStore({}, { taxonomy });
     await store.create({ ...validInput, name: 'a.html' });
@@ -97,6 +115,23 @@ describe('createInMemoryArtifactStore', () => {
     await store.create({ ...validInput, name: 'b.html' });
     const all = await store.list();
     expect(all.map((r) => r.name)).toEqual(['b.html', 'a.html']);
+  });
+
+  it('enforces capacity without changing stored records or the newest-write order', async () => {
+    const store = createInMemoryArtifactStore({}, {
+      taxonomy, maxRecords: 2, maxBytes: 1024, now: () => '2026-01-01T00:00:00.000Z',
+    });
+    const first = await store.create({ ...validInput, name: 'a.html' });
+    const second = await store.create({ ...validInput, name: 'b.html' });
+
+    await expect(store.create({ ...validInput, name: 'c.html' })).rejects.toThrow('Artifact store record limit exceeded');
+    await expect(store.create({ ...validInput, name: 'a.html', content: 'x'.repeat(1024) }))
+      .rejects.toThrow('Artifact store byte limit exceeded');
+    expect(await store.get({ name: 'a.html' })).toBe(first);
+    expect(await store.list()).toEqual([second, first]);
+
+    const replacement = await store.create({ ...validInput, name: 'a.html', content: 'updated' });
+    expect(await store.list()).toEqual([replacement, second]);
   });
 
   it('list() returns an empty array for an empty store', async () => {

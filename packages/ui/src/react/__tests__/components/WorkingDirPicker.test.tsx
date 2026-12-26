@@ -457,6 +457,21 @@ describe('WorkingDirPicker', () => {
     outside.remove();
   });
 
+  it('preserves focus on a control clicked outside the menu', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <WorkingDirPicker workingDir={null} recentDirs={[]} onPickDirectory={vi.fn()} onSelectRecent={vi.fn()} />
+        <button type="button">Next action</button>
+      </>,
+    );
+    await user.click(screen.getByTestId('working-dir-trigger'));
+    const nextAction = screen.getByRole('button', { name: 'Next action' });
+    await user.click(nextAction);
+    expect(screen.queryByTestId('working-dir-panel')).toBeNull();
+    expect(nextAction).toHaveFocus();
+  });
+
   it('supports menu arrow navigation and returns trigger focus on Escape', async () => {
     const user = userEvent.setup();
     render(

@@ -65,6 +65,27 @@ describe('advanced chat settings', () => {
     expect(screen.getByRole('tab', { name: 'Agent permissions' })).toHaveAttribute('data-agent-element', 'chat-settings-tab-permissions');
   });
 
+  it('renders host tabs backed by settings, including the default and an explicit false override', async () => {
+    const user = userEvent.setup(), onChange = vi.fn();
+    const settings = { open: true, onClose: vi.fn(), displaySections: [],
+      permissions: { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() } };
+    const row = { key: 'summaries', label: 'Show summaries', help: 'Adds a summary after replies.',
+      defaultValue: true, onChange };
+    const tab = { id: 'summaries', label: 'Summaries', switches: [row] };
+    const { rerender } = render(<ChatSettingsDialog {...settings} hostTabs={[tab]} />);
+    await user.click(screen.getByRole('tab', { name: 'Summaries' }));
+    const control = screen.getByRole('switch', { name: 'Show summaries' });
+    expect(control).toBeChecked();
+    expect(control).toHaveAccessibleDescription(row.help);
+    await user.click(control);
+    expect(onChange).toHaveBeenCalledWith({ value: false });
+
+    rerender(<ChatSettingsDialog {...settings} hostTabs={[{ ...tab, switches: [{ ...row, value: false }] }]} />);
+    expect(control).not.toBeChecked();
+    rerender(<ChatSettingsDialog {...settings} hostTabs={[]} />);
+    expect(screen.getByRole('tabpanel', { name: 'Display' })).toBeVisible();
+  });
+
   it('shows personal CLI settings and sends changes to the app settings owner', async () => {
     const user = userEvent.setup(), onChange = vi.fn();
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
@@ -196,11 +217,29 @@ describe('host extras in the Display tab', () => {
       stopOnExit={{ onChange: change }} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
-    const toggle = screen.getByRole('switch', { name: 'Stop AI chat when you exit chat assistant' });
+    const toggle = screen.getByRole('switch', { name: 'Stop the AI when I close the chat' });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription('Stops the current reply when you close the chat assistant.');
     await user.click(toggle);
     expect(change).toHaveBeenCalledWith({ on: true });
+  });
+  it('publishes an assistant control for each behavior setting when the host supplies a base handle', async () => {
+    const onChange = vi.fn();
+    const port = { on: false, onChange };
+    render(<ChatSettingsDialog open onClose={vi.fn()} agentHandle="chat-settings" displaySections={[]}
+      permissions={{ enabled: true, canEdit: true, capabilities: [], onChange }}
+      alwaysOn={port} multipleAgents={port} stopOnExit={port} historyCompaction={port} />);
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Agent behavior' }));
+    for (const [name, action] of [
+      ['Always on', 'always-on'],
+      ['Use multiple agents', 'multiple-agents'],
+      ['Stop the AI when I close the chat', 'stop-on-close'],
+      ['Compact chat history', 'compact-history'],
+    ] as const) {
+      const toggle = screen.getByRole('switch', { name });
+      expect(toggle).toHaveAttribute('data-agent-element', `chat-settings-behavior-${action}`);
+      expect(toggle).toHaveAttribute('data-agent-role', 'checkbox');
+    }
   });
   it('offers Use multiple agents with its explanation in an info tip', async () => {
     const change = vi.fn(), permissions = { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() };
@@ -217,7 +256,7 @@ describe('host extras in the Display tab', () => {
   });
   it('shows a capability row in the tab it names, with the permission error beside it', async () => {
     const change = vi.fn();
-    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{ enabled: true, canEdit: true,
+    render(<ChatSettingsDialog open onClose={vi.fn()} agentHandle="chat-settings" displaySections={[]} permissions={{ enabled: true, canEdit: true,
       error: 'The setting could not be saved. (SAVE_FAILED)', onChange: change, capabilities: [
         { key: 'shell', label: 'Bash/shell', description: 'Run shell commands.', enabled: true },
         { key: 'subagents', label: 'Use subagents', description: 'Split work up.', enabled: false, tab: 'behavior' },
@@ -228,8 +267,13 @@ describe('host extras in the Display tab', () => {
     await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
     expect(screen.queryByRole('switch', { name: 'Bash/shell' })).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (SAVE_FAILED)');
-    await user.click(screen.getByRole('switch', { name: 'Use subagents' }));
+    const subagents = screen.getByRole('switch', { name: 'Use subagents' });
+    expect(subagents).toHaveAttribute('data-agent-element', 'chat-settings-behavior-capability-subagents');
+    await user.click(subagents);
     expect(change).toHaveBeenCalledWith({ key: 'subagents', enabled: true });
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    await user.click(screen.getByRole('switch', { name: 'Full CLI access' }));
+    expect(change).toHaveBeenCalledWith({ enabled: false });
   });
   it('mounts the host extra after the display groups and keeps it out of the permissions tab', async () => {
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[

@@ -1,9 +1,14 @@
 import { promisify } from 'node:util';
 import { inflate } from 'node:zlib';
-import { malformed } from './exif.js';
+import { malformed } from './errors.js';
+import { assertIccProfile } from './icc.js';
 
 const MAX_PIXELS = 32_000_000;
+const MAX_PROFILE_BYTES = 32 * 1024 * 1024;
 const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+const DEPTHS: Readonly<Record<number, readonly number[]>> = {
+  0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16],
+};
 /** First column, first row, column step and row step of each interlace pass. */
 const ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]] as const;
 const WHOLE = [[0, 0, 1, 1]] as const;
@@ -13,6 +18,7 @@ interface Frame { width: number; height: number; data: Buffer[] }
 interface Animation {
   image: Frame;
   frames: Frame[];
+  profile?: Buffer;
   imageIsFrame: boolean;
   declared: number | undefined;
   sequence: number;
@@ -64,6 +70,8 @@ function pictureData(animation: Animation, data: Buffer): void {
 
 const readers: ReadonlyMap<string, (animation: Animation, data: Buffer) => void> = new Map([
   ['acTL', animationControl], ['fcTL', frameControl], ['fdAT', frameData], ['IDAT', pictureData],
+  // The container copier has already replaced the profile name with "icc".
+  ['iCCP', (animation, data) => { animation.profile = data.subarray(5); }],
 ]);
 
 /** The container was already checked, so chunk lengths and checksums are sound here. */
@@ -99,21 +107,36 @@ async function assertFrame(frame: Frame, format: Format): Promise<void> {
   const layout = passes(frame, format);
   const size = layout.reduce((total, { rows, stride }) => total + rows * stride, 0);
   const data = Buffer.concat(frame.data);
-  const result: unknown = await inflateAsync(data, { info: true, maxOutputLength: size }).catch(() => malformed());
-  // `info` changes the result shape, which the Node types do not describe.
-  const { buffer, engine } = result as { buffer: Buffer; engine: { bytesWritten: number } };
-  if (engine.bytesWritten !== data.length || buffer.length !== size) malformed();
-  assertFilters(buffer, layout);
+  const pixels = await inflateComplete(data, size);
+  if (pixels.length !== size) malformed();
+  assertFilters(pixels, layout);
 }
 
-/** The decoder reads only an animated PNG's first picture, so the frames are checked here. */
-export async function assertPngAnimation(png: Buffer): Promise<void> {
+async function inflateComplete(data: Buffer, maxOutputLength: number): Promise<Buffer> {
+  const result: unknown = await inflateAsync(data, { info: true, maxOutputLength }).catch(() => malformed());
+  // `info` changes the result shape, which the Node types do not describe.
+  const { buffer, engine } = result as { buffer: Buffer; engine: { bytesWritten: number } };
+  if (engine.bytesWritten !== data.length) malformed();
+  return buffer;
+}
+
+function pngFormat(png: Buffer): Format {
+  const depth = png[24]!;
+  const color = png[25]!;
+  if (!DEPTHS[color]?.includes(depth)) return malformed();
+  if (png[26] !== 0 || png[27] !== 0 || png[28]! > 1) return malformed();
+  return { bits: CHANNELS[color]! * depth, interlaced: png[28] === 1 };
+}
+
+/** Check complete compressed streams, including frames the decoder does not read. */
+export async function assertPngImageData(png: Buffer): Promise<void> {
   const animation = readAnimation(png);
-  if (animation.declared === undefined) return;
+  if (animation.profile) assertIccProfile(await inflateComplete(animation.profile, MAX_PROFILE_BYTES));
   const { image, frames, imageIsFrame, declared } = animation;
-  if (declared !== frames.length + Number(imageIsFrame)) malformed();
+  if (declared !== undefined && declared !== frames.length + Number(imageIsFrame)) malformed();
   const all = [image, ...frames];
   if (all.reduce((total, { width, height }) => total + width * height, 0) > MAX_PIXELS) malformed();
-  const format = { bits: (CHANNELS[png[25]!] ?? malformed()) * png[24]!, interlaced: png[28] === 1 };
+  if (!image.width || !image.height) malformed();
+  const format = pngFormat(png);
   for (const frame of all) await assertFrame(frame, format);
 }

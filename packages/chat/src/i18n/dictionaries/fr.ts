@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const FR: ChatDictionary = {
+  "Approval wait": "Attente d’approbation",
+  "Attempt {n}": "Tentative {n}",
+  "First token": "Premier jeton",
+  "Run timing": "Temps d’exécution",
+  "Started": "Début",
   "Approve: {target}": "Approuver : {target}",
   "Deny: {target}": "Refuser : {target}",
   "Could not send your decision for {target}.": "Impossible d’envoyer votre décision concernant {target}.",
@@ -137,6 +142,9 @@ export const FR: ChatDictionary = {
   "Pin": "Épingler",
   "Preview truncated — this file is larger than the preview limit.": "Aperçu tronqué : le fichier dépasse la taille limite.",
   "Previous image": "Image précédente",
+  "Time to first token": "Délai avant le premier jeton",
+  "Tool": "Outil",
+  "Additional tool timings were omitted": "Les durées des autres outils ont été omises",
   "Queued": "En attente",
   "Restored — send manually": "Restauré — envoyer manuellement",
   "Queued message could not be sent. Try Send now again.": "Impossible d’envoyer le message en attente. Réessayez avec « Envoyer maintenant ».",
@@ -184,6 +192,7 @@ export const FR: ChatDictionary = {
   "Still checking the working directory.": "Le répertoire de travail est toujours en cours de vérification.",
   "Still generating…": "Génération toujours en cours…",
   "Stop AI chat when you exit chat assistant": "Arrêter le chat IA en quittant l’assistant de chat",
+  "Stop the AI when I close the chat": "Arrêter l’IA quand je ferme le chat",
   "Stop run": "Arrêter l’exécution",
   "Stop using": "Ne plus utiliser",
   "Stops the current reply when you close the chat assistant.": "Arrête la réponse en cours lorsque vous fermez l’assistant de chat.",
@@ -203,6 +212,7 @@ export const FR: ChatDictionary = {
   "This action could not be delivered: {reason}": "Impossible de transmettre cette action : {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Cette action est destinée à l’agent, mais l’application n’a pas encore configuré sa transmission en direct.",
   "This question expired": "Cette question a expiré",
+  "The server restarted before the run finished.": "Le serveur a redémarré avant la fin de l’exécution.",
   "This turn failed.": "Ce tour a échoué.",
   "Todos": "Tâches",
   "Tool call": "Appel d’outil",

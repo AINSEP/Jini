@@ -3,9 +3,11 @@ import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { randomUUID } from 'node:crypto';
 import { createTimeoutScheduler, type SchedulerPort } from '../scheduler.js';
 import { DEFAULT_ROUTINE_GRACE_MS } from './missed-slots.js';
+import type { RoutineToolContentPolicies } from './action-gate.js';
 import type { RoutineRun } from './types.js';
 
 export interface RoutineServiceOptions {
+  routineToolContentPolicies?: RoutineToolContentPolicies;
   maxConcurrentRuns?: number;
   maxConcurrentRunsByKind?: Readonly<Record<string, number>>;
   now?: () => number; monotonicNow?: () => number; newId?: () => string; timers?: SchedulerPort; holderId?: string;
@@ -17,7 +19,7 @@ export interface RoutineServiceOptions {
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
 
-export type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'holderVersion' | 'reporter' | 'maxConcurrentRuns' | 'maxConcurrentRunsByKind'>> & {
+export type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId' | 'holderVersion' | 'reporter' | 'maxConcurrentRuns' | 'maxConcurrentRunsByKind' | 'routineToolContentPolicies'>> & {
   holderId: string | undefined;
 };
 

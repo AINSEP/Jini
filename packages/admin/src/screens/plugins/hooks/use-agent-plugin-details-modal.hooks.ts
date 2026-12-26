@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { describeActionFailureCopy, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
 import { useCallback, useState } from "react";
 
 import { useFetchQuery } from "../../../react/kit.js";
@@ -33,7 +33,7 @@ interface AgentPluginDetailsModalDependencies {
   readonly t: Translate;
   readonly rules: Pick<PluginRules, "describeApiError" | "packageFilesRead" | "packageFilesViewState">;
   /** Records a failed read and puts its error id in the message. */
-  readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
+  readonly reporter?: ActionFailureReporter | undefined;
 }
 
 /**
@@ -54,9 +54,9 @@ function useHostFileContent({ pluginId, port, t, reporter, file }:
   const fetch = useCallback(async () => {
     try { return await port.getAgentPluginFileContent!({ pluginId, relativePath }); }
     catch (error) {
-      throw new Error(recordFailureCopy({
+      throw new Error(describeActionFailureCopy({
         error, operation: "admin.agent-plugin-file", step: "Read a plugin package file", message: t("This file could not be read."),
-      }, { reporter }));
+      }, { reporter, includeRefusalCode: true }));
     }
   }, [port, pluginId, relativePath, t, reporter]);
   const query = useFetchQuery({ key: ["agent-plugins", "file-content", pluginId, relativePath], fetch },

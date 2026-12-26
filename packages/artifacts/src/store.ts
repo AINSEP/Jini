@@ -115,6 +115,10 @@ const defaultContentCodec: ArtifactContentCodecPort = {
 
 export interface InMemoryArtifactStoreOptions {
   readonly contentCodec?: ArtifactContentCodecPort;
+  /** Maximum number of distinct names retained. Defaults to 1024. */
+  readonly maxRecords?: number;
+  /** Combined decoded content bytes and serialized manifest size. Defaults to 64 MiB. */
+  readonly maxBytes?: number;
   readonly now?: () => string;
   readonly taxonomy?: ArtifactManifestTaxonomy;
   readonly inferManifest?: ManifestInferrer;
@@ -124,31 +128,44 @@ export interface InMemoryArtifactStoreOptions {
  * Reference `ArtifactStore` implementation: an in-memory `Map` keyed by
  * artifact name. No durable persistence — matching this task's scope (a
  * real persistent adapter is a future storage task's concern, mirroring
- * `event-log.ts`'s own in-memory-only reference implementation).
+ * `event-log.ts`'s own in-memory-only reference implementation). Writes exceeding
+ * capacity reject without changing existing records.
  */
 export function createInMemoryArtifactStore(_required: Record<string, never>, options: InMemoryArtifactStoreOptions = {}): ArtifactStore {
   const taxonomy = options.taxonomy ?? emptyArtifactManifestTaxonomy;
   const inferManifest = options.inferManifest ?? noopManifestInferrer;
-  const records = new Map<string, ArtifactRecord>();
+  const { maxRecords = 1024, maxBytes = 64 * 1024 * 1024 } = options;
+  for (const limit of [maxRecords, maxBytes]) {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Artifact store limits must be positive integers');
+  }
+  const records = new Map<string, { record: ArtifactRecord; size: number }>();
+  const encoder = new TextEncoder();
+  let retainedBytes = 0;
   const contentCodec = options.contentCodec ?? defaultContentCodec;
 
   return {
     async create(input: CreateArtifactInput): Promise<ArtifactRecord> {
+      const previous = records.get(input.name);
+      if (!previous && records.size >= maxRecords) throw new RangeError('Artifact store record limit exceeded');
       const manifest = resolveArtifactManifest({ input, taxonomy, inferManifest }, options);
       const content = contentCodec.decode({ content: input.content }, { encoding: input.encoding ?? 'utf8' });
       const record: ArtifactRecord = { name: input.name, content, manifest };
+      const size = content.byteLength + encoder.encode(JSON.stringify(manifest)).byteLength;
+      const nextBytes = retainedBytes - (previous?.size ?? 0) + size;
+      if (nextBytes > maxBytes) throw new RangeError('Artifact store byte limit exceeded');
       records.delete(input.name);
-      records.set(input.name, record);
+      records.set(input.name, { record, size });
+      retainedBytes = nextBytes;
       return record;
     },
 
     async get({ name }: { name: string }): Promise<ArtifactRecord | null> {
-      return records.get(name) ?? null;
+      return records.get(name)?.record ?? null;
     },
 
     async list(): Promise<ArtifactRecord[]> {
       // Stable sorting preserves newest-write order when timestamps tie.
-      return Array.from(records.values()).reverse().sort(
+      return Array.from(records.values(), ({ record }) => record).reverse().sort(
         (a, b) => b.manifest.updatedAt.localeCompare(a.manifest.updatedAt),
       );
     },

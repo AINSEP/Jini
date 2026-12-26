@@ -1729,7 +1729,7 @@
    "ExtEventRendererOptions": "interface:4b16d89359",
    "ExtEventRendererRegistry": "interface:486e91994a",
    "ExtEventSlotKey": "type:4557838cbf",
-   "FabPositionInput": "interface:bc994aa8bc",
+   "FabPositionInput": "interface:9a62f20ffe",
    "FabPositionResult": "interface:d46148b318",
    "FailureChannel": "interface:075f913722",
    "FeedbackChange": "interface:b1d3aacbf4",
@@ -2094,7 +2094,8 @@
    "isAssertiveRecoveryBanner": "function:213c3d42bd",
    "parseDeepLinkEnvelope": "function:36edcdda06",
    "recoveryBannerTone": "function:3e93fc2dd6",
-   "restoreButtonAccessibleName": "function:b94de91845"
+   "restoreButtonAccessibleName": "function:b94de91845",
+   "restoreButtonAccessibleNames": "function:13c2650f20"
   }
  },
  "./redirects": {
@@ -2177,7 +2178,7 @@
   "types": "./dist/roles/hooks/use-roles.hooks.d.ts",
   "symbols": {
    "PendingPermissionRemove": "interface:48caaf8ad7",
-   "RolesController": "interface:715fdf476d",
+   "RolesController": "interface:d04de425cc",
    "RolesDependencies": "interface:dd8a7b8741",
    "useRoles": "function:51d83a0ae3"
   }
@@ -2194,9 +2195,9 @@
  "./roles/PolicyRow": {
   "types": "./dist/roles/PolicyRow.d.ts",
   "symbols": {
-   "PolicyPermissionController": "interface:f667669cce",
+   "PolicyPermissionController": "interface:29365e5e3f",
    "PolicyRow": "function:091cb83375",
-   "PolicyRowController": "interface:acd54c3b13",
+   "PolicyRowController": "interface:956879d2d7",
    "PolicyRowProps": "interface:57fc078fd8"
   }
  },
@@ -6757,7 +6758,7 @@
  "./shell/components/ChatFab/ChatFab": {
   "types": "./dist/shell/components/ChatFab/ChatFab.d.ts",
   "symbols": {
-   "ChatFab": "function:5e28170c2d"
+   "ChatFab": "function:527eaff098"
   }
  },
  "./shell/components/ChatFab/ChatFab.hooks": {
@@ -6767,7 +6768,7 @@
    "FAB_RESERVE_VARIABLE": "variable:c47b9d5b96",
    "FabPositionResult": "interface:d46148b318",
    "useFabPageReserve": "function:b9013064f7",
-   "useFabPosition": "function:86e0145cb9"
+   "useFabPosition": "function:08aaf210c7"
   }
  },
  "./shell/components/CodeView/preview-modal-icons": {

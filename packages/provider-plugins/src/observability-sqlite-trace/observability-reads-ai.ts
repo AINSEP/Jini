@@ -3,6 +3,7 @@
  * the range, and say so with `truncated`.
  */
 import type { AiTokenUsage } from '@jini-ai/core/contracts/ai-trace';
+import type { FailureFacts } from '@jini-ai/core/contracts/observability';
 import type { AiIdentity, AiRunRow, AiRunsQuery, AiTotalsRow, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { aiSettlement, failureKey, readFailureFacts } from './failure-facts.js';
@@ -52,14 +53,14 @@ function runSql(context: ReadContext, where: string, active: boolean): string {
   const retries = context.tables.has('run_retries') ? childRows('run_retries', 'x', 'count(*)') : '0';
   // The overview only opens identities and failures. Use stored counters here and leave expensive
   // per-run detail reconstruction to normal reads.
-  if (active) return `SELECT r.trace_id, r.run_id, r.agent_id, r.provider, r.model, r.started_at, r.ended_at,
+  if (active) return `SELECT r.rowid AS run_rowid, r.trace_id, r.run_id, r.agent_id, r.provider, r.model, r.started_at, r.ended_at,
     r.outcome, r.error_code, coalesce(r.turns, 0) AS turns, coalesce(r.tool_calls, 0) AS tool_calls,
     coalesce(r.tool_errors, 0) AS tool_errors, r.input_tokens, r.output_tokens,
     ${context.hasLaunches ? 'r.launch_id' : 'NULL AS launch_id'}, ${timing.columns}, NULL AS retry_count,
     NULL AS first_activity_ms, NULL AS first_text_ms,
     NULL AS cache_read_tokens, NULL AS cache_write_tokens, NULL AS reasoning_tokens, 0 AS child_cut
     FROM runs r ${timing.join} WHERE ${where} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?`;
-  return `SELECT r.trace_id, r.run_id, r.agent_id, r.provider, r.model, ${context.hasLaunches ? 'r.launch_id' : 'NULL AS launch_id'},
+  return `SELECT r.rowid AS run_rowid, r.trace_id, r.run_id, r.agent_id, r.provider, r.model, ${context.hasLaunches ? 'r.launch_id' : 'NULL AS launch_id'},
       r.started_at, r.ended_at, r.outcome, r.error_code,
       coalesce(r.turns, ${ofTurns('count(*)')}) AS turns,
       coalesce(r.tool_calls, ${ofTools('count(*)')}) AS tool_calls,
@@ -71,7 +72,7 @@ function runSql(context: ReadContext, where: string, active: boolean): string {
       ${ofTurns('sum(t.reasoning_tokens)')} AS reasoning_tokens,
       ${timing.columns}, ${retries} AS retry_count,
       ${firstActivitySql(context)} AS first_activity_ms,
-      ${sinceStart('t.ttft_ms', ' AND t.output_chars > 0')} AS first_text_ms,
+      ${sinceStart('t.ttft_ms')} AS first_text_ms,
       (${childCut('turns')} OR ${childCut('tool_calls')}${context.tables.has('run_retries') ? ` OR ${childCut('run_retries')}` : ''}) AS child_cut
     FROM runs r ${timing.join} WHERE ${where} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?`;
 }
@@ -152,10 +153,36 @@ function runsNewestFirst(context: ReadContext, query: AiRunsQuery, rows: number,
   return context.query(runSql(context, where.sql, query.activeFailures === true), [...where.params, rows]).map(runRow);
 }
 
+/** Only inspect tool calls of the visible runs, using the same bounded child walk as the counters. */
+function toolFailures(context: ReadContext, rows: readonly SqliteTraceRow[]): ReadonlyMap<string, FailureFacts> {
+  const ids = rows.filter(row => Number(row.tool_errors) > 0).map(row => Number(row.run_rowid));
+  if (!ids.length) return new Map();
+  const hasDiagnostic = context.query("SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'diagnostic_message'").length > 0;
+  const diagnostic = hasDiagnostic ? "nullif(c.diagnostic_message, ''), " : '';
+  const hasAbandoned = context.query("SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'abandoned'").length > 0;
+  const launch = context.hasLaunches ? 'r.launch_id' : 'NULL';
+  return readFailureFacts({
+    query: context.query, hasLaunches: context.hasLaunches, params: [JSON.stringify(ids)], window: [0, 0],
+    seen: `seen(kind, name, at, failed, outcome, reason, trace_id, launch_id, settled_at, app, scenario, "commit") AS (
+      SELECT 'tool_call', CAST(r.rowid AS TEXT), c.ended_at, c.is_error, NULL,
+        coalesce(${diagnostic}c.failure_stage, c.error_class), r.trace_id, ${launch}, c.ended_at, r.app, r.scenario, r."commit"
+      FROM runs r JOIN tool_calls c ON c.rowid IN (
+        SELECT child.rowid FROM tool_calls child WHERE ${sameRun('child')} LIMIT ${CHILD_SAMPLE})
+      WHERE r.rowid IN (SELECT value FROM json_each(?)) AND c.ended_at IS NOT NULL${hasAbandoned ? ' AND c.abandoned = 0' : ''})`,
+  });
+}
+
 export function readAiRuns(context: ReadContext, query: AiRunsQuery): ObservabilityRows<AiRunRow> {
   const limit = limitOf(query, 100, 1_000);
-  const result = page(runsNewestFirst(context, query, limit + 1), limit);
-  return { ...result, truncated: result.truncated || result.rows.some(row => row.stepsSampled) };
+  const where = all([ofRuns(context, query), query.activeFailures ? activeRuns(context, query) : undefined]);
+  const result = page(context.query(runSql(context, where.sql, query.activeFailures === true), [...where.params, limit + 1]), limit);
+  const failures = toolFailures(context, result.rows);
+  const rows = result.rows.map(raw => {
+    const row = runRow(raw);
+    const toolFailure = failures.get(failureKey('tool_call', String(raw.run_rowid)));
+    return toolFailure === undefined ? row : { ...row, toolFailure };
+  });
+  return { rows, truncated: result.truncated || rows.some(row => row.stepsSampled) };
 }
 
 function totalUsage(runs: readonly AiRunRow[]): AiTokenUsage {

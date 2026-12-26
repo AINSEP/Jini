@@ -8,10 +8,11 @@
  * different layout composes `PartsViewer`/`DocumentPreview`/`useVibecodingSession` directly instead
  * — this component does not own anything those three don't already expose.
  */
+import { observed } from '@jini-ai/core/errors/idioms';
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { PartId } from '../../core/types.js';
+import type { PartId, PartRef } from '../../core/types.js';
 import type { VibecodingSession } from '../session.js';
-import { useVibecodingSession } from '../use-vibecoding-session.js';
+import { useVibecodingSession, type UseVibecodingSessionResult } from '../use-vibecoding-session.js';
 import { PartsViewer } from './PartsViewer.js';
 import { DocumentPreview } from './DocumentPreview.js';
 
@@ -68,6 +69,65 @@ const BODY_STYLE: CSSProperties = { display: 'flex', flex: 1, minHeight: 0 };
 const PANE_STYLE: CSSProperties = { flex: 1, minWidth: 0, minHeight: 0, borderRight: '1px solid #e2e5ea' };
 const PREVIEW_PANE_STYLE: CSSProperties = { flex: 1, minWidth: 0, minHeight: 0 };
 
+type WorkbenchSelection = { session: VibecodingSession; id: PartId };
+type LoadedPart = { selection: WorkbenchSelection | null; parts: readonly PartRef[]; content?: string };
+
+function selectedPartId(selection: WorkbenchSelection | null, session: VibecodingSession, parts: readonly PartRef[]): PartId | null {
+  return selection?.session === session && parts.some(part => part.id === selection.id) ? selection.id : null;
+}
+
+function loadSelectedPart({ selection, selectedId, parts, readPart, setLoaded }: {
+  selection: WorkbenchSelection | null;
+  selectedId: PartId | null;
+  parts: readonly PartRef[];
+  readPart: VibecodingSession['readPart'];
+  setLoaded: (loaded: LoadedPart) => void;
+}) {
+  if (selectedId === null) return undefined;
+  let cancelled = false;
+  observed({ promise: readPart({ id: selectedId }).then(
+    content => {
+      if (!cancelled) setLoaded({ selection, parts, content });
+    },
+    () => {
+      // `lastError` on the session snapshot already surfaces this — see `useVibecodingSession`'s
+      // own doc for why a rejection here is not rethrown into an unhandled effect error.
+      if (!cancelled) setLoaded({ selection, parts });
+    },
+  ) });
+  return () => { cancelled = true; };
+}
+
+function contentForSelection({ selectedId, partContent, loaded, selection, parts, lastError }: {
+  selectedId: PartId | null;
+  partContent: ReadonlyMap<PartId, string>;
+  loaded: LoadedPart | null;
+  selection: WorkbenchSelection | null;
+  parts: readonly PartRef[];
+  lastError: string | undefined;
+}) {
+  if (selectedId === null) return { selectedContent: undefined, contentLoading: false };
+  const current = loaded?.selection === selection && loaded.parts === parts ? loaded : null;
+  const selectedContent = partContent.get(selectedId) ?? (lastError === undefined ? current?.content : undefined);
+  return { selectedContent, contentLoading: !current && selectedContent === undefined };
+}
+
+function WorkbenchToolbar({ canUndo, canRedo, lastError, undo, redo }: Pick<UseVibecodingSessionResult, 'canUndo' | 'canRedo' | 'lastError' | 'undo' | 'redo'>) {
+  // The session displays replay failures through lastError and also rejects the action.
+  const replay = (action: typeof undo) => observed({ promise: action() });
+  return (
+    <div style={TOOLBAR_STYLE}>
+      <button type="button" style={canUndo ? BUTTON_STYLE : BUTTON_DISABLED_STYLE} disabled={!canUndo} onClick={() => replay(undo)}>
+        Undo
+      </button>
+      <button type="button" style={canRedo ? BUTTON_STYLE : BUTTON_DISABLED_STYLE} disabled={!canRedo} onClick={() => replay(redo)}>
+        Redo
+      </button>
+      {lastError ? <span style={ERROR_STYLE}>{lastError}</span> : null}
+    </div>
+  );
+}
+
 /**
  * A ready-to-drop-in pane combining the file viewer, the live renderer, and undo/redo controls
  * over one `session`.
@@ -81,56 +141,34 @@ const PREVIEW_PANE_STYLE: CSSProperties = { flex: 1, minWidth: 0, minHeight: 0 }
  */
 export function VibecodingWorkbench({ session, documentHtml, className, style, useVibecodingSessionHook = useVibecodingSession }: VibecodingWorkbenchProps & { useVibecodingSessionHook?: typeof useVibecodingSession }) {
   const { parts, partContent, canUndo, canRedo, lastError, readPart, undo, redo } = useVibecodingSessionHook({ session });
-  const [selectedId, setSelectedId] = useState<PartId | null>(null);
-  const [selectedContent, setSelectedContent] = useState<string | undefined>(undefined);
-  const [contentLoading, setContentLoading] = useState(false);
+  const [selection, setSelection] = useState<WorkbenchSelection | null>(null);
+  const selectedId = selectedPartId(selection, session, parts);
+  useEffect(() => {
+    if (selectedId === null) setSelection(null);
+  }, [selectedId]);
+  const [loaded, setLoaded] = useState<LoadedPart | null>(null);
 
-  // Re-fetches on part-list or cache changes so a chat-driven edit or history replay to
-  // the currently open part shows up immediately: `readPart` resolves from `session`'s cache
+  // Re-fetches on part-list or selection changes so a chat-driven edit or history replay to
+  // the currently open part shows up immediately: in a default session, `readPart` resolves from `session`'s cache
   // (already updated by `applyEdits`/`undo`/`redo` themselves — see `../session.js`), so this is a
   // cache hit, not a host round trip, whenever the edit is what triggered the re-render.
-  useEffect(() => {
-    if (selectedId === null) {
-      setSelectedContent(undefined);
-      return undefined;
-    }
-    let cancelled = false;
-    setContentLoading(true);
-    readPart({ id: selectedId })
-      .then((content) => {
-        if (!cancelled) setSelectedContent(content);
-      })
-      .catch(() => {
-        // `lastError` on the session snapshot already surfaces this — see `useVibecodingSession`'s
-        // own doc for why a rejection here is not rethrown into an unhandled effect error.
-      })
-      .finally(() => {
-        if (!cancelled) setContentLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId, readPart, parts, partContent]);
+  // Project reads check the host for external changes and evict other parts, so a cache change
+  // must never trigger another read.
+  useEffect(() => loadSelectedPart({ selection, selectedId, parts, readPart, setLoaded }),
+    [selection, selectedId, readPart, parts]);
 
+  const { selectedContent, contentLoading } = contentForSelection({ selectedId, partContent, loaded, selection, parts, lastError });
   const previewHtml = documentHtml ?? selectedContent ?? '';
 
   return (
     <div className={className} style={style ? { ...ROOT_STYLE, ...style } : ROOT_STYLE}>
-      <div style={TOOLBAR_STYLE}>
-        <button type="button" style={canUndo ? BUTTON_STYLE : BUTTON_DISABLED_STYLE} disabled={!canUndo} onClick={() => void undo()}>
-          Undo
-        </button>
-        <button type="button" style={canRedo ? BUTTON_STYLE : BUTTON_DISABLED_STYLE} disabled={!canRedo} onClick={() => void redo()}>
-          Redo
-        </button>
-        {lastError ? <span style={ERROR_STYLE}>{lastError}</span> : null}
-      </div>
+      <WorkbenchToolbar canUndo={canUndo} canRedo={canRedo} lastError={lastError} undo={undo} redo={redo} />
       <div style={BODY_STYLE}>
         <div style={PANE_STYLE}>
           <PartsViewer
             parts={parts}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={id => setSelection({ session, id })}
             // Conditionally spread rather than `content={selectedContent}`: this workspace's
             // `exactOptionalPropertyTypes` treats an explicit `undefined` value as distinct from an
             // omitted key, and `PartsViewerProps.content` means the latter. Mirrors the same

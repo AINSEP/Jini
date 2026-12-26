@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const TR: ChatDictionary = {
+  "Approval wait": "Onay bekleme süresi",
+  "Attempt {n}": "{n}. deneme",
+  "First token": "İlk belirteç",
+  "Run timing": "Çalışma süreleri",
+  "Started": "Başlangıç",
   "Approve: {target}": "Onayla: {target}",
   "Deny: {target}": "Reddet: {target}",
   "Could not send your decision for {target}.": "{target} için kararınız gönderilemedi.",
@@ -137,6 +142,9 @@ export const TR: ChatDictionary = {
   "Pin": "Sabitle",
   "Preview truncated — this file is larger than the preview limit.": "Dosya boyut sınırını aştığı için önizleme kısaltıldı.",
   "Previous image": "Önceki görsel",
+  "Time to first token": "İlk belirtece kadar geçen süre",
+  "Tool": "Araç",
+  "Additional tool timings were omitted": "Diğer araçların süreleri gösterilmedi",
   "Queued": "Kuyrukta",
   "Restored — send manually": "Geri yüklendi — elle gönder",
   "Queued message could not be sent. Try Send now again.": "Kuyruktaki mesaj gönderilemedi. “Şimdi gönder”i tekrar deneyin.",
@@ -184,6 +192,7 @@ export const TR: ChatDictionary = {
   "Still checking the working directory.": "Çalışma dizini hâlâ denetleniyor.",
   "Still generating…": "Hâlâ oluşturuluyor…",
   "Stop AI chat when you exit chat assistant": "Sohbet asistanından çıkınca yapay zekâ sohbetini durdur",
+  "Stop the AI when I close the chat": "Sohbeti kapattığımda yapay zekâyı durdur",
   "Stop run": "Çalıştırmayı durdur",
   "Stop using": "Kullanmayı bırak",
   "Stops the current reply when you close the chat assistant.": "Sohbet asistanını kapattığınızda devam eden yanıtı durdurur.",
@@ -203,6 +212,7 @@ export const TR: ChatDictionary = {
   "This action could not be delivered: {reason}": "Bu işlem iletilemedi: {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Bu işlem aracıya yönelik, ancak uygulama henüz canlı işlem aktarımını kurmadı.",
   "This question expired": "Bu sorunun süresi doldu",
+  "The server restarted before the run finished.": "Çalıştırma tamamlanmadan önce sunucu yeniden başlatıldı.",
   "This turn failed.": "Bu konuşma turu başarısız oldu.",
   "Todos": "Yapılacaklar",
   "Tool call": "Araç çağrısı",

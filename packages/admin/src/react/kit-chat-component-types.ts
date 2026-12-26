@@ -60,6 +60,7 @@ export interface KitChatPaneProps {
   openingDraft?: { id: string; text?: { draft: string; origin: 'composer' | 'programmatic'; typed: string };
     folders?: string[]; attachments?: ChatAttachment[]; batchId?: string; boundConversationId?: string } | undefined;
   conversationLoading?: boolean;
+  messageNotices?: Readonly<Record<string, string>>;
   refreshSignal?: { loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget };
   conversationId?: string | null; queueMemory?: KitChatQueueMemory; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: KitChatPaneRunContext; agentControl?: KitChatPaneAgentControlOptions; onMessagesChange?: (messages: ChatMessage[]) => void;
@@ -83,12 +84,24 @@ export interface KitChatSettingsSection {
 }
 export interface KitChatPermissionsPort {
   enabled: boolean; canEdit: boolean; busy?: boolean; error?: string | null; unavailableReason?: string;
-  capabilities: readonly { key: string; label: string; description: string; enabled: boolean }[];
+  capabilities: readonly {
+    key: string; label: string; description: string; enabled: boolean;
+    tab?: 'display' | 'permissions' | 'behavior';
+  }[];
   onChange(input: { key?: string; enabled: boolean }): void;
   personalCliTools?: { enabled: boolean; busy?: boolean; error?: string | null; onChange(input: { enabled: boolean }): void };
 }
+type KitBehaviorSwitch = {
+  on?: boolean; busy?: boolean; error?: string | null;
+  onChange(input: { on: boolean }): void;
+};
 export interface KitChatSettingsDialogProps {
   open: boolean; onClose: () => void; displaySections: readonly KitChatSettingsSection[]; permissions: KitChatPermissionsPort; t?: (key: string) => string;
+  agentHandle?: string;
+  alwaysOn?: KitBehaviorSwitch & { on: boolean; locked?: boolean };
+  historyCompaction?: KitBehaviorSwitch & { on: boolean };
+  multipleAgents?: KitBehaviorSwitch & { on: boolean };
+  stopOnExit?: KitBehaviorSwitch;
   /** A host control after the display groups (the dock mounts its chat cleanup here). */
   displayExtra?: ReactNode;
 }

@@ -2,7 +2,7 @@ import { ClientFacingError, type JsonRouteAuthorize } from '@jini-ai/core/contra
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 import { clientFacingRefusalBody } from '../../../core/client-facing-refusal.js';
 
-import { WorkspaceConflictError, WorkspaceValidationError, type WorkspaceRepoPort } from '../../../workspace/index.js';
+import { WorkspaceConflictError, WorkspaceValidationError, type WorkspaceLifecycleEvents, type WorkspaceRepoPort } from '../../../workspace/index.js';
 
 /**
  * @file What the workspace admin route specs read (the workspace admin routes' own small deps).
@@ -17,6 +17,7 @@ export interface WorkspaceAdminRouteDeps {
   /** The one workspace this process serves; every by-id route resolves strictly against it. */
   workspaceId: string;
   workspaceRepo: WorkspaceRepoPort;
+  workspaceLifecycleEvents?: WorkspaceLifecycleEvents | undefined;
 }
 
 /** The fields of the authenticated principal the host ports hand these routes (the routes read none). */

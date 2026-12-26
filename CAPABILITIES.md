@@ -104,6 +104,10 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve scripted model turns on loopback and inspect returned tool results. | `@jini-ai/agent-runtime/eval/fake-model` | `startFakeModelServer`, `toolResultsIn` |
 | Run an agent eval scenario, handle approval cards, and collect evidence. | `@jini-ai/agent-runtime/eval` | `scenario`, `ask`, `dumpEvidence`, `summarizeEvalReport` |
 | Coordinate SQLite copy publication and readers, count sidecar bytes, and prune after verifying the newest copy. | `@jini-ai/db/sqlite` | `createCopyCoordinator`, `listMigrationCopies`, `pruneMigrationCopies`, `quickCheckSqliteCopy` |
+| Host-configured SQLite read projection with a native authorizer and isolated query deadlines. | `@jini-ai/db/sql-query` | `createSqliteReadQuery` |
+| Register agent tools for listing the read projection and running bounded SELECTs. | `@jini-ai/db/tools/sql-query` | `createSqliteReadQueryTools`, `SQLITE_READ_QUERY_CHAT_INSTRUCTIONS` |
+| Host-configured SQLite changes with rollback previews, human approval, SQLite recovery snapshots and approved restore. | `@jini-ai/db/sql-write` | `createSqliteWriteCommands` |
+| Register SQLite write and restore proposals for authorized owner runs. | `@jini-ai/db/tools/sql-write` | `createSqliteWriteTools`, `SQLITE_WRITE_CHAT_INSTRUCTIONS` |
 | Keep owner chat sessions on a local host | `@jini-ai/daemon/host` | `createAssistantHost` |
 | Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
@@ -335,6 +339,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/tool-arguments` | Build described JSON Schema tool arguments, required unless marked optional. | `arg` |
 | `@jini-ai/core/contracts/diagrams` | Diagram provider resource port and indexed referential validation shared across hosts. | `diagramPort`, `validateDiagramSpec`, `DiagramSpec`, `DiagramProvider` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
+| `@jini-ai/core/contracts/memory` | Type-only host interface for record storage, recall, instructions and tool lessons. | `MemoryHostBinding`, `MemoryRecordStore` |
 | `@jini-ai/core/contracts/server` | Mark a route that writes its own response as an incident or a refusal, so a 5xx answer is recorded correctly. | `markOwnedRouteAnswer` |
 | `@jini-ai/core/tool-search-ranker` | Shared BM25F tool search with a swappable scoring engine and a small first-party ranking preference. | `createToolSearchIndex`, `bm25fToolSearchEngine`, `ToolSearchEngine` |
 | `@jini-ai/core` | Author typed tool descriptions and argument help. | `defineTool`, `checkToolDescription`, `arg` |
@@ -598,6 +603,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/voice/macos` | On-device speech recognition with the macOS Swift helper. | `buildDefaultTranscriptionPort`, `createNativeMacTranscriptionPort` |
 | `@jini-ai/voice/providers/deepgram` | Transcribe host-authorized recordings into timestamped speaker segments. | `createDeepgramTranscriptionProvider` |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` |
+| `@jini-ai/voice/providers/openai` | Transcribe encoded audio with a host-provided credential and HTTP transport. | `createOpenAITranscriptionProvider` |
 | `@jini-ai/voice/react` | Host-bound mic and composer controls with immediate hold acceptance, bounded transcription, incident references, and an IME-aware Space hold that follows textarea replacements. Includes opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
 | `@jini-ai/voice/testing` | Check a provider against a WAV and known transcript without a microphone. | `assertTranscriptionFixture` |
 | `@jini-ai/voice/android` | Report Android transcription as unsupported while the native adapter is pending. | `createAndroidTranscriptionPort` |
@@ -670,7 +676,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
 | `@jini-ai/file-processor/captions` | Accept arrows in WebVTT title text when requested and distinguish size limits (RangeError) from malformed captions (TypeError). | `parseCaptions`, `ParseCaptionsOptions` |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. | `createIsolatedFileReader`, `IsolatedFileReaderError` |
-| `@jini-ai/file-processor/metadata/image` | Strip raster image metadata and preserve visual orientation. | `stripImageMetadata` |
+| `@jini-ai/file-processor/metadata/image` | Strip raster metadata while preserving visual orientation. Use the lossless export to verify JPEG, classic TIFF, PNG, WebP and GIF without re-encoding. Pass numeric EXIF tag IDs in `allowedExifTags` to retain additional fields. | `stripImageMetadata`, `stripImageMetadataLosslessly`, `ImageMetadataScrubError` |
 | `@jini-ai/file-processor/metadata/pdf` | Remove PDF document information and XMP metadata. | `stripPdfMetadata` |
 | `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. | `pdfExtractor` |
@@ -963,6 +969,8 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/prototype` | Play click, hover and timed prototype links over inert previews with overlay focus and Back. | `PrototypePlayer`, `PrototypePlayerProps`, `PrototypeMeasureRequest`, `PrototypePlayerError` |
 | `@jini-ai/canvas/prototype` | Animate prototype links with dissolve, slide, push and smart motion for shared handles, with instant playback for reduced motion or unavailable native support. | `PrototypePlayer`, `CanvasTransitionPort` |
 | `@jini-ai/canvas/adapters/excalidraw/fonts` | Copy Excalidraw webfonts into host public assets for offline whiteboards. | `copyExcalidrawFonts` |
+
+Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Assign the same root node ID and document `rootId` to the base and saved structure. Store the approved bindings separately and read them with the base and document from a consistent snapshot. Advance the view revision when approvals change. Call `materializeCustomView` to validate and overlay the bindings for rendering with host-resolved data. Use `createCustomViewToolRegistrations` with a host policy to register `view.inspect`, `view.update`, and `view.rebase`. Rebase preserves the approvals and refuses changes that invalidate their targets.
 
 | Prefix | Subpaths |
 |---|---|
@@ -1531,6 +1539,8 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` |
 | `@jini-ai/agent-plugins/persistent-state` | Lock plugin data and migrate layouts. State survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` |
+| `@jini-ai/agent-plugins/memory` | Removable host-bound memory plugin with typed records, recall, tool lessons, profiles, chat summaries and pruning. | Plugin manifest |
+| `@jini-ai/agent-plugins/memory/*` | Host binding, borrowed SQLite store, admin view, importer and guidance assets. | Shipped plugin files |
 | `@jini-ai/agent-plugins/office` | Office plugin manifest with piece routes and workspace tool groups. | Plugin manifest |
 | `@jini-ai/agent-plugins/office/*` | Office fragment, localized client and workspace catalog tool declarations. | `ui/office.mjs`, `jini-agent-tools.json` |
 | `@jini-ai/agent-plugins/office/docs` | Mount the Docs catalog and editor with host storage, live editor and delivery ports. | `default`, `createDocsPage` |
@@ -1746,7 +1756,7 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 
 - **Command history** — `@jini-ai/vibecoding/core` supplies bounded checkpoints, preview, undo and redo. Persist the history by scope and reauthorize/compare history and resource revisions in the same host transaction that applies replay. No operation in a checkpoint is replayed if any step is irreversible, unverified or stale.
 - **Media folders** — `@jini-ai/cms/media` supplies paged folder reads and tools over a host repository. The repository owns scope and permissions, and folder moves must validate the tree and write in one transaction. The Admin library enables its folder bar only with the optional binding.
-- **Saved visualizations** — `@jini-ai/agentic/core` stores chart and table snapshots via an injected `ChartStore` and renders the stored data when reopened. Scope and revision checks stay in the store. Optional `folderId` is an opaque host identifier, not a second folder system.
+- **Saved visualizations** — `@jini-ai/agentic/core` stores and renders chart and table snapshots via an injected `ChartStore`. Existing stores can opt into metadata edits and undo. `createMappedChartStore` adapts existing native records through `ChartRecordMapping` and `ChartRecordStore`. The host projects the original IDs and specs and applies field patches in place, preserving its pinned-view and card links. The store provides scoped transactions and prior native records for undo, with a fresh revision on each write. Register `createSavedChartToolRegistrations` with a host policy to expose supported actions through `chart.change`. Folder IDs are opaque host references.
 - **Download saves** — `@jini-ai/cms/media` can save a guarded URL or an existing browser capture/blob after approval. Use the optional sink `contentScan` for additional checks. JSON and archives must be named in the destination MIME allowlist. Folder sinks must anchor paths to the approved directory, refuse symlink traversal, and publish atomically without clobbering an existing file.
 
 ### Scoped settings, records and integration behavior

@@ -2,10 +2,17 @@
 import { redactUserText, type UserTextRedactionOptions, type UserTextRedaction } from '../user-text-redaction.js';
 import type { FormQuestion, QuestionForm } from './types.js';
 
+const SECRET_FIELD_NAME = /(?:^|[^a-z0-9])(?:key|token|password|passwd|secret)(?:$|[^a-z0-9])/i;
+const EMAIL_FIELD_NAME = /(?:^|[^a-z0-9])e[-_ ]?mail(?:$|[^a-z0-9])/i;
+const fieldWords = (text: string) => text.replace(/([a-z])([A-Z])/g, '$1 $2');
+
 export function isSecretQuestion({ question }: { readonly question: Pick<FormQuestion, 'id' | 'label' | 'type' | 'name'> }): boolean {
   if (question.type !== 'text' && question.type !== 'textarea') return false;
-  const names = [question.id, question.label, question.name ?? ''].join(' ').replace(/([a-z])([A-Z])/g, '$1 $2');
-  return /(?:^|[^a-z0-9])(?:key|token|password|passwd|secret)(?:$|[^a-z0-9])/i.test(names);
+  const names = fieldWords([question.id, question.name ?? ''].join(' '));
+  if (SECRET_FIELD_NAME.test(names)) return true;
+  // Account fields can mention a credential in their display label while asking for the email address.
+  if (EMAIL_FIELD_NAME.test(names)) return false;
+  return SECRET_FIELD_NAME.test(fieldWords(question.label));
 }
 
 /** The map as well as its formatted transcript must be safe: hosts often persist both. */

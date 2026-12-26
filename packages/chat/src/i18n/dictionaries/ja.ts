@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const JA: ChatDictionary = {
+  "Approval wait": "承認待ち時間",
+  "Attempt {n}": "試行 {n}",
+  "First token": "最初のトークン",
+  "Run timing": "実行時間の内訳",
+  "Started": "開始時刻",
   "Approve: {target}": "承認: {target}",
   "Deny: {target}": "拒否: {target}",
   "Could not send your decision for {target}.": "{target} に関する判断を送信できませんでした。",
@@ -137,6 +142,9 @@ export const JA: ChatDictionary = {
   "Pin": "ピン留め",
   "Preview truncated — this file is larger than the preview limit.": "ファイルが上限を超えているため、プレビューを短縮しました。",
   "Previous image": "前の画像",
+  "Time to first token": "最初のトークンまでの時間",
+  "Tool": "ツール",
+  "Additional tool timings were omitted": "その他のツールの所要時間は省略されました",
   "Queued": "キューに追加済み",
   "Restored — send manually": "復元済み — 手動で送信",
   "Queued message could not be sent. Try Send now again.": "キュー内のメッセージを送信できませんでした。「今すぐ送信」をもう一度試してください。",
@@ -184,6 +192,7 @@ export const JA: ChatDictionary = {
   "Still checking the working directory.": "作業ディレクトリをまだ確認中です。",
   "Still generating…": "まだ生成中…",
   "Stop AI chat when you exit chat assistant": "チャットアシスタントを終了したら AI チャットを停止",
+  "Stop the AI when I close the chat": "チャットを閉じたらAIを停止する",
   "Stop run": "実行を停止",
   "Stop using": "使用を停止",
   "Stops the current reply when you close the chat assistant.": "チャットアシスタントを閉じると、実行中の返信を停止します。",
@@ -203,6 +212,7 @@ export const JA: ChatDictionary = {
   "This action could not be delivered: {reason}": "この操作を送信できませんでした：{reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "この操作はエージェント向けですが、ホストには操作をリアルタイムで転送する設定がまだありません。",
   "This question expired": "この質問は期限切れです",
+  "The server restarted before the run finished.": "実行が完了する前にサーバーが再起動しました。",
   "This turn failed.": "今回の応答は失敗しました。",
   "Todos": "タスク",
   "Tool call": "ツール呼び出し",

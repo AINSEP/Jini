@@ -53,6 +53,18 @@ it('creates an agent reminder immediately and holds an agent job until its appro
   expect(await store.list()).toContainEqual(expect.objectContaining({ job: agentRun, createdByKind: 'agent' }));
 });
 
+it('saves the job input presented for approval even when the caller edits it while waiting', async () => {
+  const { commands, store } = createFixture();
+  const job = { kind: 'agent-run', input: { prompt: 'Original' } };
+  await commands.create({ actor, draft: { ...draft, job } }, {
+    agent: { approve: async () => {
+      job.input.prompt = 'Changed';
+      return true;
+    } },
+  });
+  expect(await store.list()).toMatchObject([{ job: { input: { prompt: 'Original' } } }]);
+});
+
 it('requires approval for grants changes and raised limits from agents only', async () => {
   const { commands, store, approve, agent } = createFixture();
   const { id } = await store.create({ ...draft, job: agentRun, prompt: '', target });
@@ -63,6 +75,27 @@ it('requires approval for grants changes and raised limits from agents only', as
   expect(approve).toHaveBeenCalledOnce();
   expect(await commands.update({ actor, id, patch })).toMatchObject({ ok: true, routine: patch });
   expect(approve).toHaveBeenCalledOnce();
+});
+
+it('rejects a mismatched revision before presenting an update for approval', async () => {
+  const { commands, store, approve, agent } = createFixture();
+  const { id, revision } = await store.create({ ...draft, job: agentRun, prompt: '', target });
+  const patch = { grants: { browser: 'read' } };
+  await expect(commands.update({ actor, id, patch }, { agent, expectedRevision: (revision ?? 0) + 1 })).rejects.toThrow();
+  expect(approve).not.toHaveBeenCalled();
+  expect((await store.get({ id }))?.grants).toBeFalsy();
+});
+
+it.each([
+  ['declined', 403, 'ROUTINE_APPROVAL_DECLINED', 'Die Genehmigung wurde abgelehnt.'],
+  ['expired', 408, 'ROUTINE_APPROVAL_EXPIRED', 'Die Genehmigung ist abgelaufen.'],
+] as const)('reports a %s approval and leaves the scheduled job unsaved', async (reason, status, code, message) => {
+  const { commands, store } = createFixture();
+  const result = await commands.create({ actor, draft: { ...draft, job: agentRun } }, {
+    agent: { locale: 'de', approve: async () => ({ approved: false, reason }) },
+  });
+  expect(result).toEqual({ ok: false, status, reason: code, message });
+  expect(await store.list()).toEqual([]);
 });
 
 it('re-arms approval on a reminder when turning on auto-pay, changing periods or changing timezones', async () => {
@@ -125,4 +158,31 @@ it('asks the owner before an agent can pre-approve actions or change the job the
     { grants: { actions: [{ toolId: 'post', input: { channel: 'private' } }] } },
   ]) expect(await commands.update({ actor, id, patch }, { agent })).toMatchObject({ reason: 'ROUTINE_APPROVAL_REQUIRED' });
   expect(approve).toHaveBeenCalledTimes(2);
+});
+
+it('validates the per-run limit and persists the owner-reviewed varying-content grant', async () => {
+  const { commands, approve, agent } = createFixture();
+  const action = {
+    toolId: 'post', input: { channel: 'news', text: 'Draft' },
+    varyingContent: { fields: ['text'], maxCallsPerRun: 2 },
+  };
+  const grants = { actions: [action], allowContentChanges: false };
+  const create = (maxCallsPerRun: number) => commands.create({ actor, draft: {
+    ...draft, job: reminder, grants: { ...grants, actions: [{ ...action, varyingContent: { fields: ['text'], maxCallsPerRun } }] },
+  } }, { agent });
+  await expect(create(0)).rejects.toMatchObject({ apiError: { details: { reason: 'ROUTINE_JOB_CONFIG_INVALID' } } });
+  expect(approve).not.toHaveBeenCalled();
+  await expect(create(2)).resolves.toMatchObject({ ok: true, routine: { grants } });
+  expect(approve).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ draft: expect.objectContaining({ grants }) }));
+});
+
+it('requires the owner to approve a change to the content setting even without active action grants', async () => {
+  const { commands, store, approve, agent } = createFixture();
+  const grants = { allowContentChanges: false };
+  const { id } = await store.create({ ...draft, job: reminder, prompt: '', target, grants });
+  approve.mockResolvedValue(false);
+  expect(await commands.update({ actor, id, patch: { grants: null } }, { agent })).toMatchObject({ reason: 'ROUTINE_APPROVAL_REQUIRED' });
+  expect((await store.get({ id }))?.grants).toEqual(grants);
+  expect(await commands.update({ actor, id, patch: { grants: null } })).toMatchObject({ ok: true, routine: { grants: null } });
+  expect(approve).toHaveBeenCalledOnce();
 });

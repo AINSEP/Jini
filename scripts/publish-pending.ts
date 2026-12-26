@@ -192,10 +192,10 @@ export async function preparePluginRelease(required: {
 /** Read one registry state per selected package and retain its plan/skip outcome.
  * @returns Pending package names, the states read and rows for the final step summary.
  * @complexity O(p) registry commands and O(p) retained names/rows for p selected packages. */
-function publicationStates({ registry, order, changesets }: {
+function publicationStates({ registry, order, changesets, rows }: {
+  rows: Array<[string, string]>;
   registry: ReadonlyMap<string, JiniPackageEntry>; order: readonly string[]; changesets: readonly string[];
 }): { rows: Array<[string, string]>; pending: string[]; states: Map<string, NpmState> } {
-  const rows: Array<[string, string]> = [];
   const pending: string[] = [];
   const states = new Map<string, NpmState>();
   for (const name of order) {
@@ -406,7 +406,20 @@ function upload(name: string, version: string, tarball: string): Promise<'publis
   });
 }
 
-/** npm refused these as already published; accept each only if npm holds this exact archive. */
+/** A failed upload can still become visible. Check before retrying the same archive once. */
+async function retryFailedPublish(
+  attempt: () => Promise<'published' | 'duplicate'>,
+  isVersionVisible: () => boolean,
+): Promise<'published' | 'duplicate'> {
+  try {
+    return await attempt();
+  } catch {
+    if (isVersionVisible()) return 'duplicate';
+    return attempt();
+  }
+}
+
+/** Accept an existing version only if npm holds this exact archive. */
 async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
   const missing = await waitForRegistry(duplicates, ({ name, version, tarball }) => {
     const specifier = `${name}@${version}`;
@@ -435,7 +448,11 @@ async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, s
     await forEachLimited(level, 4, async name => {
       const version = registry.get(name)!.pkg.version!;
       const tarball = tarballs.get(name)!;
-      if (await upload(name, version, tarball) === 'published') rows.push([`${name}@${version}`, 'published']);
+      const result = await retryFailedPublish(
+        () => upload(name, version, tarball),
+        () => npmView<string>({ specifier: `${name}@${version}`, fields: ['version'] }, { fresh: true }) === version,
+      );
+      if (result === 'published') rows.push([`${name}@${version}`, 'published']);
       else duplicates.push({ name, version, tarball });
     });
     await confirmDuplicates(duplicates);
@@ -510,13 +527,25 @@ function workflowSelection(): string[] {
   return ['--only', PACKAGES ?? ''];
 }
 
-function selectedPackages(registry: Registry, argv: string[]): string[] {
+function selectedPackages(registry: Registry, argv: string[]) {
   const staged = argv.includes('--stage') || argv.includes('--from-stage');
   const publicNames = publishOrder({ registry, names: [...registry.keys()] }).filter(
     (name) => registry.get(name)!.pkg.private !== true,
   );
   const only = parseOnly(staged ? workflowSelection() : argv, new Set(publicNames));
-  return only ? publicNames.filter((name) => only.has(name)) : publicNames;
+  const order = only ? publicNames.filter((name) => only.has(name)) : publicNames;
+  const excluded = only ? publicNames.filter((name) => !only.has(name)) : [];
+  return { order, excluded };
+}
+
+function recordUnconfirmedPackages({ registry, pending, rows }: {
+  registry: Registry; pending: readonly string[]; rows: Array<[string, string]>;
+}): void {
+  const reported = new Set(rows.map(([specifier]) => specifier));
+  for (const name of pending) {
+    const specifier = `${name}@${registry.get(name)!.pkg.version}`;
+    if (!reported.has(specifier)) rows.push([specifier, 'unconfirmed: release stopped before recording an outcome']);
+  }
 }
 
 /** Execute the selected release or read-only plan and retain its step summary.
@@ -527,35 +556,36 @@ export async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const planOnly = argv.includes('--plan');
   const registry = discoverJiniPackages({ workspaceRoot: repoRoot });
-  // Check the full public release set, including already-published and optional peer declarations.
-  assertCompatiblePeerRanges({ packages: [...registry.values()].map(entry => entry.pkg) });
-  assertDistributionPeersCurrent({ packages: [...registry.values()].map(entry => entry.pkg) });
-  const order = selectedPackages(registry, argv);
-
-  if (argv.includes('--dry-run')) {
-    preflight({ registry, order });
-    return;
-  }
-
-  const changesets = readReleaseChangesets({ repoRoot });
-  const { rows, pending, states } = publicationStates({ registry, order, changesets });
-  console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
+  const { order, excluded } = selectedPackages(registry, argv);
+  const dryRun = argv.includes('--dry-run');
+  const rows: Array<[string, string]> = [];
+  for (const name of excluded) rows.push([`${name}@${registry.get(name)!.pkg.version}`, 'skipped: outside the release selection']);
   try {
+    // Check the full public release set, including already-published and optional peer declarations.
+    const packages = [...registry.values()].map(entry => entry.pkg);
+    assertCompatiblePeerRanges({ packages });
+    assertDistributionPeersCurrent({ packages });
+    if (dryRun) return preflight({ registry, order });
+
+    const changesets = readReleaseChangesets({ repoRoot });
+    const { rows: publicationRows, pending, states } = publicationStates({ registry, order, changesets, rows });
+    console.log(`\n${pending.length} of ${order.length} package(s) to publish.`);
     const blocked = unpublishedDependencies({ registry, pending, states, changesets });
     if (planOnly) {
-      rows.push(...planRows({ registry, pending, blocked }));
+      publicationRows.push(...planRows({ registry, pending, blocked }));
       return;
     }
     if (blocked.length > 0) throw new Error(`Nothing was published; publish these by hand first, then run again:\n${blocked.join('\n')}`);
     if (argv.includes('--stage')) return stageRelease(registry, pending, argv);
     const options = argv.includes('--from-stage') ? { prepared: stageDirectory() } : {};
     const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, options);
-    await uploadLevels(registry, tarballs, rows);
+    await uploadLevels(registry, tarballs, publicationRows);
   } catch (error) {
+    recordUnconfirmedPackages({ registry, pending: order, rows });
     rows.push(['Release', 'stopped before completion; see the step log']);
     throw error;
   } finally {
-    writeSummary(rows);
+    if (!dryRun) writeSummary(rows);
   }
 }
 

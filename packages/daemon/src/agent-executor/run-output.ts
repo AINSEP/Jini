@@ -12,8 +12,9 @@ interface OutputSeen { text: boolean; tool: boolean; error: boolean; noReply: bo
 // Only a terminal-prefixed failure overrides real output; ordinary assistant explanations
 // can mention empty output or headless permissions without being failed runs themselves.
 // One pattern per diagnostic; a line is a diagnostic when any of them matches.
+const EMPTY_OUTPUT = /^(?:jetski|agy|error|fatal):\s*no (?:output|response) produced(?:\s*[—–:-]|[.!]\s*$)/i;
 const DIAGNOSTIC_LINES: readonly RegExp[] = [
-  /^(?:jetski|agy|error|fatal):\s*no (?:output|response) produced(?:\s*[—–:-]|[.!]\s*$)/i,
+  EMPTY_OUTPUT,
   /^(?:jetski|agy|error|fatal):\s*(?:error:\s*)?permission denied\b.*headless/i,
   /^(?:jetski|agy|error|fatal):\s*headless\b.*auto-denied/i,
 ];
@@ -40,7 +41,7 @@ function noteDiagnostic(
   if (event.kind !== 'stderr' && !(plainStdout && event.kind === 'stdout')) return;
   const channel = event.kind === 'stderr' ? 'stderr' : 'stdout';
   tails[channel] = (tails[channel] + event.payload.chunk).slice(-8192);
-  const line = tails[channel].split(/\r?\n/).find(value => DIAGNOSTIC_LINES.some(pattern => pattern.test(value.trim())));
+  const line = tails[channel].split(/\r?\n/).findLast(value => DIAGNOSTIC_LINES.some(pattern => pattern.test(value.trim())));
   if (line) seen.diagnostic = line;
 }
 
@@ -54,13 +55,16 @@ function keepsOutcome(status: TerminalRunOutcome, seen: OutputSeen, terminalReas
   return status === 'failed' || (!seen.error && (seen.text || seen.tool || terminalReason === 'max_tool_turns'));
 }
 
-/** The readable reason recorded when an apparently finished run is turned into a failure. */
-function failureReason(agentName: string, seen: OutputSeen): string {
-  if (seen.diagnostic) {
-    const cause = /headless|permission|auto-denied/i.test(seen.diagnostic) ? 'permission denied in headless mode' : 'no output produced';
-    return `${agentName} failed: ${cause}. ${seen.diagnostic}`;
-  }
-  return seen.error ? `${agentName} ended with an error.` : `${agentName} returned no assistant text or tool activity. Please retry.`;
+/** The structured reason and readable message for a run that produced no usable reply. */
+function noReplyError(agentName: string, diagnostic: string | undefined): RunErrorPayload {
+  const reason = diagnostic && !EMPTY_OUTPUT.test(diagnostic.trim()) ? 'permission_denied' : 'no_output';
+  const cause = reason === 'permission_denied' ? 'permission denied in headless mode' : 'no output produced';
+  const text = diagnostic
+    ? `${agentName} failed: ${cause}. ${diagnostic}`
+    : `${agentName} returned no assistant text or tool activity. Please retry.`;
+  const message = redactSecrets({ input: text.slice(0, 1200) });
+  // A diagnostic is a line of the process's own output, quoted into the reason.
+  return { message, error: { code: 'NO_REPLY', message, details: { reason } }, ...(diagnostic ? { messageIsOutput: true as const } : {}) };
 }
 
 interface SettleOptions {
@@ -90,8 +94,7 @@ function closingError({ agentName, seen, keeps, explain }: { agentName: string; 
   // The parser already emitted the redacted reason. A second error could mask it in clients.
   const alreadyReported = seen.noReply || (seen.error && !seen.diagnostic);
   if (keeps || alreadyReported) return null;
-  // A diagnostic is a line of the process's own output, quoted into the reason.
-  return { message: redactSecrets({ input: failureReason(agentName, seen).slice(0, 1200) }), ...(seen.diagnostic ? { messageIsOutput: true as const } : {}) };
+  return noReplyError(agentName, seen.diagnostic);
 }
 
 /**

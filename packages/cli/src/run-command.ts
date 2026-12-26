@@ -22,7 +22,7 @@
 import { decodeSseFrames } from '@jini-ai/core/primitives';
 import { parseFlags, positionalArgs } from './flags.js';
 import { exitWithStructuredError, structuredHttpFailure } from './errors.js';
-import { getJsonFromDaemon, postJsonToDaemon } from './http.js';
+import { exitForFetchFailure, getJsonFromDaemon, postJsonToDaemon } from './http.js';
 import { sanitizeUntrustedText, stripControlSequences } from '@jini-ai/core/text';
 import { renderUsage } from './usage.js';
 import type { CommandRegistry } from './command-registry.js';
@@ -117,13 +117,20 @@ export async function runCancelCommand({ args, resolveBaseUrl: resolveBaseUrlPor
 /** Cap on total buffered-but-not-yet-frame-terminated SSE text — a daemon that never sends a blank-line frame terminator must not grow this without bound (retains the historical 10 MiB-sized text cap; TextDecoder output is measured in UTF-16 units). */
 const MAX_SSE_BUFFER_CHARS = 10 * 1024 * 1024;
 
-/** Reads complete records; this adapter releases the lock without canceling the host's body. */
+/**
+ * At EOF the reader reads complete records; this adapter releases the lock without canceling the host's body.
+ * When the consumer stops early, cancel before releasing the lock so the response closes promptly.
+ */
 async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array> }): AsyncGenerator<string> {
   const reader = body.getReader();
+  let ended = false;
   async function* chunks(): AsyncGenerator<Uint8Array> {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return;
+      if (done) {
+        ended = true;
+        return;
+      }
       if (value !== undefined) yield value;
     }
   }
@@ -135,6 +142,7 @@ async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array> }): A
       yield frame.data;
     }
   } finally {
+    if (!ended) await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }
@@ -163,7 +171,12 @@ export async function watchRunEvents({ baseUrl, runId, args }: { baseUrl: string
   const fetchImpl = deps.fetchImpl ?? fetch;
   const write = deps.write ?? defaultWrite;
 
-  const resp = await fetchImpl(`${baseUrl}/api/runs/${encodeURIComponent(runId)}/events`, { headers });
+  let resp: Response;
+  try {
+    resp = await fetchImpl(`${baseUrl}/api/runs/${encodeURIComponent(runId)}/events`, { headers });
+  } catch (err) {
+    return exitForFetchFailure({ err, base: baseUrl }, errorOptions({ deps }));
+  }
   if (!resp.ok || resp.body === null) {
     return structuredHttpFailure({ resp }, errorOptions({ deps }));
   }

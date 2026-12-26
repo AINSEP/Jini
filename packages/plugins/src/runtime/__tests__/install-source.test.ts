@@ -1,3 +1,4 @@
+import { ToolInputError } from "@jini-ai/core";
 import { expect, it, vi } from "vitest";
 import { readPluginInstallArchive, readPluginInstallRequest } from "../install-source.js";
 const messages = { attachmentUnavailable: "unavailable", tooLarge: "too large", noReadableZip: ({ path }: { path: string }) => `no ZIP ${path}` };
@@ -31,6 +32,8 @@ it("an owned attachment within the limit returns its bytes; an oversized one or 
   const bytes = new Uint8Array([9, 8, 7]);
   const owned = vi.fn(async () => ({ ok: true as const, bytes }));
   expect(await readPluginInstallArchive({ request, ownerId: "o", runId: "r", maxBytes: 3, files, messages }, { readAttachment: owned })).toBe(bytes);
+  const refused = async () => ({ ok: false as const, refusal: "too-large" as const });
+  await expect(readPluginInstallArchive({ request, ownerId: "o", runId: "r", maxBytes: 3, files, messages }, { readAttachment: refused })).rejects.toThrow("too large");
   const big = vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array(4) }));
   await expect(readPluginInstallArchive({ request, ownerId: "o", runId: "r", maxBytes: 3, files, messages }, { readAttachment: big })).rejects.toThrow("too large");
   await expect(readPluginInstallArchive({ request, ownerId: "o", runId: "r", maxBytes: 3, files, messages })).rejects.toThrow("unavailable");
@@ -57,4 +60,12 @@ it("a readable local ZIP within the limit is returned; an unreadable path is nam
   await expect(readPluginInstallArchive({ request: parse({ source: { kind: "zip", path: "/gone.zip" } }), ownerId: "o", runId: "r", maxBytes: 3, files: missing, messages })).rejects.toThrow("no ZIP /gone.zip");
   expect(missing.read).not.toHaveBeenCalled();
   await expect(readPluginInstallArchive({ request: { kind: "zip", replace: false } as never, ownerId: "o", runId: "r", maxBytes: 3, files: ok, messages })).rejects.toThrow("Plugin ZIP source has no path.");
+});
+
+it("preserves a typed input refusal from the archive stat port", async () => {
+  const refusal = new ToolInputError({ message: "Choose a ZIP from an approved folder." });
+  const files = { stat: async () => { throw refusal; }, read: vi.fn(async () => new Uint8Array()) };
+  const request = parse({ source: { kind: "zip", path: "/a.zip" } });
+  await expect(readPluginInstallArchive({ request, ownerId: "o", runId: "r", maxBytes: 3, files, messages })).rejects.toBe(refusal);
+  expect(files.read).not.toHaveBeenCalled();
 });

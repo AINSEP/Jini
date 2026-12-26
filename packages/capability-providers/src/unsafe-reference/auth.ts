@@ -53,6 +53,16 @@ export function createInMemoryAuthProvider(_required: Record<string, never>, opt
   const sessions = new Map<string, AuthSession>();
   let nextId = 1;
   let nextToken = 1;
+  let nextExpiry = Infinity;
+
+  function sweepSessions(nowMs: number): void {
+    if (nowMs < nextExpiry) return;
+    nextExpiry = Infinity;
+    for (const [token, session] of sessions) {
+      if (session.expiresAt <= nowMs) sessions.delete(token);
+      else nextExpiry = Math.min(nextExpiry, session.expiresAt);
+    }
+  }
 
   return {
     ...createMemorySignUp(usersByEmail, now, () => { const id = nextId; nextId += 1; return id; }),
@@ -62,14 +72,17 @@ export function createInMemoryAuthProvider(_required: Record<string, never>, opt
       if (!user || user.password !== credentials.password) {
         throw new Error('invalid email or password');
       }
+      const nowMs = now();
+      sweepSessions(nowMs);
       const tokenNumber = nextToken;
       nextToken += 1;
       const session: AuthSession = {
         token: `session-${tokenNumber}`,
         userId: user.id,
-        expiresAt: now() + sessionTtlMs,
+        expiresAt: nowMs + sessionTtlMs,
       };
       sessions.set(session.token, session);
+      nextExpiry = Math.min(nextExpiry, session.expiresAt);
       return session;
     },
 
@@ -78,12 +91,9 @@ export function createInMemoryAuthProvider(_required: Record<string, never>, opt
     },
 
     async verifySession({ token }: { token: string }): Promise<AuthUser | null> {
+      sweepSessions(now());
       const session = sessions.get(token);
       if (!session) return null;
-      if (session.expiresAt <= now()) {
-        sessions.delete(token);
-        return null;
-      }
       // This port surface has no deleteUser, so a session's userId always
       // resolves — the non-null assertion documents that invariant rather
       // than a defensive branch with no real runtime path.

@@ -1,9 +1,10 @@
-import { createApprovalHandler, createBatchApprovalHandler, declinedConfirmationResult, type ApprovalSteps, type HumanConfirmer, type RememberedApprovalPort, type ToolHandler } from '@jini-ai/core';
+import { applyAssistantApprovalCopy, createApprovalHandler, createBatchApprovalHandler, declinedConfirmationResult, type ApprovalSteps, type HumanConfirmer, type RememberedApprovalPort, type ToolHandler } from '@jini-ai/core';
 import { ToolInputError, type AccessApprovalDescription, type SurfaceExchange, type SurfaceEmitter, type SurfaceMessage, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import { approvedWithSchedule } from "../routines/action-gate.js";
+import { recordRunApprovalTiming } from "../run-approval-timing.js";
 import { askOnce, classifyConfirmationAnswer, type ConfirmationOutcome } from "../surface-exchanges.js";
 
 /** Keep the lease (signal, run, principal) but make its retry a no-op, so a late answer restores nothing. */
@@ -65,7 +66,7 @@ export async function requireHumanConfirm(
   const closeOnAbort = () => exchange.close({});
   ctx.signal.addEventListener("abort", closeOnAbort, { once: true });
   try {
-    const answer = await askConfirmation({ ctx, surfaces, spec, exchange, render: () => render({ spec, exchange, alternatives }) });
+    const answer = await askConfirmation({ ctx, surfaces, spec, exchange, render: () => render({ spec: applyAssistantApprovalCopy({ spec, input: ctx.input, assistantApproval: ctx.assistantApproval }), exchange, alternatives }) });
     const outcome = classifyConfirmationAnswer({ answer });
     if (!outcome.confirmed || answer.status !== "received") return outcome;
     await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
@@ -127,7 +128,15 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
   const binding = { toolId, principalId: ctx.principal.id };
   // A late click must never reissue a cancelled write. Live cards can still reconnect.
   const emit = withoutRestore(emitSurface);
-  return surfaces.surfaceExchanges.open({ binding, emit }, { singleAnswer: true, ...(receipts && { onApprovalReceipt: receipts.onApprovalReceipt }) });
+  return surfaces.surfaceExchanges.open({ binding, emit }, {
+    singleAnswer: true,
+    onApprovalReceipt(input, options) {
+      const { receipt } = input;
+      recordRunApprovalTiming(ctx.run, { id: `exchange:${receipt.exchangeId}`, pending: receipt.kind === 'open' });
+      // The exchange catches rejected observer promises without delaying the answer.
+      return receipts?.onApprovalReceipt(input, options);
+    },
+  });
 }
 
 /**

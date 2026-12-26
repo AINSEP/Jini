@@ -118,7 +118,26 @@ out to add at the end). To control the current tab pass `tab` and `onTabChange`,
 your router. `copy` replaces any of the words; `defaultAppearanceCopy` lists them. Token names,
 token descriptions and package validation messages are not part of it.
 
-## File storage example
+## File storage
+
+Use the Node adapter to read and write the existing settings and asset layout in a
+private directory provisioned by the host. The file store uses the settings file
+and asset paths as supplied by the appearance service, so existing files in that
+layout can be opened in place. If multiple processes mutate the same appearance
+store, pass the same cross-process lock to each service through its `lock` option.
+
+```ts
+import { createAppearanceFileStore } from '@jini-ai/theming/server';
+
+const appearanceStore = await createAppearanceFileStore({ directory });
+```
+
+For a host file picker, `readThemeUpload` accepts `looseFiles: true` to
+match selected assets to their package folder names. Set `skipMissingFonts:
+true` to omit missing fonts and get their paths in the result's `missingFonts`
+field. The remaining files still have to meet the package validation rules.
+
+### Custom stores
 
 Use one service instance per store. Reads return `undefined` for missing keys and
 `write` must atomically replace the whole value. This Node adapter uses a private

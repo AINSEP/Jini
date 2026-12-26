@@ -188,7 +188,7 @@ export function runLocalFunctionAction({ dataModel, catalog, action }: { dataMod
 export interface A2uiInterpreter {
   applyAgentMessage(required: { raw: unknown }, _optional?: Record<string, never>): ApplyMessageResult;
   getSurface(required: { surfaceId: string }, _optional?: Record<string, never>): SurfaceSnapshot | undefined;
-  /** `undefined` if the surface doesn't exist, or exists but has no component with id `'root'` yet (a legal, "still streaming in" state per the spec's own forward-reference tolerance). */
+  /** `undefined` if the surface doesn't exist, or exists but has no component with the configured root ID yet (a legal, "still streaming in" state per the spec's own forward-reference tolerance). */
   getRoot(required: { surfaceId: string }, _optional?: Record<string, never>): ComponentInstance | undefined;
   /** Resolves a component's `action` prop (if any) for dispatch — builds the `action` envelope for an agent-event action, or synchronously runs a local `functionCall` action. Called by a host renderer on a real user interaction (e.g. a Button click). */
   buildAction(required: { surfaceId: string; componentId: string }, _optional?: Record<string, never>): BuildActionResult;
@@ -201,6 +201,7 @@ interface InterpreterCtx {
   catalog: Catalog;
   clock: Clock;
   ids: A2uiIdsPort;
+  rootId: string;
   surfaces: Map<string, SurfaceState>;
   listeners: Set<(required: Record<string, never>) => void>;
 }
@@ -360,7 +361,7 @@ function getSurface(ctx: InterpreterCtx, { surfaceId }: { surfaceId: string }): 
 }
 
 function getRoot(ctx: InterpreterCtx, { surfaceId }: { surfaceId: string }): ComponentInstance | undefined {
-  return ctx.surfaces.get(surfaceId)?.components.get('root');
+  return ctx.surfaces.get(surfaceId)?.components.get(ctx.rootId);
 }
 
 function resolve({ ctx, surfaceId, value }: {
@@ -399,6 +400,8 @@ function resolveActionTarget(ctx: InterpreterCtx, { surfaceId, componentId }: { 
   return { ok: true, surface, action };
 }
 
+const MAX_PENDING_ACTIONS_PER_SURFACE = 1024;
+
 /** Builds the `action` wire envelope for an agent-event action, registering a pending response if `wantResponse` was set. */
 function buildAgentEventAction({ ctx, surface, surfaceId, componentId, event }: {
   ctx: InterpreterCtx;
@@ -408,10 +411,10 @@ function buildAgentEventAction({ ctx, surface, surfaceId, componentId, event }: 
   event: AgentActionEvent;
 }, _optional: Record<string, never> = {}): BuildActionResult {
   const { name, context, wantResponse, responsePath } = event;
-  const actionId = wantResponse ? ctx.ids.next({}) : undefined;
-  if (actionId) {
-    surface.pendingActions.set(actionId, { responsePath });
+  if (wantResponse && responsePath !== undefined && surface.pendingActions.size >= MAX_PENDING_ACTIONS_PER_SURFACE) {
+    return { ok: false, reason: "Too many pending action responses on this surface." };
   }
+  const actionId = wantResponse ? ctx.ids.next({}) : undefined;
   const payload: ActionMessagePayload = {
     name,
     surfaceId,
@@ -421,7 +424,9 @@ function buildAgentEventAction({ ctx, surface, surfaceId, componentId, event }: 
     ...(wantResponse !== undefined ? { wantResponse } : {}),
     ...(actionId !== undefined ? { actionId } : {}),
   };
-  return { ok: true, kind: 'agent', message: buildActionMessage({ payload }) };
+  const message = buildActionMessage({ payload });
+  if (actionId && responsePath !== undefined) surface.pendingActions.set(actionId, { responsePath });
+  return { ok: true, kind: 'agent', message };
 }
 
 function buildAction({ ctx, surfaceId, componentId }: {
@@ -456,8 +461,10 @@ function buildAction({ ctx, surfaceId, componentId }: {
   });
 }
 
-export function createA2uiInterpreter({ catalog, clock, ids }: { catalog: Catalog; clock: Clock; ids: A2uiIdsPort }, _optional: Record<string, never> = {}): A2uiInterpreter {
-  const ctx: InterpreterCtx = { catalog, clock, ids, surfaces: new Map(), listeners: new Set() };
+export function createA2uiInterpreter({ catalog, clock, ids }: { catalog: Catalog; clock: Clock; ids: A2uiIdsPort },
+  { rootId = 'root' }: { readonly rootId?: string } = {},
+): A2uiInterpreter {
+  const ctx: InterpreterCtx = { catalog, clock, ids, rootId, surfaces: new Map(), listeners: new Set() };
   return {
     applyAgentMessage: (required) => applyAgentMessage(ctx, required),
     getSurface: (required) => getSurface(ctx, required),
