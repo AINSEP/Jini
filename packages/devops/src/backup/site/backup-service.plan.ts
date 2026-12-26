@@ -184,7 +184,7 @@ export async function savePlan<TSource extends SiteBackupSources, TContent exten
 async function prepareRepositoryMedia({ sources, include }: { sources: SiteBackupSources; include: SiteBackupInclude }) {
   try {
     const files = include.media ? await planRepositoryMedia(sources) : undefined;
-    return { ok: true as const, files };
+    return { ok: true as const, files: files ?? [], localInclude: files === undefined ? include : { ...include, media: false } };
   } catch (error) {
     if (error instanceof SiteShareRefusal) return { ok: false as const, code: error.code, message: error.message };
     throw error;
@@ -236,12 +236,12 @@ export async function prepareContent<TSource extends SiteBackupSources, TContent
   }
   const remote = await prepareRepositoryMedia({ sources, include });
   if (!remote.ok) return remote;
-  const collected = await deps.collectSiteBackupFiles({ sources, include: remote.files === undefined ? include : { ...include, media: false } });
-  const fitting = deps.skipOversizedFiles({ files: [...collected.files, ...(remote.files ?? [])], host });
+  const collected = await deps.collectSiteBackupFiles({ sources, include: remote.localInclude });
+  const fitting = deps.skipOversizedFiles({ files: [...collected.files, ...remote.files], host });
   const limits = deps.checkSiteBackupLimits({ files: [...(database ? [{ path: deps.siteBackupDatabasePath, bytes: database.bytes.length }] : []), ...fitting.files], host });
   if (!limits.ok) return { ok: false, code: "LIMIT_EXCEEDED", message: limits.message };
   for (const file of fitting.files) {
-    const loaded = await readRepositoryFile(file, deps.readPlannedFile);
+    const loaded = await readRepositoryFile(file, disk => deps.readPlannedFile(disk));
     if (!loaded.ok) return { ok: false, code: "PLAN_STALE", message: loaded.message };
     deps.requireShareSecretFree({ path: file.path, bytes: loaded.bytes }, { credentialWarnings });
   }

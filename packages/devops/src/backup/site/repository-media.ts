@@ -25,9 +25,9 @@ export type RepositoryBackupFile = PlannedDiskFile | PlannedObject;
 
 function isUploadKey(key: string): boolean {
   const segments = key.split("/");
+  const reserved = ["", ".", "..", ".git"];
   return segments[0]?.toLowerCase() !== "chat-attachments" && segments.every(segment =>
-    segment !== "" && segment !== "." && segment !== ".." && segment.toLowerCase() !== ".git" &&
-    !/[\\:\u0000-\u001f\u007f]/u.test(segment));
+    !reserved.includes(segment.toLowerCase()) && !/[\\:\u0000-\u001f\u007f]/u.test(segment));
 }
 
 function plannedObject(source: RepositoryMediaSource, input: RepositoryMediaObject): PlannedObject {

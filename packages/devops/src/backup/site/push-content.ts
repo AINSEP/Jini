@@ -29,7 +29,7 @@ export function initialPushProgress({ plan }: { plan: BackupUploadPlan }, _optio
   return { filesDone: 0, filesTotal: plan.files.length + (plan.database ? 1 : 0), bytesDone: 0, bytesTotal: plan.totalBytes };
 }
 
-/** The plan's files in order: the database snapshot first, then each disk file, re-read at upload. */
+/** The plan's files in order: the database snapshot first, then each planned file, re-read at upload. */
 function pendingFiles({ plan, databasePath, readPlannedFile }: Pick<Parameters<typeof uploadBackupPlan>[0], "plan" | "databasePath" | "readPlannedFile">, _optional: Record<string, never> = {}): PendingFile[] {
   const database = plan.database;
   const planned = plan.files.map((file): PendingFile => ({
@@ -43,7 +43,7 @@ function pendingFiles({ plan, databasePath, readPlannedFile }: Pick<Parameters<t
   return [{ path: databasePath, load: async (_required = {}, _optional = {}) => ({ ok: true, bytes: database.bytes }) }, ...planned];
 }
 
-/** Upload the database and deferred disk files, then the repository-format manifest.
+/** Upload the database and deferred files, then the repository-format manifest.
  * @complexity O(total bytes); bounded uploads are owned by the shared engine. */
 export function uploadBackupPlan(
   { plan, uploadBlob, signal, progress, databasePath, readPlannedFile, buildManifest, cancelled }: {
