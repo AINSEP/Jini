@@ -298,11 +298,15 @@ async function abandonIfEnded({ ports, run }: { ports: RecoveryPorts; run: Durab
   return ended;
 }
 
+// A locator captured before a hard cancel can outlive its rollout. Reuse reconstruction,
+// including prior turns/tool outcomes, instead of retrying a known missing native session.
+function hasMissingNativeResume({ run }: { run: DurableRun }): boolean {
+  return run.request.agentId === 'codex' && /no rollout found for thread id/.test(attemptDiagnostics({ run }, {}));
+}
+
 async function continueDead({ ports, run }: { ports: RecoveryPorts; run: DurableRun }, _optional = {}): Promise<RecoveryResult> {
   await ports.cancelAttempt(run, {}).catch(() => undefined);
-  // A locator captured before a hard cancel can outlive its rollout. Reuse reconstruction,
-  // including prior turns/tool outcomes, instead of retrying a known missing native session.
-  const missingResume = run.request.agentId === 'codex' && /no rollout found for thread id/.test(attemptDiagnostics({ run }, {}));
+  const missingResume = hasMissingNativeResume({ run });
   const native = !missingResume && await nativeAllowed({ ports, run });
   const nextRunId = ports.mintRunId();
   const events = recoveredRunEvents({ saved: savedWork({ message: run.message }) }, { notice: missingResume ? 'silent' : 'visible' });
