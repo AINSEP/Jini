@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const JA: ChatDictionary = {
+  "Approval wait": "承認待ち時間",
+  "Attempt {n}": "試行 {n}",
+  "First token": "最初のトークン",
+  "Run timing": "実行時間の内訳",
+  "Started": "開始時刻",
   "Approve: {target}": "承認: {target}",
   "Deny: {target}": "拒否: {target}",
   "Could not send your decision for {target}.": "{target} に関する判断を送信できませんでした。",

@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const TH: ChatDictionary = {
+  "Approval wait": "เวลารอการอนุมัติ",
+  "Attempt {n}": "ความพยายามครั้งที่ {n}",
+  "First token": "โทเค็นแรก",
+  "Run timing": "รายละเอียดเวลาการทำงาน",
+  "Started": "เวลาเริ่ม",
   "Approve: {target}": "อนุมัติ: {target}",
   "Deny: {target}": "ปฏิเสธ: {target}",
   "Could not send your decision for {target}.": "ไม่สามารถส่งการตัดสินใจของคุณสำหรับ {target} ได้",

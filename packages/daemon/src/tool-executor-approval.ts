@@ -2,6 +2,7 @@ import { describeToolApprovalAsync, type ToolApprovalDescriber, APPROVAL_WAIT_TI
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
 import type { createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
+import { recordRunApprovalTiming } from './run-approval-timing.js';
 
 
 export const APPROVAL_TIMEOUT_MESSAGE = `The approval expired. The action was not done because nobody approved it within ${APPROVAL_WAIT_TIMEOUT_MS / 60_000} minutes. Ask again and approve it in the chat, or do it in the admin.`;
@@ -15,12 +16,14 @@ export function createExecutionApprovalStateChange({ approvalWaits }: { approval
   ): void {
     if (pending) {
       const waits = approvalWaits.get(run.id) ?? new Map<string, string>();
+      const alreadyWaiting = waits.has(executionId);
       waits.set(executionId, toolId);
       approvalWaits.set(run.id, waits);
+      if (!alreadyWaiting) recordRunApprovalTiming(run, { id: executionId, pending });
       return;
     }
     const waits = approvalWaits.get(run.id);
-    waits?.delete(executionId);
+    if (waits?.delete(executionId)) recordRunApprovalTiming(run, { id: executionId, pending });
     if (waits?.size === 0) approvalWaits.delete(run.id);
   }
   return approvalStateChange;

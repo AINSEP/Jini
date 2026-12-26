@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const ZH_TW: ChatDictionary = {
+  "Approval wait": "核准等待時間",
+  "Attempt {n}": "第 {n} 次嘗試",
+  "First token": "首個權杖",
+  "Run timing": "執行時間明細",
+  "Started": "開始時間",
   "Approve: {target}": "核准：{target}",
   "Deny: {target}": "拒絕：{target}",
   "Could not send your decision for {target}.": "無法傳送你對 {target} 的決定。",

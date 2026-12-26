@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const ID: ChatDictionary = {
+  "Approval wait": "Waktu menunggu persetujuan",
+  "Attempt {n}": "Percobaan {n}",
+  "First token": "Token pertama",
+  "Run timing": "Waktu eksekusi",
+  "Started": "Dimulai",
   "Approve: {target}": "Setujui: {target}",
   "Deny: {target}": "Tolak: {target}",
   "Could not send your decision for {target}.": "Keputusan Anda untuk {target} tidak dapat dikirim.",

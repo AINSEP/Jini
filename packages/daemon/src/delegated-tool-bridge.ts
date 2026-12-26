@@ -1,6 +1,7 @@
 import { frontendCallIds } from './frontend-call-ids.js';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 import { withDelegatedSpendGate } from './tool-executor-spending.js';
+import { withRunApprovalTiming } from './run-approval-timing.js';
 /**
  * `DelegatedToolBridge` — the execution path for agents/protocols that ask
  * Jini to run a registered tool on their behalf. It is deliberately separate
@@ -296,7 +297,7 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
 
     const cancellation = linkCancellation(call, invocation);
     const seam = createSurfaceSeam(call);
-    const run: RunRef = withDelegatedSpendGate(lifecycle, { ...resolveRunScope?.(runId), id: runId });
+    const run = withRunApprovalTiming(lifecycle, withDelegatedSpendGate(lifecycle, { ...resolveRunScope?.(runId), id: runId }));
     frontendCallIds.set(run, toolUseId);
 
     try {

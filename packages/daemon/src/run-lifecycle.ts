@@ -20,6 +20,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
  */
 import type {
   RunAgentPayload,
+  RunApprovalWaitPayload,
   RunCancelRequest,
   RunChunkPayload,
   RunErrorPayload,
@@ -126,6 +127,7 @@ export type DriverEmittableInput =
   | { readonly event: 'stdout'; readonly data: RunChunkPayload }
   | { readonly event: 'stderr'; readonly data: RunChunkPayload }
   | { readonly event: 'startup-timing'; readonly data: RunStartupTimingPayload }
+  | { readonly event: 'approval-wait'; readonly data: RunApprovalWaitPayload }
   | { readonly event: 'error'; readonly data: RunErrorPayload };
 
 export type Unsubscribe = () => void;
