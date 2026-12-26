@@ -1124,6 +1124,7 @@
   "files": [
     "capabilities.json",
     "jini-first-action",
+    "workflow-policy/deployment-runners.json",
     "dist",
     "README.md",
     "CHANGELOG.md",
