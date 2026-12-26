@@ -476,7 +476,8 @@ export async function* readSseFrames(
       if (frame) yield includeCursor ? { ...frame, cursor } : frame;
     }
   } finally {
-    if (!ended) await reader.cancel().catch(() => undefined);
+    // Upstream cleanup can remain pending after the last frame. Release the lock immediately.
+    if (!ended) void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }

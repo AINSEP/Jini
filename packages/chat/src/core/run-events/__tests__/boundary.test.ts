@@ -119,3 +119,15 @@ it('propagates a read failure while releasing the chat reader', async () => {
   await expect(consume()).rejects.toBe(failure);
   expect(body.locked).toBe(false);
 });
+
+it('releases the frame reader before upstream cancellation settles', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode('event: end\ndata: {}\n\n')); },
+    cancel: () => new Promise<void>(() => {}),
+  });
+  const frames = readSseFrames({ body });
+  expect((await frames.next()).value?.event).toBe('end');
+  const closing = frames.return(undefined);
+  await vi.waitFor(() => expect(body.locked).toBe(false));
+  await closing;
+});
