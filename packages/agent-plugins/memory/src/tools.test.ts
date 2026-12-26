@@ -59,6 +59,10 @@ it('registers one engine-neutral tool set and uses it for both record lifecycles
       const ref = { type: record.type, id: record.id };
       await invoke('notes_delete', ref);
       await expect(invoke('notes_read', ref)).rejects.toThrow(/not found/);
+      const trash = await invoke('notes_search', {
+        query: 'garden', deleted: true, filters: [{ field: 'deletedAt', op: 'gte', value: 0 }],
+      });
+      expect(trash).toMatchObject({ hits: [{ ...ref }] });
       expect(await invoke('notes_restore', ref)).toMatchObject({ ...ref, deletedAt: null });
     }
   } finally {
