@@ -1,5 +1,5 @@
 import { crc32 } from 'node:zlib';
-import { malformed, scrubExif } from './exif.js';
+import { drop, malformed, scrubExif, trimmed, type Scrub } from './exif.js';
 
 const renderingChunks = [
   'IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'bKGD', 'sBIT', 'pHYs', 'sCAL',
@@ -26,8 +26,8 @@ function buildChunk(type: string, data: Buffer): Buffer {
   return chunk;
 }
 
-function pngExif(data: Buffer, allow: ReadonlySet<number>): Buffer | undefined {
-  const orientation = scrubExif(data, allow);
+function pngExif(data: Buffer, scrub: Scrub): Buffer | undefined {
+  const orientation = scrubExif(data, scrub);
   return orientation ? buildChunk('eXIf', orientation) : undefined;
 }
 
@@ -61,17 +61,25 @@ function assertScale(data: Buffer): void {
   if (!dimensions.every(value => decimal.test(value) && Number(value) > 0 && Number.isFinite(Number(value)))) malformed();
 }
 
-function pngOutputChunk(type: string, chunk: Buffer, seen: PngSeen, allow: ReadonlySet<number>): Buffer | undefined {
+function namedProfile(chunk: Buffer, scrub: Scrub): Buffer {
+  const neutral = neutralProfile(chunk.subarray(8, -4));
+  if (!neutral.equals(chunk)) drop(scrub, 'PNG colour profile name');
+  return neutral;
+}
+
+function pngOutputChunk(type: string, chunk: Buffer, seen: PngSeen, scrub: Scrub): Buffer | undefined {
   if (type === 'eXIf') {
-    once('exif', seen);
-    return pngExif(chunk.subarray(8, -4), allow);
+    // Readers use the first EXIF block, so a later one is only leftover metadata.
+    if (seen.exif) return drop(scrub, 'second EXIF block');
+    seen.exif = true;
+    return pngExif(chunk.subarray(8, -4), scrub);
   }
   if (type === 'iCCP') {
     once('profile', seen);
-    return neutralProfile(chunk.subarray(8, -4));
+    return namedProfile(chunk, scrub);
   }
   if (type === 'sCAL') assertScale(chunk.subarray(8, -4));
-  return keepPngChunk(type) ? chunk : undefined;
+  return keepPngChunk(type) ? chunk : drop(scrub, `PNG ${type} chunk`);
 }
 
 const fixedSizes: Readonly<Record<string, number>> = {
@@ -87,13 +95,11 @@ function assertPngChunk(type: string, size: number, start: number, color: number
   if (type === 'sBIT' && size !== ({ 0: 1, 2: 3, 3: 3, 4: 2, 6: 4 }[color!] ?? 0)) malformed();
 }
 
-function assertPngEnd({ size, end, hasPixels, length }: {
-  size: number; end: number; hasPixels: boolean; length: number;
-}): void {
-  if (size !== 0 || end !== length || !hasPixels) malformed();
+function assertPngEnd({ size, hasPixels }: { size: number; hasPixels: boolean }): void {
+  if (size !== 0 || !hasPixels) malformed();
 }
 
-export function stripPng(bytes: Buffer, allow: ReadonlySet<number>): Buffer {
+export function stripPng(bytes: Buffer, scrub: Scrub): Buffer {
   const chunks = [bytes.subarray(0, 8)];
   const seen = { exif: false, profile: false };
   let hasPixels = false;
@@ -104,11 +110,12 @@ export function stripPng(bytes: Buffer, allow: ReadonlySet<number>): Buffer {
     const { type, size, end } = pngChunk(bytes, start);
     assertPngChunk(type, size, start, bytes[25]);
     if (type === 'IEND') {
-      assertPngEnd({ size, end, hasPixels, length: bytes.length });
-      return Buffer.concat([...chunks, bytes.subarray(start)]);
+      assertPngEnd({ size, hasPixels });
+      trimmed(scrub, bytes.length - end);
+      return Buffer.concat([...chunks, bytes.subarray(start, end)]);
     }
     if (type === 'IDAT') hasPixels = true;
-    const chunk = pngOutputChunk(type, bytes.subarray(start, end), seen, allow);
+    const chunk = pngOutputChunk(type, bytes.subarray(start, end), seen, scrub);
     if (chunk) chunks.push(chunk);
     start = end;
   }

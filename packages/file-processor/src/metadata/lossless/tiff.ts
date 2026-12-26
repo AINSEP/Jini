@@ -1,10 +1,11 @@
-import { malformed } from './exif.js';
+import { malformed, type Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const ORIENTATION = 274;
 const ICC = 34675;
+const LOCATION = 34853;
 const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
-const LINKS = new Set([330, 34665, 34853, 40965]);
+const LINKS = new Set([330, 34665, LOCATION, 40965]);
 const IMAGE_TAGS = new Set([
   254, 255, 256, 257, 258, 259, 262, 263, 266, 273, 277, 278, 279, 280, 281,
   282, 283, 284, 290, 291, 292, 293, 296, 301, 317, 318, 319, 320, 321,
@@ -192,7 +193,7 @@ function external(field: Field): boolean {
   return field.end - field.start > 4;
 }
 
-function plan(tiff: Layout, embedded: boolean, allow: ReadonlySet<number>) {
+function plan(tiff: Layout, embedded: boolean, scrub: Scrub) {
   const source = directories(tiff, !embedded);
   const imageData: Range[] = [];
   for (const directory of source) {
@@ -201,19 +202,30 @@ function plan(tiff: Layout, embedded: boolean, allow: ReadonlySet<number>) {
   }
   const values = source.flatMap(directory => directory.fields.filter(external));
   verifyRanges([...source, ...values, ...imageData]);
-  const retained = pruneDirectories(tiff, source, allow);
+  const retained = pruneDirectories(tiff, source, scrub);
   return { retained, payload: [...retained.flatMap(({ fields }) => fields.filter(external)), ...imageData] };
 }
 
-function pruneDirectories(tiff: Layout, source: Directory[], allow: ReadonlySet<number>) {
+function keepsLink(tiff: Layout, field: Field, image: boolean, active: ReadonlySet<number>, scrub: Scrub): boolean {
+  const kept = links(tiff, field, image).some(({ offset }) => active.has(offset));
+  if (!kept && field.tag === LOCATION) scrub.found({ kind: 'block', name: 'location' });
+  return kept;
+}
+
+function keepsValue(tiff: Layout, field: Field, image: boolean, scrub: Scrub): boolean {
+  const kept = keepField(tiff, field, image, scrub.allow);
+  if (!kept) scrub.found({ kind: 'exif-field', tag: field.tag });
+  return kept;
+}
+
+function pruneDirectories(tiff: Layout, source: Directory[], scrub: Scrub) {
   const active = new Set<number>();
   // Children follow parents in the parsed order. Read backwards to drop pointers
   // to empty metadata directories, including empty thumbnail and location directories.
   const kept = source.toReversed().map(directory => {
     const fields = directory.fields.filter(field => {
-      if (!keepField(tiff, field, directory.image, allow)) return false;
-      if (!LINKS.has(field.tag)) return true;
-      return links(tiff, field, directory.image).some(({ offset }) => active.has(offset));
+      if (!keepsValue(tiff, field, directory.image, scrub)) return false;
+      return !LINKS.has(field.tag) || keepsLink(tiff, field, directory.image, active, scrub);
     });
     const next = active.has(directory.next) ? directory.next : 0;
     if (fields.length || next || directory.image) active.add(directory.start);
@@ -231,9 +243,9 @@ function pruneDirectories(tiff: Layout, source: Directory[], allow: ReadonlySet<
 }
 
 /** Keep original offsets but write into zeroed storage so directory padding and gaps cannot carry metadata. */
-export function stripTiff(bytes: Buffer, allow: ReadonlySet<number>, embedded = false): Buffer | undefined {
+export function stripTiff(bytes: Buffer, scrub: Scrub, embedded = false): Buffer | undefined {
   const tiff = layout(bytes);
-  const { retained, payload } = plan(tiff, embedded, allow);
+  const { retained, payload } = plan(tiff, embedded, scrub);
   if (embedded && !retained.some(({ fields }) => fields.some(field => !LINKS.has(field.tag)))) return undefined;
   let length = 8;
   for (const { directory, fields } of retained) length = Math.max(length, directory.start + 6 + 12 * fields.length);

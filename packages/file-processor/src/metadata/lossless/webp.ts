@@ -1,4 +1,4 @@
-import { malformed, scrubExif } from './exif.js';
+import { drop, malformed, scrubExif, trimmed, type Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const EXIF_FLAG = 0x08;
@@ -39,7 +39,7 @@ function frameRegion(data: Buffer, canvas: Dimensions): Dimensions {
 }
 
 /** An animation frame holds a chunk list of its own, so metadata can hide inside it. */
-function animationFrame(data: Buffer, metadata: WebpMetadata): Buffer {
+function animationFrame(data: Buffer, metadata: WebpMetadata, scrub: Scrub): Buffer {
   if (!metadata.animated || !metadata.canvas) return malformed();
   const region = frameRegion(data, metadata.canvas);
   const kept = [data.subarray(0, FRAME_HEADER)];
@@ -48,7 +48,7 @@ function animationFrame(data: Buffer, metadata: WebpMetadata): Buffer {
     if (frameChunks.some(chunk => chunk === type)) {
       if (kept.length === 3) return malformed();
       kept.push(data.subarray(start, end));
-    }
+    } else drop(scrub, `WebP ${type.trim()} chunk`);
     start = end;
   }
   metadata.frames += 1;
@@ -89,10 +89,12 @@ interface WebpMetadata {
   picture: Buffer[];
 }
 
-function webpExif(data: Buffer, metadata: WebpMetadata, allow: ReadonlySet<number>): Buffer | undefined {
-  if (!metadata.canvas || metadata.exifSeen) return malformed();
+function webpExif(data: Buffer, metadata: WebpMetadata, scrub: Scrub): Buffer | undefined {
+  if (!metadata.canvas) return malformed();
+  // Readers use the first EXIF block, so a later one is only leftover metadata.
+  if (metadata.exifSeen) return drop(scrub, 'second EXIF block');
   metadata.exifSeen = true;
-  const exif = scrubExif(data, allow);
+  const exif = scrubExif(data, scrub);
   metadata.hasExif = exif !== undefined;
   return exif ? buildChunk('EXIF', exif) : undefined;
 }
@@ -114,7 +116,7 @@ function markProfile(data: Buffer, metadata: WebpMetadata): void {
   metadata.profile = true;
 }
 
-function webpOutputChunk(bytes: Buffer, start: number, chunk: ReturnType<typeof webpChunk>, metadata: WebpMetadata, allow: ReadonlySet<number>): Buffer | undefined {
+function webpOutputChunk(bytes: Buffer, start: number, chunk: ReturnType<typeof webpChunk>, metadata: WebpMetadata, scrub: Scrub): Buffer | undefined {
   const { type, size, end } = chunk;
   const segment = bytes.subarray(start, end);
   const data = bytes.subarray(start + 8, start + 8 + size);
@@ -123,9 +125,9 @@ function webpOutputChunk(bytes: Buffer, start: number, chunk: ReturnType<typeof 
       markExtended(bytes, start, size, metadata);
       return segment;
     case 'EXIF':
-      return webpExif(data, metadata, allow);
+      return webpExif(data, metadata, scrub);
     case 'ANMF':
-      return animationFrame(data, metadata);
+      return animationFrame(data, metadata, scrub);
     case 'ANIM':
       markAnimation(size, metadata);
       return segment;
@@ -139,7 +141,7 @@ function webpOutputChunk(bytes: Buffer, start: number, chunk: ReturnType<typeof 
       metadata.picture.push(segment);
       return segment;
     default:
-      return undefined;
+      return drop(scrub, `WebP ${type.trim()} chunk`);
   }
 }
 
@@ -157,8 +159,17 @@ function assertWebpFlags(extended: Buffer | undefined, metadata: WebpMetadata): 
   if (metadata.alphaChunk && !(flags & 0x10)) malformed();
 }
 
-export function stripWebp(bytes: Buffer, allow: ReadonlySet<number>): Buffer {
-  if (bytes.length < 12 || bytes.readUInt32LE(4) !== bytes.length - 8) return malformed();
+/** The RIFF size says where the picture ends. A size past the end means the file is cut short. */
+function riffBytes(bytes: Buffer, scrub: Scrub): Buffer {
+  if (bytes.length < 12) return malformed();
+  const end = 8 + bytes.readUInt32LE(4);
+  if (end < 12 || end > bytes.length) return malformed();
+  trimmed(scrub, bytes.length - end);
+  return bytes.subarray(0, end);
+}
+
+export function stripWebp(input: Buffer, scrub: Scrub): Buffer {
+  const bytes = riffBytes(input, scrub);
   const chunks: Buffer[] = [bytes.subarray(0, 12)];
   const metadata: WebpMetadata = {
     exifSeen: false, hasExif: false, profile: false, animated: false, frames: 0, alphaChunk: false, picture: [],
@@ -168,7 +179,7 @@ export function stripWebp(bytes: Buffer, allow: ReadonlySet<number>): Buffer {
     count += 1;
     if (count > 65_536) return malformed();
     const chunk = webpChunk(bytes, start);
-    const output = webpOutputChunk(bytes, start, chunk, metadata, allow);
+    const output = webpOutputChunk(bytes, start, chunk, metadata, scrub);
     if (output) chunks.push(output);
     start = chunk.end;
   }

@@ -1,4 +1,4 @@
-import { malformed } from './exif.js';
+import { drop, malformed, trimmed, type Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 function colorTableLength(flags: number): number {
@@ -73,7 +73,13 @@ function gifBlock(bytes: Buffer, start: number): { keep: boolean; end: number; i
   return malformed();
 }
 
-export function stripGif(bytes: Buffer): Buffer {
+/** The block's bytes when it stays in the file. */
+function keptBlock(bytes: Buffer, start: number, { keep, end }: { keep: boolean; end: number }, scrub: Scrub): Buffer | undefined {
+  if (keep) return bytes.subarray(start, end);
+  return drop(scrub, bytes[start + 1] === 0xfe ? 'GIF comment' : 'GIF application block');
+}
+
+export function stripGif(bytes: Buffer, scrub: Scrub): Buffer {
   if (bytes.length < 13) return malformed();
   let start = 13 + colorTableLength(bytes[10]!);
   const chunks = [bytes.subarray(0, start)];
@@ -82,11 +88,13 @@ export function stripGif(bytes: Buffer): Buffer {
   while (start < bytes.length && bytes[start] !== 0x3b) {
     count += 1;
     if (count > 65_536) return malformed();
-    const { keep, end, image } = gifBlock(bytes, start);
-    if (keep) chunks.push(bytes.subarray(start, end));
-    if (image) hasImage = true;
-    start = end;
+    const block = gifBlock(bytes, start);
+    const kept = keptBlock(bytes, start, block, scrub);
+    if (kept) chunks.push(kept);
+    if (block.image) hasImage = true;
+    start = block.end;
   }
-  if (!hasImage || start + 1 !== bytes.length) return malformed();
-  return Buffer.concat([...chunks, bytes.subarray(start)]);
+  if (!hasImage || bytes[start] !== 0x3b) return malformed();
+  trimmed(scrub, bytes.length - start - 1);
+  return Buffer.concat([...chunks, bytes.subarray(start, start + 1)]);
 }
