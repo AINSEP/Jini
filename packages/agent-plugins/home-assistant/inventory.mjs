@@ -57,10 +57,16 @@ export function isAutomation(domain) {
   return domain === 'scene' || domain === 'script';
 }
 
+// RegExp.test turns a missing id into the string "undefined", which would give every entity without a
+// registry entry the same grant.
+function registryName(entry, id) {
+  return typeof entry.id === 'string' && registryId.test(entry.id) ? entry.id : id;
+}
+
 export function controlScope(entity) {
   if (!entity?.reading || entity.disabled) return undefined;
   const { id, domain, entry, deviceId, areaId, attributes } = entity;
-  const resourceId = registryId.test(entry.id) ? entry.id : id;
+  const resourceId = registryName(entry, id);
   if (isAutomation(domain)) return { resource: `entity:${resourceId}`, collection: null };
   // Arrays in the membership attributes identify groups. Never power groups with a single-device grant.
   if (!powerDomains.has(domain) || isGroup(entry, attributes)) return undefined;
