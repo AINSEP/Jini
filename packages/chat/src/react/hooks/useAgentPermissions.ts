@@ -4,6 +4,8 @@ import {
   type SavedAgentPermissions,
 } from '@jini-ai/agent-runtime/agent-permissions';
 import type { NativeCapabilities, NativeToolPolicyInput } from '@jini-ai/core/contracts/agents';
+import { errorMessageOf } from '@jini-ai/core/primitives';
+import { sanitizeUntrustedText } from '@jini-ai/core/text';
 
 import type { ChatPermissionsPort } from '../components/ChatSettingsDialog.hooks.js';
 
@@ -35,7 +37,7 @@ export type AgentPermissionsController = ChatPermissionsPort & {
 type Failure = { message: string; reason: string };
 
 const failureOf = (message: string, cause: unknown): Failure =>
-  ({ message, reason: cause instanceof Error ? cause.message : String(cause) });
+  ({ message, reason: sanitizeUntrustedText({ text: errorMessageOf({ error: cause }) }) });
 
 /** Load, reload and save the stored switches. A reply from before the latest request is dropped. */
 function useStoredAgentPermissions(store: AgentPermissionsStore) {

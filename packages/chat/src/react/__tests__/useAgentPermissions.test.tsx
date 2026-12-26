@@ -22,3 +22,14 @@ it('says why the switches could not be read', async () => {
     .toBe('Could not load Agent permissions: settings.json is not readable'));
   expect(view.result.current.enabled).toBe(false);
 });
+
+it('removes credentials and control sequences from a failed save', async () => {
+  const store = {
+    load: async () => ({}),
+    save: async () => { throw new Error(`Write was refused; password=fixture-secret ${String.fromCharCode(27)}[31mretry`); },
+  };
+  const view = renderHook(() => useAgentPermissions({ store }));
+  await waitFor(() => expect(view.result.current.canEdit).toBe(true));
+  await act(async () => view.result.current.onChange({ key: 'shell', enabled: false }));
+  expect(view.result.current.error).toBe('Could not save Agent permissions: Write was refused; password=[redacted] retry');
+});
