@@ -1,6 +1,6 @@
 import { ToolInputError } from '@jini-ai/core';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
-import { scanHtmlEmbeds } from '../widgets/html/html-embeds.js';
+import { scanHtmlEmbeds, type PageHtmlEmbedRef } from '../widgets/html/html-embeds.js';
 import { isPlausibleMediaRefId } from '../widgets/markers/media-reference.js';
 
 /** Inspect rendered markup, leaving widget placement JSON to its existing resolver. */
@@ -33,14 +33,22 @@ export function requirePageAuthoringHtml({ html }: { html: string }, _options = 
   return html;
 }
 
-/** Share the renderer's marker parsing and reference syntax before persisting new page HTML. */
-export function assertPageMediaReferences({ html }: { html: string }, _options = {}): void {
+/** Resolve each marker in the current workspace, using the same media source and variant lookup as rendering. */
+export type PageMediaEmbedLookup = (required: { workspaceId: string; ref: PageHtmlEmbedRef }) => Promise<boolean>;
+
+/** Share the renderer's marker parsing and reject unavailable assets when the host binds its lookup. */
+export async function assertPageMediaReferences({ html, workspaceId, resolveMediaEmbed }: {
+  html: string; workspaceId: string; resolveMediaEmbed?: PageMediaEmbedLookup | undefined;
+}, _options = {}): Promise<void> {
   for (const ref of scanHtmlEmbeds({ html })) {
     if (ref.type !== 'media') continue;
     const variant = ref.config?.variant;
     if (!isPlausibleMediaRefId({ value: ref.id ?? ref.slug }) ||
         (variant !== undefined && !isPlausibleMediaRefId({ value: ref.variant }))) {
       throw new ToolInputError({ message: 'A media embed needs a valid asset ID or slug and, if supplied, a valid variant. Copy the embed code from the media library.' });
+    }
+    if (resolveMediaEmbed && !await resolveMediaEmbed({ workspaceId, ref })) {
+      throw new ToolInputError({ message: 'A media asset or its selected variant is unavailable in this workspace. Choose a current asset from the media library.' });
     }
   }
 }

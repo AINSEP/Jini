@@ -1,3 +1,4 @@
+import type { PageMediaEmbedLookup } from "../authoring-html.js";
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { InMemoryPagesHtmlDocumentStore } from "../html-document-store.memory.js";
@@ -29,7 +30,7 @@ const htmlBody = `<main><div data-embed-config='{"type":"media","id":"asset-7"}'
 const post: PostRecord = { ...key, kind: "page", title: "Page", slug: "page", bodyJson: docBody,
   bodyFormat: "doc", bodyHtml: null, status: "draft", version: 7, updatedAt: before };
 
-function setup(row: PostRecord, actorId?: string) {
+function setup(row: PostRecord, actorId?: string, resolveMediaEmbed?: PageMediaEmbedLookup) {
   let n = 0;
   const InMemoryPostRepo = bindInMemoryPostRepo({ nowIso: () => now, newId: () => `revision-${++n}`,
     hashJsonText: text => createHash("sha256").update(text).digest("hex"), createEvidence: createMediaAccessEvidence });
@@ -39,7 +40,7 @@ function setup(row: PostRecord, actorId?: string) {
   const validatePluginEmbeds = vi.fn(async (_input: { workspaceId: string; html: string }) => [{ code: "fixture-warning", message: "Review page embed" }]);
   const report = () => {};
   const deps = {
-    repo, entryRefsRepo, validatePluginEmbeds, outbox: {
+    repo, entryRefsRepo, validatePluginEmbeds, resolveMediaEmbed, outbox: {
       enqueue, claimPending: async () => [], markDelivered: async () => {}, markFailed: async () => {},
     },
     clock: { nowMs: () => Date.parse(now) }, reportUnindexedRef: report,
@@ -50,7 +51,10 @@ function setup(row: PostRecord, actorId?: string) {
 }
 
 it("rejects unusable media markers before conversion or save leaves a revision", async () => {
-  const { store, repo } = setup(post);
+  const { store, repo } = setup(post, undefined, async ({ workspaceId, ref }) => {
+    expect(workspaceId).toBe(key.workspaceId);
+    return ref.id === "asset-7" && ref.variant === null;
+  });
   const missing = `<div data-embed-config='{"type":"media","slug":""}'></div>`;
   const invalidVariant = `<div data-embed-config='{"type":"media","id":"asset-7","variant":"bad/name"}'></div>`;
   await expect(store.ensureHtmlFormat({ seedHtml: missing })).rejects.toThrow("A media embed needs a valid asset ID or slug");
@@ -58,6 +62,8 @@ it("rejects unusable media markers before conversion or save leaves a revision",
   await store.ensureHtmlFormat({ seedHtml: htmlBody });
   expect(await store.read()).toBe(htmlBody);
   await expect(store.write({ html: invalidVariant })).rejects.toThrow("A media embed needs a valid asset ID or slug");
+  const missingAsset = `<div data-embed-config='{"type":"media","id":"gone"}'></div>`;
+  await expect(store.write({ html: missingAsset })).rejects.toThrow("unavailable in this workspace");
   expect(await store.read()).toBe(htmlBody);
   expect((await repo.findById(key))?.version).toBe(8);
 });

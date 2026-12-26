@@ -1,4 +1,4 @@
-import { assertPageMediaReferences } from './authoring-html.js';
+import { assertPageMediaReferences, type PageMediaEmbedLookup } from './authoring-html.js';
 import { ledgerActorKind, postEventActor } from "../core/mutation-actor.js";
 import type { PluginEmbedDiagnostic, PagesHtmlDocumentStoreScope, PagesHtmlDocumentStorePort, PageHtmlInverse } from "@jini-ai/core/contracts/site/page-html-store";
 import { nowIso as clockNowIso, type Clock as ClockPort, type UUID } from "@jini-ai/core/primitives";
@@ -50,6 +50,8 @@ export interface PageHtmlStatements {
   transaction<T>(required: { fn: () => Promise<T> }, optional?: Record<string, never>): Promise<T>;
 }
 export interface PagesHtmlDocumentStoreDeps {
+  /** Use the host’s rendering lookup to refuse unresolved assets or variants before saving. */
+  resolveMediaEmbed?: PageMediaEmbedLookup | undefined;
   validatePluginEmbeds?: (input: { workspaceId: string; html: string }) => Promise<readonly PluginEmbedDiagnostic[]>;
   widgetSlugLookup?: WidgetSlugLookupPort;
   statements: PageHtmlStatements;
@@ -279,7 +281,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       return;
     }
 
-    assertPageMediaReferences({ html: seedHtml });
+    await assertPageMediaReferences({ html: seedHtml, workspaceId: this.scope.workspaceId, resolveMediaEmbed: this.deps.resolveMediaEmbed });
     this.pluginWarnings = await readPageEmbedWarnings({ html: seedHtml, scope: this.scope, deps: this.deps });
     const nextVersion = row.version + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });
@@ -402,7 +404,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       if (!current || !this.allowedKinds.has(current.kind as PostKind)) return 0;
       if (current.version !== expectedVersion || current.body_format !== "html" || current.deleted_at) return 0;
       if (current.body_html === html) return null;
-      assertPageMediaReferences({ html });
+      await assertPageMediaReferences({ html, workspaceId: this.scope.workspaceId, resolveMediaEmbed: this.deps.resolveMediaEmbed });
       const changes = await this.updateThisRow(
         { body_html: html, version: nextVersion, updated_at: updatedAt },
         { version: expectedVersion, liveHtmlOnly: true }
