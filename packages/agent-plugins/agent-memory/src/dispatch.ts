@@ -12,9 +12,17 @@ interface MemoryCapability {
   readonly principal: ToolExecutionContext['principal'];
 }
 
+/** What an admitted write call changes, shown on the host's confirmation prompt. */
+function affectedResources(id: string, input: Readonly<Record<string, unknown>>): readonly string[] {
+  if (id === 'memory_update_preferences' || id === 'memory_update_protection') return ['memory:settings'];
+  if (id === 'memory_purge_data') return ['memory:all'];
+  return [`memory:${String(input.type)}:${typeof input.id === 'string' ? input.id : 'new'}`];
+}
+
 export function memoryTool(id: string) {
   function withWorkspace(workspace?: MemoryCapability) {
     return {
+      describeAffectedResources: ({ input }: { input: Readonly<Record<string, unknown>> }) => affectedResources(id, input),
       async invoke({ input, signal, capabilities }: {
         input: unknown; signal?: AbortSignal; capabilities?: { memory?: MemoryCapability };
       }) {
