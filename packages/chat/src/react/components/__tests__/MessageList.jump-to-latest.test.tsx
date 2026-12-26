@@ -22,6 +22,7 @@ function overflowingList(initial: ChatMessage[] = messages) {
 }
 
 function scrollList(el: HTMLElement, top: number) {
+  fireEvent.wheel(el, { deltaY: top - el.scrollTop });
   el.scrollTop = top;
   fireEvent.scroll(el);
 }
@@ -101,6 +102,79 @@ describe('MessageList "Jump to latest"', () => {
     el.scrollTop = 120;
     rerender(<MessageList messages={[...messages, { id: '3', role: 'assistant', content: 'more', runStatus: 'running' }]} scrollIntent />);
     expect(el.scrollTop).toBe(300);
+  });
+
+  it('keeps following through programmatic movement, viewport resize and the final render', () => {
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { observers.push(callback); }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const { el, rerender } = overflowingList();
+      scrollList(el, 200);
+      // A focus change or browser scroll anchor can move the offset with no input.
+      el.scrollTop = 60;
+      fireEvent.scroll(el);
+      expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+
+      Object.defineProperty(el, 'clientHeight', { value: 150 });
+      act(() => { observers[0]?.([], {} as ResizeObserver); });
+      expect(el.scrollTop).toBe(300);
+      // A delayed scroll event can arrive after the browser clamps the offset.
+      el.scrollTop = 150;
+      fireEvent.scroll(el);
+      Object.defineProperty(el, 'scrollHeight', { value: 360 });
+      rerender(<MessageList messages={[messages[0]!, { ...messages[1]!, content: 'final reply' }]} />);
+      expect(el.scrollTop).toBe(360);
+      expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('recognizes a wheel scroll when the compositor moves the offset before delivering input', () => {
+    const { el } = overflowingList();
+    scrollList(el, 200);
+    el.scrollTop = 190;
+    fireEvent.wheel(el, { deltaY: -10 });
+    fireEvent.scroll(el);
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+  });
+
+  it('pauses for Page Up from a message link but ignores keys handled by a field', () => {
+    const { el } = overflowingList();
+    scrollList(el, 200);
+    const field = document.createElement('textarea');
+    const link = document.createElement('a');
+    link.href = '#details';
+    el.append(field, link);
+    field.focus();
+    fireEvent.keyDown(field, { key: 'PageUp' });
+    el.scrollTop = 170;
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    link.focus();
+    fireEvent.keyDown(link, { key: 'PageUp' });
+    el.scrollTop = 60;
+    fireEvent.scroll(el);
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+  });
+
+  it('pauses for keyboard and touch scrolling and resumes when returning to the latest', () => {
+    const { el } = overflowingList();
+    scrollList(el, 200);
+    fireEvent.keyDown(el, { key: 'PageUp' });
+    el.scrollTop = 80;
+    fireEvent.scroll(el);
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+
+    fireEvent.touchStart(el, { touches: [{ clientY: 170 }] });
+    fireEvent.touchMove(el, { touches: [{ clientY: 60 }] });
+    el.scrollTop = 200;
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
   });
 
   it('hides when the user sends a new message from a scrolled-up position', () => {

@@ -6,7 +6,11 @@ import { t } from "../roles-i18n.js";
 import type { useRolesState } from "./use-roles-state.hooks.js";
 import type { useRolesMutations } from "./use-roles-mutations.hooks.js";
 
-/** The shape `onDeleteRole`/`onDeletePolicy` both repeat: guard on nothing pending, set the shared
+/** Keep the row locked across its delete and clear only the confirmation owned by this call.
+ * List invalidation is handled by the mutation so every observer reads the same snapshot.
+ *
+ * Rationale from the previous shared busy-row state:
+ * The shape `onDeleteRole`/`onDeletePolicy` both repeat: guard on nothing pending, set the shared
  *  `rowSavingId`/`rowError` pair keyed by the row's own id (deliberately not a fit for
  *  `useAsyncAction` — see that file's own header on why a busy-row-id, not a boolean, is a
  *  different shape), delete, and always clear both the saving flag and the pending selection in
@@ -27,34 +31,36 @@ import type { useRolesMutations } from "./use-roles-mutations.hooks.js";
  *  `onDeleteRole`/`onDeletePolicy` below) since only the caller knows which pending-selection state
  *  it owns. */
 async function runRowDelete(
-  { id, mutate, setRowSavingId, setRowError, clearPending, describeError }: {
+  { id, kind, mutate, pendingWrites, setRowError, clearPending, describeError }: {
     id: string;
+    kind: "role" | "policy";
     mutate: (required: { input: string }) => Promise<unknown>;
-    setRowSavingId: Dispatch<SetStateAction<string | null>>;
+    pendingWrites: ReturnType<typeof useRolesState>["pendingWrites"];
     setRowError: (message: string | null) => void;
     clearPending: () => void;
     describeError: (e: unknown) => string;
   },
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  setRowSavingId(id);
+  const release = pendingWrites.start(kind, id);
+  if (!release) return;
   setRowError(null);
   try {
     await mutate({ input: id });
   } catch (e) {
     setRowError(describeError(e));
   } finally {
-    setRowSavingId((current) => (current === id ? null : current));
+    release();
     clearPending();
   }
 }
 
 export function createPolicyActions(
   {
-    setRowError, setEditingPolicyId, setEditingPolicyName, setEditingPolicyDescription, setRowSavingId, savePolicyMutation, editingPolicyName,
+    setRowError, setEditingPolicyId, setEditingPolicyName, setEditingPolicyDescription, pendingWrites, savePolicyMutation, editingPolicyName,
     editingPolicyDescription, editingPolicyVersion, setEditingPolicyVersion, locale, errors, pendingPolicyDelete, deletePolicyMutation, setPendingPolicyDelete,
   }:
-    Pick<ReturnType<typeof useRolesState>, "setRowError" | "setEditingPolicyId" | "setEditingPolicyName" | "setEditingPolicyDescription" | "setRowSavingId"
+    Pick<ReturnType<typeof useRolesState>, "setRowError" | "setEditingPolicyId" | "setEditingPolicyName" | "setEditingPolicyDescription" | "pendingWrites"
     | "editingPolicyName" | "editingPolicyDescription" | "editingPolicyVersion" | "setEditingPolicyVersion" | "locale" | "errors" | "pendingPolicyDelete" | "setPendingPolicyDelete"> &
     Pick<ReturnType<typeof useRolesMutations>, "savePolicyMutation" | "deletePolicyMutation">
 ) {
@@ -69,7 +75,8 @@ export function createPolicyActions(
   /** Same settle-time guard as `onSaveRole` above, keyed on `policyId` instead of `roleId` — see
    *  that function's comment for why. */
   async function onSavePolicy({ policyId }: { policyId: string }, _optional: Record<string, never> = {}) {
-    setRowSavingId(policyId);
+    const release = pendingWrites.start("policy", policyId);
+    if (!release) return;
     setRowError(null);
     try {
       await savePolicyMutation.mutate({ input: { policyId, name: editingPolicyName, description: editingPolicyDescription, expectedVersion: editingPolicyVersion } });
@@ -80,7 +87,7 @@ export function createPolicyActions(
         : undefined;
       setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to update policy" }), locale, errors }), discardEdit);
     } finally {
-      setRowSavingId((current) => (current === policyId ? null : current));
+      release();
     }
   }
 
@@ -91,8 +98,9 @@ export function createPolicyActions(
     const policy = pendingPolicyDelete;
     await runRowDelete({
       id: policy.id,
+      kind: "policy",
       mutate: deletePolicyMutation.mutate,
-      setRowSavingId,
+      pendingWrites,
       setRowError,
       clearPending: () => setPendingPolicyDelete((current) => (current?.id === policy.id ? null : current)),
       describeError: (e) => describeApiError({ e, fallback: t({ locale: locale, key: "failed to delete policy" }), locale, errors }),
@@ -104,11 +112,11 @@ export function createPolicyActions(
 export function createRoleActions(
   {
     createRoleMutation, roleName, setRoleName, createPolicyMutation, policyName, policyDescription, setPolicyName, setPolicyDescription, setRowError,
-    setEditingRoleId, setEditingRoleName, setRowSavingId, saveRoleMutation, editingRoleName, editingRoleVersion, setEditingRoleVersion, locale, errors, pendingRoleDelete, deleteRoleMutation, setPendingRoleDelete,
+    setEditingRoleId, setEditingRoleName, pendingWrites, saveRoleMutation, editingRoleName, editingRoleVersion, setEditingRoleVersion, locale, errors, pendingRoleDelete, deleteRoleMutation, setPendingRoleDelete,
   }:
     Pick<ReturnType<typeof useRolesMutations>, "createRoleMutation" | "createPolicyMutation" | "saveRoleMutation" | "deleteRoleMutation"> &
     Pick<ReturnType<typeof useRolesState>, "roleName" | "setRoleName" | "policyName" | "policyDescription" | "setPolicyName" | "setPolicyDescription"
-    | "setRowError" | "setEditingRoleId" | "setEditingRoleName" | "setRowSavingId" | "editingRoleName" | "editingRoleVersion" | "setEditingRoleVersion" | "locale" | "errors" | "pendingRoleDelete" | "setPendingRoleDelete">
+    | "setRowError" | "setEditingRoleId" | "setEditingRoleName" | "pendingWrites" | "editingRoleName" | "editingRoleVersion" | "setEditingRoleVersion" | "locale" | "errors" | "pendingRoleDelete" | "setPendingRoleDelete">
 ) {
   async function onCreateRole(e: React.FormEvent) {
     e.preventDefault();
@@ -128,7 +136,10 @@ export function createRoleActions(
     setEditingRoleVersion(role.version);
   }
 
-  /** `setEditingRoleId`/`setRowSavingId`'s settle-time writes (2026-09-05 fix, same bug class as
+  /** Close only the editor that saved. The per-row lock also releases only this call's row.
+   *
+   * Rationale from the previous shared busy-row state:
+   * `setEditingRoleId`/`setRowSavingId`'s settle-time writes (2026-09-05 fix, same bug class as
    *  `use-sites.hooks.ts`'s `activate`/`use-themes.hooks.ts`'s `activate`/`download`/
    *  `use-theme-explore.hooks.ts`'s rename) are functional updates keyed on THIS call's own
    *  `roleId`, not a blind `setEditingRoleId(null)`/`setRowSavingId(null)`: nothing gates a second
@@ -137,7 +148,8 @@ export function createRoleActions(
    *  would close a DIFFERENT, still-open and unsaved row's inline edit UI out from under the
    *  operator the moment this stale call finally settles. */
   async function onSaveRole({ roleId }: { roleId: string }, _optional: Record<string, never> = {}) {
-    setRowSavingId(roleId);
+    const release = pendingWrites.start("role", roleId);
+    if (!release) return;
     setRowError(null);
     try {
       await saveRoleMutation.mutate({ input: { roleId, name: editingRoleName, expectedVersion: editingRoleVersion } });
@@ -148,7 +160,7 @@ export function createRoleActions(
         : undefined;
       setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to rename role" }), locale, errors }), discardEdit);
     } finally {
-      setRowSavingId((current) => (current === roleId ? null : current));
+      release();
     }
   }
 
@@ -168,8 +180,9 @@ export function createRoleActions(
     const role = pendingRoleDelete;
     await runRowDelete({
       id: role.id,
+      kind: "role",
       mutate: deleteRoleMutation.mutate,
-      setRowSavingId,
+      pendingWrites,
       setRowError,
       clearPending: () => setPendingRoleDelete((current) => (current?.id === role.id ? null : current)),
       describeError: (e) => describeApiError({ e, fallback: t({ locale: locale, key: "failed to delete role" }), locale, errors }),

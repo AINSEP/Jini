@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
@@ -99,8 +99,10 @@ describe('MessageList', () => {
     Object.defineProperty(el, 'clientHeight', { value: 100, configurable: true });
 
     // The user scrolls up to read earlier history.
+    el.scrollTop = 200;
+    fireEvent.wheel(el, { deltaY: -200 });
     el.scrollTop = 0;
-    el.dispatchEvent(new Event('scroll'));
+    fireEvent.scroll(el);
 
     // A new streaming chunk lands: `messages` changes identity and `scrollIntent` flips true again,
     // exactly like a live tool-call status update reconciling onto the streaming assistant message.
@@ -119,8 +121,10 @@ describe('MessageList', () => {
       const el = view.container.querySelector('.jini-message-list') as HTMLDivElement;
       Object.defineProperty(el, 'scrollHeight', { value: 300, configurable: true });
       Object.defineProperty(el, 'clientHeight', { value: 100, configurable: true });
+      el.scrollTop = 200;
+      fireEvent.wheel(el, { deltaY: -200 });
       el.scrollTop = 0;
-      el.dispatchEvent(new Event('scroll'));
+      fireEvent.scroll(el);
       return { ...view, el };
     }
 
@@ -231,8 +235,9 @@ describe('MessageList', () => {
       el.scrollTop = 200;
 
       // The user scrolls away from the bottom to read earlier history.
+      fireEvent.wheel(el, { deltaY: -200 });
       el.scrollTop = 0;
-      el.dispatchEvent(new Event('scroll'));
+      fireEvent.scroll(el);
 
       // Some unrelated row grows.
       Object.defineProperty(el, 'scrollHeight', { value: 600, configurable: true });
