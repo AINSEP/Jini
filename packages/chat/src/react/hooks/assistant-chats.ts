@@ -11,7 +11,7 @@ import type { AssistantConversation } from "../../core/assistant-client/messages
 import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, SaveOutcome, MessageSaveResult, UseAssistantChatsOptions } from "./assistant-chats-contracts.js";
 import { useForkFromMessage } from "./fork-from-message.js";
 import { createChatQueueMemory } from "../features/chat-pane/hooks/queue-memory.js";
-import { createAssistantSaveAttempts, type SaveWithRetry } from './assistant-chat-save-attempts.js';
+import { createAssistantSaveAttempts, summarizeFlushOutcomes, type SaveWithRetry } from './assistant-chat-save-attempts.js';
 
 const logger = createConsoleLogger({ prefix: "chat" });
 
@@ -27,35 +27,6 @@ export function createAssistantChatsClient({ ports }: { ports: AssistantChatsCli
     resolveRememberedConversation: (required: Parameters<typeof resolveRememberedConversation>[0], _options: Record<string, never> = {}) => resolveRememberedConversation(required),
     useAssistantChats: ({ port }: { port: AssistantChatsPort }, options: UseAssistantChatsOptions = {}) => useAssistantChats({ port, ports, saveWithRetry: attempts.saveWithRetry }, options),
   };
-}
-
-/**
- * Decides what a settled batch of message-save outcomes means for `flush`'s bookkeeping: which
- * write keys (`messageWriteKey`) should be released back to `written` for a future delta to retry, and whether a
- * fresh conversation-list read is warranted. Pulled out of `flush`'s `Promise.all(...).then(...)`
- * continuation (2026-08-06, complexity pass) so this decision is directly assertable with a plain
- * array of outcomes — no port, no timers, no React state.
- *
- * `shouldRefresh` composes the original `if (some saved) … else if (isConversationStillActive &&
- * some missing) …` as one OR: the "saved" branch fires unconditionally, so ORing it with the
- * "missing" branch (itself gated on `isConversationStillActive`) reproduces the original
- * if/else-if exactly — the else-if only ever mattered when the first condition was already false.
- *
- * @param isConversationStillActive - `activeIdRef.current === conversationId` at the moment the
- *   batch settled — a `"missing"` outcome only warrants a refresh while the pane this write
- *   belonged to is still the one on screen; see `flush`'s own call site for why.
- */
-function summarizeFlushOutcomes(
-  results: readonly { message: ChatMessage; outcome: SaveOutcome }[],
-  isConversationStillActive: boolean,
-): { idsToRelease: string[]; shouldRefresh: boolean } {
-  const idsToRelease = results
-    .filter((result) => result.outcome === "exhausted" || result.outcome === "missing")
-    .map((result) => messageWriteKey({ message: result.message }, {}));
-  const shouldRefresh =
-    results.some((result) => result.outcome === "saved") ||
-    (isConversationStillActive && results.some((result) => result.outcome === "missing"));
-  return { idsToRelease, shouldRefresh };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { messageWriteKey } from "../../core/assistant-client/messages.js";
 import type { ChatMessage } from "../../core/messages.js";
 import type { AssistantChatsClientPorts, AssistantChatsPort, AttemptResult, SaveOutcome } from "./assistant-chats-contracts.js";
 
@@ -195,4 +196,33 @@ export function createAssistantSaveAttempts({ ports }: { ports: AssistantChatsCl
       attemptSave(ports, port, conversationId, message, attempt, isDisposed),
     saveWithRetry: (port, conversationId, message, isDisposed, onError) => saveWithRetry(ports, port, conversationId, message, isDisposed, onError),
   };
+}
+
+/**
+ * Decides what a settled batch of message-save outcomes means for `flush`'s bookkeeping: which
+ * write keys (`messageWriteKey`) should be released back to `written` for a future delta to retry, and whether a
+ * fresh conversation-list read is warranted. Pulled out of `flush`'s `Promise.all(...).then(...)`
+ * continuation (2026-08-06, complexity pass) so this decision is directly assertable with a plain
+ * array of outcomes — no port, no timers, no React state.
+ *
+ * `shouldRefresh` composes the original `if (some saved) … else if (isConversationStillActive &&
+ * some missing) …` as one OR: the "saved" branch fires unconditionally, so ORing it with the
+ * "missing" branch (itself gated on `isConversationStillActive`) reproduces the original
+ * if/else-if exactly — the else-if only ever mattered when the first condition was already false.
+ *
+ * @param isConversationStillActive - `activeIdRef.current === conversationId` at the moment the
+ *   batch settled — a `"missing"` outcome only warrants a refresh while the pane this write
+ *   belonged to is still the one on screen; see `flush`'s own call site for why.
+ */
+export function summarizeFlushOutcomes(
+  results: readonly { message: ChatMessage; outcome: SaveOutcome }[],
+  isConversationStillActive: boolean,
+): { idsToRelease: string[]; shouldRefresh: boolean } {
+  const idsToRelease = results
+    .filter((result) => result.outcome === "exhausted" || result.outcome === "missing")
+    .map((result) => messageWriteKey({ message: result.message }, {}));
+  const shouldRefresh =
+    results.some((result) => result.outcome === "saved") ||
+    (isConversationStillActive && results.some((result) => result.outcome === "missing"));
+  return { idsToRelease, shouldRefresh };
 }
