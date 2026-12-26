@@ -30,6 +30,10 @@ export const AGENT_PERMISSION_SWITCHES: readonly AgentPermissionSwitch[] = Objec
     Object.freeze({ key, label: NATIVE_CAPABILITY_LABELS[key]!, description: DESCRIPTIONS[key] })),
 );
 
+/** The eight switch names by capability, for a host that draws its own settings screen. */
+export const AGENT_PERMISSION_LABELS = Object.freeze({ ...NATIVE_CAPABILITY_LABELS }) as
+  Readonly<Record<keyof NativeCapabilities, string>>;
+
 /** The full set a saved record means. Absent switches take the local default (on); a stored value
  * that is not literally `true` stays off. Pure, O(1) over the fixed switch list.
  * @example grantedAgentCapabilities({ saved: { shell: false } }).shell === false

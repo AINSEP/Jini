@@ -75,6 +75,8 @@ function refused(result: Readonly<Record<string, unknown>>): DeleteApprovalDecis
  * are on. Personal tools that spend, post, send or delete ask through the same gate federated tools
  * use. Every native delete asks again: it offers no "allow for this chat" or "always allow".
  * A launch whose CLI cannot ask still reports `personal_tool_approval_unsupported`; no port changes that.
+ * A scheduled or background run passes `approvals: 'unattended'` to `run()`, so it does not wait on a
+ * card nobody sees. To give only some runs these cards, pass the result as that run's `approvals`.
  * @example createAgentExecutor(required, { ...createAgentPermissionApprovals({ humanConfirm, surfaceExchanges, contextFor }) })
  */
 export function createAgentPermissionApprovals<Context extends FederatedConfirmationContext, Exchanges>(
