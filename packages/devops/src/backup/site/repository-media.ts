@@ -50,7 +50,7 @@ function plannedObject(source: RepositoryMediaSource, input: RepositoryMediaObje
   };
 }
 
-export async function planRepositoryMedia(sources: SiteBackupSources): Promise<PlannedObject[] | undefined> {
+export async function planRepositoryMedia(sources: Pick<SiteBackupSources, "repositoryMedia" | "mediaUploadsDir" | "isMediaRemote">): Promise<PlannedObject[] | undefined> {
   const source = sources.repositoryMedia;
   if (!source || (sources.mediaUploadsDir !== null && !await sources.isMediaRemote?.())) return undefined;
   const byPath = new Map<string, PlannedObject>();
