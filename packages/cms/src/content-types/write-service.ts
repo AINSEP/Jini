@@ -413,9 +413,7 @@ export async function updateContentTypeFields(required: UpdateContentTypeFieldsR
   const now = kernelNowIso({ clock: deps.clock });
   const updated: ContentTypeRecord = { ...current, fields: after, label: input.label ?? current.label, version: current.version + 1 };
   // A save that changes nothing keeps the version, so another editor's expectedVersion stays valid.
-  if (canonicalJson({ value: [before, current.label] }) === canonicalJson({ value: [after, updated.label] })) {
-    return { ok: true, value: { contentType: current } };
-  }
+  const unchanged = canonicalJson({ value: [before, current.label] }) === canonicalJson({ value: [after, updated.label] });
 
   try {
     await deps.repo.transaction({
@@ -428,13 +426,15 @@ export async function updateContentTypeFields(required: UpdateContentTypeFieldsR
         if (inTx?.version !== current.version) {
           throw new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${inTx?.version ?? "none"}` });
         }
-        await persistWithRevision({ deps, input, op: "field-change", row: updated, recordedAt: now });
+        if (!unchanged) await persistWithRevision({ deps, input, op: "field-change", row: updated, recordedAt: now });
       }
     });
   } catch (err) {
     if (err instanceof VersionConflictError || err instanceof EntityNotLiveError) return { ok: false, error: err };
     throw err;
   }
+
+  if (unchanged) return { ok: true, value: { contentType: current } };
 
   await deps.indexProvisioner.applyFieldIndexTransitions({
     workspaceId: input.workspaceId,
