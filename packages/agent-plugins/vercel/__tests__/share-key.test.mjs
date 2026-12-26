@@ -15,7 +15,10 @@ function store(fetch) {
 }
 
 test("the injected .alpha.zip share key uploads and keeps its public URL", async () => {
-  const s = await store(async () => new Response(JSON.stringify({ url: `${origin}/${key}` }), { status: 200 }));
+  const s = await store(async (_url, init) => {
+    assert.equal(new Headers(init.headers).get("x-cache-control-max-age"), "60");
+    return new Response(JSON.stringify({ url: `${origin}/${key}` }), { status: 200 });
+  });
   assert.deepEqual(await s.upload({ key, bytes: new Uint8Array([1]), headers: {} }), { url: `${origin}/${key}?download=1` });
 });
 

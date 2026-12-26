@@ -57,7 +57,7 @@ import {
   createTerminalRunTracker,
   createTerminalRunUntracker,
 } from './run-lifecycle-timers.js';
-import { createDropStoredRunsMethod, type DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
+import { createDropStoredRunsMethod, type DropStoredRunsOptions, type DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
 import type { RunWatchdogOptions } from './run-watchdog.js';
 import {
   createRunCancelMethod,
@@ -67,7 +67,7 @@ import {
   createRunWaitForTerminalMethod,
 } from './run-lifecycle-transitions.js';
 
-export type { DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
+export type { DropStoredRunsOptions, DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
 
 export interface StartRunInput {
   /** Opaque caller-supplied identity the run belongs to — never a project/conversation id (see module doc). */
@@ -142,13 +142,13 @@ export interface RunLifecycle {
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */
   rehydrate(_args: Record<string, never>): Promise<void>;
   /**
-   * Permanently removes the stored events of runs that ended before `endedBefore` (epoch ms). Nothing
+   * Removes stored events by age or, on supported adapters, oldest first under byte pressure. Nothing
    * calls it by itself: a host that shows saved chats or usage from stored events would lose them.
    * Runs that are unfinished, still in memory or inside `terminalRetentionMs` are always kept. Rejects
    * when the log cannot tell which runs have finished. Freed space is reused by the log; the file
    * itself shrinks only after a `VACUUM`. Optional on custom lifecycle implementations.
    */
-  dropStoredRuns?(args: { readonly endedBefore: number }): Promise<DropStoredRunsResult>;
+  dropStoredRuns?(args: DropStoredRunsOptions): Promise<DropStoredRunsResult>;
   start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs?: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs" | "watchdog">): Promise<StartRunResult>;
   get(args: { readonly runId: string }): Promise<RunStatus | undefined>;
   list(args: Record<string, never>, optionalArgs?: { readonly contextRef?: string }): Promise<readonly RunStatus[]>;

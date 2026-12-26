@@ -91,8 +91,9 @@ async function invokeHost<Ctx>({ host, bound, dispatch, legacy }: {
     if (!invocation) throw new CommandRefusal({
       code: 'COMMAND_AUTH_REQUIRED', message: 'An authenticated command session is required to execute this command.',
     });
-    const { input, requireReadOnly } = dispatch;
+    const { input, requireReadOnly, assistantApproval } = dispatch;
     return host.dispatch({ ...bound, input, invocation,
+      ...(assistantApproval && { assistantApproval }),
       ...(requireReadOnly === undefined ? {} : { requireReadOnly }),
     }, bound.context);
   }

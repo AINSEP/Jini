@@ -8,7 +8,7 @@ import { delegatedToolExecuteRoute, type DelegatedToolExecuteRequest, type Deleg
 import type { RunScopedCredentials } from '../run-credentials.js';
 import type { RunToolViews } from './run-tools.js';
 
-type ScopedCommand = Pick<DelegatedToolExecuteRequest, 'toolId' | 'input' | 'operationId' | 'requireReadOnly'> & {
+type ScopedCommand = Pick<DelegatedToolExecuteRequest, 'toolId' | 'input' | 'operationId' | 'requireReadOnly' | 'assistantApproval'> & {
   readonly signal?: AbortSignal;
   readonly invocation?: Omit<InvocationKey, 'tool'>;
 };
@@ -92,12 +92,13 @@ export function prepareRunCommandSurface(deps: HostBindingDeps, _options = {}) {
     return deps.mount({
       runId, actor, credential, commands,
       resultScope: () => { requireLive(); return JSON.stringify([actor.scope, actor.principal, actor.run]); },
-      dispatch: async ({ signal, toolId, input, operationId, requireReadOnly, invocation }) => {
+      dispatch: async ({ signal, toolId, input, operationId, requireReadOnly, invocation, assistantApproval }) => {
         requireLive();
         const commandInvocation = bindInvocation(actor, invocation);
         // The mount cannot override the bound principal/run or select a caller's audit identity.
         const result = await delegatedToolExecuteRoute.handle({
           input: { runId, toolUseId: randomUUID(), toolId, input,
+            ...(assistantApproval && { assistantApproval }),
             ...(operationId === undefined ? {} : { operationId, allowPlainOperationResult: true }),
             ...(requireReadOnly ? { requireReadOnly: true } : {}) },
           deps: commandInvocation === undefined ? routeDeps : { ...routeDeps, commandInvocation },
