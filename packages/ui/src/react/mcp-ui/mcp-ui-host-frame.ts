@@ -65,3 +65,23 @@ export function isFrameHeightCapped(
   const { reported } = input;
   return autoResize && reported !== undefined && reported > maxHeight;
 }
+
+/**
+ * The words a View document shows, one text run per line, for when the View itself cannot be
+ * mounted: the person can still read the question and its choices and answer in words. The document
+ * is parsed inertly (no script runs, nothing is fetched), and markup it does not show is left out.
+ *
+ * @complexity O(n) in the document's length.
+ */
+export function readViewText({ html }: { readonly html: string }): readonly string[] {
+  if (typeof DOMParser === 'undefined') return [];
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  body.querySelectorAll('script, style, template, noscript, [hidden], [aria-hidden="true"]').forEach((node) => node.remove());
+  const walker = body.ownerDocument.createTreeWalker(body, 4 /* NodeFilter.SHOW_TEXT */);
+  const lines: string[] = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node.textContent?.replace(/\s+/g, ' ').trim();
+    if (text) lines.push(text);
+  }
+  return lines;
+}

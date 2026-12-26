@@ -20,7 +20,7 @@ import { isJsonRpcMessage, MCP_UI_VIEW_NOTIFICATIONS } from '@jini-ai/protocol/m
 import { useT } from '../../features/i18n/context.js';
 import { useMcpUiRenderer } from './useMcpUiRenderer.js';
 import { useHostSurfaceTokens } from './useHostSurfaceTokens.js';
-import { isFrameHeightCapped, resolveFrameHeight, resolveThemedViewSession } from './mcp-ui-host-frame.js';
+import { isFrameHeightCapped, readViewText, resolveFrameHeight, resolveThemedViewSession } from './mcp-ui-host-frame.js';
 import { useMcpUiHost, type McpUiHostOptions } from './useMcpUiHost.js';
 
 export interface McpUiHostProps extends McpUiHostOptions {
@@ -67,22 +67,26 @@ export function McpUiHost({
   const reported = { reported: host.size?.height };
   const height = resolveFrameHeight(reported, props);
   const capped = isFrameHeightCapped(reported, props);
+  const failed = renderer.status === 'failed';
 
   return (
     <div
       ref={wrapperRef}
       className={className}
       data-mcpui-host=""
-      data-mcpui-state={renderer.status === 'failed' ? 'errored' : host.state}
+      data-mcpui-state={failed ? 'errored' : host.state}
       data-mcpui-capped={capped ? '' : undefined}
       aria-label={title}
       // `colorScheme: 'normal'` (inherited by the iframe) keeps the frame see-through on a dark
       // host. Chrome paints an iframe's canvas OPAQUE (white) whenever the frame element's used
       // color-scheme differs from its document's, and a surface declares none -- so under a host's
       // `:root { color-scheme: dark }` every card sat in a white 16px frame (owner, 2026-10-21).
-      style={{ display: 'block', width: '100%', height, colorScheme: 'normal' }}
+      // The frame takes the View's full reported height, so a capped wrapper must scroll it. The
+      // failure notice is ordinary text: it takes its own height, up to the same cap.
+      style={{ display: 'block', width: '100%', colorScheme: 'normal',
+        ...(failed ? { maxHeight: props.maxHeight ?? height, overflow: 'auto' } : { height, ...(capped && { overflow: 'auto' }) }) }}
     >
-      <McpUiRendererContent renderer={renderer} retry={retry} t={t} host={host}
+      <McpUiRendererContent renderer={renderer} retry={retry} t={t} host={host} html={props.html}
         sessionKey={sessionKey} showFrame={hostTokens !== undefined} />
     </div>
   );
@@ -126,7 +130,8 @@ function useRendererFailureReport(renderer: ReturnType<typeof useMcpUiRenderer>[
   }, [renderer]);
 }
 
-function McpUiRendererContent({ renderer, retry, t, host, sessionKey, showFrame }: {
+function McpUiRendererContent({ renderer, retry, t, host, html, sessionKey, showFrame }: {
+  html: string;
   renderer: ReturnType<typeof useMcpUiRenderer>['state'];
   retry: () => void;
   t: ReturnType<typeof useT>;
@@ -140,6 +145,7 @@ function McpUiRendererContent({ renderer, retry, t, host, sessionKey, showFrame 
     <p>{renderer.timedOut ? t('Loading took too long.') : failureReason(renderer.error)}</p>
     {renderer.repeated ? <p>{t('If it keeps failing, reload the page.')}</p> : null}
     <button type="button" onClick={retry}>{t('Try again')}</button>
+    {readViewText({ html }).map((line, index) => <p key={index}>{line}</p>)}
   </div>;
   if (!showFrame) return null;
   // Keyed by the session so replacing the document remounts `AppRenderer` — a fresh
