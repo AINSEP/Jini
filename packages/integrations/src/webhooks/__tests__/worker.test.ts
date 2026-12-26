@@ -176,3 +176,57 @@ test("the node scheduler fires its interval and timeout and cancels them", async
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(fired, 1);
 });
+
+test("a synchronous nested tick joins the current pass", async () => {
+  let calls = 0;
+  let nested: Promise<void> | undefined;
+  const worker = startWebhookDeliveryWorker({
+    processDue: (): Promise<void> => {
+      if (++calls === 1) nested = worker.tick();
+      return Promise.resolve();
+    },
+  }, { scheduler: fakeScheduler().scheduler });
+  const first = worker.tick();
+  assert.equal(nested, first);
+  await first;
+  assert.equal(calls, 1);
+  await worker.stop();
+});
+
+test("a failed reporter cannot reject a scheduled pass or prevent retries", async () => {
+  let calls = 0;
+  let reports = 0;
+  const worker = startWebhookDeliveryWorker({
+    processDue: () => {
+      if (++calls <= 2) throw new Error("delivery failed");
+      return Promise.resolve();
+    },
+  }, {
+    scheduler: fakeScheduler().scheduler,
+    log: () => {
+      if (++reports === 1) throw new Error("report failed");
+      return Promise.reject(new Error("async report failed"));
+    },
+  });
+  await worker.tick();
+  await worker.tick();
+  await worker.tick();
+  assert.equal(calls, 3);
+  assert.equal(reports, 2);
+  await worker.stop();
+});
+
+test("a pending report does not keep a completed delivery pass running", async () => {
+  const pending = deferred();
+  let calls = 0;
+  const worker = startWebhookDeliveryWorker({
+    processDue: async () => { if (++calls === 1) throw new Error("failed"); },
+  }, { scheduler: fakeScheduler().scheduler, log: () => pending.promise });
+  const first = worker.tick();
+  await flush();
+  const second = worker.tick();
+  pending.resolve();
+  await Promise.all([first, second]);
+  assert.equal(calls, 2);
+  await worker.stop();
+});
