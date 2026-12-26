@@ -33,6 +33,11 @@ it('uses one local query over records and past chats, then adds a scoped source'
       signal: new AbortController().signal, input: { query: 'garden', category: 'what-happened' },
     });
     expect(output).toMatchObject({ hits: [{ id: 'chat', type: 'chat' }] });
+    const read = memory.registrations('local').find(item => item.descriptor.id === 'notes_read')!;
+    expect(await read.handler({
+      principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'read',
+      signal: new AbortController().signal, input: { type: 'chat', id: 'chat' },
+    })).toEqual({ id: 'chat', title: 'Garden agreement', summary: 'Garden plans agreed.' });
   } finally {
     db.close();
   }

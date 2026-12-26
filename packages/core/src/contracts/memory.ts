@@ -125,7 +125,8 @@ type MemoryResult<T> = T | Promise<T>;
 export interface MemoryRecordStore {
   search(query?: MemorySearch): MemoryResult<readonly MemoryHit[]>;
   list(query?: BrowseMemory): MemoryResult<readonly MemorySummary[]>;
-  listFields(): MemoryResult<readonly MemoryFieldDefinition[]>;
+  listFields(access?: MemoryAccess): MemoryResult<readonly MemoryFieldDefinition[]>;
+  profileForChat?(user: string): MemoryResult<string>;
   read(ref: MemoryRef, access?: MemoryAccess & { includeDeleted?: boolean }): MemoryResult<MemoryRecord>;
   save(input: SaveMemory, access: MemoryAccess & { createdBy: string }): MemoryResult<MemoryRecord>;
   delete(ref: MemoryRef, access?: MemoryAccess): MemoryResult<MemoryRecord>;

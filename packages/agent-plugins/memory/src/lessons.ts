@@ -37,7 +37,7 @@ function inputShape(schema: unknown): Shape {
 function normalizedError(error: unknown): string | null {
   const values = record(error);
   const text = [typeof error === 'string' ? error : '', values.code, values.message].filter(part => typeof part === 'string').join(' ').slice(0, 2048);
-  if (/tim(?:e[-_ ]?out|ed out)|rate.?limit|too many requests|\b429\b|offline|unavailable|outage|network|sign.?in|authenticat|\b(?:401|403|502|503|504)\b/u.test(text.toLowerCase())) return null;
+  if (/tim(?:e[-_ ]?out|ed out)|rate.?limit|too many requests|\b429\b|offline|unavailable|outage|network|sign.?in|authenticat|unauthoriz|auth[_ -]required|credential|\b(?:401|403|502|503|504)\b/u.test(text.toLowerCase())) return null;
   if (/required|missing[_ ](?:argument|field|parameter)/iu.test(text)) return 'missing-required-input';
   if (/wrong.?type|type.mismatch|must be (?:an? |one of)|expected (?:a |an |string|number|boolean|array)/iu.test(text)) return 'incorrect-input-type';
   if (/conflict|already exists|stale version/iu.test(text)) return 'conflicting-input';

@@ -105,3 +105,26 @@ it('edits a number with a number input and filters on the persisted typed value'
     db.close();
   }
 });
+
+it('backs up a page when moving its final record to trash', async () => {
+  const db = openTestSqlite(':memory:');
+  try {
+    const store = createSqliteMemoryStore({ db });
+    for (let index = 0; index < 26; index++) {
+      const row = store.save({ type: 'note', title: `Record ${index}` }, { createdBy: 'owner' });
+      db.prepare('UPDATE mem_records SET updated_at = ? WHERE id = ?').run(index, row.id);
+    }
+    render(<MemoryRecordsPage kit={kit} api={{
+      list: store.list, read: store.read, save: input => store.save(input, { createdBy: 'owner' }),
+      delete: store.delete, restore: store.restore,
+    }}/>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Record 0' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Move to trash' }));
+    expect(await screen.findByRole('button', { name: 'Record 25' })).toBeInstanceOf(HTMLButtonElement);
+    expect(store.list({ deleted: true })[0]?.title).toBe('Record 0');
+  } finally {
+    cleanup();
+    db.close();
+  }
+});

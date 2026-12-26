@@ -1,3 +1,5 @@
+import type { MemoryAccess } from './index.js';
+import { QUALIFIED_ACCESS_SQL, accessValues } from './access.js';
 import type { MemoryField, MemoryFieldDefinition } from './field-types.js';
 import { fieldDefinition, fieldValue, type FieldKey } from './field-values.js';
 import type { MemorySqliteDb } from './sqlite.js';
@@ -101,9 +103,12 @@ export function buildFieldStore(db: MemorySqliteDb, zone: string) {
 
   return {
     definition,
-    listDefinitions: () => db.prepare<[], DefinitionRow>(
-      'SELECT name, type, item_type AS itemType, unit FROM mem_field_definitions ORDER BY name',
-    ).all().map(asDefinition),
+    listDefinitions: (access?: MemoryAccess) => db.prepare<unknown[], DefinitionRow>(`
+      SELECT DISTINCT d.name, d.type, d.item_type AS itemType, d.unit
+      FROM mem_field_definitions d JOIN mem_field_values v USING(name)
+      JOIN mem_records n USING(record_key)
+      WHERE ${QUALIFIED_ACCESS_SQL} ORDER BY d.name
+    `).all(...accessValues(access)).map(asDefinition),
     read: (record: number): MemoryField[] => read.all(record).map(row => ({
       ...asDefinition(row), value: JSON.parse(row.displayValue) as MemoryField['value'],
     })),

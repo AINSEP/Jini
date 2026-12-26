@@ -168,13 +168,15 @@ it('keeps full-text row identity through VACUUM after a physical deletion', () =
 it('isolates private rows by the authenticated user and both kinds by application scope', () => {
   const one = { userId: 'one', appId: 'current', createdBy: 'one' };
   const two = { userId: 'two', appId: 'current', createdBy: 'two' };
-  const personal = store.save({ type: 'note', title: 'Private garden' }, one);
+  const personal = store.save({ type: 'note', title: 'Private garden', fields: [{ name: 'Private field', type: 'text', value: 'Hidden' }] }, one);
   const shared = store.save({ type: 'note', title: 'Shared garden', visibility: 'shared' }, one);
   expect(store.read(personal, one)).toMatchObject({ userId: 'one', visibility: 'private', appId: 'current' });
   expect(() => store.read(personal, two)).toThrow('Memory record not found');
   expect(() => store.delete(personal, two)).toThrow('Active memory record not found');
   expect(store.search({ ...two, query: 'garden' }).map(hit => hit.id)).toEqual([shared.id]);
   expect(store.list(two).map(record => record.id)).toEqual([shared.id]);
+  expect(store.listFields(two)).toEqual([]);
+  expect(store.listFields(one)).toEqual([{ name: 'Private field', type: 'text' }]);
   expect(store.search({ userId: 'one', appId: 'other', query: 'garden' })).toEqual([]);
   expect(() => store.save({ type: 'note', title: 'Wrong app', appId: 'other' }, one)).toThrow('another app');
   expect(store.search({ ...one, query: 'garden' }).map(hit => hit.id).sort()).toEqual([personal.id, shared.id].sort());

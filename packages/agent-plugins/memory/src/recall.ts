@@ -86,10 +86,14 @@ export function createMemoryPlugin({ db, enabled = true, timeZone = 'UTC', onRec
 
   const settingsTools = buildMemorySettingsRegistrations({ settings, db, ownerId, askOwner, hasOutlet: Boolean(outlet) });
   const binding = {
-    store, instructions: MEMORY_CHAT_INSTRUCTIONS, recall, lessonForToolFailure: lessons.lessonForToolFailure,
+    store: { ...store, profileForChat }, instructions: MEMORY_CHAT_INSTRUCTIONS, recall, lessonForToolFailure: lessons.lessonForToolFailure,
     profileForChat, profiles, settings, lessons, chats, search, tidy, share,
+    toolLessonsFor: (toolName: string) => {
+      const schema = toolSchema?.(toolName);
+      return schema === undefined ? [] : lessons.lookupToolLessons(toolName, schema);
+    },
     scheduledTidy: () => ({ everyMs: settings.get().tidyIntervalHours * 3_600_000, run: (): MemoryTidyReport => tidy.run() }),
-    registrations: (appId: string | null = null) => [...buildMemoryRegistrations({ store, appId, search }), ...settingsTools],
+    registrations: (appId: string | null = null) => [...buildMemoryRegistrations({ store, appId, search, readChat: chats?.readSummary }), ...settingsTools],
   } satisfies MemoryHostBinding & Record<string, unknown>;
   return binding;
 }

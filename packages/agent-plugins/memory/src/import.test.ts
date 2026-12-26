@@ -117,3 +117,17 @@ it('infers ordered metadata without changing ambiguous text and reuses relative 
   expect(await importMarkdownMemory({ ...owner, source: { folder: after } })).toMatchObject({ imported: 0, alreadyPresent: 1 });
   expect(await fs.readFile(path.join(after, 'receipt.md'), 'utf8')).toBe(body);
 });
+
+it('runs every staged file write inside the same outer SQLite transaction', async () => {
+  await fs.writeFile(path.join(folder, 'one.md'), '# One');
+  await fs.writeFile(path.join(folder, 'two.md'), '# Two');
+  const transactions: boolean[] = [];
+  const observed = { ...store, importNote: (...args: Parameters<typeof store.importNote>) => {
+    transactions.push(db.inTransaction);
+    return store.importNote(...args);
+  } };
+  expect(await importMarkdownMemory({ store: observed, source: { folder }, createdBy: 'operator' }))
+    .toEqual({ imported: 2, alreadyPresent: 0, failures: [] });
+  expect(transactions).toEqual([true, true]);
+  expect(db.inTransaction).toBe(false);
+});

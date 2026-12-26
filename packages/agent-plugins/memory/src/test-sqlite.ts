@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import type { MemorySqliteDb } from './sqlite.js';
 
 export interface TestSqlite extends MemorySqliteDb {
+  readonly inTransaction: boolean;
   close(): void;
   pragma(source: string, options?: { simple?: boolean }): unknown;
 }
