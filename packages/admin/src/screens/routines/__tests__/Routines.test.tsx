@@ -533,3 +533,36 @@ it("ignores a confirm click that lands while the dialog is already closing", asy
   expect(controller.setEnabled).toHaveBeenCalledTimes(1);
   expect(controller.remove).not.toHaveBeenCalled();
 });
+
+it("loads the selected routine's own content setting when switching editors", async () => {
+  const user = userEvent.setup();
+  const second = { ...row, id: "other", name: "Report", grants: { allowContentChanges: false } };
+  const { props, controller } = routinesProps({ kind: "ready", routines: [row, second] });
+  render(<Routines {...props} />);
+  for (const name of ["Digest", "Report"]) {
+    await user.click(screen.getByRole("button", { name: `Routines: ${name}` }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  }
+  const form = within(screen.getByRole("form", { name: "Edit" }));
+  expect(form.getByRole("checkbox")).not.toBeChecked();
+  expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("Report");
+  await user.click(form.getByRole("button", { name: "Save" }));
+  expect(controller.save).toHaveBeenCalledWith({ row: second, draft: expect.not.objectContaining({ grants: expect.anything() }) });
+});
+
+it("keeps the new content setting open when the previous save finishes", async () => {
+  const user = userEvent.setup();
+  const { props, controller } = routinesProps({ kind: "ready", routines: [row] });
+  let finish!: (saved: boolean) => void;
+  controller.save.mockReturnValueOnce(new Promise<boolean>(resolve => { finish = resolve; }));
+  render(<Routines {...props} />);
+  await user.click(screen.getByRole("button", { name: "Routines: Digest" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await user.click(screen.getByRole("button", { name: "New routine" }));
+  const setting = within(screen.getByRole("form", { name: "New routine" })).getByRole("checkbox");
+  await user.click(setting);
+  await act(async () => finish(true));
+  expect(setting).toBeInTheDocument();
+  expect(setting).not.toBeChecked();
+});

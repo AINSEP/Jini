@@ -38,14 +38,14 @@ function compileAction(action: RoutineApprovedAction, policies: RoutineToolConte
   const exact = canonicalInput(action.input);
   const { toolId, varyingContent } = action;
   // One exact tool call. The run may make it once without asking; a different tool or input still asks.
-  if (!varyingContent) return { toolId, remaining: 1, matches: (input: string) => exact === input };
+  if (!varyingContent) return { toolId, remaining: 1, variableFields: 0, matches: (input: string) => exact === input };
   const { maxCallsPerRun } = varyingContent;
   const fields = [...varyingContent.fields];
   if (!Number.isInteger(maxCallsPerRun) || maxCallsPerRun < 1 || maxCallsPerRun > 20) return undefined;
   if (exact === undefined || !allowedContentFields(action, policies, fields)) return undefined;
   const fixed = allowContentChanges ? withoutContent(exact, fields) : undefined;
   const matches = (input: string) => fixed === undefined ? exact === input : withoutContent(input, fields) === fixed;
-  return { toolId, remaining: maxCallsPerRun, matches };
+  return { toolId, remaining: maxCallsPerRun, variableFields: fields.length, matches };
 }
 
 /**
@@ -64,6 +64,9 @@ export function createRoutineActionGate(
     const compiled = compileAction(action, contentPolicies, allowContentChanges);
     return compiled ? [compiled] : [];
   });
+  // Spend the narrowest matching grant first so an exact call cannot use up
+  // the only allowance for a later change of content.
+  available.sort((left, right) => left.variableFields - right.variableFields);
   const claimed = new Map<string, { toolId: string; input: string }>();
   return {
     claim({ executionId, toolId, input }) {

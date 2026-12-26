@@ -118,3 +118,14 @@ it.each([
   const gate = createRoutineActionGate({ actions: [action] }, { contentPolicies: policies });
   expect(gate.claim({ executionId: 'call', toolId: action.toolId, input: action.input })).toBe(false);
 });
+
+it('keeps the varying allowance for changed content when an exact grant also matches', () => {
+  const { toolId, input } = contentAction;
+  const actions = [contentAction, { toolId, input }];
+  const gate = createRoutineActionGate({ actions }, { contentPolicies });
+  expect(gate.claim({ executionId: 'exact', toolId, input })).toBe(true);
+  for (const text of ['First', 'Second']) {
+    expect(gate.claim({ executionId: text, toolId, input: { ...input, text } })).toBe(true);
+  }
+  expect(gate.claim({ executionId: 'third', toolId, input: { ...input, text: 'Third' } })).toBe(false);
+});
