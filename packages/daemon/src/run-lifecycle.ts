@@ -67,7 +67,7 @@ import {
   createRunWaitForTerminalMethod,
 } from './run-lifecycle-transitions.js';
 
-export type { DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
+export type { DropStoredRunsOptions, DropStoredRunsResult } from './run-lifecycle-stored-runs.js';
 
 export interface StartRunInput {
   /** Opaque caller-supplied identity the run belongs to — never a project/conversation id (see module doc). */

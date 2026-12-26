@@ -87,6 +87,15 @@ describe.each(Object.entries(factories))('%s event log — dropStoredRuns', (_na
     } finally { db.close(); }
   });
 
+  it('counts multibyte text in both tables', async () => {
+    const db = new Database(':memory:');
+    try {
+      const log = await open({ db, clock: { nowMs: () => 100 } });
+      await log.append({ runId: 'é', event: 'end', data: '猫' }, { dedupeKey: 'é' });
+      expect(await log.measureStoredRuns()).toEqual([{ runId: 'é', endedAt: 100, runBytes: 10, entryBytes: 28 }]);
+    } finally { db.close(); }
+  });
+
   it('rechecks the durable end marker before deleting a measured run', async () => {
     const db = new Database(':memory:');
     try {

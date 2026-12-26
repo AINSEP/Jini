@@ -79,17 +79,7 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
       return run(async db => (await sql.raw<StoredRunSize>(MEASURE_STORED_RUNS).execute(db)).rows);
     },
     dropFinishedRun({ runId, endedBefore }) {
-      return kernel.transaction(() => run(async db => {
-        const deleted = await db.deleteFrom('jini_event_log_runs').where('run_id', '=', runId)
-          .where(eb => eb.exists(eb.selectFrom('jini_event_log_entries as e').select('e.cursor')
-            .whereRef('e.run_id', '=', 'jini_event_log_runs.run_id')
-            .where('e.cursor', '=', sql<number>`jini_event_log_runs.next_cursor - 1`)
-            .where('e.event', '=', RUN_END_EVENT).where('e.recorded_at', '<', endedBefore)))
-          .executeTakeFirst();
-        if (deleted.numDeletedRows === 0n) return false;
-        await db.deleteFrom('jini_event_log_entries').where('run_id', '=', runId).execute();
-        return true;
-      }));
+      return kernel.transaction(() => run(db => dropFinishedInKernel({ db, runId, endedBefore })));
     },
     drop({ runId }: { runId: string }): Promise<void> {
       return kernel.transaction(() => run(async db => {
@@ -99,6 +89,22 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
     },
     async close(_args: Record<string, never>): Promise<void> { /* Borrowed kernel: the host owns its lifetime. */ },
   };
+}
+
+/** Remove the child rows and counter in one transaction, including on host-managed schemas. */
+async function dropFinishedInKernel({ db, runId, endedBefore }: {
+  db: EventDatabase; runId: string; endedBefore: number;
+}): Promise<boolean> {
+  const deleted = await db.deleteFrom('jini_event_log_entries').where('run_id', '=', runId)
+    .where(eb => eb.exists(eb.selectFrom('jini_event_log_runs as r')
+      .innerJoin('jini_event_log_entries as e', join => join.onRef('e.run_id', '=', 'r.run_id')
+        .on('e.cursor', '=', sql<number>`r.next_cursor - 1`))
+      .select('e.cursor').where('r.run_id', '=', runId)
+      .where('e.event', '=', RUN_END_EVENT).where('e.recorded_at', '<', endedBefore)))
+    .executeTakeFirst();
+  if (deleted.numDeletedRows === 0n) return false;
+  await db.deleteFrom('jini_event_log_runs').where('run_id', '=', runId).execute();
+  return true;
 }
 
 /** One primary-key lookup per run: its newest entry sits at next_cursor - 1. */

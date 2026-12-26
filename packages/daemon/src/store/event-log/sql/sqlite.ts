@@ -34,7 +34,7 @@ import type {
 import {
   resolveMaxEntriesPerRun, assertValidReplayCursor, existingAppendResult,
   replayResult, replayLimit, rowToEntry, SQLITE_EVENT_LOG_SCHEMA, type SqliteEventLogReplayOptions,
-  MEASURE_STORED_RUNS, DELETE_FINISHED_RUN, RUN_END_EVENT, type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
+  MEASURE_STORED_RUNS, DELETE_FINISHED_RUN_ENTRIES, RUN_END_EVENT, type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
 } from './sqlite-policy.js';
 export { DEFAULT_MAX_ENTRIES_PER_RUN, SQLITE_EVENT_LOG_SCHEMA } from './sqlite-policy.js';
@@ -211,10 +211,10 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
     deleteRunStmt.run(runId);
   });
 
-  const deleteFinished = db.prepare<[string, number]>(DELETE_FINISHED_RUN);
+  const deleteFinished = db.prepare<[string, string, number]>(DELETE_FINISHED_RUN_ENTRIES);
   const dropFinishedTxn = db.transaction((runId: string, endedBefore: number) => {
-    if (deleteFinished.run(runId, endedBefore).changes === 0) return false;
-    deleteRunEntriesStmt.run(runId);
+    if (deleteFinished.run(runId, runId, endedBefore).changes === 0) return false;
+    deleteRunStmt.run(runId);
     return true;
   });
 

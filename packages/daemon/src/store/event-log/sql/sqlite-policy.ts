@@ -1,6 +1,5 @@
 /** Shared event-log schema and policies; synchronous and kernel execution retain distinct transactions. */
 import type { StoredRunRetentionLog } from '../../../run-lifecycle-stored-runs.js';
-import type { Clock } from '@jini-ai/core/primitives';
 import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 
 /**
@@ -197,10 +196,10 @@ export const MEASURE_STORED_RUNS = `
 `;
 
 // The first write in the transaction rechecks the newest row so a resumed run survives.
-export const DELETE_FINISHED_RUN = `
-  DELETE FROM jini_event_log_runs WHERE run_id = ? AND EXISTS (
-    SELECT 1 FROM jini_event_log_entries e
-    WHERE e.run_id = jini_event_log_runs.run_id AND e.cursor = jini_event_log_runs.next_cursor - 1
-      AND e.event = '${RUN_END_EVENT}' AND e.recorded_at < ?
+export const DELETE_FINISHED_RUN_ENTRIES = `
+  DELETE FROM jini_event_log_entries WHERE run_id = ? AND EXISTS (
+    SELECT 1 FROM jini_event_log_runs r
+    JOIN jini_event_log_entries e ON e.run_id = r.run_id AND e.cursor = r.next_cursor - 1
+    WHERE r.run_id = ? AND e.event = '${RUN_END_EVENT}' AND e.recorded_at < ?
   )
 `;
