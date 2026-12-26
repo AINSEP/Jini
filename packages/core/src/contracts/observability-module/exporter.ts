@@ -6,6 +6,7 @@
  * paths are masked, but user input that a library quotes inside its own error message is still sent.
  * A type cannot stop someone writing text into a name, so the module that builds these records must
  * take names from code and route patterns, never from user input. */
+import type { FailureFacts } from '../observability.js';
 import type { AiTokenUsage } from '../ai-trace/index.js';
 import type { ErrorOrigin } from './rows.js';
 import type { ObservabilityProcessRole } from './signals.js';
@@ -157,6 +158,8 @@ export interface ObservabilityExportStatus {
   /** Records that never reached the service: it was slow or away, or the export settings changed
    * before they were sent. */
   readonly dropped: number;
+  /** Recorded causes and the time of the latest loss. */
+  readonly dropFailure?: FailureFacts;
   /** Why the settings given at start-up were refused. Absent once settings are accepted. */
   readonly refused?: string;
 }

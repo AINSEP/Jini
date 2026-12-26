@@ -321,7 +321,13 @@ describe('export', () => {
     pipeline.apply(on());
     for (let i = 0; i < 3; i += 1) pipeline.offer({ ...pipeline.base(), kind: 'metric', name: 'jobs', type: 'counter', value: 1, unit: '1' });
     pipeline.apply({ ...on(), enabled: false });
-    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 3, enabled: false })]);
+    expect(pipeline.status()).toEqual([expect.objectContaining({
+      dropped: 3, enabled: false,
+      dropFailure: expect.objectContaining({
+        lastFailedAt: expect.any(Number), stillFailing: true,
+        reasons: [{ text: 'Export settings changed before delivery.', count: 3, lastAt: expect.any(Number) }],
+      }),
+    })]);
   });
 
   it('on close waits for the batch being sent, then sends the rest, and ignores a replaced exporter', async () => {

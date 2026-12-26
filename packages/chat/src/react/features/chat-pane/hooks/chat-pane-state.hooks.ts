@@ -11,7 +11,7 @@ import { definedProps } from '../../../util/defined-props.js';
 import { resolveChatPaneReadiness, type ChatPaneReadiness } from '../readiness.js';
 import { paneSelectionFor, pickedSelection, requestedModelFor } from '../requested-selection.js';
 import { appendQueuedTurn, findChatPaneSendBlocker, type ChatPaneSendability, type ChatPaneSendBlocker } from '../rules.js';
-import type { ChatPaneActivity, ChatPaneAgent, ChatPaneAgentSelection, TypedAnswerNotice } from '../types.js';
+import type { ChatPaneActivity, ChatPaneAgent, ChatPaneAgentSelection, ChatPaneAttachmentUploadOptions, TypedAnswerNotice } from '../types.js';
 import { createChatLocalId } from './chat-pane-local-id.js';
 import type { UseChatPaneOptions } from './useChatPane.hooks.js';
 import { useChatPaneWorkingDirectory, type UseChatPaneWorkingDirectoryResult } from './useChatPaneWorkingDirectory.hooks.js';
@@ -30,6 +30,12 @@ interface RefusedSend {
 export type QueuedChatInput = AcceptedChatInput & { attachments: ChatAttachment[]; liveMessageId?: string; restored?: boolean; needsReattach?: string[]; storedId?: string;
   /** The reply the host had asked to stop when this was submitted. Never stored: a reloaded row stays held. */
   afterStopOf?: string };
+
+type QueueOwner = Awaited<ChatPaneAttachmentUploadOptions['queueOwner']>;
+interface ActiveUpload {
+  readonly names: string[];
+  assignOwner(owner: QueueOwner): void;
+}
 
 export interface PaneState {
   guard: ReturnType<typeof useUserTextGuard>;
@@ -58,7 +64,7 @@ export interface PaneState {
   attachmentGenerationRef: RefObject<number>;
   attachmentBatchIdRef: RefObject<string>;
   batchConversationIdRef: RefObject<string | null | undefined>;
-  activeUploadsRef: RefObject<Map<AbortController, string[]>>;
+  activeUploadsRef: RefObject<Map<AbortController, ActiveUpload>>;
 }
 
 export interface PaneControllers {
@@ -133,7 +139,7 @@ export function usePaneState(options: UseChatPaneOptions, _optional = {}): PaneS
   );
   const attachmentBatchIdRef = useRef(initialAttachmentBatchId);
   const batchConversationIdRef = useRef(options.conversationId);
-  const activeUploadsRef = useRef(new Map<AbortController, string[]>());
+  const activeUploadsRef = useRef(new Map<AbortController, ActiveUpload>());
   return {
     guard, activeUploadCount, setActiveUploadCount, attachmentError, setAttachmentError,
     storedQueuedInputs, setQueuedInputs, queuedUploadOwnersRef, queuedForLiveDeliveryRef, stopRequestedReplyRef,

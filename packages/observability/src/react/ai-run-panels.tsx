@@ -4,6 +4,7 @@ import type { AiRunRow } from '@jini-ai/core/contracts/observability-module';
 import { ANY_AI, AiFilters, aiKey, aiQuery, narrowedAi } from './ai-filter.js';
 import { aiRunColumns, runName, runResult, runTook } from './columns-lists.js';
 import { DetailView, Drill } from './drill.js';
+import { FailureWhy } from './failure-why.js';
 import { NOTHING_MATCHES } from './filters.js';
 import { counted, duration, formatTime } from './model.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
@@ -58,7 +59,7 @@ function RunDetail({ context, run, close }: { context: Context; run: AiRunRow; c
           <div key={label}><dt>{translate(label)}</dt><dd>{value ?? translate('not known')}</dd></div>
         ))}
       </dl>
-      {(run.toolErrors ?? 0) > 0 ? <p className="jini-obs-note">{translate("A failed tool's output is not saved as an error message.")}</p> : null}
+      {run.toolErrors > 0 ? <ToolFailures context={context} run={run} /> : null}
       {context.data.readTraceSpans === undefined ? null : (
         <>
           <h4 className="jini-obs-heading">{translate('Steps')}</h4>
@@ -66,5 +67,18 @@ function RunDetail({ context, run, close }: { context: Context; run: AiRunRow; c
         </>
       )}
     </DetailView>
+  );
+}
+
+function ToolFailures({ context, run }: { context: Context; run: AiRunRow }) {
+  const { translate } = context.slots;
+  return (
+    <>
+      <h4 className="jini-obs-heading">{translate('Failed tool calls')}</h4>
+      <FailureWhy context={context} subject={{
+        kind: translate('Tool calls'), name: `${runName(run)} (${run.runId})`,
+        runs: run.toolCalls, failed: run.toolErrors, failure: run.toolFailure ?? {},
+      }} />
+    </>
   );
 }
