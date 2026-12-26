@@ -79,6 +79,23 @@ function isExactBlobUrl(required) {
   return url?.origin === required.origin && url.pathname === `/${required.key}` && !url.search;
 }
 
+/** @param {{ headers: Headers, name: string, directive: string }} required */
+function hasDirective({ headers, name, directive }) {
+  return (headers.get(name) ?? "").toLowerCase().split(",").some(value => value.trim() === directive);
+}
+
+/** A link is shareable only if the anonymous response meets the same policy as other deliveries.
+ * Upload settings cannot establish what the provider serves on its public URL.
+ * @param {{ response: Response, bytes?: number }} required
+ */
+function isShareDownload({ response, bytes }) {
+  const { headers } = response;
+  return response.status === 200 && Number(headers.get("content-length")) === bytes
+    && /^application\/zip(?:;|$)/i.test(headers.get("content-type") ?? "")
+    && hasDirective({ headers, name: "cache-control", directive: "no-store" })
+    && hasDirective({ headers, name: "x-robots-tag", directive: "noindex" });
+}
+
 /**
  * The share-facing artifact store over one Blob store.
  * @param {{ blobToken: string, kit: any }} required
@@ -112,16 +129,13 @@ function createBlobArtifactStore(required) {
         method: "POST", signal: options.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ urls: [`${origin}/${key}`] }),
       } });
     },
-    /**
-     * Anonymous HEAD of the public URL. Blob does not serve the no-store/robots headers the host
-     * delivery contract checks, so this checks what Blob does guarantee: exact size and ZIP type.
-     */
+    /** Verify the delivered headers so the share service can revoke an unsuitable upload. */
     async verify({ key, url, present, bytes }, options = {}) {
       requireKey({ key, kit });
       if (url !== shareUrl(key)) return false;
       const response = await kit.fetch(url, { method: "HEAD", redirect: "error", signal: options.signal }, { timeoutMs: kit.timeouts.QUICK });
       if (!present) return response.status === 404 || response.status === 410;
-      return response.status === 200 && Number(response.headers.get("content-length")) === bytes && /^application\/zip(?:;|$)/i.test(response.headers.get("content-type") ?? "");
+      return isShareDownload({ response, bytes });
     },
   };
 }
