@@ -18,6 +18,8 @@
 export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   es: {
     "Move to trash?": "¿Mover a la papelera?",
+    "Discard post?": "¿Descartar la entrada?",
+    "Discard this unsaved post?": "¿Descartar esta entrada sin guardar?",
     "Move to trash": "Mover a la papelera",
     Move: "¿Mover",
     "to trash? It will disappear from the site and from this list.":
@@ -31,6 +33,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   id: {
     "Move to trash?": "Pindahkan ke sampah?",
+    "Discard post?": "Buang postingan?",
+    "Discard this unsaved post?": "Buang postingan yang belum disimpan ini?",
     "Move to trash": "Pindahkan ke sampah",
     Move: "Pindahkan",
     "to trash? It will disappear from the site and from this list.":
@@ -44,6 +48,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   de: {
     "Move to trash?": "In den Papierkorb verschieben?",
+    "Discard post?": "Beitrag verwerfen?",
+    "Discard this unsaved post?": "Diesen ungespeicherten Beitrag verwerfen?",
     "Move to trash": "In den Papierkorb verschieben",
     Move: "Verschiebe",
     "to trash? It will disappear from the site and from this list.":
@@ -57,6 +63,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   "zh-CN": {
     "Move to trash?": "移到回收站？",
+    "Discard post?": "放弃文章？",
+    "Discard this unsaved post?": "放弃这篇未保存的文章？",
     "Move to trash": "移到回收站",
     Move: "将",
     "to trash? It will disappear from the site and from this list.":
@@ -70,6 +78,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   "zh-TW": {
     "Move to trash?": "移到資源回收筒？",
+    "Discard post?": "捨棄文章？",
+    "Discard this unsaved post?": "捨棄這篇未儲存的文章？",
     "Move to trash": "移到資源回收筒",
     Move: "將",
     "to trash? It will disappear from the site and from this list.":
@@ -83,6 +93,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   "pt-BR": {
     "Move to trash?": "Mover para a lixeira?",
+    "Discard post?": "Descartar publicação?",
+    "Discard this unsaved post?": "Descartar esta publicação não salva?",
     "Move to trash": "Mover para a lixeira",
     Move: "Mover",
     "to trash? It will disappear from the site and from this list.":
@@ -96,6 +108,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   ru: {
     "Move to trash?": "Переместить в корзину?",
+    "Discard post?": "Отбросить запись?",
+    "Discard this unsaved post?": "Отбросить эту несохранённую запись?",
     "Move to trash": "Переместить в корзину",
     Move: "Переместить",
     "to trash? It will disappear from the site and from this list.":
@@ -109,6 +123,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   fa: {
     "Move to trash?": "به زباله‌دان منتقل شود؟",
+    "Discard post?": "نوشته کنار گذاشته شود؟",
+    "Discard this unsaved post?": "این نوشتهٔ ذخیره‌نشده کنار گذاشته شود؟",
     "Move to trash": "انتقال به زباله‌دان",
     Move: "آیا می‌خواهید",
     "to trash? It will disappear from the site and from this list.":
@@ -122,6 +138,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   ar: {
     "Move to trash?": "هل تريد النقل إلى سلة المهملات؟",
+    "Discard post?": "تجاهل المنشور؟",
+    "Discard this unsaved post?": "تجاهل هذا المنشور غير المحفوظ؟",
     "Move to trash": "نقل إلى سلة المهملات",
     Move: "هل تريد نقل",
     "to trash? It will disappear from the site and from this list.":
@@ -135,6 +153,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   ja: {
     "Move to trash?": "ゴミ箱に移動しますか？",
+    "Discard post?": "投稿を破棄しますか？",
+    "Discard this unsaved post?": "この未保存の投稿を破棄しますか？",
     "Move to trash": "ゴミ箱に移動",
     Move: "次の項目",
     "to trash? It will disappear from the site and from this list.":
@@ -148,6 +168,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   ko: {
     "Move to trash?": "휴지통으로 이동할까요?",
+    "Discard post?": "게시물을 버릴까요?",
+    "Discard this unsaved post?": "저장하지 않은 이 게시물을 버릴까요?",
     "Move to trash": "휴지통으로 이동",
     Move: "선택한",
     "to trash? It will disappear from the site and from this list.":
@@ -161,6 +183,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   pl: {
     "Move to trash?": "Przenieść do kosza?",
+    "Discard post?": "Odrzucić wpis?",
+    "Discard this unsaved post?": "Odrzucić ten niezapisany wpis?",
     "Move to trash": "Przenieś do kosza",
     Move: "Przenieś",
     "to trash? It will disappear from the site and from this list.":
@@ -174,6 +198,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   hu: {
     "Move to trash?": "Áthelyezed a kukába?",
+    "Discard post?": "Eldobod a bejegyzést?",
+    "Discard this unsaved post?": "Eldobod ezt a mentetlen bejegyzést?",
     "Move to trash": "Áthelyezés a kukába",
     Move: "Áthelyezés",
     "to trash? It will disappear from the site and from this list.":
@@ -187,6 +213,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   fr: {
     "Move to trash?": "Déplacer vers la corbeille ?",
+    "Discard post?": "Abandonner l’article ?",
+    "Discard this unsaved post?": "Abandonner cet article non enregistré ?",
     "Move to trash": "Déplacer vers la corbeille",
     Move: "Déplacer",
     "to trash? It will disappear from the site and from this list.":
@@ -200,6 +228,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   uk: {
     "Move to trash?": "Перемістити в кошик?",
+    "Discard post?": "Відхилити допис?",
+    "Discard this unsaved post?": "Відхилити цей незбережений допис?",
     "Move to trash": "Перемістити в кошик",
     Move: "Перемістити",
     "to trash? It will disappear from the site and from this list.":
@@ -213,6 +243,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   tr: {
     "Move to trash?": "Çöp kutusuna taşınsın mı?",
+    "Discard post?": "Gönderi silinsin mi?",
+    "Discard this unsaved post?": "Kaydedilmemiş bu gönderi silinsin mi?",
     "Move to trash": "Çöp kutusuna taşı",
     Move: "Seçilen",
     "to trash? It will disappear from the site and from this list.":
@@ -226,6 +258,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   th: {
     "Move to trash?": "ย้ายไปถังขยะหรือไม่",
+    "Discard post?": "ละทิ้งโพสต์หรือไม่",
+    "Discard this unsaved post?": "ละทิ้งโพสต์ที่ยังไม่ได้บันทึกนี้หรือไม่",
     "Move to trash": "ย้ายไปถังขยะ",
     Move: "ย้าย",
     "to trash? It will disappear from the site and from this list.":
@@ -239,6 +273,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   it: {
     "Move to trash?": "Spostare nel cestino?",
+    "Discard post?": "Scartare l’articolo?",
+    "Discard this unsaved post?": "Scartare questo articolo non salvato?",
     "Move to trash": "Sposta nel cestino",
     Move: "Sposta",
     "to trash? It will disappear from the site and from this list.":
@@ -252,6 +288,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   hi: {
     "Move to trash?": "ट्रैश में भेजें?",
+    "Discard post?": "पोस्ट छोड़ें?",
+    "Discard this unsaved post?": "यह सहेजी न गई पोस्ट छोड़ें?",
     "Move to trash": "ट्रैश में भेजें",
     Move: "क्या",
     "to trash? It will disappear from the site and from this list.":
@@ -265,6 +303,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   ur: {
     "Move to trash?": "ردی کی ٹوکری میں بھیجیں؟",
+    "Discard post?": "پوسٹ ترک کریں؟",
+    "Discard this unsaved post?": "یہ غیر محفوظ شدہ پوسٹ ترک کریں؟",
     "Move to trash": "ردی کی ٹوکری میں بھیجیں",
     Move: "کیا",
     "to trash? It will disappear from the site and from this list.":
@@ -278,6 +318,8 @@ export const POSTS_TRASH_DIALOG_I18N: Record<string, Record<string, string>> = {
   },
   bn: {
     "Move to trash?": "ট্র্যাশে সরাবেন?",
+    "Discard post?": "পোস্টটি বাতিল করবেন?",
+    "Discard this unsaved post?": "সংরক্ষণ না করা এই পোস্টটি বাতিল করবেন?",
     "Move to trash": "ট্র্যাশে সরান",
     Move: "আপনি কি",
     "to trash? It will disappear from the site and from this list.":

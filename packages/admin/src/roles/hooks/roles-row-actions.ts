@@ -1,3 +1,4 @@
+import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
 import type { Dispatch, SetStateAction } from "react";
 import type { AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import { describeApiError } from "../rules.js";
@@ -30,7 +31,7 @@ async function runRowDelete(
     id: string;
     mutate: (required: { input: string }) => Promise<unknown>;
     setRowSavingId: Dispatch<SetStateAction<string | null>>;
-    setRowError: Dispatch<SetStateAction<string | null>>;
+    setRowError: (message: string | null) => void;
     clearPending: () => void;
     describeError: (e: unknown) => string;
   },
@@ -74,7 +75,10 @@ export function createPolicyActions(
       await savePolicyMutation.mutate({ input: { policyId, name: editingPolicyName, description: editingPolicyDescription, expectedVersion: editingPolicyVersion } });
       setEditingPolicyId((current) => (current === policyId ? null : current));
     } catch (e) {
-      setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to update policy" }), locale, errors }));
+      const discardEdit = errors.isApiError(e) && e.code === VERSION_CONFLICT_CODE
+        ? () => setEditingPolicyId((current) => current === policyId ? null : current)
+        : undefined;
+      setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to update policy" }), locale, errors }), discardEdit);
     } finally {
       setRowSavingId((current) => (current === policyId ? null : current));
     }
@@ -139,7 +143,10 @@ export function createRoleActions(
       await saveRoleMutation.mutate({ input: { roleId, name: editingRoleName, expectedVersion: editingRoleVersion } });
       setEditingRoleId((current) => (current === roleId ? null : current));
     } catch (e) {
-      setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to rename role" }), locale, errors }));
+      const discardEdit = errors.isApiError(e) && e.code === VERSION_CONFLICT_CODE
+        ? () => setEditingRoleId((current) => current === roleId ? null : current)
+        : undefined;
+      setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to rename role" }), locale, errors }), discardEdit);
     } finally {
       setRowSavingId((current) => (current === roleId ? null : current));
     }

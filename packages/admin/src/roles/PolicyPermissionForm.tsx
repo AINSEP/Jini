@@ -1,3 +1,4 @@
+import { rowActionName } from "../core/row-action-name.js";
 import { agentHandle, buildAgentListHandles, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import type { PolicyPermissionController } from "./PolicyRow.js";
 
@@ -36,7 +37,10 @@ function PolicyPermissionList({ policyId, permission, t }: PolicyPermissionListP
           <button
             type="button"
             disabled={permission.removingId === row.id}
-            aria-label={`${t({ key: "Remove permission" })} ${row.permission}`}
+            aria-label={rowActionName({
+              action: t({ key: "Remove permission" }),
+              rowLabel: row.resourceType ? `${row.permission} (${row.resourceType})` : row.permission,
+            })}
             onClick={() => permission.requestRemove({ policyId, row })}
             {...agentHandle({ handle: removeHandles[index]! }, { role: "button", label: `Remove the "${row.permission}" permission from this policy` })}
           >
