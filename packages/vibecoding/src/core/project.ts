@@ -83,8 +83,10 @@ export interface FileTreeProject {
   readonly target: EditTarget;
   readonly history: EditHistory;
   getRevision(): Promise<RevisionToken>;
-  /** Captures external edits as an ordinary undoable revision, without rewriting the tree. */
-  capture(): Promise<RevisionToken>;
+  /** Captures external edits as an ordinary undoable revision without rewriting the tree.
+   * Metadata-only capture skips reading the objects for unchanged working files.
+   */
+  capture(options?: { readonly metadataOnly?: boolean }): Promise<RevisionToken>;
   /** Files the latest working-tree capture left out, in listing order. Call capture() first to refresh. */
   listSkippedFiles(): Promise<readonly SkippedProjectFile[]>;
   applyTurn(input: { readonly expectedRevision: RevisionToken; readonly changes: readonly FileChange[] },
@@ -94,9 +96,10 @@ export interface FileTreeProject {
   snapshot(): Promise<ProjectSnapshot>;
   restore(input: { readonly snapshot: ProjectSnapshot }, options?: { readonly label?: string }): Promise<RevisionToken>;
   /** Reads a saved revision without capturing or changing the working tree.
+   * When paths are supplied, only exact matching manifest paths are loaded.
    * @throws ProjectError SNAPSHOT_EXPIRED when the revision is no longer retained.
    */
-  readRevision(input: { readonly revisionId: string }): Promise<RevisionContents>;
+  readRevision(input: { readonly revisionId: string; readonly paths?: readonly string[] }): Promise<RevisionContents>;
   /** Lists saved files from the manifest without loading their contents. */
   listRevisionFiles?(input: { readonly revisionId: string }): Promise<readonly {
     readonly path: string; readonly sha256: string; readonly size: number;

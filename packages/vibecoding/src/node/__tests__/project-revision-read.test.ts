@@ -104,6 +104,24 @@ test('lists manifest data without reading objects and keeps a pinned revision th
   await reopened.close();
 });
 
+test('metadata-only open and capture read changed files, and bulk reads load only selected paths', async () => {
+  const { input, revisionId } = await fixture();
+  const photo = join(input.stateDir, 'objects', createHash('sha256').update(IMAGE).digest('hex'));
+  // Keep the object metadata usable while making a content read fail its integrity check.
+  await fs.writeFile(photo, new Uint8Array(IMAGE.byteLength));
+  const project = await openFileTreeProject(input, { metadataOnly: true });
+  expect((await project.getRevision()).revisionId).toBe(revisionId);
+  await fs.writeFile(join(input.root, 'index.ts'), 'changed');
+  const captured = await project.capture({ metadataOnly: true });
+  expect(captured.revisionId).not.toBe(revisionId);
+  const read = await project.readRevision({ revisionId: captured.revisionId, paths: ['index.ts'] });
+  expect({ ...read.parts }).toEqual({ 'index.ts': 'changed' });
+  expect(read.binaries).toEqual([]);
+  const empty = await project.readRevision({ revisionId: captured.revisionId, paths: [] });
+  expect(empty).toMatchObject({ parts: {}, binaries: [] });
+  await expect(project.readRevision({ revisionId: captured.revisionId })).rejects.toMatchObject({ code: 'CORRUPT' });
+});
+
 test('target.snapshot() still returns text trees and refuses binary ones', async () => {
   const { project } = await fixture();
   await expect(project.target.snapshot()).rejects.toMatchObject({ code: 'INVALID_CHANGE' });
