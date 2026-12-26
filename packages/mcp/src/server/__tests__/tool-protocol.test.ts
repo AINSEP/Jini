@@ -678,6 +678,26 @@ it('returns typed content while dropping malformed structured metadata', () => {
     .toStrictEqual({ content, structuredContent: { source: 'report' } });
 });
 
+it('shows a typed daemon input refusal in its own words without recording an incident', async () => {
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-0100-0000-0000-0000'], iso: '2026-12-01T00:00:00Z' });
+  const token = 'scoped-test-credential';
+  const tool = createExecuteDelegatedToolTool({ runId: 'run-1' }, { generateToolUseId: () => 'call-1' });
+  const code = 'BAD_REQUEST';
+  const message = 'INVALID_VALUE: Choose a supported value.';
+  const fetchImpl = async (): Promise<Response> => Response.json({
+    error: { code, message: message + ' ' + token },
+  }, { status: 400 });
+  const result = await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }),
+    ctx: { ...ctx, reporter, fetchImpl, authHeaders: { Authorization: 'Bearer ' + token } },
+  }, { rawArgs: { toolId: 'probe', input: {} } });
+  const safeMessage = message + ' [redacted]';
+  expect(result).toEqual({
+    isError: true, content: [{ type: 'text', text: safeMessage }],
+    structuredContent: { code, message: safeMessage },
+  });
+  expect(reports).toHaveLength(0);
+});
+
 it('reports a local fault once and preserves an authenticated daemon incident without reporting it again', async () => {
   const localId = 'ERR-0100-0000-0000-0000';
   const upstreamId = 'ERR-0200-0000-0000-0000';
