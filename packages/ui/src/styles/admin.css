@@ -146,6 +146,10 @@
 .jini-ui-select-option.is-selected.is-highlighted {
   background: color-mix(in oklab, var(--jini-accent) 22%, var(--jini-bg-elevated));
 }
+.jini-ui-select-option-text { flex: 1; min-width: 0; }
+.jini-ui-select-option-detail {
+  display: block; color: var(--jini-text-muted); font-size: var(--jini-font-size-xs); overflow-wrap: anywhere;
+}
 .jini-ui-select-option-check { flex-shrink: 0; width: 16px; height: 16px; color: var(--jini-accent-text); }
 
 .jini-ui-see-more {
