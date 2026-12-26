@@ -218,7 +218,7 @@ function addRowsTool(host: SpreadsheetToolHost): SpreadsheetTool {
     const sheet = data.sheet ?? selected.sheet;
     const { values, skippedRows } = unseenRows(snapshot, sheet, data.values, keyColumns);
     const reply = values.length ? await append.execute({ ...data, sheet, values }, caller) as object : editReply(selected, snapshot);
-    return { ...reply, skippedRows };
+    return { ...reply, skippedRows, skippedCount: skippedRows.length };
   }, append.risk);
 }
 

@@ -27,24 +27,29 @@ function reasonLines(reason: FailureReason, translate: Translate): string[] {
     ...(reason.stack === undefined ? [] : [masked(reason.stack)])];
 }
 
+export function failureCount({ runs, failed }: FailingName, translate: Translate): string {
+  return runs === undefined ? String(failed) : `${failed} ${translate('of')} ${runs}`;
+}
+
 export function reportOf({ subject, appVersion, translate }: {
   subject: FailingName; appVersion: string | undefined; translate: Translate;
 }): Report {
-  const { kind, runs, failed, failure } = subject;
+  const { kind, failure } = subject;
   const name = masked(subject.name);
   const version = failure.appVersion ?? appVersion;
-  const reasons = failure.reasons.length === 0
+  const { lastFailedAt, stillFailing, reasons: recorded = [] } = failure;
+  const reasons = recorded.length === 0
     ? ['', translate('Nothing recorded says why it failed.')]
-    : failure.reasons.flatMap(reason => reasonLines(reason, translate));
+    : recorded.flatMap(reason => reasonLines(reason, translate));
   return {
     title: `${translate('Failing')}: ${name}`,
     body: [
       `${translate('Name')}: ${name}`,
       `${translate('Kind')}: ${kind}`,
       ...(version === undefined ? [] : [`${translate('Version')}: ${version}`]),
-      `${translate('Failed')}: ${failed} ${translate('of')} ${runs}`,
-      `${translate('Last failed')}: ${at(failure.lastFailedAt)}`,
-      `${translate('Still failing')}: ${translate(failure.stillFailing ? 'yes' : 'no')}`,
+      `${translate('Failed')}: ${failureCount(subject, translate)}`,
+      ...(lastFailedAt === undefined ? [] : [`${translate('Last failed')}: ${at(lastFailedAt)}`]),
+      ...(stillFailing === undefined ? [] : [`${translate('Still failing')}: ${translate(stillFailing ? 'yes' : 'no')}`]),
       ...reasons,
     ].join('\n'),
   };

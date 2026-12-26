@@ -247,7 +247,10 @@ async function listEvents(invoke, range, budget = { calls: 32 }) {
   const end = Date.parse(range.end);
   if (end - start <= shortestSplit || budget.calls < 2) return { ...result, truncated: true };
   const middle = new Date(start + Math.floor((end - start) / 2)).toISOString();
+  // Reserve one request for the later half while the earlier half recursively splits.
+  budget.calls -= 1;
   const early = await listEvents(invoke, { ...range, end: middle }, budget);
+  budget.calls += 1;
   const late = await listEvents(invoke, { ...range, start: middle }, budget);
   return joinHalves(early, late);
 }

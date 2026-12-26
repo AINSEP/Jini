@@ -40,6 +40,8 @@ export interface AiRunRow extends AiIdentity {
   readonly turns: number;
   readonly toolCalls: number;
   readonly toolErrors: number;
+  /** Evidence from completed tool calls when the trace recorded them. */
+  readonly toolFailure?: FailureFacts;
   readonly errorCode: string | null;
   /** Counts inferred from steps use a bounded sample when this is true. */
   readonly stepsSampled?: true;
