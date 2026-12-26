@@ -147,7 +147,7 @@ function sendRenditionFailure({ deps, res, err }: { deps: Parameters<typeof medi
     // adapter can't run in this environment (disclosed `sharp`-not-installed blocker — see
     // `image-transformer.sharp.ts`). Service-unavailable, not a routine 404/410/500.
     const copy = recordFailureCopy({ error: err, operation: "media.rendition", step: "Resize image",
-      message: "Image resizing is unavailable on this server. Try the original image." }, { reporter: deps.reporter });
+      message: "Image resizing is unavailable. Reload the page or ask the site owner to check image processing." }, { reporter: deps.reporter });
     res.status(503).set(CACHE_CONTROL_HEADER, "no-store").json({ error: copy });
     return;
   }
