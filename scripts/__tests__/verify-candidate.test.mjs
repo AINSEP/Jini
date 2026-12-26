@@ -58,7 +58,7 @@ describe('exact candidate promotion', () => {
     const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
     const first = workflow.indexOf('- name: Verify candidate SHA and first parent');
     const step = workflow.slice(first, workflow.indexOf('uses: pnpm/action-setup'));
-    expect(step).toContain("if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/merge-candidate/')");
+    expect(step).toContain("if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/merge-candidate/') }}");
     expect(step).toContain('CANDIDATE_BASE: ${{ inputs.base }}');
     expect(step).toContain('node scripts/verify-candidate.mjs --checkout');
     const env = { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/' + branch, GITHUB_SHA: sha, CANDIDATE_BASE: base };

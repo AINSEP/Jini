@@ -151,7 +151,8 @@ jobs:
           sha256sum "$JINI_CANDIDATE_DIR"/*.tgz
 
       - name: Install and import candidate
-        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        # Packing can leave usable archives even when an individual package failed.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           mkdir -p "$RUNNER_TEMP/jini-consumer"
           cd "$RUNNER_TEMP/jini-consumer"

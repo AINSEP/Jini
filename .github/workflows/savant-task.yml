@@ -98,9 +98,11 @@ jobs:
           fi
 
       - name: Install OpenCode
+        id: tool
         run: npm i -g opencode-ai@1.18.31
 
       - name: Run OpenCode
+        if: ${{ !cancelled() && steps.tool.outcome == 'success' }}
         id: oc
         # Leave room under the 60-minute job cap for the commit, summary and upload steps.
         timeout-minutes: 50

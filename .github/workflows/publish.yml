@@ -88,7 +88,9 @@ jobs:
       # tsconfig.base.json emits source maps for local debugging; published tarballs carry none.
       # Several packages' "files" do not exclude them, so drop them here (publish-pending.ts
       # refuses any tarball that still has one).
-      - run: |
+      - name: Remove source maps from the publish artifacts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
           shopt -s nullglob
           for dist in packages/*/dist packages/*/*/dist; do
             find "$dist" -name '*.map' -delete
