@@ -384,9 +384,11 @@ describe('the families the standalone daemon never wired', () => {
     });
     const { run } = await kernel.base.lifecycle.start({ contextRef: 'memory-test' });
     const input = { title: 'Date format', text: 'Use full month names.' };
-    await kernel.base.toolExecutor.execute({ principal: { id: 'visitor' }, run, toolId: 'memory_remember', input }).catch(() => undefined);
+    await expect(kernel.base.toolExecutor.execute({ principal: { id: 'visitor' }, run, toolId: 'memory_remember', input }))
+      .resolves.toMatchObject({ status: 'denied' });
     expect(createEntry).not.toHaveBeenCalled();
-    await kernel.base.toolExecutor.execute({ principal: { id: 'owner' }, run, toolId: 'memory_remember', input });
+    await expect(kernel.base.toolExecutor.execute({ principal: { id: 'owner' }, run, toolId: 'memory_remember', input }))
+      .resolves.toMatchObject({ status: 'completed', output: { id: 'date-format', title: 'Date format' } });
     expect(createEntry).toHaveBeenCalledExactlyOnceWith({ dataDir: fakeMemoryDeps.dataDir,
       input: { name: 'Date format', type: 'user', body: 'Use full month names.' },
     });
