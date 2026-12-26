@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
 import { MEMORY_TYPES } from './index.js';
 import type {
-  BrowseMemory, MemoryHit, MemoryRecord, MemoryRef, MemorySummary, MemoryType, SaveMemory,
+  BrowseMemory, MemoryHit, MemoryRecord, MemoryRef, MemorySummary, MemoryType, SaveMemory, SaveNote,
 } from './index.js';
 import { TABLES, migrateMemory } from './schema.js';
 import {
@@ -160,6 +160,9 @@ export function createSqliteMemoryStore({ db }: { db: MemorySqliteDb }) {
         UPDATE procedures SET last_used_at = max(COALESCE(last_used_at, 0), ?)
         WHERE id = ? AND deleted_at IS NULL RETURNING ${projection('procedure')}
       `).get(Date.now(), nonblank(id, 'id', 200)), 'Active procedure not found.');
+    },
+    importNote(input: Omit<SaveNote, 'id'>, { id, createdBy }: { id: string; createdBy: string }): boolean {
+      return insertRecord(db, parseSave({ ...input }), nonblank(id, 'id', 200), authorId(createdBy), true) !== undefined;
     },
   };
 }

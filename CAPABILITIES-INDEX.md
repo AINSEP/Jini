@@ -3601,6 +3601,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/memory/records/sqlite` | `MemorySqliteDb`, `SqliteMemoryStore`, `createSqliteMemoryStore`, `migrateMemory` | node | none yet |
 | `@jini-ai/memory/records/tools` | `buildMemoryRegistrations` | node | none yet |
 | `@jini-ai/memory/records/react` | `MemoryRecordsPage`, `MemoryAdminApi`, `MemoryAdminKit` | browser | none yet |
+| `@jini-ai/memory/records/import` | `importMarkdownMemory`, `MarkdownMemorySource`, `MemoryImportReport` | node | none yet |
 
 </details>
 

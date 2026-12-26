@@ -1,5 +1,80 @@
 # `@jini-ai/memory`
 
+## Searchable notes and procedures
+
+Use the records subpaths to mount private memory in a host. Open one `memory.db` per app under
+private runtime data, outside the inputs to app publishing, export and project file sync.
+Keep the database and its SQLite sidecars out of those inputs. The store borrows the connection
+and the host closes it at shutdown.
+
+```ts
+import { join } from 'node:path';
+import { openNodeSqliteClient } from '@jini-ai/db/kernel/sqlite';
+import { createSqliteMemoryStore } from '@jini-ai/memory/records/sqlite';
+import { buildMemoryRegistrations } from '@jini-ai/memory/records/tools';
+import { MEMORY_CHAT_INSTRUCTIONS } from '@jini-ai/memory/records';
+
+const db = openNodeSqliteClient(join(privateDataDir, 'memory.db'));
+const memory = createSqliteMemoryStore({ db });
+const toolRegistrations = buildMemoryRegistrations({ store: memory, appId });
+const systemPromptOverlay = [hostInstructions, MEMORY_CHAT_INSTRUCTIONS].filter(Boolean).join('\n\n');
+```
+
+`createSqliteMemoryStore` applies the idempotent migration on boot. Supply
+`toolRegistrations` to the daemon's `toolRegistrations` option along with the host's other
+registrations, or register each with the host's existing tool registry. Expose that registry
+through the existing CLI tool bridge and API-key model tool dispatcher. Add the instructions to
+trusted chat instructions, such as the daemon's per-run `systemPromptOverlay`. Render retrieved
+content as data. The store refuses recognizable credentials in record contents.
+
+Search accepts up to 24 distinct words per query, with Porter stemming and title, tag and text
+weights in that order. General records and records from the requested app rank before other
+scopes in the mounted database. Use `limit` and `offset` to page through matches. Search hits
+carry a record type and ID. Pass both to read, edit, trash or restore. Agent procedure reads
+record `lastUsedAt` and admin reads leave that value alone.
+
+### Mount the admin page
+
+Supply the page with the host's existing authenticated request transport. The server handlers
+delegate to these methods, binding `createdBy` to the caller on the server.
+
+| Port method | Server delegate |
+|---|---|
+| `list(query)` | `memory.list(query)` |
+| `read(ref)` | `memory.read(ref, { includeDeleted: true })` |
+| `save(input)` | `memory.save(input, { createdBy: principal.id })` |
+| `delete(ref)` | `memory.delete(ref)` |
+| `restore(ref)` | `memory.restore(ref)` |
+
+```tsx
+import * as kit from '@jini-ai/ui-kit/react';
+import { MemoryRecordsPage, type MemoryAdminApi } from '@jini-ai/memory/records/react';
+
+// Bind this port once to the authenticated admin transport.
+const memoryApi: MemoryAdminApi = hostMemoryApi;
+<MemoryRecordsPage api={memoryApi} kit={kit} />;
+```
+
+### Import existing Markdown
+
+```ts
+import { importMarkdownMemory } from '@jini-ai/memory/records/import';
+
+const fromStore = await importMarkdownMemory({
+  store: memory, source: { legacy: markdownNoteStore, dataDir: legacyDataDir }, createdBy,
+});
+const fromFolder = await importMarkdownMemory({
+  store: memory, source: { folder: markdownFolder }, createdBy,
+});
+```
+
+The import reports `imported`, `alreadyPresent` and per-file `failures`. It imports legacy
+entries and folder documents as notes, preserving the original files and retaining local edits
+and trash state on repeat runs. The folder import scans subdirectories for Markdown files and
+skips symbolic links. A legacy store's index file is skipped. IDs derive from each canonical
+source location, so reimport from the same location uses the same IDs.
+
+
 ## Integration update (2026-10-01)
 
 This section supersedes the deferred-conversion notes and positional note-store examples below.

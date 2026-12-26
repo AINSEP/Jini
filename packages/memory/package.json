@@ -17,6 +17,7 @@
       "./records": "universal",
       "./records/sqlite": "node",
       "./records/tools": "node",
+      "./records/import": "node",
       "./records/react": "browser"
     },
     "optionalPeers": {
@@ -52,6 +53,11 @@
       "types": "./dist/records/tools.d.ts",
       "import": "./dist/records/tools.js",
       "default": "./dist/records/tools.js"
+    },
+    "./records/import": {
+      "types": "./dist/records/import.d.ts",
+      "import": "./dist/records/import.js",
+      "default": "./dist/records/import.js"
     },
     "./records/react": {
       "types": "./dist/records/react.d.ts",

@@ -1278,6 +1278,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/memory/records/sqlite` | Search, edit, trash and restore notes and procedures on a borrowed, private SQLite connection with FTS5. | `createSqliteMemoryStore`, `migrateMemory` | node | none yet |
 | `@jini-ai/memory/records/tools` | Shared memory search, read, save, delete and restore registrations. | `buildMemoryRegistrations` | node | none yet |
 | `@jini-ai/memory/records/react` | Mountable memory and trash page over an injected host API. | `MemoryRecordsPage`, `MemoryAdminApi`, `MemoryAdminKit` | browser | none yet |
+| `@jini-ai/memory/records/import` | Repeatable, read-only imports from a Markdown note store or a Markdown folder. | `importMarkdownMemory`, `MarkdownMemorySource`, `MemoryImportReport` | node | none yet |
 
 ## capability · `@jini-ai/registry`
 
