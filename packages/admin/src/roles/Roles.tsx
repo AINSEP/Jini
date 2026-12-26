@@ -189,6 +189,7 @@ export function Roles({ tabId, useRolesHook, goToTab, usersHref }: RolesProps) {
     policies,
     error,
     rowError,
+    onReloadConflict,
     rowSavingId,
     pendingRoleDelete,
     setPendingRoleDelete,
@@ -227,7 +228,7 @@ export function Roles({ tabId, useRolesHook, goToTab, usersHref }: RolesProps) {
       {/* The row-error banner stays on the SHELL, above the tab strip: `rowError` is set by BOTH
           sections' row actions (`useWiredRoles` keeps one `rowSavingId`/`rowError` pair for roles
           and policies alike), so it does not belong to either panel. */}
-      {rowError ? <div className="jini-notice jini-notice-error">{rowError}</div> : null}
+      {rowError ? <RolesRowError message={rowError} reload={onReloadConflict} reloadLabel={t({ key: "Reload" })} /> : null}
 
       <TabBar
         ariaLabel={t({ key: "Roles & Permissions" })}
@@ -262,6 +263,15 @@ export function Roles({ tabId, useRolesHook, goToTab, usersHref }: RolesProps) {
         t={t}
         locale={locale}
       />
+    </div>
+  );
+}
+
+function RolesRowError({ message, reload, reloadLabel }: { message: string; reload?: (() => void) | undefined; reloadLabel: string }) {
+  return (
+    <div className="jini-notice jini-notice-error" role="alert">
+      {message}
+      {reload ? <button type="button" onClick={reload}>{reloadLabel}</button> : null}
     </div>
   );
 }

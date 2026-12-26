@@ -7,6 +7,7 @@
  */
 export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
   es: {
+    URL: "URL",
     "Insert image by URL": "Insertar imagen mediante URL",
     "Img by URL": "Imagen por URL",
     "Insert YouTube video": "Insertar vídeo de YouTube",
@@ -16,6 +17,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Mencionar…",
   },
   id: {
+    URL: "URL",
     "Insert image by URL": "Sisipkan gambar dari URL",
     "Img by URL": "Gambar dari URL",
     "Insert YouTube video": "Sisipkan video YouTube",
@@ -25,6 +27,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Sebutkan…",
   },
   de: {
+    URL: "URL",
     "Insert image by URL": "Bild per URL einfügen",
     "Img by URL": "Bild per URL",
     "Insert YouTube video": "YouTube-Video einfügen",
@@ -34,6 +37,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Erwähnen…",
   },
   "zh-CN": {
+    URL: "URL",
     "Insert image by URL": "通过 URL 插入图片",
     "Img by URL": "URL 图片",
     "Insert YouTube video": "插入 YouTube 视频",
@@ -43,6 +47,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "提及…",
   },
   "zh-TW": {
+    URL: "URL",
     "Insert image by URL": "透過 URL 插入圖片",
     "Img by URL": "URL 圖片",
     "Insert YouTube video": "插入 YouTube 影片",
@@ -52,6 +57,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "提及…",
   },
   "pt-BR": {
+    URL: "URL",
     "Insert image by URL": "Inserir imagem por URL",
     "Img by URL": "Imagem por URL",
     "Insert YouTube video": "Inserir vídeo do YouTube",
@@ -61,6 +67,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Mencionar…",
   },
   ru: {
+    URL: "URL",
     "Insert image by URL": "Вставить изображение по URL",
     "Img by URL": "Изображение по URL",
     "Insert YouTube video": "Вставить видео YouTube",
@@ -70,6 +77,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Упомянуть…",
   },
   fa: {
+    URL: "URL",
     "Insert image by URL": "درج تصویر با URL",
     "Img by URL": "تصویر با URL",
     "Insert YouTube video": "درج ویدیوی YouTube",
@@ -79,6 +87,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "اشاره…",
   },
   ar: {
+    URL: "URL",
     "Insert image by URL": "إدراج صورة عبر URL",
     "Img by URL": "صورة عبر URL",
     "Insert YouTube video": "إدراج فيديو YouTube",
@@ -88,6 +97,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "إشارة…",
   },
   ja: {
+    URL: "URL",
     "Insert image by URL": "URLから画像を挿入",
     "Img by URL": "URLから画像",
     "Insert YouTube video": "YouTube動画を挿入",
@@ -97,6 +107,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "メンション…",
   },
   ko: {
+    URL: "URL",
     "Insert image by URL": "URL로 이미지 삽입",
     "Img by URL": "URL 이미지",
     "Insert YouTube video": "YouTube 동영상 삽입",
@@ -106,6 +117,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "멘션…",
   },
   pl: {
+    URL: "URL",
     "Insert image by URL": "Wstaw obraz z adresu URL",
     "Img by URL": "Obraz z URL",
     "Insert YouTube video": "Wstaw film z YouTube",
@@ -115,6 +127,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Wspomnij…",
   },
   hu: {
+    URL: "URL",
     "Insert image by URL": "Kép beszúrása URL alapján",
     "Img by URL": "Kép URL-ből",
     "Insert YouTube video": "YouTube-videó beszúrása",
@@ -124,6 +137,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Említés…",
   },
   fr: {
+    URL: "URL",
     "Insert image by URL": "Insérer une image par URL",
     "Img by URL": "Image par URL",
     "Insert YouTube video": "Insérer une vidéo YouTube",
@@ -133,6 +147,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Mentionner…",
   },
   uk: {
+    URL: "URL",
     "Insert image by URL": "Вставити зображення за URL",
     "Img by URL": "Зображення за URL",
     "Insert YouTube video": "Вставити відео YouTube",
@@ -142,6 +157,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Згадати…",
   },
   tr: {
+    URL: "URL",
     "Insert image by URL": "URL ile görsel ekle",
     "Img by URL": "URL'den görsel",
     "Insert YouTube video": "YouTube videosu ekle",
@@ -151,6 +167,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Bahset…",
   },
   th: {
+    URL: "URL",
     "Insert image by URL": "แทรกรูปภาพจาก URL",
     "Img by URL": "รูปภาพจาก URL",
     "Insert YouTube video": "แทรกวิดีโอ YouTube",
@@ -160,6 +177,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "กล่าวถึง…",
   },
   it: {
+    URL: "URL",
     "Insert image by URL": "Inserisci immagine da URL",
     "Img by URL": "Immagine da URL",
     "Insert YouTube video": "Inserisci video di YouTube",
@@ -169,6 +187,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "Menziona…",
   },
   hi: {
+    URL: "URL",
     "Insert image by URL": "URL से छवि डालें",
     "Img by URL": "URL से छवि",
     "Insert YouTube video": "YouTube वीडियो डालें",
@@ -178,6 +197,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "उल्लेख करें…",
   },
   ur: {
+    URL: "URL",
     "Insert image by URL": "URL کے ذریعے تصویر داخل کریں",
     "Img by URL": "URL سے تصویر",
     "Insert YouTube video": "YouTube ویڈیو داخل کریں",
@@ -187,6 +207,7 @@ export const POSTS_URL_DIALOG_I18N: Record<string, Record<string, string>> = {
     "Mention…": "ذکر کریں…",
   },
   bn: {
+    URL: "URL",
     "Insert image by URL": "URL দিয়ে ছবি যোগ করুন",
     "Img by URL": "URL থেকে ছবি",
     "Insert YouTube video": "YouTube ভিডিও যোগ করুন",

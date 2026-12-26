@@ -2094,7 +2094,8 @@
    "isAssertiveRecoveryBanner": "function:213c3d42bd",
    "parseDeepLinkEnvelope": "function:36edcdda06",
    "recoveryBannerTone": "function:3e93fc2dd6",
-   "restoreButtonAccessibleName": "function:b94de91845"
+   "restoreButtonAccessibleName": "function:b94de91845",
+   "restoreButtonAccessibleNames": "function:13c2650f20"
   }
  },
  "./redirects": {
@@ -2177,7 +2178,7 @@
   "types": "./dist/roles/hooks/use-roles.hooks.d.ts",
   "symbols": {
    "PendingPermissionRemove": "interface:48caaf8ad7",
-   "RolesController": "interface:715fdf476d",
+   "RolesController": "interface:392c637a70",
    "RolesDependencies": "interface:dd8a7b8741",
    "useRoles": "function:51d83a0ae3"
   }

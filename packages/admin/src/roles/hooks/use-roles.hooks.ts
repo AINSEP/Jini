@@ -69,6 +69,7 @@ export interface RolesController {
   policies: AdminPolicy[] | null;
   error: string | null;
   rowError: string | null;
+  onReloadConflict?: (() => void) | undefined;
 
   roleName: string;
   setRoleName: (name: string) => void;
@@ -172,7 +173,7 @@ export interface RolesDependencies {
  */
 export function useRoles(deps: RolesDependencies, _optional: Record<string, never> = {}): RolesController {
   const {
-    port, errors, locale, boundT, roles, policies, error, rowError, setRowError, roleName, setRoleName, policyName, setPolicyName, policyDescription,
+    port, errors, locale, boundT, roles, policies, error, rowError, setRowError, onReloadConflict, roleName, setRoleName, policyName, setPolicyName, policyDescription,
     setPolicyDescription, editingRoleId, setEditingRoleId, editingRoleName, setEditingRoleName, editingPolicyId, setEditingPolicyId, editingPolicyName,
     editingRoleVersion, setEditingRoleVersion, editingPolicyVersion, setEditingPolicyVersion, setEditingPolicyName, editingPolicyDescription, setEditingPolicyDescription, rowSavingId, setRowSavingId, permissionPolicyId, setPermissionPolicyId,
     permissionInput, setPermissionInput, resourceTypeInput, setResourceTypeInput, permissionRows, setPermissionRows, permissionsLoading, setPermissionsLoading,
@@ -211,7 +212,7 @@ export function useRoles(deps: RolesDependencies, _optional: Record<string, neve
     ? describeApiError({ e: createPolicyMutation.error, fallback: t({ locale: locale, key: "failed to create policy" }), locale, errors })
     : null;
   return createRolesController({
-    roles, policies, error, rowError, roleName, setRoleName, roleSaving, roleError, onCreateRole, policyName, setPolicyName, policyDescription,
+    roles, policies, error, rowError, onReloadConflict, roleName, setRoleName, roleSaving, roleError, onCreateRole, policyName, setPolicyName, policyDescription,
     setPolicyDescription, policySaving, policyError, onCreatePolicy, editingRoleId, setEditingRoleId, editingRoleName, setEditingRoleName, startEditRole,
     onSaveRole, editingPolicyId, setEditingPolicyId, editingPolicyName, setEditingPolicyName, editingPolicyDescription, setEditingPolicyDescription,
     startEditPolicy, onSavePolicy, rowSavingId, permissionPolicyId, permissionInput, setPermissionInput, resourceTypeInput, setResourceTypeInput,
