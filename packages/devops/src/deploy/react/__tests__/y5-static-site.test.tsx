@@ -593,7 +593,7 @@ test("saves an explicit optional-secret removal with the saved primary credentia
   const useCredentials = credentialBinding({ updateCredential, createCredential: vi.fn(), verifyCredential: vi.fn(), listCredentials: vi.fn(), deleteCredential: vi.fn() }, [connection]);
   const target = { ...docsTarget, credential: { ...docsTarget.credential!, fields: [
     ...docsTarget.credential!.fields,
-    { name: "shareToken", label: "Share token", secret: true, required: false },
+    { name: "shareToken", label: "Share token", secret: true as const, required: false },
   ] } };
   const { result } = renderHook(() => useCredentials({ targets: [target] }));
   await act(() => result.current.save("docs"));
