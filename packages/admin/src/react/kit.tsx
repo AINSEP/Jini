@@ -5,8 +5,8 @@ export type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, Standin
  * package (owner 2026-11-15: everything injected): it states the primitives, hooks, fetch-query
  * and theme functions it needs, with only the props it passes, and the host supplies them once via
  * <AdminKitProvider kit={...}>. Shapes are local copies so this package's published types pin no
- * UI library; the host proves compatibility with `const kit = {...} satisfies AdminKit`, so a UI
- * library prop change fails the host's typecheck at that line.
+ * UI library. Hosts use `satisfies AdminKitInput` to check their bindings, including any sections
+ * they explicitly omit. The provider validates the first kit before rendering its children.
  *
  * Hook slots are only legal because the provider keeps the FIRST kit it receives: a kit whose hooks
  * changed identity between renders would break React's hook order (same rule as fetch-query's
@@ -31,6 +31,7 @@ import type { ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/exec
 import type { QueryKey } from '@jini-ai/core/fetch';
 
 import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorTarget, Locale, SettingsDialogTab, AdminKitComponents, KitCodeHighlighter } from './kit-components.js';
+import { resolveAdminKit, type AdminKitInput } from './kit-validation.js';
 export type * from './kit-components.js';
 
 /* ---------- hooks ---------- */
@@ -458,8 +459,8 @@ export interface AdminKit {
 const AdminKitContext = createContext<AdminKit | null>(null);
 
 /** Mount once at the host root. The first kit is kept: hook slots must not change identity. */
-export function AdminKitProvider(required: { kit: AdminKit; children: ReactNode }) {
-  const [kit] = useState(() => required.kit);
+export function AdminKitProvider(required: { kit: AdminKitInput; children: ReactNode }) {
+  const [kit] = useState(() => resolveAdminKit(required.kit));
   return <AdminKitContext.Provider value={kit}>{required.children}</AdminKitContext.Provider>;
 }
 
@@ -588,3 +589,8 @@ export function useAdminKitValues(_required: Record<string, never> = {}, _option
 
 export type * from './kit-admin-surfaces.js';
 export type { MediaProviderCatalogPolicy, MediaProviderOption };
+
+/* ---------- kit validation ---------- */
+// Kept last: the capability manifest names this entry after its first verb export, which must stay `useAdminKit`.
+export { assertAdminKit, validateAdminKit } from './kit-validation.js';
+export type { AdminKitInput, AdminKitIssue } from './kit-validation.js';

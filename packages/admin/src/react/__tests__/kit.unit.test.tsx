@@ -1,5 +1,5 @@
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
-import { createRef, type ReactNode } from 'react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { createRef, forwardRef, memo, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AdminKitProvider, useAdminKit, SearchableModelSelect, SeeMore, Button, Icon, InfoTip, TabBar, type AdminKitChat, type InfoTipProps, type KitIconName, useAdminKitValues, useAdminThemeKit, useChatT, useDirtyGuard, useFetchQuery, useMediaProviderRules, useT } from '../kit.js';
 import {
@@ -9,7 +9,8 @@ import {
 } from '../kit.js';
 import { fakeAdminKit, fixtureQuery } from '../testing-kit.js';
 import { renderWithAdminKit } from './render-with-admin-kit.js';
-import { useAgentHandle } from '../kit.js';
+import { assertAdminKit, useAgentHandle, validateAdminKit, type AdminKitInput, type ButtonProps } from '../kit.js';
+import { ConfirmDialog } from '../components/ConfirmDialog/ConfirmDialog.js';
 
 it('delegates agent handle resolution to the host with both argument objects', () => {
   const resolve = vi.fn<AdminKitHooks['useAgentHandle']>(() => 'host-owned-handle');
@@ -23,6 +24,115 @@ it('delegates agent handle resolution to the host with both argument objects', (
 });
 
 describe('admin kit contract', () => {
+  it('validates the testing kit and accepts memo and forwardRef components', () => {
+    expect(() => assertAdminKit(fakeAdminKit())).not.toThrow();
+    const WrappedButton = memo(forwardRef<HTMLButtonElement, ButtonProps>(function WrappedButton({ children }, ref) {
+      return <button ref={ref}>{children}</button>;
+    }));
+    const kit = fakeAdminKit({ components: { Button: WrappedButton } });
+    const ref = createRef<HTMLButtonElement>();
+    renderWithAdminKit(<Button ref={ref}>Wrapped button</Button>, { kit });
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Wrapped button' }));
+  });
+
+  it('opens the real confirmation dialog with all three built-in hooks', async () => {
+    const fullKit = fakeAdminKit();
+    const { useConfirmController: _confirm, useNativeDialog: _native, useFocusTrap: _focus, ...hooks } = fullKit.hooks;
+    const kit = { ...fullKit, hooks } satisfies AdminKitInput;
+    const onCancel = vi.fn();
+    let rejectConfirm!: (error: Error) => void;
+    const firstConfirm = new Promise<void>((_resolve, reject) => { rejectConfirm = reject; });
+    const onConfirm = vi.fn().mockReturnValueOnce(firstConfirm).mockResolvedValueOnce(undefined);
+    render(<AdminKitProvider kit={kit}>
+      <ConfirmDialog open title="Discard edits?" body="Unsaved edits will be lost." confirmLabel="Discard"
+        agentHandle="discard" agentMayConfirm={false} onConfirm={onConfirm} onCancel={onCancel} />
+    </AdminKitProvider>);
+
+    expect(screen.getByRole('dialog', { name: 'Discard edits?' })).toHaveAttribute('open');
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    const confirm = screen.getByRole('button', { name: 'Discard' });
+    expect(cancel).toHaveFocus();
+    expect(cancel).toHaveAttribute('data-agent-element', 'discard-cancel');
+    expect(confirm).not.toHaveAttribute('data-agent-element');
+    fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true });
+    expect(confirm).toHaveFocus();
+
+    fireEvent.click(confirm);
+    expect(cancel).toBeDisabled();
+    expect(confirm).toBeDisabled();
+    fireEvent.click(cancel);
+    expect(onCancel).not.toHaveBeenCalled();
+    await act(async () => { rejectConfirm(new Error('Save failed')); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('The action failed. Please try again.');
+    await act(async () => { fireEvent.click(confirm); });
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(cancel);
+    expect(onCancel).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('keeps a host dialog hook when filling the other defaults', () => {
+    const fullKit = fakeAdminKit();
+    const { useConfirmController: _confirm, useNativeDialog: _native, ...hooks } = fullKit.hooks;
+    const useFocusTrap = vi.fn<AdminKitHooks['useFocusTrap']>();
+    const kit = { ...fullKit, hooks: { ...hooks, useFocusTrap } } satisfies AdminKitInput;
+    render(<AdminKitProvider kit={kit}>
+      <ConfirmDialog open title="Discard edits?" body="" confirmLabel="Discard" onConfirm={vi.fn()} onCancel={vi.fn()} />
+    </AdminKitProvider>);
+    expect(useFocusTrap).toHaveBeenCalledWith({ containerRef: { current: screen.getByRole('dialog') } }, { active: true });
+  });
+
+  it('reports all invalid and missing bindings at mount before rendering children', () => {
+    const fullKit = fakeAdminKit();
+    const { useAdminLocale: _locale, ...hooks } = fullKit.hooks;
+    const { useInvalidate: _invalidate, ...query } = fullKit.query;
+    const { maskedKeyLabel: _mask, ...rules } = fullKit.mediaProviders.rules;
+    const kit = {
+      ...fullKit,
+      components: { ...fullKit.components, Button: {} },
+      hooks: { ...hooks, useFocusTrap: true },
+      query,
+      mediaProviders: { ...fullKit.mediaProviders, rules },
+      values: { ...fullKit.values, SAVE_DEBOUNCE_MS: '600' },
+    };
+    const issues = [
+      { path: 'components.Button', problem: 'invalid', expected: 'component' },
+      { path: 'hooks.useAdminLocale', problem: 'missing', expected: 'function' },
+      { path: 'hooks.useFocusTrap', problem: 'invalid', expected: 'function' },
+      { path: 'query.useInvalidate', problem: 'missing', expected: 'function' },
+      { path: 'mediaProviders.rules.maskedKeyLabel', problem: 'missing', expected: 'function' },
+      { path: 'values.SAVE_DEBOUNCE_MS', problem: 'invalid', expected: 'number' },
+    ];
+    expect(validateAdminKit(kit)).toEqual(issues);
+    const message = ['Invalid @jini-ai/admin AdminKit:', ...issues.map(issue => `- ${issue.path} (${issue.problem}, expected ${issue.expected})`)].join('\n');
+    expect(() => assertAdminKit(kit)).toThrow(message);
+    const Child = vi.fn(() => null);
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => render(<AdminKitProvider kit={kit as unknown as AdminKitInput}><Child /></AdminKitProvider>)).toThrow(message);
+      expect(Child).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('accepts explicitly omitted features and reports the exact member when a screen uses one', () => {
+    const kit = { ...fakeAdminKit(), chat: false, mediaProviders: false } satisfies AdminKitInput;
+    expect(validateAdminKit(kit)).toEqual([]);
+    const wrapper = ({ children }: { children: ReactNode }) => <AdminKitProvider kit={kit}>{children}</AdminKitProvider>;
+    render(<Button>Save</Button>, { wrapper });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => renderHook(() => useChatT(), { wrapper })).toThrow('AdminKit member chat.useT requires the chat section. The host set chat: false.');
+      expect(() => renderHook(() => useMediaProviderRules().maskedKeyLabel({ entry: undefined }), { wrapper }))
+        .toThrow('AdminKit member mediaProviders.rules.maskedKeyLabel requires the mediaProviders section. The host set mediaProviders: false.');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('throws a plain-words error when a facade renders outside a provider', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => render(<Button>x</Button>)).toThrow(/need <AdminKitProvider kit=/);

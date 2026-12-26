@@ -104,7 +104,7 @@ export function useConfirmDialogCancelLabel(
 }
 
 /**
- * Adapts UI-kit's `<dialog>` element open/close lifecycle and focus management for `ConfirmDialog`.
+ * Adapts the kit's `<dialog>` element open/close lifecycle and focus management for `ConfirmDialog`.
  *
  * The caller keeps `ConfirmDialog` mounted and toggles `open` — it is never conditionally rendered
  * by its parent — so the shared native hook has a stable `<dialog>` element to call `showModal()`/
@@ -113,7 +113,7 @@ export function useConfirmDialogCancelLabel(
  * Focus moves to the *cancel* action on open, not confirm — an operator whose first keystroke after
  * a slow read-through is Enter should land on the safe action, not the destructive one.
  *
- * Native modal lifecycle restores the opener; panel-kit's shared trap contains Tab/Shift+Tab,
+ * Native modal lifecycle restores the opener. The focus trap contains Tab/Shift+Tab,
  * including in DOM environments using the open-attribute fallback, and handles nested traps.
  * @complexity O(1) per open/close transition; Tab boundaries scan focusable dialog content.
  */
