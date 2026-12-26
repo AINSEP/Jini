@@ -231,14 +231,15 @@ function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, opti
     return new RecordedDaemonHttpError(required, receipt);
   }
   const details = { code, ...daemonRefusalDetails({ resp, code, details: envelope?.details }, options) };
-  const refusal = daemonRefusalCopy({ status: resp.status, code, message: envelope?.message }, options);
+  const refusal = daemonRefusalCopy({ status: resp.status, code, message: envelope?.message, requestId: envelope?.requestId }, options);
   return refusal === undefined ? new DaemonHttpError(required, details) : new DaemonRefusalHttpError(required, details, refusal);
 }
 
-function daemonRefusalCopy({ status, code, message }: { status: number; code: string | undefined; message: unknown },
+function daemonRefusalCopy({ status, code, message, requestId }: { status: number; code: string | undefined; message: unknown; requestId: unknown },
   options: DaemonRequestOptions): DaemonRefusalCopy | undefined {
   if (status < 400 || status >= 500 || !code || typeof message !== 'string') return undefined;
-  return { code: safeDiagnostic({ text: code }, options), message: safeDiagnostic({ text: message }, options) };
+  const text = refusalMessage({ status, message, requestId }) ?? message;
+  return { code: safeDiagnostic({ text: code }, options), message: safeDiagnostic({ text }, options) };
 }
 
 function daemonRefusalDetails(
