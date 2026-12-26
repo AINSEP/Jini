@@ -52,6 +52,16 @@ describe('MessageRow toolCallDisplay', () => {
     expect(screen.getByRole('button', { name: 'Used 3 tools · 1 failed' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('draws ten rows of a long collapsed turn until the rest are asked for', async () => {
+    const events = Array.from({ length: 12 }, (_unused, index) => [use(`c${index}`, `tool_${index}`), result(`c${index}`)]).flat();
+    render(<MessageRow message={assistant('long', events)} runSucceeded toolCallDisplay="collapsed" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Used 12 tools' }));
+    expect(cardTitles()).toHaveLength(10);
+    await userEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(cardTitles()).toHaveLength(12);
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
+  });
+
   it('show (default) renders every card where it happened', () => {
     render(<MessageRow message={turn} runSucceeded />);
     expect(cardTitles()).toHaveLength(3);

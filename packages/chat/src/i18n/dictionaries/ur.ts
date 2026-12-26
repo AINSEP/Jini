@@ -203,6 +203,7 @@ export const UR: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "پیغام بھیجنے سے پہلے BYOK ترتیبات میں ماڈل مقرر کریں۔",
   "Set working directory": "کام کی ڈائریکٹری مقرر کریں",
   "Show": "دکھائیں",
+  "Show {count} more": "مزید {count} دکھائیں",
   "Site chat": "سائٹ چیٹ",
   "Size": "سائز",
   "Skip": "چھوڑ دیں",

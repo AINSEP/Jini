@@ -203,6 +203,7 @@ export const TR: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "Mesaj göndermeden önce BYOK ayarlarında bir model belirleyin.",
   "Set working directory": "Çalışma dizinini ayarla",
   "Show": "Göster",
+  "Show {count} more": "{count} tane daha göster",
   "Site chat": "Site sohbeti",
   "Size": "Boyut",
   "Skip": "Atla",

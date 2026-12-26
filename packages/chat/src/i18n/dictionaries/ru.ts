@@ -203,6 +203,7 @@ export const RU: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "Настройте модель в параметрах BYOK перед отправкой сообщения.",
   "Set working directory": "Задать рабочий каталог",
   "Show": "Показывать",
+  "Show {count} more": "Показать ещё {count}",
   "Site chat": "Чат сайта",
   "Size": "Размер",
   "Skip": "Пропустить",

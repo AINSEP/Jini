@@ -203,6 +203,7 @@ export const JA: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "メッセージを送信する前に BYOK 設定でモデルを指定してください。",
   "Set working directory": "作業ディレクトリを設定",
   "Show": "表示する",
+  "Show {count} more": "他 {count} 件を表示",
   "Site chat": "サイトチャット",
   "Size": "サイズ",
   "Skip": "スキップ",

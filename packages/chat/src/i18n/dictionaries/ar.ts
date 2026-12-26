@@ -203,6 +203,7 @@ export const AR: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "عيّن نموذجًا في إعدادات BYOK قبل إرسال رسالة.",
   "Set working directory": "تعيين مجلد العمل",
   "Show": "إظهار",
+  "Show {count} more": "عرض {count} أخرى",
   "Site chat": "محادثة الموقع",
   "Size": "الحجم",
   "Skip": "تخطٍّ",

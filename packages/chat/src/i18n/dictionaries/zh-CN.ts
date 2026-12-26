@@ -203,6 +203,7 @@ export const ZH_CN: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "请在 BYOK 设置中配置模型后再发送消息。",
   "Set working directory": "设置工作目录",
   "Show": "显示",
+  "Show {count} more": "再显示 {count} 项",
   "Site chat": "站点聊天",
   "Size": "大小",
   "Skip": "跳过",
