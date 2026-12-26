@@ -252,7 +252,8 @@ async function drainCapped({ s, reader, controller }: {
       chunks.push(value);
     }
   } finally {
-    // An already errored body does not need cancellation. A pending cancel must not delay refusal.
+    // A pending cancel must not delay refusal. The ignored rejection covers a
+    // reader already closed / errored — nothing to release from the upstream body.
     void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
