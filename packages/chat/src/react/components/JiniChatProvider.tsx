@@ -57,8 +57,17 @@ export interface JiniChatProviderProps {
 const JiniChatSlotsContext = createContext<JiniChatSlots>({});
 const OnFeedbackContext = createContext<OnFeedback | undefined>(undefined);
 
+function ChatI18nBoundary({ i18n, locale, children, useChatI18nHook = useChatI18n }: {
+  i18n: I18nAdapter | undefined;
+  locale: string | undefined;
+  children: ReactNode;
+  useChatI18nHook?: typeof useChatI18n;
+}) {
+  const adapter = useChatI18nHook(i18n, locale);
+  return adapter ? <I18nContext.Provider value={adapter}>{children}</I18nContext.Provider> : children;
+}
+
 export function JiniChatProvider({ transport, observer, project, analytics, i18n, locale, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
-  const adapter = useChatI18n(i18n, locale);
   let tree = (
     <ChatTransportContext.Provider value={transport}>
       <JiniChatSlotsContext.Provider value={slots ?? {}}>
@@ -72,8 +81,7 @@ export function JiniChatProvider({ transport, observer, project, analytics, i18n
   if (artifactRegistry) tree = <ArtifactRegistryContext.Provider value={artifactRegistry}>{tree}</ArtifactRegistryContext.Provider>;
   if (project) tree = <ProjectContext.Provider value={project}>{tree}</ProjectContext.Provider>;
   if (analytics) tree = <AnalyticsContext.Provider value={analytics}>{tree}</AnalyticsContext.Provider>;
-  if (adapter) tree = <I18nContext.Provider value={adapter}>{tree}</I18nContext.Provider>;
-  return tree;
+  return <ChatI18nBoundary i18n={i18n} locale={locale}>{tree}</ChatI18nBoundary>;
 }
 
 export function useJiniChatSlots(): JiniChatSlots {
