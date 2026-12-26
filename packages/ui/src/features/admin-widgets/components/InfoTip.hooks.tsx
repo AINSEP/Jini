@@ -113,10 +113,11 @@ function toPortalCoordinates(
   origin: DOMRect | undefined,
   bubble: DOMRect | undefined,
 ): InfoTipController["coords"] {
-  const scaleX = origin?.width || 1;
-  const scaleY = origin?.height || 1;
-  const top = (position.top - (origin?.top ?? 0)) / scaleY;
-  const left = (position.left - (origin?.left ?? 0)) / scaleX;
+  const { width, height, top: originTop, left: originLeft } = origin ?? { width: 1, height: 1, top: 0, left: 0 };
+  const scaleX = width || 1;
+  const scaleY = height || 1;
+  const top = (position.top - originTop) / scaleY;
+  const left = (position.left - originLeft) / scaleX;
   return bubble && bubble.width > 0 ? { top, left, arrowLeft: position.arrowLeft / scaleX } : { top, left };
 }
 
