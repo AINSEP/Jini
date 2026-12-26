@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { request as httpRequest } from 'node:http';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { expect, it, vi } from 'vitest';
 import { createRemoteToolExecutor, parseToolExecutionLine } from '../remote-tool-executor.js';
 
@@ -97,6 +98,18 @@ it('treats a peer permission refusal as a settled result without incident metada
   } });
   await expect(t.executor.execute(input)).resolves.toEqual(result);
   expect(t.adapter).toHaveBeenCalledOnce();
+});
+
+it('removes the placeholder reference from an older peer’s internal failure message', async () => {
+  const result = { executionId: 'remote', status: 'failed', errorKind: 'internal', errorId: UNAVAILABLE_ERROR_ID };
+  const t = transport({ reply: (request, response) => {
+    request.emit('response', response);
+    response.emit('data', JSON.stringify({ type: 'result', result: {
+      ...result, error: `The tool could not finish. Share the error reference with support. (error ${UNAVAILABLE_ERROR_ID})`,
+    } }) + '\n');
+    response.emit('end');
+  } });
+  await expect(t.executor.execute(input)).resolves.toEqual({ ...result, error: 'The tool could not finish.' });
 });
 
 it('keeps record ids only from a peer the caller says is authenticated', () => {

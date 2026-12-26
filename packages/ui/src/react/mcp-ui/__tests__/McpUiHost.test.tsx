@@ -34,6 +34,38 @@ describe('McpUiHost', () => {
     expect(iframe.hasAttribute('srcdoc')).toBe(false);
   });
 
+  it('answers the mounted view’s teardown notification once and ignores other sources and requests', async () => {
+    const { container } = render(<McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} />);
+    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
+    const frameWindow = container.querySelector('iframe')!.contentWindow!;
+    const posted = vi.spyOn(frameWindow, 'postMessage');
+    // Supply the proxy and view messages while letting the real renderer run the protocol.
+    const deliver = (data: Record<string, unknown>, source = frameWindow) => act(async () => {
+      window.dispatchEvent(new MessageEvent('message', { source, origin: SANDBOX_URL.origin, data: { jsonrpc: '2.0', ...data } }));
+    });
+    await deliver({ method: 'ui/notifications/sandbox-proxy-ready', params: {} });
+    await waitFor(() => expect(posted).toHaveBeenCalledWith(expect.objectContaining({ method: 'ui/notifications/sandbox-resource-ready' }), '*'));
+    await deliver({ method: 'ui/initialize', id: 'initialize', params: {
+      protocolVersion: '2026-01-26', appInfo: { name: 'Test view', version: '1' }, appCapabilities: {},
+    } });
+    await deliver({ method: 'ui/notifications/initialized' });
+    await deliver({ method: 'ui/notifications/size-changed', params: { width: 240, height: 120 } });
+
+    const host = container.querySelector('[data-mcpui-host]')!;
+    expect(host.getAttribute('data-mcpui-state')).toBe('ready');
+    const notice = { method: 'ui/notifications/request-teardown' };
+    await deliver(notice, window);
+    await deliver({ ...notice, id: 'unexpected-request' });
+    expect(host.getAttribute('data-mcpui-state')).toBe('ready');
+
+    await deliver(notice);
+    await deliver(notice);
+    const requests = posted.mock.calls.map(([message]) => message).filter(message => message.method === 'ui/resource-teardown');
+    for (const { id } of requests) await deliver({ id, result: {} });
+    expect(requests).toEqual([{ jsonrpc: '2.0', id: expect.any(Number), method: 'ui/resource-teardown', params: {} }]);
+    expect(host.getAttribute('data-mcpui-state')).toBe('torn-down');
+  });
+
   it('lets a failed client import be retried before starting the view handshake', async () => {
     const load = vi.fn(() => import('@mcp-ui/client')).mockRejectedValueOnce(new Error('Unavailable'));
     const useRenderer = () => useMcpUiRenderer(load);
