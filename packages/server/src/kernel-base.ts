@@ -215,6 +215,7 @@ interface KernelStorageHandles {
   disposeTracing: () => void;
   journal: ReturnType<typeof createRunByteJournal>;
   sqlite: KernelSqliteAccess | null;
+  sqliteDurability: SqliteDurabilitySettings | undefined;
 }
 
 function createKernelLifecycle(
