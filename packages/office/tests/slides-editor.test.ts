@@ -468,6 +468,17 @@ async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 
   return { sent, close };
 }
 
+it('keeps the host as the only level-one heading when a deck is open', async () => {
+  await render(createElement('h1', null, 'Presentations'));
+  const { close } = await openPackagedPage();
+  try {
+    expect([...host.querySelectorAll('h1')].map((heading) => heading.textContent)).toEqual(['Presentations']);
+    expect(host.querySelector('h2.jini-office-deck-heading')?.textContent).toBe('Deck 1');
+  } finally {
+    await close();
+  }
+});
+
 it('gives the packaged page a sorter without a move menu', async () => {
   const { sent, close } = await openPackagedPage();
   expect(host.querySelectorAll('.jini-sortable-item')).toHaveLength(3);
