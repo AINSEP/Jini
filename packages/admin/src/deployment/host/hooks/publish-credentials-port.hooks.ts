@@ -1,4 +1,4 @@
-import type { AdminPublishConnectionInput, AdminPublishCredentialSummary, AdminPublishCredentialsSnapshot, AdminPublishCredentialVerification } from "@jini-ai/admin/security/api/security-api.types";
+import type { AdminPublishConnectionInput, AdminPublishConnectionUpdateInput, AdminPublishCredentialSummary, AdminPublishCredentialsSnapshot, AdminPublishCredentialVerification } from "@jini-ai/admin/security/api/security-api.types";
 
 /** A saved credential plus the server's save-time verification of it, when the write carried a
  *  `connection` — `POST`/`PUT .../credentials` verify what was just saved and return the verdict
@@ -22,7 +22,7 @@ export interface PublishCredentialsPort {
    *  stored secret untouched — see the host hook's header for why the form can
    *  never send a half-blank one. */
   updateCredential(
-    required: { id: string; input: { label?: string; connection?: AdminPublishConnectionInput; isDefault?: boolean } },
+    required: { id: string; input: { label?: string; connection?: AdminPublishConnectionUpdateInput; isDefault?: boolean } },
     optional?: {}
   ): Promise<PublishCredentialSaveResult>;
   /** Idempotent — deleting an id that is already gone still resolves. */

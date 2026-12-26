@@ -1,5 +1,5 @@
 /** Shared event-log schema and policies; synchronous and kernel execution retain distinct transactions. */
-import type { Clock } from '@jini-ai/core/primitives';
+import type { StoredRunRetentionLog } from '../retention-types.js';
 import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 
 /**
@@ -115,7 +115,7 @@ export type SqliteEventLogAppendResult<P> =
   | { kind: 'capacity-exceeded'; maxEntriesPerRun: number };
 
 /** Concrete factories expose receipts without widening the protocol's append return type. */
-export interface SqliteEventLogWithReceipts extends SqliteEventLog {
+export interface SqliteEventLogWithReceipts extends SqliteEventLog, StoredRunRetentionLog {
   /** Find a retained event by its run-local cursor or by the host's append-time dedupe key. */
   getEvent(input: { runId: string; eventId: string }, options?: { by?: 'cursor' | 'dedupe-key' }): Promise<EventLogEntry | undefined>;
 
@@ -179,4 +179,27 @@ export const SQLITE_EVENT_LOG_SCHEMA: string = `
     CREATE INDEX IF NOT EXISTS idx_jini_event_log_entries_dedupe
       ON jini_event_log_entries (run_id, dedupe_key)
       WHERE dedupe_key IS NOT NULL;
+`;
+
+/** Account for row values in bytes, without counting SQLite pages, indexes or freelist space. */
+export const MEASURE_STORED_RUNS = `
+  SELECT r.run_id AS runId,
+         CASE WHEN newest.event = '${RUN_END_EVENT}' THEN newest.recorded_at END AS endedAt,
+         length(CAST(r.run_id AS BLOB)) + 8 AS runBytes,
+         coalesce(sum(length(CAST(e.run_id AS BLOB)) + 16 +
+           length(CAST(e.event AS BLOB)) + length(CAST(e.data AS BLOB)) +
+           coalesce(length(CAST(e.dedupe_key AS BLOB)), 0)), 0) AS entryBytes
+  FROM jini_event_log_runs r
+  LEFT JOIN jini_event_log_entries newest ON newest.run_id = r.run_id AND newest.cursor = r.next_cursor - 1
+  LEFT JOIN jini_event_log_entries e ON e.run_id = r.run_id
+  GROUP BY r.run_id
+`;
+
+// The first write in the transaction rechecks the newest row so a resumed run survives.
+export const DELETE_FINISHED_RUN_ENTRIES = `
+  DELETE FROM jini_event_log_entries WHERE run_id = ? AND EXISTS (
+    SELECT 1 FROM jini_event_log_runs r
+    JOIN jini_event_log_entries e ON e.run_id = r.run_id AND e.cursor = r.next_cursor - 1
+    WHERE r.run_id = ? AND e.event = '${RUN_END_EVENT}' AND e.recorded_at < ?
+  )
 `;

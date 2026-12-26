@@ -44,7 +44,7 @@
  * responsibility ( Decision 4), not this generic wrapper's.
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
-import { defineTool } from '@jini-ai/core';
+import { defineTool, type AssistantApprovalCopy } from '@jini-ai/core';
 import { ClientFacingError, statusForError } from '@jini-ai/core/contracts/server';
 import { ToolInputError, batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, normalizeToolInput, projectToolRegistration, type ToolDescriptor, type ToolProjectionInput } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
@@ -78,6 +78,7 @@ export type ToolPublication = { readonly wireName: string } | { readonly skipped
 
 /** What every tool handler receives alongside its parsed arguments. */
 export interface McpToolContext {
+  readonly assistantApproval?: AssistantApprovalCopy;
   /** Only explicit null delegates to normal dispatch. The hook owns single-target execution. */
   readonly deleteApproval?: (
     call: { name: string; input: unknown; signal?: AbortSignal },
@@ -87,7 +88,7 @@ export interface McpToolContext {
 
   /** Resolve MCP-local names through the hosting server; undefined leaves daemon dispatch intact. */
   readonly callLocalTool?: (required: {
-    name: string; input: Record<string, unknown>; requireReadOnly: boolean;
+    name: string; input: Record<string, unknown>; requireReadOnly: boolean; assistantApproval?: AssistantApprovalCopy;
   }, optional?: Record<string, never>) => Promise<CallToolResult | undefined>;
   /**
    * Publishes a successfully described, host-owned descriptor in this server run only, and says what happened:

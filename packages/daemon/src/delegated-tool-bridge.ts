@@ -11,7 +11,7 @@ import { withRunApprovalTiming } from './run-approval-timing.js';
  * audit trail before any registered handler runs.
  */
 import { errorMessageOf } from '@jini-ai/core/primitives';
-import { CommandInvocationError, type InvocationKey, type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
+import { CommandInvocationError, type AssistantApprovalCopy, type InvocationKey, type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
@@ -35,6 +35,7 @@ export const MCP_UI_EVENT_TYPE = 'mcp-ui';
 
 /** A tool request received through a Jini-owned delegated-execution protocol. */
 export interface DelegatedToolInvocation {
+  readonly assistantApproval?: AssistantApprovalCopy;
   /** The already-started run that owns the request. */
   readonly runId: string;
   /** Stable agent-side correlation id, mirrored in run `tool_use`/`tool_result` events. */
@@ -58,7 +59,7 @@ export interface DelegatedToolBridge {
    * from `ToolExecutor` and are rethrown after their error
    * result is recorded.
    */
-  execute(requiredArgs: Pick<DelegatedToolInvocation, "runId" | "toolUseId" | "toolId" | "principal" | "input" | "operationId" | "commandInvocation">, optionalArgs?: Pick<DelegatedToolInvocation, "signal">): Promise<ToolExecutionResult>;
+  execute(requiredArgs: Pick<DelegatedToolInvocation, "runId" | "toolUseId" | "toolId" | "principal" | "input" | "operationId" | "commandInvocation" | "assistantApproval">, optionalArgs?: Pick<DelegatedToolInvocation, "signal">): Promise<ToolExecutionResult>;
 }
 
 export interface CreateDelegatedToolBridgeOptions {
@@ -286,7 +287,7 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
     // Merged rather than read from `optionalArgs` alone: a caller may hand `signal` in the first
     // object (the delegated-tools HTTP route does), and it must still be honoured.
     const invocation: DelegatedToolInvocation = { ...requiredArgs, ...optionalArgs };
-    const { runId, toolUseId, toolId, principal, input, operationId } = invocation;
+    const { runId, toolUseId, toolId, principal, input, operationId, assistantApproval } = invocation;
     const identity = executorIdentity(invocation);
     const legacyOperation = operationId === undefined ? {} : { operationId };
     const call: DelegatedCall = { lifecycle, runId, toolUseId, ...legacyOperation, ...(delegatedResultCorrelation ? { delegatedResultCorrelation } : {}) };
@@ -302,7 +303,7 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
 
     try {
       try {
-        const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input, ...identity }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface, validateCommandInput: true }
+        const executed = await toolExecutor.execute({ principal: principal, run: run, toolId: toolId, input: input, ...identity, ...(assistantApproval && { assistantApproval }) }, { signal: cancellation.controller.signal, emitSurface: seam.emitSurface, validateCommandInput: true }
         );
         seam.settle();
         // A terminal run has closed its event log. Its unanswered cards close with the run.

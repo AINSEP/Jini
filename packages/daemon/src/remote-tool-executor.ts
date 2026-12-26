@@ -41,7 +41,7 @@ import { randomUUID } from 'node:crypto';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { TLSSocket } from 'node:tls';
-import { ToolInputError, type Principal, type RunRef, type SurfaceEmission, type SurfaceEmitter } from '@jini-ai/core';
+import { ToolInputError, type AssistantApprovalCopy, type Principal, type RunRef, type SurfaceEmission, type SurfaceEmitter } from '@jini-ai/core';
 import type { ToolExecutionResult, ToolExecutionStatus, ToolExecutor } from "./tool-executor-types.js";
 
 export type ToolRpcErrorCode = 'TOOL_NOT_DISPATCHED' | 'TOOL_OUTCOME_UNKNOWN';
@@ -59,6 +59,7 @@ export class ToolRpcError extends Error {
 
 /** The POST body `registerToolExecutionRoutes` accepts. */
 export interface ToolExecutionWireRequest {
+  readonly assistantApproval?: AssistantApprovalCopy | undefined;
   readonly executionId: string;
   readonly operationId?: string;
   readonly validateCommandInput?: true;
@@ -342,8 +343,8 @@ function startCall(
   return () => finish(() => settlers.resolve({ executionId, status: 'cancelled' }), true);
 }
 
-function wireBody({ executionId, principal, run, toolId, input, operationId, context, validateCommandInput }: ToolExecutionWireRequest): string {
-  return JSON.stringify({ executionId, principal, run: { id: run.id }, toolId, input, operationId, validateCommandInput, ...(context === undefined ? {} : { context }) });
+function wireBody({ executionId, principal, run, toolId, input, operationId, context, validateCommandInput, assistantApproval }: ToolExecutionWireRequest): string {
+  return JSON.stringify({ executionId, principal, run: { id: run.id }, toolId, input, operationId, validateCommandInput, assistantApproval, ...(context === undefined ? {} : { context }) });
 }
 
 /**
@@ -366,12 +367,12 @@ export function createRemoteToolExecutor(
   const inFlight = new Map<string, () => void>();
 
   async function execute(
-    { principal, run, toolId, input, operationId }: Parameters<ToolExecutor['execute']>[0],
+    { principal, run, toolId, input, operationId, assistantApproval }: Parameters<ToolExecutor['execute']>[0],
     { signal, emitSurface, validateCommandInput }: NonNullable<Parameters<ToolExecutor['execute']>[1]> = {},
   ): Promise<ToolExecutionResult> {
     const executionId = randomUUID();
     if (signal?.aborted) return { executionId, status: 'cancelled' };
-    const body = wireBody({ executionId, principal, run, toolId, input, ...(operationId === undefined ? {} : { operationId }), ...(validateCommandInput ? { validateCommandInput } : {}), context: contextFor?.({ principal, run, toolId }) });
+    const body = wireBody({ executionId, principal, run, toolId, input, assistantApproval, ...(operationId === undefined ? {} : { operationId }), ...(validateCommandInput ? { validateCommandInput } : {}), context: contextFor?.({ principal, run, toolId }) });
     let settlers!: CallSettlers;
     const promise = new Promise<ToolExecutionResult>((resolve, reject) => { settlers = { resolve, reject }; });
     const cancel = startCall({ url, token, body, executionId, settlers }, { request, emitSurface });
