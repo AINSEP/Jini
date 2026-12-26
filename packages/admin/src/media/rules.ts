@@ -144,9 +144,10 @@ export function countMediaTabs({ media }: { media: readonly MediaAsset[] }, _opt
 }
 /** Readable slug markers survive title/hash changes. Escape attribute delimiters even
  * though real hosts validate slugs; a test or third-party adapter must not inject markup. */
-export function mediaEmbedSnippet({ slug }: { slug?: string | undefined }, _optional: Record<string, never> = {}): string | null {
-  if (!slug) return null;
-  const config = JSON.stringify({ type: 'media', slug }).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export function mediaEmbedSnippet({ slug, id }: { slug?: string | undefined; id?: string | undefined }, _optional: Record<string, never> = {}): string | null {
+  const reference = slug?.trim() ? { slug } : { id };
+  if (!slug?.trim() && !id?.trim()) return null;
+  const config = JSON.stringify({ type: 'media', ...reference }).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<div data-embed-config='${config}'></div>`;
 }
 

@@ -110,16 +110,16 @@ describe('workspace admin route specs', () => {
     expect(await f.deps.workspaceRepo.list()).toEqual([own, other]);
   });
 
-  it('deleteWorkspaceUnlessBound, given a non-bound target, runs the domain delete on deps.workspaceId', async () => {
+  it('deleteWorkspaceUnlessBound, given a non-bound target, deletes that target and preserves the bound workspace', async () => {
     const f = fixture([own, other]);
     await deleteWorkspaceUnlessBound({ deps: f.deps, targetWorkspaceId: 'ws-8' });
-    expect(await f.deps.workspaceRepo.list()).toEqual([other]);
+    expect(await f.deps.workspaceRepo.list()).toEqual([own]);
   });
 
   it('deleteWorkspaceUnlessBound lets the domain typed errors through, and refuses without a transaction port', async () => {
-    const f = fixture([own]);
+    const f = fixture([other]);
     await expect(deleteWorkspaceUnlessBound({ deps: f.deps, targetWorkspaceId: 'ws-8' })).rejects.toBeInstanceOf(WorkspaceLastRemainingError);
-    expect(await f.deps.workspaceRepo.list()).toEqual([own]);
+    expect(await f.deps.workspaceRepo.list()).toEqual([other]);
     const deleted: unknown[] = [];
     const repo = { findById: async () => other, list: async () => [own, other], delete: async (x: unknown) => { deleted.push(x); } } as unknown as WorkspaceRepoPort;
     await expect(deleteWorkspaceUnlessBound({ deps: { workspaceId: 'ws-7', workspaceRepo: repo }, targetWorkspaceId: 'ws-8' })).rejects.toThrow('workspace deletion requires a transaction port');
