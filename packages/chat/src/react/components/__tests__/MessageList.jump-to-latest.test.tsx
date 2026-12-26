@@ -143,6 +143,25 @@ describe('MessageList "Jump to latest"', () => {
     expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
   });
 
+  it('pauses for Page Up from a message link but ignores keys handled by a field', () => {
+    const { el } = overflowingList();
+    scrollList(el, 200);
+    const field = document.createElement('textarea');
+    const link = document.createElement('a');
+    link.href = '#details';
+    el.append(field, link);
+    field.focus();
+    fireEvent.keyDown(field, { key: 'PageUp' });
+    el.scrollTop = 170;
+    fireEvent.scroll(el);
+    expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+    link.focus();
+    fireEvent.keyDown(link, { key: 'PageUp' });
+    el.scrollTop = 60;
+    fireEvent.scroll(el);
+    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+  });
+
   it('pauses for keyboard and touch scrolling and resumes when returning to the latest', () => {
     const { el } = overflowingList();
     scrollList(el, 200);

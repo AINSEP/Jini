@@ -79,6 +79,15 @@ function isScrollbarPointer(event: PointerEvent<HTMLElement>): boolean {
   return event.clientX < contentLeft || event.clientX >= contentLeft + el.clientWidth;
 }
 
+function handlesScrollKey(event: KeyboardEvent<HTMLElement>): boolean {
+  const target = event.target;
+  if (target === event.currentTarget) return true;
+  // A focused link can scroll its enclosing transcript. Editing controls own their navigation keys.
+  if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target)) return false;
+  if (target.closest('input, textarea, select, [contenteditable], [role="textbox"], [role="slider"]')) return false;
+  return event.key !== ' ' || !target.closest('button, summary, [role="button"]');
+}
+
 function useScrollInput() {
   const pending = useRef<(ReturnType<typeof scrollPosition> & { direction: ScrollDirection; until: number }) | null>(null);
   const touchY = useRef<number | undefined>(undefined);
@@ -114,7 +123,7 @@ function useScrollInput() {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.defaultPrevented || event.target !== event.currentTarget) return;
+    if (event.defaultPrevented || !handlesScrollKey(event)) return;
     const key = event.key === ' ' && event.shiftKey ? 'PageUp' : event.key;
     const direction = SCROLL_KEYS[key];
     if (direction) record(event.currentTarget, direction);
