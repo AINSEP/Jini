@@ -16,3 +16,9 @@ export function unaskedPersonalToolsStatus({ agentName, servers }: { agentName: 
     : { type: 'status' as const, label: 'personal_tool_approval_unsupported',
       detail: 'This answer can not ask before your own tools spend, post, send or delete. They run under the agent\'s usual permissions.' };
 }
+
+/** The status of an answer whose agent could not be started in a way that holds its deletes. */
+export function unaskedDeletesStatus() {
+  return { type: 'status' as const, label: 'native_delete_approval_unsupported',
+    detail: 'Delete approval is not active for this answer. The agent\'s shell commands and file tools can delete files and folders without asking you first. Its usual permission rules still apply.' };
+}

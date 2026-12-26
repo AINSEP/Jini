@@ -49,7 +49,9 @@ function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly 
   const result = () => send({ type: 'result', stop_reason: 'end_turn', usage: { input_tokens: 5 }, total_cost_usd: 0.01 });
   queueMicrotask(() => child.emit('spawn'));
   return { child, send, replay, hook, answer, result, frames, args, refuse: () => { refuseReplacement = true; }, name: args[args.indexOf('--name') + 1],
-    configDir: env.CLAUDE_CONFIG_DIR, temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, marker: join(env.CLAUDE_CODE_TMPDIR!, 'owner-turn') };
+    configDir: env.CLAUDE_CONFIG_DIR, temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, 
+    // Only platforms with private scratch have an owner-turn marker.
+    marker: join(env.CLAUDE_CODE_TMPDIR ?? '', 'owner-turn') };
 }
 
 /** The 0.7.19 `warmClaude` alias, or the `liveChats` option that queues overlapping owner turns. */
@@ -162,16 +164,29 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     await f.lifecycle.waitForTerminal({ runId: run.id });
   });
 
-  it('refuses to launch when a delete approval was asked for and the CLI cannot hold calls for a card', async () => {
+  it.each([
+    ['the CLI cannot hold calls for a card', { supported: false, platform: process.platform }],
+    ['the platform has no private scratch for the card gate', { supported: true, platform: 'win32' as const }],
+  ])('runs one-shot and says deletes are not held when %s', async (_why, { supported, platform }) => {
+    const actual = process.platform;
+    Object.defineProperty(process, 'platform', { value: platform });
+    onTestFinished(() => { Object.defineProperty(process, 'platform', { value: actual }); });
     const requestApproval = vi.fn(async () => ({ approved: true }));
-    const f = fixture({ supported: false, approvals: { nativeDeleteApproval: { requestApproval } } });
+    const f = fixture({ supported, approvals: { nativeDeleteApproval: { requestApproval } } });
     const { run } = await f.lifecycle.start({ contextRef: 'unheld' });
     await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'work' }, {
       filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
-    }).catch(() => undefined);
-    expect((await f.lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
-    expect(f.children).toEqual([]);
+    });
+    const statuses: unknown[] = [];
+    (await f.lifecycle.stream({ runId: run.id, onEvent: event => {
+      if (event.kind === 'agent' && event.payload.type === 'status') statuses.push(event.payload);
+    } })).unsubscribe();
+    expect(f.children).toHaveLength(1);
+    expect(f.children[0]!.args).not.toContain('--replay-user-messages');
+    expect(statuses).toContainEqual(expect.objectContaining({ label: 'native_delete_approval_unsupported',
+      detail: expect.stringContaining('without asking you first') }));
     expect(requestApproval).not.toHaveBeenCalled();
+    f.children[0]!.child.emit('close', 0, null);
   });
 
   it.each(['app', 'inherit-user'] as const)('applies %s CLI isolation to the live child and its SDK MCP set', async cliIsolation => {

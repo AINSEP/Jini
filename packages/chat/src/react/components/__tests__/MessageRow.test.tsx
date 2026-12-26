@@ -51,6 +51,15 @@ describe('MessageRow', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('says when a run that asked for delete approval is running without it', () => {
+    const note = 'Delete approval is not active for this answer.';
+    render(<MessageRow message={{ id: 'unheld', role: 'assistant', content: 'Result', runStatus: 'succeeded', events: [
+      { kind: 'status', label: 'native_delete_approval_unsupported', detail: note },
+      { kind: 'text', text: 'Result' },
+    ] }} />);
+    expect(screen.getByText(note)).toHaveAttribute('role', 'status');
+  });
+
   it('renders a user message with its content and attachments', () => {
     const message: ChatMessage = { id: 'u1', role: 'user', content: 'hello there', attachments: [{ path: '/a.png', name: 'a.png', kind: 'image' }] };
     render(<MessageRow message={message} />);
