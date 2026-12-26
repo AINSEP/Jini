@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 import { newsletterResendConfirmationRoute as route } from "../resend-confirmation.js";
 import { baseDeps, fakeSubscription, PRINCIPAL, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./helpers.js";
 
-/** @file RESEND_CONFIRMATION: a fresh token for a known subscription's directory contact; always `{ delivered: true }`; unknown id is the host's 404. */
+/** @file RESEND_CONFIRMATION: a fresh token for a known subscription's directory contact; `{ delivered: false }` when nothing was sent; unknown id is the host's 404. */
 
-function setup({ stored, contact }: { stored: unknown; contact: { email: string } | null }) {
+function setup({ stored, contact, sent = {} }: { stored: unknown; contact: { email: string } | null; sent?: { delivered?: false } }) {
   const issued: unknown[] = [];
   const contactLookups: unknown[] = [];
   const deps = {
     ...baseDeps(),
     newsletterSubscriptionRepo: { findById: async () => stored as ReturnType<typeof fakeSubscription> | null },
     newsletterSubscriberDirectory: { getContact: async (i: unknown) => { contactLookups.push(i); return contact; } },
-    issueConfirmationToken: async (input: unknown) => { issued.push(input); return { tokenId: "t1" }; },
+    issueConfirmationToken: async (input: unknown) => { issued.push(input); return { tokenId: "t1", ...sent }; },
   };
   const run = () => route.handle({ input: { id: "sub-1" }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
   return { issued, contactLookups, run };
@@ -35,6 +35,14 @@ describe("newsletterResendConfirmationRoute", () => {
     const { issued, run } = setup({ stored: fakeSubscription(), contact: null });
     expect(await run()).toEqual({ ok: true, value: { delivered: true } });
     expect(issued).toEqual([]);
+  });
+
+  it("answers delivered: false when the provider refused the mail or the subscription is not pending", async () => {
+    const refused = setup({ stored: fakeSubscription(), contact: { email: "reader@example.com" }, sent: { delivered: false } });
+    expect(await refused.run()).toEqual({ ok: true, value: { delivered: false } });
+    const confirmed = setup({ stored: fakeSubscription({ status: "confirmed" }), contact: { email: "reader@example.com" } });
+    expect(await confirmed.run()).toEqual({ ok: true, value: { delivered: false } });
+    expect(confirmed.issued).toEqual([]);
   });
 
   it("refuses an unknown subscription with the host's exact 404 body before any contact lookup", async () => {

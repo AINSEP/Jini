@@ -26,7 +26,7 @@ interface NewsletterResendConfirmationRouteDeps extends NewsletterRouteBaseDeps 
  * caller-supplied email, so that 404 does not itself leak subscriber existence the way an
  * email-keyed public route's 404 would).
  */
-export const newsletterResendConfirmationRoute = defineJsonRoute<{ id: string }, { delivered: true }, NewsletterResendConfirmationRouteDeps, NewsletterRoutePrincipal>({
+export const newsletterResendConfirmationRoute = defineJsonRoute<{ id: string }, { delivered: boolean }, NewsletterResendConfirmationRouteDeps, NewsletterRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/subscriptions/:id/resend-confirmation",
   parse: (raw) => ok({ value: { id: String(raw.params.id) } }),
@@ -34,10 +34,11 @@ export const newsletterResendConfirmationRoute = defineJsonRoute<{ id: string },
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
     const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: input.id });
     if (!subscription) rejectSubscriptionNotFound({ id: input.id });
+    // Only a pending subscription is waiting for this mail; never re-ask a confirmed or unsubscribed one.
+    if (subscription.status !== "pending") return ok({ value: { delivered: false } });
     const contact = await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId });
-    if (contact) {
-      await deps.issueConfirmationToken({ workspaceId: deps.workspaceId, subscriptionId: subscription.id, recipientEmail: contact.email });
-    }
-    return ok({ value: { delivered: true } });
+    if (!contact) return ok({ value: { delivered: true } });
+    const issued = await deps.issueConfirmationToken({ workspaceId: deps.workspaceId, subscriptionId: subscription.id, recipientEmail: contact.email });
+    return ok({ value: { delivered: (issued as { delivered?: boolean } | undefined)?.delivered !== false } });
   } }),
 });
