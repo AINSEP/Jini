@@ -4514,6 +4514,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/voice/macos/speech-helper.swift` | Swift source | node | — |
 | `@jini-ai/voice/providers/deepgram` | `createDeepgramTranscriptionProvider`, `DeepgramTranscriptionOptions`, `DeepgramTranscriptionRequest`, `DeepgramTranscriptSegment` | node | — |
 | `@jini-ai/voice/providers/elevenlabs` | `createElevenLabsVoiceClient`, `ElevenLabsVoiceOption`, `ElevenLabsCredentials`, `ElevenLabsCredentialResolver`, `ElevenLabsCredentialMissingError`, `ElevenLabsVoiceClientOptions`, `ElevenLabsVoiceListRequired`, `ElevenLabsVoiceListOptions`, `ElevenLabsVoiceClient` | node | — |
+| `@jini-ai/voice/providers/openai` | `createOpenAITranscriptionProvider`, `OpenAITranscriptionOptions` | node | — |
 | `@jini-ai/voice/react` | `primaryPointerHoldHandlers`, `PointerHoldHandlers`, `HoldActions`, `HoldInput`, `PushToTalkMicButton`, `useComposerVoiceInput`, `PushToTalkMicButtonProps`, `microphoneFailure`, `describeAvailability`, `PushToTalkController`, `UsePushToTalkOptions`, `ComposerTextHandle`, `ComposerVoiceInput`, `findComposerTextarea`, `useSpaceHoldToTalk`, `ComposerTextareaResolver`, `SpaceHoldBindings`, `UseSpaceHoldToTalkOptions`, `resolveMicButtonView`, `useMicButtonView`, `MicButtonView`, `MicButtonViewInput`, `describeVoiceUnavailability`, `NO_DESKTOP_SHELL_REASON`, `NO_VOICE_SOURCE_REASON`, `VoiceUnavailabilityOptions`, `usePushToTalk` | browser | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/react/styles.css` | asset | browser | Tovu, Jenzi, Sanaa |
 | `@jini-ai/voice/testing` | `assertTranscriptionFixture`, `TranscriptionFixture` | universal | — |
@@ -4536,6 +4537,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/voice/macos` | On-device speech recognition. |
 | `@jini-ai/voice/providers/deepgram` | Transcribe host-authorized recordings into timestamped speaker segments. |
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. |
+| `@jini-ai/voice/providers/openai` | Transcribe encoded audio with a host-provided credential and HTTP transport. |
 | `@jini-ai/voice/react` | Host-bound mic and composer controls with immediate hold acceptance, bounded transcription, incident references, and an IME-aware Space hold that follows textarea replacements. Includes opt-in `/react/styles.css`. |
 
 ## Host integration notes
