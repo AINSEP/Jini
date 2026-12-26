@@ -120,7 +120,11 @@ function addressedLayer(required: { scope: SettingScope; workspaceId: UUID; memb
   return { workspaceId: required.workspaceId, memberId: required.memberId };
 }
 
-/** Read one generation before admitting work or releasing a result. */
+/**
+ * Read one generation before admitting work or releasing a result. The earlier fence described
+ * this as "Reads the host's current policy generation for this client's partition; a throw is superseded."
+ * A failed read still blocks access and now raises a distinct policy-unavailable error.
+ */
 function currentPolicyGeneration({ policy, scope }: Pick<SettingsClientContext, 'policy' | 'scope'>): number {
   try {
     return policy.generation({ appId: scope.appId, environment: scope.environment });

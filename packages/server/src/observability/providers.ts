@@ -46,7 +46,8 @@ async function initialize(
     // The plugin host may retire a contribution while its factory is initializing.
     if (lease) return lease;
   } catch (error) {
-    // Use only the listed error class and numeric status because provider exceptions can carry credentials.
+    // Provider inputs and exception text can contain credentials.
+    // Report only the approved error class and numeric status.
     const { errorClass = 'Error', statusCode } = describeTelemetryFailure({ error });
     detail = statusCode === undefined ? errorClass : errorClass + ' (HTTP ' + statusCode + ')';
   }
