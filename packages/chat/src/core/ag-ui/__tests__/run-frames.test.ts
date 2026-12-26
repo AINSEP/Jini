@@ -74,6 +74,20 @@ test('a failed run writes the complete AG-UI sequence with no daemon text anywhe
   expect(JSON.stringify(events), 'No daemon path or error text reaches the wire').not.toMatch(/ENOENT|\/home\/daemon/);
 });
 
+test('a recorded failure reaches the wire with its own text and code, not the host sentence', async () => {
+  const failure = { code: 'AGENT_EXECUTION_FAILED', status: 429, vendorMessage: 'Rate limit reached for this key.' };
+  const bytes = new TextEncoder().encode(`event: error\ndata: ${JSON.stringify({ payload: { message: failure.vendorMessage, failure } })}\n\n`);
+  const reader = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(bytes); c.close(); } }).getReader();
+  const events: AgUiEvent[] = [];
+  await drainRunFramesToAgUi({ reader, threadId: 't', runId: 'r',
+    state: createAgUiTranslationState(translation), notices, write: event => { events.push(event); } });
+  const text = 'Rate limit reached for this key.\nAGENT_EXECUTION_FAILED · HTTP 429';
+  expect(events).toEqual([
+    { type: 'CUSTOM', name: 'example.status', value: { kind: 'status', code: failure.code, label: text, failure } },
+    { type: 'RUN_ERROR', message: text, code: failure.code },
+  ]);
+});
+
 test('a daemon-failed end frame fails the run with the host sentence, not the daemon exit text (C131)', async () => {
   const bytes = new TextEncoder().encode(`event: end\ndata: ${JSON.stringify({ payload: { status: 'failed', code: 1, signal: null, resumable: false } })}\n\n`);
   const reader = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(bytes); c.close(); } }).getReader();

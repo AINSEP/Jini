@@ -200,8 +200,19 @@ type DrainStatus = "succeeded" | "failed" | "canceled";
 function frameEvent({ event, daemonError, failureMessage }: {
   event: AgentEvent; daemonError: boolean; failureMessage: string;
 }): AgentEvent {
-  if (!daemonError || event.kind !== "status") return event;
+  // A failure record is redacted, coded evidence: show it. Bare daemon text stays off the wire.
+  if (!daemonError || event.kind !== "status" || event.failure) return event;
   return { kind: "status", label: failureMessage, ...(event.code ? { code: event.code } : {}) };
+}
+
+/** The specific text and code of a recorded failure; the host's sentence when there is none. */
+function runError(
+  { outcome, failureMessage }: { outcome: RunFrameOutcome; failureMessage: string }, _optional = {},
+): Extract<AgUiEvent, { type: EventType.RUN_ERROR }> {
+  const recorded = outcome.events.find(event => event.kind === "status" && event.failure);
+  return recorded?.kind === "status" && recorded.failure
+    ? { type: EventType.RUN_ERROR, message: recorded.label, code: recorded.failure.code }
+    : { type: EventType.RUN_ERROR, message: failureMessage };
 }
 
 /** Offer each projected event to the host before writing it. A refused card is unchanged. */
@@ -231,7 +242,7 @@ function writeFrameTerminal(
   if (!outcome.error && !outcome.terminal) return null;
   writeAllAgUiEvents({ ctx });
   if (outcome.error) {
-    ctx.write({ type: EventType.RUN_ERROR, message: failureMessage });
+    ctx.write(runError({ outcome, failureMessage }));
     return "failed";
   }
   const canceled = outcome.terminal === "canceled";
