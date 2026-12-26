@@ -852,6 +852,10 @@ export const CHAT_PANE_STYLES = `
   .jini-chat-pane.jini-chat-pane .jini-composer-input { font-size: 16px; }
 }
 .jini-chat-pane .jini-composer-input::placeholder { color: var(--jini-chat-muted); opacity: 1; }
+/* A narrow screen gives the transcript the height: the input starts at one line and grows with what is typed. */
+@media (max-width: 640px) {
+  .jini-chat-pane .jini-composer-input { min-height: 44px; max-height: 40vh; field-sizing: content; }
+}
 /* In the default row the leading slot gives way first (below), then the model label
    truncates to keep the controls on one line. Unwrapped with no give-way, a picked-folder chip in the
    leading slot squeezed the model picker until send sat on its label (owner report, 2026-10-29).
