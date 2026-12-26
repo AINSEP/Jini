@@ -2,7 +2,7 @@ import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/repo
 import { pluginFailureStep } from "./boot-failure.js";
 /** @file Server-owned durable plugin-activation reconciliation (moved from the host composition
  * root). The host passes its activation repo, workspace and attach/detach callbacks. */
-import type { PluginActivationRepoPort } from "@jini-ai/core/contracts/site/plugins-host";
+import type { PluginActivationRecord, PluginActivationRepoPort } from "@jini-ai/core/contracts/site/plugins-host";
 import type { Logger } from "@jini-ai/core/primitives";
 
 /** Server-owned hook activation polling. The registry is process-local, while durable row
@@ -58,13 +58,7 @@ export async function reconcilePluginActivationsOnce(
   const records = await deps.pluginActivationRepo.listAll();
   const enabledVersions = new Map(records.filter(record => record.workspaceId === deps.workspaceId && record.enabled).map(record => [record.pluginId, record.version]));
 
-  // A direct attachment can be disabled elsewhere before we ever see its enabled row.
-  if (deps.pluginLoadedVersion) {
-    for (const { workspaceId, pluginId } of records) {
-      if (workspaceId !== deps.workspaceId || enabledVersions.has(pluginId) || attachedIds.has(pluginId)) continue;
-      if (deps.pluginLoadedVersion({ id: pluginId }, {}) !== undefined) attachedIds.add(pluginId);
-    }
-  }
+  trackDisabledDirectAttachments({ deps, records, enabledVersions, attachedIds });
 
   for (const [pluginId, activeVersion] of enabledVersions) {
     const loadedVersion = deps.pluginLoadedVersion?.({ id: pluginId }, {});
@@ -80,6 +74,22 @@ export async function reconcilePluginActivationsOnce(
   }
 
   removeDisabledActivations({ deps, enabledVersions, attachedIds, failures });
+}
+
+/** A direct attachment can be disabled elsewhere before we ever see its enabled row. */
+function trackDisabledDirectAttachments({
+  deps, records, enabledVersions, attachedIds,
+}: {
+  deps: PluginActivationPollDeps;
+  records: readonly PluginActivationRecord[];
+  enabledVersions: ReadonlyMap<string, string>;
+  attachedIds: Set<string>;
+}): void {
+  if (!deps.pluginLoadedVersion) return;
+  for (const { workspaceId, pluginId } of records) {
+    if (workspaceId !== deps.workspaceId || enabledVersions.has(pluginId) || attachedIds.has(pluginId)) continue;
+    if (deps.pluginLoadedVersion({ id: pluginId }, {}) !== undefined) attachedIds.add(pluginId);
+  }
 }
 
 function removeDisabledActivations(

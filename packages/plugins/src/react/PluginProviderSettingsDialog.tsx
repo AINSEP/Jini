@@ -135,6 +135,10 @@ export function useProviderSettingsFocus({ card, fieldId, document }: { card: Pr
   useEffect(() => { if (firstField) document.getElementById(`${fieldId}-${firstField}`)?.focus(); }, [fieldId, firstField]);
 }
 
+function hasReusableSavedKey(card: ProviderSettingsCard | null): boolean {
+  return card?.store === "project" && Boolean(card.keyId) && !card.usedByThisSite;
+}
+
 export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose, onSaved, useSettings, useProviderSettingsFocusHook, kit, providerSettingRequiredHere, legacyCredentialKey }: PluginProviderSettingsDialogProps, _optional: Record<string, never> = {}) {
   const { Button, Dialog, ProviderSettingField } = kit;
   const { card, values, setValue, save, useSavedKey: selectSavedKey, saving, error, t } = useSettings({ pluginId: plugin.id });
@@ -170,7 +174,7 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
       <form onSubmit={(event) => { event.preventDefault(); void applySettings(save); }} noValidate>
         <fieldset className="jini-dialog-body" disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <ReentryNotices card={card} t={t} legacyCredentialKey={legacyCredentialKey} />
-          {card?.store === "project" && card.keyId && !card.usedByThisSite ? <Button variant="secondary" disabled={saving}
+          {hasReusableSavedKey(card) ? <Button variant="secondary" disabled={saving}
             onPress={() => { void applySettings(selectSavedKey); }}>
             {t("Use the saved key for this site")}
           </Button> : null}
