@@ -4464,6 +4464,13 @@ button.jini-connector-action.is-loading { cursor: wait; }
   white-space: nowrap;
 }
 
+.jini-ui-source-config-item-card-status {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--jini-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .jini-source-config-item-card-trust-badge {
   padding: 2px 8px;
   font-size: 11px;
