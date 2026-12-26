@@ -89,7 +89,7 @@ export function publishTargetById(
  *  use, mirroring the server's own descriptor validation so a button never enables for a request
  *  the server would refuse on shape alone. @complexity O(f). */
 export function requiredFieldsFilled(
-  { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string>> }, _optional: Record<string, never> = {},
+  { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string | null>> }, _optional: Record<string, never> = {},
 ): boolean {
   return fields.every((field) => !field.required || (values[field.name] ?? "").trim() !== "");
 }
@@ -98,7 +98,7 @@ export function requiredFieldsFilled(
  *  branch, a team) gets the server's own default instead of an explicit empty string, and
  *  undeclared keys never reach the wire. @complexity O(f). */
 export function declaredFieldValues(
-  { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string>> }, _optional: Record<string, never> = {},
+  { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string | null>> }, _optional: Record<string, never> = {},
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const field of fields) {
@@ -147,27 +147,37 @@ export function staticPublishProjectNameToSend(
   return target.projectName === undefined ? target.id : projectName;
 }
 
-/** Whether a credential form has enough typed to save: a non-blank token (a blank one on a
- *  connected row means "keep the stored secret", so there is nothing to send) plus every required
- *  field the host's descriptor declares. @complexity O(f). */
+/** The store permits removal only for optional companion secrets. */
+export function isRemovableCredentialField(field: AdminPublishTargetField, spec: AdminPublishTargetCredentialSpec): boolean {
+  return field.secret === true && !field.required && field.name !== spec.tokenField;
+}
+
+function clearedCredentialFields(spec: AdminPublishTargetCredentialSpec, values: Readonly<Record<string, string | null>>) {
+  return spec.fields.filter(field => values[field.name] === null && isRemovableCredentialField(field, spec));
+}
+
+/** Blank values keep saved secrets. A removal can be saved using the stored main token. */
 export function credentialFormReadyToSave(
-  { spec, values }: { spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string>> },
+  { spec, values, updating = false }: { spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string | null>>; updating?: boolean },
   _optional: Record<string, never> = {},
 ): boolean {
+  if (updating && clearedCredentialFields(spec, values).length > 0) return true;
   return (values[spec.tokenField] ?? "").trim() !== "" && requiredFieldsFilled({ fields: spec.fields, values });
 }
 
-/** The wire connection for one host's credential form: its id plus the declared fields' trimmed,
- *  non-blank values. @complexity O(f). */
+/** The wire connection includes declared values and explicit removals on update. */
 export function buildCredentialConnectionInput(
-  { providerId, spec, values }: { providerId: AdminPublishCredentialProviderId; spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string>> },
+  { providerId, spec, values, updating = false }: { providerId: AdminPublishCredentialProviderId; spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string | null>>; updating?: boolean },
   _options = {},
 ): AdminPublishConnectionInput {
-  const fields = declaredFieldValues({ fields: spec.fields, values });
+  const fields: Record<string, string | null> = declaredFieldValues({ fields: spec.fields, values });
   // tokenField is authoritative even for a descriptor that omitted its secret flag.
   const token = values[spec.tokenField] ?? "";
   if (token === "") delete fields[spec.tokenField];
   else fields[spec.tokenField] = token;
+  if (updating) {
+    for (const field of clearedCredentialFields(spec, values)) fields[field.name] = null;
+  }
   return { ...fields, providerId };
 }
 
