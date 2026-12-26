@@ -203,6 +203,7 @@ export const FR: ChatDictionary = {
   "This action could not be delivered: {reason}": "Impossible de transmettre cette action : {reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "Cette action est destinée à l’agent, mais l’application n’a pas encore configuré sa transmission en direct.",
   "This question expired": "Cette question a expiré",
+  "The server restarted before the run finished.": "Le serveur a redémarré avant la fin de l’exécution.",
   "This turn failed.": "Ce tour a échoué.",
   "Todos": "Tâches",
   "Tool call": "Appel d’outil",

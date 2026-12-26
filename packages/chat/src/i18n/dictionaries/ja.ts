@@ -203,6 +203,7 @@ export const JA: ChatDictionary = {
   "This action could not be delivered: {reason}": "この操作を送信できませんでした：{reason}",
   "This action is meant for the agent, but this host has not wired up a live agent-action relay yet.": "この操作はエージェント向けですが、ホストには操作をリアルタイムで転送する設定がまだありません。",
   "This question expired": "この質問は期限切れです",
+  "The server restarted before the run finished.": "実行が完了する前にサーバーが再起動しました。",
   "This turn failed.": "今回の応答は失敗しました。",
   "Todos": "タスク",
   "Tool call": "ツール呼び出し",

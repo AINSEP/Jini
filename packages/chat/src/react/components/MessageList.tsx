@@ -32,6 +32,7 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
   activeQuestionFormMessageId?: string | null;
   questionFormSubmittedAnswersByMessageId?: Record<string, Record<string, string | string[]>>;
   onQuestionFormSubmit?: (messageId: string, text: string, answers: Record<string, string | string[]>) => void;
+  /** A pending card may be keyed by the user message before the assistant message exists. */
   approvalCardsByMessageId?: Readonly<Record<string, NonNullable<MessageRowProps['approvalCards']>>>;
   /** Host text shown under the named user messages, keyed by message id. Remove a key to clear it. */
   messageNotices?: Readonly<Record<string, string>> | undefined;
@@ -46,7 +47,7 @@ export interface MessageListProps extends Pick<MessageRowProps, 'projectFileName
 }
 
 type TranscriptRowProps = Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled'
-  | 'pendingPrompt' | 'pendingPrompts' | 'conversationId' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
+  | 'pendingPrompt' | 'pendingPrompts' | 'onContinueRun' | 'useTHook' | 'useAttachmentGalleryHook'>;
 
 function questionFormProps({ messageId, submittedAnswers, onSubmit }: {
   messageId: string;
@@ -68,17 +69,17 @@ function renderMessageRow(
     isStreaming: boolean;
     usageSummary: ChatUsageSummary | undefined;
   },
-  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, messageNotices, ...rowProps }: TranscriptRowProps = {},
+  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, approvalCardsByMessageId, conversationId, messageNotices, ...rowProps }: TranscriptRowProps = {},
 ) {
   const runStreaming = isLast && isStreaming && !isTerminalRunStatus({ status: message.runStatus });
-  const approvalCards = approvalCardsByMessageId?.[message.id];
+  const approvalCards = cardsForMessage(approvalCardsByMessageId, message.id);
   return (
     <MessageRow
       key={message.id}
       message={message}
       // MessageRow owns the display defaults; forward host overrides without duplicating them here.
       {...rowProps}
-      {...(approvalCards ? { approvalCards } : {})}
+      {...(approvalCards ? { approvalCards, approvalConversationId: conversationId } : {})}
       notice={messageNotices?.[message.id]}
       showAccessNotice={showAccessNotice}
       {...(usageSummary === undefined ? {} : { usageSummary })}
@@ -91,10 +92,53 @@ function renderMessageRow(
   );
 }
 
+type Card = NonNullable<MessageRowProps['approvalCards']>[number];
+
+function cardsForMessage(cards: MessageListProps['approvalCardsByMessageId'], id: string) {
+  return cards && Object.hasOwn(cards, id) ? cards[id] : undefined;
+}
+
+/** Use the host's message binding in this transcript and prefer the copy that can still be answered. */
+function approvalCardsForTranscript({ messages, cardsByMessageId }: {
+  messages: ChatMessage[];
+  cardsByMessageId: MessageListProps['approvalCardsByMessageId'];
+}): MessageListProps['approvalCardsByMessageId'] {
+  if (!cardsByMessageId) return undefined;
+  const cards = new Map<string, { messageId: string; card: Card }>();
+  for (const { id } of messages) {
+    for (const card of cardsForMessage(cardsByMessageId, id) ?? []) {
+      if (preferApprovalCard(card, cards.get(card.card.id)?.card)) {
+        cards.set(card.card.id, { messageId: id, card });
+      }
+    }
+  }
+  return approvalsByRow(cards.values());
+}
+
+function approvalsByRow(cards: Iterable<{ messageId: string; card: Card }>) {
+  const byMessage = new Map<string, Card[]>();
+  for (const { messageId, card } of cards) {
+    const row = byMessage.get(messageId);
+    if (row) row.push(card);
+    else byMessage.set(messageId, [card]);
+  }
+  return Object.fromEntries(byMessage);
+}
+
+function preferApprovalCard(card: Card, existing: Card | undefined): boolean {
+  return !existing || (canAnswerCard(card) && !canAnswerCard(existing));
+}
+
+function canAnswerCard(card: Card): boolean {
+  return Boolean(card.onAnswer && !card.expired);
+}
+
 function renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps }: {
   messages: ChatMessage[]; isStreaming: boolean; usageByMessage: Map<string, ChatUsageSummary>; rowProps: TranscriptRowProps;
 }, _options = {}) {
   const accessNoticeId = firstAccessNotice({ messages });
+  const cards = approvalCardsForTranscript({ messages, cardsByMessageId: rowProps.approvalCardsByMessageId });
+  const transcriptProps = cards === undefined ? rowProps : { ...rowProps, approvalCardsByMessageId: cards };
   return messages.map((message, index) => renderMessageRow({
     message,
     showAccessNotice: message.id === accessNoticeId,
@@ -104,7 +148,7 @@ function renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowPr
     sending: message.runId === undefined && messages[index - 1]?.inputPending === true,
     isStreaming,
     usageSummary: usageByMessage.get(message.id),
-  }, rowProps));
+  }, transcriptProps));
 }
 
 function firstAccessNotice({ messages }: { messages: ChatMessage[] }, _options = {}) {
@@ -149,7 +193,7 @@ export const MessageList = memo(function MessageList({
       data-agent-role="list"
       data-agent-label="The conversation transcript, oldest message first"
     >
-      {renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps })}
+      {renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps: { ...rowProps, conversationId } })}
       <ContinueNotices conversationId={conversationId} messages={messages} onContinueRun={onContinueRun} onFork={rowProps.onFork} />
       {(pendingPrompts ?? (pendingPrompt ? [pendingPrompt] : [])).map((prompt, index) => (
         <QueuedUserMessage key={prompt.id ?? index} prompt={prompt} renderAttachment={rowProps.renderAttachment}

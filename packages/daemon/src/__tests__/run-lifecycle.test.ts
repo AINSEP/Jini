@@ -111,6 +111,23 @@ describe('RunLifecycle — start', () => {
     expect(events[0]?.payload).toMatchObject({ contextRef: 'ctx-restart' });
   });
 
+  it('links an incident to the end of a restored interrupted run', async () => {
+    const eventLog = createInMemoryEventLog({});
+    const { run } = await createRunLifecycle({ eventLog }).start({ contextRef: 'conversation' });
+    const record = vi.fn(() => ({ errorId: 'ERR-1234-5678-90AB-CDEF' }));
+    const recovered = createRunLifecycle({ eventLog });
+
+    await recovered.rehydrate({}, { reporter: { record } });
+    await recovered.rehydrate({}, { reporter: { record } });
+
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(await recovered.get({ runId: run.id })).toMatchObject({
+      state: 'failed', endedAt: expect.any(Number), failure: {
+        code: 'RUN_INTERRUPTED', vendorMessage: 'The server restarted before the run finished. (error ERR-1234-5678-90AB-CDEF)',
+      },
+    });
+  });
+
   it('marks an active run interrupted by a restart as a resumable failure instead of leaving a dead driver running', async () => {
     const eventLog = createInMemoryEventLog({});
     const first = createRunLifecycle({ eventLog });
@@ -120,6 +137,9 @@ describe('RunLifecycle — start', () => {
     await recovered.rehydrate({});
 
     expect(await recovered.get({ runId: run.id })).toMatchObject({ state: 'failed' });
+    expect((await recovered.get({ runId: run.id }))?.failure).toMatchObject({
+      code: 'RUN_INTERRUPTED', vendorMessage: 'The server restarted before the run finished.',
+    });
     expect(await recovered.resume({ runId: run.id })).toEqual({ run: expect.objectContaining({ state: 'running' }), resumed: true });
     const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
     expect(replay.kind).toBe('ok');

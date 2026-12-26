@@ -48,6 +48,48 @@ describe('useRunStream onCheckpoint', () => {
     expect(result.current.events).toEqual([{ kind: 'text', text: 'live' }]);
   });
 
+  it('drops a stale transport error when a saved checkpoint confirms the run is active', async () => {
+    const { transport, result } = await startedRun();
+    const handlers = transport.calls[0]!.handlers;
+    act(() => handlers.onError(new Error('Server response unavailable')));
+    expect(result.current.error?.message).toBe('Server response unavailable');
+    act(() => handlers.onCheckpoint?.(checkpoint({ runStatus: 'running' })));
+    expect(result.current.error).toBeNull();
+    expect(result.current.status).toBe('streaming');
+    expect(result.current.events).toEqual([]);
+  });
+
+  it('clears all local failures while retaining a saved notice with matching text', async () => {
+    const { transport, result } = await startedRun();
+    const handlers = transport.calls[0]!.handlers;
+    const saved = { kind: 'status', code: 'run_terminal', label: 'Offline', detail: 'Earlier attempt' } as const;
+    act(() => {
+      handlers.onEvent(saved);
+      handlers.onError(new Error('Disconnected'));
+      handlers.onError(new Error('Offline'));
+      handlers.onCheckpoint?.(checkpoint({ runStatus: 'running' }));
+    });
+    expect(result.current.events).toEqual([saved]);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('keeps notices adopted from another observer when the current observer recovers', async () => {
+    const first = await startedRun();
+    act(() => first.transport.fail(new Error('Earlier connection failed')));
+    const history = first.result.current.events;
+    expect(history).toHaveLength(1);
+
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useRunStream({ transport }));
+    await act(() => result.current.reattach('other-run', history));
+    act(() => {
+      transport.fail(new Error('Current connection failed'));
+      transport.reattachCalls[0]!.handlers.onCheckpoint?.(checkpoint({ runStatus: 'running' }));
+    });
+    expect(result.current.events).toEqual(history);
+    expect(result.current.error).toBeNull();
+  });
+
   it('ignores a checkpoint delivered to a superseded run generation', async () => {
     const { transport, result } = await startedRun();
     await act(async () => {

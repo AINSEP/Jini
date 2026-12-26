@@ -75,6 +75,11 @@
   gap: var(--jini-chat-approval-card-gap, 0.5rem);
 }
 
+.jini-approval-card .jini-approval-danger {
+  color: var(--jini-chat-approval-danger-color, var(--jini-danger, #d33));
+  border-color: currentColor;
+}
+
 .jini-approval-item button[aria-pressed='true'] { font-weight: 700; }
 .jini-approval-receipt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jini-question-recommended { flex: none; font-weight: 600; }

@@ -73,6 +73,60 @@ describe('useChatPane', () => {
     expect(onSelectionChange).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the latest pick through stale normalization and an earlier acknowledgment', () => {
+    const transport = createFakeChatTransport();
+    const onChange = vi.fn();
+    const agents = [{ id: 'agent', name: 'Agent', models: ['a', 'b', 'c'].map(id => ({ id, label: id })) }];
+    const { result, rerender } = renderHook(({ model }) => useChatPane({
+      transport, agents, selection: { agentId: 'agent', model }, onSelectionChange: next => onChange(next.model),
+    }), { initialProps: { model: 'missing' } });
+    const pick = (model: string) => act(() => result.current.setSelection({ agentId: 'agent', model }));
+    pick('b');
+    rerender({ model: 'missing' });
+    pick('c');
+    rerender({ model: 'b' });
+    pick('c');
+    expect(onChange.mock.calls.slice(-2)).toEqual([['b'], ['c']]);
+    expect(onChange.mock.calls.filter(([model]) => model === 'c')).toHaveLength(1);
+  });
+
+  it('emits one change for a repeated model pick before and after the host stores it', () => {
+    const transport = createFakeChatTransport();
+    const onSelectionChange = vi.fn();
+    const inventory = [{ id: 'agent', name: 'Agent', models: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] }];
+    const { result, rerender } = renderHook(({ model }) => useChatPane({
+      transport, agents: inventory, selection: { agentId: 'agent', model }, onSelectionChange,
+    }), { initialProps: { model: 'a' } });
+    const pick = (model: string) => act(() => result.current.setSelection({ agentId: 'agent', model }));
+    pick('a');
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    pick('b');
+    pick('b');
+    rerender({ model: 'b' });
+    pick('b');
+    expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith({ agentId: 'agent', model: 'b' });
+    pick('a');
+    expect(onSelectionChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows a pending model choice to be made in a different conversation', () => {
+    const transport = createFakeChatTransport();
+    const onSelectionChange = vi.fn();
+    const inventory = [{ id: 'agent', name: 'Agent', models: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] }];
+    const selection = { agentId: 'agent', model: 'a' };
+    const chosen = { ...selection, model: 'b' };
+    const { result, rerender } = renderHook(({ conversationId }) => useChatPane({
+      transport, agents: inventory, selection, conversationId, onSelectionChange,
+    }), { initialProps: { conversationId: 'first' } });
+
+    act(() => result.current.setSelection(chosen));
+    expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(chosen);
+    rerender({ conversationId: 'second' });
+    act(() => result.current.setSelection(chosen));
+    act(() => result.current.setSelection(chosen));
+    expect(onSelectionChange.mock.calls).toEqual([[chosen], [chosen]]);
+  });
+
   it('waits for a settled catalog before replacing a model missing from provisional rows', () => {
     const transport = createFakeChatTransport();
     const onSelectionChange = vi.fn();

@@ -96,10 +96,19 @@ function openStream(ctx: FollowCtx) {
   const epoch = s.streamEpoch;
   s.dropped = false;
   closeStream(ctx);
-  s.stopStream = env.ports.stream({ runId: s.runId, cursor: s.cursor,
-    frame: (...args) => { if (epoch === s.streamEpoch) deliverFrame(ctx, ...args); },
-    dropped: () => { if (epoch === s.streamEpoch) onDisconnected(ctx); },
-  }, {});
+  let close: () => void;
+  try {
+    close = env.ports.stream({ runId: s.runId, cursor: s.cursor,
+      frame: (...args) => { if (epoch === s.streamEpoch) deliverFrame(ctx, ...args); },
+      dropped: () => { if (epoch === s.streamEpoch) onDisconnected(ctx); },
+    }, {});
+  } catch (error) {
+    if (epoch === s.streamEpoch) onDisconnected(ctx);
+    if (!s.reading && !s.stopped) return;
+    throw error;
+  }
+  if (s.stopped || epoch !== s.streamEpoch) close();
+  else s.stopStream = close;
 }
 
 /** One timer owns reconnects, including faults during a checkpoint read. No cursor reset. */
@@ -107,8 +116,9 @@ function onDisconnected(ctx: FollowCtx) {
   const { s, env } = ctx;
   if (s.stopped || s.dropped) return;
   s.dropped = true;
-  env.handlers.onTurnState?.("disconnected");
   s.streamEpoch += 1;
+  env.handlers.onTurnState?.("disconnected");
+  if (s.stopped) return;
   s.recoveryPending = true;
   s.reconnectDelayMs = Math.min(30_000, Math.max(1_000, s.reconnectDelayMs * 2));
   // Metadata only: neither frame contents nor saved user messages belong in transport logs.
@@ -185,16 +195,26 @@ function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
   const { s, env } = ctx;
   s.messageId = message.id;
   if (isTerminalRunStatus({ status: message.runStatus })) { finish(ctx, message); return; }
+  const reconnecting = s.dropped;
   env.handlers.onCheckpoint?.(message);
+  if (s.stopped) return;
   for (const event of message.events ?? []) if (event.kind === 'tool_use') s.shownCalls.add(event.id);
-  if (message.runId && message.runId !== s.runId) {
-    s.runId = message.runId;
-    s.cursor = "";
-    s.reconnectDelayMs = 0;
-    if (env.binding) env.bindings.set(s.runId, env.binding);
-    s.dropped = true;
-  }
+  adoptAttempt(ctx, message.runId);
   if (s.dropped) openStream(ctx);
+  if (reconnecting) reportReconnected(ctx);
+}
+
+function adoptAttempt({ s, env }: FollowCtx, runId: string | undefined): void {
+  if (!runId || runId === s.runId) return;
+  s.runId = runId;
+  s.cursor = "";
+  s.reconnectDelayMs = 0;
+  if (env.binding) env.bindings.set(runId, env.binding);
+  s.dropped = true;
+}
+
+function reportReconnected({ s, env }: FollowCtx): void {
+  if (!s.dropped && !s.stopped) env.handlers.onTurnState?.("running");
 }
 
 /** SSE is a view of one attempt. The saved message owns terminal state and can point at a new
@@ -213,7 +233,7 @@ export function followDurableRun(
     signal?.addEventListener("abort", s.abortListener);
     openStream(ctx);
     // Polling also covers an attempt that dies before a first frame/connection error arrives.
-    s.stopTimer = ports.schedule({ work: () => readAndReport(ctx), delayMs: 1_000 }, {});
+    if (!s.stopped && !s.dropped && !s.reading) scheduleRead(ctx);
   }
   return s.abortListener;
 }
