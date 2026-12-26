@@ -88,7 +88,8 @@ async function follow(request: DownloadRequest, watch: Watch) {
     const response = await (request.fetch ?? fetch)(url, { redirect: 'manual', signal: watch.signal, headers: { 'accept-encoding': 'identity' } })
       .catch(() => { throw watch.signal.aborted ? watch.signal.reason : offline(); });
     if (!redirectStatuses.includes(response.status)) return accepted(request, response);
-    await discard(response.body);
+    // A pending redirect cancellation must not keep staging open.
+    void discard(response.body);
     url = allowed(request.policy, redirectTarget(response, url));
   }
   throw new ReleaseInstallError('download_failed', 'The download was redirected too many times.');

@@ -196,3 +196,19 @@ it('aborts the connection when response headers do not arrive before the deadlin
     expect(await readdir(parent)).toEqual([]);
   });
 });
+
+it('removes staging on a refused redirect even when cancellation stays pending', async () => {
+  await withInstall(async (parent, target) => {
+    const bytes = archive();
+    let cancelled = false;
+    const body = new ReadableStream({
+      cancel() { cancelled = true; return new Promise<void>(() => {}); },
+    });
+    await expect(downloadPinnedRelease(release(bytes), {
+      ...options(target, bytes),
+      fetch: async () => new Response(body, { status: 302, headers: { location: 'http://example.test/' } }),
+    })).rejects.toMatchObject({ code: 'download_failed' });
+    expect(cancelled).toBe(true);
+    expect(await readdir(parent)).toEqual([]);
+  });
+});
