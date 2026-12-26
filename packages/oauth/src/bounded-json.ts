@@ -31,7 +31,9 @@ export async function readBoundedOAuthText({ response, messages }: { response: R
     finally {
         // Cancel a still-open body after overflow so no further chunks are pulled. A cleanup
         // rejection must not mask the byte-cap or read failure that caused us to abandon it.
-        await afterSettled({ promise: reader.cancel() });
+        const cancellation = reader.cancel();
+        reader.releaseLock();
+        await afterSettled({ promise: cancellation });
     }
     return Buffer.concat(chunks).toString("utf8");
 }
