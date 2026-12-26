@@ -1608,6 +1608,12 @@ importers:
 
   packages/integration-tests:
     devDependencies:
+      '@jini-ai/http-kit':
+        specifier: workspace:*
+        version: link:../http-kit
+      '@jini-ai/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
