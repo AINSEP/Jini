@@ -214,6 +214,7 @@ export const ZH_CN: ChatDictionary = {
   "This question expired": "此问题已过期",
   "The server restarted before the run finished.": "运行尚未结束，服务器就已重启。",
   "This turn failed.": "本轮对话失败。",
+  "Changes made before this were saved.": "此前所做的更改已保存。",
   "Todos": "待办事项",
   "Tool call": "工具调用",
   "Turn every capability below on or off at once.": "一次开启或关闭下方所有能力。",

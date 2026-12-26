@@ -214,6 +214,7 @@ export const HI: ChatDictionary = {
   "This question expired": "इस प्रश्न की समय-सीमा समाप्त हो गई",
   "The server restarted before the run finished.": "काम पूरा होने से पहले सर्वर फिर से शुरू हो गया।",
   "This turn failed.": "यह चरण विफल रहा।",
+  "Changes made before this were saved.": "इससे पहले किए गए बदलाव सहेज लिए गए थे।",
   "Todos": "कामों की सूची",
   "Tool call": "टूल कॉल",
   "Turn every capability below on or off at once.": "नीचे दी गई सभी क्षमताएँ एक साथ चालू या बंद करें।",

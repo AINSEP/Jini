@@ -214,6 +214,7 @@ export const ID: ChatDictionary = {
   "This question expired": "Pertanyaan ini sudah kedaluwarsa",
   "The server restarted before the run finished.": "Server dimulai ulang sebelum proses selesai.",
   "This turn failed.": "Giliran ini gagal.",
+  "Changes made before this were saved.": "Perubahan yang dibuat sebelum ini sudah disimpan.",
   "Todos": "Daftar tugas",
   "Tool call": "Panggilan alat",
   "Turn every capability below on or off at once.": "Aktifkan atau nonaktifkan semua kapabilitas di bawah sekaligus.",

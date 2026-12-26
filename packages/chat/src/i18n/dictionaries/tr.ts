@@ -214,6 +214,7 @@ export const TR: ChatDictionary = {
   "This question expired": "Bu sorunun süresi doldu",
   "The server restarted before the run finished.": "Çalıştırma tamamlanmadan önce sunucu yeniden başlatıldı.",
   "This turn failed.": "Bu konuşma turu başarısız oldu.",
+  "Changes made before this were saved.": "Bundan önce yapılan değişiklikler kaydedildi.",
   "Todos": "Yapılacaklar",
   "Tool call": "Araç çağrısı",
   "Turn every capability below on or off at once.": "Aşağıdaki tüm yetenekleri aynı anda açın veya kapatın.",

@@ -214,6 +214,7 @@ export const HU: ChatDictionary = {
   "This question expired": "Ez a kérdés lejárt",
   "The server restarted before the run finished.": "A kiszolgáló újraindult, mielőtt a futás befejeződött volna.",
   "This turn failed.": "Ez a forduló sikertelen volt.",
+  "Changes made before this were saved.": "Az ezt megelőzően végzett módosítások mentve lettek.",
   "Todos": "Teendők",
   "Tool call": "Eszközhívás",
   "Turn every capability below on or off at once.": "Az összes alábbi képesség egyidejű be- vagy kikapcsolása.",

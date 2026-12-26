@@ -214,6 +214,7 @@ export const UR: ChatDictionary = {
   "This question expired": "اس سوال کی مدت ختم ہو گئی",
   "The server restarted before the run finished.": "کام مکمل ہونے سے پہلے سرور دوبارہ شروع ہو گیا۔",
   "This turn failed.": "یہ باری ناکام رہی۔",
+  "Changes made before this were saved.": "اس سے پہلے کی گئی تبدیلیاں محفوظ ہو گئیں۔",
   "Todos": "کاموں کی فہرست",
   "Tool call": "ٹول کال",
   "Turn every capability below on or off at once.": "نیچے دی گئی تمام صلاحیتیں ایک ساتھ فعال یا غیر فعال کریں۔",

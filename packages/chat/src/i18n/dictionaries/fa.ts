@@ -214,6 +214,7 @@ export const FA: ChatDictionary = {
   "This question expired": "مهلت این پرسش تمام شد",
   "The server restarted before the run finished.": "سرور پیش از پایان اجرا دوباره راه‌اندازی شد.",
   "This turn failed.": "این نوبت ناموفق بود.",
+  "Changes made before this were saved.": "تغییرات انجام‌شده پیش از این ذخیره شدند.",
   "Todos": "کارها",
   "Tool call": "فراخوانی ابزار",
   "Turn every capability below on or off at once.": "همهٔ قابلیت‌های زیر را یکجا روشن یا خاموش کنید.",

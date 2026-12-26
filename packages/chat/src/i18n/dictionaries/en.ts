@@ -213,6 +213,7 @@ export const EN = {
   "This question expired": "This question expired",
   "The server restarted before the run finished.": "The server restarted before the run finished.",
   "This turn failed.": "This turn failed.",
+  "Changes made before this were saved.": "Changes made before this were saved.",
   "Todos": "Todos",
   "Tool call": "Tool call",
   "Turn every capability below on or off at once.": "Turn every capability below on or off at once.",
