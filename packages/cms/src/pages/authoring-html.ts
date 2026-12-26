@@ -37,7 +37,7 @@ export function requirePageAuthoringHtml({ html }: { html: string }, _options = 
 export function assertPageMediaReferences({ html }: { html: string }, _options = {}): void {
   for (const ref of scanHtmlEmbeds({ html })) {
     if (ref.type !== 'media') continue;
-    const variant = ref.config.variant;
+    const variant = ref.config?.variant;
     if (!isPlausibleMediaRefId({ value: ref.id ?? ref.slug }) ||
         (variant !== undefined && !isPlausibleMediaRefId({ value: ref.variant }))) {
       throw new ToolInputError({ message: 'A media embed needs a valid asset ID or slug and, if supplied, a valid variant. Copy the embed code from the media library.' });
