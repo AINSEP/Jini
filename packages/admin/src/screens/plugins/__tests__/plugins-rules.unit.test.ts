@@ -96,6 +96,11 @@ describe("pluginRemoveAriaLabel", () => {
 });
 
 describe("buildPluginRemoveConfirmCopy", () => {
+  it("asks in the translated sentence, keeping a `$` in the plugin's name", () => {
+    const copy = buildPluginRemoveConfirmCopy({ name: "Metrics $&" }, { translate: (key) => `es: ${key}` });
+    expect(copy.title).toBe('es: Move "Metrics $&" to trash?');
+  });
+
   it("names the exact plugin and explains the shared, restorable removal", () => {
     const copy = buildPluginRemoveConfirmCopy({ name: "Valid Site Plugin" });
     expect(copy.title).toBe('Move "Valid Site Plugin" to trash?');

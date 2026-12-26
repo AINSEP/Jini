@@ -173,6 +173,7 @@ export const PLUGINS_DICT_PART_15: Record<string, Record<string, string>> = {
     "Move to trash": "Перемістити до Кошика",
     "This plugin is already in the Trash. Restore or delete it there first.": "Цей плагін уже в Кошику. Спочатку відновіть або видаліть його звідти.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Це видалить його для всіх робочих просторів на цьому сайті. Його можна відновити з Кошика протягом 60 днів.",
+    "Move \"{name}\" to trash?": "Перемістити «{name}» до Кошика?",
     "Inspect package files": "Переглянути файли пакета",
     Plugins: "Плагіни",
     "Loading plugins…": "Завантаження плагінів…",

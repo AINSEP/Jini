@@ -437,7 +437,8 @@ function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "transl
     { translate = (key) => key }: { translate?: Translate } = {},
   ): PluginRemoveConfirmCopy {
     return {
-      title: `Move "${params.name}" to trash?`,
+      // A function replacement keeps a `$` in the name as it is.
+      title: translate('Move "{name}" to trash?').replace("{name}", () => params.name),
       body: translate("This removes it for all workspaces on this site. You can restore it from the Trash for 60 days."),
     };
   }
