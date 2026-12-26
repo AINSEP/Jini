@@ -353,3 +353,29 @@ Use `createConfinement` and `runConfined` from `@jini-ai/platform/sandbox` to ap
 
 - macOS uses `/usr/bin/sandbox-exec`. The `@jini-ai/platform/sandbox/macos` entry also exposes the Seatbelt profile builder.
 - Linux x86-64 uses Bubblewrap and a lockdown helper. Compile the source file located at `lockdownSource` from `@jini-ai/platform/sandbox/linux` on the deployment target, for example with `cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack "$source" -o "$helper"`. Pass the absolute path of the resulting trusted executable as the `helper` option. The helper requires a compatible glibc loader and Linux 5.12+ with user namespaces and seccomp user notification. The readiness probe exercises the actual sandbox and fails closed if the host cannot provide it.
+
+### Automatic retention for disposable data
+
+Use `createNonCriticalRetentionPolicies` with `createRetentionRunner` and enable scheduled
+sweeps for these policies. They default to 60 days and read the current setting before each
+sweep. The only supported stores are:
+
+| Store | Eligible data |
+| --- | --- |
+| `logs` | Rotated diagnostic logs |
+| `traces` | Local diagnostic trace rows that contain only masked diagnostic metadata |
+| `temporaryFiles` | Expired application-generated scratch files |
+| `caches` | Regenerable application cache entries |
+| `crashDumps` | Local application crash dumps |
+
+Supply each available store's own measurement and age-based cleanup. Skip active files and
+entries that are in use. Automatic cleanup must never receive any store for posts, user files,
+chat history, keys, approvals, typed content or uploaded content. The helper scans no directories.
+
+Register `nonCriticalRetentionDefinitions` at boot in `nonCriticalRetentionNamespace`. Use
+the same workspace values for the Storage screen's `automaticCleanup` port and the runner's
+`readSettings` callback. Pass `NON_CRITICAL_RETENTION_MAX_DAYS` to the screen and validate age
+changes at the settings write boundary with `validateNonCriticalRetentionDays`. Set `enabled`
+to false to disable deletion. The existing `settings_set_value` tool can write either key.
+Add `nonCriticalRetentionConfirmation` to its confirmation rules and wire its human card
+port so an AI cannot change the cleanup policy without consent.

@@ -9,7 +9,7 @@ export type { IconName } from './components/Icon.js';
 export { ChatSettingsDialog } from './components/ChatSettingsDialog.js';
 export { ChatSettingsSegmented } from './components/ChatSettingsSegmented.js';
 export { useChatSettingsDialog } from './components/ChatSettingsDialog.hooks.js';
-export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMemoryPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
+export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMemoryPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsHostSwitch, ChatSettingsHostTab, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
 export { HISTORY_COMPACTION_INFO } from '../core/history-compaction.js';
 // ChatTransport is a framework-free port owned by chat/core. This compatibility re-export
 // preserves existing imports; new hosts should import the port from chat/core directly.

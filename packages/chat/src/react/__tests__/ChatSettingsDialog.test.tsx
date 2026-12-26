@@ -65,6 +65,27 @@ describe('advanced chat settings', () => {
     expect(screen.getByRole('tab', { name: 'Agent permissions' })).toHaveAttribute('data-agent-element', 'chat-settings-tab-permissions');
   });
 
+  it('renders host tabs backed by settings, including the default and an explicit false override', async () => {
+    const user = userEvent.setup(), onChange = vi.fn();
+    const settings = { open: true, onClose: vi.fn(), displaySections: [],
+      permissions: { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() } };
+    const row = { key: 'summaries', label: 'Show summaries', help: 'Adds a summary after replies.',
+      defaultValue: true, onChange };
+    const tab = { id: 'summaries', label: 'Summaries', switches: [row] };
+    const { rerender } = render(<ChatSettingsDialog {...settings} hostTabs={[tab]} />);
+    await user.click(screen.getByRole('tab', { name: 'Summaries' }));
+    const control = screen.getByRole('switch', { name: 'Show summaries' });
+    expect(control).toBeChecked();
+    expect(control).toHaveAccessibleDescription(row.help);
+    await user.click(control);
+    expect(onChange).toHaveBeenCalledWith({ value: false });
+
+    rerender(<ChatSettingsDialog {...settings} hostTabs={[{ ...tab, switches: [{ ...row, value: false }] }]} />);
+    expect(control).not.toBeChecked();
+    rerender(<ChatSettingsDialog {...settings} hostTabs={[]} />);
+    expect(screen.getByRole('tabpanel', { name: 'Display' })).toBeVisible();
+  });
+
   it('shows personal CLI settings and sends changes to the app settings owner', async () => {
     const user = userEvent.setup(), onChange = vi.fn();
     render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} permissions={{
