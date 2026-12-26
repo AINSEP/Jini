@@ -192,6 +192,7 @@ for (const targetId of TARGETS) {
     const { url, notes, result } = await publishOn({ targetId, respond: failingFirst({ failures: 2, failure: failureKinds['a 503'], rows }) });
     assert.equal(url, FALLBACK[targetId]);
     assert.equal(result.status, 'ready');
+    assert.deepEqual(result.notes, notes);
     assert.match(notes[0], /^Couldn't confirm this site's custom domains with Cloudflare/);
   });
 

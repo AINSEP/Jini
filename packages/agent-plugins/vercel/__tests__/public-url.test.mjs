@@ -280,6 +280,7 @@ const exampleWithVercelApp = [domain("example.com"), domain("zoran.vercel.app")]
 test("a custom domain whose DNS is not set up: the publish result says so, and its status and message are untouched", async () => {
   const result = await publishWith({ domains: exampleWithVercelApp, config: { "example.com": true } });
   assert.deepEqual(result.providerMetadata, { publicAddressNotes: [NOT_SET_UP] });
+  assert.deepEqual(result.notes, [NOT_SET_UP]);
   assert.equal(result.status, "ready");
   assert.equal(result.statusMessage, "Reachable.");
 });
@@ -316,4 +317,5 @@ test("the notes ride on a publish that is not confirmed ready too, without chang
   assert.equal(result.status, "link-delayed");
   assert.match(result.statusMessage, /has not confirmed this deployment is ready yet/);
   assert.deepEqual(result.providerMetadata, { publicAddressNotes: [NOT_SET_UP] });
+  assert.deepEqual(result.notes, [NOT_SET_UP]);
 });

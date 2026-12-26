@@ -87,6 +87,8 @@ export interface DeployPublishResult {
   status: DeployLinkStatus;
   statusMessage?: string;
   reachableAt?: number;
+  /** Credential-free explanations for the person publishing. */
+  notes?: readonly string[];
   /** Target-specific extras (e.g. a custom-domain/DNS outcome). */
   providerMetadata?: UnknownRecord;
 }
