@@ -131,6 +131,41 @@ test('capacity is released immediately by abort and late replies do not settle a
   expect((await others).map(r => r.status)).toEqual(Array(15).fill('rejected'));
 });
 
+test('a reply callback already queued for an aborted call cannot close the live worker', async () => {
+  const hostPorts: MessagePort[] = [];
+  const NativeMessageChannel = MessageChannel;
+  vi.stubGlobal('MessageChannel', class extends NativeMessageChannel {
+    constructor() {
+      super();
+      hostPorts.push(this.port1);
+    }
+  });
+  try {
+    const { ready, next, frame } = fixture();
+    const worker = await ready();
+    const controller = new AbortController();
+    const aborted = worker.request(request, { signal: controller.signal });
+    await next();
+    const latePort = hostPorts[1]!;
+    const queued = latePort.onmessage!;
+    expect(queued).toBeTypeOf('function');
+
+    const active = worker.request(request);
+    const { port } = await next();
+    controller.abort();
+    await expect(aborted).rejects.toMatchObject({ name: 'AbortError' });
+    // Deliver a callback captured before abort. Posting to a closed port alone would
+    // never exercise the worker's guard for a dispatch that was already queued.
+    queued.call(latePort, new MessageEvent('message', { data: null }));
+    port.postMessage(response);
+
+    expect(await active).toEqual(response);
+    expect(frame.remove).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test.each([
   null, 'bad', { ...response, status: 204 }, { ...response, status: 205 },
   { ...response, status: 302 }, { ...response, status: 200.5 }, { ...response, status: 199 }, { ...response, status: 600 },
