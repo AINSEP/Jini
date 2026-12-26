@@ -12,7 +12,7 @@
  * `bus.subscribe("workspace.created", ...)` demonstration.
  */
 import type { DomainEvent, EventBusPort, OutboxPort } from "@jini-ai/core/contracts/events";
-import type { MailerSendResult, PositionalMailer as MailerPort } from "@jini-ai/core/contracts/mail";
+import type { MailerSendResult, OutboundEmail, PositionalMailer as MailerPort } from "@jini-ai/core/contracts/mail";
 import { transitionCampaignStatus } from "./campaign.js";
 import {
   NewsletterCampaignNotEditableError,
@@ -56,6 +56,8 @@ export interface SendPipelineDeps {
   subscriberDirectory: SubscriberDirectoryPort;
   hooks: HookRegistry;
   mailer: MailerPort;
+  /** Render editorial content for test sends without running subscriber-specific delivery hooks. */
+  renderTestCampaignBody?: (required: { campaign: CampaignRecord }) => Promise<Pick<OutboundEmail, "html" | "text">>;
   launchGateDeps: LaunchGateDeps;
   /** Mints each recipient's signed one-click unsubscribe URL (RFC 8058 `List-Unsubscribe`). Absent,
    *  campaign mail carries no unsubscribe headers and the delivery policy refuses it as bulk. */
@@ -482,6 +484,11 @@ export async function sendTestCampaign(required: {
     throw new NewsletterLaunchGateBlockedError({ message: "the Launch Readiness Gate is not satisfied for a test send", unmetPreconditions: launchGateSnapshot.unmetPreconditions });
   }
 
+  // Render once so every test recipient sees the same editorial content. The preheader
+  // remains the legacy text fallback for hosts that have yet to bind the renderer.
+  const body = deps.renderTestCampaignBody
+    ? await deps.renderTestCampaignBody({ campaign })
+    : campaign.preheader == null ? {} : { text: campaign.preheader };
   const results: { email: string; outcome: "sent" | "failed"; error: string | null; errorCode?: string }[] = [];
   for (const email of input.testAddresses) {
     const result = await deps.mailer.send(
@@ -491,7 +498,7 @@ export async function sendTestCampaign(required: {
         from: { email: campaign.fromEmail, name: campaign.fromName },
         replyTo: { email: campaign.replyTo },
         subject: `[TEST] ${campaign.subject}`,
-        ...(campaign.preheader == null ? {} : { text: campaign.preheader }),
+        ...body,
       },
       { idempotencyKey: `newsletter:test:${campaign.id}:${email}:${deps.clock.nowIso()}`, workspaceId: input.workspaceId, sourceContext: { module: "newsletter", ref: campaign.id } }
     );

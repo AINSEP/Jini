@@ -9,8 +9,8 @@
 
 /**
  * REQ-09's pinned algorithm: walk `bodyJson` depth-first collecting every `text`-node string
- * value (TipTap-shaped document tree: `{ type, text?, content?: [...] }`), join with single
- * spaces, trim, split on `/\s+/`, count non-empty tokens. Pure — no I/O.
+ * value (TipTap-shaped document tree: `{ type, text?, content?: [...] }`). Keep spaces
+ * between independent text runs, then trim and count the non-empty whitespace-delimited tokens.
  *
  * @param required.bodyJson - The entry's TipTap-shaped document (`ContentEntryDraft.bodyJson`).
  * @returns The non-empty whitespace-delimited token count of every text node's concatenated value.
@@ -34,14 +34,30 @@ export function countWords({ bodyJson }: { bodyJson: unknown }, _optional = {}):
     const { text, content } = node as { text?: unknown; content?: unknown };
     if (typeof text === "string") texts.push(text);
     if (Array.isArray(content)) {
-      for (const child of content) visit({ node: child });
+      let previous: ReturnType<typeof inlineText>;
+      for (const child of content) {
+        const inline = inlineText(child);
+        if (inline && previous && (inline.marked || previous.marked)) {
+          texts[texts.length - 1] += inline.text;
+        } else {
+          visit({ node: child });
+        }
+        previous = inline;
+      }
     }
   };
 
   visit({ node: bodyJson });
 
-  // RT-005's literal wording: join EVERY collected text-node value with single spaces (not only
-  // the ones separated by a block boundary), trim, split on `/\s+/`, count non-empty tokens.
   const joined = texts.join(" ").trim();
   return joined === "" ? 0 : joined.split(/\s+/).length;
+}
+
+/** TipTap splits a text run when its marks change. Other siblings still separate text runs. */
+function inlineText(node: unknown): { text: string; marked: boolean } | undefined {
+  if (typeof node !== "object" || node === null) return;
+  const { type, text, marks, content } = node as { type?: unknown; text?: unknown; marks?: unknown; content?: unknown };
+  if (type === "text" && typeof text === "string" && !Array.isArray(content)) {
+    return { text, marked: Array.isArray(marks) && marks.length > 0 };
+  }
 }
