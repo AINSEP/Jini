@@ -1,4 +1,4 @@
-import { assertPageMediaReferences, type PageMediaEmbedLookup } from './authoring-html.js';
+import { assertPageMediaReferences, type PageMediaEmbedLookup } from './media-embed-references.js';
 import { ledgerActorKind, postEventActor } from "../core/mutation-actor.js";
 import type { PluginEmbedDiagnostic, PagesHtmlDocumentStoreScope, PagesHtmlDocumentStorePort, PageHtmlInverse } from "@jini-ai/core/contracts/site/page-html-store";
 import { nowIso as clockNowIso, type Clock as ClockPort, type UUID } from "@jini-ai/core/primitives";
