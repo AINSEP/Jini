@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NativeCapabilities, NativeToolPolicyInput } from '@jini-ai/core/contracts/agents';
+import { formatIncidentCopy, tryRecordFailureReference, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
 
 import type { ChatPermissionsPort } from '../components/ChatSettingsDialog.hooks.js';
 
@@ -25,6 +26,7 @@ export interface UseAgentPermissionsOptions {
   /** The selected CLI, so the preflight policy matches the run. */
   agentId?: string | undefined;
   t?: ((key: string) => string) | undefined;
+  reporter?: ActionFailureReporter | undefined;
   /** False shows the switches read-only, for someone who may not change them. */
   canEdit?: boolean | undefined;
   /** Set when the current engine has no CLI permissions (a hosted model); no switches are shown. */
@@ -38,13 +40,14 @@ export type AgentPermissionsController = ChatPermissionsPort & {
   onMoreSettings: (() => void) | undefined;
 };
 
-type Failure = { message: string; reason: string };
+type Failure = { message: string; reference: string | undefined };
 
-const failureOf = (message: string, cause: unknown): Failure =>
-  ({ message, reason: cause instanceof Error ? cause.message : String(cause) });
+function failureOf({ message, error, reporter }: { message: string; error: unknown; reporter: ActionFailureReporter | undefined }): Failure {
+  return { message, reference: tryRecordFailureReference({ error, step: message, operation: 'chat.agent-permissions' }, { reporter }) };
+}
 
 /** Load, reload and save the stored switches. A reply from before the latest request is dropped. */
-function useStoredAgentPermissions(store: AgentPermissionsStore) {
+function useStoredAgentPermissions(store: AgentPermissionsStore, reporter: ActionFailureReporter | undefined) {
   const [saved, setSaved] = useState<SavedAgentPermissions>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -56,9 +59,9 @@ function useStoredAgentPermissions(store: AgentPermissionsStore) {
       const next = await store.load();
       if (request === latest.current) { setSaved(next); setFailure(null); }
     } catch (cause) {
-      if (request === latest.current) setFailure(failureOf('Could not load Agent permissions: {reason}', cause));
+      if (request === latest.current) setFailure(failureOf({ message: 'Could not load Agent permissions.', error: cause, reporter }));
     }
-  }, [store]);
+  }, [store, reporter]);
   useEffect(() => {
     setSaved(undefined);
     void load();
@@ -75,12 +78,12 @@ function useStoredAgentPermissions(store: AgentPermissionsStore) {
       await store.save({ capabilities });
       if (request === latest.current) setSaved(capabilities);
     } catch (cause) {
-      if (request === latest.current) setFailure(failureOf('Could not save Agent permissions: {reason}', cause));
+      if (request === latest.current) setFailure(failureOf({ message: 'Could not save Agent permissions.', error: cause, reporter }));
     } finally {
       saving.current = false;
       setBusy(false);
     }
-  }, [store]);
+  }, [store, reporter]);
   return { saved, busy, failure, save };
 }
 
@@ -91,16 +94,16 @@ function useStoredAgentPermissions(store: AgentPermissionsStore) {
  * server with `agentPermissionRunOptions` from the same stored value.
  */
 export function useAgentPermissions({ store, policy }: { store: AgentPermissionsStore; policy: AgentPermissionsPolicy },
-  { agentId, t = key => key, canEdit = true, unavailableReason, onMoreSettings }: UseAgentPermissionsOptions = {},
+  { agentId, t = key => key, reporter, canEdit = true, unavailableReason, onMoreSettings }: UseAgentPermissionsOptions = {},
 ): AgentPermissionsController {
   const { AGENT_PERMISSION_SWITCHES, agentPermissionRunOptions, changeAgentPermissions, grantedAgentCapabilities } = policy;
-  const { saved, busy, failure, save } = useStoredAgentPermissions(store);
+  const { saved, busy, failure, save } = useStoredAgentPermissions(store, reporter);
   if (unavailableReason !== undefined) {
     return { enabled: false, canEdit: false, unavailableReason, capabilities: [], onChange: () => undefined,
       nativeToolPolicy: undefined, onMoreSettings };
   }
   const loaded = saved !== undefined;
-  const error = failure ? t(failure.message).replace('{reason}', () => failure.reason) : null;
+  const error = failure ? formatIncidentCopy({ message: t(failure.message), reference: failure.reference }) : null;
   const granted = grantedAgentCapabilities({ saved });
   const capabilities = AGENT_PERMISSION_SWITCHES.map(({ key, label, description }) =>
     ({ key, label: t(label), description: t(description), enabled: loaded && granted[key] }));

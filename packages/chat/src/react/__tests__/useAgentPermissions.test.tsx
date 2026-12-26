@@ -16,10 +16,18 @@ it('shows stored switches, everything else on, and saves a change', async () => 
   expect(view.result.current.nativeToolPolicy?.nativeCapabilities?.shell).toBe(false);
 });
 
-it('says why the switches could not be read', async () => {
-  const store = { load: async () => { throw new Error('settings.json is not readable'); }, save: async () => undefined };
-  const view = renderHook(() => useAgentPermissions({ store, policy }));
+it('shows a diagnostic reference when the switches could not be read', async () => {
+  const error = new Error('settings.json is not readable');
+  const store = { load: async () => { throw error; }, save: async () => undefined };
+  const reporter = { record: vi.fn(() => ({ errorId: 'ERR-1234-5678-9abc-def0' })) };
+  const view = renderHook(() => useAgentPermissions({ store, policy }, { reporter }));
   await waitFor(() => expect(view.result.current.error)
-    .toBe('Could not load Agent permissions: settings.json is not readable'));
+    .toBe('Could not load Agent permissions. (error ERR-1234-5678-9abc-def0)'));
+  expect(reporter.record).toHaveBeenCalledWith({
+    error,
+    step: 'Could not load Agent permissions.',
+    operation: 'chat.agent-permissions',
+  });
+  expect(view.result.current.error).not.toContain(error.message);
   expect(view.result.current.enabled).toBe(false);
 });
