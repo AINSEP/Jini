@@ -362,10 +362,14 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   }
   const flags = delegatedExecuteFlags({ body: bodyRecord.value, operationId });
   const continuation = familyCursor === undefined ? {} : { familyCursor };
-  const assistantApproval = readAssistantApprovalCopy({ value: bodyRecord.value.assistantApproval });
   return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...flags, ...continuation,
-    ...(assistantApproval && { assistantApproval }),
+    ...delegatedApprovalCopy(bodyRecord.value.assistantApproval),
   } });
+}
+
+function delegatedApprovalCopy(value: unknown) {
+  const assistantApproval = readAssistantApprovalCopy({ value });
+  return assistantApproval ? { assistantApproval } : {};
 }
 
 function isFamilyCursor(value: unknown): value is number {

@@ -278,11 +278,11 @@ function delegatedGatewayHandler(
     const requestedId = typeof args.operationId === 'string' ? args.operationId : undefined;
     const boundId = options.getOperationId?.({ runId, toolId: target, input });
     const operationId = boundId ?? requestedId;
-    const assistantApproval = readAssistantApprovalCopy({ value: args.assistantApproval ?? ctx.assistantApproval });
+    const assistantApproval = gatewayApprovalCopy(args, ctx);
     // A host operation must reach the authenticated dispatcher, never an MCP-local shortcut.
     // Local tools perform their own check after schema normalization.
     if (!options.dispatch && operationId === undefined) {
-      const local = await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly, ...(assistantApproval && { assistantApproval }) });
+      const local = await ctx.callLocalTool?.({ name: toolId, input: input as Record<string, unknown>, requireReadOnly: readOnly, ...approvalCopyOption(assistantApproval) });
       if (local !== undefined) return local;
     }
     return dispatchWithDeleteApproval({ name: target, input, ctx }, async single => {
@@ -293,8 +293,16 @@ function delegatedGatewayHandler(
   };
 }
 
+function gatewayApprovalCopy(args: Readonly<Record<string, unknown>>, ctx: McpToolContext): AssistantApprovalCopy | undefined {
+  return readAssistantApprovalCopy({ value: args.assistantApproval ?? ctx.assistantApproval });
+}
+
+function approvalCopyOption(assistantApproval: AssistantApprovalCopy | undefined) {
+  return assistantApproval ? { assistantApproval } : {};
+}
+
 function commandCall({ toolId, input, operationId, readOnly, assistantApproval }: { toolId: string; input: unknown; operationId: string | undefined; readOnly: boolean; assistantApproval: AssistantApprovalCopy | undefined }): BoundCommandCall {
-  return { toolId, input, ...(assistantApproval && { assistantApproval }), ...(operationId === undefined ? {} : { operationId }), ...(readOnly ? { requireReadOnly: true } : {}) };
+  return { toolId, input, ...approvalCopyOption(assistantApproval), ...(operationId === undefined ? {} : { operationId }), ...(readOnly ? { requireReadOnly: true } : {}) };
 }
 
 async function postDelegatedGatewayCall({ ctx, runId, toolUseId, call, boundId, timeoutMs }: {
