@@ -49,6 +49,19 @@ function setup(row: PostRecord, actorId?: string) {
   return { store, repo, entryRefsRepo, validatePluginEmbeds, enqueue };
 }
 
+it("rejects unusable media markers before conversion or save leaves a revision", async () => {
+  const { store, repo } = setup(post);
+  const missing = `<div data-embed-config='{"type":"media","slug":""}'></div>`;
+  const invalidVariant = `<div data-embed-config='{"type":"media","id":"asset-7","variant":"bad/name"}'></div>`;
+  await expect(store.ensureHtmlFormat({ seedHtml: missing })).rejects.toThrow("A media embed needs a valid asset ID or slug");
+  expect((await repo.findById(key))?.version).toBe(7);
+  await store.ensureHtmlFormat({ seedHtml: htmlBody });
+  expect(await store.read()).toBe(htmlBody);
+  await expect(store.write({ html: invalidVariant })).rejects.toThrow("A media embed needs a valid asset ID or slug");
+  expect(await store.read()).toBe(htmlBody);
+  expect((await repo.findById(key))?.version).toBe(8);
+});
+
 it("converting a scheduled page records the old and new bodies, adds active references and announces its go-live", async () => {
   const publishAt = "2026-11-20T11:00:00.000Z";
   const { store, repo, entryRefsRepo, validatePluginEmbeds, enqueue } = setup({ ...post, status: "published", publishAt }, "editor");

@@ -1,3 +1,4 @@
+import { assertPageMediaReferences } from './authoring-html.js';
 import { postEventActor } from "../core/mutation-actor.js";
 import type { PagesHtmlDocumentStoreDeps } from "./html-document-store.js";
 import type { PageHtmlInverse, PagesHtmlDocumentStoreScope, PluginEmbedDiagnostic } from "@jini-ai/core/contracts/site/page-html-store";
@@ -103,6 +104,7 @@ export class InMemoryPagesHtmlDocumentStore {
       return;
     }
 
+    assertPageMediaReferences({ html: seedHtml });
     this.pluginWarnings = await readPageEmbedWarnings({ html: seedHtml, scope: this.scope, deps: this.deps });
     const nextVersion = row.version + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });
@@ -181,6 +183,7 @@ export class InMemoryPagesHtmlDocumentStore {
     // Match the real store: freshness is checked before comparing normalized HTML, so even an
     // identical body cannot make a stale save succeed. No ledger/index writes on this path.
     if (row.bodyHtml === html) return;
+    assertPageMediaReferences({ html });
 
     const nextVersion = expectedVersion + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });

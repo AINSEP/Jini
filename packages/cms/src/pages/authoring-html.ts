@@ -1,5 +1,7 @@
 import { ToolInputError } from '@jini-ai/core';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
+import { scanHtmlEmbeds } from '../widgets/html/html-embeds.js';
+import { isPlausibleMediaRefId } from '../widgets/markers/media-reference.js';
 
 /** Inspect rendered markup, leaving widget placement JSON to its existing resolver. */
 function hasBareMediaToken({ html }: { html: string }, _options = {}): boolean {
@@ -29,4 +31,16 @@ export function requirePageAuthoringHtml({ html }: { html: string }, _options = 
     throw new ToolInputError({ message: '{{media:slug}} tokens work in Media widget HTML mode only and would leave a broken photo in page HTML. Use a media embed such as <div data-embed-config=\'{"type":"media","slug":"pastry-counter-3"}\'></div> with the asset\'s actual slug, or use its public URL in src.' });
   }
   return html;
+}
+
+/** Share the renderer's marker parsing and reference syntax before persisting new page HTML. */
+export function assertPageMediaReferences({ html }: { html: string }, _options = {}): void {
+  for (const ref of scanHtmlEmbeds({ html })) {
+    if (ref.type !== 'media') continue;
+    const variant = ref.config.variant;
+    if (!isPlausibleMediaRefId({ value: ref.id ?? ref.slug }) ||
+        (variant !== undefined && !isPlausibleMediaRefId({ value: ref.variant }))) {
+      throw new ToolInputError({ message: 'A media embed needs a valid asset ID or slug and, if supplied, a valid variant. Copy the embed code from the media library.' });
+    }
+  }
 }
