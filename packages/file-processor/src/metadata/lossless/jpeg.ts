@@ -1,4 +1,4 @@
-import { isExif, malformed, orientationOnly } from './exif.js';
+import { isExif, malformed, scrubExif } from './exif.js';
 
 const APP0 = 0xe0;
 const APP1 = 0xe1;
@@ -36,8 +36,8 @@ function scanEnd(bytes: Buffer, start: number): number {
   }
 }
 
-function jpegOrientation(data: Buffer): Buffer | undefined {
-  const orientation = orientationOnly(data);
+function jpegExif(data: Buffer, allow: ReadonlySet<number>): Buffer | undefined {
+  const orientation = scrubExif(data, allow);
   if (!orientation) return undefined;
   const marker = Buffer.from([0xff, APP1, 0, 0]);
   marker.writeUInt16BE(orientation.length + 2, 2);
@@ -49,7 +49,10 @@ function keepSegment(marker: number, data: Buffer): boolean {
   if (marker === APP0) return data.toString('latin1', 0, 5) === 'JFIF\0';
   if (marker === APP2) return data.toString('latin1', 0, 12) === 'ICC_PROFILE\0';
   if (marker === APP14) return data.toString('latin1', 0, 5) === 'Adobe';
-  return marker < APP0 || marker > APP15;
+  if (marker >= APP0 && marker <= APP15) return false;
+  // Only JPEG coding markers have defined semantics outside the application range.
+  if (marker < 0xc0 || marker === 0xc8 || marker > 0xdf) return malformed();
+  return true;
 }
 
 /** A thumbnail is a second copy of the picture, maybe from before a crop, so only the header stays. */
@@ -74,11 +77,11 @@ function jpegSegment(bytes: Buffer, start: number) {
   return { marker, data, end: marker === SOS ? scanEnd(bytes, end) : end };
 }
 
-function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: { exif: boolean }): Buffer | undefined {
+function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: { exif: boolean }, allow: ReadonlySet<number>): Buffer | undefined {
   if (marker === APP1 && isExif(data)) {
     if (seen.exif) return malformed();
     seen.exif = true;
-    return jpegOrientation(data);
+    return jpegExif(data, allow);
   }
   if (!keepSegment(marker, data)) return undefined;
   if (marker === APP0) return jfifSegment(data, buffer);
@@ -86,18 +89,23 @@ function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: {
   return buffer;
 }
 
-export function stripJpeg(bytes: Buffer): Buffer {
+function finishJpeg(bytes: Buffer, start: number, end: number, scanned: boolean, chunks: Buffer[]): Buffer {
+  if (!scanned || end !== bytes.length) return malformed();
+  return Buffer.concat([...chunks, bytes.subarray(start)]);
+}
+
+export function stripJpeg(bytes: Buffer, allow: ReadonlySet<number>): Buffer {
   const chunks = [bytes.subarray(0, 2)];
   const seen = { exif: false };
   let scanned = false;
+  let segments = 0;
   for (let start = 2; start < bytes.length;) {
+    segments += 1;
+    if (segments > 65_536) return malformed();
     const { marker, data, end } = jpegSegment(bytes, start);
-    if (marker === EOI) {
-      if (!scanned || end !== bytes.length) return malformed();
-      return Buffer.concat([...chunks, bytes.subarray(start)]);
-    }
+    if (marker === EOI) return finishJpeg(bytes, start, end, scanned, chunks);
     if (marker === SOS) scanned = true;
-    const segment = jpegOutputSegment(marker, data, bytes.subarray(start, end), seen);
+    const segment = jpegOutputSegment(marker, data, bytes.subarray(start, end), seen, allow);
     if (segment) chunks.push(segment);
     start = end;
   }

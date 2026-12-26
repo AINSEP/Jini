@@ -15,7 +15,7 @@ function subBlocksEnd(bytes: Buffer, start: number): number {
 }
 
 function imageEnd(bytes: Buffer, start: number): number {
-  if (start + 10 >= bytes.length) return malformed();
+  if (start + 10 >= bytes.length || (bytes[start + 9]! & 0x18)) return malformed();
   const codeSize = start + 10 + colorTableLength(bytes[start + 9]!);
   const size = bytes[codeSize];
   if (size === undefined || size < 2 || size > 8) return malformed();
@@ -41,11 +41,10 @@ function gifExtension(bytes: Buffer, start: number): { keep: boolean; end: numbe
   const data = start + 3;
   if (label === 0xfe) return { keep: false, end: subBlocksEnd(bytes, start + 2) };
   if (label === 0xf9) {
-    if (headerSize !== 4 || bytes[data + 4] !== 0) return malformed();
+    if (headerSize !== 4 || bytes[data + 4] !== 0 || (bytes[data]! & 0xe0)) return malformed();
     return { keep: true, end: data + 5 };
   }
-  // Plain Text is a GIF rendering block, unlike a comment. Its graphics control must stay with it.
-  if (label === 0x01 && headerSize === 12) return { keep: true, end: subBlocksEnd(bytes, data + 12) };
+  // Plain Text is a rendering block. Removing it would alter the picture.
   if (label !== 0xff || headerSize !== 11) return malformed();
   return applicationExtension(bytes, data);
 }
@@ -62,7 +61,10 @@ export function stripGif(bytes: Buffer): Buffer {
   let start = 13 + colorTableLength(bytes[10]!);
   const chunks = [bytes.subarray(0, start)];
   let hasImage = false;
+  let count = 0;
   while (start < bytes.length && bytes[start] !== 0x3b) {
+    count += 1;
+    if (count > 65_536) return malformed();
     const { keep, end, image } = gifBlock(bytes, start);
     if (keep) chunks.push(bytes.subarray(start, end));
     if (image) hasImage = true;

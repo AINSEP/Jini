@@ -106,12 +106,11 @@ async function assertFrame(frame: Frame, format: Format): Promise<void> {
   assertFilters(buffer, layout);
 }
 
-/** The decoder reads only an animated PNG's first picture, so the frames are checked here. */
-export async function assertPngAnimation(png: Buffer): Promise<void> {
+/** Check complete compressed streams, including frames the decoder does not read. */
+export async function assertPngImageData(png: Buffer): Promise<void> {
   const animation = readAnimation(png);
-  if (animation.declared === undefined) return;
   const { image, frames, imageIsFrame, declared } = animation;
-  if (declared !== frames.length + Number(imageIsFrame)) malformed();
+  if (declared !== undefined && declared !== frames.length + Number(imageIsFrame)) malformed();
   const all = [image, ...frames];
   if (all.reduce((total, { width, height }) => total + width * height, 0) > MAX_PIXELS) malformed();
   const format = { bits: (CHANNELS[png[25]!] ?? malformed()) * png[24]!, interlaced: png[28] === 1 };
