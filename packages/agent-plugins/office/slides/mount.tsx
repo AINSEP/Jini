@@ -75,16 +75,21 @@ function toolbarLayout({ buttons, menu }: NonNullable<MountOptions['toolbar']>) 
 
 /** The surrounding app already names this page, so the list keeps its heading for screen readers only. */
 const ListHeading: DocumentsUi['PageHeading'] = ({ title, actions }) =>
-  <header className="jini-office-slide-toolbar is-title-hidden"><h1>{title}</h1>{actions}</header>;
+  <header className="jini-office-slide-toolbar is-title-hidden"><h2 className="jini-office-deck-heading">{title}</h2>{actions}</header>;
 
 export function mountSlides(options: MountOptions) {
   const root = createRoot(options.root);
-  const { invoke, toolbar } = options;
+  const { deleteDeck, guardClose, importPresentation, invoke, onLeaveSave, toolbar } = options;
   const host = invoke && { invoke, decks: bindTransport(invoke, options.onChanged) };
   const overrides = { SlideSorter: createSlideSorter(options.root), PageHeading: ListHeading, ...options.ui };
   root.render(host
-    ? <SlidesPage bridge={{ ...options.library, decks: host.decks, ...(options.importPresentation && { importPresentation: options.importPresentation }), deleteDeck: options.deleteDeck, onLeaveSave: options.onLeaveSave, guardClose: options.guardClose }}
-      onRequestDelete={options.onRequestDelete} editor={toolbar && toolbarLayout(toolbar)}
+    ? <SlidesPage bridge={{
+        ...options.library, decks: host.decks, deleteDeck,
+        ...(importPresentation && { importPresentation }),
+        ...(onLeaveSave && { onLeaveSave }),
+        ...(guardClose && { guardClose }),
+      }}
+      headingLevel={2} onRequestDelete={options.onRequestDelete} editor={toolbar && toolbarLayout(toolbar)}
       ui={createDocumentsUi(host, { locale: options.locale, translate: options.translate, initialHash: options.initialHash, overrides })} />
     : <p role="status">Slides are unavailable in this host.</p>);
   return { destroy: () => root.unmount() };

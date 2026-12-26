@@ -61,7 +61,7 @@ export interface OtelAdapterOptions extends ProviderTelemetryOptions {
   resourceAttributes?: Readonly<Record<string, string>>;
   /** What may be sent about AI work: model, tool names, tokens. Absent sends none of them. */
   aiFields?: AllowedAiFields | undefined;
-  /** Defaults to true. Disable to omit exception messages and stacks from exported spans. */
+  /** Defaults to false. Enable to export masked exception messages and stacks. */
   includeExceptionText?: boolean | undefined;
 }
 

@@ -3,9 +3,9 @@
  * vendor-neutral port package never names OTel.
  *
  * No prompt, reply or cost is sent: a closed list of attribute names, values that look like names
- * from code, and AI details only as `aiFields` allows. An error does go with its message and stack,
- * masked by core's `redactThrownText`: keys, emails, phone numbers and home folders are hidden, but
- * input a library quotes inside its own error message is still sent. Hosts can omit both fields. */
+ * from code, and AI details only as `aiFields` allows. Exceptions default to structured fields
+ * because library errors can quote arbitrary input. Hosts can explicitly include messages and
+ * stacks, masked by core's `redactThrownText`. */
 import type {
  ExporterFactory, ObservabilityConfigEnabled, ObservabilityHelpers, SpanScopePort,
  TraceSpanKind, TraceSpanPort, TracerPort, TracerProviderFactory,
@@ -114,9 +114,9 @@ const EXCEPTION_TOKEN = {
  regex: /(?<![\w-])(?:(?:[a-z][a-z0-9]{1,15}[-_])?(?:tok(?:en)?|key|secret)[-_]|gh[pousr]_|sk[-_])(?=[\w-]*[a-z])(?=[\w-]*[0-9])[\w-]{12,}/gi,
 };
 
-/** What a failure says about itself: its type, its code, and its message and stack masked. */
+/** Export the type and code. Only an explicit opt-in adds masked messages and stacks. */
 function exceptionAttributes({ ctx, error, type }: { ctx: OtelCtx; error: unknown; type: string }, { exactSecrets }: { exactSecrets?: readonly string[] | undefined } = {}): Attributes {
- const { message, stack } = ctx.includeExceptionText
+ const { message, stack } = ctx.includeExceptionText === true
   ? redactThrownText({ error }, { exactSecrets, extraPatterns: [EXCEPTION_TOKEN] })
   : { message: null, stack: null };
  const code = exportName((error as { code?: unknown } | null | undefined)?.code, { exactSecrets });
@@ -324,7 +324,7 @@ function trackAgentRun({ ctx, runId, agentName, traceparent }: { ctx: OtelCtx; r
  * @returns One adapter whose spans end once, with final names, listed attributes and error status.
  * @throws Provider/exporter errors propagate during setup. No globals or SDK imports are used.
  */
-export function createOtelObservabilityPort({ config, exporterFactory, tracerProviderFactory }: OtelAdapterDependencies, { scope, helpers, metric, aiFields = {}, includeExceptionText = true }: OtelAdapterOptions): ObservabilityPort {
+export function createOtelObservabilityPort({ config, exporterFactory, tracerProviderFactory }: OtelAdapterDependencies, { scope, helpers, metric, aiFields = {}, includeExceptionText = false }: OtelAdapterOptions): ObservabilityPort {
  const exporter = exporterFactory.create({ endpoint: config.endpoint });
  const provider = tracerProviderFactory.create({ serviceName: config.serviceName, exporter });
  const ctx: OtelCtx = { tracer: provider.getTracer({ name: config.tracerName }), scope, helpers, metric, aiFields, includeExceptionText, reportedSpans: new WeakSet<TraceSpanPort>() };
