@@ -113,6 +113,8 @@ const READY_ERROR = undefined;
 
 type SessionContext = {
   target: EditTarget; history: EditHistory; applyTurn: VibecodingSessionOptions['applyTurn'];
+  listVersion: number; parts: readonly PartRef[];
+  pendingReads: Map<PartId, symbol>;
   listeners: Set<() => void>; partContent: Map<PartId, string>; current: VibecodingSessionSnapshot;
 };
 
@@ -139,13 +141,13 @@ export function createVibecodingSession(
   const current: VibecodingSessionSnapshot = {
     status: 'idle',
     parts: [],
-    partContent,
+    partContent: new Map(partContent),
     canUndo: history.canUndo(),
     canRedo: history.canRedo(),
     lastError: READY_ERROR,
   };
 
-  const context: SessionContext = { target, history, applyTurn, listeners, partContent, current };
+  const context: SessionContext = { target, history, applyTurn, listeners, partContent, current, parts: current.parts, listVersion: 0, pendingReads: new Map() };
   const session: VibecodingSessionWithTurns = {
     target, history,
     getSnapshot: () => context.current,
@@ -188,18 +190,22 @@ async function withTurn<T>(
     return await history.transaction({ work: recording => scopedTurnEdits({ context, session, recording, work: input.work }) },
       { ...options, turnId: input.turnId });
   } finally {
-    commit(context, { canUndo: history.canUndo(), canRedo: history.canRedo() });
+    commit(context, {});
   }
 }
 
-/** Replaces `current` with a fresh object carrying `patch`, then notifies subscribers. A fresh
- *  `partContent` Map reference is handed out only when the map's contents actually changed
- *  (callers pass a new Map in `patch` for that case); reusing the same Map reference otherwise
- *  is what keeps an unrelated status change (e.g. `'loading'` -> `'ready'`) from invalidating a
- *  component's memoized read of `partContent`. */
+/** Copy the live cache only at publication. A patch can cross several awaits while
+ *  other operations update the cache and history. Status-only patches retain the
+ *  previous snapshot's map identity. */
 function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapshot>): void {
-  const { listeners } = context;
-  context.current = { ...context.current, ...patch };
+  const { listeners, history } = context;
+  context.current = {
+    ...context.current,
+    ...patch,
+    ...(patch.partContent ? { parts: context.parts, partContent: new Map(context.partContent) } : {}),
+    canUndo: history.canUndo(),
+    canRedo: history.canRedo(),
+  };
   for (const listener of listeners) listener();
 }
 
@@ -213,22 +219,35 @@ function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapsho
  * transition — one notification per operation instead of two, which matters to a
  * `useSyncExternalStore` subscriber re-rendering on every commit.
  */
-async function run<T>(context: SessionContext, work: () => Promise<{ result: T; patch: Partial<VibecodingSessionSnapshot> }>): Promise<T> {
-  const { history, applyTurn, partContent } = context;
+async function run<T>(context: SessionContext, work: () => Promise<{ result: T; patch: Partial<VibecodingSessionSnapshot> }>, current = () => true): Promise<T> {
+  const { applyTurn, partContent } = context;
   commit(context, { status: 'loading' });
   try {
     const { result, patch } = await work();
+    if (!current()) return result;
     commit(context, { ...patch, status: 'ready', lastError: READY_ERROR });
     return result;
   } catch (thrown) {
+    if (!current()) throw thrown;
     const message = thrown instanceof Error ? thrown.message : String(thrown);
-    if (applyTurn) partContent.clear();
+    if (applyTurn) invalidateContent(context);
     if (thrown instanceof TurnChangeConflictError) {
       // A rejected replay proves those cached values are no longer safe to serve.
-      for (const id of thrown.conflicts) partContent.delete(id);
+      for (const id of thrown.conflicts) invalidateContent(context, id);
     }
-    commit(context, { status: 'error', lastError: message, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() });
+    commit(context, { status: 'error', lastError: message, partContent });
     throw thrown;
+  }
+}
+
+// A read started before a write or eviction must not repopulate the cache afterwards.
+function invalidateContent(context: SessionContext, id?: PartId): void {
+  if (id === undefined) {
+    context.pendingReads.clear();
+    context.partContent.clear();
+  } else {
+    context.pendingReads.delete(id);
+    context.partContent.delete(id);
   }
 }
 
@@ -236,44 +255,65 @@ async function run<T>(context: SessionContext, work: () => Promise<{ result: T; 
  *  target's upsert port has no delete operation; see `./history.ts`. */
 function cacheChange(context: SessionContext, change: PartChange, side: 'after' | 'before'): void {
   const { partContent } = context;
+  context.pendingReads.delete(change.id);
   partContent.set(change.id, side === 'after' ? change.after : change.before);
+}
+
+// A refresh may still be in flight when an edit starts a newer listing. Only the
+// latest request can replace the list or decide which cached ids disappeared.
+async function listParts(context: SessionContext, version = ++context.listVersion): Promise<void> {
+  const parts = await context.target.listParts();
+  if (version === context.listVersion) context.parts = [...parts];
 }
 
 /** Mirrors a recorded snapshot restore in the cache and re-reads the part list it may have grown. */
 async function restoredPatch(context: SessionContext, entry: HistoryEntry): Promise<Partial<VibecodingSessionSnapshot>> {
-  const { target, history, applyTurn, partContent } = context;
-  if (applyTurn) partContent.clear();
+  const { applyTurn, partContent } = context;
+  if (applyTurn) invalidateContent(context);
   else for (const change of entry.changes) cacheChange(context, change, 'after');
-  const parts = await target.listParts();
-  return { parts, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() };
+  await listParts(context);
+  return { partContent };
 }
 
 function refresh(context: SessionContext): Promise<void> {
-  const { target, history, applyTurn, partContent } = context;
+  const { applyTurn, partContent } = context;
+  const version = ++context.listVersion;
+  const current = () => version === context.listVersion;
   return run(context, async () => {
-    const parts = await target.listParts();
-    if (applyTurn) partContent.clear();
-    const known = new Set(parts.map((p) => p.id));
+    await listParts(context, version);
+    if (!current()) return { result: undefined, patch: {} };
+    if (applyTurn) invalidateContent(context);
+    const known = new Set(context.parts.map((p) => p.id));
     // Drop cached content for parts the host no longer lists — stale content for an
     // unaddressable id would otherwise linger forever with nothing to invalidate it.
-    for (const id of partContent.keys()) if (!known.has(id)) partContent.delete(id);
+    for (const id of [...partContent.keys(), ...context.pendingReads.keys()]) {
+      if (!known.has(id)) invalidateContent(context, id);
+    }
     return {
       result: undefined,
-      patch: { parts, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() },
+      patch: { partContent },
     };
-  });
+  }, current);
 }
 
-function readPart(context: SessionContext, { id }: { readonly id: PartId }): Promise<string> {
-  const { target, history, applyTurn, partContent } = context;
-  return run(context, async () => {
-    const cached = applyTurn ? undefined : partContent.get(id);
-    if (cached !== undefined) return { result: cached, patch: {} };
-    if (applyTurn) partContent.clear();
-    const content = await target.readPart({ id });
-    partContent.set(id, content);
-    return { result: content, patch: { partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() } };
-  });
+async function readPart(context: SessionContext, { id }: { readonly id: PartId }): Promise<string> {
+  const { target, applyTurn, partContent, pendingReads } = context;
+  const token = Symbol();
+  pendingReads.set(id, token);
+  const current = () => pendingReads.get(id) === token;
+  try {
+    return await run(context, async () => {
+      const cached = applyTurn ? undefined : partContent.get(id);
+      if (cached !== undefined) return { result: cached, patch: {} };
+      const content = await target.readPart({ id });
+      if (!current()) return { result: partContent.get(id) ?? content, patch: {} };
+      if (applyTurn) partContent.clear();
+      partContent.set(id, content);
+      return { result: content, patch: { partContent } };
+    }, current);
+  } finally {
+    if (current()) pendingReads.delete(id);
+  }
 }
 
 type EditBatch = { context: SessionContext; edits: readonly ProposedEdit[]; recording?: EditTarget };
@@ -286,20 +326,15 @@ function executeBatch({ context, edits, recording }: EditBatch, options: EditHis
 
 function applyEdits(batch: EditBatch, options: EditHistoryTransactionOptions = {}): Promise<ApplyEditsResult> {
   const { context, edits } = batch;
-  const { target, history, applyTurn, partContent } = context;
+  const { applyTurn, partContent } = context;
   return run(context, async () => {
     const outcomes = await executeBatch(batch, options);
-    if (applyTurn) partContent.clear();
+    if (applyTurn) invalidateContent(context);
     cacheAppliedEdits(context, edits, outcomes);
-    const parts = await target.listParts();
+    await listParts(context);
     return {
       result: { outcomes, corrections: correctionsFor({ outcomes }) },
-      patch: {
-        parts,
-        partContent: new Map(partContent),
-        canUndo: history.canUndo(),
-        canRedo: history.canRedo(),
-      },
+      patch: { partContent },
     };
   });
 }
@@ -312,23 +347,26 @@ function cacheAppliedEdits(context: SessionContext, edits: readonly ProposedEdit
   for (const [index, outcome] of outcomes.entries()) {
     if (outcome.status !== 'applied') continue;
     const edit = edits[index];
-    if (edit && !applyTurn) partContent.set(edit.id, edit.content);
+    if (edit && !applyTurn) {
+      context.pendingReads.delete(edit.id);
+      partContent.set(edit.id, edit.content);
+    }
   }
 }
 
 async function replayedPatch(context: SessionContext, entry: HistoryEntry, side: 'before' | 'after'): Promise<Partial<VibecodingSessionSnapshot>> {
-  const { target, history, applyTurn, partContent } = context;
+  const { applyTurn, partContent } = context;
   // Guarded replay can remove a newly created part instead of leaving an empty one.
   const reload = Boolean(applyTurn || entry.receipt);
-  if (reload) partContent.clear();
+  if (reload) invalidateContent(context);
   else {
     // Undo replays in reverse order. Repeated ids must leave the earliest before value
     // cached, matching what history wrote to the target.
     const changes = side === 'before' ? [...entry.changes].reverse() : entry.changes;
     for (const change of changes) cacheChange(context, change, side);
   }
-  const parts = reload ? await target.listParts() : context.current.parts;
-  return { parts, partContent: new Map(partContent), canUndo: history.canUndo(), canRedo: history.canRedo() };
+  if (reload) await listParts(context);
+  return { partContent };
 }
 
 function undo(context: SessionContext): Promise<HistoryEntry | null> {
