@@ -177,6 +177,8 @@ function ProvidersView(props: ProvidersProps & {
 
   return (
     <I18nProvider
+      // The provider reads `initialLocale` once, so a new locale needs a new mount.
+      key={locale}
       initialLocale={locale}
       dictionaries={deps.dictionaries}
       fallbackLocale="en"
