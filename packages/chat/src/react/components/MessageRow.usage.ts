@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { ChatMessage } from '../../core/messages.js';
 import { outputLimitNotice, terminalMessageNotice } from '../../core/durable-projection.js';
-import { failedToolCallCount } from '../../core/tool-events.js';
+import { failedToolCallCount } from '../../core/failed-tool-calls.js';
 import { conversationUsage, type ChatUsageSummary } from '../../core/turn-usage.js';
 import { formatUsageCost } from '../../core/usage-format.js';
 import { useI18n } from '../hooks/context.js';

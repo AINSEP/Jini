@@ -10,6 +10,7 @@ export * from './messages.js';
 export * from './conversation-title.js';
 export * from './partial-json.js';
 export * from './tool-events.js';
+export { failedToolCallCount } from './failed-tool-calls.js';
 export * from './tool-output.js';
 export * from './tool-call-detail.js';
 export * from './transport.js';
