@@ -1,5 +1,5 @@
 import { canonicalJson, isNonArrayRecord } from '@jini-ai/core/records';
-import { canvasFailure, type CanvasCatalog, type CanvasDocument, type CanvasNode, type CanvasResult } from './document.js';
+import { canvasFailure, canvasRootId, type CanvasCatalog, type CanvasDocument, type CanvasNode, type CanvasResult } from './document.js';
 import { validateCanvas } from './validate.js';
 
 export type CanvasAppendOrder = 'local-first' | 'remote-first';
@@ -7,7 +7,7 @@ export type CanvasAppendOrder = 'local-first' | 'remote-first';
 class ConcurrentCanvasEdit extends Error {}
 
 /** JSON object key order is not an edit. Array order, including children, is. */
-function equalValue(left: unknown, right: unknown): boolean {
+export function equalValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (left === undefined || right === undefined) return false;
   return canonicalJson({ value: left }) === canonicalJson({ value: right });
@@ -106,6 +106,7 @@ export function rebaseCanvas({ base, local, remote, catalog }: {
     const validated = validateCanvas({ value, catalog });
     if (!validated.ok) return validated;
   }
+  if ([local, remote].some(document => canvasRootId(document) !== canvasRootId(base))) return canvasFailure('conflict');
   try {
     return validateCanvas({ value: rebaseDocument({ base, local, remote, appendOrder }), catalog });
   } catch (error) {

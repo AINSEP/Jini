@@ -1,6 +1,6 @@
 import { createA2uiInterpreter, type A2uiInterpreter } from '@jini-ai/protocol/a2ui';
 import { createElement, useMemo, version as reactVersion, type ReactNode } from 'react';
-import { compileCanvas, type CanvasDocument, type CanvasFailure, type CanvasIssue, type CanvasJsonObject } from './core/index.js';
+import { canvasRootId, compileCanvas, type CanvasDocument, type CanvasFailure, type CanvasIssue, type CanvasJsonObject } from './core/index.js';
 import { canvasFailure } from './core/document.js';
 import type { CanvasRenderProps, CanvasViewPorts } from './ports.js';
 
@@ -23,7 +23,8 @@ function prepareSurface({ pageId, document, ports, mode, dataModel }: Pick<ViewC
   const result = compileCanvas({ value: document, catalog: ports.catalog, surfaceId: pageId },
     mode === 'preview' || dataModel === undefined ? {} : { dataModel });
   if (!result.ok) return result;
-  const interpreter = createA2uiInterpreter({ catalog: ports.catalog.runtime, clock: ports.clock, ids: ports.ids });
+  const interpreter = createA2uiInterpreter({ catalog: ports.catalog.runtime, clock: ports.clock, ids: ports.ids },
+    { rootId: canvasRootId(document) });
   for (const raw of result.messages) {
     const applied = interpreter.applyAgentMessage({ raw });
     if (applied.rendererMessages.length || applied.unattributedViolation) return canvasFailure('invalid-document');
@@ -84,6 +85,7 @@ const ISSUE_MESSAGES: Readonly<Record<CanvasIssue['code'], string>> = {
   'invalid-data-model': 'The resolved data is not a JSON object.',
   'conflict': 'The page has conflicting revisions.',
   'invalid-edit': 'The requested page edit is invalid.',
+  'invalid-binding': 'The page contains an invalid data binding.',
 };
 
 function renderFailure({ props, issue }: { props: ViewCanvasProps; issue: CanvasIssue }): ReactNode {

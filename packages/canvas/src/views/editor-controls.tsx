@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode } from 'react';
-import { CANVAS_ROOT, canvasParent, type CanvasCatalog, type CanvasDocument, type CanvasNode } from './core/index.js';
+import { canvasRootId, canvasParent, type CanvasCatalog, type CanvasDocument, type CanvasNode } from './core/index.js';
 import { canvasChildSlot } from './core/child-slots.js';
 import type { CanvasPaletteItem, CanvasSettingsProps } from './ports.js';
 
@@ -14,7 +14,7 @@ export function selectionOrder(document: CanvasDocument): readonly { node: Canva
     ordered.push({ node, depth });
     for (const child of node.children ?? []) visit(child, depth + 1);
   };
-  visit(CANVAS_ROOT, 0);
+  visit(canvasRootId(document), 0);
   return ordered;
 }
 

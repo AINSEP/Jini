@@ -964,6 +964,8 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/prototype` | Animate prototype links with dissolve, slide, push and smart motion for shared handles, with instant playback for reduced motion or unavailable native support. | `PrototypePlayer`, `CanvasTransitionPort` |
 | `@jini-ai/canvas/adapters/excalidraw/fonts` | Copy Excalidraw webfonts into host public assets for offline whiteboards. | `copyExcalidrawFonts` |
 
+Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Assign the same root node ID and document `rootId` to the base and saved structure. Store the approved bindings separately and read them with the base and document from a consistent snapshot. Advance the view revision when approvals change. Call `materializeCustomView` to validate and overlay the bindings for rendering with host-resolved data. Use `createCustomViewToolRegistrations` with a host policy to register `view.inspect`, `view.update`, and `view.rebase`. Rebase preserves the approvals and refuses changes that invalidate their targets.
+
 | Prefix | Subpaths |
 |---|---|
 |`.`|`annotation-canvas` `board` `html-editor` `panels` `prototype` `sketch-editor` `sql` `views` `views/core`|
@@ -1746,7 +1748,7 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 
 - **Command history** — `@jini-ai/vibecoding/core` supplies bounded checkpoints, preview, undo and redo. Persist the history by scope and reauthorize/compare history and resource revisions in the same host transaction that applies replay. No operation in a checkpoint is replayed if any step is irreversible, unverified or stale.
 - **Media folders** — `@jini-ai/cms/media` supplies paged folder reads and tools over a host repository. The repository owns scope and permissions, and folder moves must validate the tree and write in one transaction. The Admin library enables its folder bar only with the optional binding.
-- **Saved visualizations** — `@jini-ai/agentic/core` stores chart and table snapshots via an injected `ChartStore` and renders the stored data when reopened. Scope and revision checks stay in the store. Optional `folderId` is an opaque host identifier, not a second folder system.
+- **Saved visualizations** — `@jini-ai/agentic/core` stores and renders chart and table snapshots via an injected `ChartStore`. Existing stores can opt into metadata edits and undo. `createMappedChartStore` adapts existing native records through `ChartRecordMapping` and `ChartRecordStore`. The host projects the original IDs and specs and applies field patches in place, preserving its pinned-view and card links. The store provides scoped transactions and prior native records for undo, with a fresh revision on each write. Register `createSavedChartToolRegistrations` with a host policy to expose supported actions through `chart.change`. Folder IDs are opaque host references.
 - **Download saves** — `@jini-ai/cms/media` can save a guarded URL or an existing browser capture/blob after approval. Use the optional sink `contentScan` for additional checks. JSON and archives must be named in the destination MIME allowlist. Folder sinks must anchor paths to the approved directory, refuse symlink traversal, and publish atomically without clobbering an existing file.
 
 ### Scoped settings, records and integration behavior
