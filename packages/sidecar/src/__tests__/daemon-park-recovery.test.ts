@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fetchWithDaemonParkRecovery } from "../daemon-park-recovery.js";
 
@@ -61,6 +61,23 @@ describe("fetchWithDaemonParkRecovery", () => {
       onParked: ({ pid }) => { parked.push(pid); },
     }, { passive: true });
     expect(sends).toBe(1); expect(response.status).toBe(503); expect(parked).toEqual([42]);
+  });
+
+  it("releases the parked response before propagating a failed readiness check", async () => {
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({ cancel }), {
+      status: 503, headers: { [headers.parked]: "1", [headers.pid]: "7" },
+    });
+    const send = vi.fn(async () => response);
+    const unavailable = new Error("replacement unavailable");
+    const ensureReady = vi.fn(async () => {
+      expect(cancel).toHaveBeenCalledTimes(1);
+      throw unavailable;
+    });
+
+    await expect(fetchWithDaemonParkRecovery({ send, headers, ensureReady, onParked: () => {} }))
+      .rejects.toBe(unavailable);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("a successful replay returns the replacement response", async () => {

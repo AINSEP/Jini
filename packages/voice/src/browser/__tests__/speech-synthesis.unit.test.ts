@@ -13,6 +13,20 @@ class FakeUtterance {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("browser speech synthesis", () => {
+  it("stops observing voice changes when unsubscribed", () => {
+    const synthesis = new EventTarget();
+    vi.stubGlobal("speechSynthesis", synthesis);
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    const listener = vi.fn();
+
+    const unsubscribe = createBrowserSpeechSynthesis().onVoicesChanged(listener);
+    synthesis.dispatchEvent(new Event("voiceschanged"));
+    unsubscribe();
+    synthesis.dispatchEvent(new Event("voiceschanged"));
+
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it("lists only local voices and stops playback when aborted", async () => {
     const local = { voiceURI: "urn:local", name: "Local", lang: "en-US", default: false, localService: true };
     const remote = { voiceURI: "urn:remote", name: "Remote", lang: "en-US", default: true, localService: false };

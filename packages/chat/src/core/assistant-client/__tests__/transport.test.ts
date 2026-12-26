@@ -577,6 +577,42 @@ describe('startRun BYOK path', () => {
     expect(h.fetched[0]?.init?.signal?.aborted).toBe(true);
   });
 
+  it('releases the response reader at the terminal frame even if the response stays open', async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode('event: end\ndata: {}\n\n')); },
+      cancel,
+    });
+    const h = harness({ fetch: async () => new Response(body) });
+    const result = recorder();
+    await h.transport({ getExecutionConfig: () => byokConfig() }).startRun(input([user('q')]), result.handlers);
+    await result.settled;
+
+    await vi.waitFor(() => expect(body.locked).toBe(false));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(result.done).toEqual([[]]);
+  });
+
+  it('releases turn cancellation after a completed stream or failed start', async () => {
+    const completed = harness();
+    const refused = harness({ fetch: async () => new Response('unavailable', { status: 503 }) });
+    const parent = new AbortController();
+    const add = vi.spyOn(parent.signal, 'addEventListener');
+    const remove = vi.spyOn(parent.signal, 'removeEventListener');
+    const options = { getExecutionConfig: () => byokConfig() };
+    const turn = input([user('q')], { signal: parent.signal });
+    const result = recorder();
+
+    await completed.transport(options).startRun(turn, result.handlers);
+    await result.settled;
+    await expect(refused.transport(options).startRun(turn, recorder().handlers)).rejects.toThrow();
+
+    expect(add.mock.calls).toHaveLength(2);
+    expect(remove.mock.calls).toEqual(add.mock.calls.map(([event, listener]) => [event, listener]));
+    parent.abort();
+    expect(completed.fetched[0]?.init?.signal?.aborted).toBe(false);
+  });
+
   it('rethrows a network failure as the same Error', async () => {
     const failure = new Error('offline');
     const h = harness({ fetch: async () => { throw failure; } });
