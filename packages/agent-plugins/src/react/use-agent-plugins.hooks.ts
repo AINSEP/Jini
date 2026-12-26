@@ -1,7 +1,7 @@
 import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 import type { AdminSurfaceAction } from "@jini-ai/core/contracts/site/agent-plugins-admin-surfaces";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { type Translate } from '@jini-ai/core/text';
 /**
@@ -199,6 +199,7 @@ export function useAgentPlugins({ port, locale, t, useFetchQuery, useFetchMutati
   const toggle = useFetchMutation({ run: ({ input }: { input: AgentPluginListRow }) => port.setAgentPluginEnabled({ pluginId: input.pluginId, input: { enabled: !input.enabled } }) }, { invalidates: [["agent-plugins"]] });
   const error = query.error?.message ?? null;
   const [toggleError, setToggleError] = useState<string | null>(null);
+  const inFlightToggleIds = useRef(new Set<string>());
   const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(new Set());
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
   const [inspectedPlugin, setInspectedPlugin] = useState<InspectedAgentPlugin | null>(null);
@@ -212,7 +213,8 @@ export function useAgentPlugins({ port, locale, t, useFetchQuery, useFetchMutati
   async function onToggleEnabled(plugin: AgentPluginListRow): Promise<void> {
     // A second activation of this row's own switch while its request is outstanding is a no-op —
     // the same client-side single-flight discipline `usePlugins` uses, applied per row.
-    if (togglingIds.has(plugin.pluginId)) return;
+    if (inFlightToggleIds.current.has(plugin.pluginId)) return;
+    inFlightToggleIds.current.add(plugin.pluginId);
     setTogglingIds((ids) => withId({ ids, pluginId: plugin.pluginId, present: true }));
     setToggleError(null);
     try {
@@ -226,6 +228,7 @@ export function useAgentPlugins({ port, locale, t, useFetchQuery, useFetchMutati
       // The server can save the switch and then fail a follow-up step: show what it holds now.
       await reload();
     } finally {
+      inFlightToggleIds.current.delete(plugin.pluginId);
       setTogglingIds((ids) => withId({ ids, pluginId: plugin.pluginId, present: false }));
     }
   }
