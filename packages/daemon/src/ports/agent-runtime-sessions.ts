@@ -1,6 +1,6 @@
 /** @file Session types daemon passes to the host-bound ACP/PI attach functions; restated (single consumer, DESIGN B4). Node-typed transport, so not core. */
 import type { ChildProcess } from 'node:child_process';
-import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
+import type { AcpToolFrameReading, RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 
 /** A JSON-RPC 2.0 request or response identifier. May be a numeric integer or a string. */
 type JsonRpcId = string | number;
@@ -105,6 +105,11 @@ export interface AttachAcpSessionOptions {
   personalToolPermission?: (request: AcpPermissionRequest) => Promise<AcpPermissionDecision> | undefined;
   /** Default policy when no handler is injected: bypass allows once; otherwise reject. */
   permissionMode?: RuntimeBuildOptions['permissionMode'];
+  /** Every permission request is refused, no handler is asked, and the refusal is shown in the chat.
+   * For one-shot runs that keep a non-interactive CLI's own rules. */
+  refusePermissions?: boolean;
+  /** Passed to the session: the definition's reading of the CLI's own tool frames. */
+  readToolFrame?: (frame: Readonly<Record<string, unknown>>) => AcpToolFrameReading | undefined;
   stageTimeoutMs?: number;
   /** Saved handle to restore if the agent advertises resume or load. */
   resumeSessionId?: string | null;

@@ -116,6 +116,13 @@ export interface AgentRuntimeStrategies {
   };
   /** For a `*-env-content` MCP delivery: the env variable that carries the serialised config document. */
   readonly mcpDelivery?: { readonly envContentVar: string };
+  /** An ACP definition whose one-shot run keeps the rules of the non-ACP launch it replaced: every permission
+   * request is refused with no handler asked, and only the prompt and model are sent. Live chat is not
+   * affected. Absent: a one-shot ACP run behaves as any ACP run. */
+  readonly headlessOneShot?: {
+    /** Why the installed CLI can't take this launch, checked before spawn; null lets it start. */
+    launchRefusal(required: { launchPath: string; env: NodeJS.ProcessEnv; cliVersion?: string | undefined }): Promise<string | null>;
+  };
   /** Persists whatever the CLI itself requires before an MCP bridge launch (e.g. a permission grant in its own settings file).
    * Runs through the host's lock and writer ports; a rejection fails the run before spawn. Absent: nothing to prepare. */
   readonly mcpBridge?: {

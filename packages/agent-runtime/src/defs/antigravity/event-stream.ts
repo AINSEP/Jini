@@ -26,7 +26,7 @@ function record(value: unknown): Frame {
 }
 
 /** Native edits record paths, never patches or complete document contents. */
-function nativeTool({ name, parameters }: { name: string; parameters: Frame }, _options = {}) {
+export function nativeTool({ name, parameters }: { name: string; parameters: Frame }, _options = {}) {
   if (name === 'run_command') return { name: 'Bash', input: { command: parameters.CommandLine } };
   if (name === 'write_to_file') return { name: 'Write', input: { file_path: parameters.TargetFile } };
   if (name === 'replace_file_content' || name === 'multi_replace_file_content') {

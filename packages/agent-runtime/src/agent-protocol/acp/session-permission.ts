@@ -9,6 +9,7 @@ import type { JsonRpcId, UnknownRecord } from './types.js';
 import { asObject } from './json.js';
 import { sendRpcResult, isJsonRpcId, choosePermissionOutcome } from './rpc.js';
 import { clearStageTimer, resetStageTimer, sendAgent, type AcpRun } from './session-run.js';
+import { showRefusedToolCall } from './session-native-tools.js';
 import type { AcpPermissionDecision, AcpPermissionOption, AcpPermissionRequest, AttachAcpSessionOptions } from './session-types.js';
 
 /** ACP `PermissionOptionKind` values; other offered options are ignored. */
@@ -119,6 +120,19 @@ function permissionRequestFor(reply: PermissionReply, params: UnknownRecord, sig
   };
 }
 
+/** A run that refuses permissions asks no handler, and shows each refused request in the chat. */
+function refusePermission(reply: PermissionReply): void {
+  const { run, requestId, toolCall, optionRecords } = reply;
+  if (!run.cancelRequested && !run.aborted && !run.finished) {
+    try {
+      showRefusedToolCall({ state: run.state, effects: run.options, toolCall, fallbackId: `permission-${requestId}` });
+    } catch {
+      // Showing the refusal must not leave the request unanswered.
+    }
+  }
+  respondToPermission(reply, defaultPermissionDecision({ optionRecords }, { permissionMode: 'restricted' }));
+}
+
 function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, signal: AbortSignal): void {
   const { run, optionRecords } = reply;
   const { onPermissionRequest, personalToolPermission, permissionMode, cliParity } = run.options;
@@ -127,6 +141,7 @@ function askPermissionHandler(reply: PermissionReply, params: UnknownRecord, sig
     Promise.resolve(decision).then((value) => respondToPermission(reply, value), cancel);
   };
   try {
+    if (run.options.refusePermissions) return refusePermission(reply);
     const request = permissionRequestFor(reply, params, signal);
     const personal = personalToolPermission?.(request);
     if (personal) return answer(personal);

@@ -168,6 +168,8 @@ export type ArgvPromptVariant = {
  * The executor tries `full`, `catalog`, `pointer`, then the unmodified base against the real argv
  * and resolved binary, then reports the one it validated through `onSelected` before spawn. A
  * rejection from `onSelected` refuses the run before any process starts. Ignored for every other def.
+ * The exception is a runtime with `headlessOneShot` rules, which has no argv limit: a one-shot run
+ * gets the first of these and a live turn the base, reported before the prompt is sent.
  */
 export type ArgvPromptVariants = {
   readonly candidates: readonly ArgvPromptVariant[];

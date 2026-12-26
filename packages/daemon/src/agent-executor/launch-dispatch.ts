@@ -21,6 +21,7 @@ import { liveChatOf } from './live-chat/registry.js';
 import { personalToolBinding } from './live-chat/personal-tools.js';
 import { turnChat } from './live-chat/single-turn.js';
 import { probeMcpBridge } from './mcp-bridge-probe.js';
+import { JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import { supportsMessageRelay, type RunMessageRelay } from './message-relay.js';
 import { runPiRpcDispatch } from './pi-rpc-events.js';
 
@@ -117,6 +118,40 @@ function personalPermission({ scope, input, servers }: { scope: ExecutorScope; i
     turn: { chatId: chat.chatId, principalId: chat.principalId, turnId: input.runId } }) };
 }
 
+/** What a chat can carry into a later turn, and how its output is redacted. A definition with
+ * `headlessOneShot` rules sends a one-shot run none of the former: only the prompt and model, with
+ * every permission request refused. */
+function acpRunOptions({ live, scope, input, def, overlayDelivery }: {
+  live: import('./live-chat/session.js').LiveTurn['rpc']; scope: ExecutorScope; input: AgentExecutorRunInput;
+  def: RuntimeAgentDef; overlayDelivery: SystemPromptOverlayDelivery;
+}, _options = {}) {
+  const headless = live === undefined ? scope.agentRuntime.strategies.for({ def }).headlessOneShot : undefined;
+  const redaction = def.stdoutPolicy?.buffering === 'line'
+    ? { sanitize: def.stdoutPolicy.sanitize, maxBytes: scope.bufferedStdoutMaxBytes } : undefined;
+  if (headless) {
+    return {
+      redaction,
+      refusePermissions: true,
+      effort: undefined, resumeSessionId: undefined, coldStartContext: undefined, imagePaths: [],
+    };
+  }
+  return {
+    redaction,
+    effort: input.reasoning,
+    resumeSessionId: input.resumeSessionId,
+    coldStartContext: input.coldStartContext?.trim() ? `${overlayDelivery.promptPrefix}${input.coldStartContext}` : undefined,
+    imagePaths: input.imagePaths ?? [],
+  };
+}
+
+/** The definition's reading of its CLI's own ACP tool frames, told the name this run's host server has. */
+function acpToolFrameOptions({ scope, def, mcpBridge }: { scope: ExecutorScope; def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null }) {
+  const read = def.readAcpToolFrame;
+  if (!read) return {};
+  const hostMcpServerName = mcpBridge ? scope.options.mcpServerName ?? JINI_MCP_SERVER_KEY : undefined;
+  return { readToolFrame: (frame: Readonly<Record<string, unknown>>) => read({ frame, hostMcpServerName }) };
+}
+
 async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
@@ -140,11 +175,10 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
       permissionMode: input.permissionMode,
       cliParity: input.cliParity,
       model: input.model,
-      effort: input.reasoning,
-      resumeSessionId: input.resumeSessionId, resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
-      coldStartContext: input.coldStartContext?.trim() ? `${overlayDelivery.promptPrefix}${input.coldStartContext}` : undefined,
+      ...acpRunOptions({ live, scope, input, def, overlayDelivery }),
+      ...acpToolFrameOptions({ scope, def, mcpBridge }),
+      resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
       ...(modelCatalog ? { modelCatalog } : {}),
-      imagePaths: input.imagePaths ?? [],
       envFormat: def.acpMcpEnvFormat,
       mcpBridge,
     }, deps: {

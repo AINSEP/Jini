@@ -31,12 +31,12 @@ describe('Antigravity native audit', () => {
     expect(safe).not.toContain('private');
   });
 
-  it('requests the structured stream that supplies real native tool receipts', () => {
+  it('requests the structured protocol that supplies real native tool receipts', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'question', imagePaths: [] });
-    expect(args.slice(0, 2)).toEqual(['--output-format', 'stream-json']);
-    expect(antigravityAgentDef.streamFormat).toBe('json-event-stream');
+    expect(args[0]).toBe('acp');
+    expect(antigravityAgentDef.streamFormat).toBe('acp-json-rpc');
     expect(antigravityAgentDef).toMatchObject({ eventParser: 'antigravity' });
-    expect(args.slice(-2)).toEqual(['-p', 'question']);
+    expect(args).not.toContain('question');
   });
 
   it('audits a shell invocation once across ACTIVE, DONE and replayed DONE frames', () => {

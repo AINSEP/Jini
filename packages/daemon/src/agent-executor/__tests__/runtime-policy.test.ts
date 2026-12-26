@@ -27,6 +27,7 @@ async function startFixture(
   { agentId, hostEnv }: { agentId: 'codex' | 'pi' | 'claude' | 'antigravity' | 'opencode'; hostEnv: NodeJS.ProcessEnv },
   policies: { cliIsolation?: 'app' | 'inherit-user'; codexDisablePlugins?: boolean; piGracefulShutdownMs?: number; mcpJsonInjection?: McpJsonInjectionOptions; bufferedStdoutMaxBytes?: number } = {},
   runPolicy: { nativeToolAccess?: boolean; nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities>; cliParity?: boolean; permissionMode?: 'bypass' | 'restricted' } = {},
+  definition: Partial<RuntimeAgentDef> = {},
 ) {
   const { codexDisablePlugins, piGracefulShutdownMs, ...executorPolicies } = policies;
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
@@ -35,7 +36,7 @@ async function startFixture(
   // Before the production Codex claim, this fixture supplied its own:
   // Claude carries its own verified claim; Codex stands in for a host-verified one.
   // Both runtimes now use their production claims so launch also tests their verifiers.
-  const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery };
+  const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery, ...definition };
   const executor = createAgentExecutor({ lifecycle, hostEnv: hostEnv, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[], options: { env?: NodeJS.ProcessEnv }) => {
       calls.push({ args, env: options.env });
       queueMicrotask(() => child.emit('spawn'));
@@ -147,9 +148,25 @@ it('runs Antigravity after explicit personal MCP consent', async () => {
     nativeCapabilities: { ...hostDefaultCapabilities, userMcp: true } });
   try {
     expect(run.calls[0]!.args).toContain('--dangerously-skip-permissions');
-    expect(run.calls[0]!.args.at(-2)).toBe('-p');
+    expect(run.calls[0]!.args[0]).toBe('acp');
   } finally { run.child.emit('close', 0, null); }
 });
+
+/** Answers agy's ACP handshake; a test writes the turn itself once the prompt has arrived. */
+function acpHandshake(child: FakeChild) {
+  let promptId: number | undefined;
+  const frame = (message: Record<string, unknown>) => `${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`;
+  child.stdin.on('data', (chunk: Buffer) => {
+    for (const line of String(chunk).split('\n').filter(Boolean)) {
+      const message = JSON.parse(line) as { id?: number; method?: string };
+      if (message.method === 'session/prompt') promptId = message.id;
+      else if (message.method) setImmediate(() => child.stdout.write(frame({ id: message.id,
+        result: message.method === 'session/new' ? { sessionId: 's1' } : {} })));
+    }
+  });
+  const prompted = () => vi.waitFor(() => { expect(promptId).toBeDefined(); return promptId!; });
+  return { frame, prompted };
+}
 
 it('publishes Antigravity native shell receipts through the real executor lifecycle', async () => {
   const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, {}, { ...parityRun,
@@ -158,25 +175,29 @@ it('publishes Antigravity native shell receipts through the real executor lifecy
   const subscription = await run.lifecycle.stream({ runId: run.runId, onEvent: event => events.push(event) });
   expect(subscription.kind).toBe('ok');
   try {
-    expect(run.calls[0]!.args).toContain('stream-json');
-    run.child.stdout.write(JSON.stringify({ event: 'step_update', step_update: {
-      conversation_id: 'agy', step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'run_command',
-      tool_info: { name: 'run_command', parameters: { CommandLine: 'echo receipt' }, output: 'receipt' },
-    } }) + '\n');
-    // Buffered stdout is intentionally held until close to retain sign-in URL redaction.
-    expect(events).not.toContainEqual(expect.objectContaining({ kind: 'agent', payload: expect.objectContaining({ type: 'tool_use' }) }));
+    expect(run.calls[0]!.args).toContain('acp');
+    const agy = acpHandshake(run.child);
+    const promptId = await agy.prompted();
+    run.child.stdout.write(agy.frame({ method: 'session/update', params: { sessionId: 's1', update: {
+      sessionUpdate: 'tool_call', toolCallId: 't1', name: 'run_command', kind: 'execute', status: 'completed', title: 'echo receipt',
+      rawInput: { CommandLine: 'echo receipt', WaitMsBeforeAsync: 5000, toolSummary: 'Echo receipt' },
+      rawOutput: { output: 'receipt', exit_code: 0 } } } }));
+    run.child.stdout.write(agy.frame({ id: promptId, result: { stopReason: 'end_turn' } }));
     run.child.emit('close', 0, null);
     await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ kind: 'agent', payload:
       expect.objectContaining({ type: 'tool_use', name: 'Bash', input: { command: 'echo receipt' } }) })));
   } finally { if (subscription.kind === 'ok') subscription.unsubscribe(); }
 });
 
+// Print mode: Buffered stdout is intentionally held until close to retain sign-in URL redaction.
+// Over ACP nothing is held: what the session reports is redacted instead.
 it('redacts buffered Antigravity JSON sign-in errors before any lifecycle event', async () => {
   const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, {}, { ...parityRun, nativeCapabilities: { userMcp: true } });
   const events: unknown[] = [];
   await run.lifecycle.stream({ runId: run.runId, onEvent: event => events.push(event) });
-  const wire = JSON.stringify({ event: 'result', result: { status: 'ERROR', error:
-    'Sign in at https://accounts.google.com/o/oauth2/auth?client_id=secret&redirect_uri=private' } }) + '\n';
+  const agy = acpHandshake(run.child);
+  const wire = agy.frame({ id: await agy.prompted(), error: { code: -32000,
+    message: 'Sign in at https://accounts.google.com/o/oauth2/auth?client_id=secret&redirect_uri=private' } });
   run.child.stdout.write(wire.slice(0, 85));
   run.child.stdout.write(wire.slice(85));
   expect(JSON.stringify(events)).not.toContain('client_id');
@@ -187,8 +208,13 @@ it('redacts buffered Antigravity JSON sign-in errors before any lifecycle event'
   expect(JSON.stringify(events)).toContain('[redacted sign-in URL]');
 });
 
+/** No shipped definition with structured stdout is also held by the line, so this one is made up. */
+const lineBufferedStream: Partial<RuntimeAgentDef> = {
+  streamFormat: 'json-event-stream', stdoutPolicy: { buffering: 'line', sanitize: ({ fullText }) => fullText },
+};
+
 it('fails closed when buffered structured audit output is truncated', async () => {
-  const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, { bufferedStdoutMaxBytes: 100 }, { ...parityRun, nativeCapabilities: { userMcp: true } });
+  const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, { bufferedStdoutMaxBytes: 100 }, { ...parityRun, nativeCapabilities: { userMcp: true } }, lineBufferedStream);
   run.child.stdout.write(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Done' } }) + '\n');
   run.child.stdout.write('x'.repeat(101));
   run.child.emit('close', 0, null);

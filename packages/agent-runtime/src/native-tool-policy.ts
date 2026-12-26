@@ -1,5 +1,6 @@
 import type { NativeCapabilities, NativeToolPolicyInput, RuntimeBuildOptions, RunConsentKey, RunPlan, RunPlanHost } from '@jini-ai/core/contracts/agents';
 import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
+import { hasCliParity } from './cli-parity.js';
 /** Native fallback tools, independent of a host's catalog and identity policy. */
 export const NATIVE_FALLBACK_TOOLS: readonly string[] = Object.freeze([
   'Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'BashOutput', 'KillShell',
@@ -116,7 +117,7 @@ export function assessNativeToolPolicy({ def, policy }: {
   policy: NativeToolPolicyInput;
 }, _options: Record<string, never> = {}): string | null {
   if (def.supportsNativeToolAccess === true) return null;
-  const parity = policy.cliParity === true && policy.permissionMode === 'bypass' && policy.nativeToolAccess !== false;
+  const parity = hasCliParity(policy);
   const offSwitches = Object.entries(policy.nativeCapabilities ?? {}).filter(([, value]) => value === false).map(([key]) => key);
   if ((policy.nativeToolAccess !== undefined && !parity) || offSwitches.length > 0) {
     return nativeToolPolicyRefusal({ cliName: def.name, offSwitches });

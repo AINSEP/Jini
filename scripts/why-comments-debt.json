@@ -3338,6 +3338,14 @@
       "reason": "Shared admission now filters generic attributes. The new join comment keeps the rule for known identity fields."
     },
     {
+      "id": "a4bc3197c9fa",
+      "reason": "It explained the test of the print-mode --no-server flag. One-shot runs now use agy acp, which has no such flag, so the flag and its test are gone. Reading help from stderr is still covered by the tests above it."
+    },
+    {
+      "id": "b93cbb4ef1ce",
+      "reason": "It explained ownServerArgs, which passed --no-server in print mode. One-shot runs now use agy acp, which has no such flag. The comment above the new launch line says how each session gets its own process."
+    },
+    {
       "id": "3f86ea85ecc6",
       "reason": "Rewritten in place on resolveVercelPublicUrl. Its first sentence (actual domain evidence, never a name-derived hostname; preparation stays inside this provider) is still there word for word. The old complexity line is no longer true: the lookup now also makes a few capped DNS checks for custom domains, and only inventory errors propagate. The new comment states both."
     }

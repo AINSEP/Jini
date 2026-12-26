@@ -77,6 +77,21 @@ function selectArgvPromptVariant({ def, resolvedBin, baseArgs, baseComposedPromp
     ?? { id: 'base', args: baseArgs };
 }
 
+/**
+ * The choice for a runtime with one-shot rules (`headlessOneShot`), which has no argv limit: the
+ * richest variant on a one-shot run, `base` on a live turn. `prompt` is set only when it replaces
+ * the input prompt.
+ */
+export function selectUnboundPromptVariant({ variants, live }: {
+  readonly variants: ArgvPromptVariants;
+  readonly live: boolean;
+}, _optional = {}): { readonly id: ArgvPromptVariant['id']; readonly prompt?: string } {
+  const richest = live ? undefined : VARIANT_ORDER
+    .map((id) => variants.candidates.find((entry) => entry.id === id))
+    .find((entry) => entry !== undefined);
+  return richest ?? { id: 'base' };
+}
+
 /** Only a def that promises the last-argv carrier, and has no subagent settings hook, opts in. */
 function acceptsArgvPromptVariants({ def }: { readonly def: RuntimeAgentDef }, _optional = {}): boolean {
   return def.argvPromptPosition === 'last' && def.promptViaStdin !== true && def.promptViaFile !== true && def.subagentStartHook === undefined;

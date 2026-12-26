@@ -16,13 +16,19 @@ describe('antigravityAgentDef shape', () => {
     expect(antigravityAgentDef.id).toBe('antigravity');
     expect(antigravityAgentDef.bin).toBe('agy');
     expect(antigravityAgentDef.supportsCustomModel).toBe(false);
+    // What held in print mode, for anyone who goes back to it:
+    //
     // agy has no stdin prompt path under its default `--input-format text`;
     // the prompt rides argv as `-p`'s value, so this def must stay
     // argv-budgeted. If `promptViaStdin` ever comes back, the driver stops
     // putting the prompt where the CLI actually reads it.
+
+    // A one-shot run is now agy's ACP server: the prompt travels on the session,
+    // so there is no argv byte budget. `promptViaStdin` stays absent: the
+    // driver would write a bare prompt into a stream that carries ACP.
     expect('promptViaStdin' in antigravityAgentDef).toBe(false);
-    expect(antigravityAgentDef.maxPromptArgBytes).toBe(30_000);
-    expect(antigravityAgentDef.streamFormat).toBe('json-event-stream');
+    expect('maxPromptArgBytes' in antigravityAgentDef).toBe(false);
+    expect(antigravityAgentDef.streamFormat).toBe('acp-json-rpc');
     expect(antigravityAgentDef.fallbackModels[0]?.id).toBe('default');
   });
 
@@ -235,6 +241,8 @@ describe('antigravityAgentDef.listModels.parse', () => {
 });
 
 describe('antigravityAgentDef.buildArgs', () => {
+  const ACP_ARGV = ['acp', '--process-per-session'];
+
   // The regression this whole describe block exists for: `-p` is a Go
   // flag-package flag whose VALUE is the prompt. The previous argv was
   // `['-p', '-']` — a literal one-character prompt of `-` — which agy ran
@@ -242,9 +250,11 @@ describe('antigravityAgentDef.buildArgs', () => {
   // back as a generic "How can I assist you today?" greeting sourced from
   // agy's own project memory instead of an answer. Asserting the prompt is
   // present in argv is what makes that failure visible from a unit test.
-  it('passes the prompt as the value of -p', () => {
+
+  // Over ACP the prompt goes on the session, so argv must carry neither it nor a stand-in for it.
+  it('starts the ACP server and leaves the prompt to the session', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'Reply with PONG', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} });
-    expect(args).toEqual(['--output-format', 'stream-json', '-p', 'Reply with PONG']);
+    expect(args).toEqual(ACP_ARGV);
   });
 
   it('never emits a bare `-` stdin sentinel in place of the prompt', () => {
@@ -252,55 +262,58 @@ describe('antigravityAgentDef.buildArgs', () => {
       agentLogFilePath: '/tmp/agy.log',
     } });
     expect(args).not.toContain('-');
-    expect(args[args.indexOf('-p') + 1]).toBe('Reply with PONG');
+    expect(args).not.toContain('-p');
+    expect(args).not.toContain('Reply with PONG');
   });
 
-  it('keeps a multi-line transcript prompt intact as a single argv entry', () => {
+  it('keeps a multi-line transcript off argv', () => {
     const transcript = 'user: first\n\nassistant: second\n\nuser: third';
     const args = antigravityAgentDef.buildArgs({ prompt: transcript, imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} });
-    expect(args).toEqual(['--output-format', 'stream-json', '-p', transcript]);
+    expect(args).toEqual(ACP_ARGV);
   });
 
   // The regression this describe block gained when the settings.json/lock mechanism was retired:
   // a concrete model must reach agy as the value of a real `--model` flag, not as a side-effect
   // file write. `--model` is a Go flag whose value is the immediately-following argv token — the
   // same shape as `-p` and `--log-file` above — so it must precede `-p` (always last).
-  it('emits --model <id> before -p when a concrete model is chosen', () => {
+
+  // Over ACP the model is chosen on the session (`session/set_model`), so no argv flag may name one.
+  it('leaves a concrete model to the ACP session', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'gemini-3.1-pro-high' }, runtimeContext: {} });
-    expect(args).toEqual(['--output-format', 'stream-json', '--model', 'gemini-3.1-pro-high', '-p', 'hi']);
+    expect(args).toEqual(ACP_ARGV);
   });
 
   it('omits --model when options.model is the "default" sentinel', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'default' }, runtimeContext: {} });
-    expect(args).toEqual(['--output-format', 'stream-json', '-p', 'hi']);
+    expect(args).toEqual(ACP_ARGV);
   });
 
   it('omits --model when options.model is falsy/absent', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} });
-    expect(args).toEqual(['--output-format', 'stream-json', '-p', 'hi']);
+    expect(args).toEqual(ACP_ARGV);
   });
 
   // Order matters for real: everything after `-p` is consumed as its value,
   // so `--log-file` has to come first or the log path becomes part of the
   // prompt and the diagnostic log is never written.
-  it('prepends --log-file <path> before -p when agentLogFilePath is set', () => {
+  it('appends --log-file <path> when agentLogFilePath is set', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: { agentLogFilePath: '/tmp/agy.log' } });
-    expect(args).toEqual(['--output-format', 'stream-json', '--log-file', '/tmp/agy.log', '-p', 'hi']);
+    expect(args).toEqual([...ACP_ARGV, '--log-file', '/tmp/agy.log']);
   });
 
   it('omits --log-file entirely when agentLogFilePath is absent', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} });
-    expect(args).toEqual(['--output-format', 'stream-json', '-p', 'hi']);
+    expect(args).toEqual(ACP_ARGV);
   });
 
   // Both extra flags precede -p together, in the order buildArgs itself pushes them
   // (--model, then --log-file) — pinned so a future edit that reorders the pushes has to
   // consciously re-decide this, not silently flip it.
-  it('emits --model then --log-file, both before -p, when both are present', () => {
+  it('passes only the log file on argv when a model and a log path are both present', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { model: 'claude-opus-4-6-thinking' }, runtimeContext: {
       agentLogFilePath: '/tmp/agy.log',
     } });
-    expect(args).toEqual(['--output-format', 'stream-json', '--model', 'claude-opus-4-6-thinking', '--log-file', '/tmp/agy.log', '-p', 'hi']);
+    expect(args).toEqual([...ACP_ARGV, '--log-file', '/tmp/agy.log']);
   });
 
   // agy resumes a prior conversation only when explicitly asked
@@ -354,12 +367,12 @@ describe('antigravityAgentDef reasoning-effort declaration', () => {
     expect('reasoningOptions' in antigravityAgentDef).toBe(false);
   });
 
-  it('emits no extra argv for a reasoning selection — the effort is already inside --model', () => {
+  it('emits no extra argv for a reasoning selection — the effort is already inside the model id', () => {
     const args = antigravityAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {
       model: 'gemini-3.1-pro-high',
       reasoning: 'high',
     } });
-    expect(args).toEqual(['--output-format', 'stream-json', '--model', 'gemini-3.1-pro-high', '-p', 'hi']);
+    expect(args).toEqual(['acp', '--process-per-session']);
     expect(args.join(' ')).not.toContain('--effort');
     expect(args.join(' ')).not.toContain('reasoning');
   });
