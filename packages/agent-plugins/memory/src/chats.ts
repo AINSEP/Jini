@@ -27,8 +27,8 @@ export function createMemoryChats({ db, chatsFor, timeZone = 'UTC' }: {
   migrateMemory(db);
   const summaries = buildRecordQueries(db, () => undefined, timeZone);
   const persist = db.prepare<[string, string, string, string | null, string, string, number, number]>(`
-    INSERT INTO mem_records(type, id, title, body, tags, app_id, user_id, visibility, created_by, created_at, updated_at)
-    VALUES('chat', ?, ?, ?, '[]', ?, ?, 'private', ?, ?, ?)
+    INSERT INTO mem_records(type, id, title, body, tags, app_id, user_id, visibility, created_by, created_at, updated_at, source)
+    VALUES('chat', ?, ?, ?, '[]', ?, ?, 'private', ?, ?, ?, 'inferred')
     ON CONFLICT(type, id) DO UPDATE SET title = excluded.title, body = excluded.body, updated_at = excluded.updated_at
     WHERE mem_records.user_id = excluded.user_id AND mem_records.app_id IS excluded.app_id
   `);

@@ -145,13 +145,14 @@ export function createMemoryLessons(db: MemorySqliteDb, { now = Date.now } = {})
       add.run(tool, shape.hash, problem, JSON.stringify(shape.correctCall), failed.count, 1, failed.at);
       pending.delete(key);
     },
-    tidy(toolSchema: (name: string) => unknown, retentionDays = 60, missingDays = 7): number {
+    tidy(toolSchema?: (name: string) => unknown, retentionDays = 60, missingDays = 7): number {
       return tidyLessons(db, toolSchema, now(), retentionDays * DAY, missingDays * DAY);
     },
   };
 }
 
-function tidyLessons(db: MemorySqliteDb, toolSchema: (name: string) => unknown, now: number, retention: number, grace: number): number {
+function tidyLessons(db: MemorySqliteDb, toolSchema: ((name: string) => unknown) | undefined, now: number, retention: number, grace: number): number {
+  if (!toolSchema) return Number(db.prepare<[number]>('DELETE FROM mem_tool_lessons WHERE last_seen_at <= ?').run(now - retention).changes);
   return db.transaction(() => {
     const rows = db.prepare<[], { key: number; name: string; shape: string; missing: number | null; seen: number }>(
       'SELECT lesson_key AS key, tool_name AS name, shape_hash AS shape, missing_since AS missing, last_seen_at AS seen FROM mem_tool_lessons',

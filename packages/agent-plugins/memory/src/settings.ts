@@ -4,7 +4,7 @@ import { invalid } from './validation.js';
 
 const DEFAULTS = {
   recallEnabled: true, recallItems: 6, recallBytes: 6144, profileBytes: 2048,
-  pruneEnabled: true, pruneLessons: true, pruneInferred: true, mergeDuplicates: true,
+  tidyIntervalHours: 24, pruneEnabled: true, pruneLessons: true, pruneInferred: true, mergeDuplicates: true,
   purgeReplaced: true, emptyTrash: true, enforceCaps: true,
   lessonRetentionDays: 60, missingToolDays: 7, inferredRetentionDays: 90,
   replacedRetentionDays: 30, trashRetentionDays: 30, tableBytes: 50_000_000, tableRows: 50_000,
