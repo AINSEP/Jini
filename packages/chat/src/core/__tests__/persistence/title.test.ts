@@ -167,3 +167,14 @@ describe('deriveConversationTitle', () => {
     );
   });
 });
+
+describe('hex colour codes', () => {
+  it.each([
+    ['use #ff6600 and #FFF on the header', 'Use #ff6600 and #FFF on the header'],
+    ['set the accent to #0a0f.', 'Set the accent to #0a0f'],
+    ['#336699 buttons', '#336699 buttons'],
+    ['close #123 and #add for @sam', 'Close and for'],
+  ])('keeps colours but not tags in %j', (prompt, title) => {
+    expect(deriveConversationTitle({ prompt })).toBe(title);
+  });
+});
