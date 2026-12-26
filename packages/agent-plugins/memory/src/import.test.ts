@@ -2,18 +2,18 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { openNodeSqliteClient, type NodeSqliteClient } from '@jini-ai/db/kernel/sqlite';
-import { createNoteStore } from '../note-store.js';
+import { openTestSqlite, type TestSqlite } from './test-sqlite.js';
+import { createNoteStore } from '@jini-ai/memory';
 import { importMarkdownMemory } from './import.js';
 import { createSqliteMemoryStore, type SqliteMemoryStore } from './sqlite.js';
 
 let folder: string;
-let db: NodeSqliteClient;
+let db: TestSqlite;
 let store: SqliteMemoryStore;
 
 beforeEach(async () => {
   folder = await fs.mkdtemp(path.join(tmpdir(), 'memory-import-'));
-  db = openNodeSqliteClient(':memory:');
+  db = openTestSqlite(':memory:');
   store = createSqliteMemoryStore({ db });
 });
 afterEach(async () => {

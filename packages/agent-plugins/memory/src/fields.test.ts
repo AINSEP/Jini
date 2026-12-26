@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { openNodeSqliteClient, type NodeSqliteClient } from '@jini-ai/db/kernel/sqlite';
+import { openTestSqlite, type TestSqlite } from './test-sqlite.js';
 import type { MemoryField, MemoryScalar } from './index.js';
 import { createSqliteMemoryStore, type SqliteMemoryStore } from './sqlite.js';
 
-let db: NodeSqliteClient;
+let db: TestSqlite;
 let store: SqliteMemoryStore;
 const actor = { createdBy: 'owner' };
 
 beforeEach(() => {
-  db = openNodeSqliteClient(':memory:');
+  db = openTestSqlite(':memory:');
   store = createSqliteMemoryStore({ db, timeZone: 'America/New_York' });
 });
 afterEach(() => db.close());

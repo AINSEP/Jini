@@ -1,4 +1,4 @@
-import { openNodeSqliteClient } from '@jini-ai/db/kernel/sqlite';
+import { openTestSqlite } from './test-sqlite.js';
 import { createToolRegistry, projectToolRegistration, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
 import { MEMORY_CHAT_INSTRUCTIONS, type MemoryProcedure, type MemoryRecord } from './index.js';
@@ -16,7 +16,7 @@ function call(registrations: ToolRegistration[], id: string, input: unknown): Pr
 }
 
 it('registers one engine-neutral tool set and uses it for both record lifecycles', async () => {
-  const db = openNodeSqliteClient(':memory:');
+  const db = openTestSqlite(':memory:');
   try {
     const store = createSqliteMemoryStore({ db });
     const registrations = buildMemoryRegistrations({ store, appId: 'current' });
@@ -64,7 +64,7 @@ it('registers one engine-neutral tool set and uses it for both record lifecycles
 });
 
 it('returns field-specific validation errors without making partial writes', async () => {
-  const db = openNodeSqliteClient(':memory:');
+  const db = openTestSqlite(':memory:');
   try {
     const store = createSqliteMemoryStore({ db });
     const registrations = buildMemoryRegistrations({ store });

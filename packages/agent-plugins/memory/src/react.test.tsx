@@ -2,14 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import * as kit from '@jini-ai/ui-kit/react';
-import { openNodeSqliteClient } from '@jini-ai/db/kernel/sqlite';
+import { openTestSqlite } from './test-sqlite.js';
 import { createSqliteMemoryStore } from './sqlite.js';
 import { MemoryRecordsPage } from './react.js';
 
 afterEach(cleanup);
 
 it('shows both kinds of records and edits, trashes and restores a procedure', async () => {
-  const db = openNodeSqliteClient(':memory:');
+  const db = openTestSqlite(':memory:');
   try {
     const store = createSqliteMemoryStore({ db });
     const actor = { createdBy: 'operator' };
@@ -42,7 +42,7 @@ it('shows both kinds of records and edits, trashes and restores a procedure', as
 });
 
 it('keeps draft edits when a save fails and saves them on retry', async () => {
-  const db = openNodeSqliteClient(':memory:');
+  const db = openTestSqlite(':memory:');
   try {
     const store = createSqliteMemoryStore({ db });
     const actor = { createdBy: 'operator' };

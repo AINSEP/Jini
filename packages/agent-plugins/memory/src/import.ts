@@ -2,15 +2,20 @@ import { createHash } from 'node:crypto';
 import { promises as fs, type Dirent } from 'node:fs';
 import path from 'node:path';
 import { ToolInputError } from '@jini-ai/core/tool-input-errors';
-import type { NoteStore } from '../note-store.js';
-import { readRegularFileStrict } from '../note-store-files.js';
 import type { NoteKind, SaveNote } from './index.js';
 import type { SqliteMemoryStore } from './sqlite.js';
 import { appScope, authorId } from './validation.js';
 
+interface LegacyMarkdownStore {
+  dir(input: { dataDir: string }): string;
+  readEntry(input: { dataDir: string; id: string }): Promise<{
+    name: string; description: string; type: string; body: string;
+  } | null>;
+}
+
 export type MarkdownMemorySource =
   | { readonly folder: string }
-  | { readonly legacy: Pick<NoteStore, 'dir' | 'readEntry'>; readonly dataDir: string };
+  | { readonly legacy: LegacyMarkdownStore; readonly dataDir: string };
 
 export interface MemoryImportReport {
   readonly imported: number;
@@ -58,7 +63,7 @@ async function readNote(state: ImportState, relative: string): Promise<Omit<Save
     return { type: 'note', appId, title: entry.name, kind: legacyKind(entry.type),
       body: [entry.description, entry.body].filter(Boolean).join('\n\n') };
   }
-  const { raw } = await readRegularFileStrict({ fsp: fs }, { filePath });
+  const raw = await fs.readFile(filePath, 'utf8');
   const title = /^#[ \t]+(\S[^\r\n]*)/mu.exec(raw)?.[1] ?? path.basename(relative).replace(MARKDOWN_EXT, '');
   return { type: 'note', appId, title, body: raw };
 }

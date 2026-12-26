@@ -938,6 +938,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/scheduler/notify/core` | `createNotificationRouter`, `createChatChannel`, `createEmailChannel`, `createRemoteChannel` | universal | — |
 | `@jini-ai/agent-plugins/scheduler/notify/macos` | `createMacOSChannel`, `isMacOSBackgroundLaunch`, `bindMacOSNotificationLifecycle` | node | — |
 | `@jini-ai/agent-plugins/calendar` | asset | universal | — |
+| `@jini-ai/agent-plugins/memory` | plugin.json | universal | none yet |
+| `@jini-ai/agent-plugins/memory/*` | Memory runtime, tooling, and plugin content. | node | none yet |
 | `@jini-ai/agent-plugins/calendar/*` | `lib/sqlite-store.mjs` provides `createSqliteCalendarStore` to restore events by ID and revision, import saved events and purge deleted ones, and `createSqliteCalendarCore` for the same delete, restore and purge rules run synchronously inside a host's own transaction. | universal | — |
 | `@jini-ai/agent-plugins/calendly` | asset | universal | — |
 | `@jini-ai/agent-plugins/calendly/*` | files under this path | universal | — |
@@ -3597,11 +3599,6 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
 | `@jini-ai/memory` | `createNoteStore`, `createExtractionLog`, `enforceVerify`, `createVerifyLog`, `EntryFrontmatter`, `parseEntryFrontmatter`, `renderEntryFrontmatter`, `ParsedRuleBody`, `parseRuleBody`, `NoteChangeEvent`, `NoteChangeKind`, `NoteEntry`, `NoteEntrySummary`, `NoteStore`, `NoteStoreConfig`, `NoteStoreOptions`, `NoteTreeNode`, `NoteStoreFilesystemPort`, `NoteStoreOptionalArgs`, `NoteUpsertInput`, `NoteTreePatch`, `NoteStoreConfigError`, `ExtractionLog`, `ExtractionPhase`, `ExtractionProvider`, `ExtractionRecord`, `ActiveRuleForVerify`, `EnforceVerifyInput`, `VerifyLog`, `VerifyRecord`, `VerifyResult`, `VerifyScorecard`, `VerifyScorecardRow`, `VerifyScorecardRowStatus`, `VerifyStatus`, `LlmProviderConfig`, `LlmProviderId`, `LlmProviderOptions`, `AZURE_DEFAULT_API_VERSION`, `DEFAULT_TIMEOUT_MS`, `appendVersionedApiPath`, `callLlmProvider`, `callLlmProviderForJson`, `describeFetchError`, `parseStrictJson`, `ExtractedFact`, `ExtractFactsInput`, `ExtractFactsLogOptions`, `ExtractFactsOptions`, `ExtractFactsPromptConfig`, `ExtractFactsResult`, `NoteDraft`, `DEFAULT_MAX_FACTS`, `DEFAULT_SYSTEM_PROMPT`, `extractFacts`, `factToNoteDraft`, `hasInvalidSubdirLength`, `isReservedRelativeSegment`, `containsPathSeparatorOrNul`, `isMultiSegmentOrAbsoluteWin32Path`, `isValidUpsertInput`, `resolveUpsertEntryId`, `buildUpsertChangeEvent`, `NoteStoreLockPort` | node | DIFM |
-| `@jini-ai/memory/records` | `MEMORY_TYPES`, `NOTE_KINDS`, `MemoryType`, `NoteKind`, `MemoryRef`, `MemorySummary`, `MemoryHit`, `MemoryNote`, `MemoryProcedure`, `MemoryRecord`, `SaveNote`, `SaveProcedure`, `SaveMemory`, `BrowseMemory`, `MEMORY_FIELD_TYPES`, `MemoryScalarType`, `MemoryScalar`, `MemoryFieldDefinition`, `MemoryField`, `MEMORY_CHAT_INSTRUCTIONS` | universal | none yet |
-| `@jini-ai/memory/records/sqlite` | `MemorySqliteDb`, `SqliteMemoryStore`, `createSqliteMemoryStore`, `migrateMemory` | node | none yet |
-| `@jini-ai/memory/records/tools` | `buildMemoryRegistrations` | node | none yet |
-| `@jini-ai/memory/records/react` | `MemoryRecordsPage`, `MemoryAdminApi`, `MemoryAdminKit` | browser | none yet |
-| `@jini-ai/memory/records/import` | `importMarkdownMemory`, `MarkdownMemorySource`, `MemoryImportReport` | node | none yet |
 
 </details>
 

@@ -1,0 +1,19 @@
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+import { writeFile } from 'node:fs/promises';
+import { buildMemoryRegistrations } from './dist/tools.js';
+
+const path = relative => fileURLToPath(new URL(relative, import.meta.url));
+const tools = buildMemoryRegistrations({ store: {} }).map(({ descriptor }) => ({
+  name: descriptor.id,
+  description: descriptor.description,
+  effect: descriptor.readOnly ? 'read' : 'write',
+  module: `tools/${descriptor.id}.mjs`,
+  inputSchema: descriptor.inputSchema,
+}));
+await writeFile(path('./jini-agent-tools.json'), JSON.stringify({ schemaVersion: 1, tools }, null, 2) + '\n');
+// Installed plugin modules run from the plugin directory, away from the package dependency tree.
+await build({
+  entryPoints: [path('./dist/dispatch.js')], outfile: path('./dist/dispatch.bundle.mjs'),
+  bundle: true, platform: 'node', format: 'esm', target: 'node22',
+});

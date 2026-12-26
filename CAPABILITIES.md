@@ -211,6 +211,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Recover a forgotten owner password | `@jini-ai/user-management/server` | `issueRecoveryCodes`, `recoverOwner` and `resetOwnerPassword`. Search for recovery codes, forgot password, locked out or account reset. |
 | Run a local program with only the folders you allow | `@jini-ai/platform/sandbox` | `createConfinement` and `runConfined`, with macOS and Linux adapters. Search for sandbox, confine, isolate or untrusted program. |
 | Keep a calendar with repeating events | `@jini-ai/agent-plugins/calendar` | The `jini/calendar` plugin stores workspace events and expands recurrences. Search for calendar, events, appointments, reminders or recurring events. |
+| `@jini-ai/agent-plugins/memory` | Removable memory plugin with shared SQLite records, typed fields, search and Markdown import. |
+| `@jini-ai/agent-plugins/memory/*` | Memory runtime, admin view, importer, and guidance assets. | Shipped plugin files | node | none yet |
 | Read an email inbox and send approved replies (IMAP and SMTP) | `@jini-ai/agent-plugins/email` | The `jini/email` plugin reads authenticated messages and sends only approved threaded replies. Search for mail, inbox, support email or reply to email. |
 | Talk to the agent over Slack, Telegram or other chat apps | `@jini-ai/agent-plugins/slack`, `@jini-ai/agent-plugins/telegram` | The `jini/slack` and `jini/telegram` plugins receive allowed messages and send approved replies; the plugin tables below list more channels. Search for chat bot, messaging, DM or bridge. |
 | Record a meeting and let the agent use the transcript | `@jini-ai/agent-plugins/meetings` | The `jini/meetings` plugin records private microphone audio and asks before sharing the transcript. Search for meeting notes, recorder or minutes. |
@@ -1274,11 +1276,6 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/memory` | Durable indexed Markdown notes, extraction-attempt logs, verification scorecards and verification logs. | `createNoteStore`, `createExtractionLog`, `enforceVerify`, `createVerifyLog` |
-| `@jini-ai/memory/records` | Typed notes and procedure contracts and trusted chat instructions for recall, capture and correction. | `MemoryField`, `MemoryRecord`, `SaveMemory`, `MEMORY_CHAT_INSTRUCTIONS` | universal | none yet |
-| `@jini-ai/memory/records/sqlite` | Search, edit, trash and restore notes and procedures on a borrowed, private SQLite connection with FTS5. | `createSqliteMemoryStore`, `migrateMemory` | node | none yet |
-| `@jini-ai/memory/records/tools` | Shared memory search, read, save, delete and restore registrations. | `buildMemoryRegistrations` | node | none yet |
-| `@jini-ai/memory/records/react` | Mountable memory and trash page over an injected host API. | `MemoryRecordsPage`, `MemoryAdminApi`, `MemoryAdminKit` | browser | none yet |
-| `@jini-ai/memory/records/import` | Repeatable, read-only imports from a Markdown note store or a Markdown folder. | `importMarkdownMemory`, `MarkdownMemorySource`, `MemoryImportReport` | node | none yet |
 
 ## capability · `@jini-ai/registry`
 

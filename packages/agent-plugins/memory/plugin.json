@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "memory",
+  "version": "0.1.0",
+  "description": "Recall private notes and repeatable procedures from the host's database.",
+  "license": "Apache-2.0",
+  "keywords": ["memory", "recall", "notes", "procedures", "preferences"],
+  "extensions": {
+    "jini": {
+      "id": "jini/memory",
+      "displayName": "Memory",
+      "summary": "Keep useful facts and verified ways to do things.",
+      "provides": ["memory"]
+    }
+  }
+}

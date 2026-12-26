@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openNodeSqliteClient, type NodeSqliteClient } from '@jini-ai/db/kernel/sqlite';
+import { openTestSqlite, type TestSqlite } from './test-sqlite.js';
 import type { MemoryType, SaveMemory } from './index.js';
 import { createSqliteMemoryStore, migrateMemory, type SqliteMemoryStore } from './sqlite.js';
 
 const author = { createdBy: 'user' };
-let db: NodeSqliteClient;
+let db: TestSqlite;
 let store: SqliteMemoryStore;
 
 beforeEach(() => {
-  db = openNodeSqliteClient(':memory:');
+  db = openTestSqlite(':memory:');
   store = createSqliteMemoryStore({ db });
 });
 afterEach(() => db.close());
@@ -126,7 +126,7 @@ it.each(['location', 'note'] as const)('preserves the explicit %s kind', kind =>
 });
 
 it('migrates legacy memory by its owned trigger and keeps host schema versions intact', () => {
-  const legacy = openNodeSqliteClient(':memory:');
+  const legacy = openTestSqlite(':memory:');
   try {
     legacy.exec(`
       PRAGMA user_version = 73;
