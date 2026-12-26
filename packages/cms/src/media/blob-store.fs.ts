@@ -35,7 +35,8 @@ export class LocalFsBlobStore implements BlobStorePort {
    * usable before it does. */
   readonly staleTemporariesRemoved: Promise<void>;
   // Storage keys include workspace + content hash: immutable bytes make successful sizes
-  // reusable. A bounded FIFO also coalesces concurrent reads of recently queried keys.
+  // reusable for this process. Promises coalesce concurrent reads of the same hash as well.
+  // FIFO eviction bounds how many keys this process retains.
   private readonly sizesByKey = new Map<string, Promise<number | null>>();
 
   constructor(deps: LocalFsBlobStoreDeps) {
