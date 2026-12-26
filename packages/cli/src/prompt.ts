@@ -244,31 +244,39 @@ export async function readBodyFromFlags(
   return await readFlagSource({ source: bodyFile, readDefaultStdin: defaultReadBodyStdin }, options);
 }
 
+type BodyStdin = AsyncIterable<string | Buffer> & { destroy?: (err?: Error) => void };
+
 async function defaultReadBodyStdin(limits: ReadLimits): Promise<string> {
-  limits.signal?.throwIfAborted();
-  const stdin = process.stdin as unknown as AsyncIterable<string | Buffer> & { destroy?: (err?: Error) => void };
+  const { signal } = limits;
+  signal?.throwIfAborted();
+  const stdin = process.stdin as unknown as BodyStdin;
   const onAbort = (): void => { stdin.destroy?.(new Error('stdin read aborted')); };
-  limits.signal?.addEventListener('abort', onAbort, { once: true });
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    const chunks: Buffer[] = [];
-    let total = 0;
-    for await (const chunk of stdin) {
-      limits.signal?.throwIfAborted();
-      const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
-      total += bytes.length;
-      if (total > limits.maxBytes) {
-        stdin.destroy?.();
-        throw new PayloadTooLargeError({ message: `stdin exceeded the ${limits.maxBytes}-byte limit` });
-      }
-      chunks.push(bytes);
-    }
-    limits.signal?.throwIfAborted();
-    return Buffer.concat(chunks, total).toString('utf8');
+    const body = await collectBodyStdin(stdin, limits);
+    signal?.throwIfAborted();
+    return body;
   } catch (error) {
     // Destroying stdin can reject the pending iterator step before it yields.
-    limits.signal?.throwIfAborted();
+    signal?.throwIfAborted();
     throw error;
   } finally {
-    limits.signal?.removeEventListener('abort', onAbort);
+    signal?.removeEventListener('abort', onAbort);
   }
+}
+
+async function collectBodyStdin(stdin: BodyStdin, { maxBytes, signal }: ReadLimits): Promise<string> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of stdin) {
+    signal?.throwIfAborted();
+    const bytes = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+    total += bytes.length;
+    if (total > maxBytes) {
+      stdin.destroy?.();
+      throw new PayloadTooLargeError({ message: `stdin exceeded the ${maxBytes}-byte limit` });
+    }
+    chunks.push(bytes);
+  }
+  return Buffer.concat(chunks, total).toString('utf8');
 }
