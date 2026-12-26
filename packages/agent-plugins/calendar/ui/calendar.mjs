@@ -323,6 +323,7 @@ function requests({ root, listeners, state, invoke, host, render, draw, notify, 
   const removed = () => listeners.signal.aborted;
 
   // Controller navigation waits for the final drawing. Internal saves can read back while a button is held.
+  // Resolves to true once everything asked for is on the page.
   async function refresh(waitForDraw = false) {
     if (listeners.signal.aborted || saving) return;
     const request = ++revision;

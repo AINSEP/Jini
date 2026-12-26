@@ -9,7 +9,7 @@ import { assertCandidatePaths, portablePathKey, splitWritablePaths, type Project
 
 export interface ManifestFile { readonly path: string; readonly hash: string; readonly size: number }
 export interface Manifest { readonly version: 1; readonly files: readonly ManifestFile[] }
-interface Fingerprint { readonly size: number; readonly mtimeMs: number; readonly ctimeMs: number }
+export interface Fingerprint { readonly size: number; readonly mtimeMs: number; readonly ctimeMs: number }
 function fingerprint(info: Fingerprint): Fingerprint {
   return { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs };
 }

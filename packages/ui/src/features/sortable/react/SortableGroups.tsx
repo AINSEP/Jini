@@ -143,7 +143,7 @@ function createDragSession() {
     const check = (point: { clientX: number; clientY: number }) => {
       missed = collision.misses({ x: point.clientX, y: point.clientY });
     };
-    // Captured mouse releases reach the document; touch stays on its original target.
+    // The mouse sensor listens on the document; touch stays on its original target. Captured releases reach the document too.
     if (activatorEvent.type === 'pointerdown') target.ownerDocument.addEventListener('pointerup', check, options);
     if (activatorEvent.type === 'mousedown') target.ownerDocument.addEventListener('mouseup', check, options);
     if (activatorEvent.type === 'touchstart') target.addEventListener('touchend', (event) => {

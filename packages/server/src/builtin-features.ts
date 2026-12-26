@@ -45,6 +45,7 @@ import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes, optionalRunR
 import { createMemoryRememberRegistration } from './memory-remember.js';
 import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
+import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import { createAgentScan, projectDetectedAgent } from './builtin-agent-summary.js';
 export { projectDetectedAgent };
 

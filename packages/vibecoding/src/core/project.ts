@@ -83,7 +83,7 @@ export interface FileTreeProject {
   readonly target: EditTarget;
   readonly history: EditHistory;
   getRevision(): Promise<RevisionToken>;
-  /** Captures external edits as an ordinary undoable revision without rewriting the tree.
+  /** Captures external edits as an ordinary undoable revision, without rewriting the tree.
    * Metadata-only capture skips reading the objects for unchanged working files.
    */
   capture(options?: { readonly metadataOnly?: boolean }): Promise<RevisionToken>;
