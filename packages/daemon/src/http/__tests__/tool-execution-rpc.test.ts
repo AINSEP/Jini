@@ -98,6 +98,17 @@ function client(baseUrl: string, optional: Parameters<typeof createRemoteToolExe
   return createRemoteToolExecutor({ baseUrl, token: TOKEN }, optional);
 }
 
+it('keeps approval copy separate from tool arguments across the executor RPC', async () => {
+  const handler = vi.fn<ToolRegistration['handler']>(async ({ input }) => input);
+  const executor = executorWith(tool('transfer', handler));
+  const { baseUrl } = await serve({ executor });
+  const input = { recipient: 'account', amount: 23 };
+  const assistantApproval = { title: 'Refund', explanation: 'Requested in the conversation' };
+  await expect(client(baseUrl).execute({ principal, run, toolId: 'transfer', input, assistantApproval }))
+    .resolves.toMatchObject({ status: 'completed', output: input });
+  expect(handler.mock.calls[0]?.[0]).toMatchObject({ input, assistantApproval });
+});
+
 it('keeps the host operation ID across the existing tool RPC without weakening its principal binding', async () => {
   const handler = createDelegatedOperationHandler({
     toolId: 'publish',
