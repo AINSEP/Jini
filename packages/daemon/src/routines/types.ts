@@ -1,3 +1,4 @@
+import type { ToolActionGate, ToolSpendGate } from '@jini-ai/core';
 import type { RoutineSchedule, RoutineJobFields, RoutineRunEntry } from "@jini-ai/core/contracts/site/routines";
 import type { RoutineSpendLedger } from './spending.js';
 export type { Weekday, RoutineSchedule, RoutineJob, RoutineJobFields, RoutineLimits, RoutineDelivery,
@@ -140,6 +141,8 @@ export type RoutineRunHandler = (input: {
   runId: string;
   catchUp?: boolean;
   slotAt?: number | null;
+  actionGate?: ToolActionGate;
+  spendGate?: ToolSpendGate;
 }) => Promise<RoutineRunHandlerStart>;
 
 /**
