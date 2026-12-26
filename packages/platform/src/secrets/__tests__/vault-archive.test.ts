@@ -128,3 +128,13 @@ test.each(["personal-execution", "mcp-env", "mcp-auth"] as const)("archive refus
     prepare.mockRestore();
   }
 });
+
+test("two entries taking one label in the same group are refused at preparation", async () => {
+  const source = fixture("source"), target = fixture("recipient");
+  await source.vault.put(source.put);
+  const { entries } = await captureVaultArchive({ vault: source.vault, queries: [source.scope] });
+  await assert.rejects(prepareVaultArchiveRestore({ vault: target.vault, workspaceId: "recipient", entries: [...entries, { ...entries[0]!, id: "other" }] }),
+    (error: unknown) => error instanceof VaultError && error.code === "conflict");
+  const records = await prepareVaultArchiveRestore({ vault: target.vault, workspaceId: "recipient", entries: [...entries, { ...entries[0]!, id: "other", ownerKey: "second-owner" }] });
+  assert.equal(records.length, 2);
+}, 10000);

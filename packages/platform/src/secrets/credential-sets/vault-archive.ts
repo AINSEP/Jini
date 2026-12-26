@@ -80,11 +80,17 @@ export async function prepareVaultArchiveRestore(
 ): Promise<VaultPutRecord[]> {
   if (!Array.isArray(entries) || entries.length > 2000) throw new VaultError({ code: "invalid-record" });
   const ids = new Set<string>();
+  const labels = new Set<string>();
   const records: VaultPutRecord[] = [];
   for (const entry of entries) {
     assertPortable(entry.kind, null);
     if (ids.has(entry.id)) throw new VaultError({ code: "invalid-record" });
     ids.add(entry.id);
+    // Repositories keep labels unique within kind, owner and provider (binding is not part of that
+    // group). Preparation reads no rows, so two entries sharing one would otherwise fail only at commit.
+    const labelKey = JSON.stringify([entry.kind, entry.ownerKey, entry.provider, entry.label]);
+    if (labels.has(labelKey)) throw new VaultError({ code: "conflict" });
+    labels.add(labelKey);
     // Enumerating fields prevents an archive from supplying a revision, principal or workspace.
     records.push(await vault.prepare({ workspaceId, id: entry.id, kind: entry.kind, ownerKey: entry.ownerKey,
       principalId: null, binding: entry.binding, provider: entry.provider, label: entry.label,
