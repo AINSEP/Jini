@@ -128,8 +128,19 @@ export function bindBanner({ api, doc }: { api: JiniConsentApi; doc: Document })
     void api.set({ action: action as ConsentAction }, { choices: readPicked(root) }).then(settle);
   });
   root.addEventListener('keydown', event => { if (event.key === 'Escape' && api.get().status === 'set') show(false); });
+  // A click need not focus its target. The delegated opener dispatches the
+  // open event synchronously during bubbling, even across separate bundles.
+  let activation: MouseEvent | undefined;
+  doc.addEventListener('click', event => {
+    if (!(event.target as Element).closest?.(OPENERS)) return;
+    activation = event;
+    setTimeout(() => { activation = undefined; }, 0);
+  }, true);
   doc.addEventListener(OPEN_EVENT, () => {
-    if (root.hidden) opener = doc.activeElement as HTMLElement | undefined;
+    const trigger = activation?.eventPhase
+      ? (activation.target as Element).closest<HTMLElement>(OPENERS)
+      : doc.activeElement;
+    if (trigger && !root.contains(trigger) && 'focus' in trigger) opener = trigger as HTMLElement;
     syncInputs(root, api.get());
     show(true);
     root.querySelector('button')?.focus();

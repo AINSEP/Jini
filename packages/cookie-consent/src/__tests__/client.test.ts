@@ -433,6 +433,30 @@ describe('boot, queue and banner', () => {
     expect(api.get().allowed.analytics).toBe(false);
   });
 
+  test('returns to the clicked opener even when the click did not focus it', async () => {
+    page('jini');
+    const api = boot({ win: window }, { ports: makePorts(), bindBanner })!;
+    const banner = document.getElementById('jini-consent')!;
+    const reject = banner.querySelector<HTMLButtonElement>('[data-consent-action="reject"]')!;
+    reject.click();
+    await flush();
+    const footer = document.getElementById('footer')!;
+    const other = document.body.appendChild(document.createElement('button'));
+    other.focus();
+    footer.click();
+    expect(banner.contains(document.activeElement)).toBe(true);
+    api.open();
+    banner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.activeElement).toBe(footer);
+
+    footer.click();
+    reject.click();
+    other.focus();
+    await flush();
+    expect(banner.hidden).toBe(true);
+    expect(document.activeElement).toBe(other);
+  });
+
   test('while the banner is open, other clicks keep their default (links navigate, preferences expand)', () => {
     page('jini');
     document.body.insertAdjacentHTML('beforeend', '<a href="/blog" id="nav">Blog</a>');
