@@ -503,6 +503,12 @@ importers:
         specifier: ^3.4.0
         version: 3.4.0
     devDependencies:
+      '@jini-ai/memory':
+        specifier: workspace:^
+        version: link:../memory
+      '@jini-ai/ui-kit':
+        specifier: workspace:^
+        version: link:../ui-kit
       '@e965/xlsx':
         specifier: 0.20.3
         version: 0.20.3
