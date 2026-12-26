@@ -182,13 +182,15 @@ export const MessageList = memo(function MessageList({
 }: MessageListProps & { hooks?: MessageListHooks | undefined }) {
   const messages = useMemo(() => projectAcceptedInputMessages({ messages: sourceMessages }), [sourceMessages]);
   const usageByMessage = hooks.useConversationUsage({ messages });
-  const { containerRef, onScroll, awayFromLatest, jumpToLatest, scrollable, jumpToTop } = hooks.useMessageListAutoScroll({ messages, scrollIntent }, onScrolled !== undefined ? { onScrolled } : {});
+  const { containerRef, onScroll, scrollInput, awayFromLatest, jumpToLatest, scrollable, jumpToTop } = hooks.useMessageListAutoScroll({ messages, scrollIntent }, onScrolled !== undefined ? { onScrolled } : {});
 
   return (
     <div
       className="jini-message-list"
       ref={containerRef}
       onScroll={onScroll}
+      tabIndex={0}
+      {...scrollInput}
       data-agent-element="chat-transcript"
       data-agent-role="list"
       data-agent-label="The conversation transcript, oldest message first"

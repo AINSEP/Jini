@@ -16,8 +16,8 @@ const fakeFab = (overrides: Partial<FabPositionResult> = {}): FabPositionResult 
 describe("ChatFab", () => {
   it("hands the position hook the host's storage key and the clearances", () => {
     const useFab = vi.fn(() => fakeFab());
-    render(<ChatFab open positionStorageKey={KEY} onToggle={vi.fn()} avoidBottomPx={240} avoidRightPx={360} useFab={useFab} />);
-    expect(useFab).toHaveBeenCalledWith({ dockOpen: true, avoidBottomPx: 240, avoidRightPx: 360, storageKey: KEY });
+    render(<ChatFab open positionStorageKey={KEY} onToggle={vi.fn()} avoidBottomPx={240} avoidRightPx={360} avoidLeftPx={80} useFab={useFab} />);
+    expect(useFab).toHaveBeenCalledWith({ dockOpen: true, avoidBottomPx: 240, avoidRightPx: 360, avoidLeftPx: 80, storageKey: KEY });
   });
 
   it("names the toggle in the caller's locale and falls back to English for an unknown one", () => {

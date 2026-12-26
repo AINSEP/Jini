@@ -41,13 +41,9 @@ import { useRolesMutations } from "./use-roles-mutations.hooks.js";
  * `rules.ts`'s `KEYS` doc) — except `onWritePermission`, which never called `reload()` either, so it
  * stays a plain `useFetchMutation` with no `invalidates`.
  *
- * `rowSavingId`/`rowError` deliberately stay plain `useState`, NOT derived from any mutation's own
- * `status`/`error`: five independent writes (rename role, delete role, rename policy, delete policy,
- * write permission) share this ONE "which row is busy" id and one error slot, and a mutation object's
- * `status` has no way to carry "which row this particular call was for" the way a manually-set id
- * does. `createRoleMutation`/`createPolicyMutation` are the ones-per-mutation exception below — each
- * backs exactly one form, so `roleSaving`/`policySaving`/`roleError`/`policyError` derive from them
- * directly, same shape as every other migrated create form in this sweep.
+ * Row writes track their own pending ids because a mutation's status cannot identify which row
+ * each call was for. Create mutations each back one form, so those forms can read status and error
+ * directly. Row failures are surfaced in the shared screen banner.
  *
  * `useX(dependencies)` / `useWiredX()` conversion (2026-08-14): every `api.xxx()` call below is now
  * `port.xxx()` — see `@jini-ai/user-management/react` for the port and `roles-dependencies.hooks.ts` for
@@ -101,8 +97,11 @@ export interface RolesController {
   startEditPolicy: (policy: AdminPolicy) => void;
   onSavePolicy: (required: { policyId: string }, optional?: Record<string, never>) => Promise<void>;
 
-  /** In-flight row action (rename, delete, or write-permission) — one at a time. */
+  /** Most recently started pending role or policy write. */
   rowSavingId: string | null;
+  isRoleSaving?: (id: string) => boolean;
+  isPolicySaving?: (id: string) => boolean;
+  isPermissionRemoving?: (id: string) => boolean;
 
   permissionPolicyId: string | null;
   permissionInput: string;
@@ -118,8 +117,7 @@ export interface RolesController {
    *  `listPolicies` does not carry permissions and only one policy's form is open at a time. */
   permissionRows: AdminPolicyPermission[];
   permissionsLoading: boolean;
-  /** Which permission row has its removal in flight — drives that row's own busy label, not a
-   *  page-wide spinner (same reasoning as `rowSavingId`). */
+  /** Most recently started pending permission removal. */
   removingPermissionId: string | null;
   onRemovePermission: (required: { policyId: string; policyPermissionId: string }, optional?: Record<string, never>) => Promise<void>;
 
@@ -175,9 +173,9 @@ export function useRoles(deps: RolesDependencies, _optional: Record<string, neve
   const {
     port, errors, locale, boundT, roles, policies, error, rowError, setRowError, onReloadConflict, roleName, setRoleName, policyName, setPolicyName, policyDescription,
     setPolicyDescription, editingRoleId, setEditingRoleId, editingRoleName, setEditingRoleName, editingPolicyId, setEditingPolicyId, editingPolicyName,
-    editingRoleVersion, setEditingRoleVersion, editingPolicyVersion, setEditingPolicyVersion, setEditingPolicyName, editingPolicyDescription, setEditingPolicyDescription, rowSavingId, setRowSavingId, permissionPolicyId, setPermissionPolicyId,
+    editingRoleVersion, setEditingRoleVersion, editingPolicyVersion, setEditingPolicyVersion, setEditingPolicyName, editingPolicyDescription, setEditingPolicyDescription, pendingWrites, permissionPolicyId, setPermissionPolicyId,
     permissionInput, setPermissionInput, resourceTypeInput, setResourceTypeInput, permissionRows, setPermissionRows, permissionsLoading, setPermissionsLoading,
-    removingPermissionId, setRemovingPermissionId, permissionsGenerationRef, permissionPolicyIdRef, pendingRoleDelete, setPendingRoleDelete, pendingPolicyDelete,
+    permissionsGenerationRef, permissionPolicyIdRef, pendingRoleDelete, setPendingRoleDelete, pendingPolicyDelete,
     setPendingPolicyDelete, pendingPermissionRemove, setPendingPermissionRemove,
   } = useRolesState({ deps });
   const {
@@ -186,10 +184,10 @@ export function useRoles(deps: RolesDependencies, _optional: Record<string, neve
   } = useRolesMutations({ port });
   const { onCreateRole, onCreatePolicy, startEditRole, onSaveRole, onDeleteRole } = createRoleActions({
     createRoleMutation, roleName, setRoleName, createPolicyMutation, policyName, policyDescription, setPolicyName, setPolicyDescription, setRowError,
-    setEditingRoleId, setEditingRoleName, setRowSavingId, saveRoleMutation, editingRoleName, editingRoleVersion, setEditingRoleVersion, locale, errors, pendingRoleDelete, deleteRoleMutation, setPendingRoleDelete,
+    setEditingRoleId, setEditingRoleName, pendingWrites, saveRoleMutation, editingRoleName, editingRoleVersion, setEditingRoleVersion, locale, errors, pendingRoleDelete, deleteRoleMutation, setPendingRoleDelete,
   });
   const { startEditPolicy, onSavePolicy, onDeletePolicy } = createPolicyActions({
-    setRowError, setEditingPolicyId, setEditingPolicyName, setEditingPolicyDescription, setRowSavingId, savePolicyMutation, editingPolicyName,
+    setRowError, setEditingPolicyId, setEditingPolicyName, setEditingPolicyDescription, pendingWrites, savePolicyMutation, editingPolicyName,
     editingPolicyDescription, editingPolicyVersion, setEditingPolicyVersion, locale, errors, pendingPolicyDelete, deletePolicyMutation, setPendingPolicyDelete,
   });
   const { loadPermissions, togglePermissionForm } = createPermissionLoader({
@@ -197,11 +195,11 @@ export function useRoles(deps: RolesDependencies, _optional: Record<string, neve
     permissionPolicyIdRef, setPermissionPolicyId,
   });
   const { onRemovePermission, onConfirmRemovePermission } = createPermissionRemovalActions({
-    setRemovingPermissionId, setRowError, removePermissionMutation, permissionPolicyIdRef, loadPermissions, locale, errors, pendingPermissionRemove,
+    pendingWrites, setRowError, removePermissionMutation, permissionPolicyIdRef, loadPermissions, locale, errors, pendingPermissionRemove,
     setPendingPermissionRemove,
   });
   const { onWritePermission } = createPermissionWriter({
-    permissionInput, permissionsGenerationRef, setRowSavingId, setRowError, writePermissionMutation, resourceTypeInput, setPermissionInput, setResourceTypeInput,
+    permissionInput, permissionsGenerationRef, pendingWrites, setRowError, writePermissionMutation, resourceTypeInput, setPermissionInput, setResourceTypeInput,
     permissionPolicyIdRef, loadPermissions, locale, errors,
   });
 
@@ -215,8 +213,12 @@ export function useRoles(deps: RolesDependencies, _optional: Record<string, neve
     roles, policies, error, rowError, onReloadConflict, roleName, setRoleName, roleSaving, roleError, onCreateRole, policyName, setPolicyName, policyDescription,
     setPolicyDescription, policySaving, policyError, onCreatePolicy, editingRoleId, setEditingRoleId, editingRoleName, setEditingRoleName, startEditRole,
     onSaveRole, editingPolicyId, setEditingPolicyId, editingPolicyName, setEditingPolicyName, editingPolicyDescription, setEditingPolicyDescription,
-    startEditPolicy, onSavePolicy, rowSavingId, permissionPolicyId, permissionInput, setPermissionInput, resourceTypeInput, setResourceTypeInput,
-    togglePermissionForm, onWritePermission, permissionRows, permissionsLoading, removingPermissionId, onRemovePermission, pendingPermissionRemove,
+    startEditPolicy, onSavePolicy, rowSavingId: pendingWrites.rowSavingId,
+    isRoleSaving: (id) => pendingWrites.isSaving("role", id),
+    isPolicySaving: (id) => pendingWrites.isSaving("policy", id),
+    isPermissionRemoving: (id) => pendingWrites.isSaving("permission", id),
+    permissionPolicyId, permissionInput, setPermissionInput, resourceTypeInput, setResourceTypeInput,
+    togglePermissionForm, onWritePermission, permissionRows, permissionsLoading, removingPermissionId: pendingWrites.removingPermissionId, onRemovePermission, pendingPermissionRemove,
     setPendingPermissionRemove, onConfirmRemovePermission, pendingRoleDelete, setPendingRoleDelete, onDeleteRole, pendingPolicyDelete,
     setPendingPolicyDelete, onDeletePolicy, boundT, locale,
   });
