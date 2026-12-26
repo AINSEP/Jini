@@ -28,6 +28,14 @@ test('checks each registry implementation even beside a compliant factory', () =
   expect(inspect('function createProviderRegistry() { return {}; }')).toEqual([`${file}#registry createProviderRegistry`]);
 });
 
+test('a string under a registry factory name is member data, not a registry declaration', () => {
+  const source = `
+    const shape = { createRendererRegistry: 'function', 'createPanelRegistry': "function" };
+    const api = { createBadRegistry: () => ({}) };
+  `;
+  expect(inspect(source)).toEqual([`${file}#registry createBadRegistry`]);
+});
+
 test('catches type, lazy, re-export and CommonJS adapter imports only under tools/', () => {
   const source = `
     import type { A } from '../adapters/a.js';

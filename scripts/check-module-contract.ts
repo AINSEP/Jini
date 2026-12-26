@@ -17,6 +17,8 @@ const BASELINE = 'scripts/module-contract-baseline.json';
 const CORE = 'packages/core/src/provider-registry.ts';
 
 function registryName(node: ts.Node): string | undefined {
+  // A string value describes a member (e.g. its expected type); it cannot be a factory or a registry.
+  if (ts.isPropertyAssignment(node) && ts.isStringLiteralLike(node.initializer)) return undefined;
   if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) {
     const name = node.name?.text;
     return name?.endsWith('Registry') ? name : undefined;
