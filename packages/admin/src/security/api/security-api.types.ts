@@ -80,6 +80,9 @@ export interface AdminPublishCredentialVerification {
  *  The server validates them against the descriptor and drops undeclared keys. */
 export type AdminPublishConnectionInput = { providerId: AdminPublishCredentialProviderId } & Readonly<Record<string, string>>;
 
+/** A connection update can use null to remove a declared optional secret. */
+export type AdminPublishConnectionUpdateInput = { providerId: AdminPublishCredentialProviderId } & Readonly<Record<string, string | null>>;
+
 /**
  * The server's own execution capability for THIS instance — never derived client-side from
  * `NODE_ENV`, a PATH probe, or any other sniffing. `"self-hosted-cli"` means the operator's own

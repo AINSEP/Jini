@@ -1,4 +1,4 @@
-import type { AdminPublishConnectionInput, AdminPublishCredentialProviderId, AdminPublishCredentialSummary, AdminPublishCredentialVerification, AdminPublishExecutionMode } from "@jini-ai/core/contracts/site/api-security-api-types";
+import type { AdminPublishConnectionInput, AdminPublishConnectionUpdateInput, AdminPublishCredentialProviderId, AdminPublishCredentialSummary, AdminPublishCredentialVerification, AdminPublishExecutionMode } from "@jini-ai/core/contracts/site/api-security-api-types";
 import type { DeploymentEnvVarStatus, DeploymentOverviewSnapshot } from "@jini-ai/core/contracts/site/cms-system-deploy";
 import type { ExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run";
 
@@ -89,7 +89,7 @@ export function publishTargetById(
  *  use, mirroring the server's own descriptor validation so a button never enables for a request
  *  the server would refuse on shape alone. @complexity O(f). */
 export function requiredFieldsFilled(
-  { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string>> }, _optional: Record<string, never> = {},
+  { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string | null>> }, _optional: Record<string, never> = {},
 ): boolean {
   return fields.every((field) => !field.required || (values[field.name] ?? "").trim() !== "");
 }
@@ -98,7 +98,7 @@ export function requiredFieldsFilled(
  *  branch, a team) gets the server's own default instead of an explicit empty string, and
  *  undeclared keys never reach the wire. @complexity O(f). */
 export function declaredFieldValues(
-  { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string>> }, _optional: Record<string, never> = {},
+  { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string | null>> }, _optional: Record<string, never> = {},
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const field of fields) {
@@ -147,20 +147,31 @@ export function staticPublishProjectNameToSend(
   return target.projectName === undefined ? target.id : projectName;
 }
 
+/** The store permits removal only for optional companion secrets. */
+export function isRemovableCredentialField(field: AdminPublishTargetField, spec: AdminPublishTargetCredentialSpec): boolean {
+  return field.secret === true && !field.required && field.name !== spec.tokenField;
+}
+
+function clearedCredentialFields(spec: AdminPublishTargetCredentialSpec, values: Readonly<Record<string, string | null>>) {
+  return spec.fields.filter(field => values[field.name] === null && isRemovableCredentialField(field, spec));
+}
+
 /** Whether a credential form has enough typed to save: a non-blank token (a blank one on a
  *  connected row means "keep the stored secret", so there is nothing to send) plus every required
- *  field the host's descriptor declares. @complexity O(f). */
+ *  field the host's descriptor declares. @complexity O(f).
+ *  An explicit optional-secret removal can use the stored main token. */
 export function credentialFormReadyToSave(
-  { spec, values }: { spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string>> },
+  { spec, values, updating = false }: { spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string | null>>; updating?: boolean },
   _optional: Record<string, never> = {},
 ): boolean {
+  if (updating && clearedCredentialFields(spec, values).length > 0) return true;
   return (values[spec.tokenField] ?? "").trim() !== "" && requiredFieldsFilled({ fields: spec.fields, values });
 }
 
 /** The wire connection for one host's credential form: its id plus the declared fields' trimmed,
  *  non-blank values. @complexity O(f). */
 export function buildCredentialConnectionInput(
-  { providerId, spec, values }: { providerId: AdminPublishCredentialProviderId; spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string>> },
+  { providerId, spec, values }: { providerId: AdminPublishCredentialProviderId; spec: AdminPublishTargetCredentialSpec; values: Readonly<Record<string, string | null>> },
   _options = {},
 ): AdminPublishConnectionInput {
   const fields = declaredFieldValues({ fields: spec.fields, values });
@@ -169,6 +180,15 @@ export function buildCredentialConnectionInput(
   if (token === "") delete fields[spec.tokenField];
   else fields[spec.tokenField] = token;
   return { ...fields, providerId };
+}
+
+/** An update keeps blank secrets and sends null for explicitly removed optional secrets. */
+export function buildCredentialConnectionUpdate(
+  required: Parameters<typeof buildCredentialConnectionInput>[0], _optional: Record<string, never> = {},
+): AdminPublishConnectionUpdateInput {
+  const connection = buildCredentialConnectionInput(required);
+  const removed = clearedCredentialFields(required.spec, required.values);
+  return { ...connection, ...Object.fromEntries(removed.map(field => [field.name, null])) };
 }
 
 /** The project-name field's label and help. The same wire field means a different thing per host
