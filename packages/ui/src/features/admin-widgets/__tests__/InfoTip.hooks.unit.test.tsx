@@ -19,6 +19,21 @@ function attachIcon(result: { current: ReturnType<typeof useInfoTip> }, rect: Pa
 }
 
 describe("useInfoTip", () => {
+  it("maps viewport placement into the dialog portal's fixed coordinate space", () => {
+    const { result } = renderHook(() => useInfoTip());
+    attachIcon(result, { top: 400, bottom: 420, left: 500, width: 20 });
+    const origin = document.createElement("span");
+    origin.getBoundingClientRect = () => ({ top: 100, left: 200, width: 2, height: 2 }) as DOMRect;
+    result.current.originRef!.current = origin;
+    const bubble = document.createElement("span");
+    bubble.getBoundingClientRect = () => ({ width: 200, height: 40 }) as DOMRect;
+    result.current.bubbleRef!.current = bubble;
+
+    act(() => result.current.show());
+
+    expect(result.current.coords).toEqual({ top: 150, left: 155, arrowLeft: 50 });
+  });
+
   it("uses measured height for a requested top placement, and falls back below without enough room", () => {
     const { result } = renderHook(() => useInfoTip({}, { placement: "top" }));
     attachIcon(result, { top: 120, bottom: 140, left: 500, width: 20 });
