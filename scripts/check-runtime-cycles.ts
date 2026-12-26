@@ -24,9 +24,7 @@ const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url));
 const CONFIG_FILE = join(SCRIPTS_DIR, 'runtime-cycles.depcruise.mjs');
 const DEBT_FILE = join(SCRIPTS_DIR, 'runtime-cycle-debt.json');
 const DEBT_FILE_LABEL = 'scripts/runtime-cycle-debt.json';
-// The root devDependency's CLI entry. Not resolved through `require.resolve`: the package's export
-// map names neither `./package.json` nor its `bin` folder.
-const DEPCRUISE_BIN = join(SCRIPTS_DIR, '..', 'node_modules', 'dependency-cruiser', 'bin', 'dependency-cruise.mjs');
+const DEPCRUISE_MANIFEST = join(SCRIPTS_DIR, '..', 'node_modules', 'dependency-cruiser', 'package.json');
 
 interface CycleReport {
   readonly from: string;
@@ -65,11 +63,26 @@ function readDebtFiles(_required: Record<string, never> = {}, _optional: Record<
   return parsed.files as string[];
 }
 
+// The root devDependency's CLI entry. Not resolved through `require.resolve`: the package's export
+// map names neither `./package.json` nor its `bin` folder.
+function dependencyCruiserBin(): string {
+  if (!existsSync(DEPCRUISE_MANIFEST)) {
+    throw new Error('dependency-cruiser is not installed. Run `pnpm install` at the repo root and rerun the guard.');
+  }
+  const manifest = JSON.parse(readFileSync(DEPCRUISE_MANIFEST, 'utf8')) as { bin?: { depcruise?: unknown } };
+  const entry = manifest.bin?.depcruise;
+  if (typeof entry !== 'string' || !entry.trim()) throw new Error('dependency-cruiser does not declare a depcruise binary.');
+  const binary = join(dirname(DEPCRUISE_MANIFEST), entry);
+  if (!existsSync(binary)) {
+    throw new Error(`dependency-cruiser declares a missing binary at ${binary}. Run \`pnpm install\` at the repo root and rerun the guard.`);
+  }
+  return binary;
+}
+
 /** Runs dependency-cruiser and returns its cycle rows. Its exit code is the number of rows, so a
  *  non-zero exit is expected; only a missing or unreadable report is an error. */
 function cruiseCycles(required: { repoRoot: string; roots: readonly string[] }, _optional: Record<string, never> = {}): CycleReport[] {
-  if (!existsSync(DEPCRUISE_BIN)) throw new Error(`dependency-cruiser is not installed at ${DEPCRUISE_BIN}; run \`pnpm install\` at the repo root, then run the guard again.`);
-  const run = spawnSync(process.execPath, [DEPCRUISE_BIN, '--config', CONFIG_FILE, '--output-type', 'json', ...required.roots], {
+  const run = spawnSync(process.execPath, [dependencyCruiserBin(), '--config', CONFIG_FILE, '--output-type', 'json', ...required.roots], {
     cwd: required.repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
   });
   const detail = `exit ${run.status ?? `signal ${run.signal}`}; stderr: ${(run.stderr ?? '').trim().slice(0, 2000) || '(empty)'}`;
