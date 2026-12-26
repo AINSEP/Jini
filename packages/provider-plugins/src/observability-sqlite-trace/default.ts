@@ -9,17 +9,16 @@ import {
 import type {
   ErrorOrigin, FatalCrashReporter, ImportedCrash, JobStuckLimits, ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink,
 } from '@jini-ai/core/contracts/observability-module';
-import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { createConsoleLogger, errorMessageOf } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
 import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { fatalOf } from './fatal.js';
-import { SqliteTraceFailure } from './failures.js';
 import type { LaunchOptions } from './launch.js';
 import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-database.js';
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
+import { maskErrorText } from './redaction.js';
 import { createSqliteTraceStore } from './store.js';
 import { createTraceObservabilityReader } from './observability-reader.js';
 import type { OpenTraceReadConnection } from './timings.js';
@@ -210,9 +209,11 @@ function openLocalTrace(
     }, { onFailure: ({ error }) => {
       // Store failures carry safe text: the operation and SQLite result code, no SQL or driver message.
       if (!(error instanceof Error)) return;
-      // The store supplies its own bounded storage diagnostic.
-      const diagnostic = error instanceof SqliteTraceFailure ? errorMessageOf({ error }) : describeErrorForLog({ err: error });
-      warn(diagnostic);
+      // Other failures can carry diagnostic text too. Mask it before writing the warning.
+      const message = maskErrorText({
+        text: errorMessageOf({ error }), secrets: options.exactSecrets ?? [], homeDir: options.homeDir,
+      });
+      warn(message);
       report(error);
     }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
     const timings = createTraceObservabilityReader({
