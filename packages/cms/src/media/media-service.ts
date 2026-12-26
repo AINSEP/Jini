@@ -732,7 +732,12 @@ export async function updateMediaMetadata(
 ): Promise<{ media: MediaRecord }> {
   parseOptionalMediaVersion({ raw: required.input.expectedVersion });
   for (let attempt = 0; attempt < METADATA_EDIT_ATTEMPTS; attempt += 1) {
-    const media = await buildMetadataEdit(required);
+    const { media, changed } = await buildMetadataEdit(required);
+    if (!changed) {
+      const current = await recheckUnchangedMetadata(required, media);
+      if (current) return { media: current };
+      continue;
+    }
     const { applied } = await required.deps.mediaRepo.saveIfVersion({ record: media, ifVersion: media.version - 1 });
     if (applied) return { media };
     if (required.input.expectedVersion !== undefined) {
@@ -743,6 +748,18 @@ export async function updateMediaMetadata(
     }
   }
   throw new MediaConflictError({ message: `media '${required.input.id}' kept changing; re-read it and retry` });
+}
+
+async function recheckUnchangedMetadata({ input, deps }: UpdateMediaMetadataRequired, media: MediaRecord): Promise<MediaRecord | null> {
+  // Slug and track validation await other reads. Recheck the snapshot in place of a write.
+  const { workspaceId, id, slug, captions, expectedVersion } = input;
+  if (slug === undefined && captions == null) return media;
+  const current = await deps.mediaRepo.findById({ workspaceId, id });
+  if (current?.version === media.version) return current;
+  if (expectedVersion !== undefined) {
+    throw new MediaVersionConflictError({ id }, { currentVersion: current?.version ?? null });
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

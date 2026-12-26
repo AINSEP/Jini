@@ -25,7 +25,7 @@ export function createUsersController(
     setConfirmingDelete, requestDelete, deleteUserMutation, confirmDelete,
   } = actions;
   return {
-    users, roles, policies, canGrant, error,
+    users, roles, policies, canGrant, error, listRetry: state.listRetry,
     formOpen, setFormOpen, username, setUsername,
     email, setEmail, password, setPassword,
     saving: createUser.saving, formError: createUser.error, onCreate,

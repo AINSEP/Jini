@@ -33,6 +33,16 @@ function MediaTitle({ title, useOverflowTitleHook = useOverflowTitle }: { title:
   const truncated = useOverflowTitleHook({ ref, deps: [title] });
   return <h3 ref={ref} className="jini-media-card-title" title={truncated ? title : undefined}>{title}</h3>;
 }
+function MediaDetails({ byteSize, metadataSeparator, uploadDate, item, useOverflowTitleHook = useOverflowTitle }: Pick<ReturnType<typeof useMediaCard>, 'byteSize' | 'metadataSeparator' | 'uploadDate' | 'item'> & {
+  useOverflowTitleHook?: typeof useOverflowTitle;
+}) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const truncated = useOverflowTitleHook({ ref, deps: [byteSize, metadataSeparator, uploadDate] });
+  const title = [byteSize, metadataSeparator, uploadDate].join('');
+  return <p ref={ref} className="jini-media-card-size" title={truncated ? title : undefined}>
+    <span>{byteSize}</span>{metadataSeparator}{uploadDate && <time dateTime={item.createdAt}>{uploadDate}</time>}
+  </p>;
+}
 export function MediaCard({ useMediaCardHook = useMediaCard, folderDrag, ...props }: MediaCardProps & { useMediaCardHook?: typeof useMediaCard; folderDrag?: boolean }) {
   const vm = useMediaCardHook(props);
   return <article className="jini-media-card" data-jini-part="media.card" data-media-id={vm.item.id} tabIndex={-1}
@@ -48,7 +58,7 @@ export function MediaCard({ useMediaCardHook = useMediaCard, folderDrag, ...prop
         {vm.item.status !== 'active' && <Badge className={vm.statusClassName} attrs={{ 'data-jini-part': 'media.status' }} tone={vm.statusTone}>{vm.statusLabel}</Badge>}
         {vm.menuItems.length > 0 && <Menu label={vm.menuLabel} attrs={vm.menuAttrs} items={vm.menuItems} disabled={vm.busy} />}
       </div>
-      <p className="jini-media-card-size"><span>{vm.byteSize}</span>{vm.metadataSeparator}{vm.uploadDate && <time dateTime={vm.item.createdAt}>{vm.uploadDate}</time>}</p>
+      <MediaDetails byteSize={vm.byteSize} metadataSeparator={vm.metadataSeparator} uploadDate={vm.uploadDate} item={vm.item} />
       {vm.onChoose && <Button attrs={{ 'data-jini-part': 'media.choose', 'data-agent-element': `media-choose-${vm.item.id}` }} onPress={vm.onChoose}>Choose</Button>}
     </div>
   </article>;
