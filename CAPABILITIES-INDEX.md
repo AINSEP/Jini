@@ -3597,6 +3597,10 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
 | `@jini-ai/memory` | `createNoteStore`, `createExtractionLog`, `enforceVerify`, `createVerifyLog`, `EntryFrontmatter`, `parseEntryFrontmatter`, `renderEntryFrontmatter`, `ParsedRuleBody`, `parseRuleBody`, `NoteChangeEvent`, `NoteChangeKind`, `NoteEntry`, `NoteEntrySummary`, `NoteStore`, `NoteStoreConfig`, `NoteStoreOptions`, `NoteTreeNode`, `NoteStoreFilesystemPort`, `NoteStoreOptionalArgs`, `NoteUpsertInput`, `NoteTreePatch`, `NoteStoreConfigError`, `ExtractionLog`, `ExtractionPhase`, `ExtractionProvider`, `ExtractionRecord`, `ActiveRuleForVerify`, `EnforceVerifyInput`, `VerifyLog`, `VerifyRecord`, `VerifyResult`, `VerifyScorecard`, `VerifyScorecardRow`, `VerifyScorecardRowStatus`, `VerifyStatus`, `LlmProviderConfig`, `LlmProviderId`, `LlmProviderOptions`, `AZURE_DEFAULT_API_VERSION`, `DEFAULT_TIMEOUT_MS`, `appendVersionedApiPath`, `callLlmProvider`, `callLlmProviderForJson`, `describeFetchError`, `parseStrictJson`, `ExtractedFact`, `ExtractFactsInput`, `ExtractFactsLogOptions`, `ExtractFactsOptions`, `ExtractFactsPromptConfig`, `ExtractFactsResult`, `NoteDraft`, `DEFAULT_MAX_FACTS`, `DEFAULT_SYSTEM_PROMPT`, `extractFacts`, `factToNoteDraft`, `hasInvalidSubdirLength`, `isReservedRelativeSegment`, `containsPathSeparatorOrNul`, `isMultiSegmentOrAbsoluteWin32Path`, `isValidUpsertInput`, `resolveUpsertEntryId`, `buildUpsertChangeEvent`, `NoteStoreLockPort` | node | DIFM |
+| `@jini-ai/memory/records` | `MEMORY_TYPES`, `NOTE_KINDS`, `MemoryType`, `NoteKind`, `MemoryRef`, `MemorySummary`, `MemoryHit`, `MemoryNote`, `MemoryProcedure`, `MemoryRecord`, `SaveNote`, `SaveProcedure`, `SaveMemory`, `BrowseMemory` | universal | none yet |
+| `@jini-ai/memory/records/sqlite` | `MemorySqliteDb`, `SqliteMemoryStore`, `createSqliteMemoryStore`, `migrateMemory` | node | none yet |
+| `@jini-ai/memory/records/tools` | `buildMemoryRegistrations` | node | none yet |
+| `@jini-ai/memory/records/react` | `MemoryRecordsPage`, `MemoryAdminApi`, `MemoryAdminKit` | browser | none yet |
 
 </details>
 
