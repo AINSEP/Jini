@@ -1,3 +1,7 @@
+## 0.7.55
+
+- Scope discovered page tools to the live attachment for the run. HTML-backed page reads point to the saved source reader, and unavailable tool results tell clients to discard the old ID and obtain a result from the current run.
+
 ## 0.7.54
 
 - Switching an external MCP server on or off now changes only that setting on the stored row.

@@ -1,3 +1,7 @@
+## 0.7.55
+
+- Add a host check that reports fail-fast GitHub Actions workflows and release steps that can run after failed checks.
+
 ## 0.7.51
 
 - The site backup tool descriptions no longer name a particular Git host in their search keywords.
