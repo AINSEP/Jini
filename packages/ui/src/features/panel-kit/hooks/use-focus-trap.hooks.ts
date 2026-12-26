@@ -117,8 +117,10 @@ function activateTrap(container: HTMLElement, focusedBeforeCommit: Element | nul
   traps.push(trap);
 
   // Captured before anything inside the dialog takes focus, so keyboard users land back on the
-  // control they opened it from instead of at the top of the page. A child may have claimed
-  // autofocus before this effect; then the element focused before the commit is the opener.
+  // control they opened it from instead of at the top of the page. An element already inside the
+  // container (an autoFocus child committed first) is not the opener, so nothing is restored then.
+  // That last part holds only when nothing outside held focus before the commit; otherwise that
+  // earlier element is the opener.
   const focused = document.activeElement;
   const previous = focused && container.contains(focused) ? focusedBeforeCommit : focused;
   const HTMLElement = document.defaultView?.HTMLElement;
