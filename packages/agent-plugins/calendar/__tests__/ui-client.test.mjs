@@ -1230,3 +1230,41 @@ test('dragging selected text of the panel is left to the browser', async (t) => 
   assert.equal(text.dispatchEvent(drag), true);
   assert.deepEqual(errors, []);
 });
+
+test('a host refresh waits for its updated cards while a form button is held', { timeout: 10_000 }, async (t) => {
+  let events = [item];
+  const { app, action, find, window } = await mount(t, () => ({ events }));
+  action('new').click();
+  const cancel = find('form [data-action="cancel"]');
+  pointer(window, cancel, 'pointerdown');
+  events = [];
+  let finished = false;
+  const reload = app.refresh().then(result => { finished = true; return result; });
+  await setImmediate();
+  assert.ok(action('select'));
+  assert.equal(finished, false);
+  pointer(window, cancel, 'pointerup');
+  assert.equal(await reload, true);
+  assert.equal(action('select'), null);
+  assert.equal(find('form [data-action="cancel"]'), cancel);
+});
+
+test('ready waits for the first loaded cards when a form button is held', { timeout: 10_000 }, async (t) => {
+  const { window } = new JSDOM(html);
+  const root = window.document.querySelector('.jini-calendar');
+  Object.assign(root.dataset, { today: '2026-03-03', view: 'week' });
+  const app = mountCalendar({ root, invoke: () => ({ events: [item] }) }, { timeZone: 'UTC' });
+  t.after(() => { app.destroy(); window.close(); });
+  // The toolbar is disabled during loading, but the keyboard can open a time slot.
+  root.querySelector('.jini-calendar__timed').dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const cancel = root.querySelector('form [data-action="cancel"]');
+  pointer(window, cancel, 'pointerdown');
+  let finished = false;
+  const ready = app.ready.then(() => { finished = true; });
+  await setImmediate();
+  assert.equal(finished, false);
+  pointer(window, cancel, 'pointerup');
+  await ready;
+  assert.ok(root.querySelector('[data-action="select"]'));
+});

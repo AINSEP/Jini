@@ -147,12 +147,12 @@ export function mountCalendar(
   keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
   watchSize({ root, signal: listeners.signal, resized });
   const controls = controller(context);
-  const ready = transport.refresh();
+  const ready = transport.refresh(true);
   return {
     ...controls,
     // The starting selection can only be made once its event is loaded.
     ready: selection ? ready.then(() => controls.select(selection)) : ready,
-    refresh: transport.refresh,
+    refresh: async () => (await transport.refresh(true)) ?? false,
     destroy: transport.destroy,
   };
 }
