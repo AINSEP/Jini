@@ -295,7 +295,10 @@ export function googleParametersOf({ descriptor }: { descriptor: ProviderToolDes
   const schema = inputSchemaOf({ descriptor });
   return enforceGoogleSchemaShape(sanitizeGoogleSchemaValue(schema, { [GOOGLE_SCHEMA_ROOT]: schema }, maxRefDepth) as Record<string, unknown>);
 }
-/** Finds numeric enum fields through object properties, array items (`[]`), unions and local references. */
+/** Finds numeric enum fields through object properties, array items (`[]`), unions and local references.
+ * Original traversal contract before nested shapes were supported:
+ * Finds numeric enum fields through object properties. Array, union and reference traversal are outside this conversion's current scope.
+ */
 export function findNumericEnumPaths({ schema }: { schema: unknown }, { prefix = [] }: { prefix?: readonly string[] } = {}): string[] {
   return [...new Set(findNumericEnumPathsValue({ schema, prefix, defs: { [GOOGLE_SCHEMA_ROOT]: schema }, remainingRefDepth: MAX_GOOGLE_REF_DEPTH }))];
 }
