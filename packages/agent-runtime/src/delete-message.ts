@@ -28,8 +28,8 @@ export function failure(error: unknown, path = ''): DeleteOutcome {
   if (error.code === 'CANCELLED') status = 'cancelled';
   if (error.code === 'CHANGED') status = 'fingerprint-changed';
   // DeleteApprovalError text is composed by this package (code, path, plain reason) for the caller.
-  const { code, message } = error;
-  return { path: error.path || path, status, code, reason: message };
+  // log-safety-reviewed stored-error-text: This response returns the authored refusal to the caller.
+  return { path: error.path || path, status, code: error.code, reason: error.message };
 }
 
 /** `context` is passed only in whole-call mode, so the tool can skip a second approval prompt. */

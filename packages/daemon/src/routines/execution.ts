@@ -112,8 +112,8 @@ export class RoutineExecution {
   private stop(status: 'canceled' | 'limited', error: RoutineJobError): void {
     if (this.terminal) return;
     // RoutineJobError text is written for the run history.
-    const { message, code } = error;
-    this.terminal = { status, error: message, errorCode: code };
+    // log-safety-reviewed stored-error-text: The terminal result carries the authored routine refusal.
+    this.terminal = { status, error: error.message, errorCode: error.code };
     this.finish(this.terminal);
     this.controller.abort(error);
   }

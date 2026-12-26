@@ -18,7 +18,10 @@ function reportCheck(base: string, json: boolean | undefined, matcher: Capabilit
   const findings = check(process.cwd(), base, matcher, events);
   if (json) print(JSON.stringify(findings));
   // A finding is this checker's own report row, not a caught error.
-  else for (const { message } of findings) process.stderr.write(`${message}\n`);
+  else for (const finding of findings) {
+    // log-safety-reviewed error-text: The command prints its own generated finding.
+    process.stderr.write(`${finding.message}\n`);
+  }
   return Number(findings.length > 0);
 }
 

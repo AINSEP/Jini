@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "e3e5e6edff92",
+      "reason": "Routine diagnostic ports now receive bounded descriptions. The old sentence described the superseded port behavior."
+    },
+    {
       "id": "a45a765129f4",
       "reason": "A rejected transcript load now leaves the current pane selected and exposes a retry. The former reason for switching to an empty pane no longer applies."
     },

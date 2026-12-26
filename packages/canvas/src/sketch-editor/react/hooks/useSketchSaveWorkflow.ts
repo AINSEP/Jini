@@ -152,9 +152,9 @@ function useDrawingSvgExport({ currentScene, engine, onExportSvg, t, report }: U
         ? error
         : new DrawingSvgError('canvas.port.failed', 'Could not export drawing SVG.', { cause: error });
       // DrawingSvgError copy is authored here and carries its code; the cause is never printed.
-      const { message } = failure;
-      (report ?? createConsoleLogger({ prefix: '[SketchEditor]' })).warn({ message });
-      setToast({ message: t('Could not export drawing SVG'), details: message, tone: 'error' });
+      // log-safety-reviewed error-text: The typed failure carries authored copy and its cause stays out of the message.
+      (report ?? createConsoleLogger({ prefix: '[SketchEditor]' })).warn({ message: failure.message });
+      setToast({ message: t('Could not export drawing SVG'), details: failure.message, tone: 'error' });
     } finally {
       pending.current = false;
       setExporting(false);

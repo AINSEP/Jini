@@ -219,8 +219,8 @@ function nextScheduledCron(schedule: Extract<RoutineSchedule, { kind: 'cron' }>,
     return new Cron(schedule.expression, { timezone: schedule.timezone }).nextRun(now);
   } catch (error) {
     // The parser's text quotes only the caller's own expression, and names what is wrong with it.
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail });
+    // log-safety-reviewed stored-error-text: This validation reply describes the caller's own cron expression.
+    throw new RoutineScheduleError({ code: 'ROUTINE_CRON_INVALID', detail: error instanceof Error ? error.message : String(error) });
   }
 }
 

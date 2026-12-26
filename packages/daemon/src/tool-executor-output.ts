@@ -113,6 +113,7 @@ export function createExecutionFailureResult(
     if (err instanceof ReportedToolError) {
       const error = err.message;
       appendEvent(executionId, 'failed', error);
+      // log-safety-reviewed stored-error-text: The result preserves the caller-facing copy of an already recorded incident.
       return stampToolIncident({ result: { executionId, status: 'failed', errorKind: 'internal', error }, errorId: err.errorId });
     }
     const errorKind = handlerErrorKind({ error: err });

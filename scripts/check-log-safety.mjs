@@ -36,9 +36,11 @@
  * - `console-logger`: a `logger` / `*Logger` / `required` / `deps` parameter or property typed
  *   `Console` (`Pick<Console, ...>`) or defaulting to `console`. The error-bag exemption above
  *   trusts the receiver's name, so such a holder must be a core `Logger` by construction.
- * Not traced: data flow through intermediate variables, sinks with other names, and stored fields
- * with other names (`{ message: error.message }` is mostly a caller answer). Those stay explicit
- * rows in the design (jini-errors.md) and are fixed by reading.
+ * The gate follows a single local const binding for log arguments and error-text properties.
+ * When an authored response or a reviewed diagnostic port matches the check, put
+ * `// log-safety-reviewed <rule>: <reason>` immediately above the reported line.
+ * A marker applies to that rule on that line only. General data flow and unrecognized sinks
+ * still require review.
  *
  * Debt identity is file + rule; the value is the count, so moving lines never churns the list.
  * Usage: `node scripts/check-log-safety.mjs` (CI gate), `--list` (print every entry with its lines,
@@ -51,6 +53,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
+import { aliasVisitors } from './eslint-rules/log-safety-aliases.mjs';
 import { forwardsStreamFailure } from './eslint-rules/log-safety-stream.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,6 +101,15 @@ const CAUGHT = `:matches(Identifier[name=${ERROR_NAME}], MemberExpression[proper
 const RAW_PROPERTY = `Property:matches([value.type='Identifier'][value.name=${ERROR_NAME}], [value.type='MemberExpression'][value.property.name=${ERROR_NAME}]):not(CallExpression[callee.name=${NOT_A_HELPER}] > ObjectExpression > Property)`;
 const MESSAGE_OR_STACK = '/^(message|stack)$/';
 
+function rawProperties(property) {
+  // Apply the same logger metadata exception to direct values and local aliases.
+  return [
+    `${LOG_CALL}:not(${LOGGER_CALL_ATTRS}) ${property}`,
+    `${LOGGER_CALL} > ObjectExpression:first-child ${property}`,
+    `${LOGGER_CALL} > ObjectExpression:nth-child(2) ${property}:not([key.name=${ERROR_BAG_KEY}])`,
+  ];
+}
+
 /** One rule per category; the message prefix maps an ESLint report back to its category. */
 const restrictedSyntax = [
   { category: 'error-text', selector: `${TEXT_SINK} MemberExpression[property.name=${MESSAGE_OR_STACK}]` },
@@ -110,9 +122,7 @@ const restrictedSyntax = [
   { category: 'raw-error', selector: `${TEXT_SINK} BinaryExpression[operator='+'] > ${CAUGHT}` },
   // Nested raw values: anywhere in a log call that is not a Logger call; in a Logger call, in its
   // message object or under a non-bag key of its second argument.
-  { category: 'raw-error', selector: `${LOG_CALL}:not(${LOGGER_CALL_ATTRS}) ${RAW_PROPERTY}` },
-  { category: 'raw-error', selector: `${LOGGER_CALL} > ObjectExpression:first-child ${RAW_PROPERTY}` },
-  { category: 'raw-error', selector: `${LOGGER_CALL} > ObjectExpression:nth-child(2) ${RAW_PROPERTY}:not([key.name=${ERROR_BAG_KEY}])` },
+  ...rawProperties(RAW_PROPERTY).map(selector => ({ category: 'raw-error', selector })),
   { category: 'error-helper', selector: `${TEXT_SINK} CallExpression:not([callee.name=${NOT_A_HELPER}]) > Identifier[name=${ERROR_NAME}]:matches(${ARGUMENT_POSITION})` },
   { category: 'error-helper', selector: `${TEXT_SINK} CallExpression:not([callee.name=${NOT_A_HELPER}]) > MemberExpression[property.name=${ERROR_NAME}]:matches(${ARGUMENT_POSITION})` },
   { category: 'stored-error-text', selector: `Property[key.name=${STORED_FIELD}] MemberExpression:matches([object.name=${ERROR_NAME}], [object.property.name=${ERROR_NAME}])[property.name=${MESSAGE_OR_STACK}]` },
@@ -125,17 +135,34 @@ const restrictedSyntax = [
   { category: 'console-logger', selector: `AssignmentPattern[left.name=${LOGGER_RECEIVER}][right.name='console']` },
 ].map(({ category, selector }) => ({ category, selector, message: `log-safety/${category}: route the failure through describeErrorForLog, the Logger error bag or a host sink.` }));
 
+function reviewedLines(sourceCode) {
+  const reviewed = new Map();
+  for (const comment of sourceCode.getAllComments()) {
+    const marker = /^ log-safety-reviewed (raw-error|error-text|error-format|error-helper|stored-error-text): (\S.*)$/.exec(comment.value);
+    if (!marker || comment.type !== 'Line') continue;
+    const line = comment.loc.start.line;
+    if (sourceCode.lines[line - 1].trimStart().startsWith('//')) reviewed.set(line + 1, marker[1]);
+  }
+  return reviewed;
+}
+
 const categories = ['console', 'error-text', 'error-format', 'raw-error', 'error-helper', 'stored-error-text', 'console-logger'];
 
 const failurePaths = {
   create(context) {
-    return Object.fromEntries(restrictedSyntax.map(({ selector, category, message }) => [
+    const reviewed = reviewedLines(context.sourceCode);
+    const selectors = Object.fromEntries(restrictedSyntax.map(({ selector, category, message }) => [
       selector,
       node => {
+        if (reviewed.get(node.loc.start.line) === category) return;
         if (category === 'raw-error' && forwardsStreamFailure(context.sourceCode, node)) return;
         context.report({ node, message });
       },
     ]));
+    return { ...selectors, ...aliasVisitors(context, reviewed, {
+      textSink: TEXT_SINK, storedField: STORED_FIELD,
+      rawProperties: rawProperties(`Property:not(CallExpression[callee.name=${NOT_A_HELPER}] > ObjectExpression > Property)`),
+    }) };
   },
 };
 
@@ -221,15 +248,25 @@ function git({ args }, _optional = {}) {
   return result;
 }
 
-/** The debt list at the trusted base commit, so editing the JSON cannot raise an allowance. */
-function baseDebt(_required = {}, { baseRef = process.env.LOG_SAFETY_BASE_REF || 'HEAD', firstCommit = process.env.LOG_SAFETY_FIRST_PUSH_COMMIT || '' } = {}) {
-  const ref = /^0+$/.test(baseRef) ? (firstCommit ? `${firstCommit}^` : 'HEAD^') : baseRef;
+function debtRef(baseRef, firstCommit) {
+  if (!/^0+$/.test(baseRef)) return baseRef;
+  return firstCommit ? `${firstCommit}^` : 'HEAD^';
+}
+
+function resolveDebtCommit(ref) {
   const commit = git({ args: ['rev-parse', '--verify', `${ref}^{commit}`] });
   if (commit.status !== 0) throw new Error(`Cannot resolve debt base ${ref}: ${commit.stderr.trim()}`);
-  const listing = git({ args: ['ls-tree', '-r', '--name-only', commit.stdout.trim(), '--', debtFile] });
+  return commit.stdout.trim();
+}
+
+/** The debt list at the trusted base commit, so editing the JSON cannot raise an allowance. */
+function baseDebt(_required = {}, { baseRef = process.env.LOG_SAFETY_BASE_REF || 'HEAD', firstCommit = process.env.LOG_SAFETY_FIRST_PUSH_COMMIT || '' } = {}) {
+  const ref = debtRef(baseRef, firstCommit);
+  const commit = resolveDebtCommit(ref);
+  const listing = git({ args: ['ls-tree', '-r', '--name-only', commit, '--', debtFile] });
   if (listing.status !== 0) throw new Error(`Cannot inspect debt base: ${listing.stderr.trim()}`);
   if (!listing.stdout.trim()) return null; // Initial adoption creates the first baseline.
-  const show = git({ args: ['show', `${commit.stdout.trim()}:${debtFile}`] });
+  const show = git({ args: ['show', `${commit}:${debtFile}`] });
   if (show.status !== 0) throw new Error(`Cannot read debt base: ${show.stderr.trim()}`);
   return JSON.parse(show.stdout);
 }
@@ -271,10 +308,14 @@ function total({ current }, _optional = {}) {
   return current.reduce((sum, entry) => sum + entry.value, 0);
 }
 
+function listPaths(current) {
+  for (const entry of current) console.log(describe({ entry }));
+}
+
 async function main(_required = {}, { argv = process.argv } = {}) {
   const files = filesArgument({ argv });
   const current = await findLogSafetyViolations({}, files === undefined ? {} : { files });
-  if (argv.includes('--list') || files !== undefined) for (const entry of current) console.log(describe({ entry }));
+  if (argv.includes('--list') || files !== undefined) listPaths(current);
   if (files !== undefined) {
     // A partial run cannot judge the ratchet: it only lists what these files still carry.
     console.log(`Log-safety list for ${files.length} file(s): ${total({ current })} raw log paths in ${current.length} file/rule entries (no ratchet).`);

@@ -1,3 +1,4 @@
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import type { RoutineAvailability as Availability, RoutineRow, RoutineRunSummary } from '@jini-ai/core/contracts/site/routines';
 import type { RoutineCreateInput, RoutineStore, RoutineUpdateInput } from './routine-store.js';
 import type { RoutineService } from './scheduler.js';
@@ -90,9 +91,8 @@ function publicRow(routine: Routine): RoutineRow {
 
 function commandEffects(required: RoutineCommandsRequired, { log }: RoutineCommandsOptions) {
   function report(event: string, error: unknown, routineId: string): void {
-    // The host's log port receives the original error object.
-    const entry = { event, error, routineId };
-    try { log?.(entry); } catch { /* Diagnostics cannot undo a committed mutation. */ }
+    // Command side effects can fail with private input in the exception.
+    try { log?.({ event, error: describeErrorForLog({ err: error }), routineId }); } catch { /* Diagnostics cannot undo a committed mutation. */ }
   }
 
   return (kind: Command, routineId: string, enabled: boolean) => {

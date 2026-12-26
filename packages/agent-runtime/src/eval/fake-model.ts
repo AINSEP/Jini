@@ -62,8 +62,8 @@ function generate({
     body = wire.render(turn, `msg_fake_${generation.length}`);
   } catch (error) {
     // A response body for the test client, not a log line: the script author needs the thrown text.
-    const detail = String(error);
-    return json(response, 500, wire.error(`fake model server: scripted turn failed: ${detail}`));
+    // log-safety-reviewed error-format: This test server returns the script failure to its test client.
+    return json(response, 500, wire.error(`fake model server: scripted turn failed: ${String(error)}`));
   }
   response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
   response.end(body);
