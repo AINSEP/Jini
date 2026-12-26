@@ -37,7 +37,8 @@ export interface CreateArtifactInput {
   readonly name: string;
   readonly content: string;
   readonly encoding?: 'utf8' | 'base64';
-  /** Only `null` and `undefined` request inference. Other falsy values fail manifest validation. */
+  /** Explicit manifest fields, or `undefined` to fall back to the store's {@link ManifestInferrer}.
+   *  `null` also requests inference. Other falsy values fail manifest validation. */
   readonly artifactManifest?: unknown;
 }
 

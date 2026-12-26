@@ -137,7 +137,10 @@ function createWriter<T>({ required, scope, activeGrant }: ActiveSession<T>): Da
     const current = activeGrant();
     const id = requiredText({ value: request.id, field: 'id' });
     const requestedBase = request.baseRevision;
-    // Capture the edit before a slow storage read lets the caller change its input.
+    // Snapshot before committing: the caller keeps its object, but the queued mutation and the
+    // optimistic head hold a frozen deep copy, so a later caller mutation cannot rewrite a
+    // payload whose fingerprint was already taken. Taken before the storage read, which can be
+    // slow enough for the caller to change its input.
     const value = snapshotValue({ value: request.value });
     const fingerprint = syncMutationFingerprint({ value });
     // Serialize read-through-commit for one record, keeping unrelated ids independent.

@@ -12,7 +12,8 @@ export interface LocalSpeechVoice {
 }
 
 export interface SpeakOptions {
-  /** A {@link LocalSpeechVoice.id}. Omitted: a local voice matching the browser language when available. */
+  /** A {@link LocalSpeechVoice.id}. Omitted: the default local voice. That default matches the
+   *  browser language when a local voice does. */
   voiceId?: string | undefined;
   rate?: number | undefined;
   /** Aborting stops playback and rejects with the signal's reason. */
