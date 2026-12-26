@@ -13,6 +13,8 @@ it('restores one checksum-verified archive for both guards and publication', () 
   const publish = releaseFile('workflows/publish.yml');
   expect(publish.match(/uses: \.\/\.github\/actions\/restore-release-archives\n/g)).toHaveLength(2);
   expect(publish).toContain("(matrix.check == 'packed-install' || matrix.check == 'packed-plugins')");
+  // The plugin content tests import compiled output, so no check may skip restoring the build.
+  expect(publish).not.toContain("matrix.check != 'content'");
   const action = releaseFile('actions/restore-release-archives/action.yml');
   const script = action.split('run: |\n')[1]!;
   const scratch = mkdtempSync(join(tmpdir(), 'release-artifact-test-'));
