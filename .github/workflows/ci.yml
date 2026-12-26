@@ -82,6 +82,7 @@ jobs:
       # `eslint.config.mjs`) — but building once up front is cheaper than reasoning per-gate about
       # which ones can skip it.
       - run: pnpm -r run build
+        id: workspace_build
 
       # Consumer declarations can load lib.dom alongside Node types. Exercise that compiler
       # environment explicitly so a clean CI install also catches the Cloud-only type failures.
@@ -221,6 +222,25 @@ jobs:
         run: |
           pnpm exec vitest run scripts/__tests__/tool-search-eval.test.ts
           pnpm exec tsx scripts/tool-search-eval/run.ts --fixture --out "$RUNNER_TEMP/tool-search-eval.json"
+
+      # Published files can live outside src, and their import closures can reach sibling
+      # packages. Use the workspace trees so a payload change cannot bypass the script suite.
+      - name: Run repository script tests for affected pull requests
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.workspace_build.outcome == 'success' }}
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only --no-renames "$PR_BASE_SHA" HEAD -- \
+            scripts packages examples package.json pnpm-lock.yaml pnpm-workspace.yaml \
+            vitest.config.ts .github/workflows/ci.yml)
+          if [ -n "$changed" ]; then
+            pnpm --filter @jini-ai/plugin-catalog run generate
+            # The installed-package browser fixture needs the runner's Chrome executable.
+            if chrome=$(command -v google-chrome); then
+              export JINI_CHROMIUM_PATH="$chrome"
+            fi
+            pnpm test:scripts
+          fi
 
       - name: fail if a blocking gate failed
         if: steps.guard.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.agent_plugin_content.outcome == 'failure'
