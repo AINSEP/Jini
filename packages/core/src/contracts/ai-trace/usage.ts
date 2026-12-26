@@ -5,7 +5,7 @@
  */
 import type { AiTokenUsage } from './types.js';
 
-type UsageKey = keyof AiTokenUsage;
+type UsageKey = Exclude<keyof AiTokenUsage, 'totalTokens'>;
 
 // Dotted paths reach OpenAI's nested `*_details` objects. Order matters only when a provider
 // reports two spellings of the same counter, which none of the normalizers do today.
@@ -44,6 +44,9 @@ export function normalizeAiUsage({ usage }: { usage: unknown }, _options: Record
     out[key] = firstNumber(usage, USAGE_ALIASES[key]);
     found ||= out[key] !== null;
   }
+  const total = firstNumber(usage, ['total_tokens', 'totalTokens', 'totalTokenCount']);
+  const reportedTotal = total !== null && Number.isSafeInteger(total) && total >= 0;
+  if (reportedTotal) return { ...out, totalTokens: total };
   return found ? out : null;
 }
 

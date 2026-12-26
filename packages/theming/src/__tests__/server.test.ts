@@ -1,5 +1,8 @@
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { createAppearance, createAppearanceToolRegistrations } from '../server/index.js';
+import { createAppearance, createAppearanceFileStore, createAppearanceToolRegistrations } from '../server/index.js';
 import { css, fontBytes, memoryStore, themeOptions, uploadWithFont } from './fixtures.js';
 
 it.each(themeOptions.themes)('exports and reimports bundled $id', async (theme) => {
@@ -9,6 +12,34 @@ it.each(themeOptions.themes)('exports and reimports bundled $id', async (theme) 
   const result = await service.importTheme({ package: exported });
   expect(result.imported.at(-1)?.name).toBe(theme.manifest.name);
   expect(result.imported.at(-1)?.preview?.light.text).toMatch(/^#[\da-f]{6}$/);
+});
+
+it('opens existing settings and legacy font references in place', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'appearance-store-'));
+  const id = 'custom-existing';
+  const fontDirectory = join(directory, 'appearance-fonts', id);
+  const settings = join(directory, 'appearance.json');
+  const font = join(fontDirectory, '0.woff2');
+  const bytes = fontBytes();
+  try {
+    await mkdir(fontDirectory, { recursive: true });
+    await writeFile(font, bytes);
+    await writeFile(settings, JSON.stringify({
+      theme: id, imported: [{ id, name: 'Existing', base: 'glide', css,
+        fonts: [{ family: 'Fixture', weight: '400', style: 'normal', file: '0.woff2' }] }],
+    }));
+    const store = await createAppearanceFileStore({ directory });
+    const appearance = createAppearance(store, themeOptions);
+    expect((await appearance.get()).theme).toBe(id);
+    expect((await appearance.fonts({ id })).fonts[0]?.data).toBe(Buffer.from(bytes).toString('base64'));
+    await appearance.set({ mode: 'dark' });
+    expect(JSON.parse(await readFile(settings, 'utf8'))).toMatchObject({ theme: id, mode: 'dark' });
+    expect(await readFile(font)).toEqual(Buffer.from(bytes));
+    await appearance.remove({ id });
+    await expect(store.read('appearance-fonts/' + id + '/0.woff2')).resolves.toBeUndefined();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 it('exports font bytes with owner picks and reimports the result into another store', async () => {
@@ -93,6 +124,20 @@ it('registers and executes the four appearance tools through their core handler 
   await expect(invoke('appearance.set', { mode: 'dark' })).resolves.toMatchObject({ mode: 'dark' });
   await invoke('appearance.import', { package: uploadWithFont() });
   await expect(invoke('appearance.export')).resolves.toMatchObject({ fonts: { 'fonts/0.woff2': expect.any(String) } });
+});
+
+it('preserves the settings failure when candidate cleanup throws synchronously', async () => {
+  const store = memoryStore();
+  const write = store.write;
+  const failure = Object.assign(new Error('Appearance storage is read-only.'), { code: 'READ_ONLY' });
+  store.write = async (key, bytes) => {
+    if (key.endsWith('.json')) throw failure;
+    await write(key, bytes);
+  };
+  store.remove = () => { throw new Error('Cleanup failed.'); };
+
+  const appearance = createAppearance(store, themeOptions);
+  await expect(appearance.importTheme({ package: uploadWithFont() })).rejects.toBe(failure);
 });
 
 it('does not leave candidate font files behind when the settings write fails', async () => {

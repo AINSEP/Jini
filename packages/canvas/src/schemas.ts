@@ -184,6 +184,9 @@ export const designCommandSchemas = {
     else: { not: { anyOf: [{ required: ['horizontal'] }, { required: ['vertical'] }] } },
   },
   'design.screen.patchElement': write({ ...element, text, style: { type: 'object', additionalProperties: { type: 'string' } } }, ['screenId', 'handle']),
+  'design.screen.moveElement': write({
+    ...element, targetHandle: identifier, position: { type: 'string', enum: ['before', 'after', 'inside'] },
+  }, ['screenId', 'handle', 'targetHandle', 'position']),
   'design.screen.setViewport': write({ screenId: identifier, width: { type: 'integer', description: 'CSS pixels from 240 to 4096, independent of frame size.' } }, ['screenId', 'width']),
   'design.screen.setGrid': schema({ boardId: guideId, screenId: guideId, expectedRevision: guideRevision, grids }, ['screenId', 'expectedRevision', 'grids']),
   'design.screen.setGuides': schema({ boardId: guideId, screenId: guideId, expectedRevision: guideRevision, guides }, ['screenId', 'expectedRevision', 'guides']),

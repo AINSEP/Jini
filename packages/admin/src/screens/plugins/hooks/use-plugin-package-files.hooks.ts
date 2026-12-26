@@ -1,4 +1,4 @@
-import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { describeActionFailureCopy, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
 import { PackageFilesReadFailure } from '../rules.js';
 import { useCallback, useState } from "react";
 
@@ -19,7 +19,7 @@ import { type Translate } from '@jini-ai/core/text';
 
 interface PluginPackageFilesDependencies {
   readonly pluginId: string;
-  readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
+  readonly reporter?: ActionFailureReporter | undefined;
   /** CMS and agent packages have different endpoints even when their identifiers match. */
   readonly queryRoot?: "plugins" | "agent-plugins";
   /** Any read that yields a listing — `PluginsPort.getPluginFiles`, or an adapter over
@@ -60,9 +60,9 @@ export function usePluginPackageFiles({ pluginId, port, t, rules, queryRoot = "p
   const queryFetch = useCallback(async () => {
     try { return await port.getPluginFiles({ id: pluginId }); }
     catch (error) {
-      const message = recordFailureCopy({
+      const message = describeActionFailureCopy({
         error, operation: "admin.plugin-files", step: "Read plugin package files", message: t("failed to load package files"),
-      }, { reporter });
+      }, { reporter, includeRefusalCode: true });
       throw new PackageFilesReadFailure(message);
     }
   }, [port, pluginId, t, reporter]);

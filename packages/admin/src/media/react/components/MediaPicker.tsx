@@ -1,10 +1,15 @@
 import { MediaDialog } from './MediaDialog.js';
 import { Button, IconButton, TextField } from '../../../react/kit.js';
+import { useMediaMessages } from '../hooks/MediaPorts.hooks.js';
 import { useMediaPicker } from '../hooks/MediaPicker.hooks.js';
 import type { MediaPickerProps } from '../hooks/MediaPicker.hooks.js';
 import { MediaGrid } from './MediaGrid.js';
-export function MediaPicker({ useMediaPickerHook = useMediaPicker, ...props }: MediaPickerProps & { useMediaPickerHook?: typeof useMediaPicker }) {
+export function MediaPicker({ useMediaPickerHook = useMediaPicker, useMediaMessagesHook = useMediaMessages, ...props }: MediaPickerProps & {
+  useMediaPickerHook?: typeof useMediaPicker;
+  useMediaMessagesHook?: typeof useMediaMessages;
+}) {
   const vm = useMediaPickerHook(props);
+  const messages = useMediaMessagesHook();
   return (
     <MediaDialog className="jini-media-picker-dialog"
       attrs={{ 'data-jini-part': 'media.picker' }}
@@ -29,6 +34,7 @@ export function MediaPicker({ useMediaPickerHook = useMediaPicker, ...props }: M
       <div className="jini-media-picker-footer" data-jini-part="media.picker.footer">
         <IconButton
           className="jini-media-picker-back"
+          variant="secondary"
           label="Back"
           attrs={{ 'data-jini-part': 'media.picker.back' }}
           onPress={vm.onClose}
@@ -36,10 +42,11 @@ export function MediaPicker({ useMediaPickerHook = useMediaPicker, ...props }: M
           ←
         </IconButton>
         <Button
+          variant="secondary"
           attrs={{ 'data-jini-part': 'media.picker.cancel', 'data-jini-autofocus': true }}
           onPress={vm.onClose}
         >
-          Cancel
+          {messages.cancel}
         </Button>
       </div>
     </MediaDialog>

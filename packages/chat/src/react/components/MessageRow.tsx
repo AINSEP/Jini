@@ -65,6 +65,7 @@ import { useExtEventGroups, type ExtEventGroup } from '../hooks/useExtEventGroup
 import { useRunActivity } from '../hooks/useRunActivity.js';
 import { useAnsweredCards } from '../hooks/useAnsweredCards.js';
 import { interleaveMessageBlocks, splitMidRunBlocks, type MessageBlock } from '../message-blocks.js';
+import { RunTiming } from './RunTiming.js';
 import { useT, useExtEventRendererRegistry } from '../hooks/context.js';
 import type { ExtEventRendererRegistry } from '../ext-event-renderer-registry.js';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
@@ -111,6 +112,7 @@ export interface MessageRowProps {
   onQuestionFormSubmit?: (text: string, answers: Record<string, string | string[]>) => void;
   /** Live cards belong to the host, not persisted message text or tool results. */
   approvalCards?: readonly ApprovalCardProps[];
+  approvalConversationId?: string | null | undefined;
   projectFileNames?: Set<string>;
   onRequestOpenFile?: (name: string) => void;
   /** The person asked to retry a failed tool call. Omit for no retry button. */
@@ -263,7 +265,20 @@ export function AssistantMessageFooter(
 ) {
   const t = useTHook();
   return <>
-      {!pending && !runInProgress ? (
+      {pending || runInProgress ? null : <FinishedMessageDetails {...{ message, visibleContent, renderMessageActions, onFork, t }} />}
+      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
+        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
+      {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
+      {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
+        sending={runSending} sendingLabel={sendingLabel} /> : null}
+  </>;
+}
+
+function FinishedMessageDetails({ message, visibleContent, renderMessageActions, onFork, t }: {
+  message: ChatMessage; visibleContent: string; renderMessageActions: MessageRowProps['renderMessageActions'];
+  onFork: MessageRowProps['onFork']; t: ReturnType<typeof useT>;
+}) {
+  return <>
         <div className="jini-message-actions jini-message-actions--assistant">
           <CopyMessageButton text={visibleContent} label={t('Copy message')} />
           <ForkMessageButton messageId={message.id} onFork={onFork} />
@@ -273,12 +288,7 @@ export function AssistantMessageFooter(
               Feedback stays unbuilt until its storage exists; hosts can add their own controls here. */}
           {renderMessageActions?.(message)}
         </div>
-      ) : null}
-      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
-        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
-      {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
-      {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
-        sending={runSending} sendingLabel={sendingLabel} /> : null}
+    <RunTiming message={message} />
   </>;
 }
 
@@ -303,10 +313,12 @@ export const MessageRow = memo(function MessageRow({
   const message = useMemo(() => props.message.events === undefined ? props.message : {
     ...props.message, events: projectAcceptedInputEvents({ events: props.message.events }, answerContexts),
   }, [props.message, answerContexts]);
-  if (message.role === 'user') return <UserMessageRow {...props} message={message} />;
+  const row = message.role === 'user'
+    ? <UserMessageRow {...props} message={message} />
+    : <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />;
   return <>
-    <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />
-    {props.approvalCards?.map(card => <ApprovalCard key={card.card.id} {...card} />)}
+    {row}
+    {props.approvalCards?.map(card => <ApprovalCard key={JSON.stringify([props.approvalConversationId, card.card.id])} {...card} />)}
   </>;
 });
 
@@ -410,6 +422,7 @@ type AssistantMessageRowHooks = typeof defaultAssistantMessageRowHooks;
 
 function AssistantMessageRow({
   showAccessNotice = true,
+  notice,
   message,
   usageSummary,
   showUsageTotal,
@@ -456,7 +469,7 @@ function AssistantMessageRow({
     toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
     questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,
-    visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
+    visibleContent, fallback, notice, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
   }, { report });
   // The lossless fallback keeps the host's text intact; user receipts still own separate rows,
   // in their original receipt order, outside the assistant's actions and usage footer.

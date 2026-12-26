@@ -301,12 +301,12 @@ describe('observability records', () => {
 });
 
 describe('first activity and first text', () => {
-  it('takes both from the recorded turns when the host sends no run timing', async () => {
+  it.each([{ chars: 6 }, null])('takes both from recorded turns with output %j', async (output) => {
     const { store, reader } = open();
     store.recordAiTrace({ event: { kind: 'run_started', traceId: 'life', runId: 'r', at: 1_000, agentId: 'a', provider: null,
       model: null, sessionId: null, input: null, tags: [] } });
     store.recordAiTrace({ event: { kind: 'model_turn', traceId: 'life', turnId: 'turn', index: 0, startedAt: 1_100, endedAt: 1_900,
-      model: null, input: null, output: { chars: 6 }, reasoning: null, usage: null, costUsd: null, costSource: null,
+      model: null, input: null, output, reasoning: null, usage: null, costUsd: null, costSource: null,
       ttftMs: 500, firstEventMs: 40, stopReason: null, error: null } });
     const { rows } = await reader.readAiRuns({ since: 0 });
     expect(rows).toMatchObject([{ runId: 'r', firstActivityMs: 140, firstReplyMs: 600 }]);

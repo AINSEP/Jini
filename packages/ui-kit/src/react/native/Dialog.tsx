@@ -17,7 +17,7 @@ export const NativeDialog = forwardRef<HTMLDialogElement, DialogProps & { hooks?
     <div className="jini-dialog-header">
       {props.closeIcon ? (
         <IconButton {...vm.closeProps} label={vm.closeLabel} variant="ghost">
-          <span aria-hidden="true">×</span>
+          <span aria-hidden="true" className="jini-dialog-close-glyph">×</span>
         </IconButton>
       ) : <Button {...vm.closeProps}>{vm.closeLabel}</Button>}
       <h2 className="jini-dialog-title" id={vm.titleId} data-jini-part="kit.dialog-title">{vm.title}</h2>

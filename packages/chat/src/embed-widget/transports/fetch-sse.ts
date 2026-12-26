@@ -61,7 +61,7 @@ export function mapJsonChatSseFrame({ frame, directiveEventName, streamError, to
     case 'text':
       if (typeof obj.delta !== 'string') throw new Error('Invalid text frame');
       return { event: { kind: 'text', text: obj.delta } };
-    case 'error': return { error: new Error(nonEmptyString(obj.message) ?? streamError) };
+    case 'error': return { error: streamFrameError(obj, streamError) };
     case 'end': return mapEndFrame(obj, streamError);
     default:
       if (frame.event === directiveEventName) return { event: { kind: 'ext', name: directiveEventName, data } };
@@ -94,10 +94,14 @@ export function resolveChatEndError({ status, message }: { status: unknown; mess
   return UNSUCCESSFUL_ENDS.has(status) ? new Error(message) : undefined;
 }
 
+function streamFrameError(frame: Record<string, unknown>, streamError: string): Error {
+  return chatResponseError(frame, () => nonEmptyString(frame.message) ?? streamError);
+}
+
 function mapEndFrame(frame: Record<string, unknown>, streamError: string): FetchSseFrameResult {
-  const error = resolveChatEndError({ status: frame.status ?? frame.reason, message: nonEmptyString(frame.message) ?? streamError });
-  if (error === undefined) return { done: true };
   const status = frame.status ?? frame.reason;
+  if (!UNSUCCESSFUL_ENDS.has(status)) return { done: true };
+  const error = streamFrameError(frame, streamError);
   return status === 'cancelled' || status === 'canceled' ? { done: true, error, canceled: true } : { done: true, error };
 }
 
@@ -253,8 +257,14 @@ async function reportHttpFailure({ run, response, requestFailed }: {
 }): Promise<void> {
   const body: unknown = await response.json().catch(() => null);
   if (run.isSettled()) return;
-  const { message, errorId } = decodeApiError({ body }, { fallbackMessage: '' });
-  run.report(new Error(withErrorReference({ message: nonEmptyString(message) ?? requestFailed({ status: response.status }), errorId })));
+  run.report(chatResponseError(body, () => requestFailed({ status: response.status })));
+}
+
+// Keep the wire code for handlers while exposing only the message and incident reference.
+function chatResponseError(body: unknown, fallback: () => string): Error {
+  const { message, code, errorId } = decodeApiError({ body }, { fallbackMessage: '' });
+  const error = new Error(withErrorReference({ message: nonEmptyString(message) ?? fallback(), errorId }));
+  return code ? Object.assign(error, { code }) : error;
 }
 
 /** Delivers one mapped frame; returns false once the run is settled (by a handler or an end frame). */

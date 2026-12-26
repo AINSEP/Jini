@@ -48,15 +48,22 @@ it('links a persistent surface to the saved document artifact without embedding 
   });
 });
 
-it('refuses corrupted stored JSON when a document artifact is reopened', async () => {
+it.each([
+  { label: 'truncated JSON', content: '{' },
+  { label: 'non-JSON artifact text', content: 'private artifact text' },
+])('refuses $label when a document artifact is reopened', async ({ content }) => {
   const persistence = store();
-  await persistence.create({ name: 'broken.json', content: '{', artifactManifest: { kind: 'chart', renderer: 'document-artifact', exports: ['json'] } });
-  await expect(readDocumentArtifact({ store: persistence, name: 'broken.json' })).rejects.toThrow();
+  await persistence.create({ name: 'broken.json', content, artifactManifest: { kind: 'chart', renderer: 'document-artifact', exports: ['json'] } });
+  await expect(readDocumentArtifact({ store: persistence, name: 'broken.json' })).rejects.toMatchObject({
+    code: 'DOCUMENT_ARTIFACT_INVALID_JSON', message: 'Stored document artifact is not valid JSON.',
+  });
 });
 
 it('rejects oversized slide sources before storing an artifact that cannot be reopened', async () => {
   const persistence = store();
   const artifact = { ...slides, slides: Array.from({ length: 80 }, (_, id) => ({ id: String(id), title: 'Slide', body: '€'.repeat(20000) })) };
-  await expect(saveDocumentArtifact({ store: persistence, name: 'large.json', artifact })).rejects.toThrow('size limit');
+  await expect(saveDocumentArtifact({ store: persistence, name: 'large.json', artifact })).rejects.toMatchObject({
+    code: 'DOCUMENT_ARTIFACT_TOO_LARGE', message: 'Document artifact exceeds 4 MiB.',
+  });
   expect(await persistence.list()).toEqual([]);
 });

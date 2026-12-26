@@ -3843,9 +3843,10 @@ button.jini-connector-action.is-loading { cursor: wait; }
 
 .jini-ui-memory-panel-head-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
+  max-width: 100%;
 }
 
 /* Narrower than `.jini-seg-control`'s other hosts (Execution mode/

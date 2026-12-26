@@ -23,6 +23,7 @@
 .jini-connectors-page__controls,
 .jini-connectors-page__url,
 .jini-connectors-card__header,
+.jini-connectors-page__url-status,
 .jini-connectors-card__actions,
 .jini-connectors-tabs {
   display: flex;
@@ -116,18 +117,26 @@
 .jini-connectors-badge--verified { border-color: var(--jini-success, var(--jini-connectors-border)); }
 .jini-connectors-badge--community { border-color: var(--jini-warning, var(--jini-connectors-border)); }
 
-.jini-connectors-page :is(button:not(.jini-connectors-tabs__tab), input:not([type='checkbox']), textarea, a.jini-connectors-card__action),
-.jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea, a.jini-connectors-card__action) {
+.jini-connectors-page :is(button:not(.jini-connectors-tabs__tab), input:not([type='checkbox']), textarea),
+.jini-connectors-dialog :is(button, input:not([type='checkbox']), textarea),
+button.jini-connectors-card__action,
+.jini-connectors-card__action:any-link {
   max-width: 100%;
   padding: 0.4rem 0.75rem;
-  border: 1px solid var(--jini-connectors-border);
-  border-radius: var(--jini-connectors-radius);
+  border: 1px solid var(--jini-connectors-border, var(--jini-border, color-mix(in srgb, currentColor 18%, transparent)));
+  border-radius: var(--jini-connectors-radius, var(--jini-radius, 8px));
   background: transparent;
   color: inherit;
   font: inherit;
 }
 /* A sign-in link stands in a row of buttons, so it takes their box instead of reading as plain text. */
-a.jini-connectors-card__action { display: inline-block; text-decoration: none; }
+.jini-connectors-card__action:any-link {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
 .jini-connectors-page button:not(:disabled),
 .jini-connectors-dialog button:not(:disabled) { cursor: pointer; }
 .jini-connectors-page .jini-connectors-add,

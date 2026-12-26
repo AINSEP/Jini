@@ -7,6 +7,7 @@ import type { TranslationDict } from '../types.js';
 import { SETTINGS_DIALOG_CLIENT_NAMES, SETTINGS_DIALOG_UNTRANSLATED_TERMS } from './shared-terms.js';
 
 export const SETTINGS_DIALOG_FA: TranslationDict = {
+  "Dismiss": "بستن",
 
   "I removed what looked like a key from your message. If it was real, rotate it. Use the secure form to save it.": "متنی را که شبیه کلید بود از پیامتان حذف کردم. اگر واقعی بود، آن را تعویض کنید. برای ذخیره از فرم امن استفاده کنید.",
   "Use the secure form to save keys, tokens, passwords, and secrets. Chat answers are sent to the assistant.": "برای ذخیره کلیدها، توکن‌ها، گذرواژه‌ها و اطلاعات محرمانه از فرم امن استفاده کنید. پاسخ‌های گفتگو به دستیار فرستاده می‌شوند.",

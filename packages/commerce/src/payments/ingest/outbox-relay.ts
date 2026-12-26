@@ -40,10 +40,9 @@ export interface OutboxRelayDeps {
 }
 
 /** `stopped` = a publish failed and the rest of the batch was left pending. */
-export interface OutboxRunCounts {
-  readonly published: number;
-  readonly stopped: boolean;
-}
+export type OutboxRunCounts =
+  | { readonly published: number; readonly stopped: false }
+  | { readonly published: number; readonly stopped: true; readonly error: unknown };
 
 export interface OutboxRelay {
   runOnce(required: { limit: number }, optional?: Record<string, never>): Promise<OutboxRunCounts>;
@@ -70,8 +69,8 @@ export function createOutboxRelay(deps: OutboxRelayDeps, _optional: Record<strin
         try {
           // Parsing inside the try: an unreadable payload stops the batch like a failed publish, never crashes the relay.
           await deps.publish.publish({ message: messageOf(record) });
-        } catch {
-          return { published, stopped: true };
+        } catch (error) {
+          return { published, stopped: true, error };
         }
         await deps.ledger.transaction({ fn: (tx) => tx.markOutboxPublished({ id: record.id, publishedAt: deps.now() }) });
         published += 1;

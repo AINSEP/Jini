@@ -41,6 +41,7 @@ function fixture(responses) {
       calls.push({ method: new URL(url).pathname, headers: init.headers, body: JSON.parse(init.body) });
       const response = responses.shift();
       assert.ok(response, 'Unexpected request');
+      if (response instanceof Error) throw response;
       return Response.json(response.body, { status: response.status ?? 200 });
     },
     connectSocket(url) {
@@ -150,4 +151,10 @@ test('requires authorization for sends and wires plain text, threads, and receip
   assert.deepEqual(await connector.deliver(args), { kind: 'uncertain' });
   assert.deepEqual(await connector.deliver({ ...args, peer: { userId: 'U222', chatId: 'C999' } }), { kind: 'permanent-failure' });
   assert.equal(calls.length, 4);
+});
+
+test('reports the class of a send failure without its text', async () => {
+  const { connector } = fixture([new TypeError('connection reset')]);
+  assert.deepEqual(await connector.deliver({ peer: { userId: 'U222', chatId: 'C100' }, text: 'hello', context: parent }),
+    { kind: 'uncertain', errorClass: 'TypeError' });
 });

@@ -2,6 +2,8 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const CHAT_PANE_JA_KO_PL: Record<string, Record<string, string>> = {
   ja: {
+    "Couldn't save this message": "このメッセージを保存できませんでした",
+    "Couldn't save this message: {reason}": "このメッセージを保存できませんでした：{reason}",
     "Choose a folder": "フォルダーを選択",
     "Folders ({count})": "フォルダー（{count}）",
     "Copy folder path: {path}": "フォルダーのパスをコピー: {path}",
@@ -58,6 +60,8 @@ export const CHAT_PANE_JA_KO_PL: Record<string, Record<string, string>> = {
     Thinking: "思考",
   },
   ko: {
+    "Couldn't save this message": "이 메시지를 저장할 수 없습니다",
+    "Couldn't save this message: {reason}": "이 메시지를 저장할 수 없습니다: {reason}",
     "Choose a folder": "폴더 선택",
     "Folders ({count})": "폴더 ({count})",
     "Copy folder path: {path}": "폴더 경로 복사: {path}",
@@ -114,6 +118,8 @@ export const CHAT_PANE_JA_KO_PL: Record<string, Record<string, string>> = {
     Thinking: "사고 과정",
   },
   pl: {
+    "Couldn't save this message": "Nie udało się zapisać tej wiadomości",
+    "Couldn't save this message: {reason}": "Nie udało się zapisać tej wiadomości: {reason}",
     "Choose a folder": "Wybierz folder",
     "Folders ({count})": "Foldery ({count})",
     "Copy folder path: {path}": "Kopiuj ścieżkę folderu: {path}",

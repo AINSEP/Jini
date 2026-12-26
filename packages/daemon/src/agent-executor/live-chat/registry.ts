@@ -24,6 +24,7 @@ export interface LiveChatRunInput extends LiveChatIdentity {
 /** Three unexpected exits inside ten minutes stop a chat from keeping a process until it is closed. */
 export const LIVE_CHAT_CRASH_LIMIT = 3;
 export const LIVE_CHAT_CRASH_WINDOW_MS = 10 * 60_000;
+const MAX_CRASH_HISTORIES = 4096;
 
 function adapterFor(state: RegistryState, def: RuntimeAgentDef, transport: LiveChatTransport) {
   // Explicit adapters define the full registry, including transports the host chooses to leave disabled.
@@ -36,6 +37,9 @@ type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
 
 /** The run's live-chat identity: `liveChat`, or the deprecated `warmChat` with `siteName` as the label. */
 export function liveChatOf(input: Pick<AgentExecutorRunInput, 'liveChat' | 'warmChat'>): LiveChatRunInput | undefined {
+  // An explicit identity (including the legacy alias) takes precedence. Hosted executors must
+  // supply their own principal, even when the run has a session id.
+  // Without a stable id, sharing a process could mix unrelated runs in the same directory.
   if (input.liveChat !== undefined) return input.liveChat || undefined;
   if (!input.warmChat) return undefined;
   const { siteName, ...chat } = input.warmChat;
@@ -59,7 +63,6 @@ interface RegistryState {
   readonly crashes: Map<string, number[]>;
   readonly unsupportedRuntimes: Set<string>;
   readonly relay: PeerRelay | undefined;
-  warnedNoConversationId?: boolean;
   principal?: string;
   locked?: Promise<void>;
   disposed: boolean;
@@ -123,9 +126,25 @@ async function closeChats(state: RegistryState, input: CloseInput) {
 }
 
 function crashLooping(state: RegistryState, key: string) {
-  const recent = (state.crashes.get(key) ?? []).filter(at => at > state.now() - LIVE_CHAT_CRASH_WINDOW_MS);
-  state.crashes.set(key, recent);
+  const cutoff = state.now() - LIVE_CHAT_CRASH_WINDOW_MS;
+  const recent = (state.crashes.get(key) ?? []).filter(at => at > cutoff);
+  if (recent.length === 0) state.crashes.delete(key);
   return recent.length >= LIVE_CHAT_CRASH_LIMIT;
+}
+
+function recordCrash(state: RegistryState, key: string) {
+  const { crashes } = state;
+  const now = state.now();
+  const cutoff = now - LIVE_CHAT_CRASH_WINDOW_MS;
+  // Histories are ordered by their most recent crash.
+  for (const [oldestKey, times] of crashes) {
+    if (times[times.length - 1]! > cutoff) break;
+    crashes.delete(oldestKey);
+  }
+  const recent = (crashes.get(key) ?? []).filter(at => at > cutoff);
+  crashes.delete(key);
+  if (crashes.size >= MAX_CRASH_HISTORIES) crashes.delete(crashes.keys().next().value!);
+  crashes.set(key, [...recent, now].slice(-LIVE_CHAT_CRASH_LIMIT));
 }
 
 function awakeStatus({ status, launch, input, transport }: {
@@ -221,7 +240,7 @@ async function startReserved(state: RegistryState, { entry, spawn, input, launch
 function createEntry(state: RegistryState, { scope, chat, adapter, launch }: {
   scope: ExecutorScope; chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch;
 }) {
-  const { entries, crashes, live, relay, logger, now } = state;
+  const { entries, live, relay, logger } = state;
   const { key } = launch;
   const { startupTrace: _trace, ...sessionScope } = scope;
   const entry = adapter.createSession({ scope: sessionScope, chat, address: launch.name, config: launch.config, setOwner: launch.setOwner, live,
@@ -229,7 +248,7 @@ function createEntry(state: RegistryState, { scope, chat, adapter, launch }: {
     forget: ({ crashed }) => {
       if (entries.get(key) === entry) entries.delete(key);
       live.pool.release(entry);
-      if (crashed) crashes.set(key, [...(crashes.get(key) ?? []), now()]);
+      if (crashed && !state.disposed) recordCrash(state, key);
       if (!state.disposed) void relay?.sleep({ address: launch.name }).catch(() => logger.warn({ message: 'The chat’s peer address could not be marked asleep. Peers may see it as awake until it renews.' }));
     } });
   entries.set(key, entry);
@@ -396,19 +415,6 @@ async function preparePrompt(state: RegistryState, { input, def }: {
   }
 }
 
-function deriveLiveChat(state: RegistryState, input: AgentExecutorRunInput): LiveChatRunInput | undefined {
-  // An explicit identity (including the legacy alias) takes precedence. Hosted executors must
-  // supply their own principal, even when the run has a session id.
-  if (input.liveChat !== undefined || input.warmChat || state.live.multiPrincipal || !state.live.allow) return;
-  // The host supplies the same id as newSessionId on creation and resumeSessionId on continuation.
-  const chatId = input.resumeSessionId || input.newSessionId;
-  if (chatId) return { workspaceId: input.cwd, principalId: 'local-owner', chatId };
-  // Without a stable id, sharing a process could mix unrelated runs in the same directory.
-  if (state.warnedNoConversationId) return;
-  state.warnedNoConversationId = true;
-  state.logger.warn({ message: 'Live chat could not identify this conversation. The executor will launch a fresh CLI for turns without a host-supplied session id or liveChat. (LIVE_CHAT_NO_CONVERSATION_ID)' });
-}
-
 /** Lock before the first mailbox read, even if this particular chat has opted out. */
 function notePrincipal(state: RegistryState, chat: LiveChatRunInput) {
   if (!state.live.allow || state.live.multiPrincipal || state.locked) return;
@@ -436,7 +442,6 @@ export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supp
   const state: RegistryState = { live, adapters, supportsLiveWire, logger, now, entries: new Map(), turns: new Map(), crashes: new Map(), unsupportedRuntimes: new Set(), disposed: false,
     relay: live.allow && !live.multiPrincipal && live.inbox ? createPeerRelay({ live, inbox: live.inbox, logger, now }) : undefined };
   return {
-    derive: (input: AgentExecutorRunInput) => deriveLiveChat(state, input),
     reportExternalDriver: (input: AgentExecutorRunInput) => {
       const chat = liveChatOf(input);
       // External drivers bypass CLI spawn and therefore never acquire a registry slot.

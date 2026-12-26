@@ -62,6 +62,9 @@ export interface RunErrorPayload {
     readonly exitCode?: number;
     readonly signal?: string;
     readonly runId?: string;
+    readonly nativeEventType?: string;
+    readonly nativeThreadId?: string;
+    readonly nativeEventText?: string;
   };
   message: string;
   /** `message` is, or quotes, model output, a raw response body or process output. It is shown

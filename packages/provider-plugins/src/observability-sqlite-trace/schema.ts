@@ -206,18 +206,20 @@ export async function ensureLookupIndex(db: SqliteTraceDatabase, name: string, t
   }
 }
 
-async function lacksFirstEvent(db: SqliteTraceDatabase): Promise<boolean> {
+const TURN_TIMING_AND_USAGE_COLUMNS = ['first_event_ms', 'total_tokens'] as const;
+
+async function missingTurnColumns(db: SqliteTraceDatabase) {
   const columns = await db.query({ sql: 'PRAGMA table_info(turns)' });
-  return !columns.some(column => column.name === 'first_event_ms');
+  return TURN_TIMING_AND_USAGE_COLUMNS.filter(name => !columns.some(column => column.name === name));
 }
 
 // Additive and nullable, so it needs no schema version bump: older installed versions name the columns
 // they write and can still open the file.
 async function ensureTurnColumns(db: SqliteTraceDatabase): Promise<void> {
-  if (!(await lacksFirstEvent(db))) return;
+  if ((await missingTurnColumns(db)).length === 0) return;
   await db.transaction({ work: async () => {
-    // Another process may have added it while this one waited for the write lock.
-    if (await lacksFirstEvent(db)) await db.exec({ sql: 'ALTER TABLE turns ADD COLUMN first_event_ms INTEGER' });
+    // Another process may have added the columns while this one waited for the write lock.
+    for (const name of await missingTurnColumns(db)) await db.exec({ sql: `ALTER TABLE turns ADD COLUMN ${name} INTEGER` });
   } });
 }
 
@@ -260,6 +262,14 @@ async function ensureDiagnosticColumns(db: SqliteTraceDatabase): Promise<void> {
   } });
 }
 
+async function ensureChildThreadColumn(db: SqliteTraceDatabase): Promise<void> {
+  const present = async () => (await db.query({ sql: "SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'child_threads_json'" })).length > 0;
+  if (await present()) return;
+  await db.transaction({ work: async () => {
+    if (!(await present())) await db.exec({ sql: 'ALTER TABLE tool_calls ADD COLUMN child_threads_json TEXT' });
+  } });
+}
+
 /** Runs the versioned migrations once per file, inside one transaction. */
 export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; retentionAge?: number | undefined }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
@@ -275,6 +285,7 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   await ensureTurnColumns(db);
   await ensureErrorColumns(db);
   await ensureDiagnosticColumns(db);
+  await ensureChildThreadColumn(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session

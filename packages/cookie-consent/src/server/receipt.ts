@@ -22,6 +22,8 @@ export interface ReceiptPorts {
 }
 export interface ReceiptOptions {
   maxBytes?: number;
+  /** Host diagnostics for retirement failures after the new receipt has been saved. */
+  reportRetirementFailure?: (error: unknown) => void;
   /** The site's configured mode; 'auto' reads the region cookie the host's region middleware set. */
   regionMode?: 'auto' | RegionMode;
   /** Host-owned region answer for this request; overrides regionMode/cookie. */
@@ -48,7 +50,7 @@ export async function handleReceipt({ request, ports }: { request: Request; port
   if (!ACTIONS.includes(action)) return problem(400, 'Choose accept, reject, save, do-not-sell or withdraw.');
   const record = await toRecord({ request, body, action, policy, ports, options });
   await ports.store.save({ record });
-  await retire({ store: ports.store, previousId: body.previousId });
+  await retire({ store: ports.store, previousId: body.previousId }, options);
   return new Response(JSON.stringify({ id: record.id }), { status: 201, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }
 
@@ -68,9 +70,13 @@ async function refuse({ request, options }: { request: Request; options: Receipt
 }
 
 /** The superseded receipt leaves active lookup; its evidence stays. A failed retire never fails the new choice. */
-async function retire({ store, previousId }: { store: ConsentRecordPort; previousId: unknown }): Promise<void> {
+async function retire({ store, previousId }: { store: ConsentRecordPort; previousId: unknown }, { reportRetirementFailure }: ReceiptOptions): Promise<void> {
   if (!store.retire || typeof previousId !== 'string' || !RECEIPT_ID.test(previousId)) return;
-  await store.retire({ id: previousId }).catch(() => undefined);
+  try { await store.retire({ id: previousId }); }
+  catch (error) {
+    try { reportRetirementFailure?.(error); }
+    catch { /* A reporting failure cannot undo a durable choice. */ }
+  }
 }
 
 async function readJson({ request, maxBytes }: { request: Request; maxBytes: number }): Promise<Body | Response> {

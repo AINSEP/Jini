@@ -360,6 +360,17 @@ describe('watchRunEvents / runWatchCommand', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('reports a rejected watch connection through the structured exit contract', async () => {
+    const deps = exitingDeps();
+    const cause = Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' });
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause }));
+    await expect(watchRunEvents({ baseUrl: 'http://d.example', runId: 'run-1', args: [] }, { ...deps, fetchImpl })).rejects.toThrow(ExitSentinel);
+    expect(deps.exit).toHaveBeenCalledWith({ code: DEFAULT_CLI_EXIT_CODES['daemon-not-running'] });
+    const { error } = JSON.parse(deps.errWritten.join(''));
+    expect(error.code).toBe('daemon-not-running');
+    expect(error.data.diagnostics.join(' ')).toContain('ECONNREFUSED');
+  });
+
   it('does not treat a non-JSON data line as terminal, and keeps streaming', async () => {
     const deps = makeDeps();
     const fetchImpl = vi.fn(async () =>
@@ -596,7 +607,7 @@ describe('shared SSE framing in run watch', () => {
     expect(body.locked).toBe(false);
   });
 
-  it('keeps CLI ownership: terminal early return unlocks without canceling the body', async () => {
+  it('cancels and unlocks the response body after a terminal early return', async () => {
     const deps = makeDeps();
     const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({
@@ -605,8 +616,8 @@ describe('shared SSE framing in run watch', () => {
     const fetchImpl = vi.fn(async () => ({ ok: true, body } as Response));
     await watchRunEvents({ baseUrl: 'http://d.example', runId: 'run-1', args: [] }, { ...deps, fetchImpl });
     expect(deps.written).toEqual(['{"kind":"end"}\n']);
-    expect(body.locked).toBe(false); expect(cancel).not.toHaveBeenCalled();
-    await body.cancel();
+    expect(body.locked).toBe(false);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('rejects a record that exceeds the cap across individually terminated data lines', async () => {

@@ -12,14 +12,14 @@ export const TEXT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   errors: ['operation', 'label', 'level', 'code', 'message', 'stack', 'details', 'attributes', 'diagnostic_message'],
   runs: ['agent_id', 'provider', 'model', 'input_text', 'error_message', 'diagnostic_message', 'error_code', 'tags'],
   turns: ['model', 'input_text', 'output_text', 'reasoning_text', 'error_message', 'diagnostic_message', 'error_code', 'stop_reason', 'cost_source'],
-  tool_calls: ['name', 'input_text', 'output_text', 'diagnostic_message', 'error_class', 'failure_stage', 'bridge_tool_use_id', 'delegated_tool_use_id'],
+  tool_calls: ['name', 'input_text', 'output_text', 'diagnostic_message', 'error_class', 'failure_stage', 'bridge_tool_use_id', 'delegated_tool_use_id', 'child_threads_json'],
   job_runs: ['name', 'queue', 'error_code'],
   run_retries: ['error_code'],
   crashes: ['role', 'app_version', 'reason', 'last_operation', 'error_type', 'error_code', 'locations'],
 };
 
 export const FACT_TEXT = ['origin', 'type', 'code', 'file', 'function_name'] as const;
-const TOOL_LINKS: ReadonlySet<string> = new Set(['bridge_tool_use_id', 'delegated_tool_use_id']);
+const TOOL_LINKS: ReadonlySet<string> = new Set(['bridge_tool_use_id', 'delegated_tool_use_id', 'child_threads_json']);
 
 const JSON_COLUMNS: ReadonlySet<string> = new Set(['attributes', 'details', 'tags', 'locations']);
 

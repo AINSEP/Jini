@@ -234,3 +234,14 @@
 .jini-observability-speed-table td[colspan] {
   white-space: normal;
 }
+
+.jini-observability-overview > button {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.jini-observability-overview-details > summary {
+  margin-bottom: var(--jini-space-2);
+  cursor: pointer;
+}

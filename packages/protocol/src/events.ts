@@ -61,6 +61,14 @@ export interface RunChunkPayload {
 }
 
 export interface RunEndPayload {
+  /** Bounded timings captured by the lifecycle for this attempt, when enabled. */
+  timing?: {
+    readonly startedAt: number;
+    readonly firstTokenAt?: number;
+    readonly approvalWaitMs?: number;
+    readonly tools: readonly { readonly name: string; readonly durationMs: number }[];
+    readonly toolsTruncated?: true;
+  };
   failure?: NonNullable<RunErrorPayload['failure']>;
   code: number | null;
   signal?: string | null;
@@ -150,6 +158,8 @@ export type RunAgentPayload =
       errorMessage?: string;
       /** The call may or may not have run; `@jini-ai/chat` keeps a repeat blocked until verified. */
       outcome?: 'unknown';
+      /** Child threads explicitly associated with this native tool result. */
+      childThreads?: readonly { readonly threadId: string; readonly status?: string }[];
       /** Optional v1 echo hint; only a daemon-verified match may replace content with a note. */
       delegatedToolUseId?: string;
     }
@@ -161,6 +171,7 @@ export type RunAgentPayload =
         cache_read_input_tokens?: number;
         cache_creation_input_tokens?: number;
         reasoning_tokens?: number;
+        total_tokens?: number;
       };
       stopReason?: string;
       costUsd?: number; cumulativeCostUsd?: number; costSessionId?: string; durationMs?: number;
@@ -291,6 +302,8 @@ export interface RunStartupTimingPayload {
 export type RunProtocolEvent =
   | RunEvent<'startup-timing', RunStartupTimingPayload>
   | RunEvent<'start', RunStartPayload>
+  /** The host requested a stop. The subsequent end event carries the actual outcome. */
+  | RunEvent<'stop-requested', Record<string, never>>
   | RunEvent<'agent', RunAgentPayload>
   | RunEvent<'stdout', RunChunkPayload>
   | RunEvent<'stderr', RunChunkPayload>

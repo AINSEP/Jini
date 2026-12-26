@@ -28,7 +28,13 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
     if (!stoppedByShutdown.has(required.runId) || required.status === 'succeeded') return lifecycle.finish(required, optional);
     return lifecycle.finish(
       { runId: required.runId, status: 'failed', code: null, signal: null, resumable: true },
-      optional.sessionRef === undefined ? {} : { sessionRef: optional.sessionRef },
+      {
+        ...(optional.sessionRef === undefined ? {} : { sessionRef: optional.sessionRef }),
+        failure: {
+          code: 'RUN_HOST_SHUTDOWN', nativeEventType: 'host-shutdown', nativeEventText: 'daemon shutdown',
+          ...(optional.sessionRef === undefined ? {} : { nativeThreadId: optional.sessionRef }),
+        },
+      },
     );
   };
   const reporting: RunLifecycle = { ...lifecycle, finish: record };

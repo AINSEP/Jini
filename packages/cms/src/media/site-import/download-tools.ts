@@ -63,7 +63,8 @@ export interface DownloadBindings {
     consume: (staged: StagedMediaFile) => Promise<T> }, options?: { signal?: AbortSignal }) => Promise<T>;
   readonly onProgress?: (input: { scope: string; bytes: number; operationId: string }) => void;
   readonly onSaved?: (input: { scope: string; receipt: DownloadReceipt }) => Promise<void> | void;
-  readonly onRefreshError?: () => void;
+  /** Host diagnostic callback. Treat the error as private and redact it before display or logging. */
+  readonly onRefreshError?: (input: { error: unknown }) => void | Promise<void>;
 }
 
 function invalid(message: string): never { throw new ToolInputError({ message }); }
@@ -338,7 +339,10 @@ async function saveDownload(ports: DownloadBindings, ctx: ToolExecutionContext, 
     } })
     : await ports.withSource({ ...authorization, source, identity: info.identity, signal: ctx.signal, consume });
   try { await ports.onSaved?.({ scope: authorization.scope, receipt }); }
-  catch { ports.onRefreshError?.(); }
+  catch (error) {
+    try { await ports.onRefreshError?.({ error }); }
+    catch { /* A diagnostic failure cannot undo the completed save. */ }
+  }
   return receipt;
 }
 

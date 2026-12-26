@@ -71,7 +71,7 @@ function runSql(context: ReadContext, where: string, active: boolean): string {
       ${ofTurns('sum(t.reasoning_tokens)')} AS reasoning_tokens,
       ${timing.columns}, ${retries} AS retry_count,
       ${firstActivitySql(context)} AS first_activity_ms,
-      ${sinceStart('t.ttft_ms', ' AND t.output_chars > 0')} AS first_text_ms,
+      ${sinceStart('t.ttft_ms')} AS first_text_ms,
       (${childCut('turns')} OR ${childCut('tool_calls')}${context.tables.has('run_retries') ? ` OR ${childCut('run_retries')}` : ''}) AS child_cut
     FROM runs r ${timing.join} WHERE ${where} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?`;
 }

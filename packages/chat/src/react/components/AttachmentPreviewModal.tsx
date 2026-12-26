@@ -88,9 +88,12 @@ function AttachmentPreviewBody({ attachment, preview, useTHook = useT }: Attachm
   }
   // The text status means a cached file was eligible for reading, even if the read failed.
   if (preview.status === 'text' && preview.textLoading) {
-    return <div className="jini-attachment-preview-loading">{t('Loading…')}</div>;
+    return <div className="jini-attachment-preview-loading" role="status">{t('Loading…')}</div>;
   }
   if (preview.status === 'text' && preview.text) {
+    if (preview.text.content === '') {
+      return <p role="status">{t('This file is empty.')}</p>;
+    }
     return <AttachmentTextPane name={attachment.name} text={preview.text} />;
   }
   return <AttachmentMetaCard attachment={attachment} sizeLabel={preview.sizeLabel} readFailed={preview.status === 'text'} />;

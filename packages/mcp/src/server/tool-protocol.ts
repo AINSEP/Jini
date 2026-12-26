@@ -53,7 +53,7 @@ import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { commandRecoveryText, type CommandInputRecovery } from '@jini-ai/core';
 import { buildCommandRecovery, scopeNestedSchemaRefs, type OutputUnit } from '@jini-ai/core/tool-command-validation';
 import { compileToolSchema, inspectCommand } from './command-validation.js';
-import { isCommandRefusal, type CommandRefusal } from './command-refusal.js';
+import { isCommandRefusal } from './command-refusal.js';
 import { isPassthroughContentBlock, parseMcpToolInputSchema, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
 import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
@@ -540,7 +540,7 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
     return includeRefusalRecordIds(commandRecoveryResult({ recovery: error.commandRecovery }), error.recordIds);
   }
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
-    return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
+    return commandRefusalResult({ refusal: error.apiError, ctx });
   }
   if (isDaemonRefusal(error)) return daemonRefusalResult({ error, ctx });
   if (error instanceof ToolInputError) {
@@ -556,7 +556,7 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
   return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
 }
 
-function commandRefusalResult({ refusal, ctx }: { refusal: CommandRefusal; ctx: McpToolContext }): CallToolResult {
+function commandRefusalResult({ refusal, ctx }: { refusal: { code: string; message: string; userAction?: string | undefined }; ctx: McpToolContext }): CallToolResult {
   const options = daemonCallOptions({ ctx });
   const safe = (text: string) => safeDiagnostic({ text }, options);
   const { code, message, userAction } = refusal;

@@ -681,3 +681,23 @@ A plugin with a host-mounted fragment declares `extensions.jini.page.html` in
 `plugin.json`. The generic `registerAgentPluginPageRoutes` registrar in
 `@jini-ai/http-kit/agent-plugin-pages` serves the fragment and the assets listed
 in its `data-assets` attribute using the `html-fragment` readers.
+
+The page declaration supplies the fragment entry point. To list that page in
+the admin sidebar, register an admin panel for the page in the host and set
+the panel's `nav` fields:
+
+- `label` is the sidebar link text. Supply it in the display locale.
+- `icon` is optional inner SVG markup for the host's 18×18 sidebar icon.
+  Supply trusted markup from the host.
+- `group` sets the heading for a top-level link. Omit it for the ungrouped row.
+- `parentId` nests a link under a listed top-level panel. The child follows
+  its parent's group and disappears from the sidebar if the parent is absent.
+- `order` sorts links from lowest to highest within a group. Omitted values
+  sort last, and ties keep registration order. Children sort among siblings.
+- `title` sets the built-in link's title. Use `linkAttributes` for `id`,
+  `className`, `data-*` and `aria-*` metadata. The shell controls `aria-current`.
+- `soon` displays a badge and disables the row. Set `soonPreviewable` alongside
+  `soon` to keep the badge and allow navigation to a preview.
+
+Omit the panel's `nav` entry to keep the page reachable through its route
+without a sidebar link.

@@ -144,7 +144,10 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
   try {
     return {
       ...fatalOf(store),
-      port: createSqliteTraceObservabilityPort({ store }, { ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }), recordDbQueries }),
+      port: createSqliteTraceObservabilityPort({ store }, {
+        ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }), recordDbQueries,
+        recordOutboundFailureText: required.recordOutboundFailureText === true,
+      }),
       droppedWrites: store.droppedWrites,
       dispose: (_required: Record<string, never>) => store.close({}),
     };
