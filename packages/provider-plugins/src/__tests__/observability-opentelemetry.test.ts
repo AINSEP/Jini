@@ -29,17 +29,20 @@ test.each(['Authorization=', 'Authorization=   ', 'Authorization=Bearer first\ns
   assert.throws(() => otlpHeadersOf({ value }), { name: 'TypeError', message: 'headers must be Name=Value pairs separated by commas' });
 });
 
-test("the provider can omit exception text while exporting the error type", async () => {
+test.each([undefined, false])("the provider exports structured exceptions only (includeExceptionText=%s)", async includeExceptionText => {
   const exporter = new InMemorySpanExporter();
   const provider = openTelemetryProvider({ serviceName: "svc", endpoint: "http://collector.test/" }, {
     context: OBSERVABILITY_CONTEXT, scope: hostScope(), exportEnabled: true,
-    spanProcessors: [new SimpleSpanProcessor(exporter)], metricReaders: [], includeExceptionText: false,
+    spanProcessors: [new SimpleSpanProcessor(exporter)], metricReaders: [],
+    ...(includeExceptionText === undefined ? {} : { includeExceptionText }),
   });
   try {
-    provider.port.reportError({ error: new TypeError("private detail"), context: { operation: "work" } });
+    const error = Object.assign(new TypeError("Private detail: violet/amber/four"), { code: "E_WORK" });
+    provider.port.reportError({ error, context: { operation: "work", label: "TypeError" } });
     const [span] = exporter.getFinishedSpans();
     assert.equal(span?.status.code, SpanStatusCode.ERROR);
-    assert.deepEqual(span?.events[0]?.attributes, { "exception.type": "TypeError", "operation.name": "work" });
+    assert.deepEqual(span?.events[0]?.attributes, { "exception.type": "TypeError", "error.code": "E_WORK", "operation.name": "work" });
+    assert.ok(!JSON.stringify([span?.attributes, span?.status, span?.events]).includes("violet/amber/four"));
   } finally {
     await provider.dispose({});
   }
