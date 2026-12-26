@@ -107,20 +107,24 @@ export const getStates = ({ entities }, input) => page(matching(entities, input)
   };
 }), input);
 
+function resourceOption(entity, id, { areas, devices }) {
+  const automation = isAutomation(entity.domain);
+  const optionLabel = automation ? `${entity.name} (can affect multiple devices)` : entity.name;
+  const areaName = id.startsWith('device:')
+    ? roomName(areas, devices.get(entity.deviceId)?.area_id) : entity.areaName;
+  return {
+    kind: 'resource', id, label: optionLabel, areaName,
+    ...(automation ? { warning: 'may-affect-multiple-devices' } : {}),
+  };
+}
+
 export function controlInventory({ areas, devices, entities }, { offset = 0 }) {
   const collections = listAreas({ areas }, { limit: areas.size }).items.map(({ id, name }) => ({ kind: 'collection', id, label: name }));
   const resources = new Map();
   for (const entity of entities) {
     const scope = controlScope(entity);
     if (scope && !resources.has(scope.resource)) {
-      const automation = isAutomation(entity.domain);
-      const optionLabel = automation ? `${entity.name} (can affect multiple devices)` : entity.name;
-      const areaName = scope.resource.startsWith("device:")
-        ? roomName(areas, devices.get(entity.deviceId)?.area_id) : entity.areaName;
-      resources.set(scope.resource, {
-        kind: 'resource', id: scope.resource, label: optionLabel, areaName,
-        ...(automation ? { warning: 'may-affect-multiple-devices' } : {}),
-      });
+      resources.set(scope.resource, resourceOption(entity, scope.resource, { areas, devices }));
     }
   }
   const { items, nextOffset } = page([...collections, ...resources.values()], { offset, limit: 16 });
