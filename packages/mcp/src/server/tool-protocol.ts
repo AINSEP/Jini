@@ -60,6 +60,7 @@ import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, readDaemonRe
 import { bestEffort, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { withSupportReference } from './support-reference.js';
 import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
 
 const observerLogger = createConsoleLogger({ prefix: 'mcp' });
@@ -564,7 +565,7 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
       reference: errorId === UNAVAILABLE_ERROR_ID ? undefined : errorId,
     }) });
   }
-  return errorResult({ message: errorId === UNAVAILABLE_ERROR_ID ? 'The tool could not finish.' : `The tool could not finish. Share the error reference with support. (error ${errorId})` });
+  return errorResult({ message: withSupportReference({ message: 'The tool could not finish.', errorId }) });
 }
 
 function commandRefusalResult({ refusal, ctx }: { refusal: { code: string; message: string; userAction?: string | undefined }; ctx: McpToolContext }): CallToolResult {
