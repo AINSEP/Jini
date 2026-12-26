@@ -146,7 +146,7 @@ it('migrates legacy memory by its owned trigger and keeps host schema versions i
     expect(legacy.prepare('SELECT host_data FROM procedures').get()).toEqual({ host_data: 'host content' });
     expect(legacy.pragma('user_version', { simple: true })).toBe(73);
     migrateMemory(legacy);
-    expect(legacy.prepare('SELECT id FROM mem_migrations').all()).toEqual([{ id: 1 }]);
+    expect(legacy.prepare('SELECT id FROM mem_migrations').all()).toEqual([{ id: 1 }, { id: 2 }]);
   } finally {
     legacy.close();
   }

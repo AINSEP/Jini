@@ -1274,7 +1274,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/memory` | Durable indexed Markdown notes, extraction-attempt logs, verification scorecards and verification logs. | `createNoteStore`, `createExtractionLog`, `enforceVerify`, `createVerifyLog` |
-| `@jini-ai/memory/records` | Notes and procedure contracts and trusted chat instructions for recall, capture and correction. | `MemoryRecord`, `SaveMemory`, `MEMORY_CHAT_INSTRUCTIONS` | universal | none yet |
+| `@jini-ai/memory/records` | Typed notes and procedure contracts and trusted chat instructions for recall, capture and correction. | `MemoryField`, `MemoryRecord`, `SaveMemory`, `MEMORY_CHAT_INSTRUCTIONS` | universal | none yet |
 | `@jini-ai/memory/records/sqlite` | Search, edit, trash and restore notes and procedures on a borrowed, private SQLite connection with FTS5. | `createSqliteMemoryStore`, `migrateMemory` | node | none yet |
 | `@jini-ai/memory/records/tools` | Shared memory search, read, save, delete and restore registrations. | `buildMemoryRegistrations` | node | none yet |
 | `@jini-ai/memory/records/react` | Mountable memory and trash page over an injected host API. | `MemoryRecordsPage`, `MemoryAdminApi`, `MemoryAdminKit` | browser | none yet |

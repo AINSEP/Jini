@@ -4,6 +4,7 @@ import type {
   BrowseMemory, MemoryHit, MemoryRecord, MemoryRef, MemorySummary, MemoryType, SaveMemory, SaveNote,
 } from './index.js';
 import { migrateMemory } from './schema.js';
+import { buildFieldStore } from './field-store.js';
 import {
   appScope, authorId, browseOffset, invalid, memoryType, nonblank, parseSave, queryMatch, resultLimit,
 } from './validation.js';
@@ -13,7 +14,7 @@ export { migrateMemory } from './schema.js';
 export type MemorySqliteDb = Pick<SqliteSyncClient, 'exec' | 'prepare' | 'transaction'>;
 
 type SqlValue = string | number | null;
-type RecordRow<T extends MemoryRecord = MemoryRecord> = T extends MemoryRecord ? Omit<T, 'tags'> & { tags: string } : never;
+type RecordRow<T extends MemoryRecord = MemoryRecord> = T extends MemoryRecord ? Omit<T, 'tags' | 'fields'> & { tags: string } : never;
 
 function projection(type: MemoryType): string {
   const common = `'${type}' AS type, id, title, tags, app_id AS appId, created_by AS createdBy,
@@ -25,7 +26,7 @@ function projection(type: MemoryType): string {
 
 function decode(row: RecordRow | undefined, message: string): MemoryRecord {
   if (!row) return invalid(message);
-  return { ...row, tags: JSON.parse(row.tags) as string[] };
+  return { ...row, fields: [], tags: JSON.parse(row.tags) as string[] };
 }
 
 function buildSearch(db: MemorySqliteDb) {
@@ -131,28 +132,48 @@ function setDeleted(db: MemorySqliteDb, ref: MemoryRef, deleting: boolean): Memo
 }
 
 /** Borrow one host-owned local connection. All writes and their index updates are atomic. */
-export function createSqliteMemoryStore({ db }: { db: MemorySqliteDb }) {
+export function createSqliteMemoryStore({ db, timeZone = 'UTC' }: { db: MemorySqliteDb; timeZone?: string }) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone });
+  } catch {
+    return invalid('timeZone must identify a valid host time zone.');
+  }
   migrateMemory(db);
+  const fields = buildFieldStore(db, timeZone);
+  const recordKey = db.prepare<[MemoryType, string], { key: number }>('SELECT record_key AS key FROM mem_records WHERE type = ? AND id = ?');
+  const hydrate = (record: MemoryRecord): MemoryRecord => ({
+    ...record, fields: fields.read(recordKey.get(record.type, record.id)!.key),
+  });
   return {
     search: buildSearch(db),
     list: buildBrowse(db),
-    read: (ref: MemoryRef, { includeDeleted = false } = {}) => selectRecord(db, ref, includeDeleted),
+    listFields: fields.listDefinitions,
+    read: (ref: MemoryRef, { includeDeleted = false } = {}) => db.transaction(() => hydrate(selectRecord(db, ref, includeDeleted))).deferred(),
     save(input: SaveMemory, { createdBy }: { createdBy: string }): MemoryRecord {
       const validated = parseSave({ ...input });
-      return validated.id === undefined
-        ? decode(insertRecord(db, validated, randomUUID(), authorId(createdBy), false), 'Memory record could not be created.')
-        : updateRecord(db, validated, validated.id);
+      return db.transaction(() => {
+        const record = validated.id === undefined
+          ? decode(insertRecord(db, validated, randomUUID(), authorId(createdBy), false), 'Memory record could not be created.')
+          : updateRecord(db, validated, validated.id);
+        fields.replace(recordKey.get(record.type, record.id)!.key, input.fields);
+        return hydrate(record);
+      }).immediate();
     },
-    delete: (ref: MemoryRef) => setDeleted(db, ref, true),
-    restore: (ref: MemoryRef) => setDeleted(db, ref, false),
+    delete: (ref: MemoryRef) => db.transaction(() => hydrate(setDeleted(db, ref, true))).immediate(),
+    restore: (ref: MemoryRef) => db.transaction(() => hydrate(setDeleted(db, ref, false))).immediate(),
     useProcedure(id: string): MemoryRecord {
-      return decode(db.prepare<[number, string], RecordRow>(`
+      return hydrate(decode(db.prepare<[number, string], RecordRow>(`
         UPDATE mem_records SET last_used_at = max(COALESCE(last_used_at, 0), ?)
         WHERE type = 'procedure' AND id = ? AND deleted_at IS NULL RETURNING ${projection('procedure')}
-      `).get(Date.now(), nonblank(id, 'id', 200)), 'Active procedure not found.');
+      `).get(Date.now(), nonblank(id, 'id', 200)), 'Active procedure not found.'));
     },
     importNote(input: Omit<SaveNote, 'id'>, { id, createdBy }: { id: string; createdBy: string }): boolean {
-      return insertRecord(db, parseSave({ ...input }), nonblank(id, 'id', 200), authorId(createdBy), true) !== undefined;
+      return db.transaction(() => {
+        const record = insertRecord(db, parseSave({ ...input }), nonblank(id, 'id', 200), authorId(createdBy), true);
+        if (!record) return false;
+        fields.replace(recordKey.get('note', record.id)!.key, input.fields);
+        return true;
+      }).immediate();
     },
   };
 }

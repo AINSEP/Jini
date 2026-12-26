@@ -1,3 +1,7 @@
+import type { MemoryField } from './field-types.js';
+
+export * from './field-types.js';
+
 /** Browser-safe contracts for the host's private memory database. */
 export const MEMORY_TYPES = ['note', 'procedure'] as const;
 export const NOTE_KINDS = ['preference', 'location', 'note'] as const;
@@ -20,6 +24,7 @@ export interface MemoryHit extends MemorySummary {
 }
 
 interface RecordMetadata extends MemorySummary {
+  readonly fields: readonly MemoryField[];
   readonly tags: readonly string[];
   readonly createdBy: string;
   readonly createdAt: number;
@@ -45,6 +50,7 @@ export type MemoryRecord = MemoryNote | MemoryProcedure;
 
 interface SaveFields {
   readonly id?: string | undefined;
+  readonly fields?: readonly MemoryField[] | undefined;
   readonly title?: string | undefined;
   readonly tags?: readonly string[] | undefined;
   readonly appId?: string | null | undefined;

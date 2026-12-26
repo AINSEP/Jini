@@ -1,4 +1,5 @@
 import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
+import { FIELD_MIGRATION } from './field-store.js';
 
 type MigrationDb = Pick<SqliteSyncClient, 'exec' | 'prepare' | 'transaction'>;
 
@@ -98,5 +99,5 @@ export function migrateMemory(db: MigrationDb): void {
       connection.exec(RECORDS + TRIGGERS);
       migrateLegacy(connection);
     },
-  }]);
+  }, FIELD_MIGRATION]);
 }

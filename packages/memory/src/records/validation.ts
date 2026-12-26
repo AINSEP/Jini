@@ -15,7 +15,7 @@ export function memoryType(value: unknown): MemoryType {
   return invalid('type must be note or procedure.');
 }
 
-function text(value: unknown, field: string, max: number): string {
+export function text(value: unknown, field: string, max: number): string {
   if (typeof value !== 'string') return invalid(`${field} must be a string.`);
   if (value.length > max) return invalid(`${field} must be at most ${max} characters.`);
   if (value.includes('\0')) return invalid(`${field} must not contain NUL characters.`);
@@ -27,7 +27,7 @@ export function nonblank(value: unknown, field: string, max: number): string {
   return result.trim() || invalid(`${field} must not be blank.`);
 }
 
-function safeValue(value: string): string {
+export function safeValue(value: string): string {
   if (redactSecrets({ input: value }, { redactPii: false }) !== value) {
     return invalid('Memory cannot store API keys, tokens or other credentials. Remove the credential and try again.');
   }
