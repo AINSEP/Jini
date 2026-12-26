@@ -18,7 +18,7 @@ import { arg, defineTool, isNonArrayRecord, ToolInputError, type ToolDescriptor 
 import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, inputSignature, MAX_SIGNATURE_BYTES, toolCallText } from '@jini-ai/core/tool-call-text';
 import type { CallToolResult } from '../adapters/sdk-wire.js';
 import { META_TOOLS } from '../command-meta.js';
-import type { SurfaceCommand, ToolCatalogBinding, ToolCatalogHit, ToolCatalogSearchResponse, UnavailableTool } from '../command-surface-types.js';
+import type { SurfaceCommand, ToolCatalogBinding, ToolCatalogDescriptor, ToolCatalogHit, ToolCatalogSearchResponse, UnavailableTool } from '../command-surface-types.js';
 import { inspectCommand } from '../command-validation.js';
 import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
@@ -357,7 +357,8 @@ function createBoundSearch({ bindingFor, options }: { bindingFor: BindingFor; op
       if (hits == null) throw new ToolInputError({ message: options.unavailableReason ?? 'No tool catalog is configured.' });
       return searchResult({ query, hits, previews: await Promise.all(hits.map(async hit => projectCatalogHit({
         hit, ctx,
-        inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),
+        inputSchema: hit.inputSchema ?? (boundedSignature(hit) === undefined && hit.parentToolId === undefined
+          ? (await binding.describe({ id: hit.id }))?.inputSchema : undefined),
       }))) });
     },
   };
@@ -406,8 +407,17 @@ function projectCatalogHit({ hit, inputSchema, ctx }: { hit: ToolCatalogHit; inp
     ...(sideEffects === undefined ? {} : { sideEffects }),
     ...(isBoundedSignature(signature) ? { signature } : {}),
     ...(metadata === undefined ? {} : { metadata }),
+    ...(hit.parentToolId === undefined ? {} : { parentToolId: hit.parentToolId }),
     // Status may contain diagnostic URLs or host credentials, so use the shared boundary redactor.
     ...(unavailableReason === undefined ? {} : { unavailableReason: safeDiagnostic({ text: unavailableReason }, daemonCallOptions({ ctx })) }),
+  };
+}
+
+function memberDescription({ parentCall, ...data }: ToolCatalogDescriptor) {
+  if (!parentCall) return undefined;
+  return {
+    ...describeFields(data, false), parentToolId: parentCall.toolId, callAs: 'gateway',
+    call: toolCallText({ toolId: parentCall.toolId }, { input: parentCall.input, readOnly: data.readOnly === true }),
   };
 }
 
@@ -419,6 +429,8 @@ function createBoundDescribe({ bindingFor, options }: { bindingFor: BindingFor; 
       const id = requireString({ value: args.id, name: 'id' });
       const data = await bindingFor(ctx).describe({ id });
       if (data?.id !== id) throw new ToolInputError({ message: options.unavailableReason ?? `Tool '${id}' was not found` });
+      const member = memberDescription(data);
+      if (member) return member;
       const status = data.unavailableReason === undefined ? {} : {
         unavailableReason: safeDiagnostic({ text: data.unavailableReason }, daemonCallOptions({ ctx })),
       };
