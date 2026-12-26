@@ -46,7 +46,9 @@ function withGlobalFlag(flags: string): string {
 // longer backtrack against each other across long whitespace.
 // A quoted value inside brackets (`={"x"}`, `: ["x"]`) belongs to the wrapped rules, so every rule that
 // would stop at its quote skips it.
-const NOT_WRAPPED = String.raw`(?!(?<=[:=]\s{0,64})${VALUE_OPENERS}\\?["'])`;
+const NOT_WRAPPED = String.raw`(?!(?<=[:=]\s{0,64})${VALUE_OPENERS}\\*["'])`;
+// Deep serialized values have an owner before the bare auth and assignment rules run.
+const NOT_DEEP_QUOTED = String.raw`(?!\\{2,}["'])`;
 // An unquoted run that ends at a quote which opens a string (`String("x")`, `value:"x"`, `b"x"`) takes
 // that string too, to its closing quote or the end of the line. A quote after anything else closes one.
 const OPENS_STRING = String.raw`(?:[\[({<:]|=\s{0,8}[bBfFrRuU@$]{1,2})`;
@@ -55,7 +57,7 @@ const OPENS_STRING = String.raw`(?:[\[({<:]|=\s{0,8}[bBfFrRuU@$]{1,2})`;
 const OPENED_STRING = String.raw`(?:(?<=${OPENS_STRING})(?:"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"?` +
   String.raw`|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'?)` +
   String.raw`|(?<=${OPENS_STRING}\\)["'][^\\\r\n]*(?:\\(?!["'])[^\\\r\n]*)*(?:\\["'])?)?`;
-const AUTH_VALUE = String.raw`${NOT_WRAPPED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))(?!\\["'])[^\s"'),;])+${OPENED_STRING}`;
+const AUTH_VALUE = String.raw`${NOT_WRAPPED}${NOT_DEEP_QUOTED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))(?!\\["'])[^\s"'),;])+${OPENED_STRING}`;
 const DIGEST_PARAMETER = String.raw`[\w-]+[ \t]*=[ \t]*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"',;}]+)`;
 const DIGEST_AUTH_HEADER_RE = new RegExp(
   String.raw`(?<![a-z0-9-])(${AUTH_HEADER_NAMES})(\s*(?:["']\s*)?[:=]\s*["']?)(Digest[ \t]+)${DIGEST_PARAMETER}(?:,[ \t]*${DIGEST_PARAMETER})*`, 'gi',
@@ -74,7 +76,7 @@ const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 function assignmentRule(keep: string): BuiltInRule {
   return {
     kind: "labeled_secret",
-    pattern: new RegExp(String.raw`${WHOLE_NAME.start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, WHOLE_NAME.flags),
+    pattern: new RegExp(String.raw`${WHOLE_NAME.start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\+["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, WHOLE_NAME.flags),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   };
 }
@@ -102,8 +104,21 @@ function quotedAssignmentRules(keep: string, { start, flags, wrapped, within, ne
     // The same inside a JSON string, where each quote arrives as `\"`.
     rule(String.raw`(\\(["']))`, String.raw`[^\\\r\n]+|\\\\(?:\\["'])?|\\(?!\4)[^\\\r\n]?`,
       String.raw`[^\\\r\n]*(?:\\(?!\4)[^\r\n][^\\\r\n]*)*`, 5),
+    // A repeatedly serialized value closes only at a quote with the same backslash run.
+    // Consume each other run whole so its suffix cannot look like the delimiter.
+    rule(String.raw`(\\{2,}["'])`, String.raw`[^\\\r\n]+|(?!\3)\\+(?!\\)`,
+      String.raw`[^\\\r\n]*(?:(?!\3)\\+(?!\\)[^\\\r\n]*)*`, 4),
   ];
 }
+
+// Run before any rule that could consume the backslashes as an unquoted value. The label may
+// itself be escaped, or the value may follow brackets. Leave an object's opening key readable.
+const DEEP_ASSIGNMENT_RULES = quotedAssignmentRules("", {
+  start: String.raw`(?<![a-z0-9])((?:${LABELED_SECRET_LABELS}|${AUTH_HEADER_NAMES}|(?:set-)?cookie)(?:\\*["'])?)(\s*[:=]\s*(?:${VALUE_OPENERS})?)(?=\\{2,}["'])`,
+  flags: "gi",
+  wrapped: true,
+  needs: /(?<!\\)\\{2,}["']/,
+});
 
 /** Unquoted values under a camel-case name. Glued to `=`, any value but a switch or small count is taken.
  * Spaced or after `:` it must be one long word that does not read as a call or member reference. */
@@ -169,6 +184,7 @@ const STRICT_ONLY_RULES: readonly BuiltInRule[] = [
  */
 const REDACTION_RULES: readonly BuiltInRule[] = [
   PRIVATE_KEY_RULE,
+  ...DEEP_ASSIGNMENT_RULES,
   {
     kind: "auth_header",
     // Digest carries several quoted credentials; consume the complete list before the one-token
@@ -199,7 +215,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
   {
     kind: "auth_header",
     pattern: new RegExp(
-      String.raw`(?<![a-z0-9-])((?:set-)?cookie)(\s*[:=]\s*)${NOT_WRAPPED}(?!\[REDACTED)[^\s"'),;]+(?:;\s*[^\s"'),;]+)*${OPENED_STRING}`, "gi",
+      String.raw`(?<![a-z0-9-])((?:set-)?cookie)(\s*[:=]\s*)${NOT_WRAPPED}${NOT_DEEP_QUOTED}(?!\[REDACTED)[^\s"'),;]+(?:;\s*[^\s"'),;]+)*${OPENED_STRING}`, "gi",
     ),
     replacement: `$1$2[REDACTED:auth_header]`,
   },
@@ -270,7 +286,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // the 4-character `must`, and `token expired at ...` has no colon at all.
     // Match the whole key; multi-word labels above additionally require an opaque value.
     pattern: new RegExp(
-      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|(?!\\[REDACTED)[^\\s"',;}]{12,}${OPENED_STRING})`,
+      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)[^\\s"',;}]{12,}${OPENED_STRING})`,
       "gi",
     ),
     replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,

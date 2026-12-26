@@ -2,10 +2,11 @@
  * @module core/redaction-label-names
  *
  * Which names count as a secret label: the label itself, or a longer name that ends in it after
- * `_`, `-` or a camel-case step (`db_password`, `--api-key`, `dbPassword`). A label in the middle
- * of a name (`PASSWORD_MIN_LENGTH`) or glued inside a word (`monkey`) never counts.
+ * `_`, `-` or a camel-case step (`db_password`, `--api-key`, `dbPassword`). Known compound names and
+ * deployment qualifiers are part of the vocabulary. Arbitrary substrings such as `key` in `monkey`
+ * and policy fields such as `PASSWORD_MIN_LENGTH` stay readable.
  */
-import { SECRET_FIELD_ENDING_RE } from './redaction-patterns.js';
+import { COMPOUND_SECRET_LABEL_RE, SECRET_FIELD_ENDING_RE } from './redaction-patterns.js';
 
 export type SecretNamePosition = 'whole' | 'ending';
 
@@ -19,12 +20,20 @@ function startsNamePart(text: string, index: number): boolean {
   return /[a-z0-9]/.test(before) || (/[A-Z]/.test(before) && /[a-z]/.test(text.charAt(index + 1)));
 }
 
+/** Recognize known glued names, with the same value rules as their separated spelling. */
+export function compoundEnding(label: string): string | undefined {
+  return COMPOUND_SECRET_LABEL_RE.test(label) ? /(?:password|passwd|pwd|token)$/i.exec(label)?.[0] : undefined;
+}
+
 /** Where a label found at `index` sits in its name; undefined when it is not a label. `open` and
  * `close` are the quotes around it: a whole label must have the same on both sides. O(1). */
-export function secretNamePosition({ text, index, open = '', close = '' }: {
-  text: string; index: number; open?: string | undefined; close?: string | undefined;
+export function secretNamePosition({ text, index, label = '', open = '', close = '' }: {
+  text: string; index: number; label?: string | undefined; open?: string | undefined; close?: string | undefined;
 }): SecretNamePosition | undefined {
-  if (!/[\w-]/.test(text.charAt(index - 1))) return open === close ? 'whole' : undefined;
+  if (!/[\w-]/.test(text.charAt(index - 1))) {
+    if (open !== close) return undefined;
+    return compoundEnding(label) ? 'ending' : 'whole';
+  }
   return open === '' && startsNamePart(text, index) ? 'ending' : undefined;
 }
 
@@ -35,11 +44,24 @@ export function secretFieldLabel({ key }: { key: string }): { label: string; pos
   for (let match = ending.exec(key); match; match = ending.exec(key)) {
     const label = match[0];
     // A bare `key` is judged by the shape of its value, never as a whole label here.
-    if (match.index === 0) return label.toLowerCase() === 'key' ? undefined : { label, position: 'whole' };
-    if (startsNamePart(key, match.index)) return { label, position: 'ending' };
+    if (label.toLowerCase() === 'key' && match.index === 0) return undefined;
+    const terminal = compoundEnding(label);
+    if (match.index === 0 && !terminal) return { label, position: 'whole' };
+    if (match.index === 0 || startsNamePart(key, match.index)) return { label: terminal ?? label, position: 'ending' };
     ending.lastIndex = match.index + 1;
   }
   return undefined;
+}
+
+// Whitespace is a value separator only after a complete long option. A bare label in prose and
+// an option followed by another option or an assignment separator have no value to mask here.
+const LONG_OPTION_VALUE_RE = /(?<!\S)--([a-z][\w-]*)[ \t]+(?=[^ \t\r\n=:])(?!--)/gi;
+
+export function* secretFlagValues(text: string): Generator<{ index: number; start: number }> {
+  if (!text.includes('--')) return;
+  for (const match of text.matchAll(LONG_OPTION_VALUE_RE)) {
+    if (secretFieldLabel({ key: match[1]! })) yield { index: match.index, start: match.index + match[0].length };
+  }
 }
 
 // What a longer name ending in a label often holds instead of a secret.

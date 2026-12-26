@@ -198,15 +198,23 @@ export function looksLikeKeySecret(value: string): boolean {
   // Require diversity so long repeated labels and ordinary identifiers survive.
   return /^[A-Za-z0-9_+/-]{32,}={0,2}$/.test(value) && new Set(value).size >= 16;
 }
-const RUNTIME_SECRET_LABELS = `${SERIALIZED_SECRET_LABELS}|(?<![?&])key`;
+// Qualifiers that identify a stored value or deployment. Other suffixes describe policy or metadata.
+const QUALIFIED_SECRET_LABELS = `(?:${SERIALIZED_SECRET_LABELS})[-_](?:value|prod(?:uction)?|staging|dev(?:elopment)?|test)`;
+const COMPOUND_SECRET_LABELS = '(?:db|database)(?:[ ]?password|[ ]?passwd|[ ]?pwd)|api[ ]?token|session[ ]?token';
+export const COMPOUND_SECRET_LABEL_RE = new RegExp(`^(?:${COMPOUND_SECRET_LABELS})$`, 'i');
+const SPACED_SECRET_LABELS = '(?:access|refresh|id|auth) token|(?:client|signing|webhook) secret|(?:private|access|secret) key';
+const FIELD_SECRET_LABELS = `${QUALIFIED_SECRET_LABELS}|${COMPOUND_SECRET_LABELS}|${SPACED_SECRET_LABELS}|${SERIALIZED_SECRET_LABELS}`;
+const RUNTIME_SECRET_LABELS = `${FIELD_SECRET_LABELS}|(?<![?&])key`;
+// Read matching JSON-escaped quotes at any depth. A backslash run can only start once.
+const LABEL_QUOTE = String.raw`(?:(?<!\\)\\+)?["']`;
 // Structured fields contain the name alone, with no surrounding prose or URL separators. This finds
 // the label that such a name consists of or ends in; redaction-label-names judges where it starts.
-export const SECRET_FIELD_ENDING_RE = new RegExp(`(?:${SERIALIZED_SECRET_LABELS}|key)$`, 'gi');
+export const SECRET_FIELD_ENDING_RE = new RegExp(`(?:${FIELD_SECRET_LABELS}|key)$`, 'gi');
 // A label may end a longer name, so there is no boundary test here: every match must be passed to
 // secretNamePosition. An opening quote is taken only when the same quote closes the label, so that
 // `"password=x` is still read from the label itself. A quoted name may sit in brackets (`h["cookie"]`).
 export const MASK_AWARE_LABELED_SECRET_RE = new RegExp(
-  `(?:(["'])(?=(?:${RUNTIME_SECRET_LABELS})\\1))?(${RUNTIME_SECRET_LABELS})(["']?)(?:(?<=["'])\\]|\\\\["']\\])?\\s*[:=]\\s*`
+  `(?:(${LABEL_QUOTE})(?=(?:${RUNTIME_SECRET_LABELS})\\1))?(${RUNTIME_SECRET_LABELS})((?:${LABEL_QUOTE})?)(?:(?<=[\"'])\\])?\\s*[:=]\\s*`
     + `(?!Bearer\\s+\\S)(?!${GENERATED_MARKER}[;&])((?!&)\\S)`,
   'gi',
 );

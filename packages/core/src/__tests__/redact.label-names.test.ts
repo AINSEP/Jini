@@ -120,6 +120,35 @@ describe('@jini-ai/core — redact — a secret label ending a longer name', () 
     expect(redact(`db_password=${quote}${value} ${second}`)).toBe(`db_password=${quote}${MASK}${quote}`);
   });
 
+  it.each([
+    { input: `credential refresh secret_value=${value} status=failed`, expected: `credential refresh secret_value=${MASK} status=failed` },
+    { input: `environment password_prod=${value}`, expected: `environment password_prod=${MASK}` },
+    { input: `command: connect --db-password "${value} ${second}" --port 5432`, expected: `command: connect --db-password "${MASK}" --port 5432` },
+    { input: `command: connect --password ${value} --port 5432`, expected: `command: connect --password ${MASK} --port 5432` },
+    { input: `connection rejected dbpassword=${value}`, expected: `connection rejected dbpassword=${MASK}` },
+    { input: `Access Token: ${value}`, expected: `Access Token: ${MASK}` },
+    { input: 'rules password_policy=strict password_min_length=8 token_type=bearer', expected: 'rules password_policy=strict password_min_length=8 token_type=bearer' },
+    { input: 'command: connect --password --help', expected: 'command: connect --password --help' },
+    { input: 'Access Token: should be rotated', expected: 'Access Token: should be rotated' },
+  ])('masks credentials in diagnostic text and preserves the surrounding fields', ({ input, expected }) => {
+    expect(redact(input)).toBe(expected);
+    expect(redact(expected)).toBe(expected);
+  });
+
+  it.each([3, 7, 15])('masks an escaped value between quotes preceded by %i backslashes', (depth) => {
+    const quote = String.fromCharCode(92).repeat(depth) + '"';
+    const input = `password=${quote}${value} ${second}${quote} status=failed`;
+    const expected = `password=${quote}${MASK}${quote} status=failed`;
+    expect(redact(input)).toBe(expected);
+    expect(redact(expected)).toBe(expected);
+    expect(redact(`{${quote}password${quote}:${quote}${value} ${second}${quote}}`))
+      .toBe(`{${quote}password${quote}:${quote}${MASK}${quote}}`);
+  });
+
+  it.each(['secret_value', 'password_prod', 'dbpassword', 'Access Token'])('masks the structured field %s', (name) => {
+    expect(redactValue({ value: { [name]: value } })).toEqual({ [name]: MASK });
+  });
+
   it('keeps a supplied secret that spells a longer label name readable as a label', () => {
     expect(redactSecrets({ input: assign('db_password') }, { exactSecrets: ['password'] }))
       .toBe(assign('db_password', MASK));
