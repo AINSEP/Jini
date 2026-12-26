@@ -340,6 +340,14 @@ test("delete: a run aborted while the confirmed delete re-checks permission is a
   assert.equal(fixture.saves.count, 0);
 });
 
+test("pause: a run aborted during the permission check leaves the subscription active", async () => {
+  const fixture = await makeFixture();
+  const controller = new AbortController();
+  fixture.deps.authorize = async () => { controller.abort(); return { allowed: true, reason: "matched" }; };
+  await assert.rejects(caller(fixture)("webhooks_pause_subscription", { subscriptionId: "sub-1" }, controller.signal));
+  assert.equal(fixture.saves.count, 0);
+});
+
 test("delete: a storage failure during the confirmed delete reaches the caller unchanged, not as a confirmation conflict", async () => {
   const fixture = await makeFixture("confirm");
   const failure = new Error("storage offline");
