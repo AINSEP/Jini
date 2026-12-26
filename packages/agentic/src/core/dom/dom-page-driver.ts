@@ -681,6 +681,8 @@ function createDomWriteOperations(
           + `select a different option instead of deselecting "${normalizeAgentLabel({ raw: option }).text}"`,
         );
       } else {
+        // The previous value assignment used the same prototype-setter dance as `fill`, for the same reason:
+        // React tracks the previous value on the node and ignores a change event whose value it believes it already has.
         // Select the resolved option itself, since multiple options can share a value.
         control.selectedIndex = match.index;
       }

@@ -24,7 +24,13 @@ export function revealDomElement({ element }: { element: Element }): void {
   if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-// Drivers can share a page. Finish the previous marker before capturing the next baseline.
+/**
+ * Active markers keyed by element, so re-highlighting the same element restarts rather than
+ * stacks — and carrying the styling to put back, which must be captured once before each
+ * highlight. Re-reading the element on a restart before restoring would snapshot the marker itself, and the
+ * element would keep it forever: a capability classified `read` precisely because it is
+ * transient would permanently change how someone's page looks.
+ */
 const highlights = new WeakMap<HTMLElement, {
   timer: ReturnType<typeof setTimeout>;
   restore: () => void;
@@ -82,15 +88,18 @@ export function createDomVisualOperations(
       // `page-executor.ts` unconditionally reports the highlight as successful — a guaranteed
       // false positive with no way for the caller to tell. Refusing makes that visible instead.
       if (!(element instanceof HTMLElement)) throw new Error(`"${handle}" is not highlightable`);
+      // Embedded DOMs may omit scrolling; highlighting must still restore its styles.
       // Scroll before touching the previous timer or styles in case scrolling throws.
       revealDomElement({ element });
       const active = highlights.get(element);
       if (active !== undefined) {
         clearTimeout(active.timer);
+        // Restore the last capture on a restart; see the map's own doc for what re-reading would cost.
         active.restore();
       }
       const restore = markElement(element);
       const timer = setTimeout(() => {
+        // Restore what was there rather than clearing: the element may have had its own outline.
         restore();
         highlights.delete(element);
       }, durationMs);
