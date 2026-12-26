@@ -104,7 +104,7 @@ function syncInputs(root: HTMLElement, s: ConsentState): void {
 export const waiting = ({ state }: { state: ConsentState }, _optional: Record<string, never> = {}) => OPTIONAL.some(c => state.choices[c] && !state.allowed[c]);
 
 /** Wire #jini-consent (renderBanner's markup) to the public API. @complexity O(1) per click. */
-export function bindBanner({ api, doc }: { api: JiniConsentApi; doc: Document }): void {
+export function bindBanner({ api, doc }: { api: JiniConsentApi; doc: Document }): (() => void) | undefined {
   const root = doc.getElementById('jini-consent');
   if (!root) return;
   const alert = root.querySelector<HTMLElement>('[data-consent-error]');
@@ -113,17 +113,22 @@ export function bindBanner({ api, doc }: { api: JiniConsentApi; doc: Document })
     if (alert) alert.hidden = !waiting({ state: s });
     if (!waiting({ state: s })) show(false);
   };
+  const binding = new (doc.defaultView?.AbortController ?? AbortController)();
+  const { signal } = binding;
   root.addEventListener('click', event => {
     const action = (event.target as Element).closest?.<HTMLElement>('[data-consent-action]')?.dataset.consentAction;
     if (!action) return;
     event.preventDefault();
-    void api.set({ action: action as ConsentAction }, { choices: readPicked(root) }).then(settle);
-  });
-  root.addEventListener('keydown', event => { if (event.key === 'Escape' && api.get().status === 'set') show(false); });
-  doc.addEventListener(OPEN_EVENT, () => { syncInputs(root, api.get()); show(true); root.querySelector('button')?.focus(); });
-  api.subscribe({ listener: s => { syncInputs(root, s); if (alert && !alert.hidden && !waiting({ state: s })) settle(s); } });
+    void api.set({ action: action as ConsentAction }, { choices: readPicked(root) }).then(state => {
+      if (!signal.aborted) settle(state);
+    });
+  }, { signal });
+  root.addEventListener('keydown', event => { if (event.key === 'Escape' && api.get().status === 'set') show(false); }, { signal });
+  doc.addEventListener(OPEN_EVENT, () => { syncInputs(root, api.get()); show(true); root.querySelector('button')?.focus(); }, { signal });
+  const unsubscribe = api.subscribe({ listener: s => { syncInputs(root, s); if (alert && !alert.hidden && !waiting({ state: s })) settle(s); } });
   syncInputs(root, api.get());
   show(api.get().status === 'pending');
+  return () => { binding.abort(); unsubscribe(); };
 }
 
 /** Declared frame purposes share the script permission check. Withdrawal unloads first, then reloads.
