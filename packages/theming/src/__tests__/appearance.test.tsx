@@ -98,3 +98,12 @@ it('names the id when two tabs share one', () => {
   expect(() => render(<Appearance state={systemState} client={client} resolvedScheme="light"
     extraTabs={[{ id: 'themes', label: 'Again', content: null }]} />)).toThrow('"themes" is used twice');
 });
+
+it('lets keyboard users focus a panel containing only text', () => {
+  render(<Appearance state={systemState} client={client} resolvedScheme="light" tab="info"
+    extraTabs={[{ id: 'info', label: 'Information', content: <p>Appearance settings</p> }]} />);
+  const panel = screen.getByRole('tabpanel', { name: 'Information' });
+  expect(panel.tabIndex).toBe(0);
+  panel.focus();
+  expect(document.activeElement).toBe(panel);
+});
