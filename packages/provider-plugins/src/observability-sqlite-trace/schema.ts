@@ -1,3 +1,4 @@
+import { ensureMachineLoadColumns } from './signal-tables.js';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { SqliteTraceDatabase } from './contract.js';
 import { ensureWithheldIndexes, ensureWithheldSchema } from './withheld-schema.js';
@@ -275,6 +276,7 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   await ensureTurnColumns(db);
   await ensureErrorColumns(db);
   await ensureDiagnosticColumns(db);
+  await ensureMachineLoadColumns(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session

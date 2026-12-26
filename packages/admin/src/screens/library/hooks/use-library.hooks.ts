@@ -8,6 +8,7 @@ import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import {
   LIBRARY_KEYS,
   LIBRARY_MAX_BYTES,
+  documentName,
   documentPreviewKind,
   libraryFileProblem,
   sortDocuments,
@@ -52,7 +53,7 @@ export interface LibraryPreviewState {
   readonly text: string | null;
   /** Safe HTML (raw HTML off) for Markdown — rendered only inside a scriptless sandboxed frame. */
   readonly html: string | null;
-  /** A `blob:` URL of the PDF bytes, typed `application/pdf`, for the browser's PDF viewer. */
+  /** URL for the browser’s built-in PDF viewer. */
   readonly pdfUrl: string | null;
   readonly truncated: boolean;
 }
@@ -185,7 +186,7 @@ function useLibraryPreview({ port, t, describeApiError, renderMarkdownToSafeHtml
   // Revoke the PDF's blob URL whenever it is replaced or the preview closes.
   const pdfUrl = preview?.pdfUrl ?? null;
   useEffect(() => () => {
-    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    if (pdfUrl?.startsWith("blob:")) URL.revokeObjectURL(pdfUrl);
   }, [pdfUrl]);
 
   const closePreview = useCallback(() => {
@@ -204,6 +205,10 @@ function useLibraryPreview({ port, t, describeApiError, renderMarkdownToSafeHtml
     };
     const fail = (failure: unknown) => settle({ error: describeApiError({ e: failure, fallback: t("Preview failed.") }) });
     if (kind === "pdf") {
+      if (port.documentPdfPreviewUrl) {
+        settle({ pdfUrl: port.documentPdfPreviewUrl({ id: item.id, filename: documentName(item) }) });
+        return;
+      }
       port.fetchDocumentBlob({ id: item.id })
         .then((blob) => {
           if (!settlement.isCurrent({ generation })) return;

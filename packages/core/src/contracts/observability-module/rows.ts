@@ -241,7 +241,10 @@ export interface RunawayWarningRow {
 /** Rows that are the recorded signal itself. */
 export type ResourceSampleRow = ResourceSampleSignal;
 export type FreezeRow = FreezeSignal;
-export type PagePaintRow = PagePaintSignal;
+export interface PagePaintRow extends PagePaintSignal {
+  /** Most recent machine-load sample at or before this view in the same launch. */
+  readonly machineLoad1?: number | undefined;
+}
 
 /** One measure over a page's views. `samples` counts the views that reported it, which not every
  * browser does, and is what a percentile is worth. */

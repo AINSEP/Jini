@@ -70,10 +70,10 @@ describe('createObservabilityServer', () => {
     await server.close();
   });
 
-  it('saves memory, processor use and freezes, and stops on close', async () => {
+  it('saves memory, processor use, machine load and freezes, and stops on close', async () => {
     const { store, signals, close } = fakeStore();
     const { host, works, clock, cancel } = fakeHost();
-    const server = createObservabilityServer({ ...app, openStore: () => store }, { host, role: 'daemon' });
+    const server = createObservabilityServer({ ...app, openStore: () => store }, { host: { ...host, machineLoad1: () => 2.25 }, role: 'daemon' });
     const [sample, freezeCheck] = works;
     clock.at = 2_000;
     clock.cpu = 1_000_000;
@@ -82,7 +82,7 @@ describe('createObservabilityServer', () => {
     expect(signals).toEqual([
       {
         kind: 'resource_sample', at: 3_000, role: 'daemon', pid: 7,
-        rss: 4, heapUsed: 3, external: 2, arrayBuffers: 1, cpuCores: 0.5,
+        rss: 4, heapUsed: 3, external: 2, arrayBuffers: 1, cpuCores: 0.5, machineLoad1: 2.25,
       },
       { kind: 'freeze', at: 3_000, role: 'daemon', operation: 'event_loop', durationMs: 1_000 },
     ]);
