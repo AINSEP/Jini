@@ -47,9 +47,10 @@ function actionScripts(name: string): string[] {
   return releaseFile(`actions/${name}/action.yml`).split('run: |\n').slice(1).map(script => script.split(/^    - /m)[0]!);
 }
 
-it('requires core output in publication while still checking the optional restore mode', () => {
+it('requires core output unless force is explicit and always verifies build artifacts', () => {
   const publish = releaseFile('workflows/publish.yml');
-  expect(publish).not.toContain('require-core-output:');
+  const coreRequirements = [...publish.matchAll(/require-core-output: (.*)$/gm)].map(([, value]) => value);
+  expect(coreRequirements).toEqual(Array(3).fill('${{ inputs.force != true }}'));
   const scratch = mkdtempSync(join(tmpdir(), 'release-build-test-'));
   try {
     const git = (args: string[]) => spawnSync('git', args, { cwd: scratch, encoding: 'utf8' });

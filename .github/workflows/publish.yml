@@ -18,6 +18,7 @@ name: Publish to npm
 # published, what was already on npm, and what was skipped as never published.
 #
 # Run Release candidate successfully on the exact commit before publishing it.
+# The owner emergency release input preserves the ability to publish available artifacts.
 #
 # Already-published versions are skipped (scripts/publish-pending.ts), so re-running after a partial
 # failure is safe. `pnpm exec tsx scripts/publish-pending.ts --plan` prints, read-only, what a run
@@ -34,6 +35,11 @@ on:
         description: 'Only these packages, comma-separated short names (e.g. ui,chat). Empty = all pending.'
         required: false
         default: ''
+      force:
+        description: 'Publish available artifacts without a release candidate or packaging checks (owner emergency release only).'
+        type: boolean
+        required: false
+        default: false
 
 concurrency: publish
 
@@ -47,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Require a successful release candidate
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.force != true }}
         run: |
           candidate=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/release-candidate.yml/runs" -f "head_sha=$GITHUB_SHA" -f status=success -f per_page=1 --jq '.workflow_runs[].html_url')
           if [[ -z "$candidate" ]]; then
@@ -84,12 +90,13 @@ jobs:
       - run: pnpm -r --no-bail run build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: build
+        continue-on-error: ${{ inputs.force == true }} # ci-guard-exception release-after-failure: An owner emergency release can use artifacts from packages that built successfully.
 
       # tsconfig.base.json emits source maps for local debugging; published tarballs carry none.
       # Several packages' "files" do not exclude them, so drop them here (publish-pending.ts
       # refuses any tarball that still has one).
       - name: Remove source maps from the publish artifacts
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || (inputs.force == true && steps.build.outcome == 'failure')) }}
         run: |
           shopt -s nullglob
           for dist in packages/*/dist packages/*/*/dist; do
@@ -100,15 +107,19 @@ jobs:
       # Generates the release catalog that publish-pending checks, so it runs on every publish.
       - run: pnpm --filter @jini-ai/plugin-catalog run generate
         id: catalog
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || (inputs.force == true && steps.build.outcome == 'failure')) }}
       - run: pnpm --filter @jini-ai/plugin-catalog run test
         if: ${{ !cancelled() && steps.catalog.outcome == 'success' }}
+        continue-on-error: ${{ inputs.force == true }}
       - id: save
         uses: ./.github/actions/save-build
+        with:
+          require-core-output: ${{ inputs.force != true }}
 
   checks:
     needs: [build, prepare]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.force != true }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -175,11 +186,12 @@ jobs:
       - uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
+          require-core-output: ${{ inputs.force != true }}
       - run: npm install -g npm@11
       - run: mkdir "$RUNNER_TEMP/archives"
         id: directory
       # The tag and manual filters are read as data by both phases.
-      - run: pnpm exec tsx scripts/publish-pending.ts --stage --stage-checks
+      - run: pnpm exec tsx scripts/publish-pending.ts --stage ${{ inputs.force != true && '--stage-checks' || '' }}
         if: ${{ !cancelled() && steps.directory.outcome == 'success' }}
         env:
           PACKAGES: ${{ inputs.packages }}
@@ -200,6 +212,12 @@ jobs:
 
   publish:
     needs: [release-candidate, build, checks, prepare]
+    if: >-
+      ${{ !cancelled()
+          && needs.release-candidate.result == 'success'
+          && needs.build.result == 'success'
+          && needs.prepare.result == 'success'
+          && (needs.checks.result == 'success' || (inputs.force == true && needs.checks.result == 'skipped')) }}
     permissions:
       contents: read
       id-token: write
@@ -211,6 +229,7 @@ jobs:
       - uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
+          require-core-output: ${{ inputs.force != true }}
           # The upload job can request publishing credentials. Lifecycle hooks ran in prepare.
           ignore-scripts: 'true'
       - run: npm install -g npm@11 --ignore-scripts
