@@ -24,6 +24,7 @@
       "shared": [
         "src/shared/ddl.adapter.ts",
         "src/tools/restore-points.ts",
+        "src/tools/registration.ts",
         "src/kernel/dialect.ts",
         "src/kernel/idle-turn.ts",
         "src/kernel/index.ts",
@@ -39,7 +40,11 @@
         "src/kernel/store-copy.ts",
         "src/kernel/turn-lock.ts",
         "src/kernel/typegen.ts",
+        "src/sql-query/policy.ts",
+        "src/sql-query/process.ts",
+        "src/sql-query/statement.ts",
         "src/sqlite/backup-policy.ts",
+        "src/sqlite/copy-coordinator.ts",
         "src/sqlite/checked-state.ts",
         "src/sqlite/node-driver.ts",
         "src/sqlite/node-sqlite.ts"
@@ -66,6 +71,10 @@
       "./kernel/postgres": "node",
       "./migrate": "node",
       "./testing/pg-fixture": "node",
+      "./sql-query": "node",
+      "./tools/sql-query": "node",
+      "./sql-write": "node",
+      "./tools/sql-write": "node",
       "./package.json": "node",
       "./transfer": "node",
       "./tools": "node",
@@ -141,6 +150,26 @@
       "types": "./dist/pg-fixture.d.ts",
       "import": "./dist/pg-fixture.js",
       "default": "./dist/pg-fixture.js"
+    },
+    "./sql-query": {
+      "types": "./dist/sql-query/index.d.ts",
+      "import": "./dist/sql-query/index.js",
+      "default": "./dist/sql-query/index.js"
+    },
+    "./tools/sql-query": {
+      "types": "./dist/tools/sql-query.d.ts",
+      "import": "./dist/tools/sql-query.js",
+      "default": "./dist/tools/sql-query.js"
+    },
+    "./sql-write": {
+      "types": "./dist/sql-write/index.d.ts",
+      "import": "./dist/sql-write/index.js",
+      "default": "./dist/sql-write/index.js"
+    },
+    "./tools/sql-write": {
+      "types": "./dist/tools/sql-write.d.ts",
+      "import": "./dist/tools/sql-write.js",
+      "default": "./dist/tools/sql-write.js"
     },
     "./package.json": "./package.json",
     "./transfer": {
@@ -309,6 +338,18 @@
       ],
       "data-modules": [
         "./dist/data-modules/index.d.ts"
+      ],
+      "sql-query": [
+        "./dist/sql-query/index.d.ts"
+      ],
+      "tools/sql-query": [
+        "./dist/tools/sql-query.d.ts"
+      ],
+      "sql-write": [
+        "./dist/sql-write/index.d.ts"
+      ],
+      "tools/sql-write": [
+        "./dist/tools/sql-write.d.ts"
       ],
       "watermark/kernel": [
         "./dist/watermark/kernel.d.ts"
