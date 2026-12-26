@@ -2177,7 +2177,7 @@
   "types": "./dist/roles/hooks/use-roles.hooks.d.ts",
   "symbols": {
    "PendingPermissionRemove": "interface:48caaf8ad7",
-   "RolesController": "interface:715fdf476d",
+   "RolesController": "interface:d04de425cc",
    "RolesDependencies": "interface:dd8a7b8741",
    "useRoles": "function:51d83a0ae3"
   }
@@ -2194,9 +2194,9 @@
  "./roles/PolicyRow": {
   "types": "./dist/roles/PolicyRow.d.ts",
   "symbols": {
-   "PolicyPermissionController": "interface:f667669cce",
+   "PolicyPermissionController": "interface:29365e5e3f",
    "PolicyRow": "function:091cb83375",
-   "PolicyRowController": "interface:acd54c3b13",
+   "PolicyRowController": "interface:956879d2d7",
    "PolicyRowProps": "interface:57fc078fd8"
   }
  },
