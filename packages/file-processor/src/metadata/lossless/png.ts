@@ -1,5 +1,6 @@
 import { crc32 } from 'node:zlib';
-import { malformed, scrubExif } from './exif.js';
+import { malformed } from './errors.js';
+import { scrubExif } from './exif.js';
 
 const renderingChunks = [
   'IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'bKGD', 'sBIT', 'pHYs', 'sCAL',

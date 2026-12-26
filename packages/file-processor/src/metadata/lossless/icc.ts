@@ -1,4 +1,4 @@
-import { malformed } from './exif.js';
+import { malformed } from './errors.js';
 
 const HEADER_SIZE = 128;
 const TAG_SIZE = 12;

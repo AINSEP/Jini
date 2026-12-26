@@ -192,9 +192,9 @@ function useStopOnDockClose({ showing, enabled, composerHandle }: {
 }
 
 /** The injected state hook owns preferences and transport; DockChatPane builds the view props. */
-export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, headerActions, pinnedChatRow, additionalSettingsMenuSections, behaviorSettings, ...props }: AssistantDockProps, _optional = {}) {
+export function AssistantDock({ useAssistantDockStateHook, useStopOnDockCloseHook = useStopOnDockClose, kit: { DockChatPane }, headerActions, pinnedChatRow, additionalSettingsMenuSections, behaviorSettings, ...props }: AssistantDockProps & { useStopOnDockCloseHook?: typeof useStopOnDockClose }, _optional = {}) {
   const dock = useAssistantDockStateHook(props);
-  useStopOnDockClose({ showing: props.query !== null, enabled: behaviorSettings?.stopOnExit?.on === true, composerHandle: dock.voiceInput.composerHandle });
+  useStopOnDockCloseHook({ showing: props.query !== null, enabled: behaviorSettings?.stopOnExit?.on === true, composerHandle: dock.voiceInput.composerHandle });
   return <DockChatPane dock={dock} headerActions={headerActions} pinnedChatRow={pinnedChatRow}
     {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})}
     {...(behaviorSettings ? { behaviorSettings } : {})} />;

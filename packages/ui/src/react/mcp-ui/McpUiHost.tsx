@@ -47,12 +47,13 @@ export type McpUiHostHooks = typeof defaultMcpUiHostHooks;
  */
 export function McpUiHost({
   hooks = defaultMcpUiHostHooks, useMcpUiRendererHook = useMcpUiRenderer, useTHook = useT,
-  useRendererFailureReportHook = useRendererFailureReport, ...props
+  useRendererFailureReportHook = useRendererFailureReport, useViewTeardownRequestsHook = useViewTeardownRequests, ...props
 }: McpUiHostProps & {
   hooks?: McpUiHostHooks | undefined;
   useMcpUiRendererHook?: typeof useMcpUiRenderer;
   useTHook?: typeof useT;
   useRendererFailureReportHook?: typeof useRendererFailureReport;
+  useViewTeardownRequestsHook?: typeof useViewTeardownRequests;
 }) {
   const { title, className } = props;
   const t = useTHook();
@@ -62,7 +63,7 @@ export function McpUiHost({
   const hostTokens = hooks.useHostSurfaceTokens(wrapperRef);
   const { html, sessionKey } = resolveThemedViewSession({ html: props.html, sessionKey: props.sessionKey, hostTokens });
   const host = hooks.useMcpUiHost({ ...props, html, sessionKey, rendererPending: renderer.status !== 'ready' || hostTokens === undefined });
-  useViewTeardownRequests(wrapperRef, host.requestTeardown);
+  useViewTeardownRequestsHook(wrapperRef, host.requestTeardown);
   const height = resolveFrameHeight({ reported: host.size?.height }, props);
   const capped = isFrameHeightCapped({ reported: host.size?.height }, props);
 

@@ -1,19 +1,19 @@
-import { malformed } from './exif.js';
+import { malformed } from './errors.js';
 import { assertIccProfile } from './icc.js';
 
 const ORIENTATION = 274;
 const ICC = 34675;
-const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
-const LINKS = new Set([330, 34665, 34853, 40965]);
-const IMAGE_TAGS = new Set([
+const TYPE_SIZE: readonly number[] = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+const LINKS: ReadonlySet<number> = new Set([330, 34665, 34853, 40965]);
+const IMAGE_TAGS: ReadonlySet<number> = new Set([
   254, 255, 256, 257, 258, 259, 262, 263, 266, 273, 277, 278, 279, 280, 281,
   282, 283, 284, 290, 291, 292, 293, 296, 301, 317, 318, 319, 320, 321,
   322, 323, 324, 325, 332, 334, 336, 338, 339, 340, 341, 342, 347,
   529, 530, 531, 532,
 ]);
 // Opaque maker directories and obsolete JPEG offsets cannot be copied as ordinary EXIF values.
-const IMAGE_STORAGE_TAGS = new Set([273, 279, 324, 325, 347]);
-const UNSAFE_TAGS = new Set([288, 289, 513, 514, 519, 520, 521, 37500]);
+const IMAGE_STORAGE_TAGS: ReadonlySet<number> = new Set([273, 279, 324, 325, 347]);
+const UNSAFE_TAGS: ReadonlySet<number> = new Set([288, 289, 513, 514, 519, 520, 521, 37500]);
 
 interface Range { start: number; end: number }
 interface Field extends Range { tag: number; type: number; count: number; entry: number }
@@ -138,7 +138,7 @@ function validateOrientation(tiff: Layout, { type, count, start }: Field): true 
   return (value >= 1 && value <= 8) || malformed();
 }
 
-const SINGLE_IMAGE_VALUES = new Set([
+const SINGLE_IMAGE_VALUES: ReadonlySet<number> = new Set([
   254, 255, 256, 257, 259, 262, 263, 266, 277, 278, 282, 283, 284, 290, 291,
   292, 293, 296, 317, 321, 322, 323, 332, 334, 531,
 ]);

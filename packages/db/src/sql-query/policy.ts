@@ -36,7 +36,7 @@ export function readableSchema(db: DatabaseSync, allowed: readonly SqliteReadabl
 }
 
 /** Allow only built-ins whose evaluation cannot inspect SQLite or connection internals. */
-export const readFunctions = new Set([
+export const readFunctions: ReadonlySet<string> = new Set([
   "abs", "avg", "char", "coalesce", "concat", "concat_ws", "count", "cume_dist",
   "date", "datetime", "dense_rank", "first_value", "glob", "group_concat", "hex",
   "if", "ifnull", "iif", "instr", "julianday", "lag", "last_value", "lead", "length",

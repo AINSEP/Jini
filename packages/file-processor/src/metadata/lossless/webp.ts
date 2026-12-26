@@ -1,4 +1,5 @@
-import { malformed, scrubExif } from './exif.js';
+import { malformed } from './errors.js';
+import { scrubExif } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const EXIF_FLAG = 0x08;

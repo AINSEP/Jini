@@ -1,4 +1,4 @@
-import { malformed } from './exif.js';
+import { malformed } from './errors.js';
 import { assertIccProfile } from './icc.js';
 
 function colorTableLength(flags: number): number {

@@ -43,10 +43,14 @@ interface Attempt {
 }
 
 const logger = createConsoleLogger({ prefix: "[voice]" });
+/** Takes only the closed failure code, so nothing from the caught value can reach the log. */
+function logCaptureFailure(code: keyof typeof VOICE_CAPTURE_FAILURES): void {
+  logger.error({ message: VOICE_CAPTURE_FAILURES[code] }, { meta: { code } });
+}
 function logVoiceFailure({ message, error }: { message: string; error: unknown }): void {
-  const code = voiceCaptureFailureCode(error);
-  if (code !== undefined) {
-    logger.error({ message: VOICE_CAPTURE_FAILURES[code] }, { meta: { code } });
+  const failure = voiceCaptureFailureCode(error);
+  if (failure !== undefined) {
+    logCaptureFailure(failure);
     return;
   }
   logger.error({ message }, { meta: { failureClass: describeErrorForLog({ err: error }) } });

@@ -28,6 +28,10 @@ const reservedNames = new Set(['plugins', 'node_modules', 'src', 'dist', 'core',
 const unpublishedSegments = new Set(['__tests__', 'node_modules', '.git', '.DS_Store', 'coverage', 'dist', '.cache', '.gitignore', '.npmignore']);
 // Keep this in sync with office/slides/.npmignore, which excludes local build inputs and outputs.
 const officeBuildOnly = new Set(['slides/mount.tsx', 'slides/react.bundle.mjs']);
+// Plugins that publish compiled output: their `dist/` ships, their TypeScript sources and compiler
+// config do not. Keep these in sync with the package's `files` exclusions.
+const compiledPlugins = new Set(['memory']);
+const compiledBuildOnly = /^(?:src\/|tsconfig\.json$)|^dist\/(?:.*\/)?(?:test-sqlite\.[^/]*|[^/]*\.map)$/;
 
 /** Import name of a row: `@jini-ai/agent-plugins/<name>`. */
 export function agentPluginSubpath(row: AgentPluginPackageRow, _optional: Record<string, never> = {}): string {
@@ -46,10 +50,24 @@ export function agentPluginExports(row: AgentPluginPackageRow, _optional: Record
  * @complexity O(d) for d path segments. */
 export function isPublishedAgentPluginFile(required: { path: string; pluginId?: string }, _optional: Record<string, never> = {}): boolean {
   const path = required.path.replaceAll('\\', '/');
-  if (path.split('/').some(segment => unpublishedSegments.has(segment))) return false;
+  let segments = path.split('/');
+  if (compiledPlugins.has(required.pluginId ?? '')) {
+    if (compiledBuildOnly.test(path)) return false;
+    if (segments[0] === 'dist') segments = segments.slice(1);
+  }
+  if (segments.some(segment => unpublishedSegments.has(segment))) return false;
   // The Slides builder publishes only assets reachable from the page.
   if (required.pluginId === 'office' && officeBuildOnly.has(path)) return false;
   return !/\.(?:test|spec)\.[^/]*$/.test(path) && !path.endsWith('.tsbuildinfo');
+}
+
+/** Whether a changed checkout file changes what a plugin publishes. A compiled plugin's `dist/` is not
+ * tracked, so a change to its sources is what changes the payload.
+ * @complexity O(d) for d path segments. */
+export function changesAgentPluginPayload(required: { path: string; pluginId: string }, _optional: Record<string, never> = {}): boolean {
+  const path = required.path.replaceAll('\\', '/');
+  if (compiledPlugins.has(required.pluginId) && path.startsWith('src/')) return !/\.(?:test|spec)\.[^/]*$|\/test-sqlite\./.test(path);
+  return isPublishedAgentPluginFile(required);
 }
 
 /** The runtime each export of a row must declare in the package's `jini.entries`. */
@@ -103,7 +121,7 @@ export const agentPluginPackages = defineAgentPluginPackages({ rows: [
   'ai-engineering', 'ainsep-browser', 'apply-to-jobs', 'calendar', 'calendly', 'charts-echarts', 'charts-recharts', 'cloudflare', 'commerce',
   'composio', 'computer-use', 'database', 'design-taste', 'diagrams', 'discord', 'email', 'expo-rn', 'ffmpeg-transcode', 'fly', 'formspree',
   'github', 'github-pages', 'gmail', 'google-forms', 'google-login', 'google-workspace', 'higgsfield-media', 'home-assistant', 'jev', 'kuinetic',
-  'langfuse', 'meetings', 'meilisearch', 'netlify', 'notion', 'observability', 'office', 'opentelemetry', 'operations', 'posthog', 'railway', 'react', 'render',
+  'langfuse', 'meetings', 'meilisearch', 'memory', 'netlify', 'notion', 'observability', 'office', 'opentelemetry', 'operations', 'posthog', 'railway', 'react', 'render',
   'resend', 's3-compatible', 'scheduler', 'security-guidance', 'sentry', 'shadcn-ui', 'shopify', 'signal', 'site-compliance', 'site-import', 'slack',
   'slide-design', 'software-engineering', 'spreadsheets', 'stripe', 'supabase', 'telegram', 'ui-ux-design', 'vercel', 'weather', 'web-search',
   'whatsapp', 'wordpress',

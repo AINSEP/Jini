@@ -6,7 +6,12 @@ export interface Call { name: string; input: Record<string, unknown> }
 
 // These messages are generated locally before a request, so the caller can safely correct its input.
 class DiscoveryInputError extends Error {
-  readonly code = 'INVALID_TOOL_INPUT';
+  /** The fixed refusal the model is shown, built from this module's own wording. */
+  readonly refusal: { isError: true; code: 'INVALID_TOOL_INPUT'; error: string };
+  constructor(text: string) {
+    super(text);
+    this.refusal = { isError: true, code: 'INVALID_TOOL_INPUT', error: text };
+  }
 }
 
 const search = {
@@ -96,7 +101,7 @@ export async function runTools(turn: Turn, fetcher?: typeof fetch) {
       try { return await invoke(request, turn.runId, call); }
       catch (error) {
         turn.signal.throwIfAborted();
-        if (error instanceof DiscoveryInputError) return { isError: true, code: error.code, error: error.message };
+        if (error instanceof DiscoveryInputError) return error.refusal;
         return { isError: true, error: 'No confirmed result. Verify state before retrying.' };
       }
     },

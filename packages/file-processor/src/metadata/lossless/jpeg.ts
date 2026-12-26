@@ -1,4 +1,5 @@
-import { isExif, malformed, scrubExif } from './exif.js';
+import { malformed } from './errors.js';
+import { isExif, scrubExif } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const APP0 = 0xe0;

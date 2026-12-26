@@ -18,7 +18,9 @@ import { isIncidentId, UNAVAILABLE_ERROR_ID } from '../../errors/reporter.js';
  * HTTP tool-turn produces one turn per call; CLIs that report once per run (Claude Code `result`) produce one turn per run with all its tool calls — the granularity the provider gave,
  * not a guess.
  */
-import { captureText, ERROR_TEXT_LIMIT, stringifyForCapture, utf8ByteLength, type CaptureTextOptions } from './capture.js';
+import { captureText, ERROR_TEXT_LIMIT, stringifyForCapture, type CaptureTextOptions } from './capture.js';
+import { mediaSummary } from './recorder-media.js';
+export { traceImageBytes } from './recorder-media.js';
 import { classifyToolError, readToolInputFailureStage } from './classify.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
@@ -284,32 +286,6 @@ function closeTurn(c: RecorderCtx): void {
   addToTotals({ c, usage, costUsd });
   c.turn = null;
   c.lastBoundary = endedAt;
-}
-
-// Prefer inline encoded bytes and accept only valid saved byte counts.
-export function traceImageBytes(block: { data?: unknown; byteLength?: unknown }): number {
-  if (typeof block.data === 'string') return utf8ByteLength({ text: block.data });
-  if (typeof block.byteLength === 'number' && Number.isSafeInteger(block.byteLength) && block.byteLength >= 0) {
-    return block.byteLength;
-  }
-  return 0;
-}
-
-/** Images a tool result carried, and the encoded inline or saved image bytes. Unknown shapes are
- * ignored: `media` crosses the wire as `unknown` and a trace must not fail on a malformed block. */
-function mediaSummary({ media }: { media: unknown }): { imageCount: number; imageBytes: number } | undefined {
-  if (!Array.isArray(media)) return undefined;
-  let imageCount = 0;
-  let imageBytes = 0;
-  for (const item of media) {
-    if (item === null || typeof item !== 'object') continue;
-    const block = item as { type?: unknown; mimeType?: unknown; data?: unknown; byteLength?: unknown };
-    const isImage = block.type === 'image' || (typeof block.mimeType === 'string' && block.mimeType.startsWith('image/'));
-    if (!isImage) continue;
-    imageCount += 1;
-    imageBytes += traceImageBytes(block);
-  }
-  return imageCount === 0 ? undefined : { imageCount, imageBytes };
 }
 
 /** Only what the call's source marked as an error message. A failed call's result is still its
