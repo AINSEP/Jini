@@ -2,17 +2,26 @@ import type { RunRef } from '@jini-ai/core';
 import type { RunApprovalWaitPayload } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
 
-const reportApproval = Symbol('reportApproval');
-type TimedRun = RunRef & { [reportApproval]?: (data: RunApprovalWaitPayload) => void };
+type ApprovalObserver = (data: RunApprovalWaitPayload) => void;
 
-/** Keep the observer on local run references, including copies made by executor wrappers. */
+// Host executors consume a structural run reference. Keep daemon observers off that object.
+const approvalObservers = new WeakMap<RunRef, ApprovalObserver>();
+
 export function withRunApprovalTiming(lifecycle: RunLifecycle, run: RunRef): RunRef {
-  const timed: TimedRun = { ...run, [reportApproval]: data => emitApprovalTiming(lifecycle, run.id, data) };
-  return timed;
+  approvalObservers.set(run, data => emitApprovalTiming(lifecycle, run.id, data));
+  return run;
 }
 
-export function recordRunApprovalTiming(run: TimedRun, data: RunApprovalWaitPayload): void {
-  run[reportApproval]?.(data);
+/** A retry snapshot keeps its local timing observer through the executor's copy. */
+export function copyRunWithApprovalTiming(run: RunRef): RunRef {
+  const copy = { ...run };
+  const observer = approvalObservers.get(run);
+  if (observer) approvalObservers.set(copy, observer);
+  return copy;
+}
+
+export function recordRunApprovalTiming(run: RunRef, data: RunApprovalWaitPayload): void {
+  approvalObservers.get(run)?.(data);
 }
 
 export function emitApprovalTiming(lifecycle: RunLifecycle, runId: string, data: RunApprovalWaitPayload): void {
