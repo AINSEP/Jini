@@ -2,7 +2,7 @@ import type { RolesController } from "./use-roles.hooks.js";
 
 export function createRolesController(
   {
-    roles, policies, error, rowError, roleName, setRoleName, roleSaving, roleError, onCreateRole, policyName, setPolicyName, policyDescription,
+    roles, policies, error, rowError, onReloadConflict, roleName, setRoleName, roleSaving, roleError, onCreateRole, policyName, setPolicyName, policyDescription,
     setPolicyDescription, policySaving, policyError, onCreatePolicy, editingRoleId, setEditingRoleId, editingRoleName, setEditingRoleName, startEditRole,
     onSaveRole, editingPolicyId, setEditingPolicyId, editingPolicyName, setEditingPolicyName, editingPolicyDescription, setEditingPolicyDescription,
     startEditPolicy, onSavePolicy, rowSavingId, permissionPolicyId, permissionInput, setPermissionInput, resourceTypeInput, setResourceTypeInput,
@@ -17,6 +17,7 @@ export function createRolesController(
     policies,
     error,
     rowError,
+    onReloadConflict,
     ...createRoleCreationControllers({
       roleName, setRoleName, roleSaving, roleError, onCreateRole, policyName, setPolicyName, policyDescription, setPolicyDescription, policySaving,
       policyError, onCreatePolicy,

@@ -655,3 +655,33 @@ it("settles a permission removal after its confirmation has already been dismiss
   expect(result.current.rowError).toBeNull();
   expect(removePolicyPermission.mock.calls).toEqual([[{ policyId: "p1", policyPermissionId: "grant-7" }]]);
 });
+
+it("keeps the draft on a version conflict and reloads the stored role on request", async () => {
+  const user = userEvent.setup();
+  const stored = { ...ROLE, name: "Updated elsewhere", version: 2 };
+  const listRoles = vi.fn<RolesPort["listRoles"]>(async () => ({ roles: [stored] }))
+    .mockResolvedValueOnce({ roles: [ROLE] });
+  const updateRole = vi.fn<RolesPort["updateRole"]>()
+    .mockRejectedValueOnce(new FakeApiError("stale", "VERSION_CONFLICT"))
+    .mockResolvedValue({ role: stored });
+  renderScreen(fakePort({ listRoles, updateRole }));
+
+  const originalMenu = 'Actions for role "Editor"';
+  await screen.findByRole("button", { name: originalMenu });
+  await choose(user, originalMenu, "Rename");
+  const draft = screen.getByDisplayValue("Editor");
+  await user.clear(draft);
+  await user.type(draft, "My draft");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const reload = await screen.findByRole("button", { name: "Reload" });
+  expect(draft).toHaveValue("My draft");
+  expect(listRoles).toHaveBeenCalledTimes(1);
+
+  await user.click(reload);
+  const storedMenu = 'Actions for role "Updated elsewhere"';
+  await screen.findByRole("button", { name: storedMenu });
+  expect(updateRole).toHaveBeenCalledTimes(1);
+  await choose(user, storedMenu, "Rename");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(updateRole).toHaveBeenLastCalledWith({ roleId: "r1", name: stored.name, expectedVersion: 2 });
+});
