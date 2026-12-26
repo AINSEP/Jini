@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as sortable from '../index.js';
 import { useSortableNav } from '../react/context.js';
 import { SortableGroup, SortableGroups, SortableItem } from '../react/index.js';
@@ -112,6 +112,26 @@ it('ignores a command for a stale row but propagates an unexpected application e
 });
 
 
+const mousePointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
+
+beforeEach(() => {
+  if (typeof PointerEvent !== 'undefined') return;
+  // Older DOM test environments lack PointerEvent; retain the fields the sensor reads.
+  vi.stubGlobal('PointerEvent', class extends MouseEvent {
+    readonly pointerType: string;
+    readonly pointerId: number;
+    readonly isPrimary: boolean;
+
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerType = init.pointerType ?? '';
+      this.pointerId = init.pointerId ?? 0;
+      this.isPrimary = init.isPrimary ?? false;
+    }
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
 function sortableRect(this: HTMLElement): DOMRect {
   const rows: Record<string, [number, number]> = {
     'group:work': [0, 90], 'item:inbox': [30, 30], 'item:tasks': [60, 30],
@@ -146,15 +166,15 @@ it.each([
     const moveTarget = sensor === 'touch' ? start : document;
     const touch = (clientX: number, clientY: number) => ({ identifier: 0, target: start, clientX, clientY });
     if (sensor === 'mouse') {
-      fireEvent.mouseDown(start, { clientX: 20, clientY: startY });
-      fireEvent.mouseMove(document, { clientX: 20, clientY: startY + 10 });
+      fireEvent.pointerDown(start, { ...mousePointer, clientX: 20, clientY: startY });
+      fireEvent.pointerMove(document, { ...mousePointer, clientX: 20, clientY: startY + 10 });
     } else {
       fireEvent.touchStart(start, { touches: [touch(20, startY)] });
       await waitFor(() => expect(screen.getByRole('group', { name: 'Pages' })).toHaveAttribute('data-dragging', kind));
     }
 
-    fireEvent[sensor === 'mouse' ? 'mouseMove' : 'touchMove'](moveTarget, {
-      clientX: 20, clientY: 150, touches: [touch(20, 150)],
+    fireEvent[sensor === 'mouse' ? 'pointerMove' : 'touchMove'](moveTarget, {
+      ...mousePointer, clientX: 20, clientY: 150, touches: [touch(20, 150)],
     });
     expect(screen.getByRole('group', { name: 'Pages' })).toHaveAttribute('data-dragging', kind);
     expect(translate).toHaveBeenCalledWith('{name} is over {target}.', expect.anything());
@@ -163,12 +183,12 @@ it.each([
     }
 
     translate.mockClear();
-    if (outsideMove) fireEvent[sensor === 'mouse' ? 'mouseMove' : 'touchMove'](moveTarget, {
-      clientX: 500, clientY: 150, touches: [touch(500, 150)],
+    if (outsideMove) fireEvent[sensor === 'mouse' ? 'pointerMove' : 'touchMove'](moveTarget, {
+      ...mousePointer, clientX: 500, clientY: 150, touches: [touch(500, 150)],
     });
     await act(async () => {
-      fireEvent[sensor === 'mouse' ? 'mouseUp' : 'touchEnd'](moveTarget, {
-        clientX: 500, clientY: 150, touches: [], changedTouches: [touch(500, 150)],
+      fireEvent[sensor === 'mouse' ? 'pointerUp' : 'touchEnd'](moveTarget, {
+        ...mousePointer, clientX: 500, clientY: 150, touches: [], changedTouches: [touch(500, 150)],
       });
     });
 
@@ -210,12 +230,41 @@ it('draws the host preview, inert and hidden, in place of the label', () => {
     </SortableGroup>
   </SortableGroups>);
   const link = screen.getByRole('link', { name: 'Inbox' });
-  fireEvent.mouseDown(link, { clientX: 20, clientY: 45 });
-  fireEvent.mouseMove(document, { clientX: 20, clientY: 60 });
+  fireEvent.pointerDown(link, { ...mousePointer, clientX: 20, clientY: 45 });
+  fireEvent.pointerMove(document, { ...mousePointer, clientX: 20, clientY: 60 });
   const preview = screen.getByTestId('custom-preview').parentElement!;
   expect(preview).toHaveTextContent('inbox');
   expect(preview).toHaveAttribute('aria-hidden', 'true');
   expect(preview).toHaveAttribute('inert');
   expect(preview.querySelector('[data-part="preview-label"]')).toBeNull();
-  fireEvent.mouseUp(document, { clientX: 20, clientY: 60 });
+  fireEvent.pointerUp(document, { ...mousePointer, clientX: 20, clientY: 60 });
+});
+
+it.each(['pointerUp', 'pointerCancel'] as const)('clears the preview after a captured %s', async (finish) => {
+  const root = document.documentElement;
+  const capture = vi.fn();
+  Object.defineProperty(root, 'setPointerCapture', { configurable: true, value: capture });
+  const onOrderChange = vi.fn();
+  try {
+    render(<SortableGroups order={sortable.emptySortableOrder()} label="Pages" onOrderChange={onOrderChange}
+      renderPreview={() => <span data-testid="dragged-label">Inbox</span>}>
+      <SortableGroup id="work" label="Work" header={null}>
+        <SortableItem id="inbox" label="Inbox"><a href="/inbox">Inbox</a></SortableItem>
+      </SortableGroup>
+    </SortableGroups>);
+    fireEvent.pointerDown(screen.getByRole('link', { name: 'Inbox' }), { ...mousePointer, clientX: 20, clientY: 45 });
+    expect(capture).not.toHaveBeenCalled();
+    fireEvent.pointerMove(document, { ...mousePointer, clientX: 20, clientY: 60 });
+    expect(capture).toHaveBeenCalledExactlyOnceWith(mousePointer.pointerId);
+    expect(screen.getByTestId('dragged-label')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent[finish](root, { ...mousePointer, clientX: -20, clientY: -30 });
+    });
+    expect(screen.queryByTestId('dragged-label')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Pages' })).not.toHaveAttribute('data-dragging');
+    expect(onOrderChange).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(root, 'setPointerCapture');
+  }
 });

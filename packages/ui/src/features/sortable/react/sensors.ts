@@ -3,10 +3,10 @@
  * or button inside the sortable wrapper.
  */
 import {
-  KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors,
-  type Activators, type KeyboardSensorOptions, type MouseSensorOptions, type SensorDescriptor, type TouchSensorOptions,
+  KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors,
+  type Activators, type KeyboardSensorOptions, type PointerSensorOptions, type PointerSensorProps, type SensorDescriptor, type TouchSensorOptions,
 } from '@dnd-kit/core';
-import type { MouseEvent as ReactMouseEvent, SyntheticEvent, TouchEvent as ReactTouchEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, SyntheticEvent, TouchEvent as ReactTouchEvent } from 'react';
 import { sortableKeyboardCoordinates } from './collision.js';
 
 /** Presses on these never start a drag. */
@@ -17,17 +17,43 @@ function startsOnRow(event: SyntheticEvent) {
   return !target?.closest(NO_DRAG);
 }
 
-const mouseStart = MouseSensor.activators[0];
+const pointerStart = PointerSensor.activators[0];
 const touchStart = TouchSensor.activators[0];
 
-/** The stock mouse sensor, except Ctrl/Cmd presses (open in new tab, macOS context click) and menu buttons. */
-export class RowMouseSensor extends MouseSensor {
+/** Mouse drags use pointer capture so releasing outside the document still ends the drag. */
+export class RowMouseSensor extends PointerSensor {
+  constructor(props: PointerSensorProps) {
+    const event = props.event as PointerEvent;
+    const root = (event.target as Element).ownerDocument.documentElement;
+    const releaseCapture = () => {
+      if (root.hasPointerCapture?.(event.pointerId)) root.releasePointerCapture(event.pointerId);
+    };
+    super({
+      ...props,
+      onStart: (coordinates) => {
+        // Capture only once the drag starts, so a plain click still reaches the link.
+        // The root stays mounted when dragging moves a row between groups.
+        root.setPointerCapture?.(event.pointerId);
+        props.onStart(coordinates);
+      },
+      onEnd: () => {
+        releaseCapture();
+        props.onEnd();
+      },
+      onCancel: () => {
+        releaseCapture();
+        props.onCancel();
+      },
+    });
+  }
+
   static override activators = [{
-    eventName: 'onMouseDown' as const,
-    handler: (event: ReactMouseEvent, options: MouseSensorOptions) => {
-      const { ctrlKey, metaKey } = event.nativeEvent;
-      if (ctrlKey || metaKey || !startsOnRow(event) || !mouseStart) return false;
-      return mouseStart.handler(event, options);
+    eventName: 'onPointerDown' as const,
+    handler: (event: ReactPointerEvent, options: PointerSensorOptions) => {
+      const { pointerType, ctrlKey, metaKey } = event.nativeEvent;
+      // Touch has its own long-press sensor. Ctrl/Cmd clicks keep their native behavior.
+      if (pointerType !== 'mouse' || ctrlKey || metaKey || !startsOnRow(event)) return false;
+      return pointerStart?.handler(event, options) ?? false;
     },
   }];
 }
