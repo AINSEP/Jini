@@ -233,6 +233,26 @@ test('after stop no pass starts, the timer is cleared, and start refuses in plai
   assert.throws(() => runner.start(), /This storage cleanup runner was stopped/);
 });
 
+test('concurrent and repeated stops clear the owned interval only once', async () => {
+  const handle = {};
+  const cleared: unknown[] = [];
+  const runner = createRetentionRunner({
+    policies: [],
+    clock: { now: () => 1 },
+    scheduler: {
+      setInterval: () => handle,
+      clearInterval: (released) => { cleared.push(released); },
+    },
+    reportError: (error) => { throw error; },
+  });
+  runner.start();
+
+  await Promise.all([runner.stop(), runner.stop()]);
+  await runner.stop();
+
+  assert.deepEqual(cleared, [handle]);
+});
+
 test('scheduled passes are measure-only unless the host opts in, at the default daily interval', async () => {
   const recorder: Recorder = { events: [] };
   const { runner, timers } = makeRunner([policy('p', recorder)]);
