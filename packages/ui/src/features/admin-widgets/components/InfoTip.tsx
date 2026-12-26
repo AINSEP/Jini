@@ -49,7 +49,7 @@ export interface InfoTipProps {
 export function InfoTip({ label, triggerLabel, descriptionId, placement: preferredPlacement, useTip = useInfoTip, agentHandle: suppliedHandle, icon, useAgentHandleHook = useAgentHandle }: InfoTipProps & { useAgentHandleHook?: typeof useAgentHandle }) {
   const handle = useAgentHandleHook({ agentHandle: suppliedHandle });
   const inline = preferredPlacement === "inline";
-  const { open, placement, coords, iconRef, bubbleRef, show, hide, leave, toggle, pointerDown, handleIconKeyDown } = useTip({}, { placement: inline ? undefined : preferredPlacement });
+  const { open, placement, coords, iconRef, bubbleRef, originRef, show, hide, leave, toggle, pointerDown, handleIconKeyDown } = useTip({}, { placement: inline ? undefined : preferredPlacement });
   const autoId = useId();
   const { name, textId, describedBy } = infoTipNaming({ label, autoId }, { triggerLabel, descriptionId });
 
@@ -75,7 +75,7 @@ export function InfoTip({ label, triggerLabel, descriptionId, placement: preferr
         {icon ?? "ⓘ"}
       </span>
       {textId ? <span id={textId} hidden>{label}</span> : null}
-      {open ? <InfoTipOpenCopy label={label} inline={inline} placement={placement} coords={coords} iconRef={iconRef} bubbleRef={bubbleRef} /> : null}
+      {open ? <InfoTipOpenCopy label={label} inline={inline} placement={placement} coords={coords} iconRef={iconRef} bubbleRef={bubbleRef} originRef={originRef} /> : null}
     </span>
   );
 }
@@ -100,23 +100,27 @@ function infoTipNaming(
   return { name: triggerLabel ?? label, textId, describedBy: triggerLabel ? textId : undefined };
 }
 
-type InfoTipOpenCopyProps = { label: string; inline: boolean; bubbleRef: InfoTipController["bubbleRef"] | undefined } & Pick<InfoTipController, "placement" | "coords" | "iconRef">;
+type InfoTipOpenCopyProps = { label: string; inline: boolean; bubbleRef: InfoTipController["bubbleRef"] | undefined; originRef: InfoTipController["originRef"] | undefined } & Pick<InfoTipController, "placement" | "coords" | "iconRef">;
 
 /** The open tip: inline copy beside the icon, or the bubble portaled out of clipping ancestors. */
-function InfoTipOpenCopy({ label, inline, placement, coords, iconRef, bubbleRef }: InfoTipOpenCopyProps) {
+function InfoTipOpenCopy({ label, inline, placement, coords, iconRef, bubbleRef, originRef }: InfoTipOpenCopyProps) {
   if (inline) return <span className="jini-ui-info-tip-inline-copy" aria-hidden="true">{label}</span>;
+  // A modal <dialog> sits in the browser's top layer, above anything portaled to body.
+  const dialog = iconRef.current?.closest("dialog");
   return createPortal(
-    <span
-      ref={bubbleRef}
-      className={placement === "below" ? "jini-ui-info-tip-bubble jini-ui-info-tip-bubble-below" : "jini-ui-info-tip-bubble"}
-      role="presentation"
-      aria-hidden="true"
-      style={{ ...infoTipBubbleStyle(coords), whiteSpace: "pre-line" }}
-    >
-      <InfoTipBubbleText label={label} />
-    </span>,
-    // A modal <dialog> sits in the browser's top layer, above anything portaled to body.
-    iconRef.current?.closest("dialog") ?? document.body
+    <>
+      {dialog && originRef ? <svg ref={originRef} aria-hidden="true" className="jini-ui-info-tip-origin" /> : null}
+      <span
+        ref={bubbleRef}
+        className={placement === "below" ? "jini-ui-info-tip-bubble jini-ui-info-tip-bubble-below" : "jini-ui-info-tip-bubble"}
+        role="presentation"
+        aria-hidden="true"
+        style={{ ...infoTipBubbleStyle(coords), whiteSpace: "pre-line" }}
+      >
+        <InfoTipBubbleText label={label} />
+      </span>
+    </>,
+    dialog ?? document.body
   );
 }
 
