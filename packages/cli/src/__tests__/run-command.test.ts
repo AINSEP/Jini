@@ -360,6 +360,17 @@ describe('watchRunEvents / runWatchCommand', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('reports a rejected watch connection through the structured exit contract', async () => {
+    const deps = exitingDeps();
+    const cause = Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' });
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause }));
+    await expect(watchRunEvents({ baseUrl: 'http://d.example', runId: 'run-1', args: [] }, { ...deps, fetchImpl })).rejects.toThrow(ExitSentinel);
+    expect(deps.exit).toHaveBeenCalledWith({ code: DEFAULT_CLI_EXIT_CODES['daemon-not-running'] });
+    const { error } = JSON.parse(deps.errWritten.join(''));
+    expect(error.code).toBe('daemon-not-running');
+    expect(error.data.diagnostics.join(' ')).toContain('ECONNREFUSED');
+  });
+
   it('does not treat a non-JSON data line as terminal, and keeps streaming', async () => {
     const deps = makeDeps();
     const fetchImpl = vi.fn(async () =>
