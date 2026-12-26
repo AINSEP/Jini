@@ -40,12 +40,17 @@ async function initialize(
 ): Promise<PluginProviderLease | undefined> {
   // The host selects installed providers. Empty selection means local diagnostics only.
   if (!selection) return;
+  let detail = 'No active provider was found.';
   try {
     const lease = await host.initialize({ contract, id, input: selection.input }, { factoryOptions: { ...defaults, ...selection.factoryOptions } });
     // The plugin host may retire a contribution while its factory is initializing.
     if (lease) return lease;
-  } catch { /* Provider inputs and exception text can contain credentials. */ }
-  try { createConsoleLogger({ prefix: '' }).warn({ message: `OBSERVABILITY_PROVIDER_UNAVAILABLE: Could not initialize ${contract}/${id}. Check the provider installation and settings.` }); }
+  } catch (error) {
+    // Use only the listed error class and numeric status because provider exceptions can carry credentials.
+    const { errorClass = 'Error', statusCode } = describeTelemetryFailure({ error });
+    detail = statusCode === undefined ? errorClass : errorClass + ' (HTTP ' + statusCode + ')';
+  }
+  try { createConsoleLogger({ prefix: '' }).warn({ message: `OBSERVABILITY_PROVIDER_UNAVAILABLE: Could not initialize ${contract}/${id}. ${detail} Check the provider installation and settings.` }); }
   catch { /* Logging must not break startup. */ }
   return undefined;
 }

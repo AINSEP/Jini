@@ -78,8 +78,22 @@ it('accepts the other spellings of the search and describe arguments', async () 
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
     ...Array(4).fill(origin + 'posts.read'), origin + 'search?q=posts&limit=3', origin + 'search?q=posts&limit=8',
   ]);
-  expect(await call({ name: 'describe_tool', input: { id: 'posts.read', name: 'posts.write' } })).toMatchObject({ isError: true });
+  expect(await call({ name: 'describe_tool', input: { id: 'posts.read', name: 'posts.write' } })).toEqual({
+    isError: true, code: 'INVALID_TOOL_INPUT', error: 'Expected one value for id',
+  });
+  expect(await call({ name: 'search_tools', input: {} })).toEqual({
+    isError: true, code: 'INVALID_TOOL_INPUT', error: 'Expected search query',
+  });
   expect(fetcher).toHaveBeenCalledTimes(6);
+});
+
+it('reports an unencodable tool id before any request', async () => {
+  const fetcher = vi.fn<typeof fetch>();
+  const { call } = await runTools({ ...turn('invalid-id'), bridge: { daemonUrl: 'http://127.0.0.1:4321' } }, fetcher);
+  expect(await call({ name: 'describe_tool', input: { id: '\ud800' } })).toEqual({
+    isError: true, code: 'INVALID_TOOL_INPUT', error: 'Invalid tool id',
+  });
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
 it('round trips the four shell commands, rejects replays and retires the private ticket', async () => {

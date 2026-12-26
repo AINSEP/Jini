@@ -30,6 +30,9 @@ export const SETTINGS_GRANT_REVOKED = 'SETTINGS_GRANT_REVOKED';
 /** Machine code for a host policy change that superseded in-flight work. */
 export const SETTINGS_POLICY_CHANGED = 'SETTINGS_POLICY_CHANGED';
 
+/** Machine code for an unavailable host policy generation. */
+export const SETTINGS_POLICY_UNAVAILABLE = 'SETTINGS_POLICY_UNAVAILABLE';
+
 /** Machine code for a definition lookup outside the app's bound namespace. */
 export const SETTINGS_NAMESPACE_ESCAPE = 'SETTINGS_NAMESPACE_ESCAPE';
 
@@ -121,6 +124,13 @@ export class SettingsGrantRevokedError extends SettingsError {
 export class SettingsPolicyChangedError extends SettingsError {
   constructor(optional: ErrorOptions = {}) {
     super({ code: SETTINGS_POLICY_CHANGED, message: 'The host settings policy changed; reconnect to continue.' }, optional);
+  }
+}
+
+/** The host could not supply the generation needed to check access. */
+export class SettingsPolicyUnavailableError extends SettingsError {
+  constructor(optional: ErrorOptions = {}) {
+    super({ code: SETTINGS_POLICY_UNAVAILABLE, message: 'The host settings policy could not be checked. Try again.' }, optional);
   }
 }
 

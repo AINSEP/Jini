@@ -4,6 +4,11 @@ import type { ExternalDriverPort } from '@jini-ai/core/contracts/agents';
 export type Turn = Parameters<ExternalDriverPort['run']>[0];
 export interface Call { name: string; input: Record<string, unknown> }
 
+// These messages are generated locally before a request, so the caller can safely correct its input.
+class DiscoveryInputError extends Error {
+  readonly code = 'INVALID_TOOL_INPUT';
+}
+
 const search = {
   id: 'search_tools', description:
     'Find available daemon tools matching a search query. Use describe_tool with a hit id for its schema.\n' +
@@ -12,7 +17,7 @@ const search = {
     'Arguments: query is a required search string. An optional numeric limit (or max_results) is forwarded to the daemon when supplied.\n' +
     'Returns: The daemon /api/tools/search JSON response listing matching tool hits (pass a hit id to describe_tool), or { isError: true, status, error } on HTTP error.\n' +
     'Side effects: None — read-only HTTP GET to the loopback daemon /api/tools/search endpoint.\n' +
-    'Fails when: Missing/non-string query throws `Expected search query` (caught and returned as { isError: true, error: \'No confirmed result. Verify state before retrying.\' }); aborted turn signal rethrows the abort reason; HTTP non-2xx returns { isError: true, status, error }.\n' +
+    'Fails when: Missing or non-string query returns INVALID_TOOL_INPUT; an aborted turn rethrows the abort reason; HTTP non-2xx returns { isError: true, status, error }.\n' +
     'Keywords: search tools, find tool, discover commands, available actions\n' +
     'Example requests: "Find tools for managing settings.", "Search available tools to inspect calendar events."',
   inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
@@ -49,21 +54,23 @@ async function requestFor({ bridge, runId, signal }: Turn, fetcher: typeof fetch
 }
 
 function describe(request: Request, id: unknown): Promise<unknown> {
-  if (typeof id !== 'string' || !id || id === '.' || id === '..') throw new Error('Invalid tool id');
+  if (typeof id !== 'string' || !id || id === '.' || id === '..') throw new DiscoveryInputError('Invalid tool id');
+  // In Unicode mode this matches only unpaired surrogates, which encodeURIComponent rejects.
+  if (/[\uD800-\uDFFF]/u.test(id)) throw new DiscoveryInputError('Invalid tool id');
   return request('/api/tools/' + encodeURIComponent(id));
 }
 
 /** Read an argument under its own name or another spelling the tool server also accepts; two different values are refused. */
 function argument(input: Record<string, unknown>, names: readonly string[]): unknown {
   const values = [...new Set(names.map(name => input[name]).filter(value => value !== undefined))];
-  if (values.length > 1) throw new Error('Expected one value for ' + names[0]);
+  if (values.length > 1) throw new DiscoveryInputError('Expected one value for ' + names[0]);
   return values[0];
 }
 
 function invoke(request: Request, runId: string, { name, input }: Call): Promise<unknown> {
   if (name === 'describe_tool') return describe(request, argument(input, ['id', 'toolId', 'tool_id', 'name']));
   if (name === 'search_tools') {
-    if (typeof input.query !== 'string') throw new Error('Expected search query');
+    if (typeof input.query !== 'string') throw new DiscoveryInputError('Expected search query');
     const params = new URLSearchParams({ q: input.query });
     const limit = argument(input, ['limit', 'max_results']);
     // Models also send the number as text, which the tool server reads as the number it spells.
@@ -87,8 +94,9 @@ export async function runTools(turn: Turn, fetcher?: typeof fetch) {
     async call(call: Call) {
       turn.signal.throwIfAborted();
       try { return await invoke(request, turn.runId, call); }
-      catch {
+      catch (error) {
         turn.signal.throwIfAborted();
+        if (error instanceof DiscoveryInputError) return { isError: true, code: error.code, error: error.message };
         return { isError: true, error: 'No confirmed result. Verify state before retrying.' };
       }
     },
