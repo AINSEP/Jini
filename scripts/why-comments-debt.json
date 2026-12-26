@@ -3464,6 +3464,70 @@
     {
       "id": "569317195dbe",
       "reason": "The strip is scoped to the current turn. Searching past that turn is the behavior being removed."
+    },
+    {
+      "id": "412fa17a10b7",
+      "reason": "A failed picker write now rolls back, so dispatch only preserves a pick whose save is still pending."
+    },
+    {
+      "id": "e8da18a990c6",
+      "reason": "A failed picker write no longer stays protected from ledger refreshes, and the generation counter was replaced by tracking the pending write."
+    },
+    {
+      "id": "d37d38562b8f",
+      "reason": "The tab identity is now kept across reload, which is the opposite of what the removed line described."
+    },
+    {
+      "id": "9a286b30ddbd",
+      "reason": "A separate child per call is no longer unconditional: read-only tools may opt in to reusing a child."
+    },
+    {
+      "id": "85ec07fda8a7",
+      "reason": "The previous scroll position ref was removed. Scroll direction is now tracked from user input."
+    },
+    {
+      "id": "973fb6fc22c3",
+      "reason": "The open question it recorded is settled: the target id is now passed to the domain delete."
+    },
+    {
+      "id": "980665f2d4bb",
+      "reason": "A rename is now published through the outbox, so the file header describing it as unpublished is out of date."
+    },
+    {
+      "id": "f00317e7a673",
+      "reason": "More settings namespaces are registered now, so the old list and count are stale."
+    },
+    {
+      "id": "0d90d31e34af",
+      "reason": "A token from a detached session can now resume eligible runs, so it no longer dies with the surface."
+    },
+    {
+      "id": "80ed2d3d76b8",
+      "reason": "Plain Text blocks are now refused instead of kept, so there is no graphics control to keep with them."
+    },
+    {
+      "id": "3dbaa98d7701",
+      "reason": "The default ratio being replaced is no longer the value described: the reader now sets a 500:1 ratio."
+    },
+    {
+      "id": "6067e333fc8a",
+      "reason": "The pinned tokenization changed: marked inline text runs are now joined without a space."
+    },
+    {
+      "id": "9ee6b00aedc1",
+      "reason": "Collected text is no longer joined with a space between every text node: marked inline runs are merged first."
+    },
+    {
+      "id": "80fd9e84d809",
+      "reason": "Masked exception export is on by default again, so the removed default statement is wrong."
+    },
+    {
+      "id": "35c21dffe525",
+      "reason": "The file header described masked messages as opt-in; they are exported by default again."
+    },
+    {
+      "id": "471e3dd38e71",
+      "reason": "Masked messages and stacks no longer need an explicit opt-in; the host can turn them off."
     }
   ]
 }

@@ -16,7 +16,7 @@ import {
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { dispatchExternalDriver } from './external-driver.js';
-import { isNativeChatOverlay, overlayWithRuntimeGuidance } from './run-guidance.js';
+import { overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { selectRunModel } from './launch-model.js';
@@ -307,6 +307,10 @@ async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorSc
   } catch {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
   }
+}
+
+function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | undefined }): boolean {
+  return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
 }
 
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {

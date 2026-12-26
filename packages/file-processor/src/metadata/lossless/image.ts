@@ -44,8 +44,9 @@ export function assertScrubbedContainer(bytes: Buffer, allow: ReadonlySet<number
   if (!stripContainer(bytes, allow).equals(bytes)) throw new ImageMetadataScrubError('leftover-metadata');
 }
 
-/** Remove container metadata without re-encoding JPEG, classic TIFF, PNG, WebP or GIF.
+/** Remove image metadata without re-encoding JPEG, classic TIFF, PNG, WebP or GIF.
  * Verifies the scrubbed container and checks that the image decodes before returning it.
+ * @throws If the format is unsupported, its container is malformed, or the codec cannot decode it.
  */
 export async function stripImageMetadataLosslessly(
   { bytes }: { bytes: Uint8Array },
@@ -53,6 +54,7 @@ export async function stripImageMetadataLosslessly(
 ): Promise<Uint8Array> {
   if (bytes.byteLength > MAX_BYTES) throw new ImageMetadataScrubError('size-limit');
   const allow = allowedTags(allowedExifTags);
+  // Snapshot before awaiting the decoder so the validated input and returned segments agree.
   const output = stripContainer(Buffer.from(bytes), allow);
   assertScrubbedContainer(output, allow);
   if (isPng(output)) await assertPngImageData(output);

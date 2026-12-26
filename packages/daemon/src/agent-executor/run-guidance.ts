@@ -2,10 +2,6 @@ import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { MutableRunInput } from './launch.js';
 
-export function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | undefined }): boolean {
-  return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
-}
-
 const runtimeAbilityTools = {
   imageGeneration: ['image_gen'], webSearch: ['WebSearch'], webFetch: ['WebFetch'], fileWrite: ['Write', 'Edit'], shell: ['Bash'],
 } as const;

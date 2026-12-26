@@ -64,6 +64,7 @@ export function handleSqliteProcess<Request, Result>(run: (request: Request) => 
     try {
       reply = { ok: true, value: await run(request) };
     } catch (error) {
+      // log-safety-reviewed stored-error-text: Private reply to the parent process, which rethrows it to the SQL caller; nothing here logs it.
       reply = { ok: false, error: error instanceof Error ? error.message : "The SQLite operation failed." };
     }
     process.send?.(reply, (error) => process.exit(error ? 1 : 0));

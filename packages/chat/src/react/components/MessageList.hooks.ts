@@ -185,8 +185,12 @@ export function useMessageListAutoScroll(
   // Whether there is history above to jump up to; refreshed on scroll and whenever rows change size.
   const [scrollable, setScrollable] = useState(false);
 
-  // Sending or retrying is an explicit request to return to the latest turn. Ordinary streamed
-  // updates keep the current follow state so readers can stay parked in history.
+  // Re-stick BEFORE the scroll below, so a send re-sticks in time for that same commit's scroll. The
+  // user's own send (or retry) is an explicit "take me to the latest turn": without this, a user who
+  // had scrolled up to read history and then sent stayed parked up there, because the stick gate
+  // below — correct for streamed chatter — also swallowed their own send (owner-reported "Chat
+  // auto-scroll still sticks", todos audit 2026-10-04). Ordinary streamed updates keep the current
+  // follow state so readers can stay parked in history.
   useEffect(() => {
     const previous = previousMessagesRef.current;
     previousMessagesRef.current = messages;
@@ -197,6 +201,13 @@ export function useMessageListAutoScroll(
 
     // Follow the final transcript render even after the transport has acknowledged its last scroll.
     const el = containerRef.current;
+    // Gated on `stickToBottomRef`, same as the ResizeObserver effect below: `scrollIntent` turns
+    // true on EVERY streamed event (tool-call chatter included, not just a finished reply — see
+    // `useConversation.applyRunToAssistantMessage`), so scrolling unconditionally here yanked a user
+    // who had deliberately scrolled up to read history back to the bottom on the very next chunk
+    // (owner-reported, 2026-08-30). `stickToBottomRef` already reflects the user's own last scroll
+    // gesture via the `onScroll` handler below, captured BEFORE this content change, so it is safe
+    // to trust here.
     if (el && stickToBottomRef.current && (scrollIntent || previous !== messages)) {
       clearScrollInput();
       el.scrollTop = el.scrollHeight;
@@ -211,9 +222,10 @@ export function useMessageListAutoScroll(
   // surface's own React state (`McpUiHost`). The effect above never re-runs for that, so without this
   // a surface which grows after the one-shot scroll leaves its own action buttons — or, once it
   // resolves, the assistant's next reply — below the stale "bottom" with nothing to bring them back
-  // into view. Observe the direct children because the container's flex layout allows its content
-  // to change height without changing its own box. Observe the container as well so a viewport
-  // resize re-clamps the bottom even if no row grows.
+  // into view. Observes each direct child (one per message row), not only the scroll container
+  // itself: the container's own box is held fixed by its flex/overflow layout, so only its CONTENT
+  // grows, which `ResizeObserver` only reports for the element whose box is actually changing. The
+  // container is observed as well so a viewport resize re-clamps the bottom even if no row grows.
   // Re-created per `messages` change so a newly mounted row is observed too. Gated on
   // `stickToBottomRef` so a human who scrolled up to read history is never yanked back down by an
   // unrelated row resizing elsewhere in the transcript.
@@ -247,7 +259,8 @@ export function useMessageListAutoScroll(
   const jumpToLatest = useCallback(() => {
     const el = containerRef.current;
     if (!el) return;
-    // Re-stick before starting the animation so output arriving during it is followed too.
+    // Re-stick first: a smooth scroll's own events move DOWN, which never unsticks, so output that
+    // streams in during the animation is followed too.
     clearScrollInput();
     stickToBottomRef.current = true;
     setAwayFromLatest(false);
