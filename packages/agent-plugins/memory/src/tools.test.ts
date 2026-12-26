@@ -48,7 +48,10 @@ it('registers one engine-neutral tool set and uses it for both record lifecycles
     expect(updated).toMatchObject({ createdBy: 'user', appId: 'current', whenToUse: 'In spring', watchFor: 'Late frost', steps: 'Sow seeds' });
     const now = vi.spyOn(Date, 'now').mockReturnValue(updated.updatedAt + 100);
     try {
-      expect(await invoke('notes_read', ref)).toMatchObject({ ...updated, lastUsedAt: updated.updatedAt + 100 });
+      expect(await invoke('notes_read', ref)).toMatchObject({ ...updated, lastUsedAt: null });
+      expect(registry.list({}).find(tool => tool.id === 'notes_read')?.readOnly).toBe(true);
+      expect(store.useProcedure(procedure.id, { userId: 'user', appId: 'current' }))
+        .toMatchObject({ lastUsedAt: updated.updatedAt + 100 });
     } finally {
       now.mockRestore();
     }
@@ -72,6 +75,8 @@ it('returns field-specific validation errors without making partial writes', asy
     await expect(call(registrations, 'notes_save', { type: 'note', title: 'Water', tags: [1] })).rejects.toThrow('Each tag must be a string.');
     await expect(call(registrations, 'notes_save', { type: 'note', title: 'Water', steps: 'Water daily' })).rejects.toThrow('steps is unavailable for a note.');
     await expect(call(registrations, 'notes_read', { type: 'other', id: 'missing' })).rejects.toThrow('type must be note or procedure.');
+    await expect(call(registrations, 'notes_save', { type: 'note', title: 'Water', general: false }))
+      .rejects.toThrow('general:false requires an app ID configured by the host.');
     expect(store.list()).toEqual([]);
   } finally {
     db.close();

@@ -7,6 +7,12 @@ export const MEMORY_TYPES = ['note', 'procedure'] as const;
 export const NOTE_KINDS = ['preference', 'location', 'note'] as const;
 
 export type MemoryType = typeof MEMORY_TYPES[number];
+export type MemoryVisibility = 'private' | 'shared';
+export interface MemoryAccess {
+  readonly appId?: string | null;
+  readonly userId?: string | null;
+}
+
 export type NoteKind = typeof NOTE_KINDS[number];
 
 export interface MemoryRef {
@@ -24,6 +30,8 @@ export interface MemoryHit extends MemorySummary {
 }
 
 interface RecordMetadata extends MemorySummary {
+  readonly userId: string | null;
+  readonly visibility: MemoryVisibility;
   readonly fields: readonly MemoryField[];
   readonly tags: readonly string[];
   readonly aliases: readonly string[];
@@ -52,6 +60,7 @@ export type MemoryRecord = MemoryNote | MemoryProcedure;
 interface SaveFields {
   readonly id?: string | undefined;
   readonly fields?: readonly MemoryField[] | undefined;
+  readonly visibility?: MemoryVisibility | undefined;
   readonly title?: string | undefined;
   readonly tags?: readonly string[] | undefined;
   readonly aliases?: readonly string[] | undefined;
@@ -64,10 +73,9 @@ export type SaveNote = SaveFields & { readonly type: 'note' } & OptionalFields<M
 export type SaveProcedure = SaveFields & { readonly type: 'procedure' } & OptionalFields<MemoryProcedure, 'whenToUse' | 'steps' | 'watchFor'>;
 export type SaveMemory = SaveNote | SaveProcedure;
 
-export interface BrowseMemory {
+export interface BrowseMemory extends MemoryAccess {
   readonly deleted?: boolean | 'all';
   readonly query?: string;
-  readonly appId?: string | null;
   readonly filters?: readonly MemoryFilter[];
   readonly sort?: MemorySort;
   readonly limit?: number;

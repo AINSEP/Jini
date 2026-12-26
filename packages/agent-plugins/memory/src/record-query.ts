@@ -3,6 +3,7 @@ import type { MemoryFieldDefinition } from './field-types.js';
 import { fieldFilters, fieldSort } from './field-query.js';
 import type { MemorySqliteDb } from './sqlite.js';
 import { appScope, browseOffset, queryTerms, resultLimit, type QueryTerms } from './validation.js';
+import { QUALIFIED_ACCESS_SQL, accessValues } from './access.js';
 
 const SNIPPET = "substr(snippet(mem_search, -1, '', '', '…', 24), 1, 500)";
 const FALLBACK_SNIPPET = "substr(CASE WHEN n.type = 'procedure' THEN n.steps ELSE n.body END, 1, 500)";
@@ -52,9 +53,9 @@ export function buildRecordQueries(
     return db.prepare<unknown[], T>(`
       SELECT n.type, n.id, n.title, n.app_id AS appId${projection}
       FROM ${words.source} ${ordering.join.sql}
-      WHERE n.type IN ('note', 'procedure')${deletionFilter(opts.deleted)}${words.match}${filters.sql}
+      WHERE ${QUALIFIED_ACCESS_SQL} AND n.type IN ('note', 'procedure')${deletionFilter(opts.deleted)}${words.match}${filters.sql}
       ORDER BY ${ordering.order} LIMIT ? OFFSET ?
-    `).all(...ordering.join.bindings, ...words.bindings, ...filters.bindings, ...ordering.bindings, limit, offset);
+    `).all(...ordering.join.bindings, ...accessValues(opts), ...words.bindings, ...filters.bindings, ...ordering.bindings, limit, offset);
   }
 
   return {

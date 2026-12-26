@@ -76,8 +76,10 @@ it('returns both record types with general and current app before other scopes',
   const general = store.save({ ...record('note', 'Watering'), tags: ['garden'] }, author);
   const hits = store.search({ query: 'garden', appId: 'current' });
   expect(hits.slice(0, 2).map(hit => hit.id).sort()).toEqual([current.id, general.id].sort());
-  expect(hits[2]).toMatchObject({ id: remote.id, type: 'note' });
-  expect(store.search({ query: 'garden', appId: 'current', limit: 1, offset: 2 })).toEqual([hits[2]]);
+  expect(hits).toHaveLength(2);
+  expect(store.search({ query: 'garden', appId: 'current', limit: 1, offset: 2 })).toEqual([]);
+  expect(store.search({ query: 'garden', appId: 'other' }).map(hit => hit.id).sort()).toEqual([remote.id, general.id].sort());
+  expect(store.search({ query: 'garden' }).map(hit => hit.id)).toContain(remote.id);
   expect(hits.find(hit => hit.type === 'procedure')).toMatchObject({ id: current.id, snippet: 'garden' });
   expect(store.search({ query: 'garden', limit: 1 })[0]?.id).toBe(general.id);
 });
@@ -160,4 +162,19 @@ it('keeps full-text row identity through VACUUM after a physical deletion', () =
   db.exec('VACUUM');
   expect(store.search({ query: 'compass' }).map(hit => [hit.type, hit.id])).toEqual([['procedure', procedure.id]]);
   expect(store.search({ query: 'map' }).map(hit => [hit.type, hit.id])).toEqual([['note', note.id]]);
+});
+
+it('isolates private rows by the authenticated user and both kinds by application scope', () => {
+  const one = { userId: 'one', appId: 'current', createdBy: 'one' };
+  const two = { userId: 'two', appId: 'current', createdBy: 'two' };
+  const personal = store.save({ type: 'note', title: 'Private garden' }, one);
+  const shared = store.save({ type: 'note', title: 'Shared garden', visibility: 'shared' }, one);
+  expect(store.read(personal, one)).toMatchObject({ userId: 'one', visibility: 'private', appId: 'current' });
+  expect(() => store.read(personal, two)).toThrow('Memory record not found');
+  expect(() => store.delete(personal, two)).toThrow('Active memory record not found');
+  expect(store.search({ ...two, query: 'garden' }).map(hit => hit.id)).toEqual([shared.id]);
+  expect(store.list(two).map(record => record.id)).toEqual([shared.id]);
+  expect(store.search({ userId: 'one', appId: 'other', query: 'garden' })).toEqual([]);
+  expect(() => store.save({ type: 'note', title: 'Wrong app', appId: 'other' }, one)).toThrow('another app');
+  expect(store.search({ ...one, query: 'garden' }).map(hit => hit.id).sort()).toEqual([personal.id, shared.id].sort());
 });
