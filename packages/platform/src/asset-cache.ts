@@ -252,13 +252,9 @@ async function drainCapped({ s, reader, controller }: {
       chunks.push(value);
     }
   } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // An already errored body does not need cancellation.
-    } finally {
-      reader.releaseLock();
-    }
+    // An already errored body does not need cancellation. A pending cancel must not delay refusal.
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
   return Buffer.concat(chunks);
 }
@@ -277,6 +273,14 @@ async function readBodyCapped({ s, response, controller }: {
   const ab = await response.arrayBuffer();
   assertWithinLimit({ s, total: ab.byteLength });
   return Buffer.from(ab);
+}
+
+function discardUnread(response: Response | undefined, controller: AbortController): void {
+  if (!response?.body || response.bodyUsed) return;
+  controller.abort();
+  // Discard HTTP errors even for transports that ignore abort. Successful responses
+  // refused on type or size must remain undisturbed, so rely on the signal for those.
+  if (!response.ok) void response.body.cancel().catch(() => undefined);
 }
 
 async function fetchAndStore({ s, rawUrl, key }: {
@@ -318,7 +322,7 @@ async function fetchAndStore({ s, rawUrl, key }: {
   } finally {
     clearTimeout(timer);
     // Validation can refuse the headers before a reader owns the response.
-    if (response?.body && !response.bodyUsed) controller.abort();
+    discardUnread(response, controller);
   }
 }
 

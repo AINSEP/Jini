@@ -263,3 +263,34 @@ it('does not cache a failed fetch: a retry refetches and a third get is served f
     await h.dispose();
   }
 });
+
+it('releases an oversized response even when cancellation stays pending', async () => {
+  const h = await createHarness({ maxBytes: 1 });
+  try {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new Uint8Array(2)); },
+      cancel: () => new Promise<void>(() => {}),
+    });
+    h.fetchImpl.mockResolvedValue(new Response(body, { headers: { 'content-type': 'image/png' } }));
+    await expectAssetCacheError(h.cache.get('https://assets.example.test/photo.png'), {
+      status: 413, message: 'asset exceeds size limit',
+    });
+    expect(body.locked).toBe(false);
+  } finally {
+    await h.dispose();
+  }
+});
+
+it('discards a refused response even if the transport ignores abort', async () => {
+  const h = await createHarness();
+  try {
+    const cancel = vi.fn();
+    h.fetchImpl.mockResolvedValue(new Response(new ReadableStream({ cancel }), { status: 503 }));
+    await expectAssetCacheError(h.cache.get('https://assets.example.test/photo.png'), {
+      status: 502, message: 'upstream responded 503',
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  } finally {
+    await h.dispose();
+  }
+});
