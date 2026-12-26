@@ -1840,6 +1840,9 @@ export const CHAT_PANE_STYLES = `
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* A failed call's output (ToolCard.tsx's ToolOutput). */
+.jini-chat-pane .op-output--error { border-color: var(--danger); }
+.jini-chat-pane .jini-op-error-caption { font-size: 12px; font-weight: 600; color: var(--danger); }
 /* The "Waiting for the result or answer…" / "Finished with no output." line in an expanded tool row (ToolCard.tsx's ToolCallDetail). */
 .jini-chat-pane .jini-op-detail-note { margin: 0; font-size: 12px; color: var(--jini-chat-muted); }
 .jini-chat-pane .jini-op-retry-call {
@@ -1890,7 +1893,9 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-tool-group__toggle:hover { color: inherit; }
 .jini-chat-pane .jini-tool-group__toggle:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; border-radius: 4px; }
 .jini-chat-pane .jini-tool-group__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jini-chat-pane .jini-tool-group[data-failed="true"] .jini-tool-group__toggle { color: var(--danger); }
+/* Red on the failure itself: the "{count} failed" part, or the failure-only layout's own label. */
+.jini-chat-pane .jini-tool-group__failed,
+.jini-chat-pane .jini-tool-group[data-failed="true"] > .jini-tool-group__label { color: var(--danger); }
 /* showThinking (MessageRow.tsx's ThinkingBlock): the model's reasoning, folded, set apart from the answer. */
 .jini-chat-pane .jini-message-thinking { font-size: 12px; color: var(--jini-chat-muted); }
 .jini-chat-pane .jini-message-thinking > summary { cursor: pointer; width: fit-content; }
