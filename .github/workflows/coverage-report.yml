@@ -47,14 +47,15 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r run build
+        id: install
+      - run: pnpm -r --no-bail run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: build
         timeout-minutes: 15
 
       - name: Package tests with all-source coverage
         id: suites
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        continue-on-error: true
         timeout-minutes: 25
         env:
           PACKAGES: ${{ toJSON(matrix.packages) }}
@@ -78,7 +79,7 @@ jobs:
           exit "$failed"
 
       - name: Record shard outcome
-        if: ${{ always() }}
+        if: ${{ !cancelled() }}
         env:
           SHARD_ID: ${{ matrix.id }}
           TEST_OUTCOME: ${{ steps.suites.outcome }}
@@ -96,14 +97,14 @@ jobs:
       # cycles: `packages/**` spent 35-50 minutes searching and hit the job timeout. Collect the files
       # without entering node_modules, keeping the packages/<name>/coverage layout the report reads.
       - name: Collect coverage files
-        if: ${{ always() }}
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p coverage-upload
           cp coverage-shard-status.json coverage-upload/
           find packages -name node_modules -prune -o -path '*/coverage/coverage-final.json' -print0 |
             xargs -0 -r cp --parents -t coverage-upload
       - name: Upload coverage even after a failed suite or setup
-        if: ${{ always() }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: coverage-shard-${{ matrix.id }}
@@ -112,7 +113,7 @@ jobs:
 
   report:
     needs: [plan, coverage]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -126,15 +127,17 @@ jobs:
           cache: pnpm
       # The merge uses the same Istanbul library pinned through @vitest/coverage-v8; no build needed.
       - run: pnpm install --frozen-lockfile
+        id: install
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           pattern: coverage-shard-*
           path: coverage-shards
       - name: Merge coverage and write the full report and job summary
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node scripts/coverage-report.mjs report coverage-shards coverage-output
       - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
+        if: ${{ !cancelled() }}
         with:
           name: coverage-report
           path: coverage-output/*.md

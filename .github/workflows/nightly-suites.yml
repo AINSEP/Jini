@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   workspace-tests:
+    if: inputs.checksum != ''
     name: workspace tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -31,7 +32,7 @@ jobs:
           checksum: ${{ inputs.checksum }}
 
       - name: Prepare the standalone plugin catalog
-        if: ${{ steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --filter @jini-ai/plugin-catalog run generate
 
       - name: workspace tests
@@ -50,20 +51,33 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        id: install
+
       - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.checksum != '' }}
         uses: ./.github/actions/restore-build
         with:
+          install-dependencies: 'false'
           checksum: ${{ inputs.checksum }}
 
       - name: Dependency audit (report-only)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm audit
         continue-on-error: true
 
       - name: Prepare the standalone plugin catalog
-        if: ${{ steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --filter @jini-ai/plugin-catalog run generate
 
       - name: typecheck
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           status=0
           pnpm -r --no-bail --if-present run typecheck || status=$?
@@ -75,29 +89,29 @@ jobs:
         run: pnpm exec vitest run scripts/__tests__
 
       - name: script tests (Node)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run test:scripts:node
 
       - name: SonarJS (report-only; counts per rule)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm quality:sonar
         continue-on-error: true
 
       # Initial quality-tool rollout: observations only, never included in the gate below.
       - name: knip (report-only)
         # The scheduled/manual Nightly already reports this without spending release runner memory.
-        if: ${{ !cancelled() && github.workflow == 'Nightly' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.workflow == 'Nightly' }}
         env:
           NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm quality:knip
         continue-on-error: true
 
       - name: dependency-cruiser (report-only)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm quality:depcruise
         continue-on-error: true
 
       - name: fast-check properties (report-only)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm quality:properties
         continue-on-error: true
