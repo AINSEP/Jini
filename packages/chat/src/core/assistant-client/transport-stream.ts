@@ -151,7 +151,7 @@ function providerOutcome(raw: string) {
 }
 
 /**
- * Drains a BYOK turn's SSE body to completion, dispatching each frame via {@link handleByokFrame}
+ * Reads a BYOK turn's SSE body through the terminal frame or EOF, dispatching each frame via {@link handleByokFrame}
  * and settling the turn through `ctx.finish` — the async IIFE `startByokRun` used to hold its
  * stream-consumer loop in, pulled out to a top-level function (2026-08-06, complexity pass, second
  * pass). `startByokRun`'s own per-function score is already under the per-function ceiling; this
@@ -176,6 +176,9 @@ export async function consumeByokStream(
   try {
     for await (const frame of runEvents.readSseFrames({ body }, {})) {
       handleByokFrame({ transport, frame, ctx: frames });
+      // The terminal frame already settled the turn. Closing the iterator releases the reader
+      // even when the response connection stays open.
+      if (frame.event === "end") return;
     }
     ctx.finish();
   } catch (error) {
