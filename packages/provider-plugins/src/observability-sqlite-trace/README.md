@@ -181,6 +181,24 @@ directory for the computer model lookup. Pass the option to both factories to st
 both. Factories writing to the same file in one process share a launch record. Disposing the
 last recording provider marks that launch as stopped.
 
+### Local failure recording in installed applications
+
+`openAppFailureRecord({ appName, dataDir })` is the errors-only default for hosts running on the
+user's machine. It saves reported errors and failed assistant runs in a separate SQLite file under
+the application's private data directory. The store masks credential shapes and accepts
+`exactSecrets` for known values without recognizable shapes. It drops records after 60 days or
+when the 250 MiB limit is reached, whichever comes first.
+
+Call it once with a user-local `dataDir`. Supply either the optional SQLite dependency or the
+host's existing paired `open` and `openReader` adapters. Pass its `port` to the host's normal
+error reporting, its `aiTraceSink` to the run recorder, and call `dispose` at shutdown. Bind
+the host's authorized settings control to `settings.read()` and `settings.set({ enabled })`.
+Give that same `settings` object to the observability tool registrations as
+`failureRecordingSettings` so authorized assistants can read or change the preference.
+
+The preference persists locally and is checked for each new failure. Turning recording off leaves
+previous records to expire on schedule. Use `openAppTrace` separately for explicitly enabled full tracing.
+
 ### One call for a host: `openAppTrace`
 
 ```ts
