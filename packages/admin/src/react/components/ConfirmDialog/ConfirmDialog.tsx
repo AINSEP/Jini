@@ -13,8 +13,8 @@ import { confirmDialogAgentAttrs, withoutAccessibleName } from './confirm-dialog
  * overlay + backdrop idiom: that shape hand-rolls focus trapping, Escape handling, and a backdrop
  * element, all of which the browser's own top layer gives a real `<dialog>` for free, including
  * correct stacking above everything else on the page without a chosen `z-index`. The `showModal`/
- * `close` calls themselves, and the jsdom fallback they need, are delegated by
- * `ConfirmDialog.hooks.tsx` to UI-kit's native hook — see that adapter's doc comment.
+ * `close` calls themselves, and the jsdom fallback they need, are handled by the kit's native
+ * dialog hook.
  *
  * Unstyled, like everything in this layer: the `.confirm-dialog` / `.btn-secondary` /
  * `.btn-danger` / `.btn-warning` class names are emitted for the host stylesheet to define.
@@ -140,7 +140,7 @@ export function ConfirmDialog({
     ...(props.pending === undefined ? {} : { pending: props.pending }),
     onConfirm: () => props.onConfirm(), onCancel: () => props.onCancel(),
   }, {
-    // UI-kit names selects separately; see `confirmDialogAgentAttrs`.
+    // Adapt the kit's attribute port to the shared handle builder.
     agent: confirmDialogAgentAttrs,
   });
   const { titleId, dialogRef, cancelRef, handleNativeCancel, handleBackdropClick } = useDialog(

@@ -9,7 +9,7 @@ import { PreviewModalShell } from "@jini-ai/ui/renderers";
 import { useNativeDialog } from "@jini-ai/ui-kit/react/native";
 import type { AgentPluginFiles } from "../../../agent-plugins/models.js";
 import { useAgentPluginFileTree } from "../../../agent-plugins/react/hooks/AgentPluginInspector.hooks.js";
-import { AdminKitProvider, type AdminKit } from "../../../react/kit.js";
+import { AdminKitProvider, type AdminKit, type AdminKitInput } from "../../../react/kit.js";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
 import { PackageFilesModal } from "../PackageFilesModal.js";
 import { PluginPackageFilesModal } from "../PluginPackageFilesModal.js";
@@ -28,6 +28,9 @@ const kit = fakeAdminKit({
   },
   query: { useFetchQuery },
 });
+const { useConfirmController: _confirm, useNativeDialog: _dialog, useFocusTrap: _trap, ...hooksWithoutDialog } = kit.hooks;
+const kitWithoutDialogHooks = { ...kit, hooks: hooksWithoutDialog } satisfies AdminKitInput;
+
 function wrapper({ children }: { children: ReactNode }) {
   return <AdminKitProvider kit={kit}><FetchQueryProvider>{children}</FetchQueryProvider></AdminKitProvider>;
 }
@@ -102,10 +105,10 @@ it("shows a load failure in an empty file viewer and retains extra content", () 
   expect(dialog.queryByRole("treeitem")).toBeNull();
 });
 
-it("asks before closing a viewer that holds unsaved text", async () => {
+it("asks before closing a viewer that holds unsaved text without host dialog hooks", async () => {
   const close = vi.fn();
   // The real shell owns Escape; the kit's fake only has a close button.
-  const shellKit = { ...kit, components: { ...kit.components, PreviewModalShell } };
+  const shellKit = { ...kitWithoutDialogHooks, components: { ...kit.components, PreviewModalShell } };
   render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file" files={[]} selectedFile={null}
     unsavedChanges onClose={close} onSelectFile={vi.fn()} status={null} />, { wrapper: ({ children }) => <AdminKitProvider kit={shellKit}><FetchQueryProvider>{children}</FetchQueryProvider></AdminKitProvider> });
   const user = userEvent.setup();
@@ -120,10 +123,8 @@ it("asks before closing a viewer that holds unsaved text", async () => {
 
 it("opens and closes without the host's dialog hooks when nothing can be unsaved", async () => {
   const close = vi.fn();
-  const { useConfirmController: _confirm, useNativeDialog: _dialog, ...hooks } = kit.hooks;
-  const bare = { ...kit, hooks: hooks as AdminKit["hooks"] };
   render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file" files={[]} selectedFile={null}
-    onClose={close} onSelectFile={vi.fn()} status={null} />, { wrapper: ({ children }) => <AdminKitProvider kit={bare}><FetchQueryProvider>{children}</FetchQueryProvider></AdminKitProvider> });
+    onClose={close} onSelectFile={vi.fn()} status={null} />, { wrapper: ({ children }) => <AdminKitProvider kit={kitWithoutDialogHooks}><FetchQueryProvider>{children}</FetchQueryProvider></AdminKitProvider> });
   await userEvent.setup().click(screen.getByRole("button", { name: "Close" }));
   expect(close).toHaveBeenCalledExactlyOnceWith();
 });
