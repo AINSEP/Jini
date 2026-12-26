@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/connectors",
-  "version": "0.7.55",
+  "version": "0.7.56",
   "description": "Connector discovery and installation: registry catalog rules, an MCP federation adapter, agent tools and a React browser, each on its own subpath.",
   "license": "Apache-2.0",
   "repository": {

@@ -1,3 +1,7 @@
+## 0.7.56
+
+- Keep native selects usable when the browser or webview exposes a CSS namespace without feature detection.
+
 ## 0.7.55
 
 - Truncate long selected labels with an ellipsis in browsers that support customizable native selects.
