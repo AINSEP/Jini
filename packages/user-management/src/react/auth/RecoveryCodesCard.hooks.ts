@@ -26,8 +26,14 @@ export function useOwnerRecoveryKit({ port, t, describeFailure }: OwnerRecoveryH
 /** Browser download of the kit text; the object URL is released as soon as the click is dispatched. */
 export function saveTextFileViaDom({ text, filename }: { text: string; filename: string }, _optional: Record<string, never> = {}) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-  const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
-  URL.revokeObjectURL(url);
+  try {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** Download the displayed codes and clear them from the view. */
