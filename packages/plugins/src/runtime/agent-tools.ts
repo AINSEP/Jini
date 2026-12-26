@@ -125,6 +125,7 @@ Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks adm
         queries: [
           "Enable the plugin I just installed.",
           "Turn off this plugin in my workspace.",
+          "Turn off the comments plugin.",
         ],
       },
     },
