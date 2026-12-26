@@ -1,6 +1,7 @@
 type FieldIndexAction = "provision" | "teardown" | "reprovision";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { EntityNotLiveError } from "../core/entity-liveness.js";
+import { canonicalJson } from "@jini-ai/core/records";
 import type { MutationActor } from "@jini-ai/core/contracts/events";
 import type { Clock } from "@jini-ai/core/primitives";
 import {
@@ -411,6 +412,10 @@ export async function updateContentTypeFields(required: UpdateContentTypeFieldsR
   const after = input.fields;
   const now = kernelNowIso({ clock: deps.clock });
   const updated: ContentTypeRecord = { ...current, fields: after, label: input.label ?? current.label, version: current.version + 1 };
+  // A save that changes nothing keeps the version, so another editor's expectedVersion stays valid.
+  if (canonicalJson({ value: [before, current.label] }) === canonicalJson({ value: [after, updated.label] })) {
+    return { ok: true, value: { contentType: current } };
+  }
 
   try {
     await deps.repo.transaction({
