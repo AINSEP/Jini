@@ -98,11 +98,14 @@ export class FetchQueryCache {
         retention: IDLE_RETENTION, eviction: undefined,
       };
       this.entries.set(hash, entry);
+      this.deferInitialEviction(entry);
     }
     // An imperative load has no standing observer: idle eviction must not drop a value
     // earlier than its declared freshness and unexpectedly force another network request.
-    entry.retention = Math.max(entry.retention, staleTime);
-    this.scheduleEviction(entry);
+    const previousRetention = entry.retention;
+    entry.retention = Math.max(previousRetention, staleTime);
+    // A passive lookup keeps its existing idle deadline unless the requested retention grows.
+    if (entry.eviction !== undefined && entry.retention !== previousRetention) this.scheduleEviction(entry);
     return entry;
   }
 
@@ -296,6 +299,13 @@ export class FetchQueryCache {
   private cancelEviction(entry: CacheEntry): void {
     if (entry.eviction !== undefined) this.scheduler.cancel({ handle: entry.eviction });
     entry.eviction = undefined;
+  }
+
+  private deferInitialEviction(entry: CacheEntry): void {
+    // Let the caller subscribe or start a load before deciding whether the new entry is idle.
+    queueMicrotask(() => {
+      if (entry.eviction === undefined) this.scheduleEviction(entry);
+    });
   }
 
   private scheduleEviction(entry: CacheEntry): void {
