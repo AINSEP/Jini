@@ -9,7 +9,7 @@ import {
   type PushToTalkEvent,
   type PushToTalkState,
 } from "../core/push-to-talk-state.js";
-import { voiceCaptureFailureCopy } from "../core/voice-capture-failures.js";
+import { VOICE_CAPTURE_FAILURES, voiceCaptureFailureCode, voiceCaptureFailureCopy } from "../core/voice-capture-failures.js";
 import { NO_VOICE_SOURCE_REASON } from "./voice-unavailability.js";
 
 export interface PushToTalkSnapshot {
@@ -44,6 +44,11 @@ interface Attempt {
 
 const logger = createConsoleLogger({ prefix: "[voice]" });
 function logVoiceFailure({ message, error }: { message: string; error: unknown }): void {
+  const code = voiceCaptureFailureCode(error);
+  if (code !== undefined) {
+    logger.error({ message: VOICE_CAPTURE_FAILURES[code] }, { meta: { code } });
+    return;
+  }
   logger.error({ message }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
 }
 
