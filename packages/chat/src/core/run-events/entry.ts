@@ -1,3 +1,4 @@
+import { readRunTiming, RUN_TIMING_EVENT } from '../run-timing.js';
 import { processExitNotice } from './process-exit.js';
 import { failureReason, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
 /** Framework-free daemon frame reduction, shared by live and saved chat turns.
@@ -96,6 +97,10 @@ function tokenCountScope({ payload }: { payload: RunAgentPayload }): Pick<Extrac
   };
 }
 
+function reportedTokenTotal(total: unknown): { totalTokens?: number } {
+  return typeof total === 'number' && Number.isSafeInteger(total) && total >= 0 ? { totalTokens: total } : {};
+}
+
 /** Keep numeric usage and the model's stop reason; omit absent or malformed fields. */
 export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _options: Record<string, never> = {}): AgentEvent {
   const usage = (payload.usage ?? {}) as Record<string, unknown>;
@@ -108,7 +113,7 @@ export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _opti
     ...(typeof payload.costSessionId === "string" ? { costSessionId: payload.costSessionId } : {}),
     ...(typeof payload.durationMs === "number" ? { durationMs: payload.durationMs } : {}),
     ...(typeof payload.stopReason === "string" ? { stopReason: payload.stopReason } : {}),
-    ...tokenCountScope({ payload }),
+    ...tokenCountScope({ payload }), ...reportedTokenTotal(usage.total_tokens),
   };
 }
 /**
@@ -657,6 +662,8 @@ function endOutcome(raw: string | undefined, notices: RunNotices): RunFrameOutco
   const error = terminalFailureError({ raw });
   const outcome = readTerminalOutcome({ raw });
   const terminal = outcome?.status ?? "succeeded";
+  const timing = readRunTiming(parseWirePayload(raw)?.timing);
+  if (timing) events.push({ kind: "ext", name: RUN_TIMING_EVENT, data: timing });
   return error ? { events, error, terminal } : { events, terminal };
 }
 /**

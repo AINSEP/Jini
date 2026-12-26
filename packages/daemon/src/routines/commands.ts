@@ -1,5 +1,6 @@
+import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
 import type { RoutineAvailability as Availability, RoutineRow, RoutineRunSummary } from '@jini-ai/core/contracts/site/routines';
-import type { RoutineCreateInput, RoutineStore, RoutineUpdateInput } from './routine-store.js';
+import { assertRoutineRevision, type RoutineCreateInput, type RoutineStore, type RoutineUpdateInput } from './routine-store.js';
 import type { RoutineService } from './scheduler.js';
 import type { Routine, RoutineRun } from './types.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
@@ -23,7 +24,8 @@ export type RoutineCommandOptions = {
   expectedRevision?: number | undefined;
   /** Trusted composition binds this callback to an existing exact-draft human confirmation. */
   agent?: {
-    approve(required: { actor: RoutineActor; draft: RoutineCreateInput | RoutineUpdateInput; previous?: Routine }): Promise<boolean>;
+    locale?: string;
+    approve(required: { actor: RoutineActor; draft: RoutineCreateInput | RoutineUpdateInput; previous?: Routine }): Promise<boolean | { approved: true } | { approved: false; reason?: 'declined' | 'expired' }>;
   };
 };
 type ActorAndId = { actor: RoutineActor; id: string };
@@ -129,9 +131,23 @@ function approvalDenied(): RoutineRefusal {
 async function approveChange(input: {
   actor: RoutineActor; draft: RoutineCreateInput | RoutineUpdateInput; previous?: Routine;
   service: RoutineCommandsRequired['service']; agent: RoutineCommandOptions['agent'];
-}): Promise<boolean> {
-  if (!input.agent || !routineApprovalRequired(input.draft, input.service, input.previous)) return true;
-  return input.agent.approve({ actor: input.actor, draft: input.draft, ...(input.previous ? { previous: input.previous } : {}) });
+}): Promise<RoutineRefusal | undefined> {
+  const { actor, draft, previous, service, agent } = input;
+  if (!agent || !routineApprovalRequired(draft, service, previous)) return;
+  // The card and the pending write must not share mutable job input.
+  const decision = await agent.approve(structuredClone({ actor, draft, ...(previous ? { previous } : {}) }));
+  if (typeof decision !== 'object' || decision === null) {
+    return decision === true ? undefined : approvalDenied();
+  }
+  if (decision.approved === true) return;
+  return decision.reason === undefined ? approvalDenied() : approvalRefusal(decision.reason, agent.locale ?? 'en');
+}
+
+function approvalRefusal(reason: 'declined' | 'expired', locale: string): RoutineRefusal {
+  if (reason === 'expired') {
+    return { ok: false, status: 408, reason: 'ROUTINE_APPROVAL_EXPIRED', message: approvalText({ locale, key: 'Approval expired.' }) };
+  }
+  return { ok: false, status: 403, reason: 'ROUTINE_APPROVAL_DECLINED', message: approvalText({ locale, key: 'Approval was declined.' }) };
 }
 
 function routineCommandContext(required: RoutineCommandsRequired, options: RoutineCommandsOptions) {
@@ -170,9 +186,11 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
     async create({ actor, draft }: { actor: RoutineActor; draft: Draft }, options: RoutineCommandOptions = {}) {
       const denial = await gate(actor);
       if (denial) return denial;
-      const { name, prompt, schedule, ...fields } = pick(draft, DRAFT_FIELDS);
+      const selected = pick(draft, DRAFT_FIELDS);
+      const { name, prompt, schedule, ...fields } = options.agent ? structuredClone(selected) : selected;
       const input = withRoutineWarnings(configuredRoutine({ name, prompt, schedule, target, ...fields, ...commandJobFields(fields) } as RoutineCreateInput), service);
-      if (!await approveChange({ actor, draft: input, service, agent: options.agent })) return approvalDenied();
+      const approval = await approveChange({ actor, draft: input, service, agent: options.agent });
+      if (approval) return approval;
       // Check access again after an asynchronous card so revoked actors cannot commit.
       const currentDenial = options.agent && await gate(actor);
       if (currentDenial) return currentDenial;
@@ -189,12 +207,16 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       if (denial) return denial;
       const previous = await scopedRoutine(id);
       if (!previous) return missing;
-      const picked = pick(patch, CONFIG_FIELDS);
+      // Check the caller's precondition before asking about this snapshot.
+      assertRoutineRevision(previous, options.expectedRevision);
+      // Bind the write to the revision presented for approval, even if the caller omitted one.
+      const revision = previous.revision;
+      const selected = pick(patch, CONFIG_FIELDS);
+      const picked = options.agent ? structuredClone(selected) : selected;
       const changes = { ...picked, ...commandJobFields(picked) } as RoutineUpdateInput;
       const updated = withUpdatedWarnings(changes, previous, service);
-      if (!await approveChange({ actor, draft: changes, previous, service, agent: options.agent })) return approvalDenied();
-      // Bind the write to the revision presented for approval, even if the caller omitted one.
-      const revision = options.expectedRevision ?? previous.revision;
+      const approval = await approveChange({ actor, draft: changes, previous, service, agent: options.agent });
+      if (approval) return approval;
       const currentDenial = options.agent && await gate(actor);
       if (currentDenial) return currentDenial;
       return committed('update', await store.update({ id, patch: updated }, revision === undefined ? {} : { expectedRevision: revision }));

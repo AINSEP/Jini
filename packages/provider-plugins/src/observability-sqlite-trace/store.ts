@@ -12,6 +12,7 @@ import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contract
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { toolFailureStatements } from './tool-failure-rows.js';
 import { incidentIdOf, runFailureStatements } from './run-failure-rows.js';
 import { resourceSampleStatement, spanDiscardStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
 import { createResourceSampler, type ResourceSampler, type ResourceSamplerOptions } from './resource-sampler.js';
@@ -265,7 +266,8 @@ function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRec
       // A model turn and its inferred run metadata must be admitted and committed together.
       const statements = event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()
         ? [row, fillRunModel({ event, settings: defaults })] : [row];
-      await writeEvidence(db, statements, rule);
+      const toolIncident = event.kind === 'tool_call' ? toolFailureStatements({ event, settings: defaults }) : [];
+      await writeEvidence(db, [...statements, ...toolIncident], rule);
       // A failed run is also an error, listed beside the ones hosts report.
       if (event.kind === 'run_finished' && event.outcome === 'failed') {
         await saveRunFailure(db, cache, { event, settings: defaults, evidence });

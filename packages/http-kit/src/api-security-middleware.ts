@@ -95,7 +95,7 @@ export interface ApiBearerAuthMiddlewareDeps {
  * presence is used, and only to withhold a privilege: a request carrying one was relayed by a
  * proxy, so it is not the local desktop/CLI peer the loopback exemption exists for.
  */
-const PROXY_FORWARDING_HEADERS = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded'] as const;
+export const PROXY_FORWARDING_HEADERS = Object.freeze(['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded'] as const);
 
 function looksProxied(req: Request): boolean {
   return PROXY_FORWARDING_HEADERS.some((header) => {

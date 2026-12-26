@@ -1121,7 +1121,7 @@ describe('AgentExecutor — a parsed error-typed stream event routes to the erro
 
     const events = await collectEvents(lifecycle, run.id);
     const errorEvent = events.find((e) => e.kind === 'error');
-    expect(errorEvent?.payload).toEqual({ message: 'boom', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'boom', runId: run.id } });
+    expect(errorEvent?.payload).toEqual({ message: 'boom', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'boom', runId: run.id, nativeEventType: 'error', nativeEventText: 'boom' } });
     expect(events.some((e) => e.kind === 'agent')).toBe(false);
   });
 });
@@ -7776,7 +7776,7 @@ describe('W5 stream and ACP lifecycle characterization', () => {
     await lifecycle.waitForTerminal({ runId: run.id });
     expect(classifyFailure.mock.calls[0]![0]).toMatchObject({ code: 1, signal: 'SIGTERM', sideEffects: { userVisibleOutputSeen: false, toolCallSeen: true } });
     const events = await collectEvents(lifecycle, run.id);
-    expect(events).toContainEqual(expect.objectContaining({ kind: 'error', payload: { message: 'fixture failure', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'fixture failure', runId: run.id } } }));
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'error', payload: { message: 'fixture failure', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'fixture failure', runId: run.id, nativeEventType: 'error', nativeEventText: 'fixture failure', nativeThreadId: 'thread-w5' } } }));
     expect(events.at(-1)).toMatchObject({ kind: 'end', payload: { sessionRef: 'thread-w5', resumable: false } });
   });
 

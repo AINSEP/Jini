@@ -256,7 +256,7 @@ export function isNoopObservabilityPort(port: ObservabilityPort): boolean {
 /** Hands finished work to a port. One without `recordFinished` gets an operation that carries the
  * measured duration as `duration_ms`, because its own clock only sees this call.
  * @complexity O(1) plus the number of attributes. */
-export function recordFinishedOperation({ port, operation }: { port: ObservabilityPort; operation: FinishedOperation }): void {
+export function recordFinishedOperation({ port, operation }: { port: Pick<ObservabilityPort, 'trackOperation' | 'recordFinished'>; operation: FinishedOperation }): void {
  if (port.recordFinished) { port.recordFinished(operation); return; }
  const { name, durationMs, outcome, failed, traceparent } = operation;
  const attributes = { ...operation.attributes, duration_ms: durationMs };
