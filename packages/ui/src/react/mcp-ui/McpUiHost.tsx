@@ -8,12 +8,15 @@
  *
  * Thin on purpose, same as before — every protocol decision lives in `useMcpUiHost.ts`, so a
  * consumer needing different chrome writes that chrome against the hook rather than forking this.
+ * This wrapper routes the View's teardown notification to the hook because it can identify the
+ * rendered iframe and the client exposes no callback for that notification.
  *
  * It also themes the View: the host's live `--jini-*` theme is written into a Jini-built surface
  * document before it is handed over (`surfaces/host-theme.ts`), and a theme change starts a fresh
  * session with the re-themed document — the same remount any changed document gets.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
+import { isJsonRpcMessage, MCP_UI_VIEW_NOTIFICATIONS } from '@jini-ai/protocol/mcp-ui';
 import { useT } from '../../features/i18n/context.js';
 import { useMcpUiRenderer } from './useMcpUiRenderer.js';
 import { useHostSurfaceTokens } from './useHostSurfaceTokens.js';
@@ -59,6 +62,7 @@ export function McpUiHost({
   const hostTokens = hooks.useHostSurfaceTokens(wrapperRef);
   const { html, sessionKey } = resolveThemedViewSession({ html: props.html, sessionKey: props.sessionKey, hostTokens });
   const host = hooks.useMcpUiHost({ ...props, html, sessionKey, rendererPending: renderer.status !== 'ready' || hostTokens === undefined });
+  useViewTeardownRequests(wrapperRef, host.requestTeardown);
   const height = resolveFrameHeight({ reported: host.size?.height }, props);
   const capped = isFrameHeightCapped({ reported: host.size?.height }, props);
 
@@ -80,6 +84,25 @@ export function McpUiHost({
         sessionKey={sessionKey} showFrame={hostTokens !== undefined} />
     </div>
   );
+}
+
+function useViewTeardownRequests(wrapperRef: RefObject<HTMLDivElement | null>, requestTeardown: () => void): void {
+  useEffect(() => {
+    const ownerWindow = wrapperRef.current?.ownerDocument.defaultView;
+    if (!ownerWindow) return undefined;
+
+    function receive(event: MessageEvent<unknown>): void {
+      const message = { value: event.data };
+      if (!isJsonRpcMessage(message) || 'id' in message.value
+        || message.value.method !== MCP_UI_VIEW_NOTIFICATIONS.requestTeardown) return;
+      // Scope the notification to this card’s current iframe, including after a session remount.
+      const frameWindow = wrapperRef.current?.querySelector('iframe')?.contentWindow;
+      if (frameWindow && event.source === frameWindow) requestTeardown();
+    }
+
+    ownerWindow.addEventListener('message', receive);
+    return () => ownerWindow.removeEventListener('message', receive);
+  }, [wrapperRef, requestTeardown]);
 }
 
 function failureReason(error: unknown): string {
