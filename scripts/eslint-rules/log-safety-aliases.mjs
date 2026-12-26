@@ -35,12 +35,22 @@ function errorText(node) {
   return node?.type === 'MemberExpression' && textProperty.test(name(node)) && errorName.test(name(node.object));
 }
 
+function expressionCategory(node) {
+  if (errorText(node)) return 'error-text';
+  if (errorName.test(name(node))) return 'raw-error';
+  if (node?.type !== 'CallExpression') return undefined;
+  const helper = name(node.callee);
+  if (helper === 'describeErrorForLog' || helper === 'errorClassLabel') return undefined;
+  if (!node.arguments.some(argument => errorName.test(name(argument)))) return undefined;
+  return helper === 'String' ? 'error-format' : 'error-helper';
+}
+
 function aliasCategory(definition) {
   const { id, init } = definition.node;
-  if (destructuredText(definition) || errorText(init)) return 'error-text';
-  if (id.type !== 'Identifier') return undefined;
-  if (rawObject(init) || errorName.test(name(init))) return 'raw-error';
-  return undefined;
+  if (id.type !== 'Identifier') return destructuredText(definition) ? 'error-text' : undefined;
+  if (init?.type !== 'ObjectExpression') return expressionCategory(init);
+  if (rawObject(init)) return 'raw-error';
+  return init.properties.some(property => errorText(property.value)) ? 'error-text' : undefined;
 }
 
 function isLogArgument(node) {
@@ -62,24 +72,39 @@ function resolvedCategory(sourceCode, node) {
   return definition && aliasCategory(definition);
 }
 
-function followsTextAlias(sourceCode, node) {
-  if (node.parent.type === 'Property' && node.parent.value !== node) return false;
-  return resolvedCategory(sourceCode, node) === 'error-text';
+function isPropertyKey(node) {
+  return node.parent.type === 'Property' && node.parent.value !== node;
 }
 
 /** Follow local const aliases so evaluating a log argument separately keeps it visible. */
-export function aliasVisitors(context, reviewed, { textSink, storedField }) {
+export function aliasVisitors(context, reviewed, { textSink, storedField, rawProperties }) {
+  function checkStored(node) {
+    if (isPropertyKey(node)) return;
+    const definition = constDefinition(context.sourceCode, node);
+    // A record passed as a unit is not itself a stored message. Its own fields are checked separately.
+    if (!definition || definition.node.init?.type === 'ObjectExpression') return;
+    const category = aliasCategory(definition);
+    if (category === 'error-text' || category === 'error-format') reportAlias(context, reviewed, node, 'stored-error-text');
+  }
+  function checkRawProperty(node) {
+    if (isPropertyKey(node) || errorName.test(node.name)) return;
+    if (resolvedCategory(context.sourceCode, node) === 'raw-error') reportAlias(context, reviewed, node, 'raw-error');
+  }
   return {
-    Identifier(node) {
-      if (!isLogArgument(node) || errorName.test(node.name)) return;
+    [`${textSink} > Identifier`](node) {
+      if (!node.parent.arguments.includes(node)) return;
       const category = resolvedCategory(context.sourceCode, node);
+      if (category === 'raw-error' && (!isLogArgument(node) || errorName.test(node.name))) return;
       if (category) reportAlias(context, reviewed, node, category);
     },
-    [`${textSink} :matches(Property, TemplateLiteral) > Identifier`](node) {
-      if (followsTextAlias(context.sourceCode, node)) reportAlias(context, reviewed, node, 'error-text');
+    [`${textSink} :matches(Property, TemplateLiteral, BinaryExpression[operator='+']) > Identifier`](node) {
+      if (isPropertyKey(node)) return;
+      const category = resolvedCategory(context.sourceCode, node);
+      if (category === 'raw-error' && (node.parent.type === 'Property' || errorName.test(node.name))) return;
+      if (category) reportAlias(context, reviewed, node, category);
     },
-    [`Property[key.name=${storedField}] > Identifier`](node) {
-      if (followsTextAlias(context.sourceCode, node)) reportAlias(context, reviewed, node, 'stored-error-text');
-    },
+    ...Object.fromEntries(rawProperties.map(selector => [`${selector} > Identifier`, checkRawProperty])),
+    [`Property[key.name=${storedField}] > Identifier`]: checkStored,
+    [`AssignmentExpression[left.property.name=${storedField}] > Identifier.right`]: checkStored,
   };
 }

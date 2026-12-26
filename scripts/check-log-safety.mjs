@@ -101,6 +101,15 @@ const CAUGHT = `:matches(Identifier[name=${ERROR_NAME}], MemberExpression[proper
 const RAW_PROPERTY = `Property:matches([value.type='Identifier'][value.name=${ERROR_NAME}], [value.type='MemberExpression'][value.property.name=${ERROR_NAME}]):not(CallExpression[callee.name=${NOT_A_HELPER}] > ObjectExpression > Property)`;
 const MESSAGE_OR_STACK = '/^(message|stack)$/';
 
+function rawProperties(property) {
+  // Apply the same logger metadata exception to direct values and local aliases.
+  return [
+    `${LOG_CALL}:not(${LOGGER_CALL_ATTRS}) ${property}`,
+    `${LOGGER_CALL} > ObjectExpression:first-child ${property}`,
+    `${LOGGER_CALL} > ObjectExpression:nth-child(2) ${property}:not([key.name=${ERROR_BAG_KEY}])`,
+  ];
+}
+
 /** One rule per category; the message prefix maps an ESLint report back to its category. */
 const restrictedSyntax = [
   { category: 'error-text', selector: `${TEXT_SINK} MemberExpression[property.name=${MESSAGE_OR_STACK}]` },
@@ -113,9 +122,7 @@ const restrictedSyntax = [
   { category: 'raw-error', selector: `${TEXT_SINK} BinaryExpression[operator='+'] > ${CAUGHT}` },
   // Nested raw values: anywhere in a log call that is not a Logger call; in a Logger call, in its
   // message object or under a non-bag key of its second argument.
-  { category: 'raw-error', selector: `${LOG_CALL}:not(${LOGGER_CALL_ATTRS}) ${RAW_PROPERTY}` },
-  { category: 'raw-error', selector: `${LOGGER_CALL} > ObjectExpression:first-child ${RAW_PROPERTY}` },
-  { category: 'raw-error', selector: `${LOGGER_CALL} > ObjectExpression:nth-child(2) ${RAW_PROPERTY}:not([key.name=${ERROR_BAG_KEY}])` },
+  ...rawProperties(RAW_PROPERTY).map(selector => ({ category: 'raw-error', selector })),
   { category: 'error-helper', selector: `${TEXT_SINK} CallExpression:not([callee.name=${NOT_A_HELPER}]) > Identifier[name=${ERROR_NAME}]:matches(${ARGUMENT_POSITION})` },
   { category: 'error-helper', selector: `${TEXT_SINK} CallExpression:not([callee.name=${NOT_A_HELPER}]) > MemberExpression[property.name=${ERROR_NAME}]:matches(${ARGUMENT_POSITION})` },
   { category: 'stored-error-text', selector: `Property[key.name=${STORED_FIELD}] MemberExpression:matches([object.name=${ERROR_NAME}], [object.property.name=${ERROR_NAME}])[property.name=${MESSAGE_OR_STACK}]` },
@@ -152,7 +159,10 @@ const failurePaths = {
         context.report({ node, message });
       },
     ]));
-    return { ...selectors, ...aliasVisitors(context, reviewed, { textSink: TEXT_SINK, storedField: STORED_FIELD }) };
+    return { ...selectors, ...aliasVisitors(context, reviewed, {
+      textSink: TEXT_SINK, storedField: STORED_FIELD,
+      rawProperties: rawProperties(`Property:not(CallExpression[callee.name=${NOT_A_HELPER}] > ObjectExpression > Property)`),
+    }) };
   },
 };
 
@@ -238,15 +248,25 @@ function git({ args }, _optional = {}) {
   return result;
 }
 
-/** The debt list at the trusted base commit, so editing the JSON cannot raise an allowance. */
-function baseDebt(_required = {}, { baseRef = process.env.LOG_SAFETY_BASE_REF || 'HEAD', firstCommit = process.env.LOG_SAFETY_FIRST_PUSH_COMMIT || '' } = {}) {
-  const ref = /^0+$/.test(baseRef) ? (firstCommit ? `${firstCommit}^` : 'HEAD^') : baseRef;
+function debtRef(baseRef, firstCommit) {
+  if (!/^0+$/.test(baseRef)) return baseRef;
+  return firstCommit ? `${firstCommit}^` : 'HEAD^';
+}
+
+function resolveDebtCommit(ref) {
   const commit = git({ args: ['rev-parse', '--verify', `${ref}^{commit}`] });
   if (commit.status !== 0) throw new Error(`Cannot resolve debt base ${ref}: ${commit.stderr.trim()}`);
-  const listing = git({ args: ['ls-tree', '-r', '--name-only', commit.stdout.trim(), '--', debtFile] });
+  return commit.stdout.trim();
+}
+
+/** The debt list at the trusted base commit, so editing the JSON cannot raise an allowance. */
+function baseDebt(_required = {}, { baseRef = process.env.LOG_SAFETY_BASE_REF || 'HEAD', firstCommit = process.env.LOG_SAFETY_FIRST_PUSH_COMMIT || '' } = {}) {
+  const ref = debtRef(baseRef, firstCommit);
+  const commit = resolveDebtCommit(ref);
+  const listing = git({ args: ['ls-tree', '-r', '--name-only', commit, '--', debtFile] });
   if (listing.status !== 0) throw new Error(`Cannot inspect debt base: ${listing.stderr.trim()}`);
   if (!listing.stdout.trim()) return null; // Initial adoption creates the first baseline.
-  const show = git({ args: ['show', `${commit.stdout.trim()}:${debtFile}`] });
+  const show = git({ args: ['show', `${commit}:${debtFile}`] });
   if (show.status !== 0) throw new Error(`Cannot read debt base: ${show.stderr.trim()}`);
   return JSON.parse(show.stdout);
 }
@@ -288,10 +308,14 @@ function total({ current }, _optional = {}) {
   return current.reduce((sum, entry) => sum + entry.value, 0);
 }
 
+function listPaths(current) {
+  for (const entry of current) console.log(describe({ entry }));
+}
+
 async function main(_required = {}, { argv = process.argv } = {}) {
   const files = filesArgument({ argv });
   const current = await findLogSafetyViolations({}, files === undefined ? {} : { files });
-  if (argv.includes('--list') || files !== undefined) for (const entry of current) console.log(describe({ entry }));
+  if (argv.includes('--list') || files !== undefined) listPaths(current);
   if (files !== undefined) {
     // A partial run cannot judge the ratchet: it only lists what these files still carry.
     console.log(`Log-safety list for ${files.length} file(s): ${total({ current })} raw log paths in ${current.length} file/rule entries (no ratchet).`);

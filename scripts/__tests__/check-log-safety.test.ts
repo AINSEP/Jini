@@ -47,6 +47,21 @@ describe('log-safety selectors', () => {
     `)).toEqual([]);
   });
 
+  test('keeps local diagnostic expressions visible across text and storage sinks', () => {
+    expect(categories('const text = error.message; report(text);')).toEqual(['error-text']);
+    expect(categories('const trace = err.stack; process.stderr.write(trace);')).toEqual(['error-text']);
+    expect(categories('const text = error.message; row.detail = text;')).toEqual(['stored-error-text']);
+    expect(categories('const detail = String(error); log("failed " + detail);')).toEqual(['error-format']);
+    expect(categories('const detail = String(error); returnValue({ reason: detail });')).toEqual(['stored-error-text']);
+    expect(categories('const entry = { message: error.message }; log(entry);')).toEqual(['error-text']);
+    expect(categories('const failure = describeFailure(cause); report(failure);')).toEqual(['error-helper']);
+    expect(categories('const saved = error; log({ value: saved });')).toEqual(['raw-error']);
+    expect(categories('const saved = error; logger.warn({ message: "failed" }, { error: saved });')).toEqual([]);
+    expect(categories('const detail = describeErrorForLog({ err: error }); report(detail);')).toEqual([]);
+    expect(categories('const apiError = { code: error.code, message: error.message }; statusForError({ error: apiError });')).toEqual([]);
+    expect(categories('const { code } = error.message; log(code);')).toEqual([]);
+  });
+
   test('limits a reviewed diagnostic exception to the named rule on the next line', () => {
     expect(categories(`
       const entry = { kind: 'failed', error };

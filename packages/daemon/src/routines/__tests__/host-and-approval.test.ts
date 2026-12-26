@@ -17,6 +17,7 @@ it('closes a failed sidecar migration before it can lend its handle', async () =
   }, { log })).toEqual({ ok: false });
   expect(bind).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledWith({ handle });
+  expect(log).toHaveBeenCalledOnce();
   expect(log).toHaveBeenCalledWith({ event: 'routine-sidecar-open-failed', error: 'Error' });
 });
 

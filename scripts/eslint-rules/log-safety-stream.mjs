@@ -11,7 +11,10 @@ function isBuiltinReadableStream(sourceCode, callback) {
   if (property?.type !== 'Property' || property.value !== callback || property.computed) return false;
   const name = property.key.name ?? property.key.value;
   if (name !== 'start' && name !== 'pull') return false;
-  const object = property.parent;
+  return isStreamSource(sourceCode, property.parent);
+}
+
+function isStreamSource(sourceCode, object) {
   const construct = object?.parent;
   if (construct?.type !== 'NewExpression' || construct.arguments[0] !== object) return false;
   const constructor = construct.callee;
