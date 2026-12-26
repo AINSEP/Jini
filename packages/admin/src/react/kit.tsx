@@ -472,10 +472,14 @@ export function useAdminKit(): AdminKit {
 }
 
 /** Override component bindings within a screen. Remount the provider to change bindings. */
-export function AdminScreenKitProvider(required: { components: Partial<AdminKitComponents>; children: ReactNode }) {
-  const inherited = useAdminKit();
-  const [kit] = useState(() => scopeAdminKit(inherited, required.components));
-  return <AdminKitContext.Provider value={kit}>{required.children}</AdminKitContext.Provider>;
+export function AdminScreenKitProvider({ components, children, useAdminKitHook = useAdminKit }: {
+  components: Partial<AdminKitComponents>;
+  children: ReactNode;
+  useAdminKitHook?: typeof useAdminKit;
+}) {
+  const inherited = useAdminKitHook();
+  const [kit] = useState(() => scopeAdminKit(inherited, components));
+  return <AdminKitContext.Provider value={kit}>{children}</AdminKitContext.Provider>;
 }
 
 /** For a slot with a built-in fallback: null instead of a throw when nothing provides a kit. */

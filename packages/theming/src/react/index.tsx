@@ -4,7 +4,7 @@ import { themeTokens } from '../contract.js';
 import type { ThemeCssOptions } from '../css.js';
 import { asRecord, swatchKeys, type Scheme } from '../manifest.js';
 import type { ExportedTheme, ThemePackageUpload } from '../package.js';
-import { appearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides } from './copy.js';
+import { appearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides, type ResolvedAppearanceCopy } from './copy.js';
 import { downloadTheme, readThemeUpload } from './files.js';
 import { ThemeFileTools } from './theme-file-tools.js';
 import { placeTabs, Tabs, type AppearanceHostTab, type AppearanceTab, type AppearanceTabControl } from './tabs.js';
@@ -137,7 +137,7 @@ function useAction(refusals: AppearanceCopy['refusals']) {
 }
 
 type PanelProps = {
-  page: AppearanceProps; copy: AppearanceCopy; action: ReturnType<typeof useAction>;
+  page: AppearanceProps; copy: ResolvedAppearanceCopy; action: ReturnType<typeof useAction>;
   set: (patch: Partial<AppearanceSettings>) => void;
 };
 

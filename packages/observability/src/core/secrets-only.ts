@@ -69,8 +69,9 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
 // `currentPwd: /srv/app` is a working directory.
 const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 
-/** The named start supplies the assignment syntax. `keep` adds a lookahead for values
- *  to leave alone, and a value behind `\"` belongs to the quoted rules. */
+/** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
+ *  adds a lookahead for values to leave alone. A value behind `\"` belongs to the quoted rules.
+ *  An explicit session label may also use a colon. */
 function assignmentRule(keep: string, { start, flags }: NamedStart): BuiltInRule {
   return {
     kind: "labeled_secret",

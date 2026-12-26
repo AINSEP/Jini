@@ -241,6 +241,7 @@ function main() {
   const installedRoot = installedPackage({ roots: [mobileRoot, fixtureRoot], name: nativeName });
   instrumentMetro({ mobileRoot });
   writeSmokeApp({ mobileRoot });
+  // The review's known build path: `expo export` from mobile/ for both platforms.
   const failures = [];
   for (const platform of PLATFORMS) {
     try {

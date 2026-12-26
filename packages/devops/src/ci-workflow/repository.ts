@@ -1,3 +1,4 @@
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { parse } from 'yaml';
@@ -49,11 +50,11 @@ export function formatWorkflowFinding(finding: WorkflowFinding): string {
 export function runCiWorkflowCli(root: string): number {
   try {
     const findings = scanCiWorkflows(root);
-    for (const finding of findings) console.error(`[${finding.rule}] ${formatWorkflowFinding(finding)}`);
-    if (!findings.length) console.log('CI workflow guard: ok');
+    for (const finding of findings) process.stderr.write(`[${finding.rule}] ${formatWorkflowFinding(finding)}\n`);
+    if (!findings.length) process.stdout.write('CI workflow guard: ok\n');
     return Number(findings.length > 0);
   } catch (error) {
-    console.error(`CI workflow guard: ${error instanceof Error ? error.message : String(error)}`);
+    process.stderr.write(`CI workflow guard: ${describeErrorForLog({ err: error })}\n`);
     return 2;
   }
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { createGlassTheme } from '../glass.js';
+import { createGlassBaseTheme } from '../glass-base.js';
 import type { ExportedTheme } from '../package.js';
-import type { AppearanceCopy } from './copy.js';
+import type { ResolvedAppearanceCopy } from './copy.js';
 import { downloadTheme, downloadThemeFile } from './files.js';
 import type { AppearanceClient } from './index.js';
 
@@ -19,12 +19,12 @@ function saveCopy(client: AppearanceClient, { source, name, css }: Draft): Promi
 }
 
 function downloadTemplate(): void {
-  const { css, manifest } = createGlassTheme();
+  const { css, manifest } = createGlassBaseTheme();
   downloadTheme({ css, manifest: { ...manifest, name: 'Theme template' }, fonts: {} });
 }
 
 export function ThemeFileTools({ client, copy, busy, run }: {
-  client: AppearanceClient; copy: AppearanceCopy; busy: boolean;
+  client: AppearanceClient; copy: ResolvedAppearanceCopy; busy: boolean;
   run: (work: () => Promise<void>, refusal: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<Draft>();

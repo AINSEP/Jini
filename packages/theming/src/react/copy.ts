@@ -6,19 +6,24 @@ export type AppearanceCopy = {
   optionsLabel: string; modeLabel: string; modes: Record<ColorMode, string>;
   fontLabel: string; themeFont: string; accentLabel: string; resetAccent: string;
   addTheme: string; uploadFolder: string; uploadZip: string; remove: string; removeTheme: (name: string) => string;
-  editCss: string; duplicateTheme: string; saveCopy: string; exportCss: string; downloadTemplate: string;
-  copyName: string; cssLabel: string; copyOf: (name: string) => string;
   exportTheme: string; needsTitle: string; needsIntro: string; required: string; close: string;
   notSaved: string; notRemoved: string; notImported: string; notExported: string;
   refusals: Record<AppearanceRefusalCode, string>;
 };
 
+type ThemeFileCopy = {
+  editCss: string; duplicateTheme: string; saveCopy: string; exportCss: string; downloadTemplate: string;
+  copyName: string; cssLabel: string; copyOf: (name: string) => string;
+};
+
+export type ResolvedAppearanceCopy = AppearanceCopy & ThemeFileCopy;
+
 /** What a host replaces; anything left out stays in English. */
-export type AppearanceCopyOverrides = Partial<Omit<AppearanceCopy, 'modes' | 'refusals'>> & {
+export type AppearanceCopyOverrides = Partial<Omit<ResolvedAppearanceCopy, 'modes' | 'refusals'>> & {
   modes?: Partial<AppearanceCopy['modes']>; refusals?: Partial<AppearanceCopy['refusals']>;
 };
 
-export const defaultAppearanceCopy: AppearanceCopy = {
+export const defaultAppearanceCopy: ResolvedAppearanceCopy = {
   label: 'Appearance', tabsLabel: 'Appearance sections', uiTab: 'UI', themesTab: 'Themes', filesTab: 'Theme files',
   optionsLabel: 'Theme options', modeLabel: 'Color mode', modes: { system: 'system', light: 'light', dark: 'dark' },
   fontLabel: 'Font', themeFont: 'Theme default', accentLabel: 'Accent colour', resetAccent: 'Reset to default',
@@ -35,7 +40,7 @@ export const defaultAppearanceCopy: AppearanceCopy = {
   refusals: appearanceRefusalText,
 };
 
-export function appearanceCopy({ modes, refusals, ...copy }: AppearanceCopyOverrides = {}): AppearanceCopy {
+export function appearanceCopy({ modes, refusals, ...copy }: AppearanceCopyOverrides = {}): ResolvedAppearanceCopy {
   return { ...defaultAppearanceCopy, ...copy,
     modes: { ...defaultAppearanceCopy.modes, ...modes }, refusals: { ...defaultAppearanceCopy.refusals, ...refusals } };
 }

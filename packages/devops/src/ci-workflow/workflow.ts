@@ -1,3 +1,4 @@
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { isMap, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml';
 import { commandFindings, isRelease, isSetup, type Manifest } from './commands.js';
 import { condition, hasScenario, type Failure, type PriorStep } from './conditions.js';
@@ -127,7 +128,12 @@ function inspectJob(job: Job, defaults: Defaults | undefined, scope: Scope, mani
 export function inspectWorkflow(file: string, input: string, manifests: Manifest[] = []): WorkflowFinding[] {
   const document = parseDocument(input, { merge: true });
   const base = { file, job: 'workflow', step: 'parse' };
-  if (document.errors.length) return document.errors.flatMap(error => report(base, 'workflow-yaml', error.message));
+  // Parser messages can quote workflow contents. Keep the error code and source location.
+  if (document.errors.length) return document.errors.flatMap(({ code, linePos }) => {
+    const position = linePos?.[0];
+    const location = position ? ` at line ${position.line}, column ${position.col}` : '';
+    return report(base, 'workflow-yaml', `Invalid workflow YAML (${code})${location}`);
+  });
   try {
     const workflow = document.toJS() as Workflow | null;
     return Object.entries(workflow?.jobs ?? {}).flatMap(([job, value]) => {
@@ -135,6 +141,6 @@ export function inspectWorkflow(file: string, input: string, manifests: Manifest
       return inspectJob(value, workflow?.defaults, { file, job, step: 'job', source: isMap(source) ? source : undefined }, manifests);
     });
   } catch (error) {
-    return report(base, 'workflow-yaml', error instanceof Error ? error.message : String(error));
+    return report(base, 'workflow-yaml', `Could not inspect workflow: ${describeErrorForLog({ err: error })}`);
   }
 }
