@@ -99,6 +99,23 @@ describe('createInMemoryArtifactStore', () => {
     expect(all.map((r) => r.name)).toEqual(['b.html', 'a.html']);
   });
 
+  it('enforces capacity without changing stored records or the newest-write order', async () => {
+    const store = createInMemoryArtifactStore({}, {
+      taxonomy, maxRecords: 2, maxBytes: 1024, now: () => '2026-01-01T00:00:00.000Z',
+    });
+    const first = await store.create({ ...validInput, name: 'a.html' });
+    const second = await store.create({ ...validInput, name: 'b.html' });
+
+    await expect(store.create({ ...validInput, name: 'c.html' })).rejects.toThrow('Artifact store record limit exceeded');
+    await expect(store.create({ ...validInput, name: 'a.html', content: 'x'.repeat(1024) }))
+      .rejects.toThrow('Artifact store byte limit exceeded');
+    expect(await store.get({ name: 'a.html' })).toBe(first);
+    expect(await store.list()).toEqual([second, first]);
+
+    const replacement = await store.create({ ...validInput, name: 'a.html', content: 'updated' });
+    expect(await store.list()).toEqual([replacement, second]);
+  });
+
   it('list() returns an empty array for an empty store', async () => {
     const store = createInMemoryArtifactStore({}, { taxonomy });
     expect(await store.list()).toEqual([]);

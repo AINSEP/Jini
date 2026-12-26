@@ -141,6 +141,36 @@ describe('client edges', () => {
     expect(root.hidden).toBe(true);
   });
 
+  test('disposing a banner removes its bindings and ignores an in-flight choice', async () => {
+    document.body.innerHTML = '<section id="jini-consent"><button data-consent-action="accept">A</button></section>';
+    const api = createCookieConsent({ config, ports: ports() });
+    const accepted = await api.set({ action: 'accept' });
+    let finish!: (state: typeof accepted) => void;
+    const pending = new Promise<typeof accepted>(resolve => { finish = resolve; });
+    const set = vi.spyOn(api, 'set').mockReturnValue(pending);
+    const unsubscribe = vi.fn();
+    vi.spyOn(api, 'subscribe').mockReturnValue(unsubscribe);
+    const dispose = bindBanner({ api, doc: document });
+    const root = document.getElementById('jini-consent')!;
+    const button = root.querySelector('button')!;
+
+    api.open();
+    expect(root.hidden).toBe(false);
+    button.click();
+    expect(set).toHaveBeenCalledTimes(1);
+    dispose?.();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+
+    finish(accepted);
+    await pending;
+    expect(root.hidden).toBe(false);
+    root.hidden = true;
+    api.open();
+    button.click();
+    expect(root.hidden).toBe(true);
+    expect(set).toHaveBeenCalledTimes(1);
+  });
+
   test('browserPorts wires reload and lazy imports to the window', async () => {
     const reload = vi.fn();
     const p = browserPorts({ win: { document, fetch: vi.fn(), navigator: {}, location: { reload } } as never });

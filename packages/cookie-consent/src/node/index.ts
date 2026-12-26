@@ -72,15 +72,12 @@ async function serializeConsentWrite(env: ConsentFilesEnv, { directory, operatio
 /** Serialize capacity checks/publication in this adapter. The host selects proof retention;
  * cookie expiry is not a legal proof-erasure policy. This bounded default is configurable,
  * and capacity eviction may shorten it; hosts needing longer proof retention must size accordingly.
- * Cache recently used directories and maintain an oldest-first inventory between saves.
+ * Scan on first use, then maintain an oldest-first inventory rather than stat every save.
+ * Keep recent directories cached so inactive directories can release their inventories.
  * @complexity Initial O(r log r); cached lookup O(1), pruning amortized O(1) per receipt. */
 async function consentInventory(env: ConsentFilesEnv, { directory }: { directory: string }): Promise<Map<string, number>> {
   const cached = env.inventories.get(directory);
-  if (cached) {
-    env.inventories.delete(directory);
-    env.inventories.set(directory, cached);
-    return cached;
-  }
+  if (cached) return rememberConsentInventory(env, { directory, retained: cached });
   let names: string[];
   try { names = await env.filesystem.readdir(directory); }
   catch (error) {
@@ -92,12 +89,18 @@ async function consentInventory(env: ConsentFilesEnv, { directory }: { directory
     if (RECEIPT_FILENAME.test(name)) entries.push([name, (await env.filesystem.stat(path.join(directory, name))).mtimeMs]);
   }
   entries.sort((left, right) => left[1] - right[1]);
-  const retained = new Map(entries);
-  if (env.inventories.size >= MAX_CACHED_DIRECTORIES) {
-    const oldest = env.inventories.keys().next();
-    if (!oldest.done) env.inventories.delete(oldest.value);
+  return rememberConsentInventory(env, { directory, retained: new Map(entries) });
+}
+
+function rememberConsentInventory({ inventories }: ConsentFilesEnv, { directory, retained }: {
+  directory: string; retained: Map<string, number>;
+}): Map<string, number> {
+  inventories.delete(directory);
+  if (inventories.size >= MAX_CACHED_DIRECTORIES) {
+    const oldest = inventories.keys().next();
+    if (!oldest.done) inventories.delete(oldest.value);
   }
-  env.inventories.set(directory, retained);
+  inventories.set(directory, retained);
   return retained;
 }
 
