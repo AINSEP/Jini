@@ -71,7 +71,7 @@ describe("commerce host worker", () => {
     expect(closed).toBe(2);
   });
 
-  test("a failed pass is traced and reported with the stage that was running", async () => {
+  test.each([{}, { traceDiscoveredWork: true }])("a failed pass is traced and reported with the stage that was running (%j)", async options => {
     const end = vi.fn();
     const trackOperation = vi.fn(() => ({ run: <T>(work: () => T): T => work(), end }));
     const record = vi.fn(() => ({ errorId: "e1" }));
@@ -79,7 +79,7 @@ describe("commerce host worker", () => {
       setStage("inbox");
       throw new Error("provider unreachable");
     };
-    const { worker, warnings } = start({ run }, { traceDiscoveredWork: true, observability: { trackOperation }, reporter: { record } as never });
+    const { worker, warnings } = start({ run }, { ...options, observability: { trackOperation }, reporter: { record } as never });
     await worker.kick();
     await worker.close();
     expect(trackOperation).toHaveBeenCalledExactlyOnceWith({ name: "commerce.settlement" });
