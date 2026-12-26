@@ -7,6 +7,7 @@ import type { EventLogEntry } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle } from './run-lifecycle.js';
 
 export interface RunRecord {
+  timing?: ReturnType<typeof import('./run-timing.js').createRunTiming>;
   failureTrace?: import('@jini-ai/core/contracts/ai-trace').AiTraceRunFinished;
   lastFailure?: import('@jini-ai/core/redaction').FailureRecord;
   stderrTail?: string;
@@ -26,12 +27,14 @@ export interface RunRecord {
   };
   resumable: boolean;
   /** The most recent cancellation request, if any — replayed to a listener that subscribes after `cancel()` already fired (see `onCancelRequested`). */
+  pendingStop?: () => Promise<void>;
   lastCancelRequest: RunCancelRequest | undefined;
   cancelListeners: Set<(request: RunCancelRequest) => void>;
   subscribers: Set<(event: RunProtocolEvent) => void>;
   terminalWaiters: Array<(status: RunStatus) => void>;
   terminalEndEntry: EventLogEntry | undefined;
   watchdog: RunWatchdog | undefined;
+  watchdogExpiry?: import('./run-watchdog.js').RunWatchdogExpiry;
   /**
    * Separate, non-terminating timer for the slow-run notice — reuses the same reset-on-activity
    * primitive as `watchdog` above, but its `onTimeout` emits a `'slow_running'` agent event instead

@@ -80,7 +80,7 @@ function openMenu(username: string) {
 describe("Users composition", () => {
   it("shows only the error notice when the controller reports an error", () => {
     const { container } = renderUsers(fakeController({ error: "Could not load users" }));
-    expect(container.innerHTML).toBe('<div class="notice error">Could not load users</div>');
+    expect(container.innerHTML).toBe('<div class="notice error"><h1>Users</h1><p role="alert">Could not load users</p></div>');
   });
 
   it.each([

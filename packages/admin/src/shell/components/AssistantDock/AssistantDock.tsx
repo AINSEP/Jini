@@ -1,7 +1,7 @@
 import type { DockHeaderSlots } from "./DockHeader.js";
-import type { ComponentType, Dispatch, DragEvent, SetStateAction } from "react";
+import { useEffect, useRef, type ComponentType, type Dispatch, type DragEvent, type RefObject, type SetStateAction } from "react";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
-import type { ChatTransport, ChatPaneRuntimeAccess, FrontendSessionBridge, KitChatPaneProps, KitUploadAttachments } from "../../../react/kit.js";
+import type { ChatTransport, ChatPaneComposerHandle, ChatPaneRuntimeAccess, FrontendSessionBridge, KitChatPaneProps, KitChatSettingsDialogProps, KitUploadAttachments } from "../../../react/kit.js";
 import type { UseAssistantChats } from "../../hooks/use-assistant-chats.hooks.js";
 import type { ChatDisplayPreferencesController } from "./hooks/use-chat-display-preferences.hooks.js";
 import type { ChatAgentPluginsController } from "./hooks/use-chat-agent-plugins.hooks.js";
@@ -58,7 +58,9 @@ import type { AssistantDockState } from "./AssistantDock.state.hooks.js";
  */
 
 export interface AssistantDockProps extends DockHeaderSlots {
-  kit: { DockChatPane: ComponentType<{ dock: AssistantDockState } & DockHeaderSlots> };
+  kit: { DockChatPane: ComponentType<{ dock: AssistantDockState } & DockHeaderSlots & Pick<AssistantDockProps, "behaviorSettings">> };
+  /** Existing host preference ports exposed in the dock's settings dialog. */
+  behaviorSettings?: Pick<KitChatSettingsDialogProps, "agentHandle" | "alwaysOn" | "historyCompaction" | "multipleAgents" | "stopOnExit">;
   /** The route query when the AI Assistant panel is showing, else null: `?conversation=` is applied only from there. */
   query: URLSearchParams | null;
   /** Handles a fork request from a transcript message in the dock's chat pane. */
@@ -177,10 +179,25 @@ export interface AssistantDockProps extends DockHeaderSlots {
   onFolderDropCaptureReady?: (handleDropCapture: (event: DragEvent<HTMLElement>) => void) => void;
 }
 
+function useStopOnDockClose({ showing, enabled, composerHandle }: {
+  showing: boolean; enabled: boolean; composerHandle: RefObject<ChatPaneComposerHandle | null>;
+}) {
+  const wasShowing = useRef(showing);
+  useEffect(() => {
+    const closed = wasShowing.current && !showing;
+    wasShowing.current = showing;
+    // The dock stays mounted when it closes, so its composer still owns the active run.
+    if (closed && enabled) composerHandle.current?.stopRun();
+  }, [showing, enabled, composerHandle]);
+}
+
 /** The injected state hook owns preferences and transport; DockChatPane builds the view props. */
-export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, headerActions, pinnedChatRow, additionalSettingsMenuSections, ...props }: AssistantDockProps, _optional = {}) {
+export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, headerActions, pinnedChatRow, additionalSettingsMenuSections, behaviorSettings, ...props }: AssistantDockProps, _optional = {}) {
   const dock = useAssistantDockStateHook(props);
-  return <DockChatPane dock={dock} headerActions={headerActions} pinnedChatRow={pinnedChatRow} {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})} />;
+  useStopOnDockClose({ showing: props.query !== null, enabled: behaviorSettings?.stopOnExit?.on === true, composerHandle: dock.voiceInput.composerHandle });
+  return <DockChatPane dock={dock} headerActions={headerActions} pinnedChatRow={pinnedChatRow}
+    {...(additionalSettingsMenuSections ? { additionalSettingsMenuSections } : {})}
+    {...(behaviorSettings ? { behaviorSettings } : {})} />;
 }
 
 export function bindAssistantDock({ hooks, kit }: {

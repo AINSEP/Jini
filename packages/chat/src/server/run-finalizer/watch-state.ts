@@ -1,3 +1,4 @@
+import { RUN_TIMING_EVENT } from '../../core/run-timing.js';
 import type { RunIdPolicy } from "../../core/durable-runs/ports.js";
 import { isTerminalRunStatus, type ChatMessage } from "../../core/messages.js";
 import { checkpointProgress } from "../../core/checkpoint-interval.js";
@@ -83,7 +84,9 @@ export function makeWatch({ principalId, conversationId, message, runId, daemon,
 export function interruptionEvents({ watch }: { watch: Watch }, _optional = {}): AgentEvent[] {
   // Storage coalesces text deltas. Equal event counts can still mean a shorter replay prefix,
   // so both text length and event count must catch up before replacing the retained checkpoint.
-  return watch.events.length >= watch.retainedEvents.length &&
-    runContentFromEvents({ events: watch.events }).length >= runContentFromEvents({ events: watch.retainedEvents }).length
-    ? watch.events : watch.retainedEvents;
+  const timing = watch.events.findLast(event => event.kind === 'ext' && event.name === RUN_TIMING_EVENT);
+  const count = watch.events.length - (timing === undefined ? 0 : 1);
+  if (count >= watch.retainedEvents.length &&
+    runContentFromEvents({ events: watch.events }).length >= runContentFromEvents({ events: watch.retainedEvents }).length) return watch.events;
+  return timing === undefined ? watch.retainedEvents : [...watch.retainedEvents, timing];
 }

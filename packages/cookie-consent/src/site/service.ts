@@ -162,7 +162,10 @@ function createConsentReadiness({ ports, read, problems }: { ports: ConsentServi
     const blockingProblems = await problems({ config: { ...config, enabled: true } });
     let receipts: ConsentReceiptStorageHealth;
     try { receipts = await ports.receiptStorage({}); }
-    catch { receipts = { writable: false, count: null }; }
+    catch (error) {
+      ports.reportConsentFailure({ message: 'Consent receipt storage could not be checked.', error });
+      receipts = { writable: false, count: null };
+    }
     if (!receipts.writable || receipts.count === null) blockingProblems.push({ code: 'RECEIPT_STORAGE_UNAVAILABLE', message: 'Consent receipt storage is unavailable or not writable. Visitor choices cannot be saved reliably.' });
     // `config` came through parseConsentConfig, which refuses a config without a string placement,
     // so no default placement is needed here.

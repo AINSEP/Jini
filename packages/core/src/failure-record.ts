@@ -11,6 +11,9 @@ export type FailureRecord = {
   readonly exitCode?: number;
   readonly signal?: string;
   readonly runId?: string;
+  readonly nativeEventType?: string;
+  readonly nativeThreadId?: string;
+  readonly nativeEventText?: string;
 };
 
 type Options = {
@@ -57,6 +60,17 @@ function messageOf(source: unknown): unknown {
   return field(source, 'vendorMessage') ?? field(source, 'message') ?? source;
 }
 
+function nativeFacts(source: unknown, options: Options): Partial<FailureRecord> {
+  const type = clean(field(source, 'nativeEventType'), options);
+  const thread = clean(field(source, 'nativeThreadId'), options);
+  const text = keepTextStart({ text: clean(field(source, 'nativeEventText'), options), max: 512 });
+  return {
+    ...(/^[a-z][a-z0-9_.-]{0,63}$/.test(type) && { nativeEventType: type }),
+    ...(/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(thread) && { nativeThreadId: thread }),
+    ...(text && { nativeEventText: text }),
+  };
+}
+
 function record(source: unknown, options: Options): FailureRecord {
   const code = label(field(source, 'code')) || options.code || 'UNKNOWN_ERROR';
   const status = field(source, 'status') ?? field(source, 'statusCode');
@@ -66,7 +80,7 @@ function record(source: unknown, options: Options): FailureRecord {
   return {
     code: clean(code, options).slice(0, 128) || 'UNKNOWN_ERROR',
     ...(typeof status === 'number' && Number.isSafeInteger(status) ? { status } : {}),
-    ...(vendorMessage && { vendorMessage }), ...(runId && { runId }), ...processFields(source, options),
+    ...(vendorMessage && { vendorMessage }), ...(runId && { runId }), ...processFields(source, options), ...nativeFacts(source, options),
   };
 }
 

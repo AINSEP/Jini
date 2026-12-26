@@ -150,7 +150,8 @@ export function createDesignCanvas(dependencies: DesignCanvasDependencies, { res
   validateScreenHtmlLimit(screenHtmlMaxLength);
   const keys = Object.keys(designCommandSchemas) as DesignCommandId[];
   const screenIds = designCommands?.ids;
-  const registrations = keys.filter(toolId => available({ toolId, dependencies, screenIds }))
+  const registrations = keys.filter(toolId => dependencies.html.analyze || toolId !== 'design.screen.moveElement')
+    .filter(toolId => available({ toolId, dependencies, screenIds }))
     .map(toolId => registration({ toolId, dependencies, approvalMs: restoreApprovalMs, screenIds }));
   return {
     registrations,

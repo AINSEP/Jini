@@ -460,6 +460,20 @@ describe('startRun Local CLI path', () => {
     expect(h.accepted).toHaveLength(1);
   });
 
+  it('dispatches the user turn after a structured save failure exhausts retries', async () => {
+    const h = harness();
+    const newest = user('q');
+    const persistUserTurn = vi.fn(async () => ({
+      outcome: 'exhausted' as const, reason: 'The store is busy.', code: 'STORE_BUSY',
+    }));
+    await h.transport({ persistUserTurn }).startRun(
+      input([newest], { context: { conversationId: 'conv' } }), recorder().handlers,
+    );
+    expect(persistUserTurn).toHaveBeenCalledWith({ conversationId: 'conv', message: newest }, {});
+    expect(h.accepted).toHaveLength(1);
+    expect(contextRefOf(h.accepted[0])['prompt']).toBe('## user\nq');
+  });
+
   it('skips persisting when no conversation could be resolved', async () => {
     const h = harness();
     const persist = vi.fn(async () => {});

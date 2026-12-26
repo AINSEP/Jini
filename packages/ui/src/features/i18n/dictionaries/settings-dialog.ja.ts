@@ -7,6 +7,7 @@ import type { TranslationDict } from '../types.js';
 import { SETTINGS_DIALOG_CLIENT_NAMES, SETTINGS_DIALOG_UNTRANSLATED_TERMS } from './shared-terms.js';
 
 export const SETTINGS_DIALOG_JA: TranslationDict = {
+  "Dismiss": "閉じる",
 
   "I removed what looked like a key from your message. If it was real, rotate it. Use the secure form to save it.": "メッセージからキーと思われる文字列を削除しました。本物のキーだった場合は再発行してください。保存には安全なフォームを使ってください。",
   // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- Translation of user-facing credential-safety guidance; the value is prose, not a password.

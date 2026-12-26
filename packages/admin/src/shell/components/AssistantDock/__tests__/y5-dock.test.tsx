@@ -416,6 +416,36 @@ test("supplied deep-link ports replace every host default", () => {
   expect(deepLink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ principalId: "owner", queryKey: "thread", ...ports }));
 });
 
+test("the dock forwards behavior settings and uses Stop only on an enabled close", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const stopRun = vi.fn();
+  const dock = {
+    ...result.current,
+    ChatPaneView: ({ header }: KitChatPaneProps) => <>{header}</>,
+    voiceInput: { insertTranscript: vi.fn(), composerHandle: { current: { stopRun, insertText: vi.fn(), addFolders: vi.fn() } } },
+  };
+  const header = vi.fn((_props: ComponentProps<typeof paneInput.kit.DockCleanupHeader>) => null);
+  const dialog = vi.fn((_props: ComponentProps<typeof paneInput.kit.ChatSettingsDialog>) => null);
+  const Pane = bindDockChatPane({ ...paneInput, kit: { ...paneInput.kit, DockCleanupHeader: header, ChatSettingsDialog: dialog } });
+  const Dock = bindAssistantDock({ hooks: { useAssistantDockStateHook: () => dock }, kit: { DockChatPane: Pane } });
+  const open = new URLSearchParams();
+  const useConversationDeepLink = vi.fn();
+  const onChange = vi.fn();
+  const behaviorSettings = { agentHandle: "chat-settings", stopOnExit: { onChange }, multipleAgents: { on: true, onChange } };
+  const { rerender } = render(<Dock query={open} useConversationDeepLink={useConversationDeepLink} behaviorSettings={behaviorSettings} />);
+  expect(dialog.mock.calls[0]![0]).toEqual(expect.objectContaining(behaviorSettings));
+  expect(header.mock.calls[0]![0].hideSubagentsIndicator).toBe(true);
+  rerender(<Dock query={null} useConversationDeepLink={useConversationDeepLink} behaviorSettings={behaviorSettings} />);
+  expect(stopRun).not.toHaveBeenCalled();
+
+  const enabled = { ...behaviorSettings, stopOnExit: { on: true, onChange } };
+  rerender(<Dock query={null} useConversationDeepLink={useConversationDeepLink} behaviorSettings={enabled} />);
+  rerender(<Dock query={open} useConversationDeepLink={useConversationDeepLink} behaviorSettings={enabled} />);
+  expect(stopRun).not.toHaveBeenCalled();
+  rerender(<Dock query={null} useConversationDeepLink={useConversationDeepLink} behaviorSettings={enabled} />);
+  expect(stopRun).toHaveBeenCalledOnce();
+});
+
 test("the pane shows a translated page-activation error and gives the settings dialog the dock translator", () => {
   const { result } = renderHook(() => useAssistantDockState(input));
   const dialog = vi.fn((_props: ComponentProps<typeof paneInput.kit.ChatSettingsDialog>) => null);

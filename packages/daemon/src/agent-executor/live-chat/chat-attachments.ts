@@ -61,11 +61,13 @@ export function createChatAttachments() {
     const images = imagePaths.filter(Boolean);
     const folder = join(await rootDir(), createHash('sha256').update(key).digest('hex').slice(0, 32));
     await mkdir(folder, { recursive: true, mode: 0o700 });
-    const copies = await Promise.all(images.map(async path => {
-      const copy = join(folder, `${randomUUID()}-${basename(path)}`);
-      await copyFile(path, copy);
-      return copy;
-    }));
+    const copies = images.map(path => join(folder, `${randomUUID()}-${basename(path)}`));
+    const results = await Promise.allSettled(images.map((path, index) => copyFile(path, copies[index]!)));
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) {
+      await Promise.allSettled(copies.map(copy => rm(copy, { force: true })));
+      throw failed.reason;
+    }
     const uploadDirs = new Set(images.map(path => dirname(path)));
     // A folder the message itself names also holds other attached files, so it stays granted.
     const kept = extraAllowedDirs.filter(dir => !uploadDirs.has(dir) || prompt.includes(dir));

@@ -3,6 +3,7 @@
  * Binds the host's approval port for the person's own MCP tools to one owner turn, with the calls a
  * person approved along with the run's schedule.
  */
+import { randomUUID } from 'node:crypto';
 import type { PersonalToolBinding, RunRef } from '@jini-ai/core';
 import { approvedWithSchedule } from '../../routines/action-gate.js';
 import type { AgentExecutorRunInput } from '../contracts.js';
@@ -11,12 +12,15 @@ import type { ExecutorScope } from '../launch.js';
 /** Human decision time does not count toward the slow run notice. */
 export async function duringApprovalWait<T>(scope: ExecutorScope, runId: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
   scope.lifecycle.suspendSlowRunNotice({ runId });
+  const timingId = scope.lifecycle.noteApprovalWait ? randomUUID() : undefined;
+  if (timingId !== undefined) scope.lifecycle.noteApprovalWait?.({ runId, id: timingId, pending: true });
   let resumed = false;
   const resume = () => {
     if (resumed) return;
     resumed = true;
     signal.removeEventListener('abort', resume);
     scope.lifecycle.resumeSlowRunNotice({ runId });
+    if (timingId !== undefined) scope.lifecycle.noteApprovalWait?.({ runId, id: timingId, pending: false });
   };
   // Withdrawal ends the wait even if the host never settles its approval promise.
   signal.addEventListener('abort', resume, { once: true });

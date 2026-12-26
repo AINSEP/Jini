@@ -266,3 +266,17 @@ test('bounds mailbox and SMTP operations when the host supplies no cancellation 
   assert.equal(smtp.state.mail.text, 'reviewed');
   assert.equal(smtp.state.mail.signal.aborted, false);
 });
+
+test('uses configured sender headers for a new message and preserves the envelope', async () => {
+  const configured = emailCredential(JSON.stringify({
+    ...JSON.parse(credential), fromName: 'Service desk', defaultSubject: 'Service update',
+  }));
+  const driver = smtpDriver();
+  assert.equal((await deliverEmail({ config: configured, peer, text: 'hello', signal, ...driver })).kind, 'delivered');
+  assert.deepEqual(driver.state.mail.from, { address: config.address, name: 'Service desk' });
+  assert.equal(driver.state.mail.subject, 'Service update');
+  assert.equal(driver.state.mail.envelope.from, config.address);
+  assert.throws(() => emailCredential(JSON.stringify({
+    ...JSON.parse(credential), defaultSubject: 'Line\nbreak',
+  })), /Invalid email account configuration/);
+});

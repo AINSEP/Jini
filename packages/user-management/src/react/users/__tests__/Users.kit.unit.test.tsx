@@ -54,11 +54,16 @@ describe("Users through the user-management kit (real hook, fake port)", () => {
   });
 
   it("shows a plain-words failure when the lists cannot be read", async () => {
+    const user = userEvent.setup();
     const port = createFakeUsersPort({}, { users: [alice] });
-    port.listUsers = () => Promise.reject(new Error("backend unreachable"));
-    const { findByText, container } = renderWithUmKit(<Users port={port} translate={t} queryScope="w" />);
+    vi.spyOn(port, "listUsers").mockRejectedValueOnce(new Error("backend unreachable"));
+    const { findByText, getByRole, queryByRole, container } = renderWithUmKit(<Users port={port} translate={t} queryScope="w" />);
     expect(await findByText(/backend unreachable|failed to load users/i)).toBeInTheDocument();
     expect(slots(container, "RowMenu")).toHaveLength(0);
+    expect(getByRole("heading", { name: "Users" })).toBeInTheDocument();
+    await user.click(getByRole("button", { name: "Try again" }));
+    expect(await findByText(alice.email!)).toBeInTheDocument();
+    expect(queryByRole("alert")).toBeNull();
   });
 
   it("renders the loaded roster with a RowMenu slot per user and the dialogs closed", async () => {

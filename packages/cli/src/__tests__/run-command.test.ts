@@ -596,7 +596,7 @@ describe('shared SSE framing in run watch', () => {
     expect(body.locked).toBe(false);
   });
 
-  it('keeps CLI ownership: terminal early return unlocks without canceling the body', async () => {
+  it('cancels and unlocks the response body after a terminal early return', async () => {
     const deps = makeDeps();
     const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({
@@ -605,8 +605,8 @@ describe('shared SSE framing in run watch', () => {
     const fetchImpl = vi.fn(async () => ({ ok: true, body } as Response));
     await watchRunEvents({ baseUrl: 'http://d.example', runId: 'run-1', args: [] }, { ...deps, fetchImpl });
     expect(deps.written).toEqual(['{"kind":"end"}\n']);
-    expect(body.locked).toBe(false); expect(cancel).not.toHaveBeenCalled();
-    await body.cancel();
+    expect(body.locked).toBe(false);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('rejects a record that exceeds the cap across individually terminated data lines', async () => {

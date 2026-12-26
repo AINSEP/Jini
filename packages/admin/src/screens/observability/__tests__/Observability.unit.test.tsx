@@ -40,6 +40,9 @@ it("distinguishes checking, failure and disabled status without offering an unau
   const { rerender } = render(<Observability {...props} />);
   expect(screen.getByRole("heading", { name: "Observability" })).toHaveClass("host-title");
   expect(screen.getByRole("status")).toHaveTextContent("Checking current status…");
+  const details = screen.getByText("Details", { selector: "summary" }).closest("details")!;
+  expect(details).not.toHaveAttribute("open");
+  expect(details).toHaveTextContent("OpenTelemetry is the open standard");
   expect(screen.getByRole("link", { name: "Read the OpenTelemetry documentation" }))
     .toHaveAttribute("href", "https://opentelemetry.io/docs/");
   expect(screen.getByRole("region", { name: "Observability Overview" }).closest(".host-section")).toHaveAttribute("data-theme", "dark");

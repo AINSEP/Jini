@@ -111,6 +111,23 @@ describe('RunLifecycle — start', () => {
     expect(events[0]?.payload).toMatchObject({ contextRef: 'ctx-restart' });
   });
 
+  it('links an incident to the end of a restored interrupted run', async () => {
+    const eventLog = createInMemoryEventLog({});
+    const { run } = await createRunLifecycle({ eventLog }).start({ contextRef: 'conversation' });
+    const record = vi.fn(() => ({ errorId: 'ERR-1234-5678-90AB-CDEF' }));
+    const recovered = createRunLifecycle({ eventLog });
+
+    await recovered.rehydrate({}, { reporter: { record } });
+    await recovered.rehydrate({}, { reporter: { record } });
+
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(await recovered.get({ runId: run.id })).toMatchObject({
+      state: 'failed', endedAt: expect.any(Number), failure: {
+        code: 'RUN_INTERRUPTED', vendorMessage: 'The server restarted before the run finished. (error ERR-1234-5678-90AB-CDEF)',
+      },
+    });
+  });
+
   it('marks an active run interrupted by a restart as a resumable failure instead of leaving a dead driver running', async () => {
     const eventLog = createInMemoryEventLog({});
     const first = createRunLifecycle({ eventLog });
@@ -120,6 +137,9 @@ describe('RunLifecycle — start', () => {
     await recovered.rehydrate({});
 
     expect(await recovered.get({ runId: run.id })).toMatchObject({ state: 'failed' });
+    expect((await recovered.get({ runId: run.id }))?.failure).toMatchObject({
+      code: 'RUN_INTERRUPTED', vendorMessage: 'The server restarted before the run finished.',
+    });
     expect(await recovered.resume({ runId: run.id })).toEqual({ run: expect.objectContaining({ state: 'running' }), resumed: true });
     const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
     expect(replay.kind).toBe('ok');
@@ -707,6 +727,19 @@ describe('RunLifecycle — cancel', () => {
     expect(finished.state).toBe('cancelled');
   });
 
+  it('replays one stop request before the outcome when recording is enabled', async () => {
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { recordStopRequests: true });
+    const { run } = await lifecycle.start({ contextRef: 'context' });
+    await lifecycle.cancel({ runId: run.id, reason: 'private reason' });
+    await lifecycle.cancel({ runId: run.id });
+    await lifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false });
+
+    const events: RunProtocolEvent[] = [];
+    await lifecycle.stream({ runId: run.id, onEvent: event => events.push(event) });
+    expect(events.map(event => event.kind)).toEqual(['start', 'stop-requested', 'end']);
+    expect(events[1]?.payload).toEqual({});
+  });
+
   it('unsubscribe stops further cancel notifications', async () => {
     const { lifecycle } = makeLifecycle();
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
@@ -1030,6 +1063,32 @@ describe('RunLifecycle — inactivity watchdog', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('replays a bounded terminal timing summary from committed events and overlapping approval waits', async () => {
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { recordRunTiming: true });
+    const startedAt = Date.now();
+    const { run } = await lifecycle.start({ contextRef: 'chat' });
+    const runId = run.id;
+    const approval = (id: string, pending: boolean) => lifecycle.noteApprovalWait?.({ runId, id, pending });
+    approval('first', true);
+    await vi.advanceTimersByTimeAsync(10);
+    approval('second', true);
+    await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta: 'Hi' } } });
+    await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'tool_use', id: 't', name: 'lookup', input: {} } } });
+    await vi.advanceTimersByTimeAsync(20);
+    approval('first', false);
+    await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'tool_result', toolUseId: 't', content: 'Result' } } });
+    await vi.advanceTimersByTimeAsync(30);
+    approval('second', false);
+    await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
+
+    const events: RunProtocolEvent[] = [];
+    await lifecycle.stream({ runId, onEvent: event => events.push(event) });
+    expect(events.at(-1)).toMatchObject({ kind: 'end', payload: { timing: {
+      startedAt, firstTokenAt: startedAt + 10, approvalWaitMs: 60,
+      tools: [{ name: 'lookup', durationMs: 20 }],
+    } } });
   });
 
   it('waits while the person is asked, then counts a timeout after final usage as success', async () => {

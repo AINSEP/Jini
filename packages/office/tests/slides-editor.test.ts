@@ -174,6 +174,7 @@ it.each([[0, 'pptx'], [1, 'pdf'], [2, 'png']] as const)('exports menu entry %i a
   await press(thumbnails()[1]!);
   await press(button('Export'));
   await press(menuItems()[index]!);
+  await vi.dynamicImportSettled();
   await vi.waitFor(() => expect(fake.downloads).toEqual([`deck.${format}`]));
   await settle();
   expect(fake.requests).toMatchObject([{ type: 'export', id: uuid(1), revision: 1, format }]);
@@ -329,6 +330,7 @@ it('presents with one exit, named controls and the slide focused', async () => {
 
 it('closes the New deck pop-up from its named X button', async () => {
   await render(slidesPage(fakeHost()));
+  expect(button('New deck').textContent).toContain('New deck');
   await press(button('New deck'));
   const close = host.querySelector('dialog')!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
   expect(close.textContent).toBe('');
@@ -443,12 +445,16 @@ type PackagedPageOptions = {
   root: HTMLElement; invoke(tool: string, input: object): Promise<unknown>; initialHash: string;
   deleteDeck?: OfficeBridge['deleteDeck']; onRequestDelete?(deck: SlideDeck): Promise<boolean>;
 };
+// Load the packaged page during collection so its first transform does not consume a test's time limit.
+// A variable path keeps the plugin's page source out of this package's type check.
+const packagedPageSource = '../../agent-plugins/office/slides/mount.tsx';
+const { mountSlides } = await import(/* @vite-ignore */ packagedPageSource) as {
+  mountSlides(options: PackagedPageOptions): { destroy(): void };
+};
+
 async function openPackagedPage(ports: Pick<PackagedPageOptions, 'deleteDeck' | 'onRequestDelete'> = {}) {
   // jsdom has no CSS.escape, which the sorter uses to find the moved row.
   vi.stubGlobal('CSS', { escape: (value: string) => value });
-  // A variable path keeps the plugin's page source out of this package's type check.
-  const source = '../../agent-plugins/office/slides/mount.tsx';
-  const { mountSlides } = await import(/* @vite-ignore */ source) as { mountSlides(options: PackagedPageOptions): { destroy(): void } };
   const fake = fakeHost();
   const sent: string[] = [];
   const invoke = async (tool: string, input: object) => {
@@ -784,6 +790,9 @@ it('runs a chosen file import with the controls a host gets by default, and repo
     throw Object.assign(new Error('The file is damaged.'), { code: 'bad-format' });
   });
   await render(createElement(SlidesPage, { ui, bridge: { ...bridge, importPresentation } }));
+  expect(host.querySelector('.jini-office-deck-drop')?.textContent?.trim()).toBeTruthy();
+  expect(host.querySelector('.jini-office-deck-drop')?.textContent).toContain('.potx');
+  expect(host.querySelector('.jini-office-deck-drop')?.textContent).toContain('.pptx');
   const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'bad.pptx')], configurable: true });
   await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });

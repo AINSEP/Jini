@@ -126,11 +126,13 @@ test("acceptBatch leaves the buffer unchanged when reading a later row fails", a
   assert.deepEqual(sink.all({}), [existing]);
 });
 
-test("acceptBatch appends large batches in order", async () => {
+test("acceptBatch keeps exactly the newest 10,000 hits of a large batch in order", async () => {
   const sink = new LocalBufferSink({});
   const first = makeHit("/first", "2026-07-10T12:00:00.000Z");
   const hits = Array<NormalizedHit>(200_000).fill(first);
+  hits[190_001] = makeHit("/first-retained", first.occurredAt);
+  hits[195_000] = makeHit("/middle-retained", first.occurredAt);
   hits.push(makeHit("/last", first.occurredAt));
   await sink.acceptBatch({ hits });
-  assert.deepEqual(sink.all({}), hits);
+  assert.deepEqual(sink.all({}), hits.slice(-10_000));
 });

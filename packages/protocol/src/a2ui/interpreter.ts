@@ -399,6 +399,8 @@ function resolveActionTarget(ctx: InterpreterCtx, { surfaceId, componentId }: { 
   return { ok: true, surface, action };
 }
 
+const MAX_PENDING_ACTIONS_PER_SURFACE = 1024;
+
 /** Builds the `action` wire envelope for an agent-event action, registering a pending response if `wantResponse` was set. */
 function buildAgentEventAction({ ctx, surface, surfaceId, componentId, event }: {
   ctx: InterpreterCtx;
@@ -408,10 +410,10 @@ function buildAgentEventAction({ ctx, surface, surfaceId, componentId, event }: 
   event: AgentActionEvent;
 }, _optional: Record<string, never> = {}): BuildActionResult {
   const { name, context, wantResponse, responsePath } = event;
-  const actionId = wantResponse ? ctx.ids.next({}) : undefined;
-  if (actionId) {
-    surface.pendingActions.set(actionId, { responsePath });
+  if (wantResponse && responsePath !== undefined && surface.pendingActions.size >= MAX_PENDING_ACTIONS_PER_SURFACE) {
+    return { ok: false, reason: "Too many pending action responses on this surface." };
   }
+  const actionId = wantResponse ? ctx.ids.next({}) : undefined;
   const payload: ActionMessagePayload = {
     name,
     surfaceId,
@@ -421,7 +423,9 @@ function buildAgentEventAction({ ctx, surface, surfaceId, componentId, event }: 
     ...(wantResponse !== undefined ? { wantResponse } : {}),
     ...(actionId !== undefined ? { actionId } : {}),
   };
-  return { ok: true, kind: 'agent', message: buildActionMessage({ payload }) };
+  const message = buildActionMessage({ payload });
+  if (actionId && responsePath !== undefined) surface.pendingActions.set(actionId, { responsePath });
+  return { ok: true, kind: 'agent', message };
 }
 
 function buildAction({ ctx, surfaceId, componentId }: {
