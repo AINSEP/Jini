@@ -13,6 +13,8 @@ type ApprovedFile = FileAttachment & { readonly size: number; readonly mime: str
 export interface IsolatedFileReaderOptions {
   openApprovedBytes(handle: string, options: { maxBytes: number }): ApprovedFile | Promise<ApprovedFile>;
   readonly maxConcurrent?: number;
+  /** Waiting requests beyond this limit fail with BUSY. Defaults to 64. */
+  readonly maxQueued?: number;
   readonly timeoutMs?: number;
   readonly maxOldSpaceMb?: number;
   readonly spawn?: Spawn;
@@ -30,12 +32,13 @@ function validate(value: number, name: string) {
 }
 
 export function createIsolatedFileReader({
-  openApprovedBytes, maxConcurrent = 2, timeoutMs = 30_000, maxOldSpaceMb = 256, spawn,
+  openApprovedBytes, maxConcurrent = 2, maxQueued = 64, timeoutMs = 30_000, maxOldSpaceMb = 256, spawn,
 }: IsolatedFileReaderOptions): IsolatedFileReader {
   validate(maxConcurrent, 'maxConcurrent');
+  validate(maxQueued, 'maxQueued');
   validate(timeoutMs, 'timeoutMs');
   validate(maxOldSpaceMb, 'maxOldSpaceMb');
-  const enqueue = createQueue(maxConcurrent, timeoutMs);
+  const enqueue = createQueue(maxConcurrent, timeoutMs, maxQueued);
   const { maxInputBytes } = resolveLimits({});
 
   async function open(handle: string, maxBytes: number, signal: AbortSignal) {

@@ -1,4 +1,5 @@
 const messages = {
+  BUSY: 'The file extraction queue is full.',
   TIMEOUT: 'File extraction exceeded the time limit.',
   ABORTED: 'File extraction was cancelled.',
   CRASHED: 'The file extraction process failed.',
@@ -16,7 +17,7 @@ export class IsolatedFileReaderError extends Error {
 
 type Job<T> = (signal: AbortSignal) => Promise<T>;
 
-export function createQueue(maxConcurrent: number, timeoutMs: number) {
+export function createQueue(maxConcurrent: number, timeoutMs: number, maxQueued: number) {
   const waiting = new Set<() => void>();
   let active = 0;
 
@@ -33,6 +34,9 @@ export function createQueue(maxConcurrent: number, timeoutMs: number) {
   return function enqueue<T>(job: Job<T>, signal?: AbortSignal): Promise<T> {
     // A cancelled request must never call the host, even when capacity is available.
     if (signal?.aborted) return Promise.reject(new IsolatedFileReaderError('ABORTED'));
+    if (active >= maxConcurrent && waiting.size >= maxQueued) {
+      return Promise.reject(new IsolatedFileReaderError('BUSY'));
+    }
     const controller = new AbortController();
     const expire = () => controller.abort(new IsolatedFileReaderError('TIMEOUT'));
     let timer: NodeJS.Timeout | undefined;
