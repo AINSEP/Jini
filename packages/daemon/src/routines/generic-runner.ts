@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ToolSpendApproval } from '@jini-ai/core';
 import type { SchedulerPort } from '../scheduler.js';
 import { claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
@@ -6,7 +7,7 @@ import { RoutineExecution } from './execution.js';
 import { effectiveRoutineLimits, missingRoutineHandler, RoutineJobError, routineJobKind } from './handlers.js';
 import type { RoutineHandlerSet, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
 import { RoutineActiveError, RoutineSlotPendingError } from './routine-errors.js';
-import { createRoutineActionGate } from './action-gate.js';
+import { hasVaryingContentGrant, routineActionGate, type RoutineToolContentPolicies } from './action-gate.js';
 import { createMemoryRoutineSpendLedger, createRoutineSpendGate } from './spending.js';
 import type { Routine, RoutinePersistence, RoutineRun, RoutineRunCompletion, RoutineRunHandlerStart, RoutineRunTrigger } from './types.js';
 
@@ -38,14 +39,15 @@ interface RunnerInput {
   now: () => number;
   timers: SchedulerPort;
   approveSpend?: ToolSpendApproval | undefined;
+  contentPolicies?: RoutineToolContentPolicies | undefined;
   disableOnce(routine: Routine): void | Promise<void>;
 }
 
 function failureOutcome(error: unknown): RoutineJobOutcome {
   if (error instanceof RoutineJobError) {
     // RoutineJobError text is written for the run history.
-    const { message, code } = error;
-    return { status: 'failed', error: message, errorCode: code };
+    // The run history carries the authored job refusal.
+    return { status: 'failed', error: errorMessageOf({ error }), errorCode: error.code };
   }
   // Custom handlers return an outcome for user-facing domain failures.
   return { status: 'failed', error: 'ROUTINE_JOB_FAILED: the routine handler failed; check the run history and try again', errorCode: 'ROUTINE_JOB_FAILED' };
@@ -55,12 +57,6 @@ function isNotification(outcome: RoutineRunCompletion | RoutineJobOutcome): outc
   return 'notify' in outcome && outcome.notify !== undefined;
 }
 
-/** The person approved the schedule's own runs. Somebody starting it by hand is there to answer a card. */
-function approvedActions({ routine, trigger }: Pick<GenericRunInput, 'routine' | 'trigger'>): Pick<RoutineJobContext, 'actionGate'> {
-  const actions = trigger === 'scheduled' ? routine.grants?.actions : undefined;
-  return actions?.length ? { actionGate: createRoutineActionGate({ actions }) } : {};
-}
-
 export class GenericRoutineRunner {
   private readonly active = new Map<string, ActiveJob>();
   private readonly memoryLedger = createMemoryRoutineSpendLedger();
@@ -68,6 +64,25 @@ export class GenericRoutineRunner {
   constructor(private readonly input: RunnerInput) {}
 
   get registry() { return this.input.registry; }
+
+  legacyRunGrants(routine: Routine, trigger: RoutineRunTrigger, runId: string) {
+    if (trigger !== 'scheduled' || !hasVaryingContentGrant(routine.grants)) return {};
+    // Legacy handlers forward these gates on their RunRef. The executor supplies the payment
+    // invocation's cancellation signal. There is no separate scheduler execution for this path.
+    return {
+      ...routineActionGate(routine.grants, trigger, this.input.contentPolicies ?? {}),
+      spendGate: createRoutineSpendGate({
+        routine, runId, signal: new AbortController().signal, now: this.input.now,
+        ledger: this.spendLedger(), requireCappedApproval: true,
+        onLimit: () => {}, entry: line => this.entry(runId, line),
+      }, { approve: this.input.approveSpend }),
+    };
+  }
+
+  private spendLedger() {
+    const { persistence } = this.input;
+    return persistence.spendLedger ?? ('claimDueSlot' in persistence ? undefined : this.memoryLedger);
+  }
 
   leadMs(routine: Routine): number {
     return Math.max(0, this.registry.get(routineJobKind(routine))?.leadMs ?? 0);
@@ -126,9 +141,9 @@ export class GenericRoutineRunner {
         ...input, options: {}, handlerStart: this.handle(input.runId, Promise.resolve(outcome)),
       }, { holderId: admission.holderId });
       this.clearLegacyIds(attempt.run);
-      const { message, code } = error;
       Object.assign(attempt.run, {
-        status: 'failed', completedAt: this.input.now(), error: message, errorCode: code,
+        // The run history explains why its scheduled slot could not be claimed.
+        status: 'failed', completedAt: this.input.now(), error: errorMessageOf({ error }), errorCode: error.code,
         refs: { missingSlot: String(input.options.scheduledSlotAt) },
       });
       if (input.options.current?.() !== false) admission.claim(attempt);
@@ -186,7 +201,7 @@ export class GenericRoutineRunner {
     const { signal } = execution;
     const spendGate = createRoutineSpendGate({
       routine, runId, signal, now: this.input.now,
-      ledger: this.input.persistence.spendLedger ?? (('claimDueSlot' in this.input.persistence) ? undefined : this.memoryLedger),
+      ledger: this.spendLedger(), requireCappedApproval: hasVaryingContentGrant(routine.grants),
       onLimit: (error) => execution.markSpendLimit(error),
       onSettled: (amount, currency) => execution.recordSpend(amount, currency),
       onApprovalWait: (waiting) => {
@@ -199,7 +214,7 @@ export class GenericRoutineRunner {
       routine, input: routine.job?.input, runId, trigger, catchUp: options.catchUp ?? false,
       slotAt: options.scheduledSlotAt ?? null, signal, scheduled: true, grants: routine.grants ?? null,
       record: usage => execution.record(usage), entry,
-      spendGate, ...approvedActions({ routine, trigger }),
+      spendGate, ...routineActionGate(routine.grants, trigger, this.input.contentPolicies ?? {}),
     };
   }
 

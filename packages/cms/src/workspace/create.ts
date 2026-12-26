@@ -1,6 +1,6 @@
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
-import type { DomainEvent, OutboxPort } from "@jini-ai/core/contracts/events";
+import type { DomainEvent, OutboxPort, TransactionalRepoPort } from "@jini-ai/core/contracts/events";
 
 /**
  * @file Workspace creation vertical slice (domain logic).
@@ -90,7 +90,8 @@ export interface CreateWorkspaceDeps {
   idGen: IdGenerator;
   clock: Clock;
   repo: WorkspaceRepoPort;
-  outbox: OutboxPort;
+  outbox: Pick<OutboxPort, "enqueue">;
+  transaction?: TransactionalRepoPort["transaction"] | undefined;
 }
 
 /** Required parameters for createWorkspace. */
@@ -151,6 +152,12 @@ export async function createWorkspace(
   const { deps, input } = required;
   const { name, slug } = validateWorkspaceNameAndSlug(input);
 
+  const create = () => persistWorkspace({ deps, name, slug });
+  return deps.transaction ? deps.transaction({ fn: create }) : create();
+}
+
+/** Keep enqueue in the same unit of work as insertion when the host binds a shared transaction. */
+async function persistWorkspace({ deps, name, slug }: { deps: CreateWorkspaceDeps; name: string; slug: string }): Promise<{ id: UUID }> {
   const existing = await deps.repo.findBySlug({ slug: slug });
   if (existing) throw new WorkspaceConflictError({ message: `slug '${slug}' already exists` });
 

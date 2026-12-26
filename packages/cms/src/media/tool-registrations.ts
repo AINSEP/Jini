@@ -160,6 +160,7 @@ interface MediaToolView extends MediaToolSummary {
   status: MediaRecord["status"];
   cssClass: string | null;
   htmlAttributes: string | null;
+  captions?: MediaRecord["captions"];
 }
 
 /** Select public editorial details without exposing workspace or storage metadata. */
@@ -170,6 +171,7 @@ function toMediaToolView({ record }: { record: MediaRecord }, _optional: Record<
     ...(record.folderId !== undefined ? { folderId: record.folderId } : {}),
     cssClass: record.cssClass,
     htmlAttributes: record.htmlAttributes,
+    ...(record.captions === undefined ? {} : { captions: record.captions }),
   };
 }
 
@@ -334,6 +336,14 @@ async function updateMetadataForTool(required: Parameters<typeof updateMediaMeta
   }
 }
 
+/** Caption edits use the same recorded MIME types as listing and the existing metadata validator. */
+function mediaUpdateDeps({ clock, mediaRepo, listContentTypes, workspaceId }: MediaToolDeps): Parameters<typeof updateMediaMetadata>[0]["deps"] {
+  return { clock, mediaRepo, ...(listContentTypes ? { readContentType: async ({ sha256 }: { sha256: string }) => {
+    const types = await listContentTypes.getMany({ workspaceId, sha256s: [sha256] });
+    return types.get(sha256) ?? null;
+  } } : {}) };
+}
+
 function mediaUpdateHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
   return async (ctx) => {
     const input = requireInputRecord({ input: ctx.input });
@@ -342,7 +352,7 @@ function mediaUpdateHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
     return withSchemaOnRejection({ toolId: "media_update_metadata", catalog: CATALOG_BY_ID, isShapeRejection: isMediaShapeRejection, fn: async () => {
       ctx.signal.throwIfAborted();
       const { media } = await updateMetadataForTool({
-        deps: { clock: routeDeps.clock, mediaRepo: routeDeps.mediaRepo },
+        deps: mediaUpdateDeps(routeDeps),
         input: {
           workspaceId: routeDeps.workspaceId,
           id: mediaId,
@@ -350,6 +360,7 @@ function mediaUpdateHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
           title: typeof input.title === "string" ? input.title : undefined,
           alt: typeof input.alt === "string" ? input.alt : undefined,
           caption: typeof input.caption === "string" ? input.caption : undefined,
+          captions: input.captions as MediaRecord["captions"],
           description: typeof input.description === "string" ? input.description : undefined,
           credit: typeof input.credit === "string" ? input.credit : undefined,
           slug: typeof input.slug === "string" ? input.slug : undefined,

@@ -17,7 +17,15 @@ export { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 export { ApiError } from '../../__tests__/harness.js';
 
 // The provider validates required kit bindings before rendering the forms.
+// Required sections have a valid shape at mount, with unused operations still failing on use.
+function unusedFormBindings<T extends object>(section: string, bindings: T): T {
+  return Object.fromEntries(Object.entries(bindings).map(([name, binding]) => [
+    name, typeof binding === 'function' ? () => { throw new Error(`Forms tests do not supply ${section}.${name}`); } : binding,
+  ])) as T;
+}
+
 const { theme, values } = fakeAdminKit();
+
 const formsKit: AdminKitInput = {
   components: {
     ...nativeKit, ConfirmDialog,
@@ -89,8 +97,8 @@ const formsKit: AdminKitInput = {
   },
   query: { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate, useFetchQueryScope },
   mediaProviders: false,
-  theme,
-  values,
+  theme: unusedFormBindings('theme', theme),
+  values: unusedFormBindings('values', values),
   chat: false,
 };
 

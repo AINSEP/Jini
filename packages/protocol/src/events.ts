@@ -299,8 +299,15 @@ export interface RunStartupTimingPayload {
   readonly count?: number;
 }
 
+/** A run-bound approval wait transition. Carries correlation only and grants no authority. */
+export interface RunApprovalWaitPayload {
+  readonly id: string;
+  readonly pending: boolean;
+}
+
 export type RunProtocolEvent =
   | RunEvent<'startup-timing', RunStartupTimingPayload>
+  | RunEvent<'approval-wait', RunApprovalWaitPayload>
   | RunEvent<'start', RunStartPayload>
   /** The host requested a stop. The subsequent end event carries the actual outcome. */
   | RunEvent<'stop-requested', Record<string, never>>

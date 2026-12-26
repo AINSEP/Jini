@@ -3,6 +3,7 @@
  * the row mappers both ports share. The plugin owns this file; it is never the application database.
  */
 import { randomBytes } from 'node:crypto';
+import { loadavg, platform } from 'node:os';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -231,7 +232,11 @@ function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onF
 }): ResourceSampler | undefined {
   if (sampling === undefined) return undefined;
   const reporter = sampling.onFailure ?? onFailure;
-  return createResourceSampler({ ...sampling, record, ...(reporter === undefined ? {} : { onFailure: reporter }) });
+  return createResourceSampler({
+    ...sampling, record,
+    readMachineLoad1: sampling.readMachineLoad1 ?? (() => platform() === 'win32' ? undefined : loadavg()[0]),
+    ...(reporter === undefined ? {} : { onFailure: reporter }),
+  });
 }
 
 interface AiRecording {

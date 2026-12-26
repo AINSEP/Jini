@@ -1,5 +1,10 @@
 /** Chat-owned copy, including labels selected through rules and runtime state. */
 export const EN = {
+  "Approval wait": "Approval wait",
+  "Attempt {n}": "Attempt {n}",
+  "First token": "First token",
+  "Run timing": "Run timing",
+  "Started": "Started",
   "Approve: {target}": "Approve: {target}",
   "Deny: {target}": "Deny: {target}",
   "Could not send your decision for {target}.": "Could not send your decision for {target}.",
@@ -136,10 +141,7 @@ export const EN = {
   "Pin": "Pin",
   "Preview truncated — this file is larger than the preview limit.": "Preview truncated — this file is larger than the preview limit.",
   "Previous image": "Previous image",
-  "Run timing": "Run timing",
-  "Started": "Started",
   "Time to first token": "Time to first token",
-  "Approval wait": "Approval wait",
   "Tool": "Tool",
   "Additional tool timings were omitted": "Additional tool timings were omitted",
   "Queued": "Queued",

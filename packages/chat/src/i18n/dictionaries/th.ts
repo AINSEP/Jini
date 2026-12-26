@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const TH: ChatDictionary = {
+  "Approval wait": "เวลารอการอนุมัติ",
+  "Attempt {n}": "ความพยายามครั้งที่ {n}",
+  "First token": "โทเค็นแรก",
+  "Run timing": "รายละเอียดเวลาการทำงาน",
+  "Started": "เวลาเริ่ม",
   "Approve: {target}": "อนุมัติ: {target}",
   "Deny: {target}": "ปฏิเสธ: {target}",
   "Could not send your decision for {target}.": "ไม่สามารถส่งการตัดสินใจของคุณสำหรับ {target} ได้",
@@ -137,10 +142,7 @@ export const TH: ChatDictionary = {
   "Pin": "ปักหมุด",
   "Preview truncated — this file is larger than the preview limit.": "ตัดทอนตัวอย่างแล้วเนื่องจากไฟล์มีขนาดเกินขีดจำกัด",
   "Previous image": "รูปก่อนหน้า",
-  "Run timing": "เวลาการทำงาน",
-  "Started": "เริ่ม",
   "Time to first token": "เวลาจนถึงโทเค็นแรก",
-  "Approval wait": "เวลารออนุมัติ",
   "Tool": "เครื่องมือ",
   "Additional tool timings were omitted": "ไม่ได้แสดงเวลาของเครื่องมือเพิ่มเติม",
   "Queued": "อยู่ในคิว",

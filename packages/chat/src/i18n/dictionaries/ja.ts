@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const JA: ChatDictionary = {
+  "Approval wait": "承認待ち時間",
+  "Attempt {n}": "試行 {n}",
+  "First token": "最初のトークン",
+  "Run timing": "実行時間の内訳",
+  "Started": "開始時刻",
   "Approve: {target}": "承認: {target}",
   "Deny: {target}": "拒否: {target}",
   "Could not send your decision for {target}.": "{target} に関する判断を送信できませんでした。",
@@ -137,10 +142,7 @@ export const JA: ChatDictionary = {
   "Pin": "ピン留め",
   "Preview truncated — this file is larger than the preview limit.": "ファイルが上限を超えているため、プレビューを短縮しました。",
   "Previous image": "前の画像",
-  "Run timing": "実行時間",
-  "Started": "開始",
   "Time to first token": "最初のトークンまでの時間",
-  "Approval wait": "承認待ち時間",
   "Tool": "ツール",
   "Additional tool timings were omitted": "その他のツールの所要時間は省略されました",
   "Queued": "キューに追加済み",

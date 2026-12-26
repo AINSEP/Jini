@@ -14,7 +14,7 @@ export const generateContentWire: FakeModelWire = {
   discover: (url) => url.pathname.startsWith("/v1beta/models"),
   generate: (url) => url.href.includes(":streamGenerateContent"),
   models: { models: [] },
-  error: (message) => ({ error: { code: 500, message, status: "INTERNAL" } }),
+  formatErrorResponse: (message) => ({ error: { code: 500, message, status: "INTERNAL" } }),
   render: (turn) => googleTurnSse({ turn }),
   toolResults: (request) => arrayField(request.body, "contents")
     .flatMap((content) => arrayField(content, "parts"))

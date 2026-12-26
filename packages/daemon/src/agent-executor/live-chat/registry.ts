@@ -345,11 +345,12 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
 }
 
 /** Bind this run to the chat's live process, starting one if needed. Undefined: run one-shot. */
-function warnUnsupportedRuntime(state: RegistryState, { id, explanation }: { id: string; explanation: string }): void {
+function warnUnsupportedRuntime(state: RegistryState, { id, reason: guidance }: { id: string; reason: string }): void {
   // A missing adapter falls through to the ordinary launcher on every turn; log it only once per executor.
   if (state.unsupportedRuntimes.has(id)) return;
   state.unsupportedRuntimes.add(id);
-  state.logger.warn({ message: `LIVE_CHAT_UNSUPPORTED:${id} ${explanation}` });
+  // The reason is fixed adapter guidance supplied by the call sites.
+  state.logger.warn({ message: `LIVE_CHAT_UNSUPPORTED:${id} ${guidance}` });
 }
 
 async function acquire(state: RegistryState, { scope, staged, spawn }: Admission): Promise<BoundLiveTurn | undefined> {
@@ -364,7 +365,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
   const capability = resolveLiveChatCapability({ def });
   const adapter = adapterFor(state, def, capability.transport);
   if (!adapter) {
-    warnUnsupportedRuntime(state, { id: def.id, explanation: `No live chat adapter is available for ${def.id}. Each turn starts its own CLI process.` });
+    warnUnsupportedRuntime(state, { id: def.id, reason: `No live chat adapter is available for ${def.id}. Each turn starts its own CLI process.` });
     if (state.relay) await emitStatus({ scope, runId: input.runId, status: { state: 'asleep', peerTurns: capability.peerTurns,
       address: chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id }).name,
       reason: 'This agent runs one turn at a time and does not receive local peer mail.' } });
@@ -446,7 +447,7 @@ export function createLiveChatRegistry(live: ResolvedLiveChats, { adapters, supp
       const chat = liveChatOf(input);
       // External drivers bypass CLI spawn and therefore never acquire a registry slot.
       if (chat && isOn(state, chat)) warnUnsupportedRuntime(state, {
-        id: input.agentId, explanation: 'The external driver exposes individual turns over HTTP and does not supply a reusable CLI process.',
+        id: input.agentId, reason: 'The external driver exposes individual turns over HTTP and does not supply a reusable CLI process.',
       });
     },
     enabled: (chat: LiveChatRunInput) => !state.disposed && isOn(state, chat),

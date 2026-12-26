@@ -50,8 +50,13 @@ describe("AlwaysAllowPanel", () => {
     render(<AlwaysAllowPanel useAlwaysAllowHook={() => controller({ groups, revoke, pendingKey: "github/list_prs", revokeError: "Couldn't revoke. Try again." })} />);
     expect(screen.getByRole("heading", { name: "GitHub" })).toBeTruthy();
     expect(screen.getByText("Couldn't revoke. Try again.")).toBeTruthy();
-    // The long agent description is an agent-handle attribute, not the accessible name ("Revoke").
-    const buttons = screen.getAllByRole("button", { name: "Revoke" });
+    // Keep the spoken names short while the agent handle explains the effect of each action.
+    const serverLabel = screen.getByRole("heading").textContent;
+    const buttons = [
+      screen.getByRole("button", { name: `Revoke get_file (${serverLabel})` }),
+      screen.getByRole("button", { name: `Revoke list_prs (${serverLabel})` }),
+    ];
+    expect(screen.getAllByRole("button")).toEqual(buttons);
     expect(buttons.map((button) => button.getAttribute("data-agent-label"))).toEqual([
       "Revoke Always allow for get_file on GitHub; it will ask again",
       "Revoke Always allow for list_prs on GitHub; it will ask again",
@@ -99,11 +104,11 @@ it.each(["removed", "already absent"] as const)("hides just the accepted revoke 
   await screen.findByRole("heading", { name: "Repository" });
   const revokedRow = toolRow("Repository", "get_file");
   expect(within(revokedRow).getByRole("cell", { name: "Sep 28, 2026" })).toBeInTheDocument();
-  const revoke = within(revokedRow).getByRole("button", { name: "Revoke" });
+  const revoke = screen.getByRole("button", { name: "Revoke get_file (Repository)" });
   await user.click(revoke);
   expect(revokeExternalMcpToolApproval).toHaveBeenCalledExactlyOnceWith({ serverId: "git", toolName: "get_file" });
   expect(revoke).toBeDisabled();
-  expect(within(toolRow("Disk", "get_file")).getByRole("button", { name: "Revoke" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Revoke get_file (Disk)" })).toBeEnabled();
   await act(async () => {
     if (outcome === "removed") finishRevoke({ removed: true }); else refuseRevoke({ status: 404 });
   });
@@ -128,7 +133,7 @@ it.each([new Error("transport offline"), null, "network refused", { status: 403 
     listExternalMcpToolApprovals: async () => ({ approvals }), listExternalMcpServers: async () => ({ servers: roster }),
     revokeExternalMcpToolApproval,
   });
-  const revoke = await screen.findByRole("button", { name: "Revoke" });
+  const revoke = await screen.findByRole("button", { name: "Revoke list_files (Repository)" });
   await user.click(revoke);
   expect(await screen.findByText("Couldn't revoke. Try again.")).toBeInTheDocument();
   await waitFor(() => expect(revoke).toBeEnabled());

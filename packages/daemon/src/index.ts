@@ -148,7 +148,7 @@ export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/handlers.js';
 export * from './routines/spending.js';
-export { createRoutineActionGate } from './routines/action-gate.js';
+export { createRoutineActionGate, type RoutineToolContentPolicies } from './routines/action-gate.js';
 export * from './routines/routine-errors.js';
 export { createInMemoryRoutineStore, summarizeLastRun, type RoutineCreateInput, type RoutineUpdateInput, type RoutineStore, type InMemoryRoutineStore } from './routines/routine-store.js';
 export type { RoutineEraseRequest, RoutineEraseResult, RoutineEraseBlockers } from './routines/erase.js';

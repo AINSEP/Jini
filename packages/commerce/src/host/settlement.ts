@@ -56,27 +56,27 @@ export function createSettlement({ parts, bindings }: { parts: CommerceParts; bi
   const relay = createProjectionRelay({ parts, payments: bindings.payments });
   const operator = createPaymentsOperator(sharedDeps, { alerts });
   let lastReconcile = 0;
-  const reconcile = async (): Promise<void> => {
+  const reconcile = async (traceWork: Parameters<CommerceHostWorkerRequired["run"]>[0]["traceWork"]): Promise<void> => {
     if (sharedDeps.now() - lastReconcile < RECONCILE_EVERY_MS) return;
     lastReconcile = sharedDeps.now();
     for (const mode of ["test", "live"] as const) {
-      await operator.reconcileUnknown({ olderThanMs: RECONCILE_EVERY_MS, limit: 10 }, { scope: { workspaceId: host.scope.workspaceId, mode } });
+      await operator.reconcileUnknown({ olderThanMs: RECONCILE_EVERY_MS, limit: 10 }, { scope: { workspaceId: host.scope.workspaceId, mode }, traceWork });
     }
   };
   return {
     hasPending: () => hasPending({ parts }),
-    run: async ({ setStage }) => {
+    run: async ({ setStage, traceWork }) => {
       setStage("schema");
       if (await isActive()) await storage.ensureSchema();
       else await storage.ensurePaymentSchema();
       setStage("binding");
       await bindings.resolve(); // Refreshes the drain selection even when no provider call follows.
       setStage("inbox");
-      await inbox.runOnce({ limit: BATCH });
+      await inbox.runOnce({ limit: BATCH }, { traceWork });
       setStage("projection");
-      const projected = storage.state.catalog ? await relay.runOnce({ limit: BATCH }) : undefined;
+      const projected = storage.state.catalog ? await relay.runOnce({ limit: BATCH }, { traceWork }) : undefined;
       setStage("reconcile");
-      await reconcile();
+      await reconcile(traceWork);
       if (projected?.stopped) {
         setStage("projection");
         throw projected.error;

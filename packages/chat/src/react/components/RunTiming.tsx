@@ -1,4 +1,4 @@
-import { readRunTiming, RUN_TIMING_EVENT } from '../../core/run-timing.js';
+import { readRunTiming, RUN_TIMING_EVENT, savedRunTimings } from '../../core/run-timing.js';
 import type { ChatMessage } from '../../core/messages.js';
 import { useI18n } from '../hooks/context.js';
 
@@ -6,7 +6,8 @@ export function RunTiming({ message, useI18nHook = useI18n }: { message: ChatMes
   const { t, locale } = useI18nHook();
   const event = message.events?.findLast(event => event.kind === 'ext' && event.name === RUN_TIMING_EVENT);
   const timing = event?.kind === 'ext' ? readRunTiming(event.data) : undefined;
-  if (!timing) return null;
+  // The per-attempt record is the fuller account, so only one timing panel is shown.
+  if (!timing || savedRunTimings(message.events).length > 0) return null;
 
   return <TimingDetails timing={timing} queuedAt={message.createdAt} t={t} locale={locale} />;
 }

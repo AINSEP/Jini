@@ -76,7 +76,10 @@ test('the Sentry adapter sends none of it, with every AI field allowed', async (
 test('the OpenTelemetry spans carry none of it, with every AI field allowed', () => {
   const exporter = new InMemorySpanExporter();
   const port = createPort({ enabled: true, serviceName: 'svc', tracerName: 'svc.tracer', endpoint: 'http://collector.invalid/v1/traces' },
-    exporter, { aiFields: { model: true, toolNames: true, tokens: true } });
+    exporter, {
+      aiFields: { model: true, toolNames: true, tokens: true },
+      includeExceptionText: true,
+    });
   for (const text of PRIVATE) useEveryInput(port, text);
   assert.ok(exporter.getFinishedSpans().length > 0);
   assertMasked(JSON.stringify(exporter.getFinishedSpans()));

@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const ZH_CN: ChatDictionary = {
+  "Approval wait": "审批等待时间",
+  "Attempt {n}": "第 {n} 次尝试",
+  "First token": "首个令牌",
+  "Run timing": "运行耗时明细",
+  "Started": "开始时间",
   "Approve: {target}": "批准：{target}",
   "Deny: {target}": "拒绝：{target}",
   "Could not send your decision for {target}.": "无法发送你对 {target} 的决定。",
@@ -137,10 +142,7 @@ export const ZH_CN: ChatDictionary = {
   "Pin": "置顶",
   "Preview truncated — this file is larger than the preview limit.": "预览已截断，文件超出预览大小限制。",
   "Previous image": "上一张图片",
-  "Run timing": "运行耗时",
-  "Started": "开始",
   "Time to first token": "首个词元耗时",
-  "Approval wait": "等待批准",
   "Tool": "工具",
   "Additional tool timings were omitted": "已省略其他工具的耗时",
   "Queued": "已排队",

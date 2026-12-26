@@ -136,13 +136,14 @@ const isDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.
 
 // What a host or an assistant can ask of the page. Each resolves to true once the result is drawn, or
 // to false if the page could not take the request.
-export function controller({ state, render, refresh, saving }) {
+export function controller({ state, draw, refresh, saving, removed }) {
+  const blocked = () => saving() || removed();
   // Unlike a click, a request from outside keeps a form somebody is filling in.
   async function show(change) {
-    if (saving()) return false;
+    if (blocked()) return false;
     if (!isForm(state.mode)) reset(state);
     Object.assign(state, change);
-    return (await refresh()) !== undefined;
+    return (await refresh(true)) !== undefined;
   }
   const step = (by) => show({ date: changePeriod(state, by) });
   return {
@@ -153,14 +154,13 @@ export function controller({ state, render, refresh, saving }) {
     next: () => step(1),
     today: () => show({ date: state.today }),
     async setSourceVisible(id, visible) {
-      if (saving() || !showSource({ state, id, visible })) return false;
-      render();
-      return true;
+      if (blocked() || !showSource({ state, id, visible })) return false;
+      return draw(() => state.hiddenSources.includes(id) === !visible);
     },
     async select(selection) {
-      if (saving() || isForm(state.mode) || !applySelection(state, selection)) return false;
-      render();
-      return true;
+      if (blocked() || isForm(state.mode) || !applySelection(state, selection)) return false;
+      const { selected, originalStart, hostSelected } = state;
+      return draw(() => state.selected === selected && state.originalStart === originalStart && state.hostSelected === hostSelected);
     },
   };
 }

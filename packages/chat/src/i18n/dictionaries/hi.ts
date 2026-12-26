@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const HI: ChatDictionary = {
+  "Approval wait": "अनुमोदन की प्रतीक्षा",
+  "Attempt {n}": "प्रयास {n}",
+  "First token": "पहला टोकन",
+  "Run timing": "निष्पादन का समय",
+  "Started": "शुरू हुआ",
   "Approve: {target}": "मंज़ूर करें: {target}",
   "Deny: {target}": "अस्वीकार करें: {target}",
   "Could not send your decision for {target}.": "{target} पर आपका निर्णय नहीं भेजा जा सका।",
@@ -137,10 +142,7 @@ export const HI: ChatDictionary = {
   "Pin": "पिन करें",
   "Preview truncated — this file is larger than the preview limit.": "फ़ाइल आकार सीमा से बड़ी है, इसलिए पूर्वावलोकन छोटा किया गया।",
   "Previous image": "पिछली इमेज",
-  "Run timing": "रन की समय-सूचना",
-  "Started": "शुरू हुआ",
   "Time to first token": "पहले टोकन तक का समय",
-  "Approval wait": "मंज़ूरी का इंतज़ार",
   "Tool": "टूल",
   "Additional tool timings were omitted": "अतिरिक्त टूल के समय छोड़ दिए गए",
   "Queued": "कतार में",

@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { decodeStrictBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
@@ -65,8 +66,9 @@ async function storeBlob({ deps, sha256, bytes }: { deps: BlobPutRouteDeps; sha2
     return await deps.blobStore.putIfAbsent({ workspaceId: deps.workspaceId, sha256, bytes });
   } catch (error) {
     if (!(error instanceof StorageFullError)) throw error;
-    const { status, message, code } = error;
-    return rejectRoute({ status, error: message, code });
+    const { status, code } = error;
+    // The typed storage refusal contains only the storage size figures.
+    return rejectRoute({ status, error: errorMessageOf({ error }), code });
   }
 }
 

@@ -41,37 +41,37 @@ type NewUserFormController = Pick<UsersController,
   'username' | 'setUsername' | 'email' | 'setEmail' | 'password' | 'setPassword' |
   'saving' | 'formError' | 'onCreate' | 'setFormOpen' | 't'>;
 
-const newUserFieldStyle = { display: "grid", gap: "var(--jini-space-1, 0.25rem)", minWidth: 0 } as const;
+const fieldLayout = { display: "grid", gap: "var(--jini-admin-space-1, 0.25rem)", minWidth: 0 } as const;
+const fieldWidth = { width: "100%", minWidth: 0, boxSizing: "border-box" } as const;
 
-/** The "New user" form — extracted from `Users` verbatim; own scope for `formError`/`saving`. */
+/** The "New user" form owns the field layout and both form actions. */
 function NewUserForm({ controller }: { controller: NewUserFormController }) {
   const { username, setUsername, email, setEmail, password, setPassword, formError, onCreate, t } = controller;
   const passwordInputId = useId();
   return (
     <form onSubmit={onCreate} className="notice integrations-form form-measure"
-      style={{ display: "grid", gap: "var(--jini-space-3, 0.75rem)" }}>
+      style={{ display: "grid", rowGap: "var(--jini-admin-space-4, 1rem)" }}>
       {formError ? <span className="save-error">{formError}</span> : null}
-      <label style={newUserFieldStyle}>
+      <label style={fieldLayout}>
         {t("Username")}
-        <input value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus
+        <input style={fieldWidth} value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus
           {...agentHandle({ handle: "users-new-username" }, { role: "field", label: "The new user's username" })}
         />
       </label>
-      <label style={newUserFieldStyle}>
+      <label style={fieldLayout}>
         {t("Email (optional)")}
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+        <input style={fieldWidth} type="email" value={email} onChange={(e) => setEmail(e.target.value)}
           {...agentHandle({ handle: "users-new-email" }, { role: "field", label: "The new user's email address" })}
         />
       </label>
       {/* A sibling label keeps the eye toggle's "Show password" name out of the input's own
           accessible name, and keeps the interactive toggle outside the label. */}
-      <div style={newUserFieldStyle}>
+      <div style={fieldLayout}>
         <label htmlFor={passwordInputId}>{t("Password")}</label>
         {/* Chrome ignores `off` on credential fields; `new-password` prevents filling the
             signed-in admin's saved credentials into a different user's account. */}
         <SecretInput
-          label={t("Password")} toggleLabels={{ show: t("Show password"), hide: t("Hide password") }}
-          style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
+          style={fieldWidth} label={t("Password")} toggleLabels={{ show: t("Show password"), hide: t("Hide password") }}
           id={passwordInputId} autoComplete="new-password" aria-describedby={`${passwordInputId}-hint`}
           value={password} onChange={(e) => setPassword(e.target.value)} required minLength={MIN_PASSWORD_LENGTH}
           {...agentHandle({ handle: "users-new-password" }, {
@@ -93,7 +93,7 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
 function NewUserFormActions({ controller }: { controller: Pick<NewUserFormController, 'saving' | 'setFormOpen' | 't'> }) {
   const { saving, setFormOpen, t } = controller;
   return (
-    <div className="editor-actions" style={{ display: "flex", flexWrap: "wrap", gap: "var(--jini-space-2, 0.5rem)" }}>
+    <div className="editor-actions" style={{ display: "flex", flexWrap: "wrap", gap: "var(--jini-admin-space-2, 0.5rem)" }}>
       <button type="submit" disabled={saving}
         {...agentHandle({ handle: "users-new-submit" }, { role: "button", label: "Create this operator account" })}
       >

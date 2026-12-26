@@ -151,6 +151,30 @@ describe("NewUserForm", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
+  it("aligns the form fields and places Cancel beside Create user", () => {
+    const onCreate = vi.fn();
+    function useFormController() {
+      const [formOpen, setFormOpen] = useState(true);
+      return fakeController({ formOpen, setFormOpen, onCreate });
+    }
+    renderWith(useFormController);
+
+    const username = screen.getByRole("textbox", { name: "Username" });
+    const email = screen.getByRole("textbox", { name: "Email (optional)" });
+    const password = screen.getByLabelText("Password");
+    const form = username.closest("form")!;
+    expect(form).toHaveStyle({ display: "grid", rowGap: "var(--jini-admin-space-4, 1rem)" });
+    for (const field of [username, email, password]) expect(field).toHaveStyle({ width: "100%" });
+
+    const submit = within(form).getByRole("button", { name: "Create user" });
+    const cancel = within(form).getByRole("button", { name: "Cancel" });
+    expect(cancel.parentElement).toBe(submit.parentElement);
+    fireEvent.click(cancel);
+    expect(form).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New user" })).toBeInTheDocument();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
   it("disables the submit button and relabels it while saving", () => {
     renderUsers(fakeController({ formOpen: true, saving: true }));
     expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();

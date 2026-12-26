@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const ID: ChatDictionary = {
+  "Approval wait": "Waktu menunggu persetujuan",
+  "Attempt {n}": "Percobaan {n}",
+  "First token": "Token pertama",
+  "Run timing": "Waktu eksekusi",
+  "Started": "Dimulai",
   "Approve: {target}": "Setujui: {target}",
   "Deny: {target}": "Tolak: {target}",
   "Could not send your decision for {target}.": "Keputusan Anda untuk {target} tidak dapat dikirim.",
@@ -137,10 +142,7 @@ export const ID: ChatDictionary = {
   "Pin": "Sematkan",
   "Preview truncated — this file is larger than the preview limit.": "Pratinjau dipotong karena ukuran berkas melebihi batas.",
   "Previous image": "Gambar sebelumnya",
-  "Run timing": "Waktu proses",
-  "Started": "Dimulai",
   "Time to first token": "Waktu hingga token pertama",
-  "Approval wait": "Waktu tunggu persetujuan",
   "Tool": "Alat",
   "Additional tool timings were omitted": "Waktu alat lainnya tidak ditampilkan",
   "Queued": "Dalam antrean",

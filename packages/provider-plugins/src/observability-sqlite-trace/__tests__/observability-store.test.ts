@@ -50,10 +50,13 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-function open(capture?: 'full') {
+function open(capture?: 'full', trackLaunch = false) {
   const store = createSqliteTraceStore(
     { open: ({ path: file }) => openTestTraceDatabase(file).db, path, tags, errorText: 'redacted', ...(capture === undefined ? {} : { capture }) },
-    { onFailure: failure => { failures.push(failure); } },
+    {
+      onFailure: failure => { failures.push(failure); },
+      ...(trackLaunch ? { launch: { readComputerModel: async () => undefined } } : {}),
+    },
   );
   closers.push(() => store.close({}));
   const reader = createTraceObservabilityReader({ path, beforeRead: () => store.flush({}), now: () => NOW });
@@ -89,6 +92,33 @@ describe('observability records', () => {
       { page: '/a', views: 3, lastSeenAt: 3_000, largestContentMs: { samples: 2, p50: 100, p95: 300 }, firstByteMs: { samples: 0, p50: null } },
       { page: '/b', views: 1 },
     ] });
+  });
+
+  it('upgrades existing samples and shows recent machine load beside the page view', async () => {
+    using legacy = openTestTraceDatabase(path);
+    await legacy.db.exec({ sql: V1_SCHEMA });
+    await legacy.db.exec({ sql: `CREATE TABLE process_samples (
+      app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, launch_id TEXT,
+      at INTEGER NOT NULL, role TEXT NOT NULL, pid INTEGER, rss INTEGER, heap_used INTEGER,
+      external INTEGER, array_buffers INTEGER, cpu_cores REAL
+    ) STRICT` });
+    await legacy.db.exec({ sql: `INSERT INTO process_samples (app, scenario, "commit", at, role, pid)
+      VALUES ('test', 'unit', 'abc', 500, 'daemon', 1)` });
+    const { store, reader } = open(undefined, true);
+    const sample = { kind: 'resource_sample', at: 1_000, role: 'daemon', pid: 1, rss: 100,
+      heapUsed: 50, external: null, arrayBuffers: null, cpuCores: null, machineLoad1: 2.75 } as const;
+    store.signals.record(sample);
+    store.recordResourceSample({ ts: 4_000, role: 'daemon', pid: 1, rss: 100, machineLoad1: 3.25 });
+    const paint = { kind: 'page_paint', firstContentMs: 500, largestContentMs: 3_000 } as const;
+    store.signals.record({ ...paint, page: '/before', at: 999 });
+    store.signals.record({ ...paint, page: '/during', at: 5_000 });
+    store.signals.record({ ...paint, page: '/after', at: 64_001 });
+
+    expect((await reader.readResourceSamples({ since: 0 })).rows.map(({ pid, machineLoad1 }) => [pid, machineLoad1]))
+      .toEqual([[1, 3.25], [1, 2.75], [1, undefined]]);
+    expect((await reader.readPagePaints({ since: 0 })).rows.map(({ page, machineLoad1 }) => [page, machineLoad1]))
+      .toEqual([['/after', undefined], ['/during', 3.25], ['/before', undefined]]);
+    expect(failures).toEqual([]);
   });
 
   it('reads back each signal and clears every table', async () => {

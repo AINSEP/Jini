@@ -41,7 +41,7 @@ export const workspaceUpdateRoute = defineJsonRoute<unknown, { workspace: AdminW
     await authorizeWorkspaceManage({ authorize });
     const fields = parseWorkspaceUpdateBody({ rawBody: input });
     try {
-      const { workspace } = await updateWorkspace({ deps: { repo: deps.workspaceRepo }, input: { id: deps.workspaceId, ...fields } });
+      const { workspace } = await updateWorkspace({ deps: { repo: deps.workspaceRepo, lifecycleEvents: deps.workspaceLifecycleEvents }, input: { id: deps.workspaceId, ...fields } });
       return ok({ value: { workspace: toAdminWorkspaceResponse({ workspace }) } });
     } catch (error) {
       throw workspaceUpdateFailure({ error });

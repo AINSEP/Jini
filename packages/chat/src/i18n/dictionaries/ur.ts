@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const UR: ChatDictionary = {
+  "Approval wait": "منظوری کا انتظار",
+  "Attempt {n}": "کوشش {n}",
+  "First token": "پہلا ٹوکن",
+  "Run timing": "عمل درآمد کی اوقات",
+  "Started": "آغاز",
   "Approve: {target}": "منظور کریں: {target}",
   "Deny: {target}": "مسترد کریں: {target}",
   "Could not send your decision for {target}.": "{target} کے بارے میں آپ کا فیصلہ نہیں بھیجا جا سکا۔",
@@ -137,10 +142,7 @@ export const UR: ChatDictionary = {
   "Pin": "پن کریں",
   "Preview truncated — this file is larger than the preview limit.": "فائل سائز کی حد سے بڑی ہے، اس لیے پیش منظر مختصر کیا گیا۔",
   "Previous image": "پچھلی تصویر",
-  "Run timing": "عمل کے اوقات",
-  "Started": "آغاز",
   "Time to first token": "پہلے ٹوکن تک کا وقت",
-  "Approval wait": "منظوری کا انتظار",
   "Tool": "ٹول",
   "Additional tool timings were omitted": "اضافی ٹولز کے اوقات شامل نہیں کیے گئے",
   "Queued": "قطار میں",

@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const FA: ChatDictionary = {
+  "Approval wait": "انتظار برای تأیید",
+  "Attempt {n}": "تلاش {n}",
+  "First token": "نخستین توکن",
+  "Run timing": "زمان‌بندی اجرا",
+  "Started": "زمان شروع",
   "Approve: {target}": "تأیید: {target}",
   "Deny: {target}": "رد: {target}",
   "Could not send your decision for {target}.": "ارسال تصمیم شما دربارهٔ {target} ممکن نبود.",
@@ -137,10 +142,7 @@ export const FA: ChatDictionary = {
   "Pin": "سنجاق کردن",
   "Preview truncated — this file is larger than the preview limit.": "پیش‌نمایش کوتاه شد؛ اندازهٔ فایل بیش از حد مجاز است.",
   "Previous image": "تصویر قبلی",
-  "Run timing": "زمان‌بندی اجرا",
-  "Started": "شروع",
   "Time to first token": "زمان تا اولین توکن",
-  "Approval wait": "انتظار برای تأیید",
   "Tool": "ابزار",
   "Additional tool timings were omitted": "زمان ابزارهای دیگر حذف شد",
   "Queued": "در صف",

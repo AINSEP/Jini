@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const KO: ChatDictionary = {
+  "Approval wait": "승인 대기 시간",
+  "Attempt {n}": "시도 {n}",
+  "First token": "첫 토큰",
+  "Run timing": "실행 시간 내역",
+  "Started": "시작 시간",
   "Approve: {target}": "승인: {target}",
   "Deny: {target}": "거부: {target}",
   "Could not send your decision for {target}.": "{target}에 대한 결정을 보낼 수 없습니다.",
@@ -137,10 +142,7 @@ export const KO: ChatDictionary = {
   "Pin": "고정",
   "Preview truncated — this file is larger than the preview limit.": "파일 크기가 제한을 초과해 미리 보기가 잘렸습니다.",
   "Previous image": "이전 이미지",
-  "Run timing": "실행 시간",
-  "Started": "시작",
   "Time to first token": "첫 토큰까지 걸린 시간",
-  "Approval wait": "승인 대기 시간",
   "Tool": "도구",
   "Additional tool timings were omitted": "나머지 도구의 소요 시간은 생략되었습니다",
   "Queued": "대기열에 추가됨",

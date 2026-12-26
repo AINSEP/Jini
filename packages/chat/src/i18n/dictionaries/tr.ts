@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const TR: ChatDictionary = {
+  "Approval wait": "Onay bekleme süresi",
+  "Attempt {n}": "{n}. deneme",
+  "First token": "İlk belirteç",
+  "Run timing": "Çalışma süreleri",
+  "Started": "Başlangıç",
   "Approve: {target}": "Onayla: {target}",
   "Deny: {target}": "Reddet: {target}",
   "Could not send your decision for {target}.": "{target} için kararınız gönderilemedi.",
@@ -137,10 +142,7 @@ export const TR: ChatDictionary = {
   "Pin": "Sabitle",
   "Preview truncated — this file is larger than the preview limit.": "Dosya boyut sınırını aştığı için önizleme kısaltıldı.",
   "Previous image": "Önceki görsel",
-  "Run timing": "Çalışma süreleri",
-  "Started": "Başlangıç",
   "Time to first token": "İlk belirtece kadar geçen süre",
-  "Approval wait": "Onay için bekleme süresi",
   "Tool": "Araç",
   "Additional tool timings were omitted": "Diğer araçların süreleri gösterilmedi",
   "Queued": "Kuyrukta",

@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const BN: ChatDictionary = {
+  "Approval wait": "অনুমোদনের অপেক্ষা",
+  "Attempt {n}": "প্রচেষ্টা {n}",
+  "First token": "প্রথম টোকেন",
+  "Run timing": "চালনার সময়ের হিসাব",
+  "Started": "শুরুর সময়",
   "Approve: {target}": "অনুমোদন করুন: {target}",
   "Deny: {target}": "প্রত্যাখ্যান করুন: {target}",
   "Could not send your decision for {target}.": "{target} সম্পর্কে আপনার সিদ্ধান্ত পাঠানো যায়নি।",
@@ -137,10 +142,7 @@ export const BN: ChatDictionary = {
   "Pin": "পিন করুন",
   "Preview truncated — this file is larger than the preview limit.": "ফাইল আকারসীমা ছাড়িয়েছে, তাই পূর্বরূপ সংক্ষিপ্ত করা হয়েছে।",
   "Previous image": "আগের ছবি",
-  "Run timing": "রানের সময়",
-  "Started": "শুরু",
   "Time to first token": "প্রথম টোকেন পেতে সময়",
-  "Approval wait": "অনুমোদনের অপেক্ষা",
   "Tool": "টুল",
   "Additional tool timings were omitted": "অতিরিক্ত টুলের সময় বাদ দেওয়া হয়েছে",
   "Queued": "সারিতে আছে",

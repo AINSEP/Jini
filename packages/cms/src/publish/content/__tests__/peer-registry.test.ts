@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { VaultError, type VaultMeta, type VaultRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import {
   createPublishContentPeer, listPublishContentPeers, maskApiKey, resolvePeerCredential, VaultPublishContentPeerRepo,
-  updatePublishContentPeer, getPublishContentPeerSummary, deletePublishContentPeer,
+  updatePublishContentPeer, getPublishContentPeerSummary, deletePublishContentPeer, saveConnectedDestination,
   type PeerVaultServiceOptions, type PublishContentPeerVaultBinding,
 } from "../peer-registry.js";
 import { PublishContentPeerSecretStoreUnconfiguredError, PublishContentPeerValidationError, PublishContentPeerDuplicateLabelError,
@@ -174,6 +174,23 @@ it("deletes only the peer in the requested workspace and makes repeated deletion
   await expect(updatePublishContentPeer({ deps, input: target })).rejects.toThrow(
     new PublishContentPeerNotFoundError({ message: "peer 'peer-1' was not found" }),
   );
+});
+
+it("keeps a saved peer intact when connecting and reconnecting to the same address", async () => {
+  const { deps } = setup();
+  const saved = await createPublishContentPeer({ deps, input: INPUT });
+  const { workspaceId, label, baseUrl } = INPUT;
+  const destination = { workspaceId, label, baseUrl, remoteWorkspaceId: "connected-workspace" };
+
+  const connected = await saveConnectedDestination({ deps, input: destination });
+  expect(connected).toEqual({
+    id: "peer-2", label: baseUrl, baseUrl, remoteWorkspaceId: "connected-workspace", masked: null, hasCredential: false,
+  });
+  const refreshed = await saveConnectedDestination({ deps, input: { ...destination, remoteWorkspaceId: "refreshed-workspace" } });
+  expect(refreshed).toEqual({ ...connected, remoteWorkspaceId: "refreshed-workspace" });
+  const target = { workspaceId, id: saved.id };
+  expect(await getPublishContentPeerSummary({ deps, input: target })).toEqual(saved);
+  expect((await resolvePeerCredential({ deps, input: target })).apiKey).toBe(INPUT.apiKey);
 });
 
 it("projects a metadata-only destination as uncredentialed and refuses to open a missing key", async () => {

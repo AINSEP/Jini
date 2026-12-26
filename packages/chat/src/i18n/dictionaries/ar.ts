@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const AR: ChatDictionary = {
+  "Approval wait": "انتظار الموافقة",
+  "Attempt {n}": "المحاولة {n}",
+  "First token": "أول رمز",
+  "Run timing": "توقيت التشغيل",
+  "Started": "وقت البدء",
   "Approve: {target}": "الموافقة: {target}",
   "Deny: {target}": "الرفض: {target}",
   "Could not send your decision for {target}.": "تعذّر إرسال قرارك بشأن {target}.",
@@ -137,10 +142,7 @@ export const AR: ChatDictionary = {
   "Pin": "تثبيت",
   "Preview truncated — this file is larger than the preview limit.": "اختُصرت المعاينة لأن الملف يتجاوز حد الحجم.",
   "Previous image": "الصورة السابقة",
-  "Run timing": "توقيت التشغيل",
-  "Started": "وقت البدء",
   "Time to first token": "الوقت حتى أول رمز",
-  "Approval wait": "انتظار الموافقة",
   "Tool": "أداة",
   "Additional tool timings were omitted": "حُذفت توقيتات الأدوات الإضافية",
   "Queued": "في قائمة الانتظار",

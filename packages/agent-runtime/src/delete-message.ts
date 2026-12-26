@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { realpath, stat } from 'node:fs/promises';
 import { withinWorkspace, askDeleteApproval, assertDeleteFresh, DeleteApprovalError, resolveDeleteTarget,
   type DeleteScope, type ResolvedDeleteTarget } from './delete-approval.js';
@@ -28,8 +29,8 @@ export function failure(error: unknown, path = ''): DeleteOutcome {
   if (error.code === 'CANCELLED') status = 'cancelled';
   if (error.code === 'CHANGED') status = 'fingerprint-changed';
   // DeleteApprovalError text is composed by this package (code, path, plain reason) for the caller.
-  const { code, message } = error;
-  return { path: error.path || path, status, code, reason: message };
+  // This response returns the authored refusal to the caller.
+  return { path: error.path || path, status, code: error.code, reason: errorMessageOf({ error }) };
 }
 
 /** `context` is passed only in whole-call mode, so the tool can skip a second approval prompt. */

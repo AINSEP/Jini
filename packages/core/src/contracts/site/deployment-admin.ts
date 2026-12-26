@@ -137,10 +137,10 @@ type AdminAcceptedPublishFields = {
   formsWarning?: { message: string };
 };
 
-export type AdminStaticPublishOutcome =
+export type AdminStaticPublishOutcome = { readonly notes?: readonly string[] } & (
   | (AdminAcceptedPublishFields & { ok: true })
   | (AdminAcceptedPublishFields & { ok: "partial"; message: string })
-  | { ok: false; code: "INVALID_CONFIG" | "NO_CREDENTIALS_CONFIGURED" | "EXPORT_FAILED" | "PROVIDER_ERROR"; message: string };
+  | { ok: false; code: "INVALID_CONFIG" | "NO_CREDENTIALS_CONFIGURED" | "EXPORT_FAILED" | "PROVIDER_ERROR"; message: string });
 
 /** Mirrors `PublishRunStatus` in the host's route. */
 export type AdminPublishRunStatus = "idle" | "running" | "completed" | "errored";

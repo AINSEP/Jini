@@ -11,6 +11,7 @@
  * one apply enqueues share `created_at`; `seq` (migration 0002, assigned at enqueue) keeps their
  * intra-transaction order, so `payment.succeeded` precedes a refund of the same payment.
  */
+import type { TrackerScope } from "@jini-ai/core/contracts/observability";
 import type { PaymentMode } from "../contract/scope.js";
 import type { PaymentsLedger } from "../ledger/repo.js";
 import type { LedgerOutboxTopic, OutboxRecord } from "../ledger/row-records.js";
@@ -45,7 +46,7 @@ export type OutboxRunCounts =
   | { readonly published: number; readonly stopped: true; readonly error: unknown };
 
 export interface OutboxRelay {
-  runOnce(required: { limit: number }, optional?: Record<string, never>): Promise<OutboxRunCounts>;
+  runOnce(required: { limit: number }, optional?: { traceWork?: TrackerScope["run"] }): Promise<OutboxRunCounts>;
 }
 
 function messageOf(record: OutboxRecord): PaymentsOutboxMessage {
@@ -62,20 +63,23 @@ function messageOf(record: OutboxRecord): PaymentsOutboxMessage {
  */
 export function createOutboxRelay(deps: OutboxRelayDeps, _optional: Record<string, never> = {}): OutboxRelay {
   return {
-    runOnce: async ({ limit }) => {
+    runOnce: async ({ limit }, { traceWork } = {}) => {
       const pending = await deps.ledger.transaction({ fn: (tx) => tx.listPendingOutbox({ limit }) });
-      let published = 0;
-      for (const record of pending) {
-        try {
-          // Parsing inside the try: an unreadable payload stops the batch like a failed publish, never crashes the relay.
-          await deps.publish.publish({ message: messageOf(record) });
-        } catch (error) {
-          return { published, stopped: true, error };
+      const processBatch = async (): Promise<OutboxRunCounts> => {
+        let published = 0;
+        for (const record of pending) {
+          try {
+            // Parsing inside the try: an unreadable payload stops the batch like a failed publish, never crashes the relay.
+            await deps.publish.publish({ message: messageOf(record) });
+          } catch (error) {
+            return { published, stopped: true, error };
+          }
+          await deps.ledger.transaction({ fn: (tx) => tx.markOutboxPublished({ id: record.id, publishedAt: deps.now() }) });
+          published += 1;
         }
-        await deps.ledger.transaction({ fn: (tx) => tx.markOutboxPublished({ id: record.id, publishedAt: deps.now() }) });
-        published += 1;
-      }
-      return { published, stopped: false };
+        return { published, stopped: false };
+      };
+      return pending.length > 0 && traceWork ? traceWork(processBatch) : processBatch();
     },
   };
 }

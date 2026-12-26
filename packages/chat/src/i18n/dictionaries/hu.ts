@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const HU: ChatDictionary = {
+  "Approval wait": "Jóváhagyásra várakozás",
+  "Attempt {n}": "{n}. kísérlet",
+  "First token": "Első token",
+  "Run timing": "Futási idők",
+  "Started": "Kezdés",
   "Approve: {target}": "Jóváhagyás: {target}",
   "Deny: {target}": "Elutasítás: {target}",
   "Could not send your decision for {target}.": "Nem sikerült elküldeni a(z) {target} ügyében hozott döntésedet.",
@@ -137,10 +142,7 @@ export const HU: ChatDictionary = {
   "Pin": "Rögzítés",
   "Preview truncated — this file is larger than the preview limit.": "Az előnézet rövidített, mert a fájl túllépi a méretkorlátot.",
   "Previous image": "Előző kép",
-  "Run timing": "Futási idők",
-  "Started": "Kezdés",
   "Time to first token": "Az első tokenig eltelt idő",
-  "Approval wait": "Várakozás jóváhagyásra",
   "Tool": "Eszköz",
   "Additional tool timings were omitted": "A további eszközök futási ideje kimaradt",
   "Queued": "Sorban áll",

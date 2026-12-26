@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import '../../../packages/voice/src/react/push-to-talk-mic-button.css';
 import { Composer } from '../../../packages/chat/src/react/components/Composer.js';
 import { useComposer } from '../../../packages/chat/src/react/hooks/useComposer.js';
 import { AgentRuntimePicker } from '../../../packages/chat/src/react/features/chat-pane/components/AgentRuntimePicker.js';
@@ -12,7 +13,9 @@ import { SecretInput, useOverlayContainer, useSecretReveal } from '../../../pack
 const uiKit = { components: { SecretInput }, hooks: { useOverlayContainer, useSecretReveal } } satisfies UiKit;
 
 const longEffort = 'Extended reasoning with exhaustive verification and a second independent review';
-const reasoning = new URLSearchParams(location.search).get('effort') === 'long' ? 'xhigh' : 'high';
+const query = new URLSearchParams(location.search);
+const reasoning = query.get('effort') === 'long' ? 'xhigh' : 'high';
+const showMic = query.has('mic');
 
 function Harness({ running }: { running: boolean }) {
   const composer = useComposer({ initialDraft: 'Create a new theme' });
@@ -23,7 +26,10 @@ function Harness({ running }: { running: boolean }) {
   return <section className="jini-chat-pane" style={{ width: 320, height: 360 }}>
     <Composer composer={composer} running={running} attachmentPicker={{ onFiles: () => {} }}
       onSend={() => record(running ? 'follow-up' : 'sent')} onCancel={() => record('stopped')} slots={{
-      footerLeadingAccessory: <button type="button">AdditionalAssetsForThisProject</button>,
+      footerLeadingAccessory: <>
+        <button type="button">AdditionalAssetsForThisProject</button>
+        {showMic && <button type="button" className="jini-push-to-talk" aria-label="Microphone" />}
+      </>,
       footerAccessories: <AgentRuntimePicker agents={[{
         id: 'agent', name: 'Agent', available: true,
         models: [{ id: 'long', label: 'A long discovered model name' }],

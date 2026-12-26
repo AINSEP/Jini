@@ -1,6 +1,11 @@
 import type { ChatDictionary } from './en.js';
 
 export const FR: ChatDictionary = {
+  "Approval wait": "Attente d’approbation",
+  "Attempt {n}": "Tentative {n}",
+  "First token": "Premier jeton",
+  "Run timing": "Temps d’exécution",
+  "Started": "Début",
   "Approve: {target}": "Approuver : {target}",
   "Deny: {target}": "Refuser : {target}",
   "Could not send your decision for {target}.": "Impossible d’envoyer votre décision concernant {target}.",
@@ -137,10 +142,7 @@ export const FR: ChatDictionary = {
   "Pin": "Épingler",
   "Preview truncated — this file is larger than the preview limit.": "Aperçu tronqué : le fichier dépasse la taille limite.",
   "Previous image": "Image précédente",
-  "Run timing": "Temps d’exécution",
-  "Started": "Démarrage",
   "Time to first token": "Délai avant le premier jeton",
-  "Approval wait": "Attente de l’approbation",
   "Tool": "Outil",
   "Additional tool timings were omitted": "Les durées des autres outils ont été omises",
   "Queued": "En attente",
