@@ -52,6 +52,8 @@ describe('observeRunOutput settle', () => {
   it.each([
     { chunk: '', reason: 'no_output' },
     { chunk: 'error: no output produced.\n', reason: 'no_output' },
+    { chunk: 'error: no output produced: headless worker exited\n', reason: 'no_output' },
+    { chunk: 'error: no output produced.\nfatal: headless call was auto-denied\n', reason: 'permission_denied' },
     { chunk: 'fatal: headless call was auto-denied\n', reason: 'permission_denied' },
   ])('emits a structured reply failure for $reason with input "$chunk"', async ({ chunk, reason }) => {
     const { lifecycle, runId } = await startRun();

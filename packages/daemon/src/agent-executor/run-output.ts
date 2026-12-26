@@ -12,8 +12,9 @@ interface OutputSeen { text: boolean; tool: boolean; error: boolean; noReply: bo
 // Only a terminal-prefixed failure overrides real output; ordinary assistant explanations
 // can mention empty output or headless permissions without being failed runs themselves.
 // One pattern per diagnostic; a line is a diagnostic when any of them matches.
+const EMPTY_OUTPUT = /^(?:jetski|agy|error|fatal):\s*no (?:output|response) produced(?:\s*[—–:-]|[.!]\s*$)/i;
 const DIAGNOSTIC_LINES: readonly RegExp[] = [
-  /^(?:jetski|agy|error|fatal):\s*no (?:output|response) produced(?:\s*[—–:-]|[.!]\s*$)/i,
+  EMPTY_OUTPUT,
   /^(?:jetski|agy|error|fatal):\s*(?:error:\s*)?permission denied\b.*headless/i,
   /^(?:jetski|agy|error|fatal):\s*headless\b.*auto-denied/i,
 ];
@@ -40,7 +41,7 @@ function noteDiagnostic(
   if (event.kind !== 'stderr' && !(plainStdout && event.kind === 'stdout')) return;
   const channel = event.kind === 'stderr' ? 'stderr' : 'stdout';
   tails[channel] = (tails[channel] + event.payload.chunk).slice(-8192);
-  const line = tails[channel].split(/\r?\n/).find(value => DIAGNOSTIC_LINES.some(pattern => pattern.test(value.trim())));
+  const line = tails[channel].split(/\r?\n/).findLast(value => DIAGNOSTIC_LINES.some(pattern => pattern.test(value.trim())));
   if (line) seen.diagnostic = line;
 }
 
@@ -56,7 +57,7 @@ function keepsOutcome(status: TerminalRunOutcome, seen: OutputSeen, terminalReas
 
 /** The structured reason and readable message for a run that produced no usable reply. */
 function noReplyError(agentName: string, diagnostic: string | undefined): RunErrorPayload {
-  const reason = diagnostic && /headless|permission|auto-denied/i.test(diagnostic) ? 'permission_denied' : 'no_output';
+  const reason = diagnostic && !EMPTY_OUTPUT.test(diagnostic.trim()) ? 'permission_denied' : 'no_output';
   const cause = reason === 'permission_denied' ? 'permission denied in headless mode' : 'no output produced';
   const text = diagnostic
     ? `${agentName} failed: ${cause}. ${diagnostic}`
