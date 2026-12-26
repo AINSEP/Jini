@@ -18,13 +18,9 @@ export interface DispatchedRuns {
   end(input: { signal: AbortSignal }): Promise<void>;
 }
 
-export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle }): DispatchedRuns {
-  const tracked = new Map<string, AbortController>();
-  const stoppedByShutdown = new Set<string>();
-  let ending = false;
-
+function createShutdownFinish(lifecycle: RunLifecycle, stoppedByShutdown: ReadonlySet<string>): RunLifecycle['finish'] {
   // The same record a restart writes for a run it finds unfinished: failed, and safe to resume.
-  const record: RunLifecycle['finish'] = (required, optional = {}) => {
+  return (required, optional = {}) => {
     if (!stoppedByShutdown.has(required.runId) || required.status === 'succeeded') return lifecycle.finish(required, optional);
     return lifecycle.finish(
       { runId: required.runId, status: 'failed', code: null, signal: null, resumable: true },
@@ -37,7 +33,14 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
       },
     );
   };
-  const reporting: RunLifecycle = { ...lifecycle, finish: record };
+}
+
+export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle }): DispatchedRuns {
+  const tracked = new Map<string, AbortController>();
+  const stoppedByShutdown = new Set<string>();
+  let ending = false;
+
+  const reporting: RunLifecycle = { ...lifecycle, finish: createShutdownFinish(lifecycle, stoppedByShutdown) };
 
   function forget(runId: string, watch: AbortController): void {
     if (tracked.get(runId) !== watch) return;
