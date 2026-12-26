@@ -333,6 +333,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: build
       - name: Verify packed plugin packages
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm guard:plugins:packed
       - name: Packed-install and manifest policy tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

@@ -2,17 +2,6 @@ import { stripTiff } from './tiff.js';
 
 const EXIF_PREFIX = Buffer.from('Exif\0\0');
 
-export class ImageMetadataScrubError extends Error {
-  constructor(readonly code: 'invalid-image' | 'leftover-metadata' | 'size-limit', options?: ErrorOptions) {
-    super({
-      'invalid-image': 'Invalid or unsupported image data',
-      'leftover-metadata': 'Image metadata remains after scrubbing',
-      'size-limit': 'Image exceeds the metadata scrub size limit',
-    }[code], options);
-    this.name = 'ImageMetadataScrubError';
-  }
-}
-
 /** One thing the scrubber removes, so a caller can tell what a file still carries. */
 export type ImageMetadataLeftover =
   | { readonly kind: 'exif-field'; readonly tag: number }
@@ -33,10 +22,6 @@ export function drop(scrub: Scrub, name: string): undefined {
 
 export function trimmed(scrub: Scrub, length: number): void {
   if (length) scrub.found({ kind: 'trailing-bytes', length });
-}
-
-export function malformed(): never {
-  throw new ImageMetadataScrubError('invalid-image');
 }
 
 export function isExif(bytes: Buffer): boolean {

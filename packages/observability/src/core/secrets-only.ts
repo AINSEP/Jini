@@ -632,7 +632,7 @@ export interface RedactionPolicy {
   readonly keepPlaceholders?: boolean;
 }
 
-const WHOLE_ACCESS_KEY_RULES = new Map(
+const WHOLE_ACCESS_KEY_RULES: ReadonlyMap<RegExp, (typeof VENDOR_KEY_RULES)[number]> = new Map(
   VENDOR_KEY_RULES.filter(rule => rule.prefixes.some(prefix => prefix === "AKIA" || prefix === "ASIA")).map(rule => [rule.pattern, {
     ...rule, pattern: new RegExp(String.raw`(?<!\w)(?:${rule.pattern.source})(?!\w)`, rule.pattern.flags),
   }] as const),

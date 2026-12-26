@@ -5,14 +5,28 @@ import { registrations } from "./registration.js";
 const catalog = [
   {
     name: "sqlite_list_readable",
-    description: "List the SQLite tables and columns available for read-only queries.",
+    purpose: "Show which SQLite tables and columns may be read.",
+    description: `List the SQLite tables and columns available for read-only queries.
+Use when: You need the table and column names before writing a query with sqlite_read_query.
+Don't use when: You already have the list and want rows. Use sqlite_read_query instead.
+Arguments: Takes no arguments.
+Returns: One entry per readable table, with its readable column names.
+Side effects: None.
+Fails when: The database file cannot be opened read-only, the read times out, or the run is cancelled.`,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     sideEffects: "none",
     authorization: { permission: "sqlite.query.read" },
   },
   {
     name: "sqlite_read_query",
-    description: "Run one SQLite SELECT over listed tables and columns, with redaction and result limits.",
+    purpose: "Read rows with one SQLite SELECT, with secrets masked and results capped.",
+    description: `Run one SQLite SELECT over listed tables and columns, with redaction and result limits.
+Use when: You need rows or counts from the tables that sqlite_list_readable returns.
+Don't use when: You want to change data, or you do not yet know the table and column names (use sqlite_list_readable first).
+Arguments: sql, one SELECT statement.
+Returns: columns, rows and truncated. truncated is "rows" or "bytes" when a limit cut the result short, otherwise null. Secrets in text are masked and binary values are withheld.
+Side effects: None.
+Fails when: The statement is not a single SELECT, it reads a table or column that is not listed, reads through a view, uses a pragma or a function that is not permitted, the database is busy, or the query times out.`,
     inputSchema: {
       type: "object",
       properties: { sql: { type: "string", description: "One SQLite SELECT statement." } },

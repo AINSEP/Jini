@@ -1,4 +1,5 @@
-import { drop, isExif, malformed, scrubExif, trimmed, type Scrub } from './exif.js';
+import { malformed } from './errors.js';
+import { drop, isExif, scrubExif, trimmed, type Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const APP0 = 0xe0;

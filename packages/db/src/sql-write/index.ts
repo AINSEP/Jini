@@ -103,12 +103,8 @@ function cancelled(answer: ApprovalAnswer): Cancelled | undefined {
 }
 
 /** A host-owned command surface. Even trusted hosts use the human approval path. */
-export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWriteCommands {
-  requireSqliteWriteRuntime();
-  if (!options.filePath || options.filePath === ":memory:") throw new Error("A file-backed SQLite database is required.");
-  if (typeof options.foreignKeys !== "boolean") throw new Error("Set foreignKeys to the host connection's setting.");
-  const snapshots = snapshotOptions(options);
-  const mutation: SqliteMutationOptions = {
+function mutationOptions(options: SqliteWriteOptions): SqliteMutationOptions {
+  return {
     writable: structuredClone(options.writable),
     readable: structuredClone(options.readable ?? []),
     protectedTables: [...(options.protectedTables ?? [])],
@@ -116,6 +112,14 @@ export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWr
     foreignKeys: options.foreignKeys,
     maxRows: positive("maxRows", options.maxRows ?? 100),
   };
+}
+
+export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWriteCommands {
+  requireSqliteWriteRuntime();
+  if (!options.filePath || options.filePath === ":memory:") throw new Error("A file-backed SQLite database is required.");
+  if (typeof options.foreignKeys !== "boolean") throw new Error("Set foreignKeys to the host connection's setting.");
+  const snapshots = snapshotOptions(options);
+  const mutation = mutationOptions(options);
   const timeoutMs = positive("timeoutMs", options.timeoutMs ?? 5_000, 0x7fff_ffff);
   const approvalTimeoutMs = positive("approvalTimeoutMs", options.approvalTimeoutMs ?? 120_000, 0x7fff_ffff);
   const approval = options.approval;

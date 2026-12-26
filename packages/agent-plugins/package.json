@@ -54,7 +54,7 @@
       "./scheduler/*": "universal",
       "./calendar": "universal",
       "./memory": "universal",
-      "./memory/*": "node",
+      "./memory/*": "universal",
       "./calendar/*": "universal",
       "./spreadsheets": "universal",
       "./spreadsheets/*": "universal",
@@ -788,7 +788,6 @@
     "calendar",
     "memory",
     "!memory/src",
-    "!memory/build.mjs",
     "!memory/tsconfig.json",
     "!memory/dist/**/*.map",
     "!memory/dist/**/*.test.*",
@@ -862,7 +861,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build:memory": "tsc -p memory/tsconfig.json && node memory/build.mjs",
+    "build:memory": "tsc -p memory/tsconfig.json && node scripts/build-memory.mjs",
     "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs && node scripts/build-office-slides.mjs && pnpm run build:memory",
     "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p spreadsheets/tsconfig.json --noEmit ::: tsc -p office/pdf/tsconfig.json\"",
     "test": "vitest run",

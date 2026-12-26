@@ -18,14 +18,14 @@ interface SchemaEntry {
   readonly sql: string | null;
 }
 
-const protectedWords = new Set([
+const protectedWords: ReadonlySet<string> = new Set([
   "auth", "authentication", "authorization", "credential", "credentials", "secret", "secrets",
   "password", "passwords", "token", "tokens", "permission", "permissions", "privilege", "privileges",
   "approval", "approvals", "audit", "migration", "migrations", "role", "roles", "grant", "grants",
   "principal", "principals", "acl", "rbac",
 ]);
 
-const protectedTables = new Set([
+const protectedTables: ReadonlySet<string> = new Set([
   "change_sets", "change_set_items", "database_ledger", "gated_mutation_tokens",
   "outbox_events", "restore_points", "setting_definitions", "setting_revisions",
   "setting_values_global", "setting_values_workspace", "setting_values_user",

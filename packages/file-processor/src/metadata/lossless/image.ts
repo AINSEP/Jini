@@ -1,6 +1,7 @@
 import { assertImageDecodes } from '../adapters/image.sharp.js';
 import { assertPngImageData } from './apng.js';
-import { ImageMetadataScrubError, malformed, type ImageMetadataLeftover, type Scrub } from './exif.js';
+import { ImageMetadataScrubError, malformed } from './errors.js';
+import { type ImageMetadataLeftover, type Scrub } from './exif.js';
 import { stripGif } from './gif.js';
 import { stripJpeg } from './jpeg.js';
 import { stripPng } from './png.js';

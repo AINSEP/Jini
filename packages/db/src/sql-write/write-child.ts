@@ -13,7 +13,7 @@ import {
 import { assertDatabaseCopySpace } from "../sqlite/backup-policy.js";
 import type { SqliteWritePreview, SqliteWriteRequest } from "./types.js";
 
-const allowedForms = new Set(["INSERT", "UPDATE", "DELETE"]);
+const allowedForms: ReadonlySet<string> = new Set(["INSERT", "UPDATE", "DELETE"]);
 type Mutation = Extract<SqliteWriteRequest, { action: "preview" | "write" }>;
 type Restore = Extract<SqliteWriteRequest, { action: "preview-restore" | "restore" }>;
 

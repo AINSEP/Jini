@@ -1,10 +1,10 @@
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { writeFile } from 'node:fs/promises';
-import { buildMemoryRegistrations } from './dist/tools.js';
-import { buildMemorySettingsRegistrations } from './dist/settings-tools.js';
+import { buildMemoryRegistrations } from '../memory/dist/tools.js';
+import { buildMemorySettingsRegistrations } from '../memory/dist/settings-tools.js';
 
-const path = relative => fileURLToPath(new URL(relative, import.meta.url));
+const path = relative => fileURLToPath(new URL(relative, new URL('../memory/', import.meta.url)));
 const registrations = [...buildMemoryRegistrations({ store: {} }), ...buildMemorySettingsRegistrations({ db: {}, settings: {} })];
 function effect(descriptor) {
   if (descriptor.readOnly) return 'read';

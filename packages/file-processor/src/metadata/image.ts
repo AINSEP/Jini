@@ -1,5 +1,6 @@
 export { stripImageMetadata } from './adapters/image.sharp.js';
-export { ImageMetadataScrubError, type ImageMetadataLeftover } from './lossless/exif.js';
+export { ImageMetadataScrubError } from './lossless/errors.js';
+export type { ImageMetadataLeftover } from './lossless/exif.js';
 export {
   CAPTURE_EXIF_TAGS,
   findImageMetadataLeftovers,

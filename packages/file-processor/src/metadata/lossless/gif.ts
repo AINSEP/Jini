@@ -1,4 +1,5 @@
-import { drop, malformed, trimmed, type Scrub } from './exif.js';
+import { malformed } from './errors.js';
+import { drop, trimmed, type Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 function colorTableLength(flags: number): number {

@@ -18,6 +18,18 @@ export interface DispatchedRuns {
   end(input: { signal: AbortSignal }): Promise<void>;
 }
 
+async function isLive(lifecycle: RunLifecycle, runId: string): Promise<boolean> {
+  const run = await lifecycle.get({ runId });
+  return run !== undefined && !isTerminalRunState({ state: run.state });
+}
+
+/** A stop someone already asked for keeps its own outcome; `cancel` replays it to a new listener. */
+function cancelAlreadyRequested(lifecycle: RunLifecycle, runId: string): boolean {
+  let requested = false;
+  lifecycle.onCancelRequested({ runId, listener: () => { requested = true; } })();
+  return requested;
+}
+
 export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle }): DispatchedRuns {
   const tracked = new Map<string, AbortController>();
   const stoppedByShutdown = new Set<string>();
@@ -51,18 +63,6 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
     void lifecycle.waitForTerminal({ runId }, { signal: watch.signal }).then(forgetRun, forgetRun);
   }
 
-  async function isLive(runId: string): Promise<boolean> {
-    const run = await lifecycle.get({ runId });
-    return run !== undefined && !isTerminalRunState({ state: run.state });
-  }
-
-  /** A stop someone already asked for keeps its own outcome; `cancel` replays it to a new listener. */
-  function cancelAlreadyRequested(runId: string): boolean {
-    let requested = false;
-    lifecycle.onCancelRequested({ runId, listener: () => { requested = true; } })();
-    return requested;
-  }
-
   async function endRun(runId: string, signal: AbortSignal): Promise<void> {
     try {
       await stopRun(runId, signal);
@@ -72,8 +72,8 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
   }
 
   async function stopRun(runId: string, signal: AbortSignal): Promise<void> {
-    if (!(await isLive(runId))) return;
-    if (!cancelAlreadyRequested(runId)) {
+    if (!(await isLive(lifecycle, runId))) return;
+    if (!cancelAlreadyRequested(lifecycle, runId)) {
       stoppedByShutdown.add(runId);
       await lifecycle.cancel({ runId, reason: 'daemon shutdown' });
     }
