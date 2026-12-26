@@ -194,9 +194,12 @@ async function withTurn<T>(
   }
 }
 
-/** Copy the live cache only at publication. A patch can cross several awaits while
- *  other operations update the cache and history. Status-only patches retain the
- *  previous snapshot's map identity. */
+/** Replaces `current` with a fresh object carrying `patch`, then notifies subscribers. A fresh
+ *  `partContent` Map reference is handed out only when the cache is published
+ *  (callers pass a Map in `patch` for that case); reusing the same Map reference otherwise
+ *  is what keeps an unrelated status change (e.g. `'loading'` -> `'ready'`) from invalidating a
+ *  component's memoized read of `partContent`. Copy the live cache at publication because a
+ *  patch can cross several awaits while other operations update the cache and history. */
 function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapshot>): void {
   const { listeners, history } = context;
   context.current = {
@@ -220,7 +223,6 @@ function commit(context: SessionContext, patch: Partial<VibecodingSessionSnapsho
  * `useSyncExternalStore` subscriber re-rendering on every commit.
  */
 async function run<T>(context: SessionContext, work: () => Promise<{ result: T; patch: Partial<VibecodingSessionSnapshot> }>, current = () => true): Promise<T> {
-  const { applyTurn, partContent } = context;
   commit(context, { status: 'loading' });
   try {
     const { result, patch } = await work();
@@ -228,16 +230,20 @@ async function run<T>(context: SessionContext, work: () => Promise<{ result: T; 
     commit(context, { ...patch, status: 'ready', lastError: READY_ERROR });
     return result;
   } catch (thrown) {
-    if (!current()) throw thrown;
-    const message = thrown instanceof Error ? thrown.message : String(thrown);
-    if (applyTurn) invalidateContent(context);
-    if (thrown instanceof TurnChangeConflictError) {
-      // A rejected replay proves those cached values are no longer safe to serve.
-      for (const id of thrown.conflicts) invalidateContent(context, id);
-    }
-    commit(context, { status: 'error', lastError: message, partContent });
+    if (current()) commitOperationError(context, thrown);
     throw thrown;
   }
+}
+
+function commitOperationError(context: SessionContext, thrown: unknown): void {
+  const { applyTurn, partContent } = context;
+  const message = thrown instanceof Error ? thrown.message : String(thrown);
+  if (applyTurn) invalidateContent(context);
+  if (thrown instanceof TurnChangeConflictError) {
+    // A rejected replay proves those cached values are no longer safe to serve.
+    for (const id of thrown.conflicts) invalidateContent(context, id);
+  }
+  commit(context, { status: 'error', lastError: message, partContent });
 }
 
 // A read started before a write or eviction must not repopulate the cache afterwards.
