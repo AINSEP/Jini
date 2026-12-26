@@ -92,7 +92,10 @@ describe('tool approval confirmation', () => {
       input: { recipient: 'acct-123', amount: 420, target: 'bank', password: 'private' },
       assistantApproval: { title, explanation }, locale: 'en',
     });
-    const html = renderConfirmationDocument({ ...spec, confirm: { label: 'Confirm', toolName: 'transfer', params: {} } });
+    const html = renderConfirmationDocument({
+      title: spec.title, details: spec.details, ...(spec.description === undefined ? {} : { description: spec.description }),
+      confirm: { label: 'Confirm', toolName: 'transfer', params: {} },
+    });
     const doc = new DOMParser().parseFromString(html, 'text/html');
     expect(doc.querySelector('h1')?.textContent).toBe(title);
     expect(doc.querySelector('p.mcpui-description')?.textContent).toBe(explanation);
