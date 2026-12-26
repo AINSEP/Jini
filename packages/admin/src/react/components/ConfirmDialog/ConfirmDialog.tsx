@@ -140,7 +140,7 @@ export function ConfirmDialog({
     ...(props.pending === undefined ? {} : { pending: props.pending }),
     onConfirm: () => props.onConfirm(), onCancel: () => props.onCancel(),
   }, {
-    // Adapt the kit's attribute port to the shared handle builder.
+    // UI-kit names selects separately; see `confirmDialogAgentAttrs`.
     agent: confirmDialogAgentAttrs,
   });
   const { titleId, dialogRef, cancelRef, handleNativeCancel, handleBackdropClick } = useDialog(
