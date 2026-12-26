@@ -32,16 +32,23 @@ function bothTiers(file: string, result: TierResult): FileTierEvaluation {
   return { file, unit: { ...result }, integration: { ...result }, ok: result.ok };
 }
 
+/** The one result both tiers share, or undefined when each tier must be judged on its own. */
+function fileWideResult(unitRec: FileCoverage | undefined, integrationRec: FileCoverage | undefined): TierResult | undefined {
+  if (!unitRec && !integrationRec) return { ok: false, pctValue: 0, detail: 'no coverage record on either tier' };
+  // A file qualifies for the shared branchless result only if no available record reports branches.
+  if ((unitRec?.brf ?? 0) === 0 && (integrationRec?.brf ?? 0) === 0) {
+    return { ok: true, pctValue: 100, detail: '0 branches in this file (vacuously passes both tiers)' };
+  }
+  return undefined;
+}
+
 /** Evaluate two independent tiers; missing records differ from a known branchless source file. */
 export function evaluateFileTiers({ file, unitRec, integrationRec, thresholds }: {
   file: string; unitRec: FileCoverage | undefined; integrationRec: FileCoverage | undefined; thresholds: TierThresholds;
 }, _optional: Record<string, never> = {}): FileTierEvaluation {
   assertThresholds(thresholds);
-  if (!unitRec && !integrationRec) return bothTiers(file, { ok: false, pctValue: 0, detail: 'no coverage record on either tier' });
-  // A file qualifies for the shared branchless result only if no available record reports branches.
-  if ((unitRec?.brf ?? 0) === 0 && (integrationRec?.brf ?? 0) === 0) {
-    return bothTiers(file, { ok: true, pctValue: 100, detail: '0 branches in this file (vacuously passes both tiers)' });
-  }
+  const shared = fileWideResult(unitRec, integrationRec);
+  if (shared) return bothTiers(file, shared);
   // V8 can report different branch totals depending on which code each tier executes.
   const unit = tier(unitRec, thresholds.unit, 'unit');
   const integration = tier(integrationRec, thresholds.integration, 'integration');

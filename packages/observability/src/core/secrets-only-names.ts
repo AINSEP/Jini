@@ -24,7 +24,8 @@ export interface NamedStart {
 
 export const WHOLE_NAME: NamedStart = { start: String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`, flags: "gi" };
 
-// Explicit session IDs and quoted session keys still accept short credentials.
+// An explicit session label takes the same value forms as an ordinary assignment.
+// Explicit here means a session ID or a quoted session key; these still accept short credentials.
 export const SESSION_START: NamedStart = {
   start: String.raw`(?<![\w.-])(session(?:_?id(?:\\?["'])?|\\?["']))(\s*[:=]\s*)`, flags: "gi",
 };
