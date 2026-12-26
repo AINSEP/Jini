@@ -105,4 +105,21 @@ describe('default body stdin reader (async iterator)', () => {
       expect((stdin.destroyed[0] as Error).message).toBe('stdin read aborted');
     });
   });
+
+  it('preserves the abort reason when the last iterator step ends or fails', async () => {
+    for (const fails of [false, true]) {
+      await withIterableStdin([], async () => {
+        const controller = new AbortController();
+        const reason = new Error('cancelled');
+        Object.assign(process.stdin, {
+          async *[Symbol.asyncIterator]() {
+            yield 'partial';
+            controller.abort(reason);
+            if (fails) throw new Error('stream destroyed');
+          },
+        });
+        await expect(readBodyFromFlags({ flags: { 'body-file': '-' } }, { signal: controller.signal })).rejects.toBe(reason);
+      });
+    }
+  });
 });

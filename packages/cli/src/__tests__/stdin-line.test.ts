@@ -89,3 +89,28 @@ it('discards bytes after the request and aborts on EOF with the default reason',
   expect(stop.signal.reason).toBeInstanceOf(Error);
   expect(stop.signal.reason.message).toBe('The input ended, so the operation was stopped.');
 });
+
+it('rejects a partial request on premature close or error and ignores later data', async () => {
+  for (const event of ['close', 'error']) {
+    const input = new EventEmitter();
+    const stop = new AbortController();
+    const line = readStdinRequestLine({ input: input as never, stop });
+    input.emit('data', 'partial');
+    input.emit(event, new Error('read failed'));
+    await expect(line).rejects.toThrow(event === 'close' ? /closed/ : /read failed/);
+    input.emit('data', '\n');
+    input.emit('end');
+    expect(stop.signal.aborted).toBe(false);
+  }
+});
+
+it('creates the stop reason only once across end and close', async () => {
+  const input = new EventEmitter();
+  let calls = 0;
+  const line = readStdinRequestLine({ input: input as never, stop: new AbortController() }, { stopped: () => ++calls });
+  input.emit('data', 'request\n');
+  await line;
+  input.emit('end');
+  input.emit('close');
+  expect(calls).toBe(1);
+});
