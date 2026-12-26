@@ -21,12 +21,18 @@ export async function inventory(request) {
   const entries = index(registryRows, 'entity_id');
   const states = index(stateRows, 'entity_id');
   const entities = [...new Set([...entries.keys(), ...states.keys()])].filter(id => entityId.test(id)).sort()
-    .map(id => entityRecord(id, entries.get(id), states.get(id), devices));
+    .map(id => entityRecord(id, entries.get(id), states.get(id), devices, areas));
   return { areas, devices, entities };
 }
 
-function entityRecord(id, entry = {}, reading, devices) {
+function roomName(areas, areaId) {
+  const area = areas.get(areaId);
+  return area ? label(area.name, areaId) : null;
+}
+
+function entityRecord(id, entry = {}, reading, devices, areas) {
   const device = devices.get(entry.device_id) ?? {};
+  const areaId = entry.area_id ?? device.area_id ?? null;
   const { attributes = {}, state = 'unknown' } = reading ?? {};
   return {
     id, entry, attributes, reading,
@@ -34,7 +40,7 @@ function entityRecord(id, entry = {}, reading, devices) {
     state: label(state, 'unknown'),
     domain: id.split('.')[0],
     deviceId: device.id ?? null,
-    areaId: entry.area_id ?? device.area_id ?? null,
+    areaId, areaName: roomName(areas, areaId),
     disabled: Boolean(entry.disabled_by || device.disabled_by),
   };
 }
@@ -69,10 +75,10 @@ export const listAreas = ({ areas }, input) => page([...areas.values()].map(area
   id: area.area_id, name: label(area.name, area.area_id),
 })).sort((a, b) => a.name.localeCompare(b.name)), input);
 
-export const listDevices = ({ devices }, input) => page([...devices.values()]
+export const listDevices = ({ areas, devices }, input) => page([...devices.values()]
   .filter(device => !input.area_id || device.area_id === input.area_id).map(device => ({
     id: device.id, name: label(device.name_by_user ?? device.name, device.id),
-    areaId: device.area_id ?? null, disabled: Boolean(device.disabled_by),
+    areaId: device.area_id ?? null, areaName: roomName(areas, device.area_id), disabled: Boolean(device.disabled_by),
   })).sort((a, b) => a.name.localeCompare(b.name)), input);
 
 function matching(entities, input) {
@@ -80,8 +86,8 @@ function matching(entities, input) {
   return entities.filter(entity => Object.entries(fields).every(([argument, field]) => !input[argument] || entity[field] === input[argument]));
 }
 
-function entitySummary({ id, name, domain, deviceId, areaId, disabled }) {
-  return { id, name, domain, deviceId, areaId, disabled };
+function entitySummary({ id, name, domain, deviceId, areaId, areaName, disabled }) {
+  return { id, name, domain, deviceId, areaId, areaName, disabled };
 }
 
 export const listEntities = ({ entities }, input) => page(matching(entities, input).map(entitySummary), input);
@@ -95,13 +101,16 @@ export const getStates = ({ entities }, input) => page(matching(entities, input)
   };
 }), input);
 
-export function controlInventory({ areas, entities }, { offset = 0 }) {
+export function controlInventory({ areas, devices, entities }, { offset = 0 }) {
   const collections = listAreas({ areas }, { limit: areas.size }).items.map(({ id, name }) => ({ kind: 'collection', id, label: name }));
   const resources = new Map();
   for (const entity of entities) {
     const scope = controlScope(entity);
     if (scope && !resources.has(scope.resource)) {
-      resources.set(scope.resource, { kind: 'resource', id: scope.resource, label: entity.name });
+      const optionLabel = isAutomation(entity.domain) ? `${entity.name} (can affect multiple devices)` : entity.name;
+      const areaName = scope.resource.startsWith("device:")
+        ? roomName(areas, devices.get(entity.deviceId)?.area_id) : entity.areaName;
+      resources.set(scope.resource, { kind: 'resource', id: scope.resource, label: optionLabel, areaName });
     }
   }
   const { items, nextOffset } = page([...collections, ...resources.values()], { offset, limit: 16 });

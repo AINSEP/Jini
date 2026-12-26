@@ -90,7 +90,10 @@ test('classifies rejections and preserves uncertainty after failed or misaddress
   assert.deepEqual(await setup({ status: 403 }).adapter.deliver(input), { kind: 'permanent-failure' });
   assert.deepEqual(await setup({ status: 503 }).adapter.deliver(input), { kind: 'uncertain' });
   assert.deepEqual(await setup({ data: { id: messageId, channel_id: otherChannelId } }).adapter.deliver(input), { kind: 'uncertain' });
-  assert.deepEqual(await setup({ error: new Error('connection reset') }).adapter.deliver(input), { kind: 'uncertain' });
+  assert.deepEqual(await setup({ error: new Error('connection reset') }).adapter.deliver(input), { kind: 'uncertain', errorClass: 'Error' });
+  const unreadable = { get name() { throw new Error('unavailable'); } };
+  assert.deepEqual(await setup({ error: unreadable }).adapter.deliver(input), { kind: 'uncertain', errorClass: 'Error' });
+  assert.deepEqual(await setup({ error: new TypeError('connection reset') }).adapter.deliver(input), { kind: 'uncertain', errorClass: 'TypeError' });
 });
 
 test('a caller cannot change the message or destination while approval is pending', async () => {

@@ -169,3 +169,8 @@ test('omits provider response contents from malformed voice metadata errors', as
   const { channel } = call([new Response('url=https://lookaside.fbsbx.com/whatsapp_business/attachments/?token=test-secret')]);
   await assert.rejects(() => channel.loadAudio({ mediaId: '3579' }), { message: 'Invalid voice note metadata.' });
 });
+
+test('reports a transport error class without exposing exception text', async () => {
+  const channel = createChannel({ config, fetch: async () => { throw new DOMException('request failed', 'TimeoutError'); } });
+  assert.deepEqual(await channel.deliver({ peer, text: 'hello' }), { kind: 'uncertain', errorClass: 'TimeoutError' });
+});

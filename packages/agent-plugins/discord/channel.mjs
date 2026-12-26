@@ -89,9 +89,16 @@ function bindDelivery({ credentials, approveDelivery, request }) {
       const outcome = await request({ config, path: `/channels/${channel}/messages`, signal,
         body: sendBody(input.text, input.context, channel) });
       return receipt(outcome, channel);
-    } catch {
+    } catch (error) {
       // A transport failure can happen after the provider accepted the message.
-      return { kind: 'uncertain' };
+      let errorClass = 'Error';
+      try {
+        const name = error?.name;
+        if (['AbortError', 'TimeoutError', 'TypeError', 'SyntaxError'].includes(name)) errorClass = name;
+      } catch {
+        // A thrown value can have an unreadable name. Delivery is still uncertain.
+      }
+      return { kind: 'uncertain', errorClass };
     }
   };
 }

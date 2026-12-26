@@ -49,6 +49,22 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function recognitionFailure(error: string): VoiceCaptureError {
+  const cause = { cause: error };
+  switch (error) {
+    case "not-allowed":
+      return new VoiceCaptureError("microphone-access-denied", cause);
+    case "service-not-allowed":
+      return new VoiceCaptureError("recognition-service-denied", cause);
+    case "language-not-supported":
+      return new VoiceCaptureError("browser-language-unavailable", cause);
+    case "aborted":
+      return new VoiceCaptureError("capture-cancelled", cause);
+    default:
+      return new VoiceCaptureError("recording-failed", cause);
+  }
+}
+
 function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit?: () => void) {
   const ready = deferred<VoiceCaptureError | undefined>();
   const finished = deferred<Outcome>();
@@ -79,7 +95,7 @@ function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit
   recognition.onerror = event => {
     // The no-speech event is a valid empty transcription.
     if (event.error === "no-speech") return;
-    finish({ error: new VoiceCaptureError("recording-failed") });
+    finish({ error: recognitionFailure(event.error) });
   };
 
   function cancel(): void {
@@ -119,7 +135,9 @@ function createCapture(Constructor: Recognizer | undefined, language: string | u
       try {
         recognition.start();
       } catch (cause) {
-        const error = new VoiceCaptureError("recording-failed", { cause });
+        const error = cause instanceof DOMException && cause.name === "NotAllowedError"
+          ? new VoiceCaptureError("microphone-access-denied", { cause })
+          : new VoiceCaptureError("recording-failed", { cause });
         session.finish({ error });
         throw error;
       }

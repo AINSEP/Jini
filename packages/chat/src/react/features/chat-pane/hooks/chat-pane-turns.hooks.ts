@@ -15,6 +15,7 @@ export interface PaneTurns {
   answerWaitingQuestion: ReturnType<typeof useAnswerWaitingQuestion>;
   sendIntoRunningTurn: ReturnType<typeof useSendIntoRunningTurn>;
   sendOrdinaryTurn: ReturnType<typeof useSendOrdinaryTurn>;
+  sendTextTurn: ReturnType<typeof useSendTextTurn>;
 }
 
 type StopMark = ReturnType<typeof stopMark>;
@@ -29,7 +30,8 @@ export function usePaneTurns({ environment, prompt }: { environment: PaneEnviron
     retainAcceptedMidRunInput, clearDeliveredDraft, consumeDeliveredAttachments });
   const sendIntoRunningTurn = useSendIntoRunningTurn({ ...environment, finishMidRunSend });
   const sendOrdinaryTurn = useSendOrdinaryTurn({ ...environment, enqueueTurn, sendComposerPrompt, sendIntoRunningTurn });
-  return { answerWaitingQuestion, sendIntoRunningTurn, sendOrdinaryTurn };
+  const sendTextTurn = useSendTextTurn({ ...environment, enqueueTurn, sendGuardedPrompt: prompt.sendGuardedPrompt });
+  return { answerWaitingQuestion, sendIntoRunningTurn, sendOrdinaryTurn, sendTextTurn };
 }
 
 // Every queue path retains per-message receipts; appendQueuedTurn owns their one-turn delivery.
@@ -38,18 +40,19 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
   const { composer } = controllers;
   const { latestComposerRef } = composerState;
   return useCallback((
-    { turn, inputs, origin, provenance, attachments = composer.attachments, afterStop }: {
-      turn: UserTextRedaction; inputs?: QueuedChatInput[]; provenance?: ChatInputProvenance | undefined; origin?: ChatMessageOrigin | undefined; attachments?: ChatAttachment[]; afterStop?: StopMark | undefined;
+    { turn, inputs, origin, provenance, attachments = composer.attachments, afterStop, takeComposerFiles = true }: {
+      turn: UserTextRedaction; inputs?: QueuedChatInput[]; provenance?: ChatInputProvenance | undefined; origin?: ChatMessageOrigin | undefined; attachments?: ChatAttachment[]; afterStop?: StopMark | undefined; takeComposerFiles?: boolean;
     }, _options = {},
   ) => {
     const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] }, { origin, provenance, afterStop })];
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
-    for (const controller of activeUploadsRef.current.keys()) {
+    for (const controller of takeComposerFiles ? activeUploadsRef.current.keys() : []) {
       if (!queuedUploadOwnersRef.current.has(controller)) queuedUploadOwnersRef.current.set(controller, accepted.at(-1)!.id);
     }
     recordAcceptedInput({ inputs: accepted });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
+    if (!takeComposerFiles) return;
     // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
     for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
     for (const path of composer.folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
@@ -199,6 +202,24 @@ function useSendIntoRunningTurn({ state, controllers, composerState, finishMidRu
     // The reply may stream before HTTP 202 resolves. Anchor the bubble to send time, not response time.
     finishMidRunSend({ outcome, inputs, turn, origin, provenance, attachments, afterInputId, submittedDraft, atEventCount: priorEvents.length, restoreToDraft, afterStop });
   }, [composer, conversation, finishMidRunSend]);
+}
+
+function useSendTextTurn({ state, composerState, enqueueTurn, sendGuardedPrompt }: PaneEnvironment &
+  Pick<PanePrompt, 'sendGuardedPrompt'> & { enqueueTurn: ReturnType<typeof useEnqueueTurn> }) {
+  const { guard, startingPromptRef } = state;
+  const { sendBlocker } = composerState;
+  return useCallback(async (text: string) => {
+    const prompt = text.trim();
+    if (!prompt) throw new Error('cannot send: the prompt is empty');
+    if (startingPromptRef.current) throw new Error('Another message is still being sent. Retry when it settles.');
+    const redaction = guard.redact({ text: prompt }, {});
+    const input = newQueuedInput({ turn: redaction, attachments: [], folders: [] }, { origin: 'programmatic', afterStop: stopMark(state) });
+    if (isChatPaneQueueableBlocker({ blocker: sendBlocker })) {
+      enqueueTurn({ turn: redaction, inputs: [input], takeComposerFiles: false });
+    } else {
+      await sendGuardedPrompt({ redaction, inputs: [input], attachments: [], folders: [], onTransportAccepted: () => {} });
+    }
+  }, [state, guard.redact, enqueueTurn, sendBlocker, sendGuardedPrompt]);
 }
 
 // The ordinary next turn steers into a running run, waits in the queue, or sends immediately.

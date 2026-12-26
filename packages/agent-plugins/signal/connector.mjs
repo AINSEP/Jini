@@ -189,9 +189,16 @@ export function createSignalConnector({ credential, fetch = globalThis.fetch, no
           number: config.number, recipients: [peer.chatId], message: text, text_mode: 'normal', notify_self: false,
         },
       }));
-    } catch {
+    } catch (error) {
       // A transport failure cannot establish whether the bridge accepted a send.
-      return { kind: 'uncertain' };
+      let errorClass = 'Error';
+      try {
+        const name = error?.name;
+        if (['AbortError', 'TimeoutError', 'TypeError', 'SyntaxError'].includes(name)) errorClass = name;
+      } catch {
+        // A thrown value can have an unreadable name. Delivery is still uncertain.
+      }
+      return { kind: 'uncertain', errorClass };
     }
   }
 
