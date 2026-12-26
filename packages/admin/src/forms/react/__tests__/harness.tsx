@@ -3,7 +3,8 @@ import { render as renderOriginal, renderHook as renderHookOriginal, type Render
 import { FetchQueryProvider, useCachedLoader, useFetchMutation, useFetchQuery, useFetchQueryScope, useInvalidate } from '@jini-ai/ui/fetch-query';
 import { ConfirmDialog, useConfirmController } from '@jini-ai/ui-kit/react';
 import { nativeKit, useNativeDialog } from '@jini-ai/ui-kit/react/native';
-import { AdminKitProvider, type AdminKit } from '../../../react/kit.js';
+import { AdminKitProvider, type AdminKitInput } from '../../../react/kit.js';
+import { fakeAdminKit } from '../../../react/testing-kit.js';
 import { useController } from '../../../core/react/use-controller.js';
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import { createHttpFormsApi, createHttpFormsTrash, type FormsTransportPort } from '../../adapters/http.js';
@@ -15,7 +16,9 @@ import { fakeFormsCatalog } from '../../__tests__/fakes/forms-catalog.js';
 export { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 export { ApiError } from '../../__tests__/harness.js';
 
-const formsKit: AdminKit = {
+// The provider validates required kit bindings before rendering the forms.
+const { theme, values } = fakeAdminKit();
+const formsKit: AdminKitInput = {
   components: {
     ...nativeKit, ConfirmDialog,
     InfoTip: ({ label }) => <span title={label} />,
@@ -85,10 +88,10 @@ const formsKit: AdminKit = {
     useDebouncedHtmlPreview: () => { throw new Error('Forms tests do not supply useDebouncedHtmlPreview'); },
   },
   query: { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate, useFetchQueryScope },
-  get mediaProviders(): never { throw new Error('Forms tests do not supply mediaProviders'); },
-  get theme(): never { throw new Error('Forms tests do not supply theme'); },
-  get values(): never { throw new Error('Forms tests do not supply values'); },
-  get chat(): never { throw new Error('Forms tests do not supply chat'); },
+  mediaProviders: false,
+  theme,
+  values,
+  chat: false,
 };
 
 function scope(wrapper?: ComponentType<{ children: ReactNode }>) {
