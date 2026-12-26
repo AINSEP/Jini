@@ -2094,7 +2094,8 @@
    "isAssertiveRecoveryBanner": "function:213c3d42bd",
    "parseDeepLinkEnvelope": "function:36edcdda06",
    "recoveryBannerTone": "function:3e93fc2dd6",
-   "restoreButtonAccessibleName": "function:b94de91845"
+   "restoreButtonAccessibleName": "function:b94de91845",
+   "restoreButtonAccessibleNames": "function:13c2650f20"
   }
  },
  "./redirects": {

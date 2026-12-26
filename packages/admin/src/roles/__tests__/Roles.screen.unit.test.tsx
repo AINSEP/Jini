@@ -275,7 +275,7 @@ it("saves a scoped permission, refreshes the open list and removes it only after
   await act(async () => { write.resolve(); await write.promise; });
   expect(input).toHaveValue("");
   expect(resource).toHaveValue("");
-  const remove = await screen.findByRole("button", { name: "Remove permission content.write" });
+  const remove = await screen.findByRole("button", { name: "Remove permission content.write (article)" });
   expect(within(remove.closest("li")!).getByText("(article)")).toBeVisible();
   expect(writePolicyPermission.mock.calls).toEqual([
     [{ policyId: "p1", permission: "content.write" }, { resourceType: "article" }],
@@ -296,9 +296,9 @@ it("saves a scoped permission, refreshes the open list and removes it only after
   await user.click(remove);
   await user.click(dialog.getByRole("button", { name: "Remove" }));
   expect(dialog.getByRole("button", { name: "Remove" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Remove permission content.write" })).toHaveTextContent("Removing…");
+  expect(screen.getByRole("button", { name: "Remove permission content.write (article)" })).toHaveTextContent("Removing…");
   await act(async () => { removal.resolve(); await removal.promise; });
-  expect(screen.queryByRole("button", { name: "Remove permission content.write" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove permission content.write (article)" })).toBeNull();
   expect(screen.getByRole("button", { name: "Remove permission content.read" })).toBeVisible();
   expect(removePolicyPermission.mock.calls).toEqual([
     [{ policyId: "p1", policyPermissionId: "grant-7" }],
