@@ -23,6 +23,17 @@ test("the injected .alpha.zip share key uploads and keeps its public URL", async
   assert.deepEqual(await s.upload({ key, bytes: new Uint8Array([1]), headers: {} }), { url: `${origin}/${key}?download=1` });
 });
 
+test("upload sends only the artifact bytes from a shared backing buffer", async () => {
+  const backing = new Uint8Array(new SharedArrayBuffer(3));
+  backing.set([1, 2, 3]);
+  const s = store(async (_url, init) => {
+    assert.ok(init.body.buffer instanceof ArrayBuffer);
+    assert.deepEqual([...init.body], [2]);
+    return new Response(JSON.stringify({ url: `${origin}/${key}` }), { status: 200 });
+  });
+  await s.upload({ key, bytes: backing.subarray(1, 2), headers: {} });
+});
+
 test("a key with another suffix is refused rather than guessed at", async () => {
   const s = await store(async () => { throw new Error("must not fetch"); });
   await assert.rejects(s.upload({ key: key.replace(".alpha.zip", ".beta.zip"), bytes: new Uint8Array([1]), headers: {} }), { message: "Invalid share artifact key." });

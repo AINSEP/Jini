@@ -113,8 +113,12 @@ function createBlobArtifactStore(required) {
     async upload({ key, bytes }, options = {}) {
       requireKey({ key, kit });
       options.signal?.throwIfAborted();
+      // Fetch accepts ordinary array buffers. Preserve the view bounds and copy only shared memory.
+      const body = bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : new Uint8Array(bytes);
       const response = await blobApi({ kit, blobToken, op: "upload", path: `/?pathname=${encodeURIComponent(key)}`, init: {
-        method: "PUT", body: bytes, signal: options.signal,
+        method: "PUT", body, signal: options.signal,
         // `@vercel/blob` 2.8.2 `put()` always sends the access header; shares are public by design.
         headers: { "x-vercel-blob-access": "public", "x-content-type": "application/zip", "x-add-random-suffix": "0", "x-allow-overwrite": "1", "x-cache-control-max-age": BLOB_CACHE_MAX_AGE_SECONDS },
       } });
