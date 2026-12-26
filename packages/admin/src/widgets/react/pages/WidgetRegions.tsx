@@ -27,7 +27,8 @@ export interface WidgetRegionsProps {
 }
 
 export default function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetRegions, useWidgetRegionsViewHook = useWidgetRegionsView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetRegionsProps = {}) {
-  const { headerActions } = useWidgetsOptionsHook();
+  const { headerActions, navigationBase = "/admin" } = useWidgetsOptionsHook();
+  const regionHref = (key: string) => `${navigationBase.replace(/\/+$/, "")}/widgets/regions/${encodeURIComponent(key)}`;
   const { regions, error, newRegionKey, setNewRegionKey, binding, bind, t, rowHandleByKey, reload } = useWidgetRegionsViewHook({ useWidgetRegionsHook });
   if (error && !regions) return <LoadFailure message={t("Could not load widget regions.")} detail={error} onRetry={reload} t={t} />;
   if (!regions) return <div className="notice">{t("Loading regions…")}</div>;
@@ -51,7 +52,7 @@ export default function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetReg
             header: t("Region key"),
             cell: (region) => (
               <a
-                href={`/admin/widgets/regions/${region.regionKey}`}
+                href={regionHref(region.regionKey)}
                 {...agentHandle({ handle: `${rowHandleByKey.get(region.regionKey)}-key` }, { role: "link", label: `Manage the "${region.regionKey}" region` })}
               >
                 {region.regionKey}
@@ -64,7 +65,7 @@ export default function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetReg
             cell: (region) => (
               <a
                 className="btn-primary"
-                href={`/admin/widgets/regions/${region.regionKey}`}
+                href={regionHref(region.regionKey)}
                 {...agentHandle({ handle: `${rowHandleByKey.get(region.regionKey)}-manage` }, { role: "link", label: `Manage the "${region.regionKey}" region` })}
               >
                 {t("Manage")}

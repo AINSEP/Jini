@@ -41,7 +41,7 @@ export default function WidgetRegionEditor({ regionKey, useWidgetRegionEditorHoo
     <div className="page">
       <WidgetRegionEditorHeader t={t} regionKey={regionKey} message={message} error={error} saving={saving} onSave={save} />
 
-      <div className="jini-widget-region-placements">
+      <div className="jini-widget-region-placements" inert={saving}>
         {placements.length === 0 ? (
           <div className="card">
             <div className="empty-state">

@@ -160,9 +160,8 @@ async function refreshOnce({ ctx, key, current }: {
         }).catch(() => undefined);
     }
 }
-async function getAccessTokenCoalesced({ ctx, inFlight, key }: {
+async function loadAccessToken({ ctx, key }: {
   ctx: RefreshCtx;
-  inFlight: Map<string, Promise<string>>;
   key: string;
 }): Promise<string> {
     const current = await ctx.deps.port.load({
@@ -177,14 +176,7 @@ async function getAccessTokenCoalesced({ ctx, inFlight, key }: {
         skewMs: ctx.skewMs
     }))
         return current.accessToken;
-    const existing = inFlight.get(key);
-    if (existing)
-        return existing;
-    const attempt = refreshOnce({ ctx, key, current }).finally(() => {
-        inFlight.delete(key);
-    });
-    inFlight.set(key, attempt);
-    return attempt;
+    return refreshOnce({ ctx, key, current });
 }
 export function createTokenRefresher(deps: OAuthRequiredArgs<TokenRefresherDeps>, optionalArgs: OAuthOptionalArgs<TokenRefresherDeps> = {}): TokenRefresher {
     const ctx: RefreshCtx = {
@@ -195,7 +187,17 @@ export function createTokenRefresher(deps: OAuthRequiredArgs<TokenRefresherDeps>
     };
     const inFlight = new Map<string, Promise<string>>();
     return {
-        getAccessToken: ({ key }) => getAccessTokenCoalesced({ ctx, inFlight, key }),
+        getAccessToken: ({ key }) => {
+            const existing = inFlight.get(key);
+            if (existing)
+                return existing;
+            // Publish the promise before storage can synchronously request the same key.
+            const attempt = Promise.resolve().then(() => loadAccessToken({ ctx, key })).finally(() => {
+                inFlight.delete(key);
+            });
+            inFlight.set(key, attempt);
+            return attempt;
+        },
         inFlightCount(_requiredArgs) {
             return inFlight.size;
         },
