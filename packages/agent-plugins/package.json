@@ -53,6 +53,8 @@
       "./scheduler": "universal",
       "./scheduler/*": "universal",
       "./calendar": "universal",
+      "./memory": "universal",
+      "./memory/*": "node",
       "./calendar/*": "universal",
       "./spreadsheets": "universal",
       "./spreadsheets/*": "universal",
@@ -445,6 +447,8 @@
     "./scheduler": "./scheduler/plugin.json",
     "./scheduler/*": "./scheduler/*",
     "./calendar": "./calendar/plugin.json",
+    "./memory": "./memory/plugin.json",
+    "./memory/*": "./memory/*",
     "./calendar/*": "./calendar/*",
     "./spreadsheets": "./spreadsheets/plugin.json",
     "./spreadsheets/*": "./spreadsheets/*",
@@ -782,6 +786,13 @@
     "charts-echarts",
     "scheduler",
     "calendar",
+    "memory",
+    "!memory/src",
+    "!memory/build.mjs",
+    "!memory/tsconfig.json",
+    "!memory/dist/**/*.map",
+    "!memory/dist/**/*.test.*",
+    "!memory/dist/**/test-sqlite.*",
     "office",
     "spreadsheets",
     "ffmpeg-transcode",
@@ -851,7 +862,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs && node scripts/build-office-slides.mjs",
+    "build:memory": "tsc -p memory/tsconfig.json && node memory/build.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs && node scripts/build-office-slides.mjs && pnpm run build:memory",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit && tsc -p office/pdf/tsconfig.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
@@ -894,7 +906,9 @@
     "mailparser": "^3.9.0",
     "nodemailer": "^10.6.2",
     "better-sqlite3": "13.0.3",
-    "@jini-ai/office": "workspace:^"
+    "@jini-ai/office": "workspace:^",
+    "@jini-ai/memory": "workspace:^",
+    "@jini-ai/ui-kit": "workspace:^"
   },
   "peerDependencies": {
     "@e965/xlsx": "^0.20.3",
