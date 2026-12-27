@@ -64,7 +64,7 @@ describe('Slides compatibility', () => {
     expect([...registrations.keys()].sort()).toEqual([
       'add_slide', 'apply_theme', 'capture', 'chart', 'create', 'delete', 'duplicate_slide', 'export', 'get', 'image',
       'list', 'move_slide', 'move_to', 'open', 'present', 'preview', 'remove_slide', 'rename', 'save',
-      'save_markup', 'set_style', 'undo', 'update_slide', 'duplicate', 'find', 'replace_text',
+      'save_markup', 'set_style', 'undo', 'update_slide', 'duplicate', 'find', 'replace_text', 'history', 'restore',
     ].map((name) => `deck.${name}`).sort());
     expect(registrations.get('deck.open')?.({ deckId: deck.id })).toEqual({
       id: deck.id, slug: "open-me", title: deck.title, theme: deck.theme, revision: 1, canUndo: false, designed: false,

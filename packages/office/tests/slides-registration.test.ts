@@ -164,3 +164,35 @@ it('saves an imported deck and emits its chat preview', async () => {
     payload: { message: { updateComponents: { components: [{ deckId: deck.id, title: 'Imported outline' }] } } },
   });
 });
+
+it('reads saved snapshots newest first and can undo a restore through the frontend commands', async () => {
+  const { store, ports, registry, register } = fixture();
+  registerSlidesTools({
+    ...ports, registry: { ...registry, register }, policy: { authorize: () => 'allow' }, caller: () => ({ actor: 'user' }),
+  });
+  const run = agentRunner(register);
+  const initial = store.create({ title: 'Opening' });
+  const { id } = initial;
+  const edited = store.edit({ type: 'rename', id, revision: initial.revision, title: 'Middle' });
+  const current = store.edit({ type: 'rename', id, revision: edited.revision, title: 'Latest' });
+  const target = { id, revision: current.revision };
+  await expect(run('deck.history', { id, revision: edited.revision })).rejects.toMatchObject({ code: 'stale-revision' });
+  await expect(run('deck.history', target)).resolves.toMatchObject([{ title: 'Middle' }, { title: 'Opening' }]);
+  await expect(run('deck.restore', { ...target, version: 2 })).rejects.toMatchObject({ code: 'invalid-data' });
+  await expect(run('deck.restore', { ...target, version: 1 })).resolves.toMatchObject({
+    title: 'Opening', slides: initial.slides, revision: current.revision + 1, canUndo: true,
+  });
+  await expect(run('deck.restore', { ...target, version: 0 })).rejects.toMatchObject({ code: 'stale-revision' });
+  await expect(run('deck.undo', { id, revision: current.revision + 1 })).resolves.toMatchObject({ title: 'Latest', slides: current.slides });
+});
+
+it('keeps history and restores scoped to the authenticated frontend', async () => {
+  const { store, register, registry, registerAgentTools } = fixture();
+  registerAgentTools();
+  const { id, revision } = store.create({ title: 'Saved' });
+  const run = agentRunner(register);
+  for (const [command, input] of [['deck.history', { id, revision }], ['deck.restore', { id, revision, version: 0 }]] as const) {
+    expect(registry.list({}).find((tool) => tool.id === command)?.metadata?.callerScope).toBe('authenticated-frontend');
+    await expect(run(command, input)).rejects.toThrow('only from the Slides page');
+  }
+});
