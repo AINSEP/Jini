@@ -113,10 +113,30 @@ async function ocrMatches({ reader, bytes, pages, query, signal }: {
   ];
 }
 
+function clipFindText(matches: PdfFindMatch[], caller: CommandCaller): PdfFindMatch[] {
+  if (caller.actor === 'user') return matches;
+  let remaining = 32_000;
+  let truncated = false;
+  const clip = (value: string) => {
+    const excerpt = value.slice(0, remaining);
+    remaining -= excerpt.length;
+    truncated ||= excerpt.length < value.length;
+    return excerpt;
+  };
+  const result = matches.map(match => ({
+    ...match, text: clip(match.text), ...(match.near === undefined ? {} : { near: clip(match.near) }),
+  }));
+  if (truncated) result.push({
+    page: matches.at(-1)!.page, text: '', bounds: noBounds,
+    source: 'text-truncated', reason: 'Text was clipped. Search fewer pages at a time.',
+  });
+  return result;
+}
+
 function registerFind({ registry, signing, library, requireAccess, pageReader }: PdfSigningCommands & { pageReader?: PdfPageReader }) {
   registry.register(command({ output: jsonOutput,
     id: 'pdf.find_text', input: findInput, risk: 'read',
-    description: 'Search a PDF for text runs, underscore blanks, horizontal rules, printed checkboxes, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines and checkboxes for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), and optional includeLines (boolean, defaults true; lines and checkboxes return regardless of query). Bounds are normalized top-left fractions. A blankId with source "checkbox" takes only kind checkbox (value true to tick it), and near is the text beside the box.\nReturns: Array of PdfFindMatch sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped" | "lines-skipped"), optional near, blankId, confidence (0-1), and reason. The page reader\'s own limits decide how many pages OCR reads; each skipped page comes back as ocr-skipped with a reason (limit, timeout or failed). At most 200 blank lines and checkboxes are listed; a lines-skipped entry says how many more were left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
+    description: 'Search a PDF for text runs, underscore blanks, horizontal rules, printed checkboxes, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines and checkboxes for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), and optional includeLines (boolean, defaults true; lines and checkboxes return regardless of query). Bounds are normalized top-left fractions. A blankId with source "checkbox" takes only kind checkbox (value true to tick it), and near is the text beside the box.\nReturns: Array of PdfFindMatch sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped" | "lines-skipped"), optional near, blankId, confidence (0-1), and reason. The page reader\'s own limits decide how many pages OCR reads; each skipped page comes back as ocr-skipped with a reason (limit, timeout or failed). Text and nearby text share a 32,000 character limit. A text-truncated entry reports clipping. At most 200 blank lines and checkboxes are listed; a lines-skipped entry says how many more were left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
     apply: async ({ id, query, pages, includeLines }, caller) => {
       await requireAccess(id, caller);
       const layout = await signing.layout({ id, pages, includeRules: includeLines });
@@ -124,12 +144,12 @@ function registerFind({ registry, signing, library, requireAccess, pageReader }:
       const needle = normalize(query ?? '');
       const found = findMatches({ id, layout, needle, includeLines: includeLines !== false });
       const blankPages = layout.filter(({ text }) => !text.length).map(({ page }) => page);
-      if (!needle || !pageReader || !blankPages.length) return found;
+      if (!needle || !pageReader || !blankPages.length) return clipFindText(found, caller);
       const file = await library.read({ id });
-      if (!file) return found;
+      if (!file) return clipFindText(found, caller);
       const ocr = await ocrMatches({ reader: pageReader, bytes: file.bytes, pages: blankPages, query: needle, signal: caller.signal });
       await requireAccess(id, caller);
-      return [...found, ...ocr].sort((a, b) => a.page - b.page);
+      return clipFindText([...found, ...ocr].sort((a, b) => a.page - b.page), caller);
     },
   }));
 }
