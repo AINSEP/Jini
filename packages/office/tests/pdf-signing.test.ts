@@ -336,7 +336,7 @@ test('a host deadline cancels the viewer signature prompt and clears its request
     const view = await run('pdf.view_state', { id });
     const { requestId } = (view.output as { signatureRequest: { requestId: string } }).signatureRequest;
     await vi.advanceTimersByTimeAsync(1000);
-    expect((await run('pdf.view_state', { id })).output).not.toHaveProperty('signatureRequest', { requestId });
+    expect((await run('pdf.view_state', { id })).output).not.toMatchObject({ signatureRequest: expect.anything() });
     expect((await request).output).toEqual({ status: 'cancelled' });
     await expect(run('pdf.signingRespond', { id, requestId, appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } }, { actor: 'user' }))
       .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('no longer available') });
