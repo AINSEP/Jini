@@ -33,6 +33,8 @@ const styleFields = {
   verticalAlign: value => ({ vt: ['top', 'middle', 'bottom'].indexOf(String(value)) + 1 }),
   // The grid's wrap strategies: 1 lets text overflow, 3 wraps it.
   wrap: value => ({ tb: value ? 3 : 1 }),
+  // The grid's baseline offsets: 1 is normal, 2 subscript, 3 superscript.
+  script: value => ({ va: ['normal', 'subscript', 'superscript'].indexOf(String(value)) + 1 }),
   // The grid turns text clockwise for a positive angle; a request counts counter-clockwise, as Excel does.
   rotation: value => ({ tr: value === 'vertical' ? { a: 0, v: 1 } : { a: -Number(value) } }),
 } satisfies Record<keyof NonNullable<FormatPatch['style']>, (value: unknown) => object>;

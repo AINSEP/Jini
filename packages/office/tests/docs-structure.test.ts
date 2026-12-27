@@ -113,6 +113,22 @@ describe('tables', () => {
       .toEqual(['<th>ac</th><th>b</th>', '<td></td><td>d</td>']);
   });
 
+  it('turns header rows, columns and cells on and off', () => {
+    expect(rows(doc(table, { op: 'doc.edit_table', table: 1, action: 'toggle_header_row' })))
+      .toEqual(['<td>a</td><td>b</td>', '<td>c</td><td>d</td>']);
+    expect(rows(doc(table, { op: 'doc.edit_table', table: 1, action: 'toggle_header_column' })))
+      .toEqual(['<th>a</th><th>b</th>', '<th>c</th><td>d</td>']);
+    expect(rows(doc(table, { op: 'doc.edit_table', table: 1, action: 'toggle_header_cell', row: 2, column: 2 })))
+      .toEqual(['<th>a</th><th>b</th>', '<td>c</td><th>d</th>']);
+  });
+
+  it('keeps details, equations and video written as HTML in inserted text', () => {
+    const added = doc('<p>x</p>', { op: 'doc.insert', markdown: '<details><summary>More</summary><p>y</p></details>\n\n'
+      + '<div data-type="block-math" data-latex="E=mc^2"></div>' });
+    expect(added).toContain('<details><summary>More</summary><p>y</p></details>');
+    expect(added).toContain('data-latex="E=mc^2"');
+  });
+
   it('deletes rows, columns and whole tables', () => {
     expect(rows(doc(table, { op: 'doc.remove_element', element: 'table_rows', table: 1, index: 1 }))).toEqual(['<td>c</td><td>d</td>']);
     expect(rows(doc(table, { op: 'doc.remove_element', element: 'table_columns', table: 1, index: 2 }))).toEqual(['<th>a</th>', '<td>c</td>']);

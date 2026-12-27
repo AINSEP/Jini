@@ -54,7 +54,8 @@ export type DocumentPatch =
   | { op: 'doc.remove_element';
       element: 'comment' | 'footnote' | 'page_break' | 'horizontal_rule' | 'table_of_contents' | 'table' | 'table_rows' | 'table_columns';
       index?: number; table?: number; count?: number }
-  | { op: 'doc.edit_table'; table: number; action: 'insert_row' | 'insert_column' | 'merge_cells' | 'split_cell';
+  | { op: 'doc.edit_table'; table: number; action: 'insert_row' | 'insert_column' | 'merge_cells' | 'split_cell' | 'toggle_header_row' | 'toggle_header_column'
+        | 'toggle_header_cell';
       row?: number; column?: number; toRow?: number; toColumn?: number }
   | { op: 'doc.move_section'; section: number; before?: number };
 

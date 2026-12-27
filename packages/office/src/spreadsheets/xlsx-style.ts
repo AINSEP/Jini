@@ -26,6 +26,15 @@ function solidColor(fill?: Style['fill']) {
   return fill?.type === 'pattern' && fill.pattern === 'solid' ? gridColor(fill.fgColor) : undefined;
 }
 
+function baselineToGrid({ vertAlign }: NonNullable<Style['font']> | Record<string, never>): IStyleData {
+  return vertAlign ? { va: vertAlign === 'subscript' ? 2 : 3 } : {};
+}
+
+function baselineFromGrid({ va }: IStyleData): Pick<NonNullable<Style['font']>, 'vertAlign'> {
+  if (va === 2) return { vertAlign: 'subscript' };
+  return va === 3 ? { vertAlign: 'superscript' } : {};
+}
+
 function fontToGrid(font: Style['font'] = {}): IStyleData {
   const cl = gridColor(font.color);
   return {
@@ -33,6 +42,7 @@ function fontToGrid(font: Style['font'] = {}): IStyleData {
     ...(font.italic && { it: 1 }),
     ...(font.underline && { ul: { s: 1 } }),
     ...(font.strike && { st: { s: 1 } }),
+    ...baselineToGrid(font),
     ...(font.size && { fs: font.size }),
     ...(font.name && { ff: font.name }),
     ...(cl && { cl }),
@@ -88,7 +98,7 @@ export function toGridStyle({ font, fill, alignment = {}, numFmt, border }: Part
 }
 
 function remainingFont(font: Style['font'] = {}) {
-  const { bold: _bold, italic: _italic, underline: _underline, strike: _strike, size: _size, name: _name, color, ...rest } = font;
+  const { bold: _bold, italic: _italic, underline: _underline, strike: _strike, vertAlign: _vertAlign, size: _size, name: _name, color, ...rest } = font;
   return { ...rest, ...(color && !gridColor(color) && { color: { ...color } }) };
 }
 
@@ -130,6 +140,7 @@ function fontFromGrid(style: IStyleData, base?: Style['font']): Style['font'] {
     ...(style.it === 1 && { italic: true }),
     ...(style.ul?.s === 1 && { underline: true }),
     ...(style.st?.s === 1 && { strike: true }),
+    ...baselineFromGrid(style),
     ...(style.fs && { size: style.fs }),
     ...(style.ff && { name: style.ff }),
     ...(color && { color }),

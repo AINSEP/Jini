@@ -1016,7 +1016,7 @@
     },
     {
       "name": "doc_edit_table",
-      "description": "Insert rows or columns in a document table, or merge or split cells.\nUse when: The user asks to add a row or column, or merge or split cells.\nDon't use when: Creating a table, use doc.insert with a Markdown table; deleting rows or columns, use doc.remove_element.\nArguments: Current revision, table number and action. row or column is where the new one goes (the end by default); merge_cells takes row, column, toRow and toColumn; split_cell takes row and column.\nReturns: The updated revision.\nSide effects: Changes the table.\nFails when: The table or position does not exist, a merge cuts a merged cell, or the revision has changed.",
+      "description": "Insert rows or columns in a document table, or merge or split cells, or toggle headers.\nUse when: The user asks to add a row or column, or merge or split cells.\nDon't use when: Creating a table, use doc.insert with a Markdown table; deleting rows or columns, use doc.remove_element.\nArguments: Current revision, table number and action. row or column is where the new one goes (the end by default); merge_cells takes row, column, toRow and toColumn; split_cell and toggle_header_cell take row and column; toggle_header_row and toggle_header_column default to the first.\nReturns: The updated revision.\nSide effects: Changes the table.\nFails when: The table or position does not exist, a merge cuts a merged cell, or the revision has changed.",
       "effect": "write",
       "module": "tools/doc-edit-table.mjs",
       "inputSchema": {
@@ -1032,7 +1032,10 @@
               "insert_row",
               "insert_column",
               "merge_cells",
-              "split_cell"
+              "split_cell",
+              "toggle_header_row",
+              "toggle_header_column",
+              "toggle_header_cell"
             ]
           },
           "row": {
@@ -2962,7 +2965,7 @@
     },
     {
       "name": "sheet_copy_range",
-      "description": "Copy or move a range of cells with their values, formulas, formatting and merges.\nUse when: The user asks to copy, duplicate or move cells to another place or tab.\nDon't use when: Extending a series, use sheet.fill; copying a whole tab, use sheet.manage_sheet with action duplicate.\nArguments: Required revision (integer from sheet.read_range), range (defaults to the selection), to (top-left destination cell), optional toSheet, move (true to cut and paste), sheet, plus optional id/officeId/node.\nReturns: Object with id (and officeId or node), revision, pending, and undoable.\nSide effects: Overwrites the destination at the next revision (undoable). A copy adjusts relative references; a move also repoints formulas that used the moved cells.\nFails when: the destination cuts through merged cells, a copied formula would point off the sheet, or the revision is stale.\nKeywords: copy cells, move cells, cut and paste. Examples: \"Copy A1:C5 to E1\"; \"Move this table to the Summary tab\".",
+      "description": "Copy or move a range of cells with their values, formulas, formatting and merges.\nUse when: The user asks to copy, duplicate or move cells to another place or tab.\nDon't use when: Extending a series, use sheet.fill; copying a whole tab, use sheet.manage_sheet with action duplicate.\nArguments: Required revision (integer from sheet.read_range), range (defaults to the selection), to (top-left destination cell), optional toSheet, move (true to cut and paste), valuesOnly (paste shown values only), sheet, plus optional id/officeId/node.\nReturns: Object with id (and officeId or node), revision, pending, and undoable.\nSide effects: Overwrites the destination at the next revision (undoable). A copy adjusts relative references; a move also repoints formulas that used the moved cells.\nFails when: the destination cuts through merged cells, a copied formula would point off the sheet, or the revision is stale.\nKeywords: copy cells, move cells, cut and paste. Examples: \"Copy A1:C5 to E1\"; \"Move this table to the Summary tab\".",
       "effect": "write",
       "module": "tools/sheet-copy-range.mjs",
       "inputSchema": {
@@ -2992,6 +2995,10 @@
           },
           "move": {
             "description": "Cut and paste instead of copying.",
+            "type": "boolean"
+          },
+          "valuesOnly": {
+            "description": "Paste only the shown values, without formulas or formatting.",
             "type": "boolean"
           },
           "id": {
@@ -3098,7 +3105,7 @@
     },
     {
       "name": "sheet_format",
-      "description": "Format, style, border, merge, size, hide or freeze cells, rows and columns in an embedded spreadsheet.\nUse when: Changing number format, font, color, alignment, wrapping or text angle, adding or removing cell borders, showing more or fewer decimal places, merging or unmerging cells, setting column width or row height, hiding or showing rows or columns, or freezing panes.\nDon't use when: Changing cell values or formulas, use sheet.set_range instead; renaming, deleting or reordering tabs, use sheet.manage_sheet; formatting a text document, use doc.format instead.\nArguments: Required revision (integer from sheet.read_range) and at least one of format (\"currency\", \"number\", \"percent\", \"date\", \"general\", or \"custom\" with pattern), decimals (0 to 30 places for number, currency or percent), borders (sides: all, outside, inside, top, bottom, left, right, horizontal or vertical; style: thin, medium, thick, dashed, dotted, double, hair, or none to remove them; color), style (bold, italic, underline, strikethrough, fontSize, fontFamily, color and background as \"#rrggbb\", align, verticalAlign, wrap, rotation in degrees counter-clockwise or \"vertical\"), merge (true or false), columnWidth and rowHeight in pixels, hideColumns, hideRows, freeze (rows and columns to keep in view, 0 and 0 to unfreeze), clearFormatting (remove number formats and styles), copyFrom (an A1 range on the same tab whose formatting to repeat, as a format painter does). Optional id/officeId/node, sheet, range (A1 range, columns like \"B:D\" or rows like \"2:5\"; defaults to active selection), and currency (\"USD\", \"EUR\", \"GBP\", \"JPY\", \"CAD\", or \"AUD\"; defaults to USD).\nReturns: Object with id (and officeId or node), revision, pending, and undoable.\nSide effects: Updates cell and sheet layout at the next revision (undoable). Does not alter values or formulas. XLSX export keeps supported cell styles, merges, and sizes when the grid owns the workbook layout.\nFails when: Throws CommandRefusal with code INPUT if there is no active chat, missing workbook, invalid range or option, a merge would hide data or overlap a merged range, or stale revision; BUSY while undoing; UNAVAILABLE if disabled.\nKeywords: format currency, bold header, merge cells, column width, hide rows, freeze panes. Examples: \"Format column B as US dollars\"; \"Freeze the header row\".",
+      "description": "Format, style, border, merge, size, hide or freeze cells, rows and columns in an embedded spreadsheet.\nUse when: Changing number format, font, color, alignment, wrapping or text angle, adding or removing cell borders, showing more or fewer decimal places, merging or unmerging cells, setting column width or row height, hiding or showing rows or columns, or freezing panes.\nDon't use when: Changing cell values or formulas, use sheet.set_range instead; renaming, deleting or reordering tabs, use sheet.manage_sheet; formatting a text document, use doc.format instead.\nArguments: Required revision (integer from sheet.read_range) and at least one of format (\"currency\", \"number\", \"percent\", \"date\", \"general\", or \"custom\" with pattern), decimals (0 to 30 places for number, currency or percent), borders (sides: all, outside, inside, top, bottom, left, right, horizontal or vertical; style: thin, medium, thick, dashed, dotted, double, hair, or none to remove them; color), style (bold, italic, underline, strikethrough, fontSize, fontFamily, color and background as \"#rrggbb\", align, verticalAlign, wrap, rotation in degrees counter-clockwise or \"vertical\", script \"superscript\", \"subscript\" or \"normal\"), merge (true or false), columnWidth and rowHeight in pixels, hideColumns, hideRows, freeze (rows and columns to keep in view, 0 and 0 to unfreeze), clearFormatting (remove number formats and styles), copyFrom (an A1 range on the same tab whose formatting to repeat, as a format painter does). Optional id/officeId/node, sheet, range (A1 range, columns like \"B:D\" or rows like \"2:5\"; defaults to active selection), and currency (\"USD\", \"EUR\", \"GBP\", \"JPY\", \"CAD\", or \"AUD\"; defaults to USD).\nReturns: Object with id (and officeId or node), revision, pending, and undoable.\nSide effects: Updates cell and sheet layout at the next revision (undoable). Does not alter values or formulas. XLSX export keeps supported cell styles, merges, and sizes when the grid owns the workbook layout.\nFails when: Throws CommandRefusal with code INPUT if there is no active chat, missing workbook, invalid range or option, a merge would hide data or overlap a merged range, or stale revision; BUSY while undoing; UNAVAILABLE if disabled.\nKeywords: format currency, bold header, merge cells, column width, hide rows, freeze panes. Examples: \"Format column B as US dollars\"; \"Freeze the header row\".",
       "effect": "write",
       "module": "tools/sheet-format.mjs",
       "inputSchema": {
@@ -3218,6 +3225,14 @@
               },
               "strikethrough": {
                 "type": "boolean"
+              },
+              "script": {
+                "type": "string",
+                "enum": [
+                  "superscript",
+                  "subscript",
+                  "normal"
+                ]
               },
               "fontSize": {
                 "type": "number",

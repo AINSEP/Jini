@@ -124,6 +124,21 @@ function deleteColumn(element: Element, position: number) {
   }
 }
 
+/** Turns cells into header cells, or back when they all are headers already. */
+export function toggleHeader(element: Element, pick: { row?: number | undefined; column?: number | undefined }) {
+  const table = tableGrid(element);
+  const chosen = table.cells.filter(cell => (pick.row === undefined || (cell.row < pick.row && cell.row + cell.rows >= pick.row))
+    && (pick.column === undefined || (cell.column < pick.column && cell.column + cell.columns >= pick.column)));
+  if (!chosen.length) invalid('That row or column is outside the table.');
+  const tag = chosen.every(cell => cell.element.tagName === 'TH') ? 'td' : 'th';
+  for (const { element: cell } of chosen) {
+    const next = cell.ownerDocument.createElement(tag);
+    for (const { name, value } of Array.from(cell.attributes)) next.setAttribute(name, value);
+    next.append(...cell.childNodes);
+    cell.replaceWith(next);
+  }
+}
+
 export type CellArea = { row: number; column: number; toRow: number; toColumn: number };
 
 function checkRectangle(table: ReturnType<typeof tableGrid>, { row, column, toRow, toColumn }: CellArea) {

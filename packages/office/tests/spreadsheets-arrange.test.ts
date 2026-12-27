@@ -199,3 +199,16 @@ describe('filled formulas the grid stores once', () => {
     expect(await values('B3')).toEqual([[{ formula: '=A3*2', value: 0 }]]);
   });
 });
+
+describe('paste values and baseline', () => {
+  it('copies shown values without formulas, keeping the destination style, and sets superscript', async () => {
+    const { apply, values, formats } = await seeded();
+    await apply({ op: 'sheet.format', range: 'E2', style: { bold: true, script: 'superscript' } });
+    await apply({ op: 'sheet.copy_range', range: 'C2', to: 'E2', valuesOnly: true });
+    expect(await values('E2')).toEqual([[6]]);
+    expect(await formats([1, 4], [1, 4])).toEqual([{ cell: 'E2', bold: true, script: 'superscript' }]);
+    await apply({ op: 'sheet.format', range: 'E2', style: { script: 'normal' } });
+    expect(await formats([1, 4], [1, 4])).toEqual([{ cell: 'E2', bold: true }]);
+    await expect(apply({ op: 'sheet.copy_range', range: 'C2', to: 'F2', move: true, valuesOnly: true })).rejects.toThrow('A move keeps formulas');
+  });
+});

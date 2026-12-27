@@ -1,6 +1,6 @@
 import { OfficeError } from '../core/errors.js';
 import type { DocumentPatch } from './types.js';
-import { deleteColumns, deleteRows, insertColumn, insertRow, mergeCells, splitCell, tableAt, tableGrid } from './tables.js';
+import { deleteColumns, deleteRows, insertColumn, insertRow, mergeCells, splitCell, tableAt, tableGrid, toggleHeader } from './tables.js';
 
 /** Page setup, header and footer, comments, footnotes, contents, breaks, section moves and table edits. */
 
@@ -165,14 +165,31 @@ export function removeElement(root: HTMLElement, patch: Patch<'doc.remove_elemen
   nth(Array.from(root.querySelectorAll(removable[element])), patch.index ?? 1, name).remove();
 }
 
-export function editTable(root: HTMLElement, patch: Patch<'doc.edit_table'>) {
-  const table = tableAt(root, patch.table);
-  if (patch.action === 'insert_row') return insertRow(table, patch.row ?? tableGrid(table).rows.length + 1);
-  if (patch.action === 'insert_column') return insertColumn(table, patch.column ?? tableGrid(table).width + 1);
-  const { row, column } = patch;
-  if (row === undefined || column === undefined) throw new OfficeError('invalid-data', `Supply row and column for ${patch.action}.`);
-  if (patch.action === 'split_cell') return splitCell(table, row, column);
-  mergeCells(table, { row, column, toRow: patch.toRow ?? row, toColumn: patch.toColumn ?? column });
+type TablePatch = Patch<'doc.edit_table'>;
+
+function cellPosition({ action, row, column }: TablePatch) {
+  if (row === undefined || column === undefined) throw new OfficeError('invalid-data', `Supply row and column for ${action}.`);
+  return { row, column };
+}
+
+const tableActions: Record<TablePatch['action'], (table: Element, patch: TablePatch) => void> = {
+  insert_row: (table, patch) => insertRow(table, patch.row ?? tableGrid(table).rows.length + 1),
+  insert_column: (table, patch) => insertColumn(table, patch.column ?? tableGrid(table).width + 1),
+  toggle_header_row: (table, patch) => toggleHeader(table, { row: patch.row ?? 1 }),
+  toggle_header_column: (table, patch) => toggleHeader(table, { column: patch.column ?? 1 }),
+  toggle_header_cell: (table, patch) => toggleHeader(table, cellPosition(patch)),
+  split_cell: (table, patch) => {
+    const { row, column } = cellPosition(patch);
+    splitCell(table, row, column);
+  },
+  merge_cells: (table, patch) => {
+    const { row, column } = cellPosition(patch);
+    mergeCells(table, { row, column, toRow: patch.toRow ?? row, toColumn: patch.toColumn ?? column });
+  },
+};
+
+export function editTable(root: HTMLElement, patch: TablePatch) {
+  tableActions[patch.action](tableAt(root, patch.table), patch);
 }
 
 export function moveSection(root: HTMLElement, patch: Patch<'doc.move_section'>, sectionBlocks: SectionBlocks) {

@@ -72,19 +72,36 @@ function copiedCell(cell: ICellData | undefined, formula: string | undefined, ro
   return { ...copy, f: moved };
 }
 
-function writeCells(source: Tab, target: Tab, { source: area, rows, columns }: Placement) {
-  // Read every cell first, so a destination that overlaps the source copies what was there.
+/** A paste of values keeps the destination's own formatting. */
+function valueOnly(cell: ICellData | undefined, existing: ICellData | undefined): ICellData | undefined {
+  const style = existing?.s ? { s: existing.s } : undefined;
+  if (!cell) return style;
+  const value = shownValue(cell);
+  if (value === null) return style;
+  return { v: value, ...(cell.t ? { t: cell.t } : {}), ...style };
+}
+
+const shownValue = (cell: ICellData) => cell.p?.body?.dataStream?.replace(/\r\n$/u, '') ?? cell.v ?? null;
+
+/** What lands on each destination cell. Read in full first, so an overlapping destination copies what was there. */
+function copiedCells(source: Tab, { source: area, rows, columns }: Placement, valuesOnly: boolean) {
   const cells: { row: number; column: number; cell: ICellData | undefined }[] = [];
   const formulaOf = formulaReader(source.cellData);
   for (let row = area.startRow; row <= area.endRow; row++) {
     for (let column = area.startColumn; column <= area.endColumn; column++) {
       const cell = source.cellData?.[row]?.[column];
+      // A paste of values takes the cell as it stands, with its calculated value.
       cells.push({ row: row + rows, column: column + columns,
-        cell: copiedCell(cell, cell ? formulaOf(row, column, cell) : undefined, rows, columns) });
+        cell: valuesOnly ? cell : copiedCell(cell, cell ? formulaOf(row, column, cell) : undefined, rows, columns) });
     }
   }
+  return cells;
+}
+
+function writeCells(source: Tab, target: Tab, placement: Placement, valuesOnly: boolean) {
+  const cells = copiedCells(source, placement, valuesOnly);
   const data = (target.cellData ??= {});
-  for (const { row, column, cell } of cells) putCell(data, row, column, cell);
+  for (const { row, column, cell } of cells) putCell(data, row, column, valuesOnly ? valueOnly(cell, data[row]?.[column]) : cell);
 }
 
 function putCell(data: NonNullable<Tab['cellData']>, row: number, column: number, cell: ICellData | undefined) {
@@ -118,6 +135,7 @@ export async function copyRange(content: WorkbookContent, patch: Patch<'sheet.co
   checkSheetSize({ rows: destination.endRow + 1, columns: destination.endColumn + 1 });
   grow(to.tab, destination);
   const placement = { grid, fromId: from.id, toId: to.id, source, rows, columns };
+  if (patch.move && patch.valuesOnly) invalid('A move keeps formulas and formatting. Copy with valuesOnly, then clear the source.');
   if (patch.move) {
     const { runGridCommand } = await engine();
     const next = await runGridCommand(grid, { kind: 'move', sheetId: from.id, toSheetId: to.id, from: source, to: destination });
@@ -126,8 +144,8 @@ export async function copyRange(content: WorkbookContent, patch: Patch<'sheet.co
     content.workbook = captureWorkbook(JSON.stringify(next), content.workbook.format);
     return content;
   }
-  copyMerges(from.tab, to.tab, placement);
-  writeCells(from.tab, to.tab, placement);
+  if (!patch.valuesOnly) copyMerges(from.tab, to.tab, placement);
+  writeCells(from.tab, to.tab, placement, patch.valuesOnly === true);
   content.workbook = captureWorkbook(JSON.stringify(grid), content.workbook.format);
   return content;
 }

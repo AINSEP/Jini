@@ -36,6 +36,7 @@ const readers: Record<string, (style: IStyleData) => unknown> = {
   align: style => horizontal[style.ht ?? 0],
   verticalAlign: style => vertical[style.vt ?? 0],
   wrap: style => style.tb === 3 || undefined,
+  script: style => style.va === 2 ? 'subscript' : style.va === 3 ? 'superscript' : undefined,
   rotation: style => rotationSummary(style.tr),
   numberFormat: style => style.n?.pattern,
   borders: style => borderSummary(style.bd),

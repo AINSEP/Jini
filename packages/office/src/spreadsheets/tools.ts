@@ -59,6 +59,7 @@ const sheetRule = z.discriminatedUnion('type', [
 ]);
 const cellStyle = z.strictObject({
   bold: z.boolean(), italic: z.boolean(), underline: z.boolean(), strikethrough: z.boolean(),
+  script: z.enum(['superscript', 'subscript', 'normal']),
   fontSize: z.number().min(6).max(96), fontFamily: z.string().trim().min(1).max(80), color: hexColor, background: hexColor,
   align: z.enum(['left', 'center', 'right']), verticalAlign: z.enum(['top', 'middle', 'bottom']), wrap: z.boolean(),
   rotation: z.union([z.number().min(-90).max(90), z.literal('vertical')]).describe('Text angle in degrees counter-clockwise, or vertical.'),
@@ -117,7 +118,8 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
     color: hexColor.optional().describe('The tab color. Omit with action color to remove it.') }),
   chartInput.partial().extend({ op: z.literal('sheet.update_chart'), chart: z.number().int().min(1).describe('The chart number from sheet.read_range.') }),
   rangeInput.extend({ op: z.literal('sheet.copy_range'), to: a1Cell.describe('The top-left cell of the destination.'),
-    toSheet: sheetName.optional(), move: z.boolean().optional().describe('Cut and paste instead of copying.') }),
+    toSheet: sheetName.optional(), move: z.boolean().optional().describe('Cut and paste instead of copying.'),
+    valuesOnly: z.boolean().optional().describe('Paste only the shown values, without formulas or formatting.') }),
   rangeInput.extend({ op: z.literal('sheet.fill'), target: a1Range.describe('The whole filled range, including the source range.') }),
   z.strictObject({ op: z.literal('sheet.delete_rows'), sheet: sheetName.optional(),
     rows: z.string().regex(/^[1-9][0-9]{0,6}:[1-9][0-9]{0,6}$/u).describe('Whole rows, first to last, such as 2:5 or 3:3.') }),

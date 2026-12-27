@@ -22,6 +22,7 @@ export interface SheetCellStyle {
   bold?: boolean | undefined; italic?: boolean | undefined; underline?: boolean | undefined; strikethrough?: boolean | undefined;
   fontSize?: number | undefined; fontFamily?: string | undefined; color?: string | undefined; background?: string | undefined;
   align?: 'left' | 'center' | 'right' | undefined; verticalAlign?: 'top' | 'middle' | 'bottom' | undefined; wrap?: boolean | undefined;
+  script?: 'superscript' | 'subscript' | 'normal' | undefined;
   /** Degrees counter-clockwise, -90 to 90, or letters stacked upright. */
   rotation?: number | 'vertical' | undefined;
 }
@@ -61,7 +62,8 @@ export type SheetPatch =
   | { op: 'sheet.update_chart'; chart: number; sheet?: string | undefined; range?: string | undefined; title?: string | undefined;
     style?: SheetChartStyle | undefined }
   /** Copies, or with `move` cuts and pastes, a range so that its top-left cell lands on `to`. */
-  | { op: 'sheet.copy_range'; sheet?: string | undefined; range: string; to: string; toSheet?: string | undefined; move?: boolean | undefined }
+  | { op: 'sheet.copy_range'; sheet?: string | undefined; range: string; to: string; toSheet?: string | undefined; move?: boolean | undefined;
+    valuesOnly?: boolean | undefined }
   | { op: 'sheet.fill'; sheet?: string | undefined; range: string; target: string }
   | { op: 'sheet.format'; sheet?: string | undefined; range: string; format?: 'currency' | 'number' | 'percent' | 'date' | 'general' | 'custom' | undefined;
     pattern?: string | undefined; decimals?: number | undefined; borders?: SheetBorders | undefined;
