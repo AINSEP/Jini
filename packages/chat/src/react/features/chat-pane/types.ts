@@ -473,6 +473,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   attachmentDescription?: string;
   disabled?: boolean;
   runtimePickerPlacement?: RuntimePickerPlacement;
+  /** Host element for the runtime popover, after native dialogs in destination priority. */
+  runtimePopoverContainer?: HTMLElement | null;
   /** Passed to the runtime picker as `modelMenuFooter`. */
   runtimeModelMenuFooter?: ReactNode;
   /** Passed to the runtime picker as `effortMenuFooter`. */
@@ -534,6 +536,8 @@ export interface AgentRuntimePickerProps {
   scanning?: boolean;
   daemonOnline?: boolean;
   placement?: RuntimePickerPlacement;
+  /** Host element for the runtime popover, after native dialogs in destination priority. */
+  popoverContainer?: HTMLElement | null;
   executionMode?: 'local' | 'api';
   apiModeAvailable?: boolean;
   onExecutionModeChange?: (mode: 'local' | 'api') => void;
