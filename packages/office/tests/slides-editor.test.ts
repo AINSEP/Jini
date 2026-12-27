@@ -1206,7 +1206,8 @@ it('prepares a printable PDF of the entire saved deck and releases it when close
     const fake = fakeHost();
     await render(editor(fake));
     await chooseMenu('File', 'Print');
-    await vi.waitFor(() => expect(dialog().querySelector('iframe')?.getAttribute('src')).toBe('blob:printable'));
+    await act(async () => { await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledOnce()); });
+    expect(dialog().querySelector('iframe')?.getAttribute('src')).toBe('blob:printable');
     expect(dialog().querySelector('a')?.textContent).toBe('Open printable PDF');
     expect(createObjectURL.mock.calls[0]?.[0]).toMatchObject({ type: 'application/pdf' });
     expect(fake.requests).toMatchObject([{ type: 'export', id: uuid(1), revision: 1, format: 'pdf', slideId: undefined }]);
