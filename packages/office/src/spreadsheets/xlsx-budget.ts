@@ -13,7 +13,7 @@ function attribute(tag: string, name: string) {
   return new RegExp(String.raw`\b${name}\s*=\s*(["'])(.*?)\1`, 'u').exec(tag)?.[2];
 }
 
-const chartPartTypes = new Set([
+const chartPartTypes: ReadonlySet<string> = new Set([
   'application/vnd.ms-office.chartex+xml',
   'application/vnd.openxmlformats-officedocument.drawingml.chart+xml',
 ]);

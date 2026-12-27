@@ -136,6 +136,7 @@
         "./spreadsheets/xlsx"
       ],
       "csv-stringify": [
+        "./spreadsheets/univer",
         "./spreadsheets/xlsx"
       ],
       "rxjs": [
@@ -337,7 +338,7 @@
       "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install exceljs before enabling the corresponding spreadsheet adapter.",
       "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install yauzl before enabling the corresponding spreadsheet adapter.",
       "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-parse before enabling the corresponding spreadsheet adapter.",
-      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
+      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/univer or @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
       "kysely": "opt-in: import @jini-ai/office/storage/sqlite — SQLite storage. Install kysely to use this adapter.",
       "@jini-ai/protocol": "opt-in: import @jini-ai/office/slides/tools — Install @jini-ai/protocol to enable this Slides adapter.",
