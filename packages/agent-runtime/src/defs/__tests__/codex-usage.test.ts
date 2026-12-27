@@ -6,7 +6,7 @@ import { LiveChatLaunchError, type Frame } from '@jini-ai/core/contracts/agents/
 import { createJsonEventStreamHandler } from '../../json-event-stream.js';
 import { createCodexLiveSession } from '../codex/live-chat-session.js';
 
-const tokens = (inputTokens: number, outputTokens: number) => ({ inputTokens, outputTokens });
+const tokens = (inputTokens: number, outputTokens: number, totalTokens?: number) => ({ inputTokens, outputTokens, totalTokens });
 
 it('counts every model call of a live reply and nothing earlier, across a counter reset', async () => {
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
@@ -47,11 +47,14 @@ it('counts every model call of a live reply and nothing earlier, across a counte
     return JSON.parse(stdout.mock.calls.at(-1)![0]);
   };
   // Two model calls; the thread already held 100/10 from earlier replies.
-  await expect(reply('first', [[tokens(150, 15), tokens(50, 5)], [tokens(220, 22), tokens(70, 7)]]))
-    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 120, output_tokens: 12 }, last_call_input_tokens: 70 });
+  await expect(reply('first', [[tokens(150, 15, 180), tokens(50, 5, 60)], [tokens(220, 22, 270), tokens(70, 7, 90)]]))
+    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 120, output_tokens: 12, total_tokens: 150 }, last_call_input_tokens: 70 });
   // A second reply starts again; compaction then lowers the total before the next call.
-  await expect(reply('second', [[tokens(250, 25), tokens(30, 3)], [tokens(40, 4), tokens(40, 4)], [tokens(90, 9), tokens(50, 5)]]))
-    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 80, output_tokens: 8 }, last_call_input_tokens: 50 });
+  await expect(reply('second', [[tokens(250, 25, 310), tokens(30, 3, 40)], [tokens(40, 4, 48), tokens(40, 4, 48)], [tokens(90, 9, 110), tokens(50, 5, 62)]]))
+    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 80, output_tokens: 8, total_tokens: 102 }, last_call_input_tokens: 50 });
+  // A thread-wide count without the last call's total gives no usable starting point.
+  await expect(reply('third', [[tokens(100, 10, 125), tokens(10, 1)]]))
+    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 1 }, last_call_input_tokens: 10 });
   await session.stop();
 });
 
@@ -67,11 +70,11 @@ it('marks the usage of a resumed exec turn, and only that', () => {
   const run = (resumedSession: boolean) => {
     const events: unknown[] = [];
     const handler = createJsonEventStreamHandler({ kind: 'codex', onEvent: event => events.push(event) }, { resumedSession });
-    handler.feed({ chunk: `${JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 500, output_tokens: 40 } })}\n` });
+    handler.feed({ chunk: `${JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 500, output_tokens: 40, total_tokens: 557 } })}\n` });
     handler.flush();
     return events;
   };
-  const usage = { input_tokens: 500, output_tokens: 40 };
+  const usage = { input_tokens: 500, output_tokens: 40, total_tokens: 557 };
   expect(run(true)).toEqual([{ type: 'usage', usage, inputSumsModelCalls: true, includesEarlierTurns: true }]);
   expect(run(false)).toEqual([{ type: 'usage', usage, inputSumsModelCalls: true }]);
 });

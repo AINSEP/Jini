@@ -1,6 +1,6 @@
 import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 
-const FIELDS = ['inputTokens', 'outputTokens', 'cachedInputTokens', 'reasoningOutputTokens'] as const;
+const FIELDS = ['inputTokens', 'outputTokens', 'cachedInputTokens', 'reasoningOutputTokens', 'totalTokens'] as const;
 
 /** One reply's token counts so far, with the thread totals last seen. */
 export interface CodexReplyUsage {
@@ -17,6 +17,12 @@ function lastCallInput(last: Frame, reply: CodexReplyUsage | undefined): Pick<Co
   return reply?.lastCallInputTokens === undefined ? {} : { lastCallInputTokens: reply.lastCallInputTokens };
 }
 
+function currentCount(field: string, total: Frame, last: Frame, seen: Readonly<Record<string, number>>): unknown {
+  // A thread-wide total without a first-call count cannot be attributed to this reply.
+  if (field === 'totalTokens' && seen[field] === undefined && typeof last[field] !== 'number') return undefined;
+  return total[field];
+}
+
 /**
  * Add one `thread/tokenUsage/updated` report to a reply. `last` covers only the latest model call,
  * so the reply is counted from the thread's running `total`: it starts at the first report's
@@ -30,7 +36,7 @@ export function addCodexUsage(reply: CodexReplyUsage | undefined, tokenUsage: Fr
   const seen: Record<string, number> = { ...reply?.seen };
   const sum: Record<string, number> = { ...reply?.sum };
   for (const field of FIELDS) {
-    const now = total[field];
+    const now = currentCount(field, total, last, seen);
     if (typeof now !== 'number') continue;
     const before = seen[field] ?? now - count(last[field]);
     sum[field] = count(sum[field]) + Math.max(0, now - before);
