@@ -1,6 +1,6 @@
+#!/usr/bin/env node
 import { appendFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 /** @typedef {{ name: string, bytes: number }} BuiltFile */
 /** @typedef {{ measure: string, bytes: number, limit: number, over: boolean }} WeightRow */
@@ -68,7 +68,7 @@ function builtFiles(assets) {
 /** @param {string[]} args */
 function main([dist, limitsFile, assetsPrefix = '/assets/', ...extra]) {
   // Explicit paths let each consumer own its build location and limits.
-  if (!dist || !limitsFile || extra.length) throw new Error('Usage: node scripts/app-weight.mjs <build-dir> <limits.json> [asset-url-prefix]');
+  if (!dist || !limitsFile || extra.length) throw new Error('Usage: jini-app-weight <build-dir> <limits.json> [asset-url-prefix]');
   const { limits, assetsDirectory = 'assets' } = JSON.parse(readFileSync(limitsFile, 'utf8'));
   const rows = weighApp({
     files: builtFiles(resolve(dist, assetsDirectory)),
@@ -85,7 +85,7 @@ function main([dist, limitsFile, assetsPrefix = '/assets/', ...extra]) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   try {
     main(process.argv.slice(2));
   } catch (error) {

@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { firstLoadNames, weighApp, weightTable } from '../app-weight.mjs';
+import { firstLoadNames, weighApp, weightTable } from '../../packages/devops/bin/app-weight.mjs';
 
 const html = '<script type="module" src="/assets/index.js"></script><link rel="stylesheet" href="/assets/index.css">';
 const limits = { firstLoadBytes: 150, largestScriptBytes: 200, allScriptBytes: 300 };
@@ -55,7 +55,7 @@ test('runs against a consumer build and exits nonzero when the budget fails', ()
     writeFileSync(join(dist, 'assets', 'index.css'), '12');
     writeFileSync(join(dist, 'assets', 'chunks', 'lazy.js'), '1234');
     const limitsFile = join(dist, 'budget.json');
-    const script = fileURLToPath(new URL('../app-weight.mjs', import.meta.url));
+    const script = fileURLToPath(new URL('../../packages/devops/bin/app-weight.mjs', import.meta.url));
     const run = () => execFileSync(process.execPath, [script, dist, limitsFile], { encoding: 'utf8', stdio: 'pipe' });
     writeFileSync(limitsFile, JSON.stringify({ limits: { firstLoadBytes: 5, largestScriptBytes: 4, allScriptBytes: 7 } }));
     assert.match(run(), /allScriptBytes.*ok/);

@@ -1,9 +1,9 @@
 # Download budgets
 
-Run the shared check after the production build.
+With the shared development tools package installed, run the check after the production build.
 
 ```sh
-node scripts/app-weight.mjs <build-dir> <limits.json>
+pnpm exec jini-app-weight <build-dir> <limits.json>
 ```
 
 Keep a limits file in the consuming project. Fill in the budgets from its measured build and its delivery constraints.
