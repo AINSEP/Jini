@@ -204,6 +204,7 @@ export const FA: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "پیش از ارسال پیام، در تنظیمات BYOK مدلی تعیین کنید.",
   "Set working directory": "تنظیم پوشهٔ کاری",
   "Show": "نشان دادن",
+  "Show {count} more": "نمایش {count} مورد دیگر",
   "Site chat": "گفتگوی سایت",
   "Size": "اندازه",
   "Skip": "رد شدن",

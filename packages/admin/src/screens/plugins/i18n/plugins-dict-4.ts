@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_4: Record<string, Record<string, string>> = {
     "Move to trash": "移至回收站",
     "This plugin is already in the Trash. Restore or delete it there first.": "此插件已在回收站中。请先在那里恢复或删除它。",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "这会为此站点的所有工作区移除该插件。您可以在 60 天内从回收站恢复它。",
+    "Move \"{name}\" to trash?": "将“{name}”移到回收站？",
     "Inspect package files": "检查软件包文件",
     Plugins: "插件",
     "Loading plugins…": "正在加载插件…",

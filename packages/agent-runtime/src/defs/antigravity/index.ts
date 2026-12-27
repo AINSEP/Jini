@@ -306,6 +306,7 @@ export const antigravityAgentDef = {
   liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp', '--process-per-session'] },
   eventParser: 'antigravity',
   supportsNativeToolAccess: false,
+  imageDelivery: 'unsupported',
   // `buildArgs` above already consumes `runtimeContext.agentLogFilePath` when
   // the caller supplies one; this is what asks it to. Print mode never
   // echoes auth/quota failures on stdout, so post-exit log inspection is the

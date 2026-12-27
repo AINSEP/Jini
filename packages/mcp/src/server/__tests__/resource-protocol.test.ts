@@ -120,7 +120,7 @@ describe('handleResourceRead', () => {
     const resources = buildResourceIndex({ resources: [
       makeResource({ uri: 'jini://a', read: () => { throw new Error('boom'); } }),
     ] });
-    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('The resource could not be read. Share the error reference with support. (error ERR-0000-0000-0000-0000)');
+    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow(/The resource could not be read\.$/);
   });
 
   it('returns fixed copy when read throws a non-Error value', async () => {
@@ -128,7 +128,7 @@ describe('handleResourceRead', () => {
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       makeResource({ uri: 'jini://a', read: () => { throw 'oops'; } }),
     ] });
-    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('The resource could not be read. Share the error reference with support. (error ERR-0000-0000-0000-0000)');
+    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow(/The resource could not be read\.$/);
   });
 
   it('keeps a secret-bearing reader error out of the MCP response', async () => {
@@ -138,7 +138,7 @@ describe('handleResourceRead', () => {
         read: () => { throw new Error('daemon 400: apikey=abcdefghijklmnopqrstuvwxyz123456'); },
       }),
     ] });
-    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow('The resource could not be read. Share the error reference with support. (error ERR-0000-0000-0000-0000)');
+    await expect(handleResourceRead({ uri: 'jini://a', resources, ctx })).rejects.toThrow(/The resource could not be read\.$/);
   });
 });
 

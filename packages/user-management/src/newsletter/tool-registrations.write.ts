@@ -61,6 +61,10 @@ function toUnsubscribeSubscriptionDeps(deps: NewsletterToolDeps): UnsubscribeSub
   };
 }
 
+function confirmationLogger({ deps }: { deps: NewsletterToolDeps }) {
+  return deps.logger ?? createConsoleLogger({ prefix: "[newsletter]" });
+}
+
 export async function resendPendingSubscriptionConfirmation(
   { deps, subscriptionId, signal }: { deps: NewsletterToolDeps; subscriptionId: string; signal: AbortSignal },
   _options: Record<string, never> = {},
@@ -72,10 +76,12 @@ export async function resendPendingSubscriptionConfirmation(
     const contact = await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId });
     if (signal.aborted) return { confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true };
     if (contact) {
-      await issueConfirmationToken({
+      const issued = await issueConfirmationToken({
         deps: deps.buildConfirmationDeps({ deps }),
         input: { workspaceId: deps.workspaceId, subscriptionId: subscription.id, recipientEmail: contact.email },
       });
+      // Logged only: the acknowledgement below stays the same for every subscription.
+      if (issued.delivered === false) confirmationLogger({ deps }).error({ message: "The mail provider refused a newsletter confirmation message. Check mail configuration." });
     }
   } catch (error) {
     // A contact-specific failure must not turn this acknowledgement into an enumeration oracle.
@@ -83,7 +89,7 @@ export async function resendPendingSubscriptionConfirmation(
     // Keep the original failure path if diagnostics fail.
     const message = recordFailureCopy({ error, operation: "newsletter.confirmation", step: "Send newsletter confirmation",
       message: "Could not process the confirmation request. Check mail configuration." }, { reporter: deps.reporter });
-    try { (deps.logger ?? createConsoleLogger({ prefix: "[newsletter]" })).error({ message }); } catch { /* Preserve the constant acknowledgement. */ }
+    try { confirmationLogger({ deps }).error({ message }); } catch { /* Preserve the constant acknowledgement. */ }
   }
   return { delivered: true, mailDeliveryAvailable: true };
 }

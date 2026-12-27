@@ -407,7 +407,7 @@ export function Observability(props: ObservabilityProps) {
           </p>
         </div>
       </div>
-      <I18nProvider initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES} fallbackLocale="en" syncDocumentAttributes={false}>
+      <I18nProvider key={locale} initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES} fallbackLocale="en" syncDocumentAttributes={false}>
         {/* Classic keeps its unverified-dark light pin; Glass follows the document scheme. */}
         <div className={`${layout.section} jini-observability-section`} {...themeBoundary}>
           {props.readSpeed ? <TraceScopeBar t={t} read={props.readSpeed} scope={scope} onScope={setScope} /> : null}

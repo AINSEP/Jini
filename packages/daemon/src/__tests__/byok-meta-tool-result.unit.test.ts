@@ -20,7 +20,14 @@ function executionResult(fields: Omit<ExecutionResult, "executionId">): Executio
 
 test("a declined confirmation maps to the BYOK confirmation refusal naming the tool", () => {
   assert.deepEqual(mapToolExecutionResult({ result: executionResult({ status: "confirmation-denied" }), toolId: "pin_tool" }), {
-    content: 'tool "pin_tool" requires human confirmation, which BYOK mode cannot supply yet',
+    content: 'tool "pin_tool" was denied during confirmation',
+    isError: true,
+  });
+});
+
+test("a declined confirmation keeps the gate's own reason when it has a code", () => {
+  assert.deepEqual(mapToolExecutionResult({ result: executionResult({ status: "confirmation-denied", errorCode: "OVER_LIMIT", error: "over the limit" }), toolId: "pin_tool" }), {
+    content: "over the limit",
     isError: true,
   });
 });

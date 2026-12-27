@@ -1,3 +1,4 @@
+import { ToolInputError } from "@jini-ai/core";
 import Database from "better-sqlite3";
 import { Kysely, SqliteDialect, sql } from "kysely";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -49,6 +50,7 @@ it("refuses over-cap grants before matching a label", async () => {
   }
   await expect(attachments.keyForLabel?.({ siteId: "a", label: "one" })).rejects.toThrow("over cap");
   await expect(attachments.keysFor({ siteId: "a" })).rejects.toThrow("over cap");
+  await expect(attachments.keysFor({ siteId: "a" })).rejects.toBeInstanceOf(ToolInputError);
 });
 
 it("refuses the attach that would pass the cap and keeps the granted keys readable", async () => {

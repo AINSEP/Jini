@@ -44,7 +44,7 @@ export type NewsletterIssueConfirmationTokenFn = (
 
 /** The one repo read the remove and resend routes make. */
 export interface NewsletterSubscriptionReader {
-  findById(required: { workspaceId: string; id: string }): Promise<NewsletterSubscription | null>;
+  findById(required: { workspaceId: string; id: string }): Promise<(NewsletterSubscription & { status: string }) | null>;
 }
 
 /** The host's subscriber directory, read for one subscriber's mailing address. */

@@ -10,6 +10,8 @@ export function createSqliteAiTraceSink(required: { readonly store: SqliteTraceS
     keepsErrorText: store.errorText === 'redacted',
     record: (event) => store.recordAiTrace({ event }),
     turnStarted: input => store.turnStarted(input),
+    // Same admission and masking as a finished call; the result later updates this row.
+    toolStarted: event => store.recordAiTrace({ event }),
     recordPayload: (input) => store.recordTurnPayload(input),
     flush: () => store.flush({}),
     // The provider's dispose closes the same store; closing twice is a no-op.

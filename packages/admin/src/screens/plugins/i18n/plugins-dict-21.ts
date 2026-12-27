@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_21: Record<string, Record<string, string>> = {
     "Move to trash": "ট্র্যাশে সরান",
     "This plugin is already in the Trash. Restore or delete it there first.": "এই প্লাগইনটি ইতিমধ্যে ট্র্যাশে আছে। প্রথমে সেখান থেকে পুনরুদ্ধার বা মুছে দিন।",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "এটি এই সাইটের সব ওয়ার্কস্পেস থেকে প্লাগইনটি সরিয়ে দেয়। আপনি ৬০ দিনের মধ্যে ট্র্যাশ থেকে এটি পুনরুদ্ধার করতে পারবেন।",
+    "Move \"{name}\" to trash?": "\"{name}\" ট্র্যাশে সরাবেন?",
     "Inspect package files": "প্যাকেজ ফাইল পরীক্ষা করুন",
     Plugins: "প্লাগইন",
     "Loading plugins…": "প্লাগইন লোড হচ্ছে…",

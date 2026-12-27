@@ -331,17 +331,27 @@ function toolChildThreads(c: RecorderCtx, value: unknown): Pick<Extract<AiTraceE
   return childThreads.length === 0 ? {} : { childThreads };
 }
 
-function emitTool(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; errorMessage?: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; childThreads?: unknown; abandoned?: true } }): void {
+function toolCallEvent(c: RecorderCtx, { tool, result }: { tool: PendingTool; result: { content: string | null; errorMessage?: string | null; isError: boolean; endedAt: number | null; failureStage?: unknown; media?: unknown; childThreads?: unknown; abandoned?: true } }): Extract<AiTraceEvent, { kind: 'tool_call' }> {
   const content = result.content ?? '';
   const failureStage = result.isError ? readToolInputFailureStage({ stage: result.failureStage, name: tool.name, content }) : undefined;
   let errorClass: AiToolErrorClass | null = null;
   if (result.isError) errorClass = failureStage ? 'input_validation' : classifyToolError({ content });
-  countTool(c, { tool, isError: result.isError });
   const media = mediaSummary({ media: result.media });
-  record(c, { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
+  return { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
     ...abandonedEvidence(result), ...toolChildThreads(c, result.childThreads),
     ...(tool.bridgeToolUseId ? { bridgeToolUseId: tool.bridgeToolUseId } : {}),
-    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...toolErrorText(c, result), ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media });
+    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...toolErrorText(c, result), ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media };
+}
+
+function emitTool(c: RecorderCtx, args: Parameters<typeof toolCallEvent>[1]): void {
+  countTool(c, { tool: args.tool, isError: args.result.isError });
+  record(c, toolCallEvent(c, args));
+}
+
+// A call waiting on a person would be absent until answered; the final event replaces this one.
+function announceTool(c: RecorderCtx, { tool }: { tool: PendingTool }): void {
+  try { c.sink.toolStarted?.(toolCallEvent(c, { tool, result: { content: null, isError: false, endedAt: null } })); }
+  catch (error) { reportError({ error, onError: c.options.onSinkError }); }
 }
 
 function onStatus(c: RecorderCtx, event: AgentEvent): void {
@@ -401,6 +411,7 @@ function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   ensureTurn(c).toolKeys.add(turnToolKey(tool));
   tools.push(tool);
   c.pending.set(id, tools);
+  announceTool(c, { tool });
 }
 
 function linkToolResult(c: RecorderCtx, { tool, link }: { tool: PendingTool; link: string | null }): PendingTool {

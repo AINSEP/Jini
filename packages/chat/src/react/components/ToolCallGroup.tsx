@@ -25,10 +25,26 @@ export function ToolCallGroup<Row extends ToolDisplayRow>({ rows, renderRow, fai
     <div className="jini-tool-group" data-failed={group.failed ? 'true' : undefined}>
       {failureOnly ? <span className="jini-tool-group__label">{t('A step failed')} </span> : null}
       <ToolGroupToggle group={group} failureOnly={failureOnly} t={t} />
-      {group.open ? <div className="jini-message-tools">{toolRowsForDisplay({ rows, mode: 'collapsed' }, { groupConsecutive: true }).map((calls) =>
-        calls.length === 1 ? renderRow(calls[0]!) : <RepeatedToolCalls key={calls[0]!.id} {...{ calls, renderRow, t }} />)}</div> : null}
+      {group.open ? <GroupRows groups={toolRowsForDisplay({ rows, mode: 'collapsed' }, { groupConsecutive: true })} renderRow={renderRow} t={t} /> : null}
     </div>
   );
+}
+
+/** How many rows an opened group shows before the rest wait behind "Show {count} more". */
+const GROUP_ROW_LIMIT = 10;
+
+/** The opened group's rows. A long turn can make hundreds, so only the first few are drawn at first. */
+function GroupRows<Row extends ToolDisplayRow>({ groups, renderRow, t }: {
+  groups: readonly (readonly Row[])[]; renderRow: (row: Row) => ReactNode; t: ReturnType<typeof useT>;
+}): ReactNode {
+  const [all, setAll] = useState(false);
+  const shown = all ? groups : groups.slice(0, GROUP_ROW_LIMIT);
+  return <div className="jini-message-tools">
+    {shown.map((calls) => calls.length === 1 ? renderRow(calls[0]!) : <RepeatedToolCalls key={calls[0]!.id} {...{ calls, renderRow, t }} />)}
+    {shown.length < groups.length
+      ? <button type="button" className="jini-tool-group__toggle" onClick={() => setAll(true)}>{t('Show {count} more', { count: groups.length - shown.length })}</button>
+      : null}
+  </div>;
 }
 
 function RepeatedToolCalls<Row extends ToolDisplayRow>({ calls, renderRow, t }: {

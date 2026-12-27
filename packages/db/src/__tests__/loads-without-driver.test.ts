@@ -43,7 +43,7 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
       const calls = [];
       const handle = { pragma: p => pragmas.push(p) };
       const returned = m.openSqliteConnection({ filePath: "fake.db", open: ({ filePath }, o) => { calls.push([filePath, o]); return handle; } });
-      return returned === handle && JSON.stringify(calls) === '[["fake.db",{}]]' && JSON.stringify(pragmas) === '["journal_mode = WAL","foreign_keys = ON","busy_timeout = 5000"]';
+      return returned === handle && JSON.stringify(calls) === '[["fake.db",{}]]' && JSON.stringify(pragmas) === '["journal_mode = WAL","synchronous = FULL","foreign_keys = ON","busy_timeout = 5000"]';
     })()`,
   },
   "sql-query": {

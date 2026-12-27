@@ -42,6 +42,7 @@ const PLUGIN_LIFECYCLE_METADATA = {
         "Why won't this plugin enable — is it invalid or incompatible?",
         "Will enabling this plugin change our database schema?",
         "Can you toggle this plugin off?",
+        "Turn off the comments plugin.",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },

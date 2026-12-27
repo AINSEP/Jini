@@ -1,5 +1,4 @@
 import { rowActionName } from "../../core/row-action-name.js";
-import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { humanizeAgentPluginId } from "../../agent-plugins/rules.js";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
 import type { AdminPluginProviderSettingField } from "./api/plugins-api.types.js";
@@ -437,7 +436,8 @@ function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "transl
     { translate = (key) => key }: { translate?: Translate } = {},
   ): PluginRemoveConfirmCopy {
     return {
-      title: `Move "${params.name}" to trash?`,
+      // A function replacement keeps a `$` in the name as it is.
+      title: translate('Move "{name}" to trash?').replace("{name}", () => params.name),
       body: translate("This removes it for all workspaces on this site. You can restore it from the Trash for 60 days."),
     };
   }
@@ -742,7 +742,7 @@ function createPackageFilesRules() {
   function packageFilesRead(query: { data?: PackageFilesListing | undefined; error?: Error | null | undefined }): PackageFilesRead | null {
     if (query.data) return { listing: query.data, error: null };
     if (query.error) {
-      const fallback = `failed to load package files (error ${UNAVAILABLE_ERROR_ID})`;
+      const fallback = 'failed to load package files';
       return { listing: null, error: query.error instanceof PackageFilesReadFailure ? query.error.copy : fallback };
     }
     return null;

@@ -131,7 +131,8 @@
         "How do I disable a plugin we don't want running?",
         "Why won't this plugin enable — is it invalid or incompatible?",
         "Will enabling this plugin change our database schema?",
-        "Can you toggle this plugin off?"
+        "Can you toggle this plugin off?",
+        "Turn off the comments plugin."
       ]
     },
     "approval": {

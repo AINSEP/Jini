@@ -35,3 +35,29 @@ it('carries the signal in daemon, BYOK and AG-UI payloads without adding model p
   expect(agUiBodies[0]?.forwardedProps).toEqual({ agentId: 'a', secretRedacted: true });
   expect(history[0]?.content).toBe('Connect [token removed]');
 });
+
+it('replays earlier tool calls to a BYOK provider ahead of the newest user message', async () => {
+  const bodies: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+  const ports: AssistantTransportPorts = {
+    runsUrl: '/runs', byokTurnUrl: '/byok', byokRunIdPrefix: 'byok:', notices, mintId: () => 'id',
+    projectPrompt: ({ prompt }) => prompt, projectInput: ({ input }) => input,
+    bindRun: () => {}, runBinding: () => undefined, followRun: () => {},
+    acceptRun: async () => { throw new Error('Expected the BYOK transport'); },
+    agUi: createAgUiRunClient({ ports: {
+      endpoint: '/ag-ui', runIdPrefix: 'ag:', customEventNames: { usage: 'usage', status: 'status', extensionPrefix: 'ext:' },
+      mintId: () => 'id', createAgent: () => { throw new Error('Expected the BYOK transport'); },
+    } }, {}),
+    fetch: async (_url, init) => { bodies.push(JSON.parse(String(init?.body))); return new Response('event: done\ndata: {}\n\n'); },
+  };
+  const client = createAssistantTransportClient({ ports }, {});
+  const toolHistory: ChatMessage[] = [
+    { id: 'u1', role: 'user', content: 'Publish it' },
+    { id: 'a1', role: 'assistant', content: 'Published.', events: [{ kind: 'tool_use', id: 't1', name: 'publish_page', input: {} }] },
+    { id: 'u2', role: 'user', content: 'And now?' },
+  ];
+  await client.createAssistantTransport({ options: { getExecutionConfig: () => ({ mode: 'byok', byok: { providerId: 'p', protocol: 'anthropic', baseUrl: '/provider', apiKey: '', model: 'm' }, localCli: { agentId: 'a' } }) } }, {})
+    .startRun({ history: toolHistory, signal: new AbortController().signal }, handlers);
+  const messages = bodies[0]!.messages;
+  expect(messages.slice(0, 2).map(message => message.content)).toEqual(['Publish it', 'Published.']);
+  expect(messages[2]!.content).toMatch(/^## tool history\n[\s\S]*publish_page[\s\S]*\n\n## user\nAnd now\?$/);
+});

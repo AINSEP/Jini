@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_20: Record<string, Record<string, string>> = {
     "Move to trash": "ٹریش میں منتقل کریں",
     "This plugin is already in the Trash. Restore or delete it there first.": "یہ پلگ ان پہلے ہی ٹریش میں ہے۔ پہلے اسے وہاں سے بحال یا حذف کریں۔",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "یہ اسے اس سائٹ کے تمام ورک اسپیسز سے ہٹا دیتا ہے۔ آپ اسے 60 دن تک ٹریش سے بحال کر سکتے ہیں۔",
+    "Move \"{name}\" to trash?": "\"{name}\" کو ٹریش میں منتقل کریں؟",
     "Inspect package files": "پیکیج فائلیں دیکھیں",
     Plugins: "پلگ اِنز",
     "Loading plugins…": "پلگ اِنز لوڈ ہو رہے ہیں…",
