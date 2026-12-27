@@ -1,3 +1,4 @@
+import { selectPluginTokenServers } from "../core/token-sign-in-list.js";
 import type { AgentPluginConnectSignInPort, AgentPluginConnectHost, AgentPluginConnectDeps, AgentPluginConnectOptions, AgentPluginConnectResult, ConnectDeps } from './contracts.js';
 import { resolvePluginScope } from "../lifecycle/host-tools/scope.js";
 import { hasStoredAgentPluginCredential } from './catalog.js';
@@ -166,11 +167,7 @@ async function connectWithoutOAuth(
   },
   { saveToken, ...optional }: AgentPluginConnectOptions = {},
 ): Promise<AgentPluginConnectResult> {
-  const declared = Object.entries(servers).filter((entry): entry is [string, RemoteMcpServerConfig] =>
-    entry[1].type !== "stdio" && entry[1].tokenAuth !== undefined);
-  const direct = declared.filter(([, config]) => !config.loginProxy);
-  // A proxy-only declaration still goes through the token owner for its explicit refusal.
-  const tokens = direct.length ? direct : declared;
+  const tokens = selectPluginTokenServers(servers);
   if (tokens.length === 0) return connectDeclaredApiConnectionOrRefuse(routeDeps, surfaces, ctx, pluginId, optional);
   if (tokens.length > 1) throw new ToolInputError({ message: routeDeps.host.messages.multipleTokenServers({ pluginId }) });
   const [serverKey, config] = tokens[0]!;

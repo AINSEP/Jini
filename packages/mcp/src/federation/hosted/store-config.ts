@@ -68,12 +68,8 @@ async function resolveHttpTarget(
   ports: HostedMcpStorePorts,
   headerBinding: Extract<Awaited<ReturnType<typeof openExternalMcpEnv>>, { ok: true }>["headerBinding"],
 ): Promise<{ readonly ok: true; readonly target: ExternalMcpServerTarget } | { readonly ok: false; readonly failure: ExternalMcpConfigFailure }> {
-  // A target edit can carry the sealed envelope, but only the original endpoint can use it.
-  if (headerBinding && headerBinding.url !== record.url) {
-    return externalMcpFailure({ record, reason: "the request headers were saved for a different MCP endpoint" });
-  }
+  const endpoint = resolveHttpEndpoint({ record, authMode, ports, headerBinding });
   const configuredHeaders = headerBinding?.headers ?? {};
-  const endpoint = resolveHttpEndpoint(record, headerBinding ? "static_env" : authMode, ports);
   // Recheck the endpoint before constructing a bearer supplier for a saved row.
   if (!endpoint.ok) return endpoint;
   const authorization = await resolveHostedAuthorization({ record, authMode, oauth, staticAccessToken, ports });
@@ -106,10 +102,18 @@ async function resolveHostedAuthorization(
   return failure === null ? { ok: true as const, bearer, shared: token.shared === true } : externalMcpFailure({ record, reason: failure });
 }
 
-function resolveHttpEndpoint(record: ExternalMcpServerRecord, authMode: ExternalMcpAuthMode, ports: HostedMcpStorePorts) {
+function resolveHttpEndpoint(
+  { record, authMode, ports, headerBinding }: { record: ExternalMcpServerRecord; authMode: ExternalMcpAuthMode;
+    ports: HostedMcpStorePorts; headerBinding: Extract<Awaited<ReturnType<typeof openExternalMcpEnv>>, { ok: true }>["headerBinding"] },
+  _options = {},
+) {
   if (!record.url) return externalMcpFailure({ record, reason: "no URL is configured to reach it" });
+  // A target edit can carry the sealed envelope, but only the original endpoint can use it.
+  if (headerBinding && headerBinding.url !== record.url) {
+    return externalMcpFailure({ record, reason: "the request headers were saved for a different MCP endpoint" });
+  }
   try {
-    assertRemoteMcpUrlPolicy(record.url, authMode, ports);
+    assertRemoteMcpUrlPolicy(record.url, headerBinding ? "static_env" : authMode, ports);
     return { ok: true as const, url: record.url };
   } catch {
     // A saved approval may have been revoked. Do not expose the URL or resolve a remote token.

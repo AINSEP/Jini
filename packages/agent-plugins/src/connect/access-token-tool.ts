@@ -1,3 +1,4 @@
+import { selectPluginTokenServers } from "../core/token-sign-in-list.js";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 import type { SurfaceCardSecretForm, SurfaceCardSecretRun as SecretCardRun, SurfaceCardsPort } from "@jini-ai/core/contracts/cards";
 import { adaptLegacyAuthorize, requireToolPermission, type LegacyToolAuthorizeFn as AuthorizeFn } from "@jini-ai/core";
@@ -187,15 +188,10 @@ export async function resolveTarget(
   const plugin = await routeDeps.resolveInstalledPlugin(pluginId);
   if (!plugin) throw new ToolInputError({ message: routeDeps.messages.notInstalled({ pluginId }) });
 
-  const declared = Object.entries(plugin.servers).flatMap(([serverKey, config]) =>
-    config.type !== "stdio" && config.tokenAuth ? [{ serverKey, config: config as TokenAuthTarget["config"] }] : [],
-  );
-  const available = declared.filter(({ config }) => !config.loginProxy);
-  // If only an excluded proxy exists, provisioning reports its reason before the key card opens.
-  const candidates = available.length ? available : declared;
+  const candidates = selectPluginTokenServers(plugin.servers);
   if (candidates.length === 0) throw new ToolInputError({ message: routeDeps.messages.noTokenSignIn({ pluginId }) });
   if (candidates.length > 1) throw new ToolInputError({ message: routeDeps.messages.multipleTokenSignIns({ pluginId }) });
-  const [{ serverKey, config }] = candidates as [(typeof candidates)[number]];
+  const [serverKey, config] = candidates[0]!;
   const connectionId = deriveAgentPluginConnectionId({ serverKey });
   if (!connectionId) throw new ToolInputError({ message: routeDeps.messages.serverNotSetUp({ pluginId, serverKey }) });
 

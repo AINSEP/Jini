@@ -8,7 +8,7 @@ import type { ResolvedOAuthFields } from "./store-oauth-fields.js";
 import { EXTERNAL_MCP_VAULT_VERSION, openExternalMcpOAuthPayload, sealExternalMcpOAuthPayload, sealExternalMcpVaultPayload } from "./vault.js";
 import type { Identity, OpenDeps, SealDeps } from "./vault.js";
 import type { ExternalMcpAuthMode, ExternalMcpConfigFailure, ExternalMcpOAuthTokenResolverPort, ExternalMcpSealedOAuthPayload, ExternalMcpServerRecord, ExternalMcpTransport, SaveExternalMcpServerInput, SealedExternalMcpOAuth } from "@jini-ai/core/contracts/hosted-mcp";
-import type { SealedSecret } from "@jini-ai/core/contracts/vault";
+import type { SealedSecret, VaultMeta } from "@jini-ai/core/contracts/vault";
 import type { HostedMcpStorePorts } from "./store-ports.js";
 
 /**
@@ -144,12 +144,8 @@ export async function sealExternalMcpHeaders(
   if (Object.keys(requestHeaders).length === 0) return { ...common, sealedEnv: null };
   // The LAN HTTP exception is only for credential-free requests.
   assertRemoteMcpUrlPolicy(url, "static_env", deps);
-  try {
-    const sealedEnv = await sealExternalMcpVaultPayload({ deps, identity, kind: "mcp-env", payload: { requestHeaders, url } });
-    return { ...common, sealedEnv };
-  } catch {
-    throw new ExternalMcpSecretStoreUnconfiguredError(deps.credential.messages.storage);
-  }
+  const sealedEnv = await sealConnectionEnvironment({ deps, identity, payload: { requestHeaders, url } });
+  return { ...common, sealedEnv };
 }
 
 async function sealFreshExternalMcpEnv(
@@ -161,13 +157,19 @@ async function sealFreshExternalMcpEnv(
   const envNames = Object.keys(env);
   if (envNames.length === 0) return { sealedEnv: null, envNames, aadVersion: EXTERNAL_MCP_VAULT_VERSION };
 
+  const sealedEnv = await sealConnectionEnvironment({ deps, identity, payload: env });
+  return { sealedEnv, envNames, aadVersion: EXTERNAL_MCP_VAULT_VERSION };
+}
+
+/** Use the same safe store error for both payloads because a sealer can echo plaintext. */
+async function sealConnectionEnvironment(
+  { deps, identity, payload }: { deps: SealDeps; identity: Identity; payload: VaultMeta },
+  _options = {},
+): Promise<SealedSecret> {
   try {
-    const sealedEnv = await sealExternalMcpVaultPayload({ deps, identity, kind: "mcp-env", payload: env });
-    return { sealedEnv, envNames, aadVersion: EXTERNAL_MCP_VAULT_VERSION };
+    return await sealExternalMcpVaultPayload({ deps, identity, kind: "mcp-env", payload });
   } catch {
-    throw new ExternalMcpSecretStoreUnconfiguredError(
-      deps.credential.messages.storage,
-    );
+    throw new ExternalMcpSecretStoreUnconfiguredError(deps.credential.messages.storage);
   }
 }
 

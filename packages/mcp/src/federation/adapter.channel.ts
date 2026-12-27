@@ -1,3 +1,5 @@
+import { bestEffort } from "@jini-ai/core/errors/idioms";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { redactSecrets as redactExactSecrets } from "@jini-ai/core";
 import { buildInitializeParams, drainToolsList, type JsonRpcResponse, McpProtocolError, parseCallToolResult } from "./mcp-protocol.js";
 import type { FederationMessages } from "./messages.js";
@@ -6,6 +8,13 @@ import { scrubFederatedResponseValue } from "./result-secrets.js";
 
 /** Also bound complete frames passed by streaming transports. */
 const MAX_INBOUND_MESSAGE_BYTES = 4 * 1024 * 1024;
+
+const cleanupLogger = createConsoleLogger({ prefix: "[mcp-federation]" });
+
+/** Cleanup cannot replace a handshake or request failure, and native errors may quote credentials. */
+export function cleanupMcpTransport(required: { work: () => unknown; step: string }, _options = {}): Promise<void> {
+  return bestEffort({ ...required, logger: { warn: ({ message }) => cleanupLogger.warn({ message }) } });
+}
 
 /**
  * A connected MCP client session over one {@link McpStdioChannel}.
@@ -199,7 +208,7 @@ export async function connectMcpStdioSession(deps: { channel: McpStdioChannel; r
     await session.initialize();
   } catch (error) {
     // A failed handshake must not leave a child process parented to the daemon forever.
-    await session.close({}).catch(() => undefined);
+    await cleanupMcpTransport({ work: () => session.close({}), step: "Close the MCP channel after initialization" });
     throw error;
   }
   return session;

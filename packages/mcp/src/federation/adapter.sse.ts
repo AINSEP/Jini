@@ -2,7 +2,7 @@ import { decodeSseFrames } from "@jini-ai/core/primitives";
 import type { McpBearerTokenSupplier } from "./adapter.http.js";
 import type { FederationMessages } from "./messages.js";
 import type { McpClientInfo, McpHttpLaunchSpec, McpSessionPort, McpStdioChannel } from "./ports.js";
-import { connectMcpStdioSession } from "./adapter.channel.js";
+import { cleanupMcpTransport, connectMcpStdioSession } from "./adapter.channel.js";
 
 const MAX_FRAME_CHARS = 4 * 1024 * 1024;
 const MAX_PENDING_POSTS = 64;
@@ -57,7 +57,7 @@ async function* streamChunks(body: ReadableStream<Uint8Array>, signal: AbortSign
       yield chunk.value;
     }
   } finally {
-    void reader.cancel().catch(() => {});
+    void cleanupMcpTransport({ work: () => reader.cancel(), step: "Cancel the MCP SSE reader" });
     reader.releaseLock();
   }
 }
@@ -69,12 +69,12 @@ async function openReceiveStream(
   const response = await deps.fetch(deps.spec.url, { headers: { ...Object.fromEntries(headers), accept: "text/event-stream" }, signal, redirect: "error" });
   // The method and content type are part of the transport contract; never read an arbitrary error body.
   if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
+    void cleanupMcpTransport({ work: () => response.body?.cancel(), step: "Cancel the refused MCP SSE response" });
     throw new SseStreamError(`the MCP SSE stream returned HTTP ${response.status}`);
   }
   const mediaType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (!response.body || mediaType !== "text/event-stream") {
-    void response.body?.cancel().catch(() => {});
+    void cleanupMcpTransport({ work: () => response.body?.cancel(), step: "Cancel the refused MCP SSE response" });
     throw new SseStreamError("the MCP SSE server did not return an event stream");
   }
   return response.body;
@@ -133,9 +133,9 @@ function createSseChannel(
       // Launch the initialized notification before the first tools/list request.
       const deadline = AbortSignal.any([controller.signal, AbortSignal.timeout(deps.requestTimeoutMs), ...(signal ? [signal] : [])]);
       writes = writes.then(() => postMessage({ deps, headers, bearer, endpoint, message, signal: deadline }))
-        .catch(() => {
+        .catch(error => {
           // A cancelled call need not close the receive stream for other calls.
-          if (!signal?.aborted) close("the MCP SSE message request failed");
+          if (!signal?.aborted) close(sseFailureReason(error, "could not send a message to the saved MCP SSE endpoint"));
         })
         .finally(() => { pendingPosts -= 1; });
     },
@@ -150,7 +150,7 @@ function createSseChannel(
   const timeout = setTimeout(() => close("the MCP SSE message endpoint was not announced before the connection timed out"), deps.requestTimeoutMs);
   void readStream({ deps, headers, signal: controller.signal, endpoint: resolveEndpoint, onMessage: message => onMessage({ message }) }).then(
     () => close("the MCP SSE stream ended"),
-    error => close(error instanceof SseStreamError ? error.message : "the MCP SSE stream could not be established or was interrupted"),
+    error => close(sseFailureReason(error, "the MCP SSE stream could not be established or was interrupted")),
   );
   return { channel, ready: endpoint.finally(() => clearTimeout(timeout)) };
 }
@@ -169,7 +169,12 @@ async function postMessage(
   const response = await deps.fetch(url, { method: "POST", headers: { ...Object.fromEntries(headers), "content-type": "application/json" }, body: message, signal, redirect: "error" });
   // Replies arrive on the receive stream. The POST response body is never needed.
   await response.body?.cancel();
-  if (!response.ok) throw new Error("the MCP SSE message was refused");
+  if (!response.ok) throw new SseStreamError(`the MCP SSE message endpoint returned HTTP ${response.status}`);
+}
+
+/** Only this adapter's own errors carry messages that are safe to report. */
+function sseFailureReason(error: unknown, fallback: string): string {
+  return error instanceof SseStreamError ? error.message : fallback;
 }
 
 /** Reuse the bidirectional session's handshake, request matching, and bounded tool discovery. */
