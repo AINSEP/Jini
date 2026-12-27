@@ -38,7 +38,14 @@ export function isComputerTool(value: string): value is ComputerTool {
   return Object.hasOwn(computerTools, value);
 }
 export const computerToolEntries = Object.entries(computerTools) as [ComputerTool, typeof computerTools[ComputerTool]][];
-export const computerMcpTools = () => computerToolEntries.map(([operation, tool]) => ({
-  name: 'computer_' + operation, description: tool.description, inputSchema: z.toJSONSchema(tool.input),
+type ComputerToolsTable = Readonly<Record<ComputerTool, {
+  description: string;
+  input: z.ZodType;
+  read: boolean;
+}>>;
+
+/** A host table supplies descriptions. The built-in table defines operations, validation and read-only hints. */
+export const computerMcpTools = (tools: ComputerToolsTable = computerTools) => computerToolEntries.map(([operation, tool]) => ({
+  name: 'computer_' + operation, description: tools[operation].description, inputSchema: z.toJSONSchema(tool.input),
   annotations: { readOnlyHint: tool.read },
 }));

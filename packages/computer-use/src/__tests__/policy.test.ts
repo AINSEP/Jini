@@ -36,7 +36,7 @@ describe('screens and apps that are never operated', () => {
   const field = fakeElement('e', 'AXTextField', 'Draft', { textEntry: true });
   const type = (screen: ComputerSnapshot, target = app) => targetElement({ snapshot: screen, id: 'e', operation: 'type', app: target });
 
-  it.each(['Sign in', 'Checkout', 'System Settings', 'ｐａｓｓｗｏｒｄ'])('hands off on the protected title %s', (title) => {
+  it.each(['Sign in', 'Checkout', 'System Settings', 'ｐａｓｓｗｏｒｄ', 'Recycle Bin'])('hands off on the protected title %s', (title) => {
     expect(requiresComputerHandoff(snapshot([field], { title }))).toBe(true);
     expect(type(snapshot([field], { title }))).toBeUndefined();
   });
