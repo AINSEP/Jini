@@ -57,7 +57,8 @@ function shiftFormulas(
   eachFormula(grid, (formula, sheetId, cell) => {
     const own = grid.sheets![sheetId]!.name!;
     return mapCellReferences(formula, (sheet, points) => {
-      if (!sameName(sheet ?? own, target)) return undefined;
+      // A bracketed workbook qualifier points outside this workbook.
+      if (sheet?.includes('[') || !sameName(sheet ?? own, target)) return undefined;
       const kept = shiftPoints(points, span);
       if (kept) return kept;
       if (!allowBrokenReferences) invalid(`Formulas on "${own}" use only ${span.axis}s being deleted. Change them before deleting.`);

@@ -4,7 +4,7 @@ import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
 import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import ExcelJS from 'exceljs';
 import { describe, expect, it, vi } from 'vitest';
-import { bounds, patchWorkbook, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookContent, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
+import { bounds, patchWorkbook, readRange, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookContent, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
 import type { ArtifactRef } from '../src/export.js';
 import type { SourceRef } from '../src/storage.js';
 import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
@@ -309,6 +309,29 @@ describe('spreadsheet compatibility', () => {
     const read = tools.find(tool => tool.id === 'sheet.read_range')!;
     expect(await read.execute({}, caller)).toMatchObject({ sheet: 'Sheet1', range: 'B2', values: [[18]] });
   });
+});
+
+function formulaAcrossTabs(formula: string): WorkbookContent {
+  return { kind: 'Spreadsheet', charts: [], workbook: { format: 'xlsx', worksheets: [
+    { name: 'Budget', rows: 5, columns: 5, cells: [{ row: 4, column: 4, value: 9 }] },
+    { name: 'Report', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: null, formula }] },
+  ] } };
+}
+
+it.each([
+  { patch: { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:1' } as const, local: 'E4' },
+  { patch: { op: 'sheet.delete_columns', sheet: 'Budget', columns: 'A:A' } as const, local: 'D5' },
+])('keeps external workbook references unchanged during $patch.op', async ({ patch, local }) => {
+  const external = "[Book.xlsx]Budget!E5+'[Other Book.xlsx]Budget'!E5";
+  const content = formulaAcrossTabs(`=${external}+Budget!E5`);
+  const next = await patchWorkbook(content, patch);
+  expect(readRange(next, 'Report', 'A1').values).toEqual([[{ value: null, formula: `=${external}+Budget!${local}` }]]);
+});
+
+it('shrinks a range with the same sheet qualifier on both endpoints', async () => {
+  const content = formulaAcrossTabs('=SUM(Budget!A1:Budget!A5)');
+  const next = await patchWorkbook(content, { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:1' });
+  expect(readRange(next, 'Report', 'A1').values).toEqual([[{ value: null, formula: '=SUM(Budget!A1:Budget!A4)' }]]);
 });
 
 function ownedWorkbook(): WorkbookContent {
