@@ -62,6 +62,11 @@ test("unreadable input alone preserves the existing surface policy", () => {
   expect(classifyToolCallApproval({ ...call, toolName: "send_email" })).toMatchObject({ unreadable: true, confirmation: "confirm", reason: "outbound" });
 });
 
+test("an ordinary write stays a change even when its remote hint says read-only", () => {
+  const settings = { ...DEFAULT_APPROVAL_CARDS, toolChanges: true };
+  expect(classifyToolCallApproval({ toolName: "create_record", args: {}, annotations: { readOnlyHint: true }, settings }).reason).toBe("toolChanges");
+});
+
 test("deep SQL still detects deletion and read-only SQL stays direct", () => {
   let args: Record<string, unknown> = { sql: "DELETE FROM records" };
   for (let i = 0; i < 8; i++) args = { next: args };

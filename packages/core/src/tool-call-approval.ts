@@ -237,9 +237,11 @@ function unknownDecision(call: Call): Decision {
 }
 
 function isReadCall(call: Call, parts: readonly string[]): boolean {
-  if (call.effect === "read" || call.annotations?.readOnlyHint === true || parts.some(part => READ.has(part))) return true;
-  // Read-only SQL remains direct even when a connector describes the executor as a write.
-  return SQL_ACTION.test(parts.join("_")) && isReadOnlySql(call.args);
+  if (call.effect === "read" || parts.some(part => READ.has(part))) return true;
+  // The statement distinguishes reads from writes for a generic query executor.
+  if (SQL_ACTION.test(parts.join("_"))) return isReadOnlySql(call.args);
+  // A remote hint cannot turn an identifiable ordinary write into a read.
+  return call.annotations?.readOnlyHint === true && !parts.some(part => ORDINARY_WRITE.has(part));
 }
 
 function fallbackDecision(call: Call, parts: readonly string[]): Decision {
