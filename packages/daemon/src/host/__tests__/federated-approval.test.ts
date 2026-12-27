@@ -210,7 +210,7 @@ it('wires host review before catalogFor and requests approval for an unclassifie
     method: 'POST', headers: { authorization: `Bearer ${unknownToken}`, 'content-type': 'application/json' },
     body: JSON.stringify({ runId: unknown.runId, toolUseId: 'one', toolId: 'site.action', input: {} }),
   }));
-  expect(refused.ok).toBe(true);
+  expect(refused.status).toBe(403);
   expect(onConfirm).toHaveBeenCalledTimes(1);
   expect(remote.execute).not.toHaveBeenCalled();
   await finish(make.mock.calls[0]![0].lifecycle, reviewed.runId);

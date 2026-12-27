@@ -51,7 +51,7 @@ export async function approveUnclassifiedTool({ args, descriptor, execute, signa
   args: Parameters<ToolExecutor['execute']>[0]; descriptor: ToolDescriptor; execute: ExecutorExecute; signal: AbortSignal;
 }) {
   // Scheduled calls have no person to answer an unknown action's card.
-  if (args.run.scheduled === true) {
+  if (args.run.unattended === true || args.run.scheduled === true) {
     throw new ToolInputError({ message: 'This remote action needs approval. Run it from a chat where someone can approve it.' });
   }
   const registry = createToolRegistry({});

@@ -4,6 +4,7 @@ import { compactCommandDescription } from '@jini-ai/core/tool-command-validation
 import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
 import { createRoutingToolExecutor } from '../routing-tool-executor.js';
 import type { ExecutorExecute, ToolExecutor } from '../tool-executor-types.js';
+import { needsAttendedApproval } from '../tool-executor-invocation.js';
 import { commandFailure } from '../tool-command-validation.js';
 import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
@@ -97,6 +98,10 @@ function scopedExecutor(
       if (!descriptor) throw new ToolInputError({ message: 'This tool is not available for this run.' });
       if (principalIsReadOnlyConstrained({ principal: args.principal }) && !isReadOnlyTool({ descriptor })) {
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
+      }
+      // A remote adapter cannot weaken the host's known consent requirements.
+      if (args.run.unattended && needsAttendedApproval(descriptor)) {
+        throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
       }
       // The retained view and caller signal both cancel an approval and its dispatch.
       if (unclassified.has(args.toolId)) {

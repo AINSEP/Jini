@@ -40,6 +40,8 @@ export interface RunRef {
   readonly id: string;
   /** Trusted host run scope. Never populated from model arguments. */
   readonly scheduled?: true;
+  /** Set by the run owner when no person is available to answer new cards. */
+  readonly unattended?: true;
   readonly spendGate?: ToolSpendGate;
   /** Calls approved together with the schedule. Read only on a `scheduled` run. */
   readonly actionGate?: ToolActionGate;
