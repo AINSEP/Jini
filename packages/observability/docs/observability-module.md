@@ -469,5 +469,8 @@ earlier build during a rollback. The current mounter requires the host authoriza
 ```
 
 Earlier builds used different retention defaults. The previous app opener documented the reason:
-“A host's own trace file keeps more history than `openDefaultLocalTrace`, so builds can be compared.”
+```ts
+/** A host's own trace file keeps more history than `openDefaultLocalTrace`, so builds can be compared. */
+```
+
 The two openers now share the same defaults.
