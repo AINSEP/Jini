@@ -16,7 +16,8 @@ const event = {
 const respond = data => Response.json(data);
 
 test('lists expanded timed and all-day events, excluding cancellations and preserving pagination', async () => {
-  const allDay = { ...event, id: 'second', start: { date: '2026-12-20' }, end: { date: '2026-12-21' } };
+  const allDay = { ...event, id: 'second', start: { date: '2026-12-20', timeZone: 'Asia/Tokyo' },
+    end: { date: '2026-12-21' } };
   const result = await listEvents({ ...window, calendarId: 'me@example.org', limit: 2, pageToken: 'next+page' }, {
     token,
     fetch: async (url, options) => {
@@ -37,7 +38,8 @@ test('lists expanded timed and all-day events, excluding cancellations and prese
       { calendarId: 'me@example.org', eventId: 'abcde', etag: '"version1"', title: 'Review',
         start: timeMin, end: timeMax, allDay: false, location: '', status: 'confirmed', transparency: 'opaque' },
       { calendarId: 'me@example.org', eventId: 'second', etag: '"version1"', title: 'Review',
-        start: '2026-12-20', end: '2026-12-21', allDay: true, location: '', status: 'confirmed', transparency: 'opaque' },
+        start: '2026-12-20', end: '2026-12-21', allDay: true, timeZone: 'Asia/Tokyo',
+        location: '', status: 'confirmed', transparency: 'opaque' },
     ],
   });
 });

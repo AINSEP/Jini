@@ -172,12 +172,13 @@ test('SQLite changes one exception at the expected revision and persists the res
   assert.deepEqual(restored.exceptions, series.exceptions);
 });
 
-test('all-day timestamps never persist an event zone', async t => {
+test('all-day dates and their zone survive a SQLite round trip', async t => {
   const db = database(t);
-  const store = createSqliteCalendarStore({ db, workspaceId: 'A' });
-  const saved = await store.create({ event: { ...day, timeZone: 'Asia/Tokyo' } });
-  assert.equal(Object.hasOwn(saved, 'timeZone'), false);
-  assert.equal(db.prepare('SELECT time_zone FROM agent_plugin_calendar_events').get().time_zone, null);
+  const open = () => createSqliteCalendarStore({ db, workspaceId: 'A' });
+  const event = { ...day, timeZone: 'Asia/Tokyo' };
+  const saved = await open().create({ event });
+  assert.equal(db.prepare('SELECT time_zone FROM agent_plugin_calendar_events').get().time_zone, event.timeZone);
+  assert.deepEqual(await open().get({ id: saved.id }), { ...saved, ...event });
 });
 
 test('migrates a version-one database and restores only the matching workspace tombstone', async t => {
