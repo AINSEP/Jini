@@ -56,6 +56,20 @@ describe('createJsonEventStreamHandler (opencode 2.x)', () => {
     });
   });
 
+  it('reports retries and background waits without forwarding raw upstream details', () => {
+    expect(feed([
+      { type: 'retry', ...envelope, attempt: 2, nextRetryAt: 10, error: { message: 'provider detail' } },
+      { type: 'background_wait', ...envelope, jobs: [{ id: 'job', kind: 'codemode', title: 'private title' }] },
+      { type: 'retry', ...envelope, attempt: 'unknown' },
+      { type: 'background_wait', ...envelope },
+    ])).toEqual([
+      { type: 'status', label: 'Retrying', detail: 'Attempt 2' },
+      { type: 'status', label: 'Waiting for background work', detail: '1 pending' },
+      { type: 'status', label: 'Retrying' },
+      { type: 'status', label: 'Waiting for background work' },
+    ]);
+  });
+
   it('keeps reading the step, text and error frames', () => {
     const events = feed([
       { type: 'step_start', ...envelope, part: { id: 'prt_s', ...partBase, type: 'step-start', snapshot: 'abc' } },
