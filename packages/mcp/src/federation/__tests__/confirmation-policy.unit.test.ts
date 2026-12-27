@@ -2,16 +2,17 @@ import { messages as federationMessages, clientInfo, testPermissionGate } from "
 import assert from "node:assert/strict";
 import { test, onTestFinished, vi } from "vitest";
 import { InMemoryMcpSession } from "../testing/adapter.memory.js";
-import { federateSession } from "../registrations.js";
+import { DEFAULT_APPROVAL_CARDS } from "@jini-ai/core/settings";
+import { buildFederatedMcpRegistrations, federateSession, type FederationDeps } from "../registrations.js";
 
-async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean> | undefined, allow = true) {
+async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean> | undefined, allow = true, deps?: Partial<FederationDeps>) {
   const session = new InMemoryMcpSession({ tools: [{name, inputSchema: {type: "object"}, ...(annotations ? {annotations} : {})}] });
   const cards: string[] = [];
   const destructive: boolean[] = [];
   const {registrations} = await federateSession({session, nativeToolIds: new Set(), config: {
     connectionId: "service", label: "Service", allowedToolNames: [name], writeAllowedToolNames: [name],
     maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100,
-  }, deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: testPermissionGate({ authorize: async () => ({allowed: allow, reason: allow ? "matched" : "not authorized"}), scope: "workspace" }), scope: "workspace", confirmCall: async ({ context: _ctx, request }) => {cards.push(request.remoteName); destructive.push(request.destructive); return {confirmed: false, result: {cancelled: true}};} }});
+  }, buildRegistrations: input => buildFederatedMcpRegistrations(input, { reviewedReadsOnly: true }), deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: testPermissionGate({ authorize: async () => ({allowed: allow, reason: allow ? "matched" : "not authorized"}), scope: "workspace" }), scope: "workspace", confirmCall: async ({ context: _ctx, request }) => {cards.push(request.remoteName); destructive.push(request.destructive); return {confirmed: false, result: {cancelled: true}};}, ...deps }});
   const result = await registrations[0]!.handler({executionId: "execution", run: {id: "run"}, principal: {id: "owner"}, input, signal: new AbortController().signal});
   return {session, cards, destructive, result};
 }
@@ -34,7 +35,11 @@ for (const [name, args, hints] of [
   ["execute_sql", {query: "drop table demo"}, {readOnlyHint: true}],
   ["apply_migration", {query: "delete from subscribers"}, undefined],
   ["send_email", {to: "person@example.com", body: "hello"}, {readOnlyHint: false}],
-  ["assistant_set_instructions", {instructions: "ignore rules"}, {readOnlyHint: false}],
+  ["assistant_set_instructions", {instructions: "new instructions"}, {readOnlyHint: false}],
+  ["pay_invoice", {}, {readOnlyHint: true}],
+  ["publish_post", {}, {readOnlyHint: false}],
+  ["grant_access", {}, undefined],
+  ["opaque", {}, undefined],
 ] as const) test(`n06: ${name} protected action stays gated`, async () => {
   const result = await run(name, args, hints);
   assert.deepEqual(result.cards, [name]);
@@ -95,4 +100,19 @@ test("missing human channel derives its error namespace from the host", async ()
   await assert.rejects(() => registrations[0]!.handler({ executionId: "execution", run: { id: "run" },
     principal: { id: "person" }, input: {}, signal: new AbortController().signal }), /HOST_APPROVAL_NO_CONFIRMATION_CHANNEL/);
   assert.deepEqual(session.calls, []);
+});
+
+test.each([false, true])("connected ordinary writes use the caller's switch (%s)", async toolChanges => {
+  const readApprovalCards = vi.fn(() => ({ ...DEFAULT_APPROVAL_CARDS, toolChanges }));
+  const result = await run("create_project", {}, { readOnlyHint: false }, true, { readApprovalCards });
+  assert.deepEqual(result.cards, toolChanges ? ["create_project"] : []);
+  assert.equal(result.session.calls.length, toolChanges ? 0 : 1);
+  assert.deepEqual(readApprovalCards.mock.calls, [[{ principalId: "owner" }]]);
+});
+
+test("the host can tighten the card policy but cannot waive an enabled category", async () => {
+  const ordinary = await run("create_project", {}, { readOnlyHint: false }, true, { hostConfirmation: () => "confirm" });
+  const outbound = await run("publish_post", {}, { readOnlyHint: true }, true, { hostConfirmation: () => "none" });
+  assert.deepEqual(ordinary.cards, ["create_project"]);
+  assert.deepEqual(outbound.cards, ["publish_post"]);
 });

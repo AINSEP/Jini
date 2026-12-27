@@ -1,4 +1,5 @@
-import { createToolRegistry, type LegacyToolAuthorizeFn, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
+import { DEFAULT_APPROVAL_CARDS, type ReadApprovalCards } from '@jini-ai/core/settings';
+import { authorizeToolInvocation, createToolRegistry, type LegacyToolAuthorizeFn, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { buildPluginContributionToolRegistrations, createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
 import { expect, it, vi } from 'vitest';
 import { createIssuedTokenMemories } from '../../lifecycle/tools/capabilities.js';
@@ -9,7 +10,7 @@ import type { AgentPluginExecutableRuntimeHost, ApplyAgentPluginApproval, ApplyA
 const inputSchema = { type: 'object', properties: {}, additionalProperties: false };
 const statusId = 'p_sync__status';
 const purgeId = 'p_sync__purge';
-function tool(name: string, effect: 'read' | 'destructive'): LoadedAgentPluginTool {
+function tool(name: string, effect: 'read' | 'write' | 'destructive'): LoadedAgentPluginTool {
   return { pluginId: 'sync', descriptor: { name, effect, description: `Sync ${name}`, module: 'fixture.mjs', inputSchema },
     module: { invoke: () => ({ effect }), ...(effect === 'read' ? {} : { describeAffectedResources: () => ['Archive records'] }) },
   };
@@ -71,6 +72,36 @@ it('projects real contributions, adds confirmation only to destructive tools and
     expect(f.registry.has({ toolId: statusId })).toBe(true);
   } finally { runtime.dispose(); }
   expect(f.registry.list({})).toEqual([]);
+});
+
+it.each([
+  ['update_record', {}, DEFAULT_APPROVAL_CARDS, false, false],
+  ['update_record', {}, { ...DEFAULT_APPROVAL_CARDS, toolChanges: true }, true, false],
+  ['send_email', {}, DEFAULT_APPROVAL_CARDS, true, false],
+  ['execute_tool', { action: 'publish_post' }, DEFAULT_APPROVAL_CARDS, true, false],
+  ['update_record', {}, DEFAULT_APPROVAL_CARDS, true, true],
+  ['update_record', {}, { ...DEFAULT_APPROVAL_CARDS, spending: false }, false, true],
+] as const)('uses the live rule for %s with input %j and keeps write metadata', async (name, input, settings, asks, spends) => {
+  const f = fixture();
+  const source = tool(name, 'write');
+  f.loadContributions.mockResolvedValueOnce({ items: [{ ...source, descriptor: {
+    ...source.descriptor, inputSchema: { type: 'object', properties: { action: { type: 'string' } } },
+    ...(spends ? { sideEffects: 'spends-money' as const } : {}),
+  } }], refusals: [] });
+  const readApprovalCards = vi.fn<ReadApprovalCards>(() => settings);
+  const runtime = await registerAgentPluginExecutableTools({ ...f.options, readApprovalCards });
+  try {
+    const toolId = `p_sync__${name}`;
+    const ctx = { executionId: 'exec', principal: { id: 'operator' }, run: { id: 'run' }, input, signal: new AbortController().signal };
+    const call = await authorizeToolInvocation({ registry: f.registry, toolId, principal: ctx.principal, run: ctx.run, input });
+    expect(call?.decision).toBe('allow');
+    if (call?.decision !== 'allow') throw new Error('write tool was not admitted');
+    expect(call.descriptor).toMatchObject({ readOnly: false, sideEffects: spends ? 'spends-money' : 'mutates-durable-state' });
+    expect(await call.handler(ctx)).toEqual({ effect: 'write' });
+    expect(f.confirmationResults).toHaveLength(asks ? 1 : 0);
+    expect(f.withExtensionApprovalPolicy.mock.calls[0]?.[0].family).toBe('agent-plugin-write');
+    expect(readApprovalCards.mock.calls).toEqual([[{ principalId: 'operator' }]]);
+  } finally { runtime.dispose(); }
 });
 
 it('registers updated manifest discovery without granting plugin-authored approval or caller scope', async () => {

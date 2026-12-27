@@ -110,7 +110,25 @@ describe("federatedCallConfirmationForAction truth table", () => {
     ["email_send", undefined, {}, "confirm"],
     ["post_message", undefined, {}, "confirm"],
     ["publish_newsletter", undefined, {}, "confirm"],
-    ["post_comment", undefined, {}, "none"],
+    ["post_comment", undefined, {}, "confirm"],
+    ["publish_post", undefined, {}, "confirm"],
+    ["publishPost", { readOnlyHint: true }, {}, "confirm"],
+    ["create_post_draft", undefined, {}, "none"],
+    ["get_post", undefined, {}, "none"],
+    ["pay_invoice", undefined, {}, "confirm"],
+    ["buy_item", undefined, {}, "confirm"],
+    ["charge_card", undefined, {}, "confirm"],
+    ["checkout", undefined, {}, "confirm"],
+    ["refund_order", undefined, {}, "confirm"],
+    ["transfer_funds", undefined, {}, "confirm"],
+    ["place_order", undefined, {}, "confirm"],
+    ["get_transfer_status", undefined, {}, "none"],
+    ["get_order", undefined, {}, "none"],
+    ["update_order", undefined, {}, "none"],
+    ["signIn", undefined, {}, "confirm"],
+    ["get_sign_in_status", undefined, {}, "none"],
+    ["update_permissions", undefined, {}, "confirm"],
+    ["update_preferences", undefined, {}, "none"],
     // hyphenated names tokenize like snake_case (Resend's MCP server names its tools this way)
     ["send-email", undefined, {}, "confirm"],
     ["send-broadcast", undefined, {}, "confirm"],
@@ -178,7 +196,7 @@ describe("name-heuristic gaps (reported, not fixed)", () => {
 
   test("removal verbs outside the vocabulary (erase, wipe) run without a card when the remote omits hints (reported, not fixed)", () => {
     for (const remoteName of ["erase_bucket", "wipe_project"]) {
-      expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("none");
+      expect(federatedCallConfirmationForAction({ remoteName, annotations: { readOnlyHint: false }, args: {} })).toBe("none");
     }
   });
 });

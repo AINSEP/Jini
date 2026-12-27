@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { askPersonalToolApproval, type PersonalToolCall, type PersonalToolContext } from "@jini-ai/core";
+import { DEFAULT_APPROVAL_CARDS, type ReadApprovalCards } from "@jini-ai/core/settings";
 import { createPersonalToolApprovalGate } from "../approvals/index.js";
 import type { FederatedConfirmationSpec } from "../approvals/index.js";
 import { defaultFederationMessages } from "../messages.js";
@@ -10,11 +11,12 @@ const call = (toolName: string): PersonalToolCall => ({ callId: "c1", serverName
 const context = (over: Partial<PersonalToolContext> = {}): PersonalToolContext =>
   ({ conversationId: "chat-a", principalId: "person", turnId: "turn-1", signal: new AbortController().signal, ...over });
 
-function harness() {
+function harness(readApprovalCards?: ReadApprovalCards) {
   const specs: FederatedConfirmationSpec[] = [];
   const port = createPersonalToolApprovalGate({
     messages: defaultFederationMessages, fingerprintDomain: "personal-v1", errorCode: "PERSONAL_TOOL", surfaceExchanges: {},
     humanConfirm: { ask: async ({ spec }) => { specs.push(spec); return { confirmed: true, choice: "chat" }; } },
+    readApprovalCards,
     contextFor: ({ context: asked }) => ({ principal: { id: asked.principalId }, run: { id: asked.turnId } }),
   }, { approvals: { always: new InMemoryExternalMcpToolApprovalRepo({}), chat: createInMemoryConversationToolApprovalStore({}),
     clock: { nowMs: () => 0 }, conversationIdForRun: () => "chat-a", mayAlwaysAllow: async () => true } });
@@ -78,11 +80,24 @@ test("a failing or silent port refuses with the reason", async () => {
   assert.equal(signal?.aborted, true);
 });
 
-test("a browser card names the site and cannot be remembered across turns", async () => {
+test("an identifiable browser action names the site and asks on each call", async () => {
   const { port, specs } = harness();
-  const action = { ...call("computer"), browserOrigin: "https://one.test" };
+  const action = { ...call("computer"), browserOrigin: "https://one.test",
+    browserAction: { readOnly: false, actionHints: ["Send message"] } };
+  await port.approve(action, context());
   await port.approve(action, context());
   await port.approve(action, context({ turnId: "next" }));
-  assert.deepEqual(specs.map(spec => spec.alternatives), [undefined, undefined]);
+  assert.deepEqual(specs.map(spec => spec.alternatives), [undefined, undefined, undefined]);
   assert.match(specs[0]!.details[0]!.value, /one\.test/);
+});
+
+test.each([false, true])("ordinary browser actions use the caller's switch (%s)", async browserActions => {
+  const read = vi.fn<ReadApprovalCards>(() => ({ ...DEFAULT_APPROVAL_CARDS, browserActions }));
+  const { port, specs } = harness(read);
+  const ordinary = { ...call("file_upload"), browserOrigin: null };
+  assert.deepEqual(await port.approve(ordinary, context()), { approved: true });
+  assert.equal(specs.length, browserActions ? 1 : 0);
+  assert.deepEqual(read.mock.calls, [[{ principalId: "person" }]]);
+  await port.approve({ ...ordinary, browserAction: { readOnly: true, actionHints: [] } }, context());
+  assert.equal(specs.length, browserActions ? 1 : 0);
 });

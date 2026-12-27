@@ -3,9 +3,10 @@
  * Builds the `PersonalToolApprovalPort` an agent adapter asks, from the same card and remembered
  * approval ports federated tools use.
  */
-import type { PersonalToolApprovalPort, PersonalToolCall, PersonalToolContext, PersonalToolDecision } from "@jini-ai/core";
+import { classifyToolCallApproval, type PersonalToolApprovalPort, type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision } from "@jini-ai/core";
+import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
-import { classifyPersonalToolCall, type PersonalToolRisk } from "../personal-tool-risk.js";
+import type { PersonalToolRisk } from "../personal-tool-risk.js";
 import { writeShapedInputNames } from "../trust.js";
 import { createFederatedCallConfirmer } from "./call-confirmation.js";
 import type { FederatedCallConfirmerOptions, FederatedCallConfirmerRequired, FederatedConfirmationContext } from "./ports.js";
@@ -13,6 +14,7 @@ import type { FederatedCallConfirmerOptions, FederatedCallConfirmerRequired, Fed
 export interface PersonalToolGateRequired<Context extends FederatedConfirmationContext, Exchanges>
   extends FederatedCallConfirmerRequired<Context, Exchanges> {
   /** The host's execution context for the card: who is asked and in which run. */
+  readonly readApprovalCards?: ReadApprovalCards | undefined;
   contextFor(input: { call: PersonalToolCall; context: PersonalToolContext }): Context | Promise<Context>;
 }
 
@@ -28,7 +30,7 @@ function confirmationRequest(call: PersonalToolCall, risk: PersonalToolRisk): Fe
     declaredAnnotations: call.annotations,
     origin: undefined,
     // Part of the remembered identity: an approval for one executor action does not cover another.
-    description: [call.description ?? "", ...risk.actions].join("\n"),
+    description: [call.description ?? "", ...risk.actions, ...(call.browserAction?.actionHints ?? [])].join("\n"),
     inputSchema: call.inputSchema ?? {},
     writeShapedInputs: writeShapedInputNames({ args: call.input }),
   };
@@ -55,14 +57,19 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
   const everyTime = createFederatedCallConfirmer(required, withoutMemory);
   return {
     async approve(call, context) {
-      const risk = classifyPersonalToolCall({ toolName: call.toolName, args: call.input, annotations: call.annotations });
-      const browser = call.browserOrigin !== undefined;
-      if (!browser && risk.confirmation === "none") return { approved: true };
-      // A schedule's approval never covers a payment or an unreadable call, so it is not even consulted for one.
-      const requiresFreshApproval = risk.spends || risk.unreadable;
+      const browser = call.browserOrigin !== undefined || call.browserAction !== undefined;
+      const risk = classifyToolCallApproval({
+        toolName: call.toolName, args: call.input, annotations: call.annotations,
+        settings: await required.readApprovalCards?.({ principalId: context.principalId }),
+        effect: call.browserAction?.readOnly ? "read" : undefined,
+        browser: browser ? { actionHints: call.browserAction?.actionHints } : undefined,
+      });
+      if (risk.confirmation === "none") return { approved: true };
+      // A browser card, payment or unreadable call needs a fresh answer for this invocation.
+      const requiresFreshApproval = browser || risk.spends || risk.reason === "unknown";
       if (!requiresFreshApproval && context.preapproved?.()) return { approved: true };
       // Only the adapter knows which site and turn the person approved.
-      const confirm = browser || requiresFreshApproval ? everyTime : remembering;
+      const confirm = requiresFreshApproval ? everyTime : remembering;
       return decision(await confirm({ context: await required.contextFor({ call, context }), request: confirmationRequest(call, risk) }));
     },
   };

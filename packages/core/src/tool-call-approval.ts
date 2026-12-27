@@ -262,4 +262,3 @@ function sqlCallDeletesData(args: unknown, declaredDestructive: boolean): boolea
     return /\b(?:drop|truncate|delete|execute)\b/i.test(code);
   });
 }
-

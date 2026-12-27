@@ -57,8 +57,8 @@ async function prepareBrowserTools<Executor>(
 ): Promise<PreparedBrowserTools<Executor>> {
   const { registrations, report } = await federateSession({
     session: bridgeForView({ bridge, signal }), config, nativeToolIds, deps,
-    // A remote hint cannot promote a browser action into the no-confirmation read set.
-    buildRegistrations: input => buildFederatedMcpRegistrations(input, { reviewedReadsOnly: true }),
+    // A remote hint cannot promote a browser action into the reviewed read grant.
+    buildRegistrations: input => buildFederatedMcpRegistrations(input, { reviewedReadsOnly: true, browser: true }),
   });
   const registry = createToolRegistry({});
   for (const registration of registrations) registry.register(registration);
