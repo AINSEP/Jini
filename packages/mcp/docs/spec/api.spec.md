@@ -168,6 +168,44 @@ Other exported protocol types: `RemoteToolAnnotations`, `RemoteToolDescriptor`, 
 | `buildFederatedRefusalPrefix({snapshot,messages})` | `string` |
 | `federatedToolApprovalFingerprint({ identity, fingerprintDomain }: { identity: FederatedToolIdentity; fingerprintDomain: string })` | `string` (hex SHA-256) |
 
+#### Approval policy compatibility
+
+The exported federation helper uses the shared call classifier. The write grant remains
+an independent check. Tool calls with unrecognized effects run as they did before unless
+the call identifies a protected action. Applications may supply the caller's current
+Approval cards switches or use the defaults.
+
+The original rule and its ordering, retained for the legacy name and SQL decisions before
+applying the user's switches and the additional spending, posting and access classifications:
+
+  R3 action-name rules, applied to the snake_cased remote name (camelCase split, `-` read as `_`). Kept as named module constants
+  (none carries the `g` flag, so `.test` is stateless) so {@link federatedCallConfirmationForAction}
+  reads as the ordered policy it is.
+
+  Owner confirmation policy (2026-10-01). Ordinary writes run immediately; permanent deletion,
+  delivery to people and changes to the assistant's own access or instructions require a card.
+  SQL tools are classified by the statement, so SELECT/CREATE are not blocked by destructive hints.
+  Unknown destructive tools keep their card until their irreversible behavior can be classified.
+  This decision never grants admission, permissions or descriptor readOnly.
+  The rule ORDER is the policy: delivery and system-prompt changes always card, even when named
+  like a read; a read verb (after an assistant/agent prefix) skips the card unless the remote
+  declares it destructive; assistant-access changes card; SQL is decided by its statements;
+  only then do removal names and the destructive hint decide.
+  @complexity O(n) in the serialized input size.
+
+  The tail of {@link federatedCallConfirmationForAction}: reversible removals (trash, archive…)
+  never card, permanent removals always do, and anything else falls back to the remote's own
+  destructive hint. Split out to keep the policy function under the shop complexity ceiling.
+  @complexity O(n) in the name length.
+
+The earlier personal-tool adapter documented its relationship to the federation policy as:
+
+  @module personal-tool-risk
+  Which calls to the person's own MCP tools need a card: the ones that spend, post, send or delete.
+  Reads and ordinary writes run. It builds on `federatedCallConfirmationForAction` and adds the
+  spending, posting and sending verbs that policy does not cover, matched as whole name parts.
+
+
 Identifier/text values are strings; tool/schema/result values have the exported types above; numeric limits are numbers. tools is a readonly descriptor list; config is FederatedMcpConnectionConfig. nativeToolIds is ReadonlySet<string>. grants contains allowedToolNames/writeAllowedToolNames. snapshot is readonly FederationAdmissionSnapshotEntry[].
 
 Constants: FEDERATED_TOOL_ID_PREFIX = mcp__, FEDERATED_TOOL_PERMISSION = admin.integrations.manage, FEDERATED_ENTITY_TYPE = federated-mcp-connection, WRITE_SHAPED_INPUT_WORDS (classification vocabulary).

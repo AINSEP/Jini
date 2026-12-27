@@ -95,7 +95,7 @@ export interface ChatApprovalCardsPort {
   onChange(input: { key: ApprovalCardCategory; value: boolean }): void;
 }
 
-/** A host-owned tab. Use a unique id outside the built-in tabs. */
+/** A host-owned tab. Use a unique id outside display, permissions and behavior, or the Approval cards tab. */
 export interface ChatSettingsHostTab {
   id: string;
   label: string;
@@ -190,7 +190,10 @@ function uniqueHostTabs(tabs: readonly ChatSettingsHostTab[]) {
   });
 }
 
-/** The behavior tab shows only when it has a row, so hosts with no behavior rows still show the approval defaults. */
+/** The behavior tab shows only when it has a row.
+ * Before Approval cards the rule was the same, so a host that offers none sees two tabs.
+ * The third tab now displays the approval defaults in that case.
+ */
 function settingsTabs({ behavior, hostTabs, t, base }: {
   behavior: boolean; hostTabs: readonly ChatSettingsHostTab[]; t: (key: string) => string; base: string | undefined;
 }) {

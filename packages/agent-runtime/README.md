@@ -346,10 +346,24 @@ The resolver canonicalizes parents, rejects traversal and uses lstat on the last
 ### Native tools
 
 A chat host can pass `personalToolApproval` and `nativeDeleteApproval` independently as
-executor options. The browser integration uses the first port for fresh cards. A known site
-comes from the latest browser result that confirms the tab's HTTP or HTTPS origin. Actions
-that can navigate clear the known site until the browser confirms it again. Unknown sites
-require approval on each acting call. A scheduled approval never creates a site grant.
+executor options. The browser integration uses the first port to apply the Approval cards
+settings to each call. It uses the current action summary and a target label from a matching
+lookup result where available. The latest confirmed tab origin is included on any card.
+Actions that can navigate clear the known origin and label until the browser confirms the
+tab again. A batch is one indivisible call. Mixed or unknown sites cannot earn a reusable grant.
+
+Ordinary browser actions use their own switch. Earlier, the adapter used site grants
+for clicks, typing and form input. A second call can wait on a site grant, but it still belongs to its own tab.
+That distinction still matters when an approval is pending. Each protected call now has its
+own decision. A scheduled approval covers exactly its call, never the next action on this site.
+
+The previous rule for the other tools was:
+
+> Uploads, scripts, shortcuts, browser selection and future tools all need a fresh answer.
+
+Those actions now use the same classifier as other browser tools. On the browser bridge,
+a remote hint cannot promote a browser action into the no-confirmation read set under the
+previous rule. Reviewed reads still control the read grant.
 
 The second option accepts a `DeleteApprovalPort`. Live sessions hold each request while
 the host decides. Calls announced together in one assistant message share one card.

@@ -427,7 +427,7 @@ function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>
 }
 
 /**
- * G3: the per-call human gate for protected or unknown actions, with any additional strictness
+ * G3: the per-call human gate for protected actions and calls previously gated for an unknown effect, with any additional strictness
  * from the host's `hostConfirmation` policy. Write-shaped input names
  * (`WRITE_SHAPED_INPUT_WORDS`) describe required cards without independently requiring one. Returns
  * `null` when the call may proceed — an ordinary action, or an explicit Confirm — and otherwise the
@@ -436,7 +436,7 @@ function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>
  *
  * @throws {ToolInputError} `${errorCode}_NO_CONFIRMATION_CHANNEL` when the root wired no confirmer —
  *   nothing is sent.
- * @complexity O(1) plus the wait for the human.
+ * @complexity O(n) in the call arguments plus the wait for the human.
  */
 async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;

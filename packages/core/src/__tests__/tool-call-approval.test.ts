@@ -39,6 +39,7 @@ test("unknown effects only keep previously required cards", () => {
 test.each([
   ["Delete item", "deletion"],
   ["Click Pay now", "spending"],
+  ["Place an order", "spending"],
   ["Click Send message", "outbound"],
   ["Click Sign in", "access"],
   ["Open details", null],

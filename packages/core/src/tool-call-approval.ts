@@ -38,14 +38,19 @@ const ORDINARY_WRITE = words("add append cancel clear copy create edit export fo
 const SPEND = words("pay payment payout charge buy purchase checkout refund transfer");
 const NON_ACTION_NOUN_PREFIX = words("add archive cancel clear copy delete drop edit export format generate import move purge remove rename render restore save tombstone truncate unpublish update upsert");
 const SEND = words("tweet retweet send deliver reply forward broadcast invite");
+/** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
 const ORDERING = words("place submit create confirm make");
+/** A read verb does not excuse a name that also does something else (`get_and_send`). */
 const CONJUNCTION = words("and or then");
 const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
 const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name method operation function function_name command");
+/** As a `method`, these say how a request travels, not what it does. `DELETE` still counts. */
 const TRANSPORT_METHOD = /^(get|head|options|post|put|patch)$/i;
+/** Free text (a title, a person's name) is not an action name. */
 const ACTION_VALUE = /^[\w.:/-]{1,128}$/;
 const MAX_DEPTH = 6;
 
+// Delivery verbs and objects in either order; a name is delivery-shaped when any pattern matches.
 const DELIVERY_ACTIONS: readonly RegExp[] = [
   /(?:send|deliver|invite|reply|forward|broadcast).*(?:email|mail|newsletter|message|sms|invitation|broadcast)/,
   /(?:email|mail|newsletter|message|sms).*(?:send|deliver|reply|forward)/,
@@ -74,7 +79,11 @@ function nameParts(name: string): string[] {
 function spendsAt(parts: readonly string[], index: number): boolean {
   // An order can also be the object of a lookup or edit.
   const preceding = parts[index - 1]!;
-  if (parts[index] === "order") return index === 0 || ORDERING.has(preceding);
+  // Browser summaries may use a determiner in "place an order".
+  if (parts[index] === "order") {
+    const verb = ["a", "an", "the"].includes(preceding) ? parts[index - 2]! : preceding;
+    return index === 0 || ORDERING.has(verb);
+  }
   // A charge or refund can be an existing record being edited or deleted.
   return SPEND.has(parts[index]!) && !NON_ACTION_NOUN_PREFIX.has(preceding);
 }
@@ -86,6 +95,7 @@ function postsAt(parts: readonly string[], index: number): boolean {
   return part === "post" && !parts.includes("draft") && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 
+/** A name whose read verb comes before any acting word: `get_post`, `get_transfer_status`. */
 function hasAction(parts: readonly string[], action: (parts: readonly string[], index: number) => boolean): boolean {
   const index = parts.findIndex((_, index) => action(parts, index));
   if (index === -1) return false;
@@ -149,7 +159,9 @@ function namesAction(key: string, value: unknown): value is string {
   return key !== "method" || !TRANSPORT_METHOD.test(value);
 }
 
-/** Walk the arguments once. Only generic executors interpret input fields as action names. */
+/** The action names a generic executor's arguments carry, nested batches included. `unreadable`
+ * is set when the input goes past the depth cap, where an action could hide.
+ * @complexity O(n) in the argument tree's size, depth-capped. */
 function inspectArguments(args: unknown, executor: boolean): { named: string[]; unreadable: boolean } {
   const named: string[] = [];
   let unreadable = false;
@@ -266,7 +278,7 @@ export function classifyToolCallApproval(call: Call): Risk {
 }
 
 /** Scan SQL values, including nested batches. Dynamic EXECUTE remains gated because its effect is opaque.
- * With no string value at all, the declared destructive hint supplies the fallback.
+ * With no string value at all there is nothing to classify, so the remote's destructive hint decides.
  * @complexity O(n) in total input characters; O(n) for the collected text. */
 /** The values nested in an array or object (to keep scanning); none for any other value. */
 function nestedValues(value: unknown): unknown[] {

@@ -203,7 +203,7 @@ export class BrowserApprovals {
     const answer = directRead ? { approved: true as const } : await askPersonalToolApproval({
       port: binding.approval, call: { ...details, browserOrigin: browser.origin ?? null, browserAction: { readOnly: browser.readOnly, actionHints: browser.actionHints } }, context,
     });
-    // Send the hook response synchronously after the last check, before another browser frame.
+    // Send the hook response synchronously with the last check, before handling more browser frames.
     if (!fresh()) return release({ approved: false, reason: 'The browser tab changed while awaiting approval. Try the action again.' });
     if (answer.approved && !context.signal.aborted) this.track(call.callId, callSteps);
     release(answer);

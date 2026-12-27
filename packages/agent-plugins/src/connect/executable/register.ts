@@ -74,7 +74,7 @@ function createExecutableRegistrationAdapter<Registry extends AgentPluginExecuta
   return (registration: ToolRegistration, owner: ToolOwner): ToolRegistration => {
     const toolId = registration.descriptor.id;
     // The contract asks the executor to confirm; the host's executor has no transport for that and would
-    // park forever. The host approval owner handles the calls that need a card.
+    // park forever, so the approval owner's card below confirms instead when the shared rule asks.
     const { requiresConfirmation: _parked, timeoutMs, ...descriptor } = registration.descriptor;
     const writes = owner.effect !== 'read';
     const gated = isAdminTool(toolId) ? { ...registration, policy: { ...registration.policy, authorize: async (ctx: ToolAuthorizationContext) => {

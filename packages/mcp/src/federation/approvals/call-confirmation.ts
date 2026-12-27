@@ -47,6 +47,10 @@ function argumentDetails(args: Readonly<Record<string, unknown>>, messages: Fede
   return { rows, disclosure };
 }
 
+function canOfferRememberedApproval(request: FederatedCallConfirmationRequest): boolean {
+  return !request.destructive && !request.requireFreshApproval && request.writeShapedInputs.length === 0;
+}
+
 /** Pure card data. The host supplies branding; the caller supplies already frozen call arguments. */
 export function buildFederatedCallConfirmSpec(
   { request, messages, errorCode }: { request: FederatedCallConfirmationRequest; messages: FederationMessages; errorCode: string },
@@ -55,7 +59,7 @@ export function buildFederatedCallConfirmSpec(
   const { rows: argumentRows, disclosure } = argumentDetails(request.arguments, messages);
   const alternatives: NonNullable<FederatedConfirmationSpec["alternatives"]>[number][] = [];
   // Permanent deletion always needs this call's explicit answer, even if a host asks for scopes.
-  if (!request.destructive && !request.requireFreshApproval && request.writeShapedInputs.length === 0) {
+  if (canOfferRememberedApproval(request)) {
     if (offers.offerChat) alternatives.push({ id: "allow-chat", label: messages.allowChatLabel, choice: "chat" });
     if (offers.offerAlways) alternatives.push({ id: "allow-always", label: messages.allowAlwaysLabel, choice: "always" });
   }

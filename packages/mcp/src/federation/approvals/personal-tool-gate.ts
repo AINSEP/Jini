@@ -44,6 +44,11 @@ function refusalText(result: Readonly<Record<string, unknown>>): string {
 const decision = (outcome: FederatedCallConfirmationOutcome): PersonalToolDecision =>
   outcome.confirmed ? { approved: true } : { approved: false, reason: refusalText(outcome.result) };
 
+function requiresFreshApproval(browser: boolean, risk: ReturnType<typeof classifyToolCallApproval>): boolean {
+  // A schedule's approval never covers a payment or an unreadable call, so it is not even consulted for one.
+  return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
+}
+
 async function approvalRisk(call: PersonalToolCall, context: PersonalToolContext, readApprovalCards: ReadApprovalCards | undefined) {
   const browser = call.browserOrigin !== undefined || call.browserAction !== undefined;
   const risk = classifyToolCallApproval({
@@ -53,8 +58,7 @@ async function approvalRisk(call: PersonalToolCall, context: PersonalToolContext
     browser: browser ? { actionHints: call.browserAction?.actionHints } : undefined,
     priorUnknownApproval: browser ? undefined : "executor-depth",
   });
-  // A browser card, payment or unreadable call needs a fresh answer for this invocation.
-  return { risk, fresh: browser || risk.spends || risk.unreadable || risk.reason === "unknown" };
+  return { risk, fresh: requiresFreshApproval(browser, risk) };
 }
 
 /**
@@ -73,6 +77,7 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
       const { risk, fresh } = await approvalRisk(call, context, required.readApprovalCards);
       // A schedule's approval is only consulted when a card would otherwise show.
       if (risk.confirmation === "none" || (!fresh && context.preapproved?.())) return { approved: true };
+      // Only the adapter knows which site and turn the person approved.
       const confirm = fresh ? everyTime : remembering;
       return decision(await confirm({ context: await required.contextFor({ call, context }), request: confirmationRequest(call, risk) }));
     },
