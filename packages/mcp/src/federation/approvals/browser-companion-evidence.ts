@@ -8,11 +8,11 @@ const READ_TOOLS = new Set([
   "browser_list_attachments", "browser_console", "browser_network", "browser_page_text", "browser_read_page",
 ]);
 const READ_ACTIONS = new Set(["get", "list", "read", "status", "get_all", "compare", "list_popups", "record_status", "traceStatus"]);
-const DELETE_ACTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
-  browser_storage: new Set(["delete", "clear"]),
-  browser_shortcuts: new Set(["delete", "record_discard"]),
-  browser_webauthn: new Set(["remove", "clear"]),
-};
+const DELETE_ACTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["browser_storage", new Set(["delete", "clear"])],
+  ["browser_shortcuts", new Set(["delete", "record_discard"])],
+  ["browser_webauthn", new Set(["remove", "clear"])],
+]);
 
 const record = (value: unknown): Arguments =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Arguments : {};
@@ -46,7 +46,7 @@ function stepHints(step: Step): string[] {
   const hints = [name, ...selectorLabels(step)];
   if (typeof args.action_summary === "string") hints.push(args.action_summary.slice(0, 1000));
   // A storage clear deletes records. Closing a tab or pressing Delete in a text field does not.
-  if (typeof args.action === "string" && DELETE_ACTIONS[name]?.has(args.action)) hints.push("delete");
+  if (typeof args.action === "string" && DELETE_ACTIONS.get(name)?.has(args.action)) hints.push("delete");
   return hints;
 }
 
