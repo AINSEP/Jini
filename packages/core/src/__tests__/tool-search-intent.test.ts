@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createToolSearchIndex } from '../tool-search-ranker.js';
+import { toolMetadata as comments } from '../tool-metadata/comments.js';
 import { toolMetadata as credentials } from '../tool-metadata/custom-credentials.js';
 import { toolMetadata as identity } from '../tool-metadata/identity.js';
+import { createPluginRuntimeToolMetadata } from '../tool-metadata/plugin-runtime.js';
 import { toolMetadata as settings } from '../tool-metadata/settings.js';
 
 const rows = [
@@ -77,5 +79,26 @@ describe('search intent with competing tools', () => {
     ['track where my order shipment is', 'shipment_track'],
   ])('retrieves the right tool for a held-out query: %s', (query, tool) => {
     expect(search(query, 1)).toEqual([tool]);
+  });
+});
+
+describe('declared operator requests', () => {
+  const plugins = createPluginRuntimeToolMetadata({ pluginKeyword: 'host-plugin' });
+  const declared = Object.entries({
+    plugins_set_enabled: plugins.plugins_set_enabled.search,
+    comments_update_settings: comments.comments_update_settings.search,
+  }).map(([id, search]) => ({ id, keywords: [search.keywords, ...search.queries].join(' '), searchPhrases: search.queries }));
+  const options = [
+    { id: 'settings_set_value', purpose: 'Change a site setting', keywords: 'turn on off comments plugin' },
+    { id: 'comments_set_provider', purpose: 'Set the plugin providing comments', keywords: 'turn off comments plugin' },
+    ...declared,
+  ];
+  const catalog = createToolSearchIndex({ rows: options });
+
+  it.each([
+    ['turn off the comments plugin', 'plugins_set_enabled'],
+    ['turn off comments on the site', 'comments_update_settings'],
+  ])('puts the tool that declares %s first', (query, tool) => {
+    expect(options[catalog.search({ query })[0]!.index]!.id).toBe(tool);
   });
 });

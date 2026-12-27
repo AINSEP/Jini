@@ -12,7 +12,7 @@ import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { aiTraceStatement, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { aiTraceStatement, fillRunInput, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
 import { toolFailureStatements } from './tool-failure-rows.js';
 import { incidentIdOf, runFailureStatements } from './run-failure-rows.js';
 import { resourceSampleStatement, spanDiscardStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
@@ -269,8 +269,11 @@ function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRec
       const rule = await evidence.rule(db, cache, event.traceId);
       const row = aiTraceStatement({ event, settings: defaults });
       // A model turn and its inferred run metadata must be admitted and committed together.
-      const statements = event.kind === 'model_turn' && typeof event.model === 'string' && event.model.trim()
-        ? [row, fillRunModel({ event, settings: defaults })] : [row];
+      const statements = [row];
+      if (event.kind === 'model_turn') {
+        if (typeof event.model === 'string' && event.model.trim()) statements.push(fillRunModel({ event, settings: defaults }));
+        if (event.input !== null) statements.push(fillRunInput({ event, settings: defaults }));
+      }
       const toolIncident = event.kind === 'tool_call' ? toolFailureStatements({ event, settings: defaults }) : [];
       await writeEvidence(db, [...statements, ...toolIncident], rule);
       // A failed run is also an error, listed beside the ones hosts report.

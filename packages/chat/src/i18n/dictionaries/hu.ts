@@ -204,6 +204,7 @@ export const HU: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "Üzenetküldés előtt állíts be modellt a BYOK beállításaiban.",
   "Set working directory": "Munkakönyvtár beállítása",
   "Show": "Látható",
+  "Show {count} more": "Még {count} megjelenítése",
   "Site chat": "Webhelycsevegés",
   "Size": "Méret",
   "Skip": "Kihagyás",

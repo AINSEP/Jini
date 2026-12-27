@@ -93,9 +93,10 @@ export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] },
 }
 
 /**
- * How many of one finished turn's tool calls ended in an error and were not retried successfully.
- * Each call counts once, by its final result. A delegated wrapper and its canonical row are one
- * call, so they are folded first. Discovery calls have no card, so they are not counted.
+ * How many of one turn's tool calls ended in an error. Each call counts once, by its final result,
+ * and a failure later retried successfully under a new call id no longer counts. A delegated
+ * wrapper and its canonical row are one call, so they are folded first. Discovery calls have no
+ * card, so they are not counted.
  * @complexity That of {@link foldDelegatedWrapperCalls} plus O(n * r) result lookups.
  * @example failedToolCallCount({ events: message.events }); // 2
  */

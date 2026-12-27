@@ -151,7 +151,11 @@ export interface RenameTermRequired {
      * must share the store/connection opened by this port. */
     transaction: TransactionalRepoPort["transaction"];
     /** `findByIdFull` reads the whole row, so a rename keeps the term's parent, status and version line. */
-    terms: WriteServiceDeps["terms"] & ImportableTermRepoPort;
+    terms: WriteServiceDeps["terms"] & ImportableTermRepoPort & {
+      /** Row lock shared with merge. A SQL repo needs it on Postgres, where a transaction alone
+       *  lets two writers read the same version and lose one write. */
+      withMergeLock?<T>(required: { termIds: readonly string[]; fn: () => Promise<T> }): Promise<T>;
+    };
   };
   principalId: string;
   /** Trusted attribution from the caller's execution channel (admin route `user`, assistant tool
@@ -177,30 +181,31 @@ export async function renameTerm(
   // The narrow taxonomy repo stays independent; the host binds the shared transaction explicitly.
   const transaction = deps.transaction;
   if (!transaction) throw new Error("term rename requires a transaction port");
-  return transaction({
-    fn: async () => {
-      const current = await deps.terms.findByIdFull({ id: termId });
-      if (!current) {
-        throw new TermRecordNotFoundError({ message: `term '${termId}' was not found` });
-      }
-
-      const now = kernelNowIso({ clock: deps.clock });
-      const { id, taxonomyId, parentId, status, version } = current;
-      const updated: Term = { id, taxonomyId, parentId, name: newName, status, updatedAt: now, version: version + 1 };
-
-      await deps.terms.update(updated);
-      await deps.revisions.insert({
-        taxonomyId: current.taxonomyId,
-        op: "rename",
-        previousState: { name: current.name },
-        actorId: principalId,
-        ...actorKindField(actor),
-        recordedAt: now,
-      });
-      await deps.stampWatermark({});
-      await deps.outbox.enqueue({ event: { name: "taxonomy.term_renamed", termId, actorId: principalId, ...(actor ? { actor } : {}), occurredAt: now } });
-
-      return updated;
+  const rename = async (): Promise<Term> => {
+    const current = await deps.terms.findByIdFull({ id: termId });
+    if (!current) {
+      throw new TermRecordNotFoundError({ message: `term '${termId}' was not found` });
     }
+
+    const now = kernelNowIso({ clock: deps.clock });
+    const { id, taxonomyId, parentId, status, version } = current;
+    const updated: Term = { id, taxonomyId, parentId, name: newName, status, updatedAt: now, version: version + 1 };
+
+    await deps.terms.update(updated);
+    await deps.revisions.insert({
+      taxonomyId: current.taxonomyId,
+      op: "rename",
+      previousState: { name: current.name },
+      actorId: principalId,
+      ...actorKindField(actor),
+      recordedAt: now,
+    });
+    await deps.stampWatermark({});
+    await deps.outbox.enqueue({ event: { name: "taxonomy.term_renamed", termId, actorId: principalId, ...(actor ? { actor } : {}), occurredAt: now } });
+
+    return updated;
+  };
+  return transaction({
+    fn: () => (deps.terms.withMergeLock ? deps.terms.withMergeLock({ termIds: [termId], fn: rename }) : rename()),
   });
 }

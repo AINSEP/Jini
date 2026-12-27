@@ -206,6 +206,20 @@ describe('okResult', () => {
   });
 });
 
+describe('okResult with a federated image result', () => {
+  it('keeps the untrusted text and the remote status next to the image', () => {
+    const image = { type: 'image', data: 'AAAA', mimeType: 'image/png' };
+    const federated = { connectionId: 'c1', tool: 'screenshot', remoteReportedError: true };
+    const untrusted = '<untrusted>id 42</untrusted>';
+
+    expect(okResult({ payload: { federated, untrusted, content: [image] } }).content).toEqual([
+      image,
+      { type: 'text', text: JSON.stringify({ federated }) },
+      { type: 'text', text: untrusted },
+    ]);
+  });
+});
+
 describe('errorResult', () => {
   it('marks isError and wraps the message as text content', () => {
     expect(errorResult({ message: 'boom' })).toEqual({ isError: true, content: [{ type: 'text', text: 'boom' }] });
@@ -475,7 +489,7 @@ describe('handleToolCall', () => {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
     const tools = buildToolIndex({ tools: [makeTool({ name: 't', handler: () => { throw 'oops'; } })] });
     const result = await handleToolCall({ name: 't', tools, ctx }, { rawArgs: {} });
-    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'The tool could not finish. Share the error reference with support. (error ERR-0000-0000-0000-0000)' }] });
+    expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'The tool could not finish.' }] });
   });
 
   it('keeps a secret-bearing untyped handler error out of its exact public result', async () => {
@@ -483,7 +497,7 @@ describe('handleToolCall', () => {
       makeTool({ name: 't', handler: () => { throw new Error('daemon 400: apikey=abcdefghijklmnopqrstuvwxyz123456'); } }),
     ] });
     const result = await handleToolCall({ name: 't', tools, ctx }, { rawArgs: {} });
-    expect(result).toEqual(errorResult({ message: 'The tool could not finish. Share the error reference with support. (error ERR-0000-0000-0000-0000)' }));
+    expect(result).toEqual(errorResult({ message: 'The tool could not finish.' }));
   });
 
   it('awaits an async handler', async () => {

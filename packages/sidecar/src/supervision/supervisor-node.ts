@@ -1,6 +1,6 @@
 import { ClientFacingError } from "@jini-ai/core/contracts/server";
 import { observed, orFallbackSync } from "@jini-ai/core/errors/idioms";
-import { NOOP_OPERATION_TRACKER, recordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { formatIncidentCopy, NOOP_OPERATION_TRACKER, recordFailureReference, UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { IPC_HANDLER_FALLBACK } from "../json-ipc.js";
 import { stopDetachedProcessTree, type TreeStopOptions } from "@jini-ai/platform/process";
 export { stopDetachedProcessTree } from "@jini-ai/platform/process";
@@ -197,7 +197,7 @@ function replyError({ message }: { message: { errorId?: unknown; refusalReason?:
   const { errorId } = message;
   if (typeof errorId !== "string" || !/^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/u.test(errorId)) return new Error("IPC request refused");
   const { message: copy, action } = IPC_HANDLER_FALLBACK;
-  return Object.assign(new Error(`${copy} ${action} (error ${errorId})`), { errorId });
+  return Object.assign(new Error(formatIncidentCopy({ message: `${copy} ${action}`, reference: errorId })), { errorId });
 }
 
 function handlerFailure({ error }: { error: unknown }, { reporter }: NativeIpcOptions = {}): Record<string, string> {

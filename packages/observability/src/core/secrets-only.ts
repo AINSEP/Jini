@@ -75,6 +75,10 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
   "gi",
 );
 
+// `Email for your password: ada@example.com` is a form answer, not a credential. The whole value
+// must be the address, so `password: p@ss.word!23` is still masked.
+const NOT_A_MAIL_ADDRESS = String.raw`(?![\w.+-]{1,64}@(?:[\w-]{1,63}\.){1,8}[a-z]{2,24}(?![^\s"',;}]))`;
+
 // `currentPwd: /srv/app` is a working directory.
 const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 
@@ -262,8 +266,23 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // Find the delimiter before checking the original scheme grammar. Starting at each word
     // boundary rescans long dashed runs quadratically; delimiter-first checks disjoint runs once.
     // The scheme stays outside the replacement, including suffixes after malformed prefixes.
-    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:#"'<>\x60,;]+(?::[^\s/?#"'<>\x60]*)?@/gi,
+    // The user may be empty (`redis://:pw@host`). The last form is a password holding a raw `/`, `?`
+    // or `#`: a port is only digits, and the bounded length keeps each start cheap.
+    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)(?:[^\s/@:#"'<>\x60,;]+(?::[^\s/?#"'<>\x60]*)?@|:[^\s/?#"'<>\x60]+@|[^\s/?@:#"'<>\x60,;]*:(?!\d{1,5}(?![^\s/?#"'<>]))[^\s@"'<>\x60]{1,256}@)/gi,
     replacement: "://[REDACTED:url_credentials]@",
+  },
+  // Scheme-relative and JSON-escaped addresses. A password is required, so a `//` comment that only
+  // names a mail address stays.
+  {
+    kind: "url_credentials",
+    pattern: /(?<![\\/])(?!(?<=:)\/\/)((?:\\?\/){2})(?!\[REDACTED)[^\s\\/@:#?"'<>\x60,;]*:[^\s\\/?#@"'<>\x60]+@/g,
+    replacement: "$1[REDACTED:url_credentials]@",
+  },
+  // The same userinfo in a percent-encoded address.
+  {
+    kind: "url_credentials",
+    pattern: /(%2F%2F)(?!\[REDACTED)(?:(?!%(?:2F|3F|23|3A|40))[^\s/?#&"'<>])*%3A(?:(?!%(?:2F|3F|23|40))[^\s/?#&"'<>])+(%40)/gi,
+    replacement: "$1[REDACTED:url_credentials]$2",
   },
   /** {@link SECRET_SHAPE_PATTERNS} reused for redaction — see this file's header. Each vendor pattern is
    *  wrapped in the same `RedactionRule` shape as every rule below, so the loop in
@@ -307,7 +326,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // the 4-character `must`, and `token expired at ...` has no colon at all.
     // Match the whole key; multi-word labels above additionally require an opaque value.
     pattern: new RegExp(
-      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)[^\\s"',;}]{12,}${OPENED_STRING})`,
+      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)${NOT_A_MAIL_ADDRESS}[^\\s"',;}]{12,}${OPENED_STRING})`,
       "gi",
     ),
     replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
@@ -323,6 +342,15 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
   },
   ...STRICT_ONLY_RULES,
 ];
+
+const REQUEST_CREDENTIAL_KINDS: ReadonlySet<string> = new Set(["auth_header", "url_credentials"]);
+
+/** Only the auth header and URL userinfo rules, for a caller with its own looser assignment rules
+ * that must keep its other output unchanged. O(r*n), as {@link redactSecretShapes}. */
+export function redactRequestCredentials({ text }: { text: string }, _optional: Record<string, never> = {}): SecretRedaction {
+  const rules = REDACTION_RULES.filter(rule => REQUEST_CREDENTIAL_KINDS.has(rule.kind) && !STRICT_ONLY_RULES.includes(rule));
+  return applyRedactionRules({ text, rules });
+}
 
 // These dotted vendor formats were already part of the opt-in code policy.
 const CODE_VENDOR_RULES: readonly BuiltInRule[] = DOTTED_VENDOR_KEY_RULES;

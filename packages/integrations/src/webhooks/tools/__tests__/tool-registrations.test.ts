@@ -340,6 +340,14 @@ test("delete: a run aborted while the confirmed delete re-checks permission is a
   assert.equal(fixture.saves.count, 0);
 });
 
+test("pause: a run aborted during the permission check leaves the subscription active", async () => {
+  const fixture = await makeFixture();
+  const controller = new AbortController();
+  fixture.deps.authorize = async () => { controller.abort(); return { allowed: true, reason: "matched" }; };
+  await assert.rejects(caller(fixture)("webhooks_pause_subscription", { subscriptionId: "sub-1" }, controller.signal));
+  assert.equal(fixture.saves.count, 0);
+});
+
 test("delete: a storage failure during the confirmed delete reaches the caller unchanged, not as a confirmation conflict", async () => {
   const fixture = await makeFixture("confirm");
   const failure = new Error("storage offline");
@@ -381,4 +389,16 @@ test("publishes schema-valid examples for webhook writes and reading deliveries"
     "webhooks_create_subscription", "webhooks_update_subscription", "webhooks_get_deliveries",
     "webhooks_pause_subscription", "webhooks_delete_subscription",
   ]);
+});
+
+test("create and update: a run aborted during the egress check writes nothing", async () => {
+  const fixture = await makeFixture();
+  const fields = { label: "Late", targetUrl: "https://example.test/hook", topics: ["post.published"] };
+  for (const [tool, input] of [["webhooks_create_subscription", fields], ["webhooks_update_subscription", { ...fields, subscriptionId: "sub-1", expectedVersion: 1 }]] as const) {
+    const controller = new AbortController();
+    fixture.deps.originRegistry.isAllowedEgressTarget = async () => { controller.abort(new Error("cancelled")); return true; };
+    await assert.rejects(caller(fixture)(tool, input, controller.signal), /cancelled/);
+  }
+  assert.equal(fixture.saves.count, 0);
+  assert.equal((await fixture.repo.listByWorkspace({ workspaceId: WORKSPACE_ID })).length, 1);
 });

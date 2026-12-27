@@ -132,6 +132,8 @@ function createRestartApprovalHandler(
       if (!prepared.restart) return { restarted: false, message: host.copy.restartUnavailable };
       ctx.signal.throwIfAborted();
       await authorize({ ctx, permission: host.restartPermission });
+      // The run can end while permission is re-checked; a restart cannot be taken back.
+      ctx.signal.throwIfAborted();
       const decision = await prepared.restart.requestRestart({ reason: host.restartReason }, { awaitAcceptance: true });
       if (!decision) return { restarted: false, reason: host.copy.restartUnconfirmed };
       if (!decision.accepted) return { restarted: false, reason: decision.reason };

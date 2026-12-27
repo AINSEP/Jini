@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_11: Record<string, Record<string, string>> = {
     "Move to trash": "휴지통으로 이동",
     "This plugin is already in the Trash. Restore or delete it there first.": "이 플러그인은 이미 휴지통에 있습니다. 먼저 휴지통에서 복원하거나 삭제하세요.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "이 사이트의 모든 워크스페이스에서 제거됩니다. 60일 동안 휴지통에서 복원할 수 있습니다.",
+    "Move \"{name}\" to trash?": "\"{name}\"을(를) 휴지통으로 옮길까요?",
     "Inspect package files": "패키지 파일 검사",
     Plugins: "플러그인",
     "Loading plugins…": "플러그인을 불러오는 중…",

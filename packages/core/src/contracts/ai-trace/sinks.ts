@@ -6,7 +6,7 @@
 import type { FailureRecord } from '../../failure-record.js';
 import { keepTextStart } from '../../redaction-cut.js';
 import { ERROR_TEXT_LIMIT } from './capture.js';
-import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceSink } from './types.js';
+import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceSink, AiTraceToolCall } from './types.js';
 
 /** One error message as a destination without full capture gets it. */
 function narrowText({ message, label, keep }: { message: string; label: string; keep: boolean }): string {
@@ -100,6 +100,12 @@ export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink
         try { sink.record(eventForCapture({ event, mode: sink.capture ?? 'metadata', keepsErrorText: sink.keepsErrorText === true })); } catch (error) { reportError({ error, onError: onSinkError }); }
       }
     },
+    toolStarted: (event) => {
+      for (const sink of sinks) {
+        const policy = { mode: sink.capture ?? 'metadata', keepsErrorText: sink.keepsErrorText === true };
+        try { sink.toolStarted?.(eventForCapture({ event, ...policy }) as AiTraceToolCall); } catch (error) { reportError({ error, onError: onSinkError }); }
+      }
+    },
     turnStarted: (input) => {
       for (const sink of sinks) {
         try { sink.turnStarted?.(input); } catch (error) { reportError({ error, onError: onSinkError }); }
@@ -133,6 +139,7 @@ export function traceQueueEventCount(item: AiTraceEvent | TurnStart): number {
 type Notification =
   | { type: 'event'; value: AiTraceEvent }
   | { type: 'turn'; value: TurnStart }
+  | { type: 'tool'; value: AiTraceToolCall }
   | { type: 'payload'; value: AiTracePayloadSizes };
 
 class InvalidAiTraceQueueLimit extends RangeError {
@@ -143,6 +150,7 @@ function sendNotification(target: AiTraceSink, item: Notification): void {
   switch (item.type) {
     case 'event': target.record(item.value); break;
     case 'turn': target.turnStarted?.(item.value); break;
+    case 'tool': target.toolStarted?.(item.value); break;
     case 'payload': target.recordPayload?.(item.value); break;
   }
 }
@@ -212,6 +220,7 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
     dropped: () => dropped,
     record: value => deliver({ type: 'event', value }),
     turnStarted: value => deliver({ type: 'turn', value }),
+    toolStarted: value => deliver({ type: 'tool', value }),
     recordPayload: value => deliver({ type: 'payload', value }),
     flush: async () => {
       await ready;
