@@ -326,7 +326,7 @@ export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAp
   if (current.signedCopy) throw new CommandRefusal('INPUT', 'This signing draft has been finished.');
   const draft = { ...current, revision: current.revision + 1, appearances: { ...current.appearances } };
   const ownership = (fields: PdfSigningField[]): Ownership =>
-    ({ automatic: ownSigningDates({ fields, signer: current.signer }, saved, Boolean(batch.finish)),
+    ({ automatic: ownSigningDates({ fields, signer: current.signer ?? null }, saved, Boolean(batch.finish)),
       explicit: explicitOwnerFields(fields, current.signer, saved) });
   checkFieldCapacity(current, batch.placements?.length ?? 0, maxFields);
   draft.fields = [...current.fields, ...placedFields({ current, batch, ownership, at, locale })];
