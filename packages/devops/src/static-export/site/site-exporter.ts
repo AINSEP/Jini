@@ -110,6 +110,30 @@ export async function exportHostSite(required: ExportSiteOptions, _options = {})
   return runTracedOperation({ observability: required.routeDeps.observability, name: "site.export", work: () => packageHostSite(required) });
 }
 
+function exportConsentInputs(routeDeps: ExportSiteRouteDeps) {
+  let assetsUnavailable = false;
+  const report = ({ error }: { error: unknown }) => { describeExportError({ routeDeps, error }); };
+  return {
+    readWarning: () => orFallback({
+      work: () => routeDeps.cookieConsent?.exportWarning?.(),
+      step: "Read consent readiness for static export",
+      fallback: "Cookie consent readiness was unavailable during export.",
+    }, { observe: report }),
+    readAssets: () => orFallback({
+      work: async () => await routeDeps.cookieConsent?.exportAssets?.() ?? [],
+      step: "Read consent assets for static export",
+      fallback: [],
+    }, { observe: failure => {
+      // Consent assets are optional export contributions. Preserve the incident and the export.
+      assetsUnavailable = true;
+      report(failure);
+    } }),
+    warnings: (warning: string | undefined) => assetsUnavailable
+      ? [warning, "Cookie consent assets were unavailable during export."].filter(Boolean).join(" ")
+      : warning,
+  };
+}
+
 async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeThemePreviews, themeId, publicUrl }: ExportSiteOptions): Promise<ReturnType<typeof finishExportReport>> {
   const tracedFetch = routeDeps.trackFetch({ fetch: (input, init) => routeDeps.fetch(input, init), observability: routeDeps.observability });
   const { manifest, themeCount } = await exportManifestForTheme({ routeDeps }, { themeId, includeThemePreviews });
@@ -121,7 +145,8 @@ async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeT
   // identity omit both, including stale copies in a reused output directory (the CLI default).
   const omitted = publicOrigin ? [] : ["/sitemap.xml", "/feed.xml"];
   const siteApp = themeId === undefined ? routeDeps.createSiteApp() : routeDeps.createSiteApp({ themeId });
-  const consentWarning = await routeDeps.cookieConsent?.exportWarning?.();
+  const consent = exportConsentInputs(routeDeps);
+  const consentWarning = await consent.readWarning();
   // Pre-flight warnings (A421 placeholder, A400 third-party scripts) ride the same report field as the consent warning.
   const preflight = createExportPreflight({ ownOrigins: [publicBaseUrl, sourceOrigin], copy: routeDeps.preflightCopy });
   const report = await runExport({
@@ -137,7 +162,7 @@ async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeT
     themeLayout: routeDeps.themeLayout,
     assetUrlPrefixes: routeDeps.assetUrlPrefixes,
     assetUrls: async () => {
-      const consentAssets = await routeDeps.cookieConsent?.exportAssets?.() ?? [];
+      const consentAssets = await consent.readAssets();
       preflight.setConsentConfigured({ configured: consentAssets.length > 0 });
       return [...routeDeps.declaredThemeAssets({ routeDeps, activeThemeId: manifest.activeTheme?.id }), ...consentAssets];
     },
@@ -153,7 +178,7 @@ async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeT
     describeError: ({ error }) => describeExportError({ routeDeps, error }),
     discoverRoutes: ({ path, html }) => discoverExportRoutes({ routeDeps, path, html }),
   }, { ...(clean !== undefined ? { clean } : {}), ...(outputBasePath !== undefined ? { basePath: outputBasePath } : {}) });
-  return finishExportReport({ report, outputDir, publicOrigin, publicUrl, basePath, themeCount, consentWarning: preflight.joinWarnings({ existing: consentWarning }), themePreviewExportSize: routeDeps.themePreviewExportSize, reportInfo: routeDeps.reportInfo });
+  return finishExportReport({ report, outputDir, publicOrigin, publicUrl, basePath, themeCount, consentWarning: preflight.joinWarnings({ existing: consent.warnings(consentWarning) }), themePreviewExportSize: routeDeps.themePreviewExportSize, reportInfo: routeDeps.reportInfo });
 }
 
 // Export reports can leave the host. Keep the cause in the incident record, not in the report.

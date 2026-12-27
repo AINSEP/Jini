@@ -58,6 +58,25 @@ it("the destination public URL overrides an explicit base path, reports warning 
   }
 });
 
+it("continues a static export when consent readiness and asset reads fail", async () => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "static-consent-"));
+  const record = vi.fn((_incident: { error: unknown }) => ({ errorId: "ERR-AAAA-BBBB-CCCC-0001" }));
+  const routeDeps = fixture();
+  const failure = new Error("private consent adapter failure");
+  const cookieConsent = {
+    exportWarning: async () => { throw failure; },
+    exportAssets: async () => { throw failure; },
+  };
+  try {
+    const result = await exportHostSite({ outputDir, routeDeps: { ...routeDeps, cookieConsent, reporter: { record } } });
+    expect(result.consentWarning).toBe("Cookie consent readiness was unavailable during export. Cookie consent assets were unavailable during export. Placeholder second.");
+    expect(result.routes.failed).toEqual([]);
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls.every(([incident]) => incident.error === failure)).toBe(true);
+    expect(JSON.stringify(result)).not.toContain(failure.message);
+  } finally { await rm(outputDir, { recursive: true, force: true }); }
+});
+
 it("without public origin omits discovery routes and removes their stale output", async () => {
   const outputDir = await mkdtemp(path.join(tmpdir(), "wmz-export-"));
   try {
