@@ -25,6 +25,21 @@ test.each([Number.MAX_SAFE_INTEGER, 1e12, Number.POSITIVE_INFINITY])(
     await reopened.close();
   });
 
+test('a turn may change more than 100 files unless the host sets a limit', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'jini-limits-'));
+  temporary.push(base);
+  const input = { root: join(base, 'app'), stateDir: join(base, 'state'), policy: { allows: () => true } };
+  const changes = Array.from({ length: 101 }, (_, index) => ({ op: 'create' as const, relativePath: `${index}.txt`, content: 'x' }));
+  const limited = await openFileTreeProject(input, { limits: { maxChanges: 100 } });
+  await expect(limited.applyTurn({ expectedRevision: await limited.getRevision(), changes }))
+    .rejects.toMatchObject({ code: 'LIMIT', message: 'too many changes in one turn' });
+  await limited.close();
+  const project = await openFileTreeProject(input);
+  await expect(project.applyTurn({ expectedRevision: await project.getRevision(), changes }))
+    .resolves.toMatchObject({ status: 'committed' });
+  await project.close();
+});
+
 test('Infinity resolves to no limit and other non-integers are refused', () => {
   expect(projectLimits({ limits: { maxFiles: Number.POSITIVE_INFINITY } }).maxFiles).toBe(Number.MAX_SAFE_INTEGER);
   for (const maxFiles of [Number.NaN, Number.NEGATIVE_INFINITY, 0, 1.5]) {

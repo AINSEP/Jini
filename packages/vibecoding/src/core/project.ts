@@ -52,6 +52,7 @@ export interface ProjectLimits {
   readonly maxDepth: number;
   /** UTF-16 code units per relative path, unrestricted by default. Filesystem limits still apply. */
   readonly maxPathLength?: number;
+  /** Changed files per turn, unrestricted by default. */
   readonly maxChanges: number;
   readonly validationTimeoutMs: number;
 }

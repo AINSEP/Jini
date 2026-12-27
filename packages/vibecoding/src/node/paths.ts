@@ -9,7 +9,7 @@ export interface FileTreePolicy {
 export const DEFAULT_PROJECT_LIMITS: Required<ProjectLimits> = {
   maxFiles: 2_000, maxFileBytes: 2 * 1024 * 1024, maxTreeBytes: 64 * 1024 * 1024,
   maxTextBytes: 2 * 1024 * 1024, maxBinaryBytes: 2 * 1024 * 1024,
-  maxDepth: Number.POSITIVE_INFINITY, maxPathLength: Number.POSITIVE_INFINITY, maxChanges: 100, validationTimeoutMs: 30_000,
+  maxDepth: Number.POSITIVE_INFINITY, maxPathLength: Number.POSITIVE_INFINITY, maxChanges: Number.POSITIVE_INFINITY, validationTimeoutMs: 30_000,
 };
 const EXCLUDED: ReadonlySet<string> = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'coverage',
   '.next', '.nuxt', '.angular', '.vite', '.cache', '.turbo']);

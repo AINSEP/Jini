@@ -248,7 +248,7 @@ The validator runs once outside the shared lock. Refusal returns bounded diagnos
 100-character codes, 2000-character messages); exception/timeout/cancellation throws. Generation
 and working-tree drift are checked again under the lock before selection. No compiler is supplied.
 
-Defaults: 2000 files, 2 MiB/file, 64 MiB/tree, no depth or path-length limit, 100 changes/turn, 30 seconds validation,
+Defaults: 2000 files, 2 MiB/file, 64 MiB/tree, no depth, path-length or changes-per-turn limit, 30 seconds validation,
 and 50 history entries. Limits must be positive safe integers, or
 `Number.POSITIVE_INFINITY` for no limit. Overflow refuses without truncation.
 Hosts may set `maxDepth` and `maxPathLength`. Filesystem limits always apply (205 bytes per name, leaving
