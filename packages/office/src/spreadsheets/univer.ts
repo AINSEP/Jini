@@ -165,7 +165,8 @@ function serializeCapture(snapshot: ReturnType<FWorkbook['save']>) {
   return JSON.stringify(compactGridStyles(structuredClone(snapshot)));
 }
 
-function gridCapture(workbook: FWorkbook) {
+function gridCapture(workbook: FWorkbook, restored: boolean) {
+  let fullSavePending = restored;
   let saved = structuredClone(workbook.save());
   let spans: SheetGridSpan[] = [];
   return {
@@ -183,12 +184,18 @@ function gridCapture(workbook: FWorkbook) {
       const snapshot = structuredClone(workbook.save());
       const count = spans.length;
       const pending = incremental ? spans.slice(0, count) : [];
-      const delta = incremental ? diffGrid(saved, snapshot, pending) : undefined;
+      // The restored grid contains edits that the host has not saved yet.
+      const delta = incremental && !fullSavePending ? diffGrid(saved, snapshot, pending) : undefined;
       const whole = (): SheetPatch => ({ op: 'sheet.capture', grid: serializeCapture(snapshot), ...(pending.length && { spans: pending }) });
       const patch: SheetPatch = delta ?? whole();
       // Keep the baseline until the host acknowledges this exact revision. An incremental patch also offers
       // the whole grid, for a host that refuses the patch.
-      return { patch, ...(delta && { whole }), accept: () => { saved = snapshot; spans = spans.slice(count); } };
+      const accept = () => {
+        saved = snapshot;
+        spans = spans.slice(count);
+        fullSavePending = false;
+      };
+      return { patch, ...(delta && { whole }), accept };
     },
   };
 }
@@ -273,7 +280,7 @@ export function mountSheetGrid({ container, name, document, restore, onChange, o
     const data = restoreWorkbook(document, name, restore);
     const workbook = univerAPI.createWorkbook(data);
     restoreSelection(workbook, initialSelection);
-    const capture = full ? gridCapture(workbook) : undefined;
+    const capture = full ? gridCapture(workbook, restore !== undefined) : undefined;
     const changes = bindGridChanges(workbook, univerAPI, onChange, capture);
     const editing = bindEditing(univerAPI, onEditing, onChange);
     const selection = () => {
