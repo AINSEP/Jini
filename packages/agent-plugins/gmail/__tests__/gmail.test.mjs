@@ -9,7 +9,9 @@ const review = { from: account, to: recipient, cc: '', bcc: '', subject: 'Status
 const version = { draftId: 'd1', messageId: 'm1' };
 const draft = { id: 'd1', message: { id: 'm1', threadId: 't1' } };
 const headers = values => Object.entries(values).map(([name, value]) => ({ name, value }));
-const reviewed = { ...draft, message: { ...draft.message, payload: { headers: headers(review) } } };
+const reviewed = { ...draft, message: { ...draft.message, payload: {
+  mimeType: 'text/plain', body: { size: 0 }, headers: headers(review),
+} } };
 
 function harness(responses, { accessToken = 'access-fixture', approve = false, files } = {}) {
   const seen = [];
@@ -190,7 +192,7 @@ test('requires a host credential and denies every unapproved write before contac
 
 const attached = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/mixed',
   headers: headers(review), parts: [
-    { mimeType: 'text/plain', filename: '', body: { size: 4 } },
+    { mimeType: 'text/plain', filename: '', body: { size: 0 } },
     { mimeType: 'application/pdf', filename: 'report.pdf', body: { attachmentId: 'a1', size: 2048 } },
   ] } } };
 const listing = '"report.pdf" (application/pdf, 2048 bytes)';
@@ -204,6 +206,17 @@ test('the send review lists attachments and a different list is refused before s
   assert.equal(service.seen.length, 1);
   const sent = await service.call('mail.send_draft', { ...version, ...review, attachments: listing });
   assert.equal(sent.structuredContent.sent, true);
+});
+
+test('refuses to send an attachment-only draft even when the attachment list matches', async () => {
+  const payload = { ...attached.message.payload, parts: attached.message.payload.parts.slice(1) };
+  const attachmentOnly = { ...attached, message: { ...attached.message, payload } };
+  const service = harness([attachmentOnly, attachmentOnly], { approve: true });
+  const saved = await service.call('mail.read_draft', { draftId: version.draftId });
+  assert.equal(saved.structuredContent.sendReview, null);
+  const result = await service.call('mail.send_draft', { ...version, ...review, attachments: listing });
+  assert.equal(result.content[0].text, 'The draft has no complete, readable text body. Review and send it in the mailbox.');
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
 });
 
 test('too many attachments to show leaves no send review', async () => {

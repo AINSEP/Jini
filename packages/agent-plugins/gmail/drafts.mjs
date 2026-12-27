@@ -44,7 +44,7 @@ function listAttachments(payload) {
 }
 
 const shownLimit = 8000;
-const unfetched = part => Boolean(part.body?.attachmentId) && !part.body.data;
+const readable = ({ body }) => typeof body?.data === 'string' || (body?.size === 0 && !body.attachmentId);
 const lines = text => text.replace(/\r\n?/g, '\n');
 
 function htmlNote(plain, html) {
@@ -61,8 +61,12 @@ function reviewText(payload, forSend) {
   const parts = leafParts(payload).filter(part => part && !part.filename);
   const plain = parts.filter(part => part.mimeType === 'text/plain');
   const html = parts.filter(part => part.mimeType === 'text/html');
-  // Text the mailbox holds back cannot be shown, so it cannot be approved.
-  if ([...plain, ...html].some(unfetched)) return null;
+  const textParts = [...plain, ...html];
+  // A missing or unfetched body is different from a readable, zero-byte text part.
+  if (!textParts.length || !textParts.every(readable)) {
+    if (forSend) throw new MailError('The draft has no complete, readable text body. Review and send it in the mailbox.');
+    return null;
+  }
   const text = plain.length ? plain.map(partText).join('\n') : htmlText(html.map(partText).join('\n'));
   const body = lines(text);
   // A partial body cannot be used as the approved send text.
