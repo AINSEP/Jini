@@ -4,7 +4,7 @@ import { labelFormFields } from './form-labels.js';
 import type { PdfField, PdfPageLayout, PdfValue } from './form-types.js';
 export * from './signing.js';
 export { avoidPrintedText } from './signing-placement.js';
-export type * from './form-types.js';
+export type { PdfField, PdfFormWidget, PdfLayoutLine, PdfLayoutText, PdfPageLayout, PdfValue } from './form-types.js';
 
 export type PdfUnsupportedReason =
   | 'encrypted' | 'signed' | 'xfa' | 'no-text-layer' | 'malformed' | 'unsupported-field' | 'unsupported-glyph';
