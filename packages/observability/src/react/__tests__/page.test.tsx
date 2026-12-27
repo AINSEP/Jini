@@ -39,6 +39,15 @@ describe('ObservabilityPage', () => {
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/observability\/product-usage\?since=/), expect.any(Object));
   });
 
+  it('describes a built-in tab without changing its label', async () => {
+    const description = 'Investigate recorded errors and crashes.';
+    const translate = (key: string) => key === description ? 'Inspect saved failures.' : key;
+    render(<ObservabilityPage data={{ readErrorGroups: answer([]) }} slots={{ translate }} />);
+    const errors = screen.getByRole('tab', { name: 'Errors', description: 'Inspect saved failures.' });
+    expect(errors.getAttribute('title')).toBe('Inspect saved failures.');
+    await screen.findByText('No browser errors in this time range.');
+  });
+
   it('keeps the tab the host names and reports the one asked for', () => {
     const onTabChange = vi.fn();
     render(<ObservabilityPage data={{ readAiTotals: answer([]), readErrorGroups: answer([]) }} activeTab="errors/server" onTabChange={onTabChange} />);

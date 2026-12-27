@@ -22,7 +22,7 @@ export function scopeOf({ ranges, rangeId, now }: { ranges: readonly Observabili
 }
 
 /** A tab whose panels are shown one at a time, picked from a second row, or stacked. */
-export type PageTab<Node> = ObservabilityTab<Node>;
+export type PageTab<Node> = ObservabilityTab<Node> & { readonly description?: string };
 
 function insert<T extends { readonly id: string }>(list: readonly T[], item: T, before: string | undefined): T[] {
   const at = before === undefined ? -1 : list.findIndex(entry => entry.id === before);

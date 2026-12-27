@@ -8,5 +8,8 @@
         "expo-rn"
       ]
     }
-  }
+  },
+  "host_skills": [
+    "expo-onboarding"
+  ]
 }

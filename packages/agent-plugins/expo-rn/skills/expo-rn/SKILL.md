@@ -14,3 +14,10 @@ Default device guidance to iOS. Start with Expo Go on an iPhone for supported AP
 - Build and release: device testing, native builds, delivery and updates — `expo-dev-client`, `eas-simulator`, `eas-workflows`, `eas-app-stores`, `eas-hosting`, `eas-update`, `eas-update-insights`, `eas-observe`
 
 No web React plugin is required. Confirm the project SDK, runtime and client before switching build or update channels. Verify app lifecycle, network failure and platform behavior on the target device.
+
+
+<!-- ads:host-skills -->
+## Host skills
+
+- `expo-onboarding` — Guide a beginner through Expo account setup and a first preview with the Expo client on an iPhone or Android device.
+<!-- /ads:host-skills -->

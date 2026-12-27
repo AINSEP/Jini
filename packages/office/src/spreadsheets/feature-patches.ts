@@ -99,8 +99,18 @@ function sortColumn(tab: Tab, area: FeatureRange, name: string) {
   return column;
 }
 
-function sortedRows(data: CellData, rows: number[], column: number, direction: number) {
-  return [...rows].sort((a, b) => compareKeys(sortKey(data[a]?.[column]), sortKey(data[b]?.[column]), direction) || a - b);
+type SortColumn = { column: number; direction: number };
+
+/** Ties on the first column go to the next, then keep their order. */
+function sortedRows(data: CellData, rows: number[], columns: SortColumn[]) {
+  const compare = (a: number, b: number) => {
+    for (const { column, direction } of columns) {
+      const order = compareKeys(sortKey(data[a]?.[column]), sortKey(data[b]?.[column]), direction);
+      if (order) return order;
+    }
+    return a - b;
+  };
+  return [...rows].sort(compare);
 }
 
 function placeCell(line: Record<number, ICellData>, column: number, cell: ICellData | undefined, delta: number) {
@@ -133,12 +143,13 @@ function moveAnnotations(grid: Grid, id: string, moved: (row: number, column: nu
 function sortRange(grid: Grid, patch: Patch<'sheet.sort_range'>, sheet: string) {
   const area = parseArea(patch.range);
   const { id, tab } = gridTab(grid, sheet);
-  const column = sortColumn(tab, area, patch.column);
+  const columns = [{ column: patch.column, descending: patch.descending }, ...patch.thenBy ?? []]
+    .map(key => ({ column: sortColumn(tab, area, key.column), direction: key.descending ? -1 : 1 }));
   const data = (tab.cellData ??= {});
   const first = area.startRow + (patch.header ? 1 : 0);
   const rows = Array.from({ length: area.endRow - first + 1 }, (_, index) => first + index);
   if (rows.length < 2) invalid('Choose at least two rows to sort.');
-  const order = sortedRows(data, rows, column, patch.descending ? -1 : 1);
+  const order = sortedRows(data, rows, columns);
   writeRows(data, area, rows, order);
   const sources = new Map(order.map((source, index) => [source, rows[index]!]));
   moveAnnotations(grid, id, (row, at) => at >= area.startColumn && at <= area.endColumn ? sources.get(row) ?? row : row);
@@ -233,9 +244,46 @@ type RuleTarget<Type extends SheetRule['type']> = {
   grid: Grid; tab: Tab; id: string; area: FeatureRange; range: ReturnType<typeof absoluteRange>; rule: Extract<SheetRule, { type: Type }>;
 };
 
-function addFilter({ grid, id, range }: RuleTarget<'filter'>) {
-  if (sheetFeatures(grid, id).filter) invalid('The sheet already has a filter. Remove it before adding another.');
-  updateSheetResource<FilterData>(grid, 'filter', id, () => ({ ref: range, filterColumns: [], cachedFilteredOut: [] }));
+type FilterColumn = { colId: number; filters?: { filters?: string[] } };
+
+const shownText = (tab: Tab, row: number, column: number) => {
+  const cell = tab.cellData?.[row]?.[column];
+  return cell ? String(readGridCell({ row, column, cell }).value ?? '') : '';
+};
+
+/** The rows below the header that some column's chosen values leave out. */
+function filteredRows(tab: Tab, ref: FeatureRange, columns: FilterColumn[]) {
+  const hidden: number[] = [];
+  for (let row = ref.startRow + 1; row <= ref.endRow; row++) {
+    const shown = columns.every(column => !column.filters?.filters || column.filters.filters.includes(shownText(tab, row, column.colId)));
+    if (!shown) hidden.push(row);
+  }
+  return hidden;
+}
+
+function chosenColumn(ref: FeatureRange, name: string) {
+  const column = parsePoint(name).column;
+  if (column === undefined || column < ref.startColumn || column > ref.endColumn) {
+    invalid(`Choose a column inside the filter, ${rangeAddress(ref)}.`);
+  }
+  return column;
+}
+
+/** Adds a filter, or chooses the values one of its columns shows. */
+function addFilter({ grid, tab, id, range, rule }: RuleTarget<'filter'>) {
+  const existing = sheetFeatures(grid, id).filter;
+  if (rule.column === undefined) {
+    if (rule.values) invalid('Supply the column whose values to show.');
+    if (existing) invalid('The sheet already has a filter. Remove it, or supply a column and values to choose what it shows.');
+  }
+  const ref = existing?.ref ?? range;
+  const columns = (existing?.filterColumns ?? []) as FilterColumn[];
+  let next = columns;
+  if (rule.column !== undefined) {
+    const colId = chosenColumn(ref, rule.column);
+    next = [...columns.filter(column => column.colId !== colId), ...(rule.values ? [{ colId, filters: { filters: rule.values } }] : [])];
+  }
+  updateSheetResource<FilterData>(grid, 'filter', id, () => ({ ref, filterColumns: next, cachedFilteredOut: filteredRows(tab, ref, next) }));
 }
 
 function addConditional({ grid, id, range, rule }: RuleTarget<'conditional'>) {
@@ -438,14 +486,29 @@ function removeLinks(removal: Removal) {
 
 type RemovableFeature = Patch<'sheet.remove_feature'>['feature'];
 
-const removers: Record<RemovableFeature, (removal: Removal) => number> = {
+const removers: Record<GridFeature, (removal: Removal) => number> = {
   filter: removeFilter, conditional: removeRules('conditional'), validation: removeRules('validation'), note: removeNotes,
   comment: removeComments, table: removeTables, image: removeImages, link: removeLinks,
 };
 
 const featureNames: Partial<Record<RemovableFeature, string>> = { validation: 'validation rule', conditional: 'conditional format' };
 
-function removeFeature(grid: Grid, patch: Patch<'sheet.remove_feature'>, sheet: string) {
+/** Charts are numbered from 1, in the order a read lists them. */
+export function chartAt(content: WorkbookContent, chart: number) {
+  const found = content.charts[chart - 1];
+  if (!found) invalid(`There is no chart ${chart}. Read the spreadsheet to list its charts by number.`);
+  return found;
+}
+
+function removeChart(content: WorkbookContent, chart: number | undefined) {
+  if (chart === undefined) invalid('Supply the chart number. Read the spreadsheet to list its charts.');
+  chartAt(content, chart);
+  content.charts.splice(chart - 1, 1);
+}
+
+type GridFeature = Exclude<RemovableFeature, 'chart'>;
+
+function removeFeature(grid: Grid, patch: Patch<'sheet.remove_feature'> & { feature: GridFeature }, sheet: string) {
   const { id, tab } = gridTab(grid, sheet);
   const area = patch.range === undefined ? undefined : parseArea(patch.range);
   const { feature } = patch;
@@ -456,6 +519,12 @@ function removeFeature(grid: Grid, patch: Patch<'sheet.remove_feature'>, sheet: 
 }
 
 export function applyFeaturePatch(content: WorkbookContent, patch: FeaturePatch) {
+  // A chart is not part of the grid, so removing one leaves the grid alone.
+  if (patch.op === 'sheet.remove_feature' && patch.feature === 'chart') removeChart(content, patch.chart);
+  else applyGridFeature(content, patch);
+}
+
+function applyGridFeature(content: WorkbookContent, patch: FeaturePatch) {
   const grid = restoreWorkbook(content.workbook, 'Workbook');
   const first = content.workbook.worksheets[0]!.name;
   const sheet = patch.sheet ?? first;
@@ -469,7 +538,7 @@ export function applyFeaturePatch(content: WorkbookContent, patch: FeaturePatch)
     case 'sheet.add_rule': addRule(grid, patch, sheet, unitId); break;
     case 'sheet.annotate': annotate(grid, patch, sheet, unitId); break;
     case 'sheet.add_image': addImage(grid, patch, sheet, unitId); break;
-    case 'sheet.remove_feature': removeFeature(grid, patch, sheet); break;
+    case 'sheet.remove_feature': removeFeature(grid, patch as Parameters<typeof removeFeature>[1], sheet); break;
   }
   content.workbook = captureWorkbook(JSON.stringify(grid), content.workbook.format);
 }

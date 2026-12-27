@@ -64,3 +64,21 @@ test('Actions status omits untrusted run URLs and reports a truncated job list, 
   });
   assert.deepEqual(ctx.calls, [`${base}/21`, `${base}/21/jobs?per_page=100`]);
 });
+
+test("reads the latest published release through the configured read port", async () => {
+  const signal = new AbortController().signal;
+  const calls = [];
+  const reader = { async get(url, options) {
+    calls.push({ url, options });
+    return { status: 200, json: { tag_name: "v1.2.3", body: "Release notes" } };
+  } };
+  assert.deepEqual(await github.latestRelease(reader, { target: "owner/repo" }, { signal }), {
+    version: "1.2.3", notes: "Release notes",
+  });
+  assert.deepEqual(calls, [{ url: "https://api.github.com/repos/owner/repo/releases/latest", options: { signal } }]);
+  assert.deepEqual(await github.latestRelease({
+    get: async () => ({ status: 200, json: { tag_name: "release-1.2.3" } }),
+  }, { target: "owner/repo" }), { version: "1.2.3", notes: "" });
+  assert.equal(await github.latestRelease({ get: async () => ({ status: 404 }) }, { target: "owner/repo" }), null);
+  await assert.rejects(github.latestRelease({ get: async () => ({ status: 429 }) }, { target: "owner/repo" }), /could not be read/);
+});

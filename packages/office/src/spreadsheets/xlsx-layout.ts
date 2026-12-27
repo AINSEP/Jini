@@ -51,6 +51,18 @@ function tabSizes(tab: Tab, sheet: Worksheet) {
   tab.columnData = columns;
 }
 
+function tabState(tab: Tab, sheet: Worksheet) {
+  if (sheet.state !== 'visible') tab.hidden = 1;
+  const argb = sheet.properties.tabColor?.argb;
+  if (argb) tab.tabColor = `#${argb.slice(-6)}`;
+}
+
+function applyTabState(tab: Tab, sheet: Worksheet) {
+  sheet.state = tab.hidden ? 'hidden' : 'visible';
+  if (tab.tabColor) sheet.properties.tabColor = { argb: `FF${tab.tabColor.slice(1).toUpperCase()}` };
+  else delete (sheet.properties as Partial<Worksheet['properties']>).tabColor;
+}
+
 export function importSizes(grid: Grid, workbook: Workbook) {
   for (const [index, id] of (grid.sheetOrder ?? []).entries()) {
     const sheet = workbook.worksheets[index];
@@ -58,6 +70,7 @@ export function importSizes(grid: Grid, workbook: Workbook) {
     if (!sheet || !tab) continue;
     tab.mergeData = sheet.model.merges.map(mergeRange);
     tabSizes(tab, sheet);
+    tabState(tab, sheet);
   }
 }
 
@@ -112,7 +125,7 @@ export function importStyles(grid: Grid, workbook: Workbook, remainingBytes: num
     if (remainingBytes < 0) return false;
   }
   grid.styles = Object.fromEntries(styles.entries.map((style, index) => ['xlsx-' + index, style]));
-  grid.custom = { ...grid.custom, xlsxLayout: 1, xlsxResidual: residual.entries };
+  grid.custom = { ...grid.custom, xlsxLayout: 1, xlsxBorders: true, xlsxResidual: residual.entries };
   return true;
 }
 
@@ -124,7 +137,7 @@ function readOrigin(custom: unknown): Origin | undefined {
 function styleAtOrigin(grid: Grid, sheet: Worksheet, [row, column, residualId]: Origin) {
   checkCoordinates(row, column);
   const original = sheet.findCell(row + 1, column + 1);
-  if (original) return remainingStyle(original.style);
+  if (original) return remainingStyle(original.style, grid.custom?.xlsxBorders === true);
   return (grid.custom?.xlsxResidual as Array<Partial<Style>> | undefined)?.[residualId] ?? {};
 }
 
@@ -212,6 +225,7 @@ export function prepareLayout(grid: Grid, sheet: Worksheet, values: Sheet, hasOr
   return () => {
     applyMerges(tab, sheet, values);
     applySizes(tab, sheet);
+    applyTabState(tab, sheet);
     applyStyles(grid, tab, sheet, origins);
   };
 }

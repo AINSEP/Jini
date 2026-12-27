@@ -53,7 +53,7 @@ function descriptorFieldsError({ label, module, hosts, at }: { label: unknown; m
   return undefined;
 }
 
-const OPTIONAL_VERBS = ["listTargets", "deploy", "listSecrets", "setSecret", "unsetSecret", "readSecret"] as const;
+const OPTIONAL_VERBS = ["latestRelease", "listTargets", "deploy", "listSecrets", "setSecret", "unsetSecret", "readSecret"] as const;
 const SECRET_VERBS = ["listSecrets", "setSecret", "unsetSecret"] as const;
 /** A half secrets adapter would list what it cannot remove (or the reverse), so the verbs and capabilities come as one set. O(1). */
 function secretsShapeError(candidate: Record<string, unknown>): string | undefined {

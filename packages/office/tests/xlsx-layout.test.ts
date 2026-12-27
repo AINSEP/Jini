@@ -72,14 +72,25 @@ it('round-trips workbook layout and shares equivalent cell styles', async () => 
   expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: true });
 });
 
-it('clears grid formatting on one cell without clearing its border or a shared neighbor style', async () => {
+it('clears grid formatting and borders on one cell without clearing a shared neighbor style', async () => {
   const original = await template();
   const parsed = workbookGrid((await load(original)).grid);
   tab(parsed).cellData![0]![0]!.s = null;
   const sheet = await save(JSON.stringify(parsed), original);
   expect(sheet.getCell('A1').font?.bold).toBeUndefined();
-  expect(sheet.getCell('A1').border.bottom?.style).toBe('thin');
+  expect(sheet.getCell('A1').border?.bottom).toBeUndefined();
   expect(sheet.getCell('C1').font.bold).toBe(true);
+  expect(sheet.getCell('C1').border.bottom?.style).toBe('thin');
+});
+
+it('keeps the file border for a grid imported before the grid drew borders', async () => {
+  const original = await template();
+  const parsed = workbookGrid((await load(original)).grid);
+  delete parsed.custom!.xlsxBorders;
+  tab(parsed).cellData![0]![0]!.s = null;
+  const sheet = await save(JSON.stringify(parsed), original);
+  expect(sheet.getCell('A1').font?.bold).toBeUndefined();
+  expect(sheet.getCell('A1').border.bottom?.style).toBe('thin');
 });
 
 it('keeps the border with a cell moved by a row insert and in a copy of the captured grid', async () => {

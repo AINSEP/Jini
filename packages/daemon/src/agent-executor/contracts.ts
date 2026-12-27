@@ -488,6 +488,9 @@ interface McpRunHelperOptions {
 export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptions {
   /** The callback listener serves the authenticated descriptor batch endpoint. */
   readonly batchToolDescriptors?: boolean;
+  /** The callback listener serves `runToolRefreshRoutes`, so the stdio child can pick up servers
+   * connected mid-run. Leave unset when a run's tools are fixed when it starts. */
+  readonly federationRefresh?: boolean;
   /** Allow the stdio child to emit payload-free timing on its diagnostic stderr. */
   readonly mcpStartupTiming?: boolean;
   /** Component discovery is advertised only when the host opts in. */

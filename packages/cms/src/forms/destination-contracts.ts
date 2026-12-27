@@ -60,7 +60,7 @@ export interface FormDestinationModule {
    *  unknown code becomes a retryable `delivery-failed`. `binding`/`idempotencyKey` are optional in the
    *  type only so receive-only modules compile unchanged; the push path always passes them.
    *  `optional.state` is the plugin's read-only settings (e.g. a product turned off pauses delivery);
-   *  other keys are host-supplied extras an adapter may read (`adapterOptions` of `createFormDestinationDeliverer`). */
+   *  other keys are descriptor defaults and host-supplied overrides an adapter may read (`adapterOptions` of `createFormDestinationDeliverer`). */
   deliver?(required: { readonly kit: FormDestinationKit; readonly credential: FormDestinationCredential; readonly form: FormDestinationForm; readonly submission: { readonly id: string; readonly answers: Readonly<Record<string, unknown>>; readonly submittedAt: string }; readonly binding?: FormDeliveryBinding; readonly idempotencyKey?: string }, optional?: { readonly state?: FormDestinationPluginState } & Readonly<Record<string, unknown>>): Promise<void | FormDeliveryResult>;
 }
 
@@ -76,6 +76,8 @@ export interface FormDestinationDescriptor {
   readonly hosts?: readonly string[];
   /** Exact `custom_credential_sets` label of the destination's own vendor credential. */
   readonly credentialLabel?: string;
+  /** JSON defaults for push delivery, overridden by the host. The state key is reserved. */
+  readonly adapterOptions?: Readonly<Record<string, unknown>>;
 }
 export interface LoadedFormDestination {
   readonly descriptor: FormDestinationDescriptor;

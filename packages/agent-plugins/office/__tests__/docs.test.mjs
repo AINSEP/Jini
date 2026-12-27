@@ -203,3 +203,24 @@ test('hands the menu row the actions that can run now', async () => {
   destroy?.();
   window.close();
 });
+
+test('routes the structure commands to the document editor and names what a removal will delete', async () => {
+  const calls = [];
+  const commands = { edit: (id, input) => { calls.push([id, input]); return { revision: input.revision + 1 }; } };
+  const port = bindDocumentTools({ commands, catalog: {} });
+  for (const id of ['doc.page', 'doc.insert_element', 'doc.remove_element', 'doc.edit_table', 'doc.move_section']) {
+    assert.deepEqual(await port.invoke({ id, input: { revision: 1 } }), { revision: 2 });
+  }
+  assert.deepEqual(calls.map(([id]) => id), ['doc.page', 'doc.insert_element', 'doc.remove_element', 'doc.edit_table', 'doc.move_section']);
+  assert.deepEqual(await port.describeAffectedResources({ id: 'doc.remove_element',
+    input: { element: 'table_rows', table: 1, index: 2, count: 3, revision: 4 } }),
+  ['Remove: table rows', 'Table: 1', 'Number: 2', 'How many: 3', 'Revision: 4', 'Office documents']);
+  assert.deepEqual(await port.describeAffectedResources({ id: 'doc.page', input: {} }), ['Office documents']);
+  const { default: manifest } = await import('../jini-agent-tools.json', { with: { type: 'json' } });
+  assert.equal(manifest.tools.find(tool => tool.name === 'doc_remove_element').effect, 'destructive');
+  for (const name of ['doc_page', 'doc_insert_element', 'doc_remove_element', 'doc_edit_table', 'doc_move_section']) {
+    const tool = manifest.tools.find(entry => entry.name === name);
+    const { default: module } = await import(`../${tool.module}`);
+    assert.equal(typeof module.withWorkspace, 'function', name);
+  }
+});

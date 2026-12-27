@@ -1,6 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import { checkCoordinates, checkSheetSize } from './limits.js';
+import { offsetFormula } from './references.js';
 import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
 
 export function idFor({ index }: { index: number }) { return `sheet-${index}`; }
@@ -135,12 +136,34 @@ function projectedWorksheet(source: Partial<IWorksheetData>): Worksheet {
   return { name, cells, rows, columns };
 }
 
+type SharedMaster = { row: number; column: number; formula: string };
+
+/**
+ * A filled block keeps one formula and lets its neighbours refer to it by id. This returns any cell's
+ * own formula, so a neighbour is not read as a plain value.
+ */
+export function formulaReader(cellData: Partial<IWorksheetData>['cellData']) {
+  const masters = new Map<string, SharedMaster>();
+  for (const [row, columns] of Object.entries(cellData ?? {})) {
+    for (const [column, cell] of Object.entries(columns as Record<string, ICellData | undefined>)) {
+      if (cell?.f && cell.si) masters.set(cell.si, { row: Number(row), column: Number(column), formula: cell.f });
+    }
+  }
+  return (row: number, column: number, cell: ICellData) => {
+    const master = !cell.f && cell.si ? masters.get(cell.si) : undefined;
+    if (!master) return cell.f || undefined;
+    return offsetFormula(master.formula, row - master.row, column - master.column) ?? undefined;
+  };
+}
+
 function projectCells({ cellData }: Partial<IWorksheetData>) {
   const cells: SheetCell[] = [];
+  const formulaOf = formulaReader(cellData);
   for (const [row, columns] of Object.entries(cellData ?? {})) {
     for (const [column, cell] of Object.entries(columns)) {
       if (!cell) continue;
-      const entry = readGridCell({ row: Number(row), column: Number(column), cell });
+      const read = readGridCell({ row: Number(row), column: Number(column), cell });
+      const entry = { ...read, formula: formulaOf(read.row, read.column, cell) };
       validateCell(entry);
       if (entry.value !== null || entry.formula) cells.push(entry);
     }

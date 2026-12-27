@@ -1,0 +1,107 @@
+import { writeFile } from 'node:fs/promises';
+import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
+import { JSDOM } from 'jsdom';
+import { describe, expect, it } from 'vitest';
+import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
+import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
+import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
+import { createMemoryUnitOfWork } from '../src/testing.js';
+import { createWorkbookPort, type WorkbookPort, type WorkbookRow } from '../src/spreadsheets/repository.js';
+import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
+import { sheetPatchSchema } from '../src/spreadsheets/tools.js';
+import { calculateWorkbook } from '../src/spreadsheets/calculate.js';
+import { createSheets } from '../src/spreadsheets/service.js';
+import { toGridStyle } from '../src/spreadsheets/xlsx-style.js';
+import type { SheetPatch } from '../src/spreadsheets/model.js';
+
+const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
+const ref = 'export' as Parameters<WorkbookPort['open']>[0]['ref'];
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+async function exported(patches: SheetPatch[]) {
+  const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
+    calculate: calculateWorkbook, encode: encodeWorkbook(processor),
+    sheets: createSheets({ codec: createNodeSheetCodec(processor), analysis: {} as never }),
+  });
+  await port.create({ ref, title: 'Budget' });
+  let revision = 1;
+  for (const patch of [{ op: 'sheet.set_range', range: 'A1:C3', values: [['Name', 'Q1', 'Q2'], ['Cara', 3, 4], ['Ada', 10, 12]] } as SheetPatch, ...patches]) {
+    revision = (await port.edit({ ref, expectedRevision: revision, patch: sheetPatchSchema.parse(patch) })).revision;
+  }
+  const { bytes } = await port.export({ ref, format: 'xlsx' });
+  if (process.env['XLSX_DUMP']) await writeFile(process.env['XLSX_DUMP'], bytes);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+  return { bytes, workbook, port };
+}
+
+/** Every XML part must parse, or a spreadsheet program refuses the whole file. */
+async function xmlParts(bytes: Uint8Array) {
+  const zip = await JSZip.loadAsync(bytes);
+  const parser = new new JSDOM('').window.DOMParser();
+  const parts: Record<string, string> = {};
+  for (const [path, file] of Object.entries(zip.files)) {
+    if (!/\.(?:xml|rels)$/u.test(path)) continue;
+    parts[path] = await file.async('string');
+    expect(parser.parseFromString(parts[path]!, 'application/xml').getElementsByTagName('parsererror'), path).toHaveLength(0);
+  }
+  return parts;
+}
+
+describe('XLSX export of the new formatting', () => {
+  it('writes borders, text angle, tab color and hidden tabs, and reads them back', async () => {
+    const { workbook, bytes, port } = await exported([
+      { op: 'sheet.format', range: 'A1:B2', borders: { sides: 'all', style: 'medium', color: '#ff0000' } },
+      { op: 'sheet.format', range: 'C1', style: { rotation: 45 } },
+      { op: 'sheet.add_sheet', name: 'Other' },
+      { op: 'sheet.manage_sheet', action: 'color', sheet: 'Other', color: '#00ff00' },
+      { op: 'sheet.manage_sheet', action: 'hide', sheet: 'Other' },
+    ]);
+    const first = workbook.getWorksheet('Sheet1')!;
+    const medium = { style: 'medium', color: { argb: 'FFFF0000' } };
+    expect(first.getCell('A1').border).toEqual({ top: medium, right: medium, bottom: medium, left: medium });
+    expect(first.getCell('C1').alignment).toMatchObject({ textRotation: 45 });
+    expect(workbook.getWorksheet('Other')!.state).toBe('hidden');
+    expect(workbook.getWorksheet('Other')!.properties.tabColor).toEqual({ argb: 'FF00FF00' });
+    expect(toGridStyle(first.getCell('A1').style).bd).toMatchObject({ t: { s: 8, cl: { rgb: '#FF0000' } } });
+    const imported = await port.importFile({ ref: 'copy' as typeof ref,
+      file: { name: 'copy.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes } });
+    const grid = JSON.parse(imported.workbook.grid!);
+    const [one, two] = grid.sheetOrder.map((id: string) => grid.sheets[id]);
+    expect(grid.styles[one.cellData[0][2].s]).toMatchObject({ tr: { a: -45 } });
+    expect(two).toMatchObject({ hidden: 1, tabColor: '#00FF00' });
+  });
+
+  it('writes charts with one series per column, beside a picture on the same tab', async () => {
+    const { bytes } = await exported([
+      { op: 'sheet.add_image', cell: 'A8', data: png },
+      { op: 'sheet.add_chart', range: 'A1:C3', title: 'Both <quarters>', style: 'stacked-bar' },
+      { op: 'sheet.add_chart', range: 'A2:B3', title: 'Share', style: 'donut' },
+      { op: 'sheet.add_sheet', name: "Bo's data" },
+      { op: 'sheet.set_range', sheet: "Bo's data", range: 'A1:B2', values: [[1, 2], [3, 4]] },
+      { op: 'sheet.add_chart', sheet: "Bo's data", range: 'A1:B2', title: 'Points', style: 'scatter' },
+    ]);
+    const parts = await xmlParts(bytes);
+    const chart = parts['xl/charts/chart1.xml']!;
+    expect(chart).toContain('<c:grouping val="stacked"/>');
+    expect(chart).toContain('Both &lt;quarters&gt;');
+    expect(chart.match(/<c:ser>/gu)).toHaveLength(2);
+    expect(chart).toContain('<c:f>\'Sheet1\'!$B$1</c:f>');
+    expect(chart).toContain('<c:f>\'Sheet1\'!$C$2:$C$3</c:f>');
+    expect(parts['xl/charts/chart2.xml']).toContain('<c:doughnutChart>');
+    expect(parts['xl/charts/chart3.xml']).toContain("<c:f>'Bo''s data'!$B$1:$B$2</c:f>");
+    const drawings = Object.entries(parts).filter(([path]) => /^xl\/drawings\/drawing\d+\.xml$/u.test(path)).map(([, xml]) => xml);
+    expect(drawings).toHaveLength(2);
+    expect(drawings.some(xml => xml.includes('<xdr:pic>') && xml.includes('rIdChart1') && xml.includes('rIdChart2'))).toBe(true);
+  });
+
+  it('adds every chart style without a picture', async () => {
+    const styles = ['bar', 'line', 'area', 'pie'] as const;
+    const { bytes } = await exported(styles.map(style => ({ op: 'sheet.add_chart', range: 'A1:C3', title: style, style })));
+    const parts = await xmlParts(bytes);
+    expect(styles.map((_style, index) => /<c:(\w+Chart)>/u.exec(parts[`xl/charts/chart${index + 1}.xml`]!)![1]))
+      .toEqual(['barChart', 'lineChart', 'areaChart', 'pieChart']);
+    expect(parts['xl/charts/chart4.xml']!.match(/<c:ser>/gu)).toHaveLength(1);
+  });
+});

@@ -5,6 +5,7 @@ import { canonicalRoot, commitId, matcher, selection, snapshot, SourceError, ver
 import { compareWhyComments, findLostBlocks, parseWhyCommentsDebt } from './why-comments.js'
 
 export { parseHostProfile }
+export * from './duplicate-tools.js'
 export type { CheckId, CheckResult, Finding, HostProfile }
 
 type Input = { root: string; profile: HostProfile; base: string; head: string; check?: CheckId }

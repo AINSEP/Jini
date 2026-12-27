@@ -148,6 +148,8 @@ export interface SourceControlKitHttpClient {
 /** A provider module's default export. */
 export interface SourceControlProviderModule {
   readonly supportsFolder?: boolean;
+  /** File path owned by this provider before its current manifest layout. Migration is host-approved. */
+  readonly previousManagedManifestPath?: string;
   create(context: { readonly kit: SourceControlProviderKit }): SourceControlProviderOperations;
   /** Optional, needs no kit, so core can refuse a malformed target before building anything or
    *  raising a dialog. Core still applies its own generic one-path-segment rule afterwards. */
