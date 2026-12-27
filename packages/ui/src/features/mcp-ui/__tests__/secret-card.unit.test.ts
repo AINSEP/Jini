@@ -196,6 +196,26 @@ describe('secret-card lifecycle', () => {
     expect(f.save.mock.calls[0]?.[0].values).toEqual({ token: '' });
   });
 
+  it('omits an unused optional credential and preserves another field’s explicit blank', async () => {
+    const f = fixture();
+    f.form.fields = [
+      { kind: 'string', name: 'token', label: 'Token', secret: true, required: false },
+      { kind: 'string', name: 'savedKey', label: 'Saved key', secret: true, allowBlank: true },
+    ];
+    f.setAnswer({ status: 'received', params: { token: '', savedKey: '' } });
+    expect(await f.run()).toEqual({ saved: true, id: 'saved-1' });
+    expect(f.save.mock.calls[0]?.[0].values).toEqual({ savedKey: '' });
+  });
+
+  it('rejects a fractional integer field before calling save', async () => {
+    const f = fixture();
+    f.form.fields = [...f.form.fields, { kind: 'number', integer: true, step: 1, name: 'port', label: 'Port' }];
+    f.setAnswer({ status: 'received', params: { token: CANARY, port: 1.5 } });
+    await f.run();
+    expect(f.save).not.toHaveBeenCalled();
+    expect(JSON.stringify(f.emissions)).toContain('Enter a whole number in each integer field.');
+  });
+
   it('an optional-secret policy still refuses object payloads', async () => {
     const f = fixture();
     f.form.fields = [{ kind: 'string', name: 'token', label: 'Token', secret: true, allowBlank: true }];

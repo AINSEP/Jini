@@ -197,3 +197,33 @@ it("uses the live default desktop media query and stops toggling below the rail 
     else Reflect.deleteProperty(window, "matchMedia");
   }
 });
+
+it("requires and consumes a primary blank-space press in an embedded document", () => {
+  const frame = document.createElement("iframe");
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument!;
+  const nav = doc.createElement("nav");
+  nav.id = "admin-sidebar";
+  const button = doc.createElement("button");
+  nav.appendChild(button);
+  doc.body.appendChild(nav);
+  const toggleRail = vi.fn();
+  function StrictWiring() {
+    useSidebarEmptyClickToggle({ toggleRail }, { doc, isDesktop: () => true, requirePointerDown: true });
+    return null;
+  }
+  const { unmount } = render(<StrictWiring />);
+  const press = (target: Element) => target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  click(nav);
+  press(button);
+  click(nav);
+  press(nav);
+  nav.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+  click(nav);
+  expect(toggleRail).toHaveBeenCalledTimes(0);
+  press(nav);
+  click(nav);
+  click(nav);
+  expect(toggleRail).toHaveBeenCalledTimes(1);
+  unmount();
+});

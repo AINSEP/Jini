@@ -525,8 +525,11 @@ async function observeNavigationSelection(
 async function revealClickedElement(
   { driver, handle }: { driver: PageDriver; handle: string }, _options = {},
 ): Promise<void> {
-  const matches = (await driver.findElements({}, { query: handle })).filter(element => element.handle === handle);
-  if (matches.length === 1) await driver.scrollTo({ handle });
+  // Legacy drivers use discovery, while exact lookup avoids host search limits and label matches.
+  const unique = driver.hasUniqueHandle
+    ? await driver.hasUniqueHandle({ handle })
+    : (await driver.findElements({}, { query: handle })).filter(element => element.handle === handle).length === 1;
+  if (unique) await driver.scrollTo({ handle });
 }
 
 /** Reveal only an unambiguous, published entity control. Never activate the follow-up action.
@@ -571,6 +574,7 @@ function supportedNavigationInput({ input, published }: { input: Record<string, 
 function cancellablePageDriver({ driver, signal }: { driver: PageDriver; signal: AbortSignal }): PageDriver {
   return { ...driver,
     findElements: (...call) => driver.findElements(...call),
+    ...(driver.hasUniqueHandle ? { hasUniqueHandle: driver.hasUniqueHandle.bind(driver) } : {}),
     listPages: (...call) => driver.listPages(...call),
     describeField: (...call) => driver.describeField(...call),
     ...(driver.describeState ? { describeState: driver.describeState.bind(driver) } : {}),
