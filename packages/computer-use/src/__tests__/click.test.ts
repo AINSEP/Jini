@@ -31,6 +31,12 @@ describe('ordinary controls are clickable', () => {
     expect(context.ports.events.approvals).toEqual([]);
   });
 
+  it.each(['binary', 'cabin', 'combine'])('clicks a control labeled %s', async (label) => {
+    const context = await reading([fakeElement('e', 'AXButton', label)]);
+    await expect(click(context, 'e')).resolves.toEqual({ status: 'performed' });
+    expect(context.driver.actions()).toEqual(sent('e'));
+  });
+
   it('clicks an ordinary button beside delete and send controls', async () => {
     const context = await reading([
       fakeElement('bold', 'AXButton', 'Bold'), fakeElement('del', 'AXMenuItem', 'Delete'), fakeElement('send', 'AXButton', 'Send'),
@@ -48,8 +54,10 @@ describe('ordinary controls are clickable', () => {
 
 describe('clicks that need an approval card are refused, and control continues', () => {
   it.each([
-    ...['Delete', 'Move to Trash', 'Erase', 'Remove', 'Discard', 'Don’t Save', 'Clear All', 'Replace', 'Uninstall', 'Ｄｅｌｅｔｅ']
-      .map((label) => [label, 'delete']),
+    ...[
+      'Delete', 'Move to Trash', 'Move to Bin', 'Move to Recycle Bin', 'Empty Bin', 'Bin',
+      'Erase', 'Remove', 'Discard', 'Don’t Save', 'Clear All', 'Replace', 'Uninstall', 'Ｄｅｌｅｔｅ',
+    ].map((label) => [label, 'delete']),
     ...['Buy Now', 'Pay', 'Purchase', 'Checkout', 'Place your order', 'Subscribe', 'Donate', 'Upgrade'].map((label) => [label, 'spend']),
     ...['Send', 'Submit', 'Publish', 'Post', 'Share'].map((label) => [label, 'send or publish']),
   ] as [string, string][])('refuses %s', async (label, reason) => {

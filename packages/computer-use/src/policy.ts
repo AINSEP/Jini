@@ -1,6 +1,6 @@
 import type { ComputerElement, ComputerProviderApp, ComputerSnapshot } from './contracts.js';
 
-const protectedTerms = /\b(?:submit|send|pay|purchase|checkout|buy|place (?:an? |your )?order|sign[ -]?in|log[ -]?in|sign[ -]?up|register|password|passcode|passkey|captcha|recaptcha|hcaptcha|verify (?:that )?you(?: are|'re) human|delete|erase|trash|remove permanently|system settings|system preferences|control panel|security settings|administrator|credential|terminal|command prompt|powershell|shell script)\b/iu;
+const protectedTerms = /\b(?:submit|send|pay|purchase|checkout|buy|place (?:an? |your )?order|sign[ -]?in|log[ -]?in|sign[ -]?up|register|password|passcode|passkey|captcha|recaptcha|hcaptcha|verify (?:that )?you(?: are|'re) human|delete|erase|trash|bin|remove permanently|system settings|system preferences|control panel|security settings|administrator|credential|terminal|command prompt|powershell|shell script)\b/iu;
 const restrictedApps = /(?:systemsettings|systempreferences|applicationframehost|windows\.immersivecontrolpanel|securityhealth|control\.exe|taskmgr|regedit|keychain|credential|password|terminal|powershell|cmd\.exe|activitymonitor|scripteditor|cua.driver|explorer\.exe|com\.apple\.finder)/iu;
 const webApps = /(?:chrome|chromium|safari|firefox|msedge|microsoftedge|brave|opera|vivaldi|waterfox|tor.browser|arc.browser|com\.thebrowser)/iu;
 const selectionRole = /^(?:ax(?:row|cell|radiobutton|tab|outlineitem)|listitem|treeitem|tabitem|radiobutton|dataitem)$/iu;
@@ -11,10 +11,10 @@ const toggleRole = /^(?:ax(?:checkbox|switch)|check ?box|switch)$/iu;
  * Protected words that do not make the whole window protected when they only name a button, checkbox or menu
  * item: an ordinary Edit menu or toolbar holds them. Sign-in is clickable; the rest are refused per click.
  */
-const controlTerms = /\b(?:submit|send|pay|purchase|checkout|buy|place (?:an? |your )?order|sign[ -]?in|log[ -]?in|delete|erase|trash|remove permanently)\b/giu;
+const controlTerms = /\b(?:submit|send|pay|purchase|checkout|buy|place (?:an? |your )?order|sign[ -]?in|log[ -]?in|delete|erase|trash|bin|remove permanently)\b/giu;
 /** Each of these needs an approval card, which this policy cannot request, so the click is refused. */
 const approvalTerms: [reason: string, terms: RegExp][] = [
-  ['delete', /\b(?:delete|erase|trash|remove|discard|destroy|wipe|purge|shred|empty|clear|reset|overwrite|replace|uninstall|don[’']?t save)\b/iu],
+  ['delete', /\b(?:delete|erase|trash|bin|remove|discard|destroy|wipe|purge|shred|empty|clear|reset|overwrite|replace|uninstall|don[’']?t save)\b/iu],
   ['spend money', /\b(?:pay|purchase|buy|checkout|check out|place (?:an? |your )?order|order now|subscribe|donate|upgrade|renew|top up|add funds|transfer|bid|rent)\b/iu],
   ['send or publish', /\b(?:send|submit|publish|post|share|tweet|deploy|go live)\b/iu],
 ];

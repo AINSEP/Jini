@@ -43,7 +43,7 @@
    "assertRestrictedPatterns": "function:e45000b4a4",
    "bindComputerCall": "function:3f6f3e0253",
    "computerCommandId": "variable:3443d332c2",
-   "computerMcpTools": "variable:3371417b5b",
+   "computerMcpTools": "variable:226f218861",
    "computerThumbnail": "function:7ed9eebcbc",
    "computerToolEntries": "variable:fbc2c036aa",
    "computerTools": "variable:60dd331b1c",
