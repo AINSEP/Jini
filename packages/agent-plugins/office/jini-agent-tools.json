@@ -3302,7 +3302,7 @@
     },
     {
       "name": "sheet_sort_range",
-      "description": "Sort the rows of a range by one or more columns.\nUse when: The user asks to sort data A to Z, Z to A, or by a number column.\nDon't use when: Only reading rows in another order, use sheet.query.\nArguments: Required revision (integer from sheet.read_range), range (A1 range; defaults to the selection), column (letter inside the range), optional descending, then (more {column, descending} keys for ties), header (keep the first row in place), sheet, plus optional id/officeId/node.\nReturns: Object with id (and officeId or node), revision, pending, and undoable.\nSide effects: Reorders the rows inside the range, with their styles, notes and comments, at the next revision (undoable).\nFails when: Throws CommandRefusal with code INPUT if the range holds merged cells, the column is outside the range, or the revision is stale.\nKeywords: sort, order rows, A to Z. Examples: \"Sort A1:C20 by column B, largest first\".",
+      "description": "Sort the rows of a range by one or more columns.\nUse when: The user asks to sort data A to Z, Z to A, or by a number column.\nDon't use when: Only reading rows in another order, use sheet.query.\nArguments: Required revision (integer from sheet.read_range), range (A1 range; defaults to the selection), column (letter inside the range), optional descending, thenBy (more {column, descending} keys for ties), header (keep the first row in place), sheet, plus optional id/officeId/node.\nReturns: Object with id (and officeId or node), revision, pending, and undoable.\nSide effects: Reorders the rows inside the range, with their styles, notes and comments, at the next revision (undoable).\nFails when: Throws CommandRefusal with code INPUT if the range holds merged cells, the column is outside the range, or the revision is stale.\nKeywords: sort, order rows, A to Z. Examples: \"Sort A1:C20 by column B, largest first\".",
       "effect": "write",
       "module": "tools/sheet-sort-range.mjs",
       "inputSchema": {
@@ -3331,7 +3331,7 @@
             "description": "Keep the first row of the range in place.",
             "type": "boolean"
           },
-          "then": {
+          "thenBy": {
             "description": "Further columns that order rows equal in the earlier ones.",
             "type": "array",
             "items": {

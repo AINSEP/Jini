@@ -82,7 +82,7 @@ export type SheetPatch =
   | { op: 'sheet.insert_rows'; sheet?: string | undefined; row: number; count?: number | undefined; position: 'above' | 'below' }
   | { op: 'sheet.insert_columns'; sheet?: string | undefined; column: string; count?: number | undefined; position: 'left' | 'right' }
   | { op: 'sheet.sort_range'; sheet?: string | undefined; range: string; column: string; descending?: boolean | undefined; header?: boolean | undefined;
-    then?: SheetSortKey[] | undefined }
+    thenBy?: SheetSortKey[] | undefined }
   | { op: 'sheet.replace'; sheet?: string | undefined; find: string; replace: string; matchCase?: boolean | undefined; wholeCell?: boolean | undefined }
   | { op: 'sheet.add_rule'; sheet?: string | undefined; range: string; rule: SheetRule }
   | { op: 'sheet.annotate'; sheet?: string | undefined; cell: string; kind: 'link' | 'note' | 'comment'; text?: string | undefined; url?: string | undefined }

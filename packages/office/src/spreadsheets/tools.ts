@@ -130,7 +130,7 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
     .describe('The column letters to insert next to.'), count: z.number().int().min(1).max(1_000).optional(), position: z.enum(['left', 'right']) }),
   rangeInput.extend({ op: z.literal('sheet.sort_range'), column: z.string().regex(/^[A-Z]{1,3}$/iu).describe('The column to sort by.'),
     descending: z.boolean().optional(), header: z.boolean().optional().describe('Keep the first row of the range in place.'),
-    then: z.array(z.strictObject({ column: z.string().regex(/^[A-Z]{1,3}$/iu), descending: z.boolean().optional() })).optional()
+    thenBy: z.array(z.strictObject({ column: z.string().regex(/^[A-Z]{1,3}$/iu), descending: z.boolean().optional() })).optional()
       .describe('Further columns that order rows equal in the earlier ones.') }),
   z.strictObject({ op: z.literal('sheet.replace'), sheet: sheetName.optional().describe('Omit to replace in every worksheet.'),
     find: z.string().min(1).max(1_000), replace: z.string().max(10_000), matchCase: z.boolean().optional(), wholeCell: z.boolean().optional() }),

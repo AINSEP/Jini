@@ -143,7 +143,7 @@ function moveAnnotations(grid: Grid, id: string, moved: (row: number, column: nu
 function sortRange(grid: Grid, patch: Patch<'sheet.sort_range'>, sheet: string) {
   const area = parseArea(patch.range);
   const { id, tab } = gridTab(grid, sheet);
-  const columns = [{ column: patch.column, descending: patch.descending }, ...patch.then ?? []]
+  const columns = [{ column: patch.column, descending: patch.descending }, ...patch.thenBy ?? []]
     .map(key => ({ column: sortColumn(tab, area, key.column), direction: key.descending ? -1 : 1 }));
   const data = (tab.cellData ??= {});
   const first = area.startRow + (patch.header ? 1 : 0);

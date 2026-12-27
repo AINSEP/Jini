@@ -121,9 +121,9 @@ describe('copy, move and fill', () => {
 describe('sorting and filtering', () => {
   it('orders ties by the next column', async () => {
     const { apply, values } = await seeded();
-    await apply({ op: 'sheet.sort_range', range: 'A2:B4', column: 'B', then: [{ column: 'A', descending: true }] });
+    await apply({ op: 'sheet.sort_range', range: 'A2:B4', column: 'B', thenBy: [{ column: 'A', descending: true }] });
     expect(await values('A2:B4')).toEqual([['Cara', 3], ['Bo', 3], ['Ada', 10]]);
-    await apply({ op: 'sheet.sort_range', range: 'A2:B4', column: 'B', then: [{ column: 'A' }] });
+    await apply({ op: 'sheet.sort_range', range: 'A2:B4', column: 'B', thenBy: [{ column: 'A' }] });
     expect(await values('A2:B4')).toEqual([['Bo', 3], ['Cara', 3], ['Ada', 10]]);
   });
 
