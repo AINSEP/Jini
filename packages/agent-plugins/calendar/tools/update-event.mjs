@@ -23,7 +23,7 @@ export default calendarTool(
     target(input, ['eventId', 'etag', 'occurrenceStart', 'scope', 'currentTitle', 'currentStart', ...fields], true);
     const { eventId: id, etag, scope, occurrenceStart, currentTitle, currentStart, ...event } = input;
     check(Object.keys(event).length);
-    const { master, current } = await namedEvent({ store, input, signal });
+    const { master, current = master } = await namedEvent({ store, input, signal });
     // Converting an occurrence to wall times uses its own saved zone, if present.
     if (needsTimeZone(event)) event.timeZone = current.timeZone ?? zone;
     if (scope === 'occurrence') {
