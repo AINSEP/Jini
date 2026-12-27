@@ -1,7 +1,7 @@
 import { PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES, SIGNED_QUERY_RE, VALUE_OPENERS } from "@jini-ai/core/redaction";
 import jsTokens, { type JSXToken, type Token } from "js-tokens";
 import {
-  AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BARE_SESSION_START, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
+  AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
   LABELED_SECRET_LABELS, LISTED_STARTS, LISTED_STRING, OBJECT_START, SESSION_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
 } from "./secrets-only-names.js";
 
@@ -84,7 +84,7 @@ const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 
 /** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
  *  adds a lookahead for values to leave alone. A value behind `\"` belongs to the quoted rules.
- *  An explicit session label may also use a colon. */
+ *  A session label may also use a colon. */
 function assignmentRule(keep: string, { start, flags }: NamedStart): BuiltInRule {
   return {
     kind: "labeled_secret",
@@ -148,10 +148,6 @@ function camelBareRules(keep: string): readonly BuiltInRule[] {
   ];
 }
 
-// A bare session label can introduce prose. Require a token with letters and digits,
-// keeping the same shape as the self-contained page message redactor.
-const SESSION_TOKEN_AHEAD = /(?=[a-z\d._+/~-]*[a-z])(?=[a-z\d._+/~-]*\d)(?=[a-z\d._+/~-]{16,}={0,2}(?:[\s"'\\&,;}\])\x60]|$))/.source;
-
 // `password={pwd}` is a template naming its variable: a bare name in braces, with no digits and
 // nothing but punctuation after it (or nothing but the braces inside quotes), stays. `{hunter2}` is masked.
 const assignmentRules = (keep: { readonly bare: string; readonly quoted: string }): readonly BuiltInRule[] =>
@@ -161,8 +157,6 @@ const assignmentRules = (keep: { readonly bare: string; readonly quoted: string 
     ...[WHOLE_NAME, SESSION_START].flatMap(start => [
       assignmentRule(keep.bare, start), ...quotedAssignmentRules(keep.quoted, start),
     ]),
-    assignmentRule(SESSION_TOKEN_AHEAD + keep.bare, BARE_SESSION_START),
-    ...quotedAssignmentRules(SESSION_TOKEN_AHEAD + keep.quoted, BARE_SESSION_START),
     ...camelBareRules(keep.bare), ...quotedAssignmentRules(keep.quoted, { start: CAMEL_CLOSED, flags: "g" }),
     ...[...WRAPPED_STARTS, COOKIE_KEY_START, OBJECT_START, ...BRACKET_STARTS, ...AUTH_QUOTED_STARTS]
       .flatMap(start => quotedAssignmentRules(keep.quoted, start)),
