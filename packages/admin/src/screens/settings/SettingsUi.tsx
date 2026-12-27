@@ -5,7 +5,8 @@ import { type Translate } from "@jini-ai/core/text";
 import type { I18nProviderProps, KitDictionaries, SettingsDialogShellProps, SettingsDialogTab, SettingsSlice, SaveState as KitSaveState, PrivacyConsentState, MemoryConfigFlagKey, ExecutionCredentialController, ExecutionCredentialView } from "../../react/kit.js";
 import type { InterfaceConfig } from "../../core/settings-tabs.js";
 import type { createAdminByokKeyPanelTranslator } from "../../shell/components/AdminByokKeyPanel.hooks.js";
-import { createSettingsUiTranslators } from "./SettingsUi.hooks.js";
+import { bindSettingsUiTranslators } from "./settings-ui-translators.js";
+import { useSettingsChromeDictionary } from "./use-settings-chrome-dictionary.js";
 import { aiAgentPanelDictionaries, t as translateAgentPresentation } from "./settings-execution-i18n.js";
 import { describeSaveStatus, resolveByokConfig } from "./rules.js";
 import { settingsUiTabs, type SettingsUiView } from "./SettingsUiTabs.js";
@@ -133,7 +134,9 @@ export function SettingsUi({ hooks, kit, deps, ...props }: SettingsUiProps, _opt
   const settingsRootRef = useSettingsActiveTabScrollHook({ ready: !s.loading, tabId });
 
   const settingsLocale = s.language.value as string;
-  const { t, tCap, tExecution } = createSettingsUiTranslators({
+  const chromeDictionary = useSettingsChromeDictionary(settingsLocale);
+  const { t, tCap, tExecution } = bindSettingsUiTranslators({
+    chromeDictionary,
     settingsLocale, dialogDictionaries: deps.SETTINGS_DIALOG_DICTIONARIES, translateApp: deps.tApp, translateCapability: deps.tCapability,
   });
 
@@ -229,7 +232,7 @@ function SettingsUiPage(props: SettingsUiView, _optional = {}) {
    * is). `s.modalOpen`/`s.setModalOpen` went with it — see
    * `use-settings-ui.hooks.ts`'s header.
    */
-function SettingsUiShell({ tabs, tabId, save, t, kit, deps }: { tabs: SettingsDialogTab[]; tabId: string | null; save: SettingsUiController["save"]; t: ReturnType<typeof createSettingsUiTranslators>["t"]; kit: SettingsUiProps["kit"]; deps: SettingsUiProps["deps"] }, _optional = {}) {
+function SettingsUiShell({ tabs, tabId, save, t, kit, deps }: { tabs: SettingsDialogTab[]; tabId: string | null; save: SettingsUiController["save"]; t: ReturnType<typeof bindSettingsUiTranslators>["t"]; kit: SettingsUiProps["kit"]; deps: SettingsUiProps["deps"] }, _optional = {}) {
   const { SettingsDialogShell } = kit;
   const { createSettingsTabChange } = deps;
   const requestedTabId = tabId && tabs.some((tab) => tab.id === tabId) ? tabId : undefined;

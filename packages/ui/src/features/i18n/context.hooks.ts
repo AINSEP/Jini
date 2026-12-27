@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLoadedDictionary } from './use-loaded-dictionary.js';
 import { interpolate } from './interpolate.js';
 import type { I18nContextValue } from './context.js';
-import type { Locale, TranslationDict, TranslationVars } from './types.js';
+import type { Locale, LocaleDictionaryLoaders, TranslationDict, TranslationVars } from './types.js';
 import { detectInitialLocale, type LocalePersistencePort, type SystemLocaleDetector } from './locale.js';
 
 /** Maintain the locale, persistence, document attributes, and translated context value. */
-export function useI18nProvider<D extends TranslationDict>({ dictionaries, fallbackLocale, initialLocale, rtlLocales, detectSystemLocale, persistence, syncDocumentAttributes }: {
+export function useI18nProvider<D extends TranslationDict>({ dictionaries, dictionaryLoaders, fallbackLocale, initialLocale, rtlLocales, detectSystemLocale, persistence, syncDocumentAttributes }: {
   dictionaries: Partial<Record<Locale, D>> | undefined;
+  dictionaryLoaders?: LocaleDictionaryLoaders<D> | undefined;
   fallbackLocale: Locale;
   initialLocale: Locale | undefined;
   rtlLocales: readonly Locale[];
@@ -15,8 +17,8 @@ export function useI18nProvider<D extends TranslationDict>({ dictionaries, fallb
   syncDocumentAttributes: boolean;
 }, _options = {}) {
   const supportedLocales = useMemo(
-    () => (dictionaries ? (Object.keys(dictionaries) as Locale[]) : []),
-    [dictionaries],
+    () => [...new Set([...Object.keys(dictionaries ?? {}), ...Object.keys(dictionaryLoaders ?? {})])],
+    [dictionaries, dictionaryLoaders],
   );
 
   const [locale, setLocaleState] = useState<Locale>(() =>
@@ -29,6 +31,8 @@ export function useI18nProvider<D extends TranslationDict>({ dictionaries, fallb
     }),
   );
 
+  const active = useLoadedDictionary({ locale, dictionaries, loaders: dictionaryLoaders });
+  const fallback = useLoadedDictionary({ locale: fallbackLocale, dictionaries, loaders: dictionaryLoaders });
   useLocaleDocumentAttributes({ locale, rtlLocales, syncDocumentAttributes });
 
   const setLocale = useCallback(
@@ -41,10 +45,10 @@ export function useI18nProvider<D extends TranslationDict>({ dictionaries, fallb
 
   const t = useCallback(
     (key: string, vars?: TranslationVars): string => {
-      const raw = dictionaries?.[locale]?.[key] ?? dictionaries?.[fallbackLocale]?.[key] ?? key;
+      const raw = active?.[key] ?? fallback?.[key] ?? key;
       return interpolate({ template: raw, vars });
     },
-    [dictionaries, locale, fallbackLocale],
+    [active, fallback],
   );
 
   const value = useMemo<I18nContextValue>(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
