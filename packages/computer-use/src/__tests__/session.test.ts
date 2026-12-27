@@ -66,9 +66,9 @@ describe('input on a granted window', () => {
   it('stops the session when the control cannot be shown to be safe', async () => {
     const context = await started();
     await read(context);
-    await expect(context.run('click', { ...window, element: 'toggle' })).rejects.toThrow('could not establish that this control is safe');
+    await expect(context.run('double_click', { ...window, element: 'toggle' })).rejects.toThrow('could not establish that this control is safe');
     expect(context.service.state()).toMatchObject({ active: false });
-    expect(statuses(context.ports).at(-1)).toEqual(['click', 'handoff']);
+    expect(statuses(context.ports).at(-1)).toEqual(['double_click', 'handoff']);
     expect(context.driver.actions()).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe('wait_for', () => {
     const context = await started();
     let reads = 0;
     context.driver.before = ({ method }) => {
-      if (method === 'snapshot' && ++reads === 2) context.driver.screen.elements.push(fakeElement('new', 'AXButton', 'Ready to pay'));
+      if (method === 'snapshot' && ++reads === 2) context.driver.screen.elements.push(fakeElement('new', 'AXStaticText', 'Ready to pay'));
     };
     await expect(context.run('wait_for', wait)).rejects.toThrow('A protected screen was detected.');
   });
