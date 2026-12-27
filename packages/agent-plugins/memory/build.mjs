@@ -12,7 +12,9 @@ function effect(descriptor) {
 }
 const tools = registrations.map(({ descriptor }) => ({
   name: descriptor.id,
+  purpose: descriptor.purpose,
   description: descriptor.description,
+  metadata: { title: descriptor.metadata?.title, search: descriptor.metadata?.search },
   effect: effect(descriptor),
   module: `tools/${descriptor.id}.mjs`,
   inputSchema: descriptor.inputSchema,
