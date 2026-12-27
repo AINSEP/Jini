@@ -514,7 +514,7 @@ describe('createTerminalToolRegistrations', () => {
     }] });
     registry.register(createTerminalToolRegistrations({ manager }, { settings: { repo, workspaceId } }).create);
     const executor = createToolExecutor({ registry });
-    const invoke = () => executor.execute({ principal: alice, run: { id: 'run' }, toolId: TERMINAL_CREATE_TOOL_ID, input: { cwd: '/work' } });
+    const invoke = () => executor.execute({ principal: alice, run: { id: 'run' }, toolId: TERMINAL_CREATE_TOOL_ID, input: { cwd: 'workspace' } });
     const set = (valueJson: boolean) => repo.saveUserValue({
       settingId, scope: 'user', workspaceId, principalId: alice.id, valueJson, state: 'set', defVersion: 1,
       seq: valueJson ? 1 : 2, updatedBy: alice.id, updatedAt: timestamp, originPluginId: null,

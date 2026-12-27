@@ -200,7 +200,7 @@ export interface CreateLocalNodeDaemonConfig<
   /** Opt into PTYs with `() => loadRealSpawnPty({})` from `@jini-ai/server/adapters/node-pty`. */
   loadTerminalSpawnPty?: TerminalFeatureOptions['loadSpawnPty'];
   /** Terminal discovery and authorization use the shared settings, unless the host overrides them. */
-  terminal?: Pick<TerminalFeatureOptions, 'settings' | 'policy' | 'exposeToModel'>;
+  terminal?: Pick<TerminalFeatureOptions, 'principal' | 'settings' | 'policy' | 'exposeToModel'>;
   /**
    * Optional product/capability route registrars. They run after the host's security middleware
    * and locked route packs, before caller packs and daemon-status routes.
