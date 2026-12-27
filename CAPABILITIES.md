@@ -8,6 +8,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Show a notification count | `@jini-ai/ui` | Use `NotificationCountBadge` with `@jini-ai/ui/styles/notification-count.css` to cap the visual count at 99+ and announce the actual count. |
 | Open a process monitor dialog | `@jini-ai/ui/resource-monitor` | Use `ResourceMonitorDialog` with `@jini-ai/ui/resource-monitor.css` and pass host-owned readings and Stop actions. |
 | Show tool audit activity and resolve person and tool names | `@jini-ai/ui` | Use `ActivityTable` and `createToolGapActivityReader` with the existing scoped audit reader and `@jini-ai/ui/styles/activity-table.css`. |
 | Show folders and file types in a grid | `@jini-ai/ui` | Use `FolderTile`, `FileTile`, or `FileTileIcon` for an AssetGrid thumbnail, with `@jini-ai/ui/styles/file-tiles.css`. |

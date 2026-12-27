@@ -36,3 +36,9 @@ export const resourceMonitorMessages = {
   close: 'Close',
   empty: 'No processes to display.',
 } as const;
+
+export const notificationCountMessages = {
+  singular: '{count} notification',
+  plural: '{count} notifications',
+  capped: '{count}+',
+} as const;
