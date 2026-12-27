@@ -469,9 +469,9 @@
       "default": "./dist/spreadsheets/univer.js"
     },
     "./editor-toolbar": {
-      "types": "./dist/chrome/rows.d.ts",
-      "import": "./dist/chrome/rows.js",
-      "default": "./dist/chrome/rows.js"
+      "types": "./dist/editor-toolbar.d.ts",
+      "import": "./dist/editor-toolbar.js",
+      "default": "./dist/editor-toolbar.js"
     },
     "./editor-toolbar.css": "./styles/chrome.css",
     "./spreadsheets/react": {

@@ -2,8 +2,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { ChromeItem } from '../../chrome/menu.js';
-import { IconButton, MenuRow, ToolRow, type ChromeMenuSpec, type ToolItem } from '../../chrome/rows.js';
+import type { ChromeItem } from '../../core/chrome/menu.js';
+import { IconButton, MenuRow, ToolRow, type ChromeMenuSpec, type ToolItem } from '../../core/chrome/rows.js';
 import { OfficeError } from '../../core/errors.js';
 import type { SheetGridCommand } from '../univer.js';
 import { sheetMenuCopy } from './copy.js';

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ToolRow, type ToolItem } from '../../chrome/rows.js';
+import { ToolRow, type ToolItem } from '../../core/chrome/rows.js';
 import { DeckActionButton } from './DeckActionButton.js';
 import { knownActions, type DeckActionId } from './deck-actions.js';
 import { DeckExportMenu } from './DeckExportMenu.js';

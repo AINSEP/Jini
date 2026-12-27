@@ -17,14 +17,14 @@
   background: var(--jini-backdrop);
 }
 
-:where(.jini-resource-monitor .jini-dialog-header) {
+:where(.jini-resource-monitor__header) {
   display: flex;
   align-items: center;
   gap: var(--jini-space-3);
   margin-block-end: var(--jini-space-4);
 }
 
-:where(.jini-resource-monitor .jini-dialog-close) {
+:where(.jini-resource-monitor__close) {
   order: 1;
   margin-inline-start: auto;
   padding: var(--jini-space-1) var(--jini-space-3);
@@ -35,12 +35,12 @@
   font: inherit;
 }
 
-:where(.jini-resource-monitor .jini-dialog-close):focus-visible {
+:where(.jini-resource-monitor__close):focus-visible {
   outline: 2px solid var(--jini-primary);
   outline-offset: 2px;
 }
 
-:where(.jini-resource-monitor .jini-dialog-title) {
+:where(.jini-resource-monitor__title) {
   margin: 0;
 }
 

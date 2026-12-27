@@ -2,9 +2,9 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { visibleCount } from '../src/chrome/fit.js';
-import { ChromeMenu } from '../src/chrome/menu.js';
-import { IconButton, ToolRow } from '../src/chrome/rows.js';
+import { visibleCount } from '../src/core/chrome/fit.js';
+import { ChromeMenu } from '../src/core/chrome/menu.js';
+import { IconButton, ToolRow } from '../src/core/chrome/rows.js';
 import { SheetMenuRow } from '../src/spreadsheets/react/index.js';
 
 afterEach(() => { vi.unstubAllGlobals(); document.body.replaceChildren(); });
