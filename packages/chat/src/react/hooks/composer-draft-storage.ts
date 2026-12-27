@@ -60,14 +60,21 @@ function readBrowserDraft(conversationId: string | null | undefined): ComposerDr
   return { draft, origin: readCachedDraftOrigin({ conversationId }), typed: readCachedDraftProvenance({ conversationId }) };
 }
 
+/** The draft to open with. Only text this composer cached as typed by the person keeps `'composer'`. */
 export function readInitialDraft({ options }: { options: UseComposerOptions }): ComposerDraftSnapshot {
-  const { conversationId, openingDraft, draftStorage, initialDraft } = options;
+  const { conversationId, openingDraft, draftStorage, initialDraft, persistence } = options;
   if (openingDraft?.text) return openingDraft.text;
+  // An explicit seed has no provenance from a previously stored draft.
+  if (initialDraft !== undefined) return unmarkedDraft(initialDraft);
+  const trusted = readTrustedDraft(conversationId, draftStorage);
+  if (trusted !== null) return trusted;
   const cached = readBrowserDraft(conversationId);
-  const durable = readTrustedDraft(conversationId, draftStorage);
-  const saved = durable ?? cached;
-  const draft = initialDraft ?? durable?.draft ?? options.persistence?.read() ?? cached?.draft ?? '';
-  // Explicit input and legacy host text carry no claims from a different snapshot.
-  if (initialDraft === undefined && saved?.draft === draft) return saved;
+  const legacy = persistence?.read();
+  // Legacy storage returns only text. A different text cannot use the cached draft's marks.
+  if (legacy != null && cached?.draft !== legacy) return unmarkedDraft(legacy);
+  return cached ?? unmarkedDraft('');
+}
+
+function unmarkedDraft(draft: string): ComposerDraftSnapshot {
   return { draft, origin: draftOriginAfterWrite({ next: draft, written: 'programmatic' }), typed: '' };
 }

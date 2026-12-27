@@ -40,7 +40,7 @@ import {
   writeCachedAttachments,
   writeCachedDraft,
 } from './composer-draft-cache.js';
-import { readConversationDraft, readInitialDraft, writeTrustedDraft, type TrustedComposerDraftStorage } from './composer-draft-storage.js';
+import { readConversationDraft, readInitialDraft, writeTrustedDraft, type ComposerDraftSnapshot, type TrustedComposerDraftStorage } from './composer-draft-storage.js';
 import { usePersistComposerAttachments, useRestoreComposerAttachments } from './composer-attachment-draft.hooks.js';
 import { preserveOpeningComposer, type OpeningComposerDraft } from './opening-composer-draft.js';
 import { rememberOpeningText, restoreSwitchFolders, useAdoptOpeningDraft, useConsumeOpeningDraft, useOpeningAttachments, writeOpeningAwareFolders, writeOpeningAwareText } from './opening-composer-draft.hooks.js';
@@ -182,6 +182,7 @@ export interface UseComposerResult {
   flushDraft?: () => void;
 }
 
+const EMPTY_DRAFT: ComposerDraftSnapshot = { draft: '', origin: 'composer', typed: '' };
 const EMPTY_MENTION: MentionPopoverState = { open: false, query: '', results: [] };
 
 /**
@@ -444,9 +445,10 @@ function useComposerConversationSwitch({
       return;
     }
 
-    originRef.current = restored?.origin ?? 'composer';
-    typedRef.current = restored?.typed ?? '';
-    setDraftState(restored?.draft ?? '');
+    const draft = restored ?? EMPTY_DRAFT;
+    originRef.current = draft.origin;
+    typedRef.current = draft.typed;
+    setDraftState(draft.draft);
     if (!local.keepAttachments) setAttachments([]);
     setMention(EMPTY_MENTION);
   }, [conversationId, deferredWrite]);
@@ -543,6 +545,21 @@ function useComposerMentionActions({
   return { openMention, closeMention, selectMention };
 }
 
+function saveDraftForRelease({ conversationId, openingDraft, storage, snapshot }: {
+  conversationId: UseComposerOptions['conversationId'];
+  openingDraft: OpeningComposerDraft | undefined;
+  storage: TrustedComposerDraftStorage | undefined;
+  snapshot: ComposerDraftSnapshot;
+}): boolean {
+  // Retry even after the debounce: the cache's memory tier cannot survive guest destruction.
+  // Empty values are durable deletions too. A failed remove must not resurrect a cleared draft
+  // after this guest is destroyed and storage becomes readable again.
+  const keyed = conversationId || openingDraft?.storageId;
+  const textSaved = keyed ? writeOpeningAwareText(conversationId, openingDraft, snapshot) : snapshot.draft.trim() === '';
+  if (conversationId && storage) return writeTrustedDraft(conversationId, storage, snapshot);
+  return textSaved;
+}
+
 export function useComposer(options: UseComposerOptions = {}): UseComposerResult {
   const { composerSlots, conversationId, validateAttachments, openingDraft, openingUploadCount = 0, onSavedOpeningBatch } = options;
   const [opening] = useState(() => readInitialDraft({ options }));
@@ -568,17 +585,13 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
 
   const deferredWrite = useDeferredDraftWrite(options.pageLifecycle, () => {
     if (pendingUploadsRef.current > 0) return false;
-    // Retry even after the debounce: the cache's memory tier cannot survive guest destruction.
-    // Empty values are durable deletions too. A failed remove must not resurrect a cleared draft
-    // after this guest is destroyed and storage becomes readable again.
     const keyed = conversationId || openingDraft?.storageId;
-    const textSaved = keyed ? writeOpeningAwareText(conversationId, openingDraft, { draft, origin: originRef.current, typed: typedRef.current }) : draft.trim() === '';
+    const textSaved = saveDraftForRelease({ conversationId, openingDraft, storage: options.draftStorage, snapshot: { draft, origin: originRef.current, typed: typedRef.current } });
     const foldersSaved = keyed ? writeOpeningAwareFolders(conversationId, openingDraft, folders) : folders.length === 0;
     // Without the host's liveness validator, a remount deliberately does not restore files.
     const filesSaved = canReleaseAttachments({ conversationId: conversationId ?? openingDraft?.storageId, attachments, validateAttachments,
       hydratedFor: attachmentsHydratedForRef.current });
-    const provenanceSaved = writeTrustedDraft(conversationId, options.draftStorage, { draft, origin: originRef.current, typed: typedRef.current });
-    return (textSaved || (conversationId != null && options.draftStorage !== undefined)) && provenanceSaved && foldersSaved && filesSaved;
+    return textSaved && foldersSaved && filesSaved;
   });
   const { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft } =
     useComposerDraftActions({ options, draft, setDraftState, originRef, typedRef, deferredWrite });
