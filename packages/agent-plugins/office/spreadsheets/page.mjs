@@ -405,6 +405,14 @@ function translateControls(root, t) {
   root.querySelector('[data-grid]').setAttribute('aria-label', t('Spreadsheet grid'));
 }
 
+function pageLocale(root, options) {
+  return options.locale ?? root.ownerDocument.documentElement.lang ?? 'en';
+}
+
+function gridAppearance(root, options) {
+  return options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) }));
+}
+
 /** The host supplies its existing authenticated transport and can inject its own engine and UI hooks. */
 export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   const target = options.target ?? page?.target ?? {};
@@ -431,11 +439,11 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   };
   const refresh = () => load(false);
   const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
-    appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
+    appearance: gridAppearance(root, options), readOnly: options.readOnly, full: root.dataset.office === 'true',
     t, mountChart: options.mountChart, report, signal, onLeaveSave: options.onLeaveSave, guardClose: options.guardClose });
   const controls = actions({ root, state, bindings, target, change: editor.change, save: editor.save, loadLatest: editor.loadLatest, report, signal, t });
   const menu = menuRow({ root, options, bindings, signal, report,
-    locale: options.locale ?? root.ownerDocument.documentElement.lang ?? 'en',
+    locale: pageLocale(root, options),
     chrome: () => menuActions({ root, state, bindings, target, options, controls, save: editor.save, change: editor.change, signal, report }) });
   state.drawMenu = menu.update;
   renderChrome(root, state, t, bindings);
