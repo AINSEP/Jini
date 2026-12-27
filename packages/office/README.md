@@ -123,6 +123,12 @@ export function Editor({ ui, bridge, id }: { ui: DocumentsUi; bridge: OfficeBrid
 }
 ```
 
+- `DeckToolbar` draws two rows. The menu row has the deck title, File, Edit and Insert, the
+  save state, the details button and `menuRowButtons`, the host's own small icon buttons. The
+  File menu lists only the exports and delete that `buttons` and `menu` offer. The tool row never
+  wraps; tools that do not fit move into "More tools".
+- The details button shows and hides `DeckInspector`. Below 720px the panel lies over the slide
+  and starts closed. An arrangement without `DeckToolbar` has no button, so the panel stays.
 - `DeckToolbar` contains `DeckTitle` (All decks link and rename), `DeckThemeControl`
   (theme picker, or the style and markup tools of an HTML deck) and
   `DeckExportMenu`. A layout without the toolbar should render the parts it still needs.
