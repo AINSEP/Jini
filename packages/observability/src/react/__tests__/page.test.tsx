@@ -478,7 +478,7 @@ it('compares releases on the page and can save the selected baseline', async () 
   render(<ObservabilityPage data={{ readVersionComparison, saveVersionBaseline }} defaultTab="comparison" />);
   fireEvent.change(screen.getByLabelText('Baseline'), { target: { value: '1.0' } });
   fireEvent.change(screen.getByLabelText('Candidate'), { target: { value: '1.1' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Compare', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^Compare$/ }));
   expect(await screen.findByText('operation · load · P95 20 → 40 ms (30 → 30)')).toBeDefined();
   expect(readVersionComparison).toHaveBeenCalledWith(expect.objectContaining({
     releaseKind: 'version', baseline: '1.0', candidate: '1.1', minCount: 20,
