@@ -315,6 +315,7 @@ test('PDF extraction can include OCR words with their source bounds and confiden
       { page: 2, text: [], lines: [] },
     ]);
     expect((await run('pdf.find_text', { id })).output).toEqual([]);
+    expect((await run('pdf.find_text', { id, query: 'Total', includeOcr: false })).output).toEqual([]);
     expect(ocr).not.toHaveBeenCalled();
 
     const { output } = await run('pdf.find_text', { id, pages: [1, 2], includeOcr: true });
@@ -322,6 +323,22 @@ test('PDF extraction can include OCR words with their source bounds and confiden
     expect(output).toEqual([
       { page: 1, text: 'Total', bounds: { x: 0.125, y: 0.25, width: 0.25, height: 0.25 }, confidence: 0.875, source: 'ocr' },
       { page: 2, text: '', bounds: { x: 0, y: 0, width: 0, height: 0 }, source: 'ocr-skipped', reason: 'timeout' },
+    ]);
+  } finally { db.close(); }
+});
+
+test('an explicit OCR request reports unavailable scan pages without hiding selectable text', async () => {
+  const { db, signing, run } = await fixture();
+  try {
+    const bounds = { x: 0, y: 0, width: 1, height: 1 };
+    vi.spyOn(signing, 'layout').mockResolvedValue([
+      { page: 1, text: [], lines: [] },
+      { page: 2, text: [{ text: 'Total', ...bounds }], lines: [] },
+    ]);
+    const { output } = await run('pdf.find_text', { id, includeOcr: true });
+    expect(output).toEqual([
+      { page: 1, text: '', bounds: { x: 0, y: 0, width: 0, height: 0 }, source: 'ocr-skipped', reason: 'unavailable' },
+      { page: 2, text: 'Total', bounds, source: 'text' },
     ]);
   } finally { db.close(); }
 });
