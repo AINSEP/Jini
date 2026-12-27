@@ -1,3 +1,4 @@
+import { APPROVAL_CARDS_NAMESPACE, APPROVAL_CARD_SWITCHES } from "./approval-cards.js";
 import { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } from "./agent-behavior.js";
 import type { UUID } from "../primitives/index.js";
 import {
@@ -173,6 +174,12 @@ export async function ensureSettingsUiTabDefinitions(
     { namespace: PRIVACY_NAMESPACE, definitions: PRIVACY_DEFINITIONS },
     { namespace: APPEARANCE_NAMESPACE, definitions: APPEARANCE_DEFINITIONS },
     { namespace: LANGUAGE_NAMESPACE, definitions: LANGUAGE_DEFINITIONS },
+    {
+      namespace: APPROVAL_CARDS_NAMESPACE,
+      definitions: APPROVAL_CARD_SWITCHES.map(({ key, defaultValue }): SettingDefinitionSpec => ({
+        key, defaultValue, schema: { type: "boolean" }, scopes: SCOPE_BIT.user,
+      })),
+    },
     {
       namespace: AGENT_BEHAVIOR_NAMESPACE,
       definitions: AGENT_BEHAVIOR_SWITCHES.map(({ key, defaultValue }): SettingDefinitionSpec => ({

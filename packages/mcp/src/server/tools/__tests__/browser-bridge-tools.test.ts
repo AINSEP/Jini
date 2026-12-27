@@ -1,3 +1,4 @@
+import { DEFAULT_APPROVAL_CARDS } from '@jini-ai/core/settings';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { expect, test, vi } from 'vitest';
 import { defaultFederationMessages } from '../../../federation/messages.js';
@@ -56,14 +57,15 @@ test('read execution passes the signal and writes a tool audit record', async ()
   expect(input.deps.confirmCall).not.toHaveBeenCalled();
 });
 
-test('refuses registry collisions and never bypasses a missing human confirmation channel', async () => {
+test.each([false, true])('refuses collisions and honors the ordinary browser switch (%s) with no card channel', async browserActions => {
   const input = fixture();
   await expect(bindBrowserBridgeTools({ ...input, nativeToolIds: new Set([inspectId]) }).prepareRun({})).rejects.toThrow(/collid/i);
   const { confirmCall: _confirmCall, ...deps } = input.deps;
-  const { executor } = await bindBrowserBridgeTools({ ...input, deps }).prepareRun({});
-  await expect(executor.execute({ run, principal, input: {}, toolId: openId }))
-    .resolves.toMatchObject({ status: 'failed', error: expect.stringContaining('NO_CONFIRMATION_CHANNEL') });
-  expect(input.bridge.callTool).not.toHaveBeenCalled();
+  const { executor } = await bindBrowserBridgeTools({ ...input, deps: { ...deps, readApprovalCards: () => ({ ...DEFAULT_APPROVAL_CARDS, browserActions }) } }).prepareRun({});
+  const result = await executor.execute({ run, principal, input: {}, toolId: openId });
+  const expected = browserActions ? { status: 'failed', error: expect.stringContaining('NO_CONFIRMATION_CHANNEL') } : { status: 'completed' };
+  expect(result).toMatchObject(expected);
+  expect(input.bridge.callTool).toHaveBeenCalledTimes(browserActions ? 0 : 1);
 });
 
 test('a remote read hint cannot waive the separate host write grant', async () => {

@@ -7,7 +7,7 @@ const risk = (toolName: string, args: Record<string, unknown> = {}) => classifyP
 test.each(["get_post", "list_posts", "search_purchases", "get_transfer_status", "slack_get_post", "getOrder", "update_order", "create_issue", "opaque"])(
   "%s runs without a card", name => { assert.equal(risk(name).confirmation, "none"); });
 
-test.each(["create_post", "publish_post", "place_order", "send_email", "gmail_send_message", "delete_file", "get_and_send", "purchase"])(
+test.each(["create_post", "publish_post", "place_order", "send_email", "gmail_send_message", "delete_file", "get_and_send", "purchase", "cancel_order"])(
   "%s asks", name => { assert.notEqual(risk(name).confirmation, "none"); });
 
 test("only money moving counts as spending", () => {
@@ -25,7 +25,7 @@ test("a generic executor is judged by the action its input names", () => {
   assert.deepEqual(risk("execute_tool", { calls: [{ tool_slug: "GMAIL_SEND_EMAIL" }, { tool_slug: "GMAIL_FETCH" }] }),
     { confirmation: "confirm", spends: false, actions: ["GMAIL_SEND_EMAIL"], unreadable: false });
   assert.equal(risk("run", { action: "charge_card" }).spends, true);
-  assert.equal(risk("execute_tool", { name: "Send the invoice to Ada" }).confirmation, "none");
+  assert.equal(risk("execute_tool", { name: "Send this invoice" }).confirmation, "none");
   assert.equal(risk("create_issue", { name: "send_email" }).confirmation, "none");
 });
 
