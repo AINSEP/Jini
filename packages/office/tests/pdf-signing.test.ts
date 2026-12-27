@@ -273,6 +273,48 @@ test('fill and sign dates an already applied signature even without a saved appe
   } finally { db.close(); }
 });
 
+test('claiming a date by ID only authorizes that unassigned field in a finalizing batch', () => {
+  const own = { ...position, kind: 'date', signer: '', id: 'own', label: 'Date signed', dateFormat: 'YYYY-MM-DD' } as const;
+  const other = { ...own, id: 'other', signer: 'Alex Tenant' };
+  const current = { revision: 1, signer: null, fields: [own, other], appearances: {} };
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const at = '2026-12-22T12:00:00.000Z';
+  const values = [{ fieldId: own.id, value: '2026-12-22' }];
+  expect(() => planSigningBatch(current, saved, { dateFieldId: own.id, values }, at)).toThrow('final approval card');
+  const { draft } = planSigningBatch(current, saved, { finish: true, dateFieldId: own.id, values }, at);
+  expect(draft.fields.map(({ value }) => value)).toEqual([{ kind: 'text', text: '2026-12-22', at }, undefined]);
+});
+
+test('the owner can finalize with one explicitly claimed signing date in a multi-signer draft', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    const { fields: [mark, own, other] } = await signing.update({ id, revision: 0, change: { action: 'add', fields: [
+      { ...position, kind: 'signature' },
+      { ...position, kind: 'date', signer: '', label: 'Date signed', dateFormat: 'YYYY-MM-DD', y: 0.6 },
+      { ...position, kind: 'date', signer: 'Alex Tenant', label: 'Date signed', required: false, y: 0.7 },
+    ] } });
+    signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
+    const value = '2026-12-22';
+    const input = { id, revision: 1, fieldId: mark!.id, values: [{ fieldId: own!.id, value }] };
+    await expect(run('pdf.fill_and_sign', input)).rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('Only the owner') });
+    await expect(run('pdf.fill_and_sign', { ...input, dateFieldId: other!.id, values: [{ fieldId: other!.id, value }] }))
+      .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('unassigned signing date') });
+    await expect(run('pdf.fill_and_sign', { ...input, dateFieldId: own!.id, values: [] }))
+      .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('Supply a value') });
+    expect(review).not.toHaveBeenCalled();
+    review.mockResolvedValueOnce(false);
+    const claimed = { ...input, dateFieldId: own!.id };
+    await expect(run('pdf.fill_and_sign', claimed)).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
+    expect(signing.state({ id }).draft.fields.map(({ value }) => value)).toEqual([undefined, undefined, undefined]);
+    const result = await run('pdf.fill_and_sign', claimed);
+    expect(result.output).toMatchObject({ revision: 2, fields: [{ completed: true }, { completed: true }, { completed: false }], signedCopy: { signed: true } });
+    expect(review).toHaveBeenLastCalledWith(expect.objectContaining({ rows: [
+      { label: 'Sign here · Page 1 (1)', value: 'Sam Rivera (Sign here)' },
+      { label: 'Date signed · Page 1 (2) · Your signing date', value },
+    ] }));
+  } finally { db.close(); }
+});
+
 test('a drawn or uploaded signing image is limited to 4096 pixels a side', () => {
   const png = (width: number, height: number) => {
     const bytes = Buffer.alloc(33);

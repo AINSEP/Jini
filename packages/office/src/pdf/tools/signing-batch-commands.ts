@@ -53,10 +53,9 @@ function assertBatchReady({ plan, batch, finish, saved }: { plan: SigningBatchPl
 
 type FinishOptions = Pick<ReturnType<typeof fillAndSign.parse>, 'includeCertificate' | 'formValues'>;
 
-function batchRows(plan: SigningBatchPlan, finish?: FinishOptions) {
+function batchRows(plan: SigningBatchPlan, dateFieldId: string | undefined, finish?: FinishOptions) {
   const included = finish ? undefined : new Set([...plan.updates.keys(), ...plan.created.keys()]);
-  const rows = signingReviewRows(plan.draft, included);
-  return rows;
+  return signingReviewRows(plan.draft, included, dateFieldId);
 }
 
 async function readBatch({ signing, library, requireAccess }: PdfSigningCommands, target: PdfSigningTarget, caller: CommandCaller, resolveBatch: () => SigningBatch, finish?: FinishOptions) {
@@ -68,7 +67,7 @@ async function readBatch({ signing, library, requireAccess }: PdfSigningCommands
   assertBatchReady({ plan, batch, finish: Boolean(finish), saved: Boolean(saved) });
   const document = (await requirePdfEntry(library, id)).name;
   const expectedAppearance = batch.marks ? appearanceKey(saved) : undefined;
-  const rows = batchRows(plan, finish);
+  const rows = batchRows(plan, batch.dateFieldId, finish);
   return { document, rows, revisionKey: JSON.stringify([revision, document, expectedAppearance, rows]),
     input: { id, revision, batch, expectedAppearance, chatId: caller.chatScope?.libraryChatId, values: finish?.formValues, includeCertificate: finish?.includeCertificate } };
 }
@@ -83,7 +82,7 @@ export function registerSigningBatchCommands(ports: PdfSigningCommands) {
   const marks = (input: ReturnType<typeof applySavedSignature.parse>, caller: CommandCaller) =>
     readBatch(ports, input, caller, () => ({ marks: { fieldId: input.fieldId } }));
   const combined = (input: ReturnType<typeof fillAndSign.parse>, caller: CommandCaller) =>
-    readBatch(ports, input, caller, () => ({ ...batchValues(signing, input), marks: { fieldId: input.fieldId }, finish: true }), input);
+    readBatch(ports, input, caller, () => ({ ...batchValues(signing, input), marks: { fieldId: input.fieldId }, dateFieldId: input.dateFieldId, finish: true }), input);
   const apply = async (input: SigningBatchTarget, caller: CommandCaller) => {
     await requireAccess(input.id, caller);
     const { draft, undo } = await signing.applyBatch(input);
@@ -111,7 +110,7 @@ export function registerSigningBatchCommands(ports: PdfSigningCommands) {
   }));
   registry.register(command({ output: jsonOutput,
     id: 'pdf.fill_and_sign', input: fillAndSign, risk: 'external', requiresRendererApproval: true,
-    description: 'Fill values, apply the owner\'s saved signature/initials, and save a separate finalized signed PDF copy in one approval.\nUse when: the user asks to fill and sign, or sign and finish, a PDF (do not split a combined request into separate calls; read pdf.signing_state first).\nDon\'t use when: only filling fields without signing (use pdf.fill_fields), only stamping saved marks without finishing (use pdf.apply_saved_signature), or when the user wants to sign manually (use pdf.start_signing).\nArguments: `id` and `revision` from pdf.signing_state; `values` (pass `[]` if none), optional `placements` (using `blankId` from pdf.find_text for flat forms), optional `formValues` and `formLabels` for AcroForm fields, optional `fieldId` (needed for unassigned marks if another signer is named), and optional `includeCertificate` (only when requested). Only the owner\'s own Date signed boxes are dated, a placed blank only when its printed text reads as a signing date (the result lists the rest in emptyDateFields); another signer\'s signing-date box cannot be dated, though their other dates can be filled.\nReturns: public signing draft `{ revision, signer, signedCopy, fields }` including the newly created `signedCopy` reference.\nSide effects: applies fields/marks and writes a separate signed PDF copy in Library after one owner approval (external risk, requiresRendererApproval); the original PDF stays unchanged.\nFails when: CommandRefusal(\'HUMAN_REQUIRED\') if a required signature/initial lacks an eligible saved mark (use pdf.create_signature first); CommandRefusal(\'INPUT\') if already signed, revision is stale, or required fields remain incomplete; ToolInputError if PDF is inaccessible; CommandApprovalError if declined/cancelled; CommandRefusal(\'CHANGED\') if draft/appearance changed; CommandRefusal(\'BUSY\') during undo.\nKeywords: fill and sign pdf, sign and finish, finalize signed copy. Example requests: "fill out my info and sign this NDA"; "sign this contract with my saved signature and save the signed copy".',
+    description: 'Fill values, apply the owner\'s saved signature/initials, and save a separate finalized signed PDF copy in one approval.\nUse when: the user asks to fill and sign, or sign and finish, a PDF (do not split a combined request into separate calls; read pdf.signing_state first).\nDon\'t use when: only filling fields without signing (use pdf.fill_fields), only stamping saved marks without finishing (use pdf.apply_saved_signature), or when the user wants to sign manually (use pdf.start_signing).\nArguments: `id` and `revision` from pdf.signing_state; `values` (pass `[]` if none), optional `placements` (using `blankId` from pdf.find_text for flat forms), optional `formValues` and `formLabels` for AcroForm fields, optional `fieldId` (needed for unassigned marks if another signer is named), optional `dateFieldId` (after the owner confirms a specific unassigned signing date is theirs, supply its ID here and its date in `values`), and optional `includeCertificate` (only when requested). Only the owner\'s own Date signed boxes are dated, a placed blank only when its printed text reads as a signing date (the result lists the rest in emptyDateFields); another signer\'s signing-date box cannot be dated, though their other dates can be filled.\nReturns: public signing draft `{ revision, signer, signedCopy, fields }` including the newly created `signedCopy` reference.\nSide effects: applies fields/marks and writes a separate signed PDF copy in Library after one owner approval (external risk, requiresRendererApproval); the original PDF stays unchanged.\nFails when: CommandRefusal(\'HUMAN_REQUIRED\') if a required signature/initial lacks an eligible saved mark (use pdf.create_signature first); CommandRefusal(\'INPUT\') if already signed, revision is stale, or required fields remain incomplete; ToolInputError if PDF is inaccessible; CommandApprovalError if declined/cancelled; CommandRefusal(\'CHANGED\') if draft/appearance changed; CommandRefusal(\'BUSY\') during undo.\nKeywords: fill and sign pdf, sign and finish, finalize signed copy. Example requests: "fill out my info and sign this NDA"; "sign this contract with my saved signature and save the signed copy".',
     approvalBinding: revisionBinding('1', 'pdf.fill_and_sign', fillAndSign, async (input, caller) => (await combined(input, caller)).revisionKey),
     approval: async (input, caller) => {
       const { document, rows } = await combined(input, caller);

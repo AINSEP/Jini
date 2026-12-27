@@ -58,7 +58,9 @@ const fieldValues = z.array(z.strictObject({ fieldId, value: z.union([clean(300)
 export const fillSigningFields = signingTarget.extend({ values: fieldValues.default([]), placements }).refine(({ values, placements }) => values.length > 0 || placements?.length,
   { path: ['values'], message: 'Supply at least one placed-field value or blank placement.' });
 const savedMarkField = fieldId.optional().describe('Apply the saved mark only to this field. Use an unassigned field ID in a multi-signer draft only after confirming it belongs to the owner. Omit to apply batch-eligible saved marks.');
-export const fillAndSign = signingTarget.extend({ values: fieldValues.default([]), placements, fieldId: savedMarkField, formValues: pdfValues.optional(), formLabels: z.record(z.string().min(1).max(500), clean(120)).optional().describe('Readable labels keyed by exact form field name, used only if the PDF has no readable label.'), includeCertificate: certificate });
+export const fillAndSign = signingTarget.extend({ values: fieldValues.default([]), placements, fieldId: savedMarkField,
+  dateFieldId: fieldId.optional().describe('An existing unassigned signing-date field the owner explicitly confirmed is theirs. Include its date in values.'),
+  formValues: pdfValues.optional(), formLabels: z.record(z.string().min(1).max(500), clean(120)).optional().describe('Readable labels keyed by exact form field name, used only if the PDF has no readable label.'), includeCertificate: certificate });
 export const applySavedSignature = signingTarget.extend({
   fieldId: savedMarkField,
 });
