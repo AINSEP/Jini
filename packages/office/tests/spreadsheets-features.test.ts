@@ -178,3 +178,19 @@ it('carries add-on data through an XLSX export and import, without doubling it o
   expect(out.getTables()).toHaveLength(1);
   expect(out.getImages()).toHaveLength(1);
 });
+
+it('copies and clears formatting without touching values, and adds a number rule', async () => {
+  const { port, apply } = await seeded();
+  const styles = async () => {
+    const tab = Object.values(workbookGrid((await port.open({ ref })).workbook.grid).sheets!)[0]!;
+    return [tab.cellData![1]![0]!.s, tab.cellData![2]![0]?.s];
+  };
+  await apply({ op: 'sheet.format', range: 'A2', style: { bold: true } });
+  await apply({ op: 'sheet.format', range: 'A3', copyFrom: 'A2' });
+  expect(await styles()).toEqual([{ bl: 1 }, { bl: 1 }]);
+  await apply({ op: 'sheet.format', range: 'A2:A3', clearFormatting: true });
+  expect(await styles()).toEqual([undefined, undefined]);
+  expect(await values(port, 'A2:A3')).toEqual([['Cara'], ['Ada']]);
+  await apply({ op: 'sheet.add_rule', range: 'B2:B4', rule: { type: 'number', operator: 'between', value: 1, maximum: 9 } });
+  expect((await features(port)).validation).toMatchObject([{ type: 'decimal', operator: 'between', formula1: '1', formula2: '9' }]);
+});

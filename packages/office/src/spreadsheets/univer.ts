@@ -263,7 +263,8 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
           range.setDataValidation((command === 'checkbox' ? builder.requireCheckbox() : builder.requireValueInList(values, false, true)).build());
           return;
         }
-        await univerAPI.executeCommand(gridCommands[command]);
+        // The grid's menu passes which entry was chosen; 3 opens the panel on a new rule.
+        await univerAPI.executeCommand(gridCommands[command], command === 'conditional-format' ? { value: 3 } : {});
       },
       /** What an XLSX export of the grid as it stands would change or leave out. */
       exportWarnings: () => xlsxExportWarnings(JSON.stringify(workbook.save())),

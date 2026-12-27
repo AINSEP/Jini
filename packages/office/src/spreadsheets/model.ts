@@ -16,11 +16,13 @@ export interface SheetCellStyle {
 
 export type SheetCondition = 'greaterThan' | 'greaterThanOrEqual' | 'lessThan' | 'lessThanOrEqual' | 'equal' | 'notEqual' | 'between'
   | 'containsText' | 'notContainsText' | 'beginsWith' | 'endsWith';
+export type SheetNumberCondition = 'greaterThan' | 'greaterThanOrEqual' | 'lessThan' | 'lessThanOrEqual' | 'equal' | 'notEqual' | 'between';
 export type SheetRule =
   | { type: 'filter' }
   | { type: 'conditional'; operator: SheetCondition; value: number | string; maximum?: number | undefined;
     background?: string | undefined; color?: string | undefined; bold?: boolean | undefined }
   | { type: 'checkbox' }
+  | { type: 'number'; operator: SheetNumberCondition; value: number; maximum?: number | undefined }
   | { type: 'dropdown'; values: string[] }
   | { type: 'table'; name?: string | undefined };
 
@@ -47,6 +49,8 @@ export type SheetPatch =
     style?: SheetCellStyle | undefined; merge?: boolean | undefined;
     columnWidth?: number | undefined; rowHeight?: number | undefined;
     hideColumns?: boolean | undefined; hideRows?: boolean | undefined;
+    /** Removes number formats and cell styles first. `copyFrom` then repeats another range's formatting. */
+    clearFormatting?: boolean | undefined; copyFrom?: string | undefined;
     freeze?: { rows: number; columns: number } | undefined }
   | { op: 'sheet.manage_sheet'; action: 'rename' | 'delete' | 'move'; sheet?: string | undefined; name?: string | undefined;
     position?: number | undefined }

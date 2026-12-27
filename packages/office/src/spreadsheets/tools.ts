@@ -49,6 +49,8 @@ const sheetRule = z.discriminatedUnion('type', [
     value: z.union([z.string().min(1).max(1_000), z.number()]), maximum: z.number().optional(),
     background: hexColor.optional(), color: hexColor.optional(), bold: z.boolean().optional() }),
   z.strictObject({ type: z.literal('checkbox') }),
+  z.strictObject({ type: z.literal('number'), operator: z.enum(['greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual', 'equal',
+    'notEqual', 'between']), value: z.number(), maximum: z.number().optional() }),
   z.strictObject({ type: z.literal('dropdown'), values: z.array(z.string().trim().min(1).max(255).regex(/^[^,]*$/u)).min(1).max(100) }),
   z.strictObject({ type: z.literal('table'), name: z.string().trim().min(1).max(255).regex(/^[A-Za-z_][A-Za-z0-9_]*$/u).optional() }),
 ]);
@@ -92,6 +94,8 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
     merge: z.boolean().optional(),
     columnWidth: z.number().int().min(20).max(2_000).optional(),
     rowHeight: z.number().int().min(10).max(1_000).optional(),
+    clearFormatting: z.boolean().optional().describe('Remove number formats and cell styles from the range.'),
+    copyFrom: a1Range.optional().describe('Repeat the formatting of this range on the same worksheet.'),
     hideColumns: z.boolean().optional(),
     hideRows: z.boolean().optional(),
     freeze: z.strictObject({ rows: z.number().int().min(0).max(1_000), columns: z.number().int().min(0).max(1_000) }).optional(),

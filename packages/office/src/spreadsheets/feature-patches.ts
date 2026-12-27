@@ -201,6 +201,10 @@ function addRule(grid: Grid, patch: Patch<'sheet.add_rule'>, sheet: string, unit
       id: newId(), name: name!, range, columns: tableColumns(tab, area), filters: { tableColumnFilterList: [] },
       options: { showHeader: true, showFooter: false, showAutoFilter: true, tableStyleId: 'table-default-0' },
     }] }));
+  } else if (rule.type === 'number') {
+    if (rule.operator === 'between' && rule.maximum === undefined) invalid('A between rule needs a maximum.');
+    updateSheetResource<ValidationRule[]>(grid, 'validation', id, rules => [...rules ?? [], { uid: newId(), ranges: [range], type: 'decimal',
+      operator: rule.operator, formula1: String(rule.value), ...(rule.operator === 'between' && { formula2: String(rule.maximum) }) }]);
   } else {
     const list = rule.type === 'dropdown';
     if (list && !rule.values.length) invalid('A drop-down needs at least one choice.');

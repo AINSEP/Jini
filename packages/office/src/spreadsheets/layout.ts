@@ -106,6 +106,40 @@ function freezePanes(tab: Tab, { rows, columns }: NonNullable<FormatPatch['freez
   tab.freeze = { ySplit: rows, xSplit: columns, startRow: rows || -1, startColumn: columns || -1 };
 }
 
+function sourceStyles(grid: Grid, tab: Tab, { start, end }: CellArea) {
+  return Array.from({ length: end.row - start.row + 1 }, (_row, row) => Array.from({ length: end.column - start.column + 1 }, (_column, column) => {
+    const style = tab.cellData?.[start.row + row]?.[start.column + column]?.s;
+    return structuredClone(typeof style === 'string' ? grid.styles?.[style] : style);
+  }));
+}
+
+/** Removes formatting, or repeats a source block's formatting across the area as a format painter does. */
+function paintCells({ tab, area: { start, end }, styles }: { tab: Tab; area: CellArea; styles: ReturnType<typeof sourceStyles> | undefined }) {
+  const data = (tab.cellData ??= {});
+  for (let r = start.row; r <= end.row; r++) {
+    for (let c = start.column; c <= end.column; c++) {
+      const painted = styles?.[(r - start.row) % styles.length];
+      const style = painted?.[(c - start.column) % painted.length];
+      const cell = data[r]?.[c];
+      if (!cell && !style) continue;
+      const { s: _style, ...rest } = cell ?? {};
+      (data[r] ??= {})[c] = style ? { ...rest, s: style } : rest;
+    }
+  }
+}
+
+/** Clears formatting and then paints a source block's formatting, when the request asks for either. */
+export function repaint(content: WorkbookContent, sheet: string, area: CellArea, source: CellArea | undefined) {
+  const grid = restoreWorkbook(content.workbook, 'Workbook');
+  const { tab } = gridTab(grid, sheet);
+  // Read before clearing, so that a source overlapping the target keeps its formatting.
+  const styles = source && sourceStyles(grid, tab, source);
+  tab.rowCount = Math.max(tab.rowCount ?? 0, area.end.row + 1);
+  tab.columnCount = Math.max(tab.columnCount ?? 0, area.end.column + 1);
+  paintCells({ tab, area, styles });
+  content.workbook = { ...content.workbook, grid: JSON.stringify(grid) };
+}
+
 export const layoutKeys = ['style', 'merge', 'columnWidth', 'rowHeight', 'hideColumns', 'hideRows', 'freeze'] as const;
 
 /** Apply everything in a format patch except its number format. */

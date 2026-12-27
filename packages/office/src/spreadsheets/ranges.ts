@@ -4,7 +4,7 @@ import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js'
 import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
 import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
-import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
+import { applyLayout, layoutKeys, manageSheet, repaint, type FormatPatch } from './layout.js';
 import { applyGridChanges, capturedCharts } from './grid-changes.js';
 import { applyFeaturePatch } from './feature-patches.js';
 import { deleteSpan } from './delete-span.js';
@@ -172,8 +172,11 @@ function formatArea(tab: Worksheet, range: string) {
 function formatCells(content: WorkbookContent, patch: FormatPatch) {
   const tab = worksheet(content, patch.sheet);
   const layout = layoutKeys.some((key) => patch[key] !== undefined);
-  if (!patch.format && !layout) throw new OfficeError('invalid-range', 'Supply a number format, a style or a layout change.');
+  const repainting = Boolean(patch.clearFormatting || patch.copyFrom !== undefined);
+  if (!patch.format && !layout && !repainting) throw new OfficeError('invalid-range', 'Supply a number format, a style or a layout change.');
   const area = formatArea(tab, patch.range);
+  // Removing and copying formatting runs first, so one request can also apply a new format.
+  if (repainting) repaint(content, tab.name, area, patch.copyFrom === undefined ? undefined : bounds(patch.copyFrom));
   if (patch.format) {
     const symbol = currencies[patch.currency ?? 'USD'];
     const pattern = patch.format === 'currency' ? `"${symbol}"#,##0${patch.currency === 'JPY' ? '' : '.00'}` : formats[patch.format];

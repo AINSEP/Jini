@@ -76,13 +76,15 @@ function menuActions({ root, state, bindings, target, options, controls, save, c
 }
 
 /** Draws the menu row from the host's view module. Without one the header buttons stay as they are. */
-function menuRow({ root, options, locale, signal, chrome, report }) {
+function menuRow({ root, options, bindings, locale, signal, chrome, report }) {
   let row;
   let pending;
   if (options.loadChrome) {
     pending = Promise.resolve(options.loadChrome()).then(({ mountSheetMenuRow }) => {
       if (signal.aborted) return;
       row = mountSheetMenuRow(root.querySelector('[data-menu]'), { chrome: chrome(), locale });
+      root.dataset.menuRow = 'true';
+      for (const name of ['ask', 'pick']) root.querySelector(`[data-action="${name}"]`).hidden = !bindings[name];
       const exports = root.querySelector('.jini-office-spreadsheets__menu');
       if (exports) exports.hidden = true;
     }).catch(report);
@@ -432,7 +434,7 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
     appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
     t, mountChart: options.mountChart, report, signal, onLeaveSave: options.onLeaveSave, guardClose: options.guardClose });
   const controls = actions({ root, state, bindings, target, change: editor.change, save: editor.save, loadLatest: editor.loadLatest, report, signal, t });
-  const menu = menuRow({ root, options, signal, report,
+  const menu = menuRow({ root, options, bindings, signal, report,
     locale: options.locale ?? root.ownerDocument.documentElement.lang ?? 'en',
     chrome: () => menuActions({ root, state, bindings, target, options, controls, save: editor.save, change: editor.change, signal, report }) });
   state.drawMenu = menu.update;
