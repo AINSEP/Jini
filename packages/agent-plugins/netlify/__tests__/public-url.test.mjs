@@ -16,6 +16,21 @@ test("Netlify resolves its existing site through the same site owner used by pub
   assert.equal(new URL(calls[0].url).searchParams.get("name"), "jini-zoran");
 });
 
+test("a custom HTTPS site URL takes precedence over the provider hostname for export", async () => {
+  const kit = {
+    ...createFakeDeployHostKit(),
+    fetch: async () => Response.json([{
+      id: "site_1",
+      name: "jini-demo",
+      ssl_url: "https://www.example.com",
+      url: "http://demo.netlify.app",
+    }]),
+  };
+  const target = netlify.create({ credential: { token: "synthetic" }, kit });
+
+  assert.equal(await target.resolvePublicUrl({ projectName: "demo" }), "https://www.example.com");
+});
+
 test('a resolved Netlify site without a public URL is not returned as a usable destination', async () => {
   const urls = [];
   const kit = { ...createFakeDeployHostKit(), fetch: async url => {
