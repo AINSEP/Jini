@@ -232,6 +232,32 @@ describe('wait_for', () => {
     await expect(context.run('wait_for', wait)).rejects.toThrow('A protected screen was detected.');
   });
 
+  it('waits for a safe match when the host allows transient protected screens', async () => {
+    const context = await started({ options: { waitThroughProtectedScreens: true } });
+    let reads = 0;
+    context.driver.before = ({ method }) => {
+      if (method === 'snapshot') {
+        // The shared label on the protected poll must never be returned.
+        context.driver.screen.title = ++reads === 2 ? 'Sign in' : 'Field notes';
+        context.driver.screen.elements = [fakeElement('row', 'AXRow', 'Export Ready')];
+      }
+    };
+    await expect(context.run('wait_for', wait)).resolves.toMatchObject({ title: 'Field notes' });
+    expect(context.service.state().active).toBe(true);
+    expect(context.driver.calls.map(({ method }) => method)).toEqual(['snapshot', 'snapshot', 'snapshot', 'screenshot']);
+  });
+
+  it('hands off at the timeout if the screen stays protected', async () => {
+    const context = await started({ options: { waitThroughProtectedScreens: true } });
+    let reads = 0;
+    context.driver.before = ({ method }) => {
+      if (method === 'snapshot' && ++reads >= 2) context.driver.screen.title = 'Sign in';
+    };
+    await expect(context.run('wait_for', { ...wait, timeoutMs: 250 })).rejects.toThrow('A protected screen was detected.');
+    expect(context.service.state().active).toBe(false);
+    expect(context.driver.calls.map(({ method }) => method)).not.toContain('screenshot');
+  });
+
   it('stops polling as soon as a protected screen appears, label or not', async () => {
     const context = await started();
     let reads = 0;

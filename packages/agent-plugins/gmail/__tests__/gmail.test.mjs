@@ -257,16 +257,50 @@ test('the send review compares the whole text within the display limit and the H
   assert.equal(sent.structuredContent.sent, true);
 });
 
+function draftWithBody(text) {
+  return { ...reviewed, message: { ...reviewed.message, payload: {
+    ...reviewed.message.payload, body: { data: Buffer.from(text).toString('base64url') },
+  } } };
+}
+
+test('sends the reviewed MIME for a body at the draft limit', async () => {
+  const body = 'x'.repeat(47_993) + '\nFinish';
+  const current = draftWithBody(body);
+  const raw = 'fixture-mime';
+  const service = harness([current, current, { ...draft, message: { ...draft.message, raw } },
+    { id: 'sent1', threadId: 't1' }], { approve: true });
+  const saved = await service.call('mail.read_draft', { draftId: version.draftId });
+  assert.equal(body.length, 48_000);
+  assert.equal(saved.structuredContent.sendReview.body, body);
+  const sendTool = service.tools.find(tool => tool.name === 'mail.send_draft');
+  assert.equal(sendTool.inputSchema.properties.body.maxLength, body.length);
+  const sent = await service.call('mail.send_draft', { ...version, ...saved.structuredContent.sendReview });
+  assert.equal(sent.structuredContent.sent, true);
+  assert.deepEqual(JSON.parse(service.seen[3].body), { id: 'd1', message: { raw, threadId: 't1' } });
+});
+
 test('refuses a send when the message changed after the first 8,000 characters', async () => {
   const prefix = 'x'.repeat(8000);
-  const withBody = text => ({ ...reviewed, message: { ...reviewed.message, payload: {
-    headers: headers(review), mimeType: 'text/plain', body: { data: Buffer.from(text).toString('base64url') },
-  } } });
-  const service = harness([withBody(prefix + 'before'), withBody(prefix + 'after!')], { approve: true });
+  const changed = draftWithBody(prefix + 'after!');
+  const service = harness([draftWithBody(prefix + 'before'), changed, changed], { approve: true });
+  const saved = await service.call('mail.read_draft', { draftId: version.draftId });
+  assert.equal(saved.structuredContent.sendReview.body, prefix + 'before');
+  // A previously displayed excerpt cannot approve a revision with a different suffix.
+  const truncated = await service.call('mail.send_draft', { ...version, ...review, body: prefix + '\n[cut, 6 more characters]' });
+  assert.match(truncated.content[0].text, /^The message text differs from the approved review/);
+  const result = await service.call('mail.send_draft', { ...version, ...saved.structuredContent.sendReview });
+  assert.equal(result.content[0].text,
+    `The message text differs from the approved review. The draft now reads: ${JSON.stringify(prefix + 'after!')}. Review the draft again.`);
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET', 'GET']);
+});
+
+test('refuses drafts longer than the full approval display can carry', async () => {
+  const body = 'x'.repeat(48_000);
+  const oversized = draftWithBody(body + '!');
+  const service = harness([oversized, oversized], { approve: true });
   const saved = await service.call('mail.read_draft', { draftId: version.draftId });
   assert.equal(saved.structuredContent.sendReview, null);
-  // A previously displayed excerpt cannot approve a revision with a different suffix.
-  const result = await service.call('mail.send_draft', { ...version, ...review, body: prefix + '\n[cut, 6 more characters]' });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body });
   assert.equal(result.content[0].text, 'The message text is too long to show in full for approval. Review and send it in the mailbox.');
   assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
 });

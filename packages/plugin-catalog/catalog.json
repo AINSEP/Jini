@@ -570,10 +570,11 @@
     "version": "0.7.59",
     "description": "Inspect and operate one authorized desktop window with explicit approval for input.",
     "expectedDigests": {
-      "README.md": "sha256-1c30d86cc97db8b9319844dd6639f73786374fb9f66c6db999e3517fbbcc6c21",
+      "README.md": "sha256-443a64740064a2d305d706d98f8a4c426fcff4122a030acdd9c16b4194497d8b",
       "desktop.mjs": "sha256-34fb5bd38f6c4156e9ba126fc775bc060bdb769f345934454d8ffeda06f56a78",
       "plugin.json": "sha256-82b2bc0fb8f0794c16e11da89a6fae463445f8ad91656148707b930a40a4408f",
-      "rpc.mjs": "sha256-158ed80ab8dac8ad745c282d381dc191bf70aec42b17c8680734c44c8e659478"
+      "rpc.mjs": "sha256-543435d38d69a51ab649ea7155e3532cbd82589abcf19cc278e3eb5398cbdd2e",
+      "run-surface.mjs": "sha256-b16b4dfd14c89284af991ddd2040accc2387be4c9bab328df06df2ae4f710193"
     }
   },
   {
@@ -1201,10 +1202,10 @@
     "version": "0.7.59",
     "description": "Read a connected Gmail inbox and prepare or send reviewed drafts.",
     "expectedDigests": {
-      "README.md": "sha256-76f966a0d28e33ff461c519bfb187b99e002d138b37342bf61080484b5849f0d",
+      "README.md": "sha256-93e1c210d1652174f571aae90e3aa56adcd48e9910db4a543bf691fdb61f283c",
       "attach.mjs": "sha256-09c290e11d663d1c440d1e8a434414c321e8a361b77b50f5b9869e9cd8e2880d",
       "client.mjs": "sha256-18b5ce9cc2306b6978baf535d52d29330ea2bf5f83a949df09c28e7511972fd2",
-      "drafts.mjs": "sha256-c3f750bc7db20294094bf399d63c86d71e3c8b7a5dc8cf764777885cf6fbe7c4",
+      "drafts.mjs": "sha256-28491e270e07993910a36012609c9e5d41d880665af7f3ed0daff17ba9fee870",
       "mailbox.mjs": "sha256-f3453c4df0312c0114757c4e34b57d01a8081c5d81c0e331cfc98b5a34b770ca",
       "manage.mjs": "sha256-e947db60541bcf6889d1c2e315aec2da7454c0330153c2ce70f89615254d79fa",
       "mcp.json": "sha256-199be5974cd6176a15ea95e73728e1e11573b6a69278ae588248a4e809c0ecc1",
@@ -1212,9 +1213,9 @@
       "plugin.json": "sha256-80f2e43e660177bd9f09f9cac25abff48b5f07856ee323b5fe924fe008f38923",
       "preserve.mjs": "sha256-fefbffe69b609db0c1d21b52e062236e66678348ca00585e0f5e3df7e29b7644",
       "rpc.mjs": "sha256-8f3d25f345c5e8bf35f2f60860280e104a4d5f81b769cdf2c6ed814a54349945",
-      "skills/draft-reply/SKILL.md": "sha256-219f3ab1f8ac3b18c684ff8068166a563477f450946bc453c1b2a818ee16ca74",
+      "skills/draft-reply/SKILL.md": "sha256-78e83e079aadd33d52802d1823977c632558a8ac3225d876c51690a5538ef4a6",
       "skills/inbox-triage/SKILL.md": "sha256-cbd5d43fec92d7744dbe9ba2147a587e9486449821770acc7544f6c3042277b2",
-      "tools.mjs": "sha256-047fdfb5ad669529ae1eddf9f46e30580ae2346152785eb964d4a37f4dd873e3"
+      "tools.mjs": "sha256-fa32817d9324d158372822be28ec849715dc291f4182a7ff089d5dd0aaea2fd4"
     }
   },
   {

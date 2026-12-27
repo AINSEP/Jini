@@ -19,7 +19,7 @@ const approvalTerms: [reason: string, terms: RegExp][] = [
   ['send or publish', /\b(?:send|submit|publish|post|share|tweet|deploy|go live)\b/iu],
 ];
 /** Buttons that only answer a question, so the window's own text says what they would do. */
-const answerName = /^(?:ok|okay|yes|confirm|continue|proceed|accept|agree)\b/iu;
+const answerName = /^(?:ok|okay|yes|confirm|continue|proceed|accept|agree|apply|done|finish|go ahead|do it)\b/iu;
 const scrollingRole = /^(?:ax(?:scrollarea|scrollbar|list|outline|table)|scrollbar|list|tree|table|datagrid)$/iu;
 
 /**

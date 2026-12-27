@@ -3,8 +3,8 @@ import { libraryAsset, type DeckStyle, type SlideContent } from '../slides.js';
 
 // Only passive layout and SVG geometry. In particular there are no browsing contexts, forms,
 // navigable links, animations that can change URL attributes, or user-supplied meta directives.
-const tags: ReadonlySet<string> = new Set(`abbr article aside b blockquote br caption code col colgroup dd del div dl dt em figcaption figure footer
-  h1 h2 h3 h4 h5 h6 header hgroup hr i img ins kbd li main mark nav ol p pre s section small span strong style sub sup table tbody td tfoot th thead time tr u ul
+const tags: ReadonlySet<string> = new Set(`abbr address article aside b blockquote br caption cite code col colgroup dd del div dl dt em figcaption figure footer
+  h1 h2 h3 h4 h5 h6 header hgroup hr i img ins kbd li main mark nav ol p pre q s samp section small span strong style sub sup table tbody td tfoot th thead time tr u ul var wbr
   svg g defs desc title circle ellipse line path polygon polyline rect text tspan linearGradient radialGradient stop clipPath mask pattern`.split(/\s+/u));
 const attributes: ReadonlySet<string> = new Set(`id class style role title lang dir alt width height span colspan rowspan scope src xmlns viewBox
   preserveAspectRatio x y x1 x2 y1 y2 cx cy fx fy r rx ry d points transform fill fill-rule fill-opacity stroke stroke-width
@@ -15,8 +15,8 @@ const raster = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/u;
 
 // Passive HTML wrappers that models often write. Only the wrapper is dropped; its children are cleaned as usual.
 // Every other unlisted element (scripts, frames, embeds, templates, raw text) is removed with its contents.
-const unwrappable: ReadonlySet<string> = new Set(`a acronym address bdi bdo big center cite data details dfn fieldset
-  figure font form label legend menu nobr q rp rt ruby samp search summary tt var wbr`.split(/\s+/u));
+const unwrappable: ReadonlySet<string> = new Set(`a acronym bdi bdo big center data details dfn fieldset
+  figure font form label legend menu nobr rp rt ruby search summary tt`.split(/\s+/u));
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
 const svgNamespace = 'http://www.w3.org/2000/svg';
 

@@ -4,9 +4,10 @@ import { fakeElement } from '../testing/index.js';
 import { started, statuses, window } from './support.js';
 
 /** A session whose window holds `elements`, already read once. */
-async function reading(elements: ComputerElement[]) {
+async function reading(elements: ComputerElement[], title = 'Field notes') {
   const context = await started();
   context.driver.screen.elements = elements;
+  context.driver.screen.title = title;
   await context.run('snapshot');
   return context;
 }
@@ -33,6 +34,12 @@ describe('ordinary controls are clickable', () => {
 
   it.each(['binary', 'cabin', 'combine'])('clicks a control labeled %s', async (label) => {
     const context = await reading([fakeElement('e', 'AXButton', label)]);
+    await expect(click(context, 'e')).resolves.toEqual({ status: 'performed' });
+    expect(context.driver.actions()).toEqual(sent('e'));
+  });
+
+  it.each(['Apply', 'Done', 'Finish', 'Go ahead', 'Do it'])('clicks %s in an ordinary window', async (label) => {
+    const context = await reading([fakeElement('e', 'AXButton', label)], 'Appearance');
     await expect(click(context, 'e')).resolves.toEqual({ status: 'performed' });
     expect(context.driver.actions()).toEqual(sent('e'));
   });
@@ -84,6 +91,27 @@ describe('clicks that need an approval card are refused, and control continues',
     ]);
     await expect(click(context, 'e')).rejects.toThrow(new RegExp(`"${label}".*delete`, 'u'));
     expect(context.service.state().active).toBe(true);
+  });
+
+  it.each([
+    { label: 'Apply', title: 'Remove selected user', prompt: '', reason: 'delete' },
+    { label: 'Done', title: 'Settings', prompt: 'Subscribe to this plan?', reason: 'spend money' },
+    { label: 'Finish', title: 'Publish changes?', prompt: '', reason: 'send or publish' },
+    { label: 'Go ahead', title: 'Settings', prompt: 'Discard unsaved edits?', reason: 'delete' },
+    { label: 'Do it', title: 'Settings', prompt: 'Share the document?', reason: 'send or publish' },
+    { label: 'OK', title: 'Files', prompt: 'Delete 3 files?', reason: 'delete' },
+  ])('refuses $label for a prompt to $reason and keeps Cancel clickable', async ({ label, title, prompt, reason }) => {
+    const context = await reading([
+      fakeElement('text', 'AXStaticText', '', { value: prompt }),
+      fakeElement('answer', 'AXButton', label),
+      fakeElement('cancel', 'AXButton', 'Cancel'),
+    ], title);
+    await expect(click(context, 'answer')).rejects.toThrow(new RegExp(`"${label}".*${reason}.*approval card`, 'u'));
+    expect(context.driver.actions()).toEqual([]);
+    expect(context.service.state().active).toBe(true);
+    await context.run('snapshot');
+    await expect(click(context, 'cancel')).resolves.toEqual({ status: 'performed' });
+    expect(context.driver.actions()).toEqual(sent('cancel'));
   });
 
   it.each(['AXButton', 'MenuItem'])('refuses an unnamed %s', async (role) => {
