@@ -14,18 +14,30 @@ function pause(ms: number, signal: AbortSignal) {
 
 /**
  * Polls until an element label contains `label`. Always reads at least once, however short the timeout.
- * Every poll is checked for a protected screen, which ends the wait at once: the returned snapshot may then
- * lack the label, so the caller must check it with `requiresComputerHandoff` before using it.
+ * A protected snapshot ends a strict wait, or is held internally until the next poll when enabled.
+ * The caller must still check the final snapshot with `requiresComputerHandoff`.
  */
-export async function waitForLabel({ driver, target, label, timeoutMs, signal }: {
+export async function waitForLabel({ driver, target, label, timeoutMs, signal, waitThroughProtectedScreens = false }: {
   driver: ComputerUseDriver; target: ComputerTarget; label: string; timeoutMs: number; signal: AbortSignal;
+  waitThroughProtectedScreens?: boolean;
 }): Promise<ComputerSnapshot> {
   const deadline = performance.now() + timeoutMs;
   const search = label.toLowerCase();
+  let lastProtected: ComputerSnapshot | undefined;
   do {
     const snapshot = await driver.snapshot(target, signal);
-    if (requiresComputerHandoff(snapshot) || snapshot.elements.some((item) => item.label.toLowerCase().includes(search))) return snapshot;
-    await pause(200, signal);
+    signal.throwIfAborted();
+    lastProtected = requiresComputerHandoff(snapshot) ? snapshot : undefined;
+    // A protected poll cannot satisfy the label even if the requested text is visible.
+    if (lastProtected) {
+      if (!waitThroughProtectedScreens) return lastProtected;
+    } else if (snapshot.elements.some((item) => item.label.toLowerCase().includes(search))) {
+      return snapshot;
+    }
+    const remaining = deadline - performance.now();
+    if (remaining > 0) await pause(Math.min(200, remaining), signal);
   } while (performance.now() < deadline);
+  // When the latest screen is still protected, let the caller hand control back.
+  if (lastProtected) return lastProtected;
   throw new Error('Timed out waiting for the accessibility label.');
 }

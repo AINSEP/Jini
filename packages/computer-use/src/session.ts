@@ -7,6 +7,7 @@ import { computerTools } from './tools.js';
 
 export type ComputerCallDeps = {
   sessionOf: () => ComputerSession | undefined; assertEnabled: () => void; stop: (notice: string) => void;
+  waitThroughProtectedScreens?: boolean;
   audit: ComputerAuditPort; controls?: ComputerControls | undefined; changed: () => void;
 };
 
@@ -31,7 +32,7 @@ function captureInto({ record, audit, session, operation, signal }: {
   };
 }
 
-export function bindComputerCall({ sessionOf, assertEnabled, stop, audit, controls, changed }: ComputerCallDeps) {
+export function bindComputerCall({ sessionOf, assertEnabled, stop, audit, controls, changed, waitThroughProtectedScreens = false }: ComputerCallDeps) {
   let busy = false;
 
   async function perform({ record, session, operation, raw, callerSignal, approval }: {
@@ -41,7 +42,7 @@ export function bindComputerCall({ sessionOf, assertEnabled, stop, audit, contro
     const signal = AbortSignal.any([callerSignal, session.controller.signal]);
     signal.throwIfAborted();
     const result = await dispatchComputerTool({
-      session, signal, approveClipboard: (lifetime) => controls!.approveClipboard(lifetime, approval),
+      session, signal, waitThroughProtectedScreens, approveClipboard: (lifetime) => controls!.approveClipboard(lifetime, approval),
       dispatched: () => { record.status = 'unverified'; audit.finish(record.id, record.status, record.thumbnail); },
       handoff: (reason) => {
         record.status = 'handoff';

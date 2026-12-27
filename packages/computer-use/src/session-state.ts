@@ -17,6 +17,7 @@ export type ComputerSession = {
 
 export type CallState = {
   session: ComputerSession; signal: AbortSignal; capture: (target: ComputerTarget) => Promise<void>;
+  waitThroughProtectedScreens: boolean;
   handoff: (reason: string) => never; dispatched: () => void;
   approveClipboard: (signal: AbortSignal) => Promise<boolean>;
 };
