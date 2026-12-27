@@ -276,6 +276,26 @@ test('rejects an out-of-origin endpoint discovered after a catch-all page', asyn
     assert.equal(attempts, 2);
 });
 
+test('keeps a tenant path with two leading slashes on the issuer origin', async () => {
+    const issuer = 'https://auth.example.com//tenant';
+    const requests: string[] = [];
+    const result = await fetchBoundAuthorizationServerMetadata({
+        issuer, guard: fixturePorts.guard,
+        fetchFn: async ({ url }) => {
+            requests.push(url);
+            if (requests.length === 1) return new Response('<html>missing</html>');
+            if (requests.length === 2) return new Response(null, { status: 404 });
+            return Response.json({ issuer, token_endpoint: 'https://auth.example.com/token' });
+        },
+    });
+    assert.equal(result.issuer, issuer);
+    assert.deepEqual(requests, [
+        'https://auth.example.com/.well-known/oauth-authorization-server//tenant',
+        'https://auth.example.com/.well-known/openid-configuration//tenant',
+        'https://auth.example.com//tenant/.well-known/openid-configuration',
+    ]);
+});
+
 test('a returned metadata redirect is terminal even when an injected fetch port ignores redirect refusal', async () => {
     let attempts = 0;
     let cancelled = false;
