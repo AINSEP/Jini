@@ -57,6 +57,13 @@ export function toolApprovalPresentation(
   };
 }
 
+function withAssistantCopy(spec: HumanConfirmSpec, decorated: HumanConfirmSpec, hasHostContext: boolean): HumanConfirmSpec {
+  // The assistant copy adds an Input row between Technical name and Action. With host context,
+  // use the open rows already prepared above so that this extra copy cannot expose deferred code.
+  if (decorated === spec || !hasHostContext) return decorated;
+  return { ...decorated, details: decorated.details.filter((_, index) => index !== 1) };
+}
+
 /** Shared operator-language presentation for policy approvals and domain-owned tool plans.
  * `detailsAreComplete` says `details` already cover every argument a person needs, which drops the
  * "Not shown above" row; the full input stays under the disclosure either way. */
@@ -82,10 +89,5 @@ export function toolApprovalConfirmation({ descriptor, input, locale, details = 
     confirmLabel: presentation.confirmLabel, cancelLabel: approvalText({ locale, key: 'Cancel' }),
   };
   const decorated = applyAssistantApprovalCopy({ spec, input, assistantApproval }, { locale });
-  // The assistant copy adds an Input row between Technical name and Action. With host context,
-  // use the open rows already prepared above so that this extra copy cannot expose deferred code.
-  if (decorated !== spec && (hasSummary || details.length)) {
-    return { ...decorated, details: decorated.details.filter((_, index) => index !== 1) };
-  }
-  return decorated;
+  return withAssistantCopy(spec, decorated, hasSummary || details.length > 0);
 }

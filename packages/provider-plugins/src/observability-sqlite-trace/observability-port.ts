@@ -337,15 +337,15 @@ function finishedRecording({ store, external, mint, keepDbQuery }: {
   return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent, traceId: ownTraceId, spanContext }) => {
     const parent = traceIdsFromTraceparent({ traceparent });
     if (kind === 'db.query' && !keepDbQuery({ failed, durationMs, parented: parent !== undefined })) return;
-    const spanId = spanContext?.spanId ?? mintHex({ bytes: SPAN_ID_BYTES, mint });
-    const traceId = spanContext?.traceId ?? parent?.traceId ?? ownTraceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
     // The time columns are strict integers; a monotonic clock reports fractions of a millisecond.
     const start = Math.round(startedAt);
     const endedAt = start + Math.max(0, Math.round(durationMs));
-    const row = { spanId, traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: start, attributes };
+    const row = { parentSpanId: parent?.spanId ?? null, kind, name, startedAt: start, attributes };
     // A remote request already names this span, so it must bypass repeat folding.
-    if (spanContext !== undefined) return external({ ...row, completion: { endedAt, outcome, failed } });
-    store.recordSpan(row);
+    if (spanContext !== undefined) return external({ ...row, ...spanContext, completion: { endedAt, outcome, failed } });
+    const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
+    const traceId = parent?.traceId ?? ownTraceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
+    store.recordSpan({ ...row, spanId, traceId });
     store.finishSpan({ spanId, endedAt, outcome, failed, attributes });
   };
 }
