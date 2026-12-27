@@ -12,7 +12,7 @@ export interface LocalSpeechVoice {
 }
 
 export interface SpeakOptions {
-  /** A {@link LocalSpeechVoice.id}. Omitted: a local voice matching the browser language when available. */
+  /** A {@link LocalSpeechVoice.id}. Omitted: a local voice matching the browser language when available. The default local voice is the fallback. */
   voiceId?: string | undefined;
   rate?: number | undefined;
   /** Aborting stops playback and rejects with the signal's reason. */
@@ -77,17 +77,22 @@ function chosenVoice(voiceId: string | undefined): SpeechSynthesisVoice {
 function speakChunk(synthesis: SpeechSynthesis, utterance: SpeechSynthesisUtterance, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
     const abort = () => {
-      reject(signal?.reason);
+      settle(() => reject(signal?.reason));
       synthesis.cancel();
     };
     const settle = (done: () => void) => {
       signal?.removeEventListener("abort", abort);
+      utterance.onend = utterance.onerror = null;
       done();
     };
     utterance.onend = () => settle(resolve);
     utterance.onerror = ({ error }) => settle(() => reject(new SpeechPlaybackError("playback-failed", error)));
     signal?.addEventListener("abort", abort, { once: true });
-    synthesis.speak(utterance);
+    try {
+      synthesis.speak(utterance);
+    } catch (error) {
+      settle(() => reject(error));
+    }
   });
 }
 

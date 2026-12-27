@@ -15,7 +15,7 @@ it('a saved oversized result is readable in full through a tool without opening 
   const projected = pages.project({ result: { content: [{ type: 'text', text: original }] } });
   expect(text(projected)).toContain('read_tool_result');
   expect(text(projected)).toContain('"resultId":"saved-a"');
-  expect(text(projected)).toContain('Never use Bash');
+  expect(text(projected)).not.toContain('Never use Bash');
   expect(text(projected).length).toBeLessThan(12000);
   let recovered = '';
   for (let offset = 0; offset < original.length; offset += 4000) {
@@ -47,7 +47,10 @@ it('saved results stay isolated to one run and become unavailable after cleanup'
     tools: new Map([[pages.tool.name, pages.tool]]), ctx: { baseUrl: 'http://unused', fetchImpl: fetch } },
   { rawArgs: { resultId: 'saved-a' } });
   expect((await read(first)).isError).not.toBe(true);
-  expect((await read(second)).isError).toBe(true);
+  const retried = await read(second);
+  expect(retried.isError).toBe(true);
+  expect(text(retried)).toContain('Discard this result ID. Only use IDs returned in the current run.');
+  expect(text(retried)).toContain('Do not repeat a write. Use a narrower read-only command.');
   first.clear({});
   expect((await read(first)).isError).toBe(true);
 });

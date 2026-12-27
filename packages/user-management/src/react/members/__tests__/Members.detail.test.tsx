@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '../../__tests__/fetch-query-support.js';
+import { render, screen, within } from '../../__tests__/fetch-query-support.js';
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -84,8 +84,11 @@ describe("Members load and row failures", () => {
     port.listMembers = () => Promise.reject(new Error("roster down"));
     const { container } = render(<Members useMembersHook={useMembers} port={port} translate={translate} />);
 
-    await waitFor(() => expect(container.querySelector(".notice.error")).not.toBeNull());
-    expect(container.querySelector(".notice.error")?.textContent).toBe("roster down");
+    const alert = await screen.findByRole("alert");
+    expect(container.querySelector(".notice.error")).toContainElement(alert);
+    expect(alert.textContent).toBe("roster down");
+    expect(screen.getByRole("heading", { name: "Members" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(screen.queryByRole("table")).toBeNull();
   });
 

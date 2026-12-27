@@ -1,7 +1,7 @@
 # GitHub Actions: dispatch, follow, diagnose
 
 Everything here goes through authenticated GitHub request against the saved GitHub credential.
-Nothing here needs a new tool, and nothing here needs a shell.
+Nothing here needs a new tool or a shell.
 
 ---
 
@@ -89,9 +89,9 @@ fully predictable one call ahead of it happening.
 
 ### What you cannot compare against
 
-The human's own working copy. There is no `git` and no shell here — their local branch, their
-uncommitted work, and whether they have pushed any of it are all invisible to you. Do not guess at
-them, and do not imply you checked. Give them the ref, the SHA and its date; if that tip reads older
+The human's own working copy. These requests cannot see their local branch, their uncommitted
+work, or whether they have pushed any of it. Unless a shell on their checkout shows you, do not guess
+at them, and do not imply you checked. Give them the ref, the SHA and its date; if that tip reads older
 than the conversation you are having, say the date out loud and let them draw the conclusion.
 
 ---

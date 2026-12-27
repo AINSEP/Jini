@@ -32,6 +32,13 @@ const MAX_TITLE_CHARS = 80;
 const CJK_PATTERN = /[㐀-鿿]/;
 
 /**
+ * A hex colour code, which shares `#` with a tag but names the task ("use #ff6600"). Three and four
+ * digit forms must mix digits with letters or repeat one character, so `#123` and `#add` stay tags.
+ */
+const HEX_COLOR = String.raw`#(?:[0-9a-f]{8}|[0-9a-f]{6}|(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{3,4}|([0-9a-f])\1{2,3})(?![\w-]|\.\w)`;
+const HANDLE_OR_TAG = new RegExp(String.raw`(?!${HEX_COLOR})[@#][\w.-]+`, 'gi');
+
+/**
  * Leading politeness/imperative filler — "can you build a dashboard" is a dashboard.
  *
  * The trailing article group requires `\s+` *inside* it rather than the original's
@@ -60,13 +67,13 @@ const LEADING_CJK_FILLER = [
 
 /**
  * Strips the parts of a prompt that are never a good title: fenced code, URLs, and
- * `@handle`/`#tag` tokens. Each of these is high-entropy and low-meaning in a short summary.
+ * `@handle`/`#tag` tokens (hex colour codes stay). Each of these is high-entropy and low-meaning in a short summary.
  * Inline code keeps its label with delimiters removed, so a filename can still name the task.
  */
 function cleanPrompt(prompt: string): string {
   return stripConversationTitleMarkdown({ text: prompt })
     .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/[@#][\w.-]+/g, ' ')
+    .replace(HANDLE_OR_TAG, ' ')
     .replace(/[“”"']/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -112,7 +119,8 @@ function truncateTitle(title: string): string {
 }
 
 function trimLatinTitle(input: string): string {
-  const words = stripLeadingLatinFiller(input).match(/[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu) ?? [];
+  // Tags are already gone, so a `#` still in front of a word belongs to a colour code.
+  const words = stripLeadingLatinFiller(input).match(/#?[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu) ?? [];
   const title = words.join(' ');
   // Domain and filename tokens retain their original case, even at the start of a sentence.
   return words[0]?.includes('.') ? title : title.charAt(0).toUpperCase() + title.slice(1);

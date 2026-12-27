@@ -2,7 +2,7 @@ import { PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES, SIGNED_QUE
 import jsTokens, { type JSXToken, type Token } from "js-tokens";
 import {
   AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
-  LABELED_SECRET_LABELS, LISTED_STARTS, LISTED_STRING, OBJECT_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
+  LABELED_SECRET_LABELS, LISTED_STARTS, LISTED_STRING, OBJECT_START, SESSION_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
 } from "./secrets-only-names.js";
 
 // Paths and network addresses are useful failure diagnostics and are not credential values.
@@ -75,15 +75,20 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
   "gi",
 );
 
+// `Email for your password: ada@example.com` is a form answer, not a credential. The whole value
+// must be the address, so `password: p@ss.word!23` is still masked.
+const NOT_A_MAIL_ADDRESS = String.raw`(?![\w.+-]{1,64}@(?:[\w-]{1,63}\.){1,8}[a-z]{2,24}(?![^\s"',;}]))`;
+
 // `currentPwd: /srv/app` is a working directory.
 const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 
 /** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
- *  adds a lookahead for values to leave alone. A value behind `\"` belongs to the quoted rules. */
-function assignmentRule(keep: string): BuiltInRule {
+ *  adds a lookahead for values to leave alone. A value behind `\"` belongs to the quoted rules.
+ *  A session label may also use a colon. */
+function assignmentRule(keep: string, { start, flags }: NamedStart): BuiltInRule {
   return {
     kind: "labeled_secret",
-    pattern: new RegExp(String.raw`${WHOLE_NAME.start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\+["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, WHOLE_NAME.flags),
+    pattern: new RegExp(String.raw`${start}${NOT_WRAPPED}(?!\[REDACTED)(?!\\+["'])${keep}([^\s"'&,;})]+)${OPENED_STRING}`, flags),
     replacement: `$1$2[REDACTED:labeled_secret]`,
   };
 }
@@ -149,7 +154,7 @@ const assignmentRules = (keep: { readonly bare: string; readonly quoted: string 
   [
     // Lists first: an unquoted first item (`[1, "x"]`) is masked with its bracket by the next rules.
     ...LISTED_STARTS.flatMap(start => quotedAssignmentRules(keep.quoted, start)),
-    assignmentRule(keep.bare), ...quotedAssignmentRules(keep.quoted, WHOLE_NAME),
+    assignmentRule(keep.bare, WHOLE_NAME), ...quotedAssignmentRules(keep.quoted, WHOLE_NAME),
     ...camelBareRules(keep.bare), ...quotedAssignmentRules(keep.quoted, { start: CAMEL_CLOSED, flags: "g" }),
     ...[...WRAPPED_STARTS, COOKIE_KEY_START, OBJECT_START, ...BRACKET_STARTS, ...AUTH_QUOTED_STARTS]
       .flatMap(start => quotedAssignmentRules(keep.quoted, start)),
@@ -158,11 +163,23 @@ const assignmentRules = (keep: { readonly bare: string; readonly quoted: string 
 // a declared variable is set from (`const token = getToken(x)`).
 const PLAIN_CODE = String.raw`(?!(?:true|false|null|undefined)[)\].,;}]*(?![^\s"'&])|={1,2}\s)` +
   String.raw`(?!(?<=\b(?:const|let|var)\s{1,4}[\w$]{0,64}\s{0,4}=\s{0,4})(?:await\s{1,4})?[A-Za-z_$]{1,64}(?:\.[A-Za-z_$]{1,64}){0,8}\([\w$ .,]{0,64}\)(?![^\s;,)\]}]))`;
-const ASSIGNMENT_RULES = assignmentRules({ bare: PLAIN_CODE, quoted: "" });
-const PLACEHOLDER_KEEPING_RULES = assignmentRules({
+const STRICT_KEEP = { bare: PLAIN_CODE, quoted: "" };
+const PLACEHOLDER_KEEP = {
   bare: PLAIN_CODE + String.raw`(?!\{[A-Za-z_]+\}[.,;!)\]}"']*(?:[\s&]|$))`,
   quoted: String.raw`(?!\{[A-Za-z_]+\}\3)`,
-});
+};
+const ASSIGNMENT_RULES = assignmentRules(STRICT_KEEP);
+const PLACEHOLDER_KEEPING_RULES = assignmentRules(PLACEHOLDER_KEEP);
+
+// A session name takes any value, so it runs after every other assignment rule: taking a following
+// label (`session: api_key: x`) first would leave that label's value in view. For the same reason
+// a value that is only the next session label is left for that label's own match.
+function sessionRules(keep: typeof STRICT_KEEP): readonly BuiltInRule[] {
+  const notNextLabel = String.raw`(?![\w.-]{0,64}session\s{0,8}[:=](?=[\s"']))`;
+  return [assignmentRule(keep.bare + notNextLabel, SESSION_START), ...quotedAssignmentRules(keep.quoted, SESSION_START)];
+}
+const SESSION_RULES = sessionRules(STRICT_KEEP);
+const PLACEHOLDER_KEEPING_SESSION_RULES = sessionRules(PLACEHOLDER_KEEP);
 
 // Signed links and a bare `key=<hex>` stay usable in what a person typed, so these are left out when
 // placeholders are kept.
@@ -253,8 +270,23 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // Find the delimiter before checking the original scheme grammar. Starting at each word
     // boundary rescans long dashed runs quadratically; delimiter-first checks disjoint runs once.
     // The scheme stays outside the replacement, including suffixes after malformed prefixes.
-    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:#"'<>\x60,;]+(?::[^\s/?#"'<>\x60]*)?@/gi,
+    // The user may be empty (`redis://:pw@host`). The last form is a password holding a raw `/`, `?`
+    // or `#`: a port is only digits, and the bounded length keeps each start cheap.
+    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)(?:[^\s/@:#"'<>\x60,;]+(?::[^\s/?#"'<>\x60]*)?@|:[^\s/?#"'<>\x60]+@|[^\s/?@:#"'<>\x60,;]*:(?!\d{1,5}(?![^\s/?#"'<>]))[^\s@"'<>\x60]{1,256}@)/gi,
     replacement: "://[REDACTED:url_credentials]@",
+  },
+  // Scheme-relative and JSON-escaped addresses. A password is required, so a `//` comment that only
+  // names a mail address stays.
+  {
+    kind: "url_credentials",
+    pattern: /(?<![\\/])(?!(?<=:)\/\/)((?:\\?\/){2})(?!\[REDACTED)[^\s\\/@:#?"'<>\x60,;]*:[^\s\\/?#@"'<>\x60]+@/g,
+    replacement: "$1[REDACTED:url_credentials]@",
+  },
+  // The same userinfo in a percent-encoded address.
+  {
+    kind: "url_credentials",
+    pattern: /(%2F%2F)(?!\[REDACTED)(?:(?!%(?:2F|3F|23|3A|40))[^\s/?#&"'<>])*%3A(?:(?!%(?:2F|3F|23|40))[^\s/?#&"'<>])+(%40)/gi,
+    replacement: "$1[REDACTED:url_credentials]$2",
   },
   /** {@link SECRET_SHAPE_PATTERNS} reused for redaction — see this file's header. Each vendor pattern is
    *  wrapped in the same `RedactionRule` shape as every rule below, so the loop in
@@ -298,7 +330,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     // the 4-character `must`, and `token expired at ...` has no colon at all.
     // Match the whole key; multi-word labels above additionally require an opaque value.
     pattern: new RegExp(
-      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)[^\\s"',;}]{12,}${OPENED_STRING})`,
+      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)${NOT_A_MAIL_ADDRESS}[^\\s"',;}]{12,}${OPENED_STRING})`,
       "gi",
     ),
     replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
@@ -312,8 +344,18 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     ),
     replacement: `$1[REDACTED:labeled_secret]`,
   },
+  ...SESSION_RULES,
   ...STRICT_ONLY_RULES,
 ];
+
+const REQUEST_CREDENTIAL_KINDS: ReadonlySet<string> = new Set(["auth_header", "url_credentials"]);
+
+/** Only the auth header and URL userinfo rules, for a caller with its own looser assignment rules
+ * that must keep its other output unchanged. O(r*n), as {@link redactSecretShapes}. */
+export function redactRequestCredentials({ text }: { text: string }, _optional: Record<string, never> = {}): SecretRedaction {
+  const rules = REDACTION_RULES.filter(rule => REQUEST_CREDENTIAL_KINDS.has(rule.kind) && !STRICT_ONLY_RULES.includes(rule));
+  return applyRedactionRules({ text, rules });
+}
 
 // These dotted vendor formats were already part of the opt-in code policy.
 const CODE_VENDOR_RULES: readonly BuiltInRule[] = DOTTED_VENDOR_KEY_RULES;
@@ -623,7 +665,7 @@ export interface RedactionPolicy {
   readonly keepPlaceholders?: boolean;
 }
 
-const WHOLE_ACCESS_KEY_RULES = new Map(
+const WHOLE_ACCESS_KEY_RULES: ReadonlyMap<RegExp, (typeof VENDOR_KEY_RULES)[number]> = new Map(
   VENDOR_KEY_RULES.filter(rule => rule.prefixes.some(prefix => prefix === "AKIA" || prefix === "ASIA")).map(rule => [rule.pattern, {
     ...rule, pattern: new RegExp(String.raw`(?<!\w)(?:${rule.pattern.source})(?!\w)`, rule.pattern.flags),
   }] as const),
@@ -632,7 +674,8 @@ const WHOLE_ACCESS_KEY_RULES = new Map(
 function textRules(policy: RedactionPolicy): readonly BuiltInRule[] {
   const builtIn = policy.keepPlaceholders
     ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
-      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
+      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)]
+        ?? PLACEHOLDER_KEEPING_SESSION_RULES[SESSION_RULES.indexOf(rule)] ?? rule)
     : REDACTION_RULES;
   if (!policy.wholeAccessKeyIds) return builtIn;
   return builtIn.map(rule => WHOLE_ACCESS_KEY_RULES.get(rule.pattern) ?? rule);

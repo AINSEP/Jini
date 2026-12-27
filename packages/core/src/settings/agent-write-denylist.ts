@@ -7,6 +7,12 @@ export interface AgentSettingWriteRule {
   readonly reason: string;
 }
 
+/** Keys that always need the human card, whatever confirmation list a host supplies: the assistant
+ * must not turn off its own delete approval without the user. */
+export const AGENT_WRITE_LOCKED_CONFIRMATION_SETTINGS: readonly AgentSettingWriteRule[] = [
+  { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "allowDeleteWithoutApproval", reason: "Deleting without an approval card is a user permission" },
+];
+
 /** Owner decision 2026-10-01: these keys are writable with a HUMAN confirmation card.
  * Schema validation bounds the value, not which key. Keep that original concern explicit:
  * telemetry must record a human decision; custom instructions modify the assistant itself. */

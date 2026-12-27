@@ -78,7 +78,13 @@ export function sourceControlProviderModuleError({ value }: { value: unknown }, 
   if (!isNonArrayRecord(holder) || typeof holder.value.create !== 'function') return 'its module has no create() function';
   if (holder.value.validateTarget !== undefined && typeof holder.value.validateTarget !== 'function') return "its module's validateTarget is not a function";
   if (holder.value.supportsFolder !== undefined && typeof holder.value.supportsFolder !== 'boolean') return "its module's supportsFolder is not a boolean";
+  const previousPath = holder.value.previousManagedManifestPath;
+  // A provider declaration is a repository-relative file; it never authorizes a cleanup.
+  if (previousPath !== undefined && !isCanonicalPreviousPath(previousPath)) return "its module's previousManagedManifestPath is not a canonical relative file path";
   return null;
+}
+function isCanonicalPreviousPath(path: unknown): path is string {
+  return typeof path === 'string' && repositoryPathContained({ path });
 }
 type CatalogItem = Awaited<ReturnType<ProviderCatalogPort['list']>>[number];
 type RegistryLoadArgs = Parameters<typeof loadSourceControlProviderRegistry>[0];
@@ -131,13 +137,15 @@ export async function loadSourceControlProviderRegistry(required: {
 /** Build operations and host facts without allowing module operations to overwrite declared facts. */
 export interface SharedLoadedProvider<Kit, Operations> {
   readonly descriptor: SourceControlProviderDescriptor;
-  readonly module: { create(required: { kit: Kit }): Operations; supportsFolder?: boolean; validateTarget?: (required: { owner: string; repo: string }) => string | null };
+  readonly module: { create(required: { kit: Kit }): Operations; supportsFolder?: boolean; previousManagedManifestPath?: string; validateTarget?: (required: { owner: string; repo: string }) => string | null };
 }
 export function buildLoadedSourceControlProvider<Kit, Operations>(required: { loaded: SharedLoadedProvider<Kit, Operations>; kit: Kit }, _optional = {}): Operations & import('./contracts.js').SourceControlHostFacts & { supportsFolder: boolean; validateTarget?: (required: { owner: string; repo: string }) => string | null } {
   const { loaded, kit } = required;
   const { id, label, apiOrigin, maxFileBytes, reservedPaths, workflowPaths } = loaded.descriptor;
+  const previousManagedManifestPath = loaded.module.previousManagedManifestPath;
   return { ...loaded.module.create({ kit }), supportsFolder: loaded.module.supportsFolder === true, ...(loaded.module.validateTarget ? { validateTarget: loaded.module.validateTarget } : {}), id, label, apiOrigin,
-    ...(maxFileBytes !== undefined ? { maxFileBytes } : {}), ...(reservedPaths !== undefined ? { reservedPaths } : {}), ...(workflowPaths !== undefined ? { workflowPaths } : {}) };
+    ...(maxFileBytes !== undefined ? { maxFileBytes } : {}), ...(reservedPaths !== undefined ? { reservedPaths } : {}), ...(workflowPaths !== undefined ? { workflowPaths } : {}),
+    ...(isCanonicalPreviousPath(previousManagedManifestPath) ? { previousManagedManifestPath } : {}) };
 }
 export interface SharedProviderRegistry<Kit, Operations> {
   list(required: Record<string, never>): readonly SharedLoadedProvider<Kit, Operations>[];

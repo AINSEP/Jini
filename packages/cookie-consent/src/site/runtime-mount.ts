@@ -80,6 +80,10 @@ function mountConsentPlugins<Deps extends DocDeps, Request, Response, DocDeps ex
       plugins: () => reads.siteConsentPlugins({ deps }), siteOrigin: () => facts.origin, readState: () => reads.readSiteVisitorConsent({ deps, req: request }),
       // Receipts and collectors use the same key, e.g. an IPv6 /64, so address rotation shares a budget.
       rateAllowed: async () => (await limiter.check({ key: host.rateLimitKey({ request }) })).allowed,
+      reportFailure: error => {
+        try { host.reportFailure({ response, error, operation: 'consent:collector' }); }
+        catch { host.diagnosticFailure({ operation: 'consent:collector' }); }
+      },
       writer: { setHeader: (name, value) => reply.setHeader({ name, value }), status: code => reply.status({ code }), end: body => reply.end({ body }) }, next,
     });
   } });

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { simpleParser } from 'mailparser';
 import { hasAlignedDmarc } from '../authentication.mjs';
 import { emailCredential } from '../credential.mjs';
-import { readEmailInbox, withInbox } from '../inbox.mjs';
+import { readEmailInbox, validCursor, withInbox } from '../inbox.mjs';
 import { readInboundMessage, replyHeaders } from '../message.mjs';
 import { createEmailTools } from '../rpc.mjs';
 import { deliverEmail } from '../smtp.mjs';
@@ -265,4 +265,43 @@ test('bounds mailbox and SMTP operations when the host supplies no cancellation 
   assert.equal(result.kind, 'delivered');
   assert.equal(smtp.state.mail.text, 'reviewed');
   assert.equal(smtp.state.mail.signal.aborted, false);
+});
+
+test('uses configured sender headers for a new message and preserves the envelope', async () => {
+  const configured = emailCredential(JSON.stringify({
+    ...JSON.parse(credential), fromName: 'Service desk', defaultSubject: 'Service update',
+  }));
+  const driver = smtpDriver();
+  assert.equal((await deliverEmail({ config: configured, peer, text: 'hello', signal, ...driver })).kind, 'delivered');
+  assert.deepEqual(driver.state.mail.from, { address: config.address, name: 'Service desk' });
+  assert.equal(driver.state.mail.subject, 'Service update');
+  assert.equal(driver.state.mail.envelope.from, config.address);
+  assert.throws(() => emailCredential(JSON.stringify({
+    ...JSON.parse(credential), defaultSubject: 'Line\nbreak',
+  })), /Invalid email account configuration/);
+});
+
+test('reads a bare UID cursor once, returns the full checkpoint and says it was unchecked', async () => {
+  const items = [fixtureMessage({ uid: 2 }), fixtureMessage({ uid: 4 })];
+  const read = cursor => readEmailInbox({ client: imapDriver(items).client, deadline: signal, config,
+    cursor, parseMime: simpleParser, now });
+  const resumed = await read('2');
+  assert.deepEqual(resumed.updates.map(update => update.cursor), ['43:4']);
+  assert.equal(resumed.checkpoint, '43:19');
+  assert.match(resumed.notice, /could not be checked for a mailbox reset/);
+  assert.equal(Object.hasOwn(await read(resumed.checkpoint), 'notice'), false);
+  const rebuilt = await read('500');
+  assert.deepEqual(rebuilt.updates.map(update => update.cursor), ['43:2', '43:4']);
+  assert.match(rebuilt.notice, /reading started again/);
+});
+
+test('accepts only the full or bare UID cursor forms', async () => {
+  const tools = createEmailTools({ env: { EMAIL_INBOX_CREDENTIAL: credential }, drivers: {} });
+  const receive = tools.find(item => item.name === 'channel_receive');
+  const pattern = new RegExp(receive.inputSchema.properties.cursor.pattern);
+  for (const cursor of ['7', '43:7']) assert.match(cursor, pattern);
+  for (const cursor of ['', ':7', '43:', '43:7:1', '-1', '7.5', 'abc', '12345678901']) {
+    assert.equal(validCursor(cursor), false);
+    await assert.rejects(receive.handler({ args: { cursor }, ctx: { signal } }), /Invalid inbox checkpoint\. Pass a checkpoint/);
+  }
 });

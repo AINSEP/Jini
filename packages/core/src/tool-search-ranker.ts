@@ -82,15 +82,22 @@ export const QUERY_STOPWORDS: ReadonlySet<string> = new Set([
   'a', 'an', 'the', 'to', 'for', 'of', 'in', 'on', 'at', 'by', 'with', 'from', 'into', 'and', 'or',
   'my', 'me', 'our', 'we', 'us', 'you', 'your', 'i', 'it', 'its', 'this', 'that', 'these', 'those',
   'is', 'are', 'be', 'been', 'was', 'were', 'am', 'do', 'does', 'please', 'can', 'could', 'would',
-  'should', 'will', 'some', 'any', 'want', 'need', 'how', 'what',
+  'should', 'will', 'some', 'any', 'want', 'need', 'how', 'what', 'whats',
 ]);
 
 const EXACT_PREFIX = '=';
 
-/** Unicode letter/number runs, split at camelCase boundaries, lowercased. `resizeCopy` → resize, copy. */
+/** `n't` stays part of its word, so "isn't", "isn’t" and "isnt" are one term. */
+const NEGATION = /(?<=\p{L})(n)['’](t)(?![\p{L}\p{N}])/giu;
+/** The other English contraction and possessive endings add no meaning: "site's" → site, "what's" → what. */
+const CONTRACTION_ENDING = /(?<=\p{L})['’](?:s|re|ve|ll|d|m)(?![\p{L}\p{N}])/giu;
+
+/** Unicode letter/number runs, split at camelCase boundaries, lowercased. `resizeCopy` → resize, copy.
+ * English contractions read as one word first, or "isn't" would index as "isn" and "t". */
 export function splitSearchWords({ text }: { text: string }, _optional: Record<string, never> = {}): string[] {
   const words: string[] = [];
-  for (const [run] of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+  const joined = text.replace(NEGATION, '$1$2').replace(CONTRACTION_ENDING, '');
+  for (const [run] of joined.matchAll(/[\p{L}\p{N}]+/gu)) {
     for (const part of run.split(/(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u)) words.push(part.toLowerCase());
   }
   return words;

@@ -67,6 +67,8 @@ export interface DockHeaderProps extends DockHeaderSlots {
   /** The host's subagents-settings hook, handed to the indicator (required prop, never imported here).
    * Return `{ tooltipKey: null }` from it to omit the subagents indicator. */
   readonly useSubagentsSettingsHook: UseSubagentsIndicatorSettings;
+  /** The host supplies a behavior switch for the same preference. */
+  readonly hideSubagentsIndicator?: boolean;
   /** The chat library's inline title editor (the kit has no slot for it), injected by the host. */
   readonly ConversationTitle: ComponentType<{ title: string | null; displayTitle: string; disabled: boolean; onRename: (title: string) => void | Promise<void> }>;
   /** Required, `null` for none: the host's switcher extras. */
@@ -108,7 +110,7 @@ function activeStoredTitle({ chats }: Pick<DockHeaderProps, "chats">): string | 
  */
 export function DockHeader({
   headerActions, pinnedChatRow, chats, activeTitle, mode, agentId, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, onMoreSettings, empty,
-  translateAiAssistant, useSubagentsSettingsHook, ConversationTitle, toolCallOptions, replyLengthOptions, conversationTools, additionalSettingsMenuSections = [],
+  translateAiAssistant, useSubagentsSettingsHook, hideSubagentsIndicator, ConversationTitle, toolCallOptions, replyLengthOptions, conversationTools, additionalSettingsMenuSections = [],
   useAdminKitHook = useAdminKit,
 }: DockHeaderProps) {
   const Header = useAdminKitHook().chat.ChatDockHeader ?? LegacyHeader;
@@ -141,8 +143,8 @@ export function DockHeader({
         </div>
       }>
         {/* Beside the conversation switcher, not under the title (owner, 2026-10-10). */}
-        <SubagentsIndicator mode={mode} agentId={agentId} useSettings={useSubagentsSettingsHook}
-          t={(key) => translateAiAssistant({ locale, key })} />
+        {!hideSubagentsIndicator && <SubagentsIndicator mode={mode} agentId={agentId} useSettings={useSubagentsSettingsHook}
+          t={(key) => translateAiAssistant({ locale, key })} />}
         {headerActions}
         {/* Each header button gets the subagents icon's white tip, under it (owner, 2026-10-11). */}
         <DockHeaderTip label={t({ key: "Chats" })}>

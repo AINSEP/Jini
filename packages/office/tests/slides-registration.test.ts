@@ -48,7 +48,15 @@ it('registers whole-deck deletion for confirmation and checks the revision at ex
     executionId: 'delete', run: { id: 'run' }, principal: { id: 'user' }, signal: new AbortController().signal,
     input: { id: deck.id, revision: deck.revision },
   };
+  expect(deletion!.summarizeApproval?.({ input: context.input })).toEqual({
+    summary: 'Permanently delete “Original” and its edit history.',
+    facts: [{ label: 'Deck title', value: 'Original' }, { label: 'Deck ID', value: deck.id },
+      { label: 'Revision', value: String(deck.revision) }],
+  });
   const newer = store.edit({ type: 'rename', id: deck.id, revision: deck.revision, title: 'New title' });
+  expect(deletion!.summarizeApproval?.({ input: context.input })).toMatchObject({
+    summary: 'The selected deck revision has changed.',
+  });
   await expect(deletion!.handler(context)).rejects.toMatchObject({ code: 'stale-delete-revision' });
   expect(store.get({ id: deck.id })).toEqual(newer);
   await expect(deletion!.handler({ ...context, input: { id: deck.id, revision: newer.revision } }))
@@ -128,4 +136,31 @@ it('keeps the twenty latest versions of a deck for undo', () => {
   for (; deck.canUndo; undone += 1) deck = store.edit({ type: 'undo', id: deck.id, revision: deck.revision });
   expect(undone).toBe(20);
   expect(deck.title).toBe('Version 10');
+});
+
+it('saves an imported deck and emits its chat preview', async () => {
+  const { store, ports, registry, register } = fixture();
+  const emitSurface = vi.fn();
+  const deckImport = {
+    open: vi.fn(async () => ({ name: 'Imported outline.pptx', bytes: new Uint8Array() })),
+    read: vi.fn(async () => ({ size: { width: 960, height: 540 }, slides: [{ shapes: [], notes: [] }], themes: [], images: [] })),
+    savePictures: vi.fn(),
+  };
+  registerSlidesTools({
+    ...ports, deckImport, registry: { ...registry, register },
+    policy: { authorize: () => 'allow' }, caller: () => ({ actor: 'agent' }),
+  });
+  const tool = register.mock.calls.find(([entry]) => entry.descriptor.id === 'deck.import')![0];
+  const input: ToolExecutionContext = {
+    executionId: 'import', run: { id: 'run' }, principal: { id: 'user' }, signal: new AbortController().signal,
+    input: { source: 'shared-presentation' },
+  };
+  const result = await tool.handler(input, { emitSurface });
+  const deck = store.list()[0]!;
+  expect(result).toMatchObject({ id: deck.id, title: 'Imported outline', surfaceId: expect.any(String) });
+  expect(emitSurface).toHaveBeenCalledTimes(2);
+  expect(emitSurface.mock.calls[1]?.[0]).toMatchObject({
+    channel: 'a2ui',
+    payload: { message: { updateComponents: { components: [{ deckId: deck.id, title: 'Imported outline' }] } } },
+  });
 });

@@ -73,6 +73,19 @@ export function fillRunModel({ event, settings }: { event: AiTraceModelTurn; set
   };
 }
 
+/** A host may supply the prompt only after `run_started`, so it arrives on the first model turn.
+ * The run takes it then, unless it already has its own. */
+export function fillRunInput({ event, settings }: { event: AiTraceModelTurn; settings: AiTraceRowSettings }): Statement {
+  const input = captured({ value: event.input, settings });
+  const { app, scenario, commit } = settings.tags;
+  return {
+    sql: `UPDATE runs SET input_chars = ?, input_text = ? WHERE app = ? AND scenario = ? AND "commit" = ?
+      AND trace_id = ? AND input_chars IS NULL AND input_text IS NULL`,
+    params: [input.chars, input.text, app, scenario, commit, event.traceId],
+    bound: { table: 'runs', columns: ['input_chars', 'input_text'] },
+  };
+}
+
 function runStart({ event, settings }: { event: AiTraceRunStarted; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
@@ -100,7 +113,7 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
     reasoning_chars: reasoning.chars, reasoning_text: reasoning.text,
     input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
-    reasoning_tokens: usage.reasoningTokens,
+    reasoning_tokens: usage.reasoningTokens, total_tokens: usage.totalTokens ?? null,
     ttft_ms: whole(event.ttftMs), first_event_ms: whole(event.firstEventMs ?? null), stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
     error_message: messageText({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
     diagnostic_message: diagnosticMessage({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
@@ -112,6 +125,15 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
 function safeToolLink(value: string, settings: AiTraceRowSettings): string | null {
   // Never persist a link that was redacted or is too long to be a stable identity.
   return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(value) && mask({ text: value, secrets: settings.secrets }) === value ? value : null;
+}
+
+function childThreadJson({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): string | null {
+  if (!event.childThreads) return null;
+  const safe = event.childThreads.slice(0, 32).flatMap(({ threadId, status }) => {
+    if (!safeToolLink(threadId, settings)) return [];
+    return [{ threadId, status: errorCode({ code: status, settings }) }];
+  });
+  return safe.length === 0 ? null : JSON.stringify(safe);
 }
 
 function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): Statement {
@@ -131,6 +153,7 @@ function toolCall({ event, settings }: { event: AiTraceToolCall; settings: AiTra
     failure_stage: errorCode({ code: event.failureStage, settings }),
     bridge_tool_use_id: event.bridgeToolUseId === undefined ? null : safeToolLink(event.bridgeToolUseId, settings),
     delegated_tool_use_id: event.delegatedToolUseId === undefined ? null : safeToolLink(event.delegatedToolUseId, settings),
+    child_threads_json: childThreadJson({ event, settings }),
     started_at: whole(event.startedAt), ended_at: whole(event.endedAt),
   } });
 }

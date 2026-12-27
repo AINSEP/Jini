@@ -154,7 +154,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     expect((cursor as unknown as { listModels?: unknown }).listModels).toBeUndefined();
   });
 
-  it('records denied capabilities when discovery cannot run the help probe', async () => {
+  it('records no capabilities when discovery cannot run the help probe', async () => {
     const bin = path.join(dir, 'cursor-agent');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '1.2.3\n' });
@@ -163,7 +163,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     mockState.responses.set(JSON.stringify(['status']), { stdout: 'authenticated' });
     const results = await detectAgents({}, { configuredEnvByAgent: scopedEnv(bin) });
     expect(results.find(agent => agent.id === 'cursor-agent')?.available).toBe(true);
-    expect(agentCapabilities.get('cursor-agent')).toEqual({ trust: false });
+    expect(agentCapabilities.get('cursor-agent')).toBeUndefined();
   });
 
   // `stripFns` builds its result by spreading `...rest`, so any new
@@ -190,6 +190,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     // …while the declarative metadata a picker actually needs survives.
     expect(antigravity.streamFormat).toBe('json-event-stream');
     expect(antigravity.supportsCustomModel).toBe(false);
+    expect(results.find((entry) => entry.id === 'claude')?.supportsCustomModel).toBe(true);
     // And nothing that survived would misrepresent itself once serialized.
     expect(JSON.parse(JSON.stringify(antigravity))).not.toHaveProperty('stdoutPolicy');
   });
@@ -218,8 +219,8 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     const results = await detectAgents({  }, { configuredEnvByAgent: scopedEnv(bin) });
     const cursor = results.find((a) => a.id === 'cursor-agent')!;
     expect(cursor.modelsSource).toBe('fallback');
-    // A failed help probe disables declared flags so overlays can use the fallback.
-    expect(agentCapabilities.get('cursor-agent')).toEqual({ trust: false });
+    // A failed help probe leaves the declared flags unknown.
+    expect(agentCapabilities.get('cursor-agent')).toBeUndefined();
   });
 
   it('surfaces a missing-auth diagnostic and authStatus when the auth probe reports not-authenticated', async () => {

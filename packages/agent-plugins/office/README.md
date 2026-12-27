@@ -82,6 +82,23 @@ local `doc_list` and `sheet_list` IDs. Omit descriptors for disabled groups
 when composing the workspace projection. The browser adapter's `invoke` uses
 the existing authenticated plugin tool bridge.
 
+## Bind the sheet editing tools
+
+`sheet_read_range`, `sheet_format` and the other `sheet_*` commands run against the host's
+workbooks. Bind them like the Docs tools:
+
+```js
+import { buildSpreadsheetTools } from '@jini-ai/office/spreadsheets/tools';
+import { bindSpreadsheetTools } from '@jini-ai/agent-plugins/office/tools/spreadsheet.mjs';
+
+item.module.withWorkspace({ spreadsheets: bindSpreadsheetTools(buildSpreadsheetTools(spreadsheetHost)) });
+```
+
+Deletes declare the `destructive` effect, so the host asks before running them. A host that
+already calls `registerSpreadsheetTools` has these commands under their own ids and can leave
+the plugin's copies out of its workspace projection. After changing a sheet command, run
+`node scripts/build-office-sheet-tools.mjs` from the repository root.
+
 ## Appearance
 
 Load the served `ui/styles.css` asset or import
@@ -136,6 +153,10 @@ binding accepts the authenticated invocation context and a dotted command ID.
 The plugin projection uses its standard snake-case names. Use the stored
 revision for persisted changes and the editor revision for active drafts.
 
+`doc_read` returns formatting and pictures by block with `formatting: true`.
+`doc_replace_section` and `doc_rewrite_selection` keep styles the new Markdown does
+not set, report the rest in `formattingLost`, and accept `keepFormatting: false`.
+
 `createDocCommands` from `@jini-ai/office/docs` supplies read, edit, save, undo
 and export over the injected document port. Use `bindDocumentTools` from
 `@jini-ai/agent-plugins/office/tools/document.mjs` with those commands and a host
@@ -187,7 +208,10 @@ loaders: {
 ```
 
 Bind `open` and `patch` to the workspace editor service. Optionally supply
-`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. Pass
+`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. `mountChart`
+receives `{ container, rows, style }`, where `style` is `bar`, `stacked-bar`, `line`, `area`,
+`pie`, `donut` or `scatter` and each row is `{ name, value }`. A chart with several value
+columns also passes `series` (their names) and gives each row `values`. Pass
 `subscribe(target, changed)` to follow edits made outside the page, such as in the
 assistant chat. Call `changed()` after each one; the page reopens the workbook once
 its own save finishes. `subscribe` may return a teardown callback. Import

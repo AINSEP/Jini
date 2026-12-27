@@ -74,7 +74,9 @@ describe('chart resource conformance', () => {
     makeEntry: () => registry().list()[0]!.definition,
     sampleRequest: capability => ({ spec: {
       schemaVersion: 1, kind: capability.slice(0, -'-chart'.length), categoryKey: 'x',
-      data: [{ x: 1, y: 3 }, { x: 2, y: 4 }], series: [{ key: 'y' }],
+      data: [{ x: 1, y: 3, z: 1 }, { x: 2, y: 4, z: 2 }],
+      // A combo needs a second series for its line.
+      series: capability === 'combo-chart' ? [{ key: 'y' }, { key: 'z' }] : [{ key: 'y' }],
     } }),
   });
 });

@@ -57,7 +57,7 @@ describe('live-chat capability for every registered def', () => {
 
 describe('warm launch settings', () => {
   const launch = (argv: string[]) => warmClaudeLaunch({ argv, command: 'claude', runtimeTemp: '/var/tmp/jini-Abcd12',
-    capabilities: { sessionName: true, replayUserMessages: true }, name: 'chat', mcpPath: undefined });
+    capabilities: { sessionName: true, replayUserMessages: true }, name: 'chat', mcpPath: undefined }, { platform: 'linux' });
 
   it('injects guarded inline settings when the CLI received none', () => {
     const { args } = launch(['--print'])!;
@@ -74,4 +74,39 @@ describe('warm launch settings', () => {
       expect(launch(argv)).toBeUndefined();
       expect(argv).toEqual(['--settings', settings]);
     });
+});
+
+describe('warm launch on Windows', () => {
+  const launch = (runtimeTemp: string, platform: NodeJS.Platform = 'win32') => warmClaudeLaunch({ argv: ['--print'],
+    command: 'claude.exe', runtimeTemp, capabilities: { sessionName: true, replayUserMessages: true }, name: 'chat',
+    mcpPath: undefined }, { platform });
+  const base = (user: string) => `C:\\Users\\${user}\\AppData\\Local\\Temp\\jini-Abcd12`;
+
+  it('gates tools with a PowerShell hook that blocks when it can not finish', () => {
+    const { args } = launch(base("Jo O'Brien"))!;
+    expect(JSON.parse(args[2]!).hooks.PreToolUse).toEqual([{ hooks: [{ type: 'command', shell: 'powershell',
+      timeout: 30, onFailure: 'block',
+      command: `if (-not (Test-Path -LiteralPath '${base("Jo O''Brien")}/owner-turn' -PathType Leaf)) { exit 2 }` }] }]);
+    expect(args.slice(3)).toEqual(['--name', 'chat', '--replay-user-messages']);
+  });
+
+  it.each([
+    ['outside the profile temp', 'C:\\Windows\\Temp\\jini-Abcd12'],
+    ['not the created name', `${base('owner')}x`],
+    ['a network share', '\\\\server\\share\\AppData\\Local\\Temp\\jini-Abcd12'],
+    ['a Unix path', '/var/tmp/jini-Abcd12'],
+    ['too long', base('u'.repeat(130))],
+  ])('leaves a directory that is %s one-shot', (_why, path) => {
+    expect(launch(path)).toBeUndefined();
+  });
+
+  it.each(['C:\\npm\\openclaude.cmd', 'C:\\bin\\OpenClaude.exe'])('keeps the fork at %s one-shot', command => {
+    expect(warmClaudeLaunch({ argv: ['--print'], command, runtimeTemp: base('owner'),
+      capabilities: { sessionName: true, replayUserMessages: true }, name: 'chat', mcpPath: undefined },
+      { platform: 'win32' })).toBeUndefined();
+  });
+
+  it('does not accept a Windows directory on another platform', () => {
+    expect(launch(base('owner'), 'linux')).toBeUndefined();
+  });
 });

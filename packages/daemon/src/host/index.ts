@@ -10,6 +10,8 @@ import { createRunLifecycle } from '../run-lifecycle.js';
 import { createDaemonRunServices, type DaemonRunServices } from '../run-services.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { createRunToolViews } from './run-tools.js';
+import { explainDenial, hasDenialExplanation } from '../denial-explanations.js';
+import type { ToolDescriptor } from '@jini-ai/core';
 import { listenForBridge, validateBridgeUrl, type BridgeHelpers } from './bridge.js';
 import type { AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, Pad, ScopeLookup } from './ports.js';
 import { bindHostClose, releaseHost } from './shutdown.js';
@@ -129,10 +131,15 @@ function prepareToolServices<Scope, Signals, Message>(
     const current = runs.get(runId);
     return state.accepting && current?.visible ? current.scope : null;
   };
+  const liveFrontendTools = new Map<string, ToolDescriptor>();
   const services = createDaemonRunServices({ lifecycle }, {
     toolExecutorOptions: tools.executorOptions,
     routeToolExecutor: ({ local, registry }) => {
       state.toolViews = createRunToolViews<Scope>({ localRegistry: registry, localExecutor: local, catalog: tools.catalog,
+        liveFrontend: ({ runId, toolId }) => {
+          const descriptor = liveFrontendTools.get(toolId);
+          return descriptor && explainDenial({ descriptor, run: { id: runId } }) === undefined;
+        },
         ...(tools.attemptAudit ? { attemptAudit: { ...tools.attemptAudit, workspaceId: identity.auditWorkspaceId } } : {}),
         ...(tools.prepareRun ? { prepareRun: tools.prepareRun } : {}),
         ...(tools.catalogFor ? { catalogFor: tools.catalogFor } : {}),
@@ -143,7 +150,10 @@ function prepareToolServices<Scope, Signals, Message>(
     ...(makeAgentExecutor === undefined ? {} : { makeAgentExecutor }),
   });
   const { registry } = services;
-  for (const tool of tools.build({ scopeOf })) registry.register(tool);
+  for (const tool of tools.build({ scopeOf })) {
+    registry.register(tool);
+    if (hasDenialExplanation({ descriptor: tool.descriptor })) liveFrontendTools.set(tool.descriptor.id, tool.descriptor);
+  }
   registerToolGapList({ registry, identity, conversations, description: tools.auditListDescription });
   const toolViews = state.toolViews!;
   const catalogFor = ({ runId }: { runId: string }) => {
@@ -171,7 +181,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
     onInternalError: ({ error, source }) => { reporter.record({ error, step: source, operation: 'assistant-host.lifecycle' }); },
     ...run.lifecycleOptions,
   });
-  await lifecycle.rehydrate({});
+  await lifecycle.rehydrate({}, { reporter });
   const state = createTurnState<Scope>({ lifecycle, identity, crypto: required.credentials });
   state.reportToolReleaseError = error => { reporter.record({ error, step: 'Release assistant tools', operation: 'assistant-host.tools' }); };
   const { credentials } = state;

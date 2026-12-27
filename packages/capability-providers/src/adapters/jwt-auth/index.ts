@@ -149,8 +149,8 @@ interface StoredUser extends AuthUser {
  *    `null` for it once the signing instance's in-memory `usersById` no longer has that user —
  *    tested explicitly below.
  * 2. **Revocation is an in-memory deny-list, not a JWT property.** JWTs are stateless by design;
- *    `signOut` records the session's `jti` in a process-local `Set` so `verifySession` can reject
- *    it before expiry. Like (1), this deny-list does not survive a process restart — a signed-out
+ *    `signOut` records the session's `jti` in a process-local map so `verifySession` can reject
+ *    it until expiry. Like (1), this deny-list does not survive a process restart — a signed-out
  *    token is memory-safe under normal operation but session revocation is not honored across a
  *    restart of the process holding the deny-list.
  */
@@ -160,7 +160,9 @@ export class JwtAuthProvider implements AuthProvider {
   private readonly now: () => number;
   private readonly usersByEmail = new Map<string, StoredUser>();
   private readonly usersById = new Map<string, StoredUser>();
-  private readonly revokedJti = new Set<string>();
+  private readonly revokedJti = new Map<string, number>();
+  private nextRevocationExpiry = Infinity;
+  private sessionTime = -Infinity;
   private nextId = 1;
 
   constructor(options: JwtAuthProviderOptions, optional: JwtAuthProviderOptionalArgs = {}) {
@@ -194,7 +196,7 @@ export class JwtAuthProvider implements AuthProvider {
     if (!user || !verifyPassword(credentials.password, user.passwordHash)) {
       throw new Error('invalid email or password');
     }
-    const nowMs = this.now();
+    const nowMs = this.sessionNow();
     const expiresAt = nowMs + this.sessionTtlMs;
     const token = signSessionJwt(
       {
@@ -211,16 +213,38 @@ export class JwtAuthProvider implements AuthProvider {
 
   async signOut({ token }: { token: string }): Promise<void> {
     const result = verifySessionJwt(token, this.secret);
-    if (result.ok) {
-      this.revokedJti.add(result.payload.jti);
+    if (!result.ok) return;
+    const now = this.sessionNow();
+    this.sweepRevocations(now);
+    const expiresAt = result.payload.exp * 1000;
+    if (expiresAt <= now) return;
+    const retainUntil = Math.max(expiresAt, this.revokedJti.get(result.payload.jti) ?? 0);
+    this.revokedJti.set(result.payload.jti, retainUntil);
+    this.nextRevocationExpiry = Math.min(this.nextRevocationExpiry, retainUntil);
+  }
+
+  private sessionNow(): number {
+    // Once expiry permits dropping a revocation, a clock correction must not revive its token.
+    this.sessionTime = Math.max(this.sessionTime, this.now());
+    return this.sessionTime;
+  }
+
+  private sweepRevocations(now: number): void {
+    if (now < this.nextRevocationExpiry) return;
+    this.nextRevocationExpiry = Infinity;
+    for (const [jti, expiresAt] of this.revokedJti) {
+      if (expiresAt <= now) this.revokedJti.delete(jti);
+      else this.nextRevocationExpiry = Math.min(this.nextRevocationExpiry, expiresAt);
     }
   }
 
   async verifySession({ token }: { token: string }): Promise<AuthUser | null> {
     const result = verifySessionJwt(token, this.secret);
     if (!result.ok) return null;
+    const now = this.sessionNow();
+    this.sweepRevocations(now);
     if (this.revokedJti.has(result.payload.jti)) return null;
-    if (result.payload.exp * 1000 <= this.now()) return null;
+    if (result.payload.exp * 1000 <= now) return null;
     const user = this.usersById.get(result.payload.sub);
     if (!user) return null;
     return { id: user.id, email: user.email, createdAt: user.createdAt };

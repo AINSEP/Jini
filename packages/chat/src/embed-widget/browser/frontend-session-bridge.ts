@@ -95,6 +95,17 @@ export interface FrontendSessionBridgeArgs {
   /** Overrides the browser fetch default; request takes precedence over fetch. */
   readonly fetch?: typeof globalThis.fetch;
   readonly request?: (args: { url: string; init: RequestInit; timeoutMs: number }) => Promise<Response>;
+  /**
+   * Keeps the bind proof across a page reload. Injected so this module reads no browser globals;
+   * the `@jini-ai/chat/react` entry supplies the native one. Used only for same-origin streams with headers.
+   */
+  readonly reloadProof?: {
+    /** Returns the saved proof only when this document is a reload, and always clears it. */
+    take(required: { key: string }): string | undefined;
+    save(required: { key: string; token: string }): void;
+    /** Subscribes to page departure and returns the unsubscribe. */
+    onLeave(required: { listener: () => void }): () => void;
+  };
 }
 
 export interface FrontendSessionBridge {
@@ -336,25 +347,30 @@ function watchStream(
 
 /** Answers invocations over the HTTP responses endpoint, reading the bind token at send time. */
 function createResponder(
-  { core, send, base, endpointPrefix, headers, maxResponseBytes }: {
+  { core, send, base, endpointPrefix, headers, maxResponseBytes, onForbidden }: {
     core: SessionCore;
     send: NonNullable<FrontendSessionBridgeArgs['request']>;
     base: string;
     endpointPrefix: string;
     headers: FrontendSessionBridgeArgs['headers'];
     maxResponseBytes: number | undefined;
+    onForbidden: (required: { sessionId: string }) => void;
   },
 ): InvocationResponder {
   async function respond(invocationId: string, body: Record<string, unknown>): Promise<void> {
     if (core.sessionId === undefined) throw new Error('the surface is not attached yet');
     const wire = boundedFrontendResponse({ invocationId, body, maxBytes: maxResponseBytes });
+    const sessionId = core.sessionId;
     const response = await send({
-      url: `${base}${endpointPrefix}/${encodeURIComponent(core.sessionId)}/responses`,
+      url: `${base}${endpointPrefix}/${encodeURIComponent(sessionId)}/responses`,
       init: { method: 'POST', headers: { 'content-type': 'application/json', ...headers?.(),
         // An early origin/body refusal cannot rely on the JSON being readable.
         ...(core.bindToken ? { 'x-frontend-invocation-id': invocationId } : {}), ...(headers ? { 'x-frontend-bind-token': core.bindToken ?? '' } : {}) }, body: wire.payload },
       timeoutMs: 15_000,
     });
+    // The daemon never lets a refused request settle the waiting call, so only closing the
+    // attachment that owns it can end that call before its deadline.
+    if (response.status === 403) onForbidden({ sessionId });
     await assertFrontendResponse({ response, invocationId, body, scoped: Boolean(headers), refused: wire.refused });
   }
   return {
@@ -403,15 +419,34 @@ function createBridgeAccess(
   };
 }
 
+/** Keep the current proof in memory. Save it only when leaving the document, so a new tab
+ * opened while this one is live does not inherit the proof from copied per-tab storage. */
+function createReloadProof({ base, endpointPrefix, headers, reloadProof }: {
+  base: string; endpointPrefix: string; headers: FrontendSessionBridgeArgs['headers'];
+  reloadProof: FrontendSessionBridgeArgs['reloadProof'];
+}) {
+  const key = `frontend-session:${endpointPrefix}`;
+  const store = base === '' && headers ? reloadProof : undefined;
+  let token = store?.take({ key });
+  const stopWatching = store?.onLeave({ listener: () => { if (token) store.save({ key, token }); } });
+  return {
+    headers: () => ({ ...headers?.(), ...(token ? { 'x-frontend-bind-token': token } : {}) }),
+    adopt: (bindToken: string) => { if (store) token = bindToken; },
+    close: () => stopWatching?.(),
+  };
+}
+
 function createFrontendStreamConnection({
-  openStream, base, endpointPrefix, query, headers, core, resolveReady, rejectReady, options, handleInvocation,
+  openStream, base, endpointPrefix, query, headers, reloadProof, core, resolveReady, rejectReady, options, handleInvocation,
 }: {
+  reloadProof: FrontendSessionBridgeArgs['reloadProof'];
   openStream: FrontendSessionBridgeArgs['openStream']; base: string; endpointPrefix: string; query: string;
   headers: FrontendSessionBridgeArgs['headers']; core: SessionCore;
   resolveReady: (value: Attached) => void; rejectReady: (error: unknown) => void;
   options: FrontendSessionBridgeOptions; handleInvocation: FrameActions['invocation'];
 }) {
   let source: ReturnType<FrontendSessionBridgeArgs['openStream']> | undefined;
+  const proof = createReloadProof({ base, endpointPrefix, headers, reloadProof });
 
   function disconnect({ error }: { error: unknown }): void {
     const previous = source;
@@ -421,14 +456,14 @@ function createFrontendStreamConnection({
   }
 
   const actions: FrameActions = {
-    attach: (frame) => adoptAttachment({ frame, core, resolveReady }),
+    attach: (frame) => { proof.adopt(frame.bindToken); adoptAttachment({ frame, core, resolveReady }); },
     refuse: (error) => { rejectReady(error); disconnect({ error }); },
     malformed: (error) => options.onError?.(error),
     invocation: handleInvocation,
   };
 
   function connect(): void {
-    const current = openStream({ url: `${base}${endpointPrefix}/stream?${query}`, ...(headers ? { headers: headers() } : {}) });
+    const current = openStream({ url: `${base}${endpointPrefix}/stream?${query}`, ...(headers ? { headers: proof.headers() } : {}) });
     source = current;
     watchStream({ current, isCurrent: () => source === current, handlers: {
       message: (data) => applyFrame({ frame: readFrame(data), pending: core.pending, actions }),
@@ -438,7 +473,7 @@ function createFrontendStreamConnection({
     } });
   }
 
-  return { connect, disconnect, isIdle: () => !source };
+  return { connect, disconnect, closeProof: proof.close, isIdle: () => !source };
 }
 
 /**
@@ -448,23 +483,34 @@ function createFrontendStreamConnection({
  * @returns The pane's bridge, the attach result, and a teardown.
  */
 export function createFrontendSessionBridge(
-  { baseUrl: base, openStream, request, fetch, endpointPrefix = '/api/frontend-sessions', headers }: FrontendSessionBridgeArgs,
+  { baseUrl: base, openStream, request, fetch, endpointPrefix = '/api/frontend-sessions', headers, reloadProof }: FrontendSessionBridgeArgs,
   options: FrontendSessionBridgeOptions = {},
 ): FrontendSessionBridge {
   const query = claimedCapabilities(options).map((id) => `capability=${encodeURIComponent(id)}`).join('&');
   const { ready, resolveReady, rejectReady } = createReadySignal();
   const core: SessionCore = { sessionId: undefined, bindToken: undefined, pageQueue: Promise.resolve(), pending: new Map(), attachments: new Set() };
-  const responder = createResponder({ core, send: resolveSend({ request, fetch }, options), base, endpointPrefix, headers, maxResponseBytes: options.maxResponseBytes });
+  const responder = createResponder({ core, send: resolveSend({ request, fetch }, options), base, endpointPrefix, headers, maxResponseBytes: options.maxResponseBytes,
+    onForbidden: ({ sessionId }) => replaceAttachment({ sessionId }) });
   /** Chat-pane listeners. The pane registers exactly one; a second host could register another. */
   const chatListeners = new Set<(action: ChatPaneAgentToolAction) => void>();
   const { handleInvocation, acceptRunInvocation } = createInvocationHandler({ deps: {
     options, responder, pending: core.pending, chatListeners,
     enqueuePage: (work) => { core.pageQueue = core.pageQueue.then(work).catch(error => options.onError?.(error)); },
   } });
-  const { connect, disconnect, isIdle } = createFrontendStreamConnection({
-    openStream, base, endpointPrefix, query, headers, core, resolveReady, rejectReady, options, handleInvocation,
+  const { connect, disconnect, closeProof, isIdle } = createFrontendStreamConnection({
+    openStream, base, endpointPrefix, query, headers, reloadProof, core, resolveReady, rejectReady, options, handleInvocation,
   });
   let closed = false;
+
+  const reconnect = () => {
+    try { connect(); } catch (error) { disconnect({ error }); }
+  };
+  /** Ends the attachment whose answer was refused and opens a fresh one; a stale refusal is ignored. */
+  function replaceAttachment({ sessionId }: { sessionId: string }): void {
+    if (core.sessionId !== sessionId) return;
+    disconnect({ error: new Error('the frontend response was refused') });
+    reconnect();
+  }
 
   connect();
 
@@ -478,9 +524,7 @@ export function createFrontendSessionBridge(
       if (closed) throw new Error('the frontend bridge is closed');
       if (core.sessionId !== undefined && core.bindToken !== undefined) return { sessionId: core.sessionId, bindToken: core.bindToken };
       return awaitAttachment({ attachments: core.attachments, signal, connectIfIdle: () => {
-        if (isIdle()) {
-          try { connect(); } catch (error) { disconnect({ error }); }
-        }
+        if (isIdle()) reconnect();
       } });
     },
     close() {
@@ -489,6 +533,7 @@ export function createFrontendSessionBridge(
       // fail it — this is what stops a torn-down surface (a StrictMode remount, a route change)
       // from handing its dead token to the next run.
       disconnect({ error: new Error('the frontend bridge is closed') });
+      closeProof();
       chatListeners.clear();
     },
   };

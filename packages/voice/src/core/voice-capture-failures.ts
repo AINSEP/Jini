@@ -17,9 +17,14 @@ export const VOICE_CAPTURE_FAILURES = {
 type VoiceCaptureFailureCode = keyof typeof VOICE_CAPTURE_FAILURES;
 
 /** Trust only known codes and fixed copy, even when errors cross a realm or an adapter. */
-export function voiceCaptureFailureCopy(error: unknown): string | undefined {
+export function voiceCaptureFailureCode(error: unknown): VoiceCaptureFailureCode | undefined {
   if (error === null || typeof error !== "object" || !("code" in error)) return undefined;
   const { code } = error;
   if (typeof code !== "string" || !Object.hasOwn(VOICE_CAPTURE_FAILURES, code)) return undefined;
-  return VOICE_CAPTURE_FAILURES[code as VoiceCaptureFailureCode];
+  return code as VoiceCaptureFailureCode;
+}
+
+export function voiceCaptureFailureCopy(error: unknown): string | undefined {
+  const code = voiceCaptureFailureCode(error);
+  return code === undefined ? undefined : VOICE_CAPTURE_FAILURES[code];
 }

@@ -136,6 +136,8 @@ export async function createSqliteMediaTaskStore(
   const open = (typeof required === 'string' ? undefined : required.open) ?? options.open ?? await loadMediaSqliteOpener({});
   const db = open(dbPath, {});
   db.pragma('journal_mode = WAL');
+  // These rows track paid provider jobs, so a commit must survive power loss; WAL alone runs at NORMAL.
+  db.pragma('synchronous = FULL');
 
   initializeMediaTaskSchema(db);
   const statements = prepareMediaTaskStatements(db);

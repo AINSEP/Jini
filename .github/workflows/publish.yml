@@ -18,6 +18,7 @@ name: Publish to npm
 # published, what was already on npm, and what was skipped as never published.
 #
 # Run Release candidate successfully on the exact commit before publishing it.
+# The owner emergency release input preserves the ability to publish available artifacts.
 #
 # Already-published versions are skipped (scripts/publish-pending.ts), so re-running after a partial
 # failure is safe. `pnpm exec tsx scripts/publish-pending.ts --plan` prints, read-only, what a run
@@ -35,7 +36,7 @@ on:
         required: false
         default: ''
       force:
-        description: 'Publish without a successful Release candidate run and skip the packaging checks; a failed build does not stop it (owner emergency release only).'
+        description: 'Publish available artifacts without a release candidate or packaging checks (owner emergency release only).'
         type: boolean
         required: false
         default: false
@@ -52,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Require a successful release candidate
-        if: ${{ inputs.force != true }}
+        if: ${{ !cancelled() && inputs.force != true }}
         run: |
           candidate=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/release-candidate.yml/runs" -f "head_sha=$GITHUB_SHA" -f status=success -f per_page=1 --jq '.workflow_runs[].html_url')
           if [[ -z "$candidate" ]]; then
@@ -64,7 +65,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   build:
-    needs: release-candidate
     outputs:
       checksum: ${{ steps.save.outputs.checksum }}
     runs-on: ubuntu-latest
@@ -85,14 +85,19 @@ jobs:
       - run: npm install -g npm@11
 
       - run: pnpm install --frozen-lockfile
+        id: install
 
-      - run: pnpm -r ${{ inputs.force == true && '--no-bail' || '' }} run build
-        continue-on-error: ${{ inputs.force == true }}
+      - run: pnpm -r --no-bail run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: build
+        continue-on-error: ${{ inputs.force == true }} # ci-guard-exception release-after-failure: An owner emergency release can use artifacts from packages that built successfully.
 
       # tsconfig.base.json emits source maps for local debugging; published tarballs carry none.
       # Several packages' "files" do not exclude them, so drop them here (publish-pending.ts
       # refuses any tarball that still has one).
-      - run: |
+      - name: Remove source maps from the publish artifacts
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || (inputs.force == true && steps.build.outcome == 'failure')) }}
+        run: |
           shopt -s nullglob
           for dist in packages/*/dist packages/*/*/dist; do
             find "$dist" -name '*.map' -delete
@@ -100,7 +105,12 @@ jobs:
 
       # Catalog generation validates completed manifests and integrity without loading vendor code.
       # Generates the release catalog that publish-pending checks, so it runs on every publish.
-      - run: pnpm guard:plugins:catalog
+      - run: pnpm --filter @jini-ai/plugin-catalog run generate
+        id: catalog
+        continue-on-error: ${{ inputs.force == true }}
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || (inputs.force == true && steps.build.outcome == 'failure')) }}
+      - run: pnpm --filter @jini-ai/plugin-catalog run test
+        if: ${{ !cancelled() && steps.catalog.outcome == 'success' }}
         continue-on-error: ${{ inputs.force == true }}
       - id: save
         uses: ./.github/actions/save-build
@@ -109,6 +119,7 @@ jobs:
 
   checks:
     needs: [build, prepare]
+    if: ${{ !cancelled() && inputs.force != true }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -118,32 +129,47 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: ./.github/actions/restore-build
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        id: install
+      - run: npm install -g npm@11
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: npm
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.build.result == 'success' }}
+        uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
-          require-core-output: ${{ inputs.force != true }}
-      - run: npm install -g npm@11
-      - uses: ./.github/actions/restore-release-archives
-        if: ${{ (matrix.check == 'packed-install' || matrix.check == 'packed-plugins') && inputs.force != true }}
+          install-dependencies: 'false'
+      - id: archives
+        uses: ./.github/actions/restore-release-archives
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' && needs.prepare.result == 'success' && (matrix.check == 'packed-install' || matrix.check == 'packed-plugins') }}
         with:
           checksum: ${{ needs.prepare.outputs.checksum }}
 
       # Run even for filtered releases: a core package must never publish plugin payloads.
-      - run: pnpm guard:plugins
-        if: ${{ matrix.check == 'plugins' && inputs.force != true }}
+      - run: pnpm exec tsx scripts/check-agent-plugin-content.ts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.check == 'plugins' }}
+      - run: pnpm exec tsx scripts/check-plugin-packages.ts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.check == 'plugins' }}
       - run: pnpm check:packed-install
-        if: ${{ matrix.check == 'packed-install' && inputs.force != true }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.archives.outcome == 'success' && matrix.check == 'packed-install' }}
         env:
           RELEASE_ARCHIVES: ${{ runner.temp }}/archives
       - run: pnpm exec vitest run scripts/__tests__/check-plugin-isolation.test.ts scripts/__tests__/plugin-package-gates.test.ts scripts/__tests__/agent-plugin-subpaths.test.ts scripts/__tests__/retired-plugin-packages.test.ts scripts/__tests__/standalone-agent-plugin.integration.test.ts
-        if: ${{ matrix.check == 'isolation' && inputs.force != true }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.check == 'isolation' }}
       - run: pnpm test:plugins:artifacts
-        if: ${{ matrix.check == 'artifacts' && inputs.force != true }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.check == 'artifacts' }}
       # Plugin-folder node:test suites; no vitest config collects them (see ci.yml).
       - run: pnpm test:agent-plugins:content
-        if: ${{ matrix.check == 'content' && inputs.force != true }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.check == 'content' }}
       - run: pnpm guard:plugins:packed
-        if: ${{ matrix.check == 'packed-plugins' && inputs.force != true }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.archives.outcome == 'success' && matrix.check == 'packed-plugins' }}
         env:
           RELEASE_ARCHIVES: ${{ runner.temp }}/archives
 
@@ -163,8 +189,10 @@ jobs:
           require-core-output: ${{ inputs.force != true }}
       - run: npm install -g npm@11
       - run: mkdir "$RUNNER_TEMP/archives"
+        id: directory
       # The tag and manual filters are read as data by both phases.
       - run: pnpm exec tsx scripts/publish-pending.ts --stage ${{ inputs.force != true && '--stage-checks' || '' }}
+        if: ${{ !cancelled() && steps.directory.outcome == 'success' }}
         env:
           PACKAGES: ${{ inputs.packages }}
           RELEASE_ARCHIVES: ${{ runner.temp }}/archives
@@ -184,6 +212,12 @@ jobs:
 
   publish:
     needs: [release-candidate, build, checks, prepare]
+    if: >-
+      ${{ !cancelled()
+          && needs.release-candidate.result == 'success'
+          && needs.build.result == 'success'
+          && needs.prepare.result == 'success'
+          && (needs.checks.result == 'success' || (inputs.force == true && needs.checks.result == 'skipped')) }}
     permissions:
       contents: read
       id-token: write

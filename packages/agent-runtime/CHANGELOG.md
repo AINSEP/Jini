@@ -1,3 +1,7 @@
+## 0.7.55
+
+- Add targeted session deletion and evaluation helpers that capture streamed events and reset the shared profile between cases.
+
 ## 0.7.54
 
 - A metadata probe that times out or is aborted now stops the helper processes it started, not only the CLI itself (POSIX).

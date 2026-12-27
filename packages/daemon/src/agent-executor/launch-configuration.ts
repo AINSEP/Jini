@@ -515,5 +515,5 @@ export async function prepareLaunchInvocation({ scope, prepared, baseArgs, child
   // before spawn; a refusal releases staging and fails here, so no process ever starts.
   await confirmArgvPromptSelection({ runId: input.runId, def, variants: input.argvPromptVariants, selectedId, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
 
-  return { prepared, childEnv, invocation, personalServers };
+  return { prepared, childEnv, invocation, cli: { command: launch.launchPath, args }, personalServers };
 }

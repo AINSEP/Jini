@@ -42,6 +42,7 @@ export function UserNameCell({ user, isOwn, expanded, onToggle, agentBase, t }: 
       <button
         type="button"
         className="link-button"
+        style={{ background: "none", border: 0, boxShadow: "none", padding: 0, textDecoration: "underline", overflowWrap: "anywhere" }}
         onClick={() => onToggle(user)}
         aria-expanded={expanded}
         {...agentHandle({ handle: `${agentBase}-manage` }, {

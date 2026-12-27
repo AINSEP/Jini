@@ -123,6 +123,12 @@ export function Editor({ ui, bridge, id }: { ui: DocumentsUi; bridge: OfficeBrid
 }
 ```
 
+- `DeckToolbar` draws two rows. The menu row has the deck title, File, Edit and Insert, the
+  save state, the details button and `menuRowButtons`, the host's own small icon buttons. The
+  File menu lists only the exports and delete that `buttons` and `menu` offer. The tool row never
+  wraps; tools that do not fit move into "More tools".
+- The details button shows and hides `DeckInspector`. Below 720px the panel lies over the slide
+  and starts closed. An arrangement without `DeckToolbar` has no button, so the panel stays.
 - `DeckToolbar` contains `DeckTitle` (All decks link and rename), `DeckThemeControl`
   (theme picker, or the style and markup tools of an HTML deck) and
   `DeckExportMenu`. A layout without the toolbar should render the parts it still needs.
@@ -215,11 +221,59 @@ editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
 
+### Docs editor
+
+`mountEditor` and `WordProcessor` draw a menu row (File, Edit, Insert), a one-row toolbar, rulers,
+the page and a word count. Import `@jini-ai/office/docs/styles.css`, and `katex/dist/katex.min.css`
+for equations. Colours come from the `--jini-*` tokens (`bg`, `canvas`, `page`, `border`,
+`control-border`, `primary`, `accent-soft`, `accent-strong`, `muted`, `text`, `link`, `hover`,
+`input-fill`, `panel-bg`, `radius-sm`, `radius-md`, `shadow-lg`).
+
+A host wires what it can do through `chrome`, and calls `setChrome` when that changes. An action
+left out is not drawn. The fields are `status`, `undoSaved`, `save`, `suggestion`, `details`,
+`importFile`, `exportFile`, `printPreview`, `rename`, `duplicate`, `trash` and `slot`.
+Pass `mentions` (names offered after `@`) to offer mentions, and `twitchParent` when the page's own
+domain is not the one Twitch should play on. A saved Twitch address keeps the domain it was added on.
+
+Videos load only from the YouTube no-cookie player and the Twitch players, so a host's content
+security policy needs those frame origins, and `media-src` for the HTTPS audio it allows.
+Word, PDF and Markdown downloads write a video or sound as a link, an equation as its LaTeX source
+and a collapsible section as a bold title with its text.
+
+The optional peers of `docs/tiptap` are listed in `package.json`. The drag handle needs TipTap's
+collaboration and Yjs packages installed; no collaboration is turned on.
+
+### Formatting and pictures
+
+Document text returned by `doc.read` is plain. Pass `formatting: true` for a list of styled blocks
+(fonts, sizes, colors, highlight, bold, italic, underline, strike, alignment, spacing, indent and
+picture descriptions). The list is bounded; `formattingTruncated` says when entries were left out,
+and `section` narrows it to one numbered section.
+
+`doc.replace_section` and `doc.rewrite_selection` carry pictures, fonts, sizes, colors, highlight,
+underline and, for a section, alignment, spacing and indent into the new content wherever it does not
+set its own. Blocks are matched by identical text, then by position among blocks of the same kind.
+The command result lists what could not be kept in `formattingLost`. `keepFormatting: false` keeps
+none of it. `patchDocument` takes a fourth `report` callback for hosts that apply patches themselves.
+
 ## PDF
 
 Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.
 
 The signing adapter accepts an injected draft repository and file library. The compatibility SQLite adapter reads the existing draft, appearance and audit tables. Use the same transaction for signed-copy metadata, chat links, the draft revision and its audit record. Use `bindPdfToolCommands` to publish agent-visible definitions through the existing Jini executor. The host transports user approvals and native renderer results. Theme the PDF page through `--jini-office-pdf-*` variables or provide your own stylesheet. The bundled defaults are available as the separate `@jini-ai/office/pdf/styles.css` import.
+
+### Host limits
+
+| Option | On | Default |
+|---|---|---|
+| `maxPdfBytes` | `createPdfLibrary`, `registerPdfCommands` | 64 MiB |
+| `maxPageCountBytes` | `registerPdfCommands` (larger PDFs list without a page count) | 16 MiB |
+| `imageLimits.width`, `imageLimits.height` | `createPdfSigning`, `createAsyncPdfSigning` | 4096 pixels |
+| `imageLimits.bytes` (decoded PNG size) | `createPdfSigning`, `createAsyncPdfSigning` | off |
+| `maxFields` (fields per signing document, can only lower the built-in 200) | `createPdfSigning`, `createAsyncPdfSigning` | off |
+| `maxFindTextChars` (`pdf.find_text`, agents and people) | `registerPdfCommands` | off; agents are still cut at 32,000 characters |
+
+Agent calls to `pdf.inspect`, `pdf.fill`, `pdf.merge`, `pdf.split` and `pdf.extract` always require a chat run.
 
 ### Document adapters
 
@@ -329,6 +383,33 @@ row limit and abort signal. Hosts can set `sheetLimits.queryRows`, `sheetLimits.
 and `sheetLimits.sqlChars` on `createSheets`. Each limit defaults to unlimited.
 A missing peer produces `missing-better-sqlite3` with installation instructions.
 
+### Converting grids saved by an earlier adapter
+
+`convertSavedGrid({ grid, keys }, { original })` turns the JSON of a grid engine `IWorkbookData`
+saved by a host's own earlier adapter into a Jini grid. The host names its own `custom` keys:
+
+```ts
+const grid = convertSavedGrid({ grid: saved, keys: {
+  layout: 'acmeLayout', stylesOmitted: 'acmeStylesOmitted', origin: 'acmeOrigin',
+} });
+```
+
+| Saved input | Jini grid |
+| --- | --- |
+| workbook `custom[layout]: true` | `custom.xlsxLayout: 1`, `custom.xlsxResidual` |
+| workbook `custom[stylesOmitted]: true` | `custom.xlsxStylesOmitted: true` |
+| cell `custom[origin]: [row, column]` (zero-based source position) | `cell.custom.xlsx: [row, column, residualId]` |
+
+Cell styles (`cell.s`, shared id or inline), `styles`, `columnData`, `rowData`, `mergeData`,
+worksheet ids, resources and unknown keys are kept as they are. A grid with none of the host keys is
+returned unchanged, so converting twice is safe. A host key with an unexpected value throws
+`invalid-data` naming the key, tab and cell.
+
+XLSX export from the original file reads borders, theme colors and other properties the grid cannot
+show from that file, by tab name. To keep them when a tab is renamed later, pass the loaded ExcelJS
+workbook of the original file as `original`. Properties the grid can show (font, fill color,
+alignment, wrap and number format) always come from the saved `cell.s`.
+
 The Office plugin's spreadsheet fragment is available at
 `@jini-ai/agent-plugins/office/spreadsheets`. Mount it with the host's authenticated
 editor bridge and supply a lazy grid loader for editing. Library selection, file
@@ -343,3 +424,17 @@ workbooks), `createSheets` (file and query operations), and
 Cell count, text and formula length, query and save result rows, and SQL
 length have no default Office limits.
 Limit errors use `invalid-range` and name the setting and its configured value.
+
+## Spreadsheet page
+
+`@jini-ai/office/spreadsheets/univer` mounts the grid with sort, filter, find and replace, links, comments, notes, conditional formats,
+validation, pictures, tables and row and column highlighting. Import `spreadsheets/univer.css` and `spreadsheets/styles.css`, and supply
+the `--jini-*` theme tokens.
+
+`@jini-ai/office/spreadsheets/react` draws the File, Edit and Insert menu row (`SheetMenuRow`, or `mountSheetMenuRow` for a page without
+React). Pass the grid's `run` and only the actions the host can perform: `exportXlsx`, `exportCsv`, `importFile`, `rename`, `duplicate`,
+`trash`, `addChart`, `undoSaved` and `details`. The packaged agent-plugin page does this when given `loadChrome` and `fileActions`
+(`rename`, `duplicate`, `trash`, `import`).
+
+A host with its own export button shows the `warnings` from `WorkbookPort.export`, or the grid's `exportWarnings()`. `sheet.export` is
+registered only when the tool host supplies `exportFile`. `sheet.remove_feature` and `sheet.trash` ask for delete approval.

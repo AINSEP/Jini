@@ -36,7 +36,13 @@ export function createDaemonRunServices(
 ): DaemonRunServices {
   const registry = createToolRegistry({});
   const reporter = toolFailureReporter ?? toolExecutorOptions.failureReporting?.reporter;
-  const local = createToolExecutor({ registry }, { ...toolExecutorOptions, failureReporting: { reporter } });
+  const local = createToolExecutor({ registry }, {
+    ...toolExecutorOptions, failureReporting: { reporter },
+    onApprovalWait: args => {
+      lifecycle.noteApprovalWait?.(args);
+      toolExecutorOptions.onApprovalWait?.(args);
+    },
+  });
   const toolExecutor = routeToolExecutor ? routeToolExecutor({ local, registry }) : local;
   return {
     registry,

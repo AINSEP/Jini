@@ -1,18 +1,31 @@
+const columnIndex = letters => [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+
+/**
+ * The first column of the range names the points and each further column is one series. A first row of
+ * text above the numbers names the series instead of being plotted.
+ */
 function chartData(tab, range) {
-  if (!tab) return [];
-  const entries = range.replaceAll('$', '').toUpperCase().split(':').map((entry) => /^([A-Z]+)(\d+)$/u.exec(entry));
-  const start = entries[0];
-  const end = entries[1];
-  if (!start || !end) return [];
-  const left = [...start[1]].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
-  const values = new Map(tab.cells.filter(({ column }) => column === left + 1).map(({ row, value }) => [row, value]));
-  const names = new Map(tab.cells.filter(({ column }) => column === left).map(({ row, value }) => [row, value]));
-  return Array.from({ length: Number(end[2]) - Number(start[2]) + 1 }, (_, index) => {
-    const row = Number(start[2]) + index - 1;
-    const name = String(names.get(row) ?? `Row ${row + 1}`);
-    const value = chartValue(values.get(row));
-    return value === undefined ? [] : [{ name, value }];
+  const empty = { rows: [], series: [] };
+  if (!tab) return empty;
+  const [start, end] = range.replaceAll('$', '').toUpperCase().split(':').map((entry) => /^([A-Z]+)(\d+)$/u.exec(entry));
+  if (!start || !end) return empty;
+  const left = columnIndex(start[1]);
+  const columns = Array.from({ length: columnIndex(end[1]) - left }, (_, index) => left + 1 + index);
+  if (!columns.length) return empty;
+  const cells = new Map(tab.cells.map(({ row, column, value }) => [`${row}:${column}`, value]));
+  const top = Number(start[2]) - 1;
+  const bottom = Number(end[2]) - 1;
+  const headed = bottom > top && columns.every(column => chartValue(cells.get(`${top}:${column}`)) === undefined);
+  const first = headed ? top + 1 : top;
+  const series = columns.map(column => String((headed ? cells.get(`${top}:${column}`) : undefined) ?? `Series ${column - left}`));
+  const rows = Array.from({ length: bottom - first + 1 }, (_, index) => {
+    const row = first + index;
+    const name = String(cells.get(`${row}:${left}`) ?? `Row ${row + 1}`);
+    const values = columns.map(column => chartValue(cells.get(`${row}:${column}`)));
+    if (values.every(value => value === undefined)) return [];
+    return [{ name, value: values[0] ?? 0, ...(columns.length > 1 && { values: values.map(value => value ?? null) }) }];
   }).flat();
+  return { rows, series };
 }
 
 function chartValue(value) {
@@ -57,13 +70,13 @@ function chartCard(document, chart, worksheets, t, mountChart) {
   figure.dataset.style = chart.style;
   figure.append(node(document, 'figcaption', chart.title));
   const worksheet = worksheets.find(({ name }) => name === chart.sheet);
-  const rows = chartData(worksheet, chart.range);
+  const { rows, series } = chartData(worksheet, chart.range);
   // The same numeric series is available to an injected chart and in a text fallback.
   if (rows.length && mountChart) {
-    const dispose = mountChart({ container: figure, rows, style: chart.style });
+    const dispose = mountChart({ container: figure, rows, style: chart.style, ...(series.length > 1 && { series }) });
     return { figure, dispose };
   }
-  const data = rows.map(({ name, value }) => `${name}: ${value}`).join(' · ');
+  const data = rows.map(({ name, value, values }) => `${name}: ${values ? values.map(entry => entry ?? '–').join(', ') : value}`).join(' · ');
   figure.append(node(document, 'p', data || t('Enter numeric values in the second chart column.')));
   return { figure };
 }

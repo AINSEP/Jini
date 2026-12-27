@@ -11,7 +11,7 @@ describe('augmentPromptWithImageAttachments', () => {
     expect(result).toBe(
       'describe this\n\n---\n' +
         'The user attached the following image file to this message. ' +
-        'It is a real file on disk — read it with the host attachment/image tool first, or your native Read/image tool for this supplied path. Never use Bash, a shell command or a script to inspect attachments:\n' +
+        'It is a real file on disk — read it with the host attachment/image tool first, or your native Read/image tool for this supplied path:\n' +
         '1. /tmp/screenshot.png',
     );
   });
@@ -21,7 +21,7 @@ describe('augmentPromptWithImageAttachments', () => {
     expect(result).toBe(
       'compare these\n\n---\n' +
         'The user attached the following image files to this message. ' +
-        'These are real files on disk — read each one with the host attachment/image tool first, or your native Read/image tool for this supplied path. Never use Bash, a shell command or a script to inspect attachments:\n' +
+        'These are real files on disk — read each one with the host attachment/image tool first, or your native Read/image tool for this supplied path:\n' +
         '1. /tmp/a.png\n2. /tmp/b.png',
     );
   });
@@ -53,11 +53,19 @@ describe('applyImagePromptDelivery', () => {
     const prompt = 'do the thing';
     const extraAllowedDirs = ['/uploads'];
     const imagePaths = ['/uploads/reference.png'];
-    for (const delivery of ['native', 'unsupported', undefined] as const) {
+    for (const delivery of ['native', undefined] as const) {
       const result = applyImagePromptDelivery({ imageDelivery: delivery, prompt: prompt, imagePaths: imagePaths, extraAllowedDirs: extraAllowedDirs });
       expect(result.prompt).toBe(prompt);
       expect(result.extraAllowedDirs).toBe(extraAllowedDirs); // same reference, not just equal value
     }
+  });
+
+  it('tells an \'unsupported\' agent that the images were not delivered, without granting their directory', () => {
+    const extraAllowedDirs = ['/uploads'];
+    const result = applyImagePromptDelivery({ imageDelivery: 'unsupported', prompt: 'do the thing', imagePaths: ['/elsewhere/reference.png'], extraAllowedDirs });
+    expect(result.prompt).toBe('do the thing\n\n[1 attached image(s) were not delivered: this agent cannot receive images. Tell the user you cannot see them.]');
+    expect(result.extraAllowedDirs).toBe(extraAllowedDirs);
+    expect(applyImagePromptDelivery({ imageDelivery: 'unsupported', prompt: 'do the thing', imagePaths: [], extraAllowedDirs }).prompt).toBe('do the thing');
   });
 
   it('is a strict, byte-identical no-op for \'prompt-path\' when there are zero images', () => {
@@ -101,6 +109,6 @@ it('an attached picture directs the first read to an image tool without a failed
     imagePaths: ['/site/uploads/hero.png'], extraAllowedDirs: undefined });
   expect(result.prompt).toContain('host attachment/image tool first');
   expect(result.prompt).toContain('native Read/image tool for this supplied path');
-  expect(result.prompt).toContain('Never use Bash, a shell command or a script to inspect attachments');
+  expect(result.prompt).not.toContain('Never use Bash');
   expect(result.extraAllowedDirs).toEqual(['/site/uploads']);
 });

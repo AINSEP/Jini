@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { buildFormDestinationRegistry, FormDeliveryError, type FormDeliveryJob, type FormDestinationKit, type FormDestinationModule } from "../../index.js";
+import { buildFormDestinationRegistry, FormDeliveryError, type FormDeliveryJob, type FormDestinationKit, type FormDestinationModule, parseFormDestinationsFile } from "../../index.js";
 import { createFormDestinationDeliverer, type ResolveRequestTarget } from "../deliver.js";
 
 /**
@@ -68,4 +68,36 @@ test("passes through the kit's bound clock without dropping its receiver", async
   const deliver = createFormDestinationDeliverer({ resolveRequestTarget, kit: host, connections: async () => credential, loadRegistry: async () => registry });
   await deliver({ workspaceId: "w", job });
   assert.deepEqual(seen, [946684800000]);
+});
+
+test("applies declared defaults per attempt, with host overrides and reserved state", async () => {
+  const descriptor = { id: "sheet", label: "Sheet", module: "sheet.mjs",
+    adapterOptions: { prefix: "default", header: { label: "original" } } };
+  const parse = (adapterOptions: unknown) => parseFormDestinationsFile({ raw: JSON.stringify({
+    schemaVersion: 1, destinations: [{ ...descriptor, adapterOptions }],
+  }) });
+  assert.equal(parse({ state: {} }).ok, false);
+  const parsed = parse(descriptor.adapterOptions);
+  assert.equal(parsed.ok, true);
+  const state = { get: async () => null };
+  let attempts = 0;
+  const module: FormDestinationModule = {
+    deliver: async (_input, options) => {
+      attempts++;
+      assert.equal(options?.prefix, "override");
+      assert.equal(options?.state, state);
+      const header = options?.header as { label: string };
+      assert.equal(header.label, "original");
+      header.label = "changed";
+    },
+  };
+  const registry = buildFormDestinationRegistry({ refusals: [], loaded: [
+    { descriptor: parsed.descriptors[0]!, pluginId: "p", module },
+  ] });
+  const deliver = createFormDestinationDeliverer({
+    resolveRequestTarget, kit, connections: async () => credential, loadRegistry: async () => registry,
+  }, { pluginState: () => state, adapterOptions: () => ({ prefix: "override" }) });
+  await deliver({ workspaceId: "w", job });
+  await deliver({ workspaceId: "w", job });
+  assert.equal(attempts, 2);
 });

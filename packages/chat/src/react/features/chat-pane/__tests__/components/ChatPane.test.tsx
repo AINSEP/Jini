@@ -636,6 +636,7 @@ describe('ChatPane', () => {
 
     // Detection finished and genuinely found nothing usable: now, and only now, the red alert.
     expect(await screen.findByText('No usable CLI is selected.')).toBeInTheDocument();
+    expect(screen.getByText('None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.')).toBeInTheDocument();
     expect(screen.queryByText('Loading available CLIs')).not.toBeInTheDocument();
   });
 
@@ -823,6 +824,27 @@ describe('ChatPane', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
     await userEvent.click(screen.getByRole('button', { name: 'Use API · BYOK' }));
     expect(onExecutionModeChange).toHaveBeenCalledWith('api');
+  });
+
+  it('sends the next typed message from the composer after an agent is picked', async () => {
+    const transport = createFakeChatTransport();
+    const user = userEvent.setup();
+    const alternate: ChatPaneAgent = {
+      id: 'other', name: 'Alternate CLI', available: true, models: [{ id: 'model', label: 'Model' }],
+    };
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={[...agents, alternate]} />);
+
+    await user.click(screen.getByRole('button', { name: 'Choose agent' }));
+    screen.getByRole('radio', { name: /Alternate CLI/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog', { name: 'Choose agent' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+
+    await user.keyboard('Hello from the composer{Enter}');
+    await waitFor(() => expect(transport.calls).toHaveLength(1));
+    expect(transport.calls[0]?.input.agentId).toBe('other');
+    expect(transport.calls[0]?.input.history.at(-1)).toMatchObject({ role: 'user', content: 'Hello from the composer' });
+    act(() => transport.finish([]));
   });
 
   it('lets a configured BYOK turn use the composer with zero agent CLIs available', async () => {
@@ -1711,8 +1733,8 @@ describe('ChatPane per-message queue', () => {
     expect(bubbles[0]!.querySelector('.jini-message-attachment-chip')).toBeNull();
     expect(bubbles[1]).toHaveTextContent('add the footer icons');
     expect(bubbles[1]!.querySelector('[aria-label="Open footer.png"]')).toBeInTheDocument();
-    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Remove queued message' }).textContent)).toEqual(['×', '×']);
-    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Send now' }).textContent)).toEqual(['↑', '↑']);
+    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Remove queued message' }).querySelector('svg') !== null)).toEqual([true, true]);
+    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Send now' }).querySelector('svg') !== null)).toEqual([true, true]);
     expect(screen.queryByTestId('composer-attachment-tray')).toBeNull();
   });
 

@@ -21,6 +21,7 @@ function fixture(responses, clock = Date.now) {
       requests.push({ url, init });
       const response = responses.shift();
       assert.ok(response, 'Unexpected request');
+      if (response instanceof Error) throw response;
       return Response.json(response.body, { status: response.status ?? 200 });
     },
   });
@@ -95,4 +96,27 @@ test('requires a host approval grant and reports provider delivery outcomes', as
   assert.deepEqual(await connector.deliver(args), { kind: 'uncertain' });
   assert.deepEqual(await connector.deliver({ ...args, peer: { chatId: peer, userId: aci } }), { kind: 'permanent-failure' });
   assert.equal(requests.length, 4);
+});
+
+test('reports the class of a send failure without its text', async () => {
+  const { connector } = fixture([new TypeError('connection reset')]);
+  assert.deepEqual(await connector.deliver({ peer: { chatId: peer, userId: peer }, text: 'hello' }),
+    { kind: 'uncertain', errorClass: 'TypeError' });
+});
+
+test('reports permanent failure before sending with a malformed stored credential', async () => {
+  let requests = 0;
+  const [inspect, , deliver] = signalTools({
+    approvedTool: 'channel_deliver',
+    getConnector: () => createSignalConnector({
+      credential: '{',
+      fetch() { requests++; },
+    }),
+  });
+  const ctx = {};
+  const args = { peer: { chatId: peer, userId: peer }, text: 'hello' };
+  await assert.rejects(inspect.handler({ args: {}, ctx }), /Enter /);
+  assert.deepEqual((await deliver.handler({ args, ctx })).structuredContent, { kind: 'permanent-failure' });
+  await assert.rejects(deliver.handler({ args, ctx }), /host approval/);
+  assert.equal(requests, 0);
 });

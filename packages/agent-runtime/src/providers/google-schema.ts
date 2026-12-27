@@ -30,6 +30,9 @@ const GOOGLE_SUPPORTED_SCHEMA_KEYS: ReadonlySet<string> = new Set([
   "anyOf",
 ]);
 const MAX_GOOGLE_REF_DEPTH = 4;
+/** Carries the document root alongside `$defs`, for `$ref` pointers into other parts of the schema. */
+const GOOGLE_SCHEMA_ROOT = Symbol("google schema root");
+type GoogleDefs = Readonly<Record<string, unknown>> & { readonly [GOOGLE_SCHEMA_ROOT]?: unknown };
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -49,11 +52,69 @@ function collapseGoogleTypeArray(members: readonly unknown[]): {
   const nonNull = names.filter((name) => name !== "null");
   return { type: nonNull[0] ?? "string", nullable };
 }
-function resolveGoogleRef(ref: string, defs: Readonly<Record<string, unknown>>): unknown {
+function resolveGooglePointer(ref: string, root: unknown): unknown {
+  if (!ref.startsWith("#/"))
+    return undefined;
+  return ref.slice(2).split("/").reduce<unknown>((node, raw) => {
+    const segment = raw.replaceAll("~1", "/").replaceAll("~0", "~");
+    return typeof node === "object" && node !== null && Object.hasOwn(node, segment) ? (node as Record<string, unknown>)[segment] : undefined;
+  }, root);
+}
+function resolveGoogleRef(ref: string, defs: GoogleDefs): unknown {
   const prefix = "#/$defs/";
-  if (!ref.startsWith(prefix))
-    return { type: "object" };
-  return defs[ref.slice(prefix.length)] ?? { type: "object" };
+  const named = ref.startsWith(prefix) ? defs[ref.slice(prefix.length)] : undefined;
+  return named ?? resolveGooglePointer(ref, defs[GOOGLE_SCHEMA_ROOT]) ?? { type: "object" };
+}
+/** A schema with its `allOf` folded in, and the `$ref` hops its own children may still follow. */
+interface FlatGoogleSchema {
+  readonly schema: Record<string, unknown>;
+  readonly remainingRefDepth: number;
+}
+/** Gemini has no `allOf`. Folds its members into the outer schema so their fields are not dropped;
+ * the outer schema's own keywords win, and `properties` and `required` are combined. Hops spent
+ * inlining a `$ref` member are spent for the children too, so a type that contains itself through
+ * `allOf` stops expanding. */
+function mergeGoogleAllOf(schema: Record<string, unknown>, defs: GoogleDefs, remainingRefDepth: number): FlatGoogleSchema {
+  const { allOf, ...outer } = schema;
+  if (!Array.isArray(allOf))
+    return { schema, remainingRefDepth };
+  return allOf.filter(isRecord).reduce<FlatGoogleSchema>((merged, member) => {
+    const inlined = inlineGoogleMember(member, defs, remainingRefDepth);
+    return mergeGoogleFlat(merged, inlined);
+  }, { schema: outer, remainingRefDepth });
+}
+function mergeGoogleFlat(outer: FlatGoogleSchema, member: FlatGoogleSchema): FlatGoogleSchema {
+  return { schema: mergeGoogleMember(outer.schema, member.schema), remainingRefDepth: Math.min(outer.remainingRefDepth, member.remainingRefDepth) };
+}
+/** One `allOf` member: its own keywords over its `$ref` target, which may itself be an alias. */
+function inlineGoogleMember(member: Record<string, unknown>, defs: GoogleDefs, remainingRefDepth: number): FlatGoogleSchema {
+  const { $ref, ...siblings } = member;
+  // Nested inline members spend the same depth budget as the original merge.
+  const own = remainingRefDepth > 1 && Array.isArray(siblings.allOf)
+    ? mergeGoogleAllOf(siblings, defs, remainingRefDepth - 1)
+    : { schema: siblings, remainingRefDepth };
+  if (typeof $ref !== "string")
+    return own;
+  const resolved = resolveGoogleRef($ref, defs);
+  if (remainingRefDepth <= 0)
+    return mergeGoogleFlat(own, { schema: terminalGoogleRefStub(resolved), remainingRefDepth: 0 });
+  return isRecord(resolved) ? mergeGoogleFlat(own, inlineGoogleMember(resolved, defs, remainingRefDepth - 1)) : own;
+}
+function mergeGoogleMember(outer: Record<string, unknown>, member: Record<string, unknown>): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...member, ...outer };
+  if (isRecord(outer.properties) && isRecord(member.properties))
+    merged.properties = mergeGoogleProperties(outer.properties, member.properties);
+  if (Array.isArray(outer.required) && Array.isArray(member.required))
+    merged.required = [...new Set([...outer.required, ...member.required])];
+  return merged;
+}
+/** A property both sides declare keeps both sets of constraints, the outer one winning. */
+function mergeGoogleProperties(outer: Record<string, unknown>, member: Record<string, unknown>): Record<string, unknown> {
+  const properties: Record<string, unknown> = { ...member, ...outer };
+  for (const [name, schema] of Object.entries(outer)) {
+    if (Object.hasOwn(member, name)) properties[name] = { allOf: [schema, member[name]] };
+  }
+  return properties;
 }
 function terminalGoogleRefStub(resolved: unknown): Record<string, unknown> {
   const type = isRecord(resolved) && typeof resolved.type === "string" ? resolved.type : "object";
@@ -187,11 +248,12 @@ function sanitizeGoogleSchemaValue(schema: unknown, defs: Readonly<Record<string
   const localDefs = isRecord(schema.$defs) ? { ...defs, ...schema.$defs } : defs;
   if (typeof schema.$ref === "string")
     return sanitizeGoogleSchemaValueRef(schema.$ref, localDefs, remainingRefDepth);
-  const { result, hasConst, constValue, inferredNullable } = buildGoogleSchemaResult({ schema, localDefs, remainingRefDepth });
+  const { schema: flat, remainingRefDepth: childRefDepth } = mergeGoogleAllOf(schema, localDefs, remainingRefDepth);
+  const { result, hasConst, constValue, inferredNullable } = buildGoogleSchemaResult({ schema: flat, localDefs, remainingRefDepth: childRefDepth });
   if (inferredNullable)
     result.nullable = true;
   applyGoogleConstTypeInference(result, hasConst, constValue);
-  applyGoogleNumericEnumStringification(schema, result);
+  applyGoogleNumericEnumStringification(flat, result);
   applyGoogleLiteralGuidance(result);
   return result;
 }
@@ -200,21 +262,33 @@ function sanitizeGoogleSubschema(value: unknown, defs: Readonly<Record<string, u
   return isRecord(sanitized) ? enforceGoogleSchemaShape(sanitized) : sanitized;
 }
 
+/** The segment that stands for "every array element" in a numeric enum path. */
+const GOOGLE_ARRAY_SEGMENT = "[]";
 function isGoogleNumericEnumSchema(schema: Record<string, unknown>): boolean {
-  return (schema.type === "integer" || schema.type === "number") && hasGoogleNumericEnumValues(schema);
+  return schema.type !== "string" && hasGoogleNumericEnumValues(schema);
 }
-function findNumericEnumPathsValue(schema: unknown, prefix: readonly string[] = []): string[] {
+type GoogleChildSchema = readonly [segment: string | undefined, schema: unknown];
+function googleChildSchemas(schema: Record<string, unknown>): readonly GoogleChildSchema[] {
+  const properties: GoogleChildSchema[] = isRecord(schema.properties) ? Object.entries(schema.properties) : [];
+  const items: GoogleChildSchema[] = [schema.items].flat().map((item) => [GOOGLE_ARRAY_SEGMENT, item] as const);
+  const branches: GoogleChildSchema[] = [schema.anyOf, schema.oneOf, schema.allOf]
+    .flatMap((members) => (Array.isArray(members) ? members : []))
+    .map((member) => [undefined, member] as const);
+  return [...properties, ...items, ...branches];
+}
+/** Follows the same shapes the projection rewrites, including `$ref`, with the same hop limit. */
+function findNumericEnumPathsValue({ schema, prefix, defs, remainingRefDepth }: { schema: unknown; prefix: readonly string[]; defs: GoogleDefs; remainingRefDepth: number }, _options = {}): string[] {
   if (!isRecord(schema))
     return [];
-  const paths: string[] = [];
-  if (isGoogleNumericEnumSchema(schema))
-    paths.push(prefix.join("."));
-  if (isRecord(schema.properties)) {
-    for (const [name, propSchema] of Object.entries(schema.properties)) {
-      paths.push(...findNumericEnumPathsValue(propSchema, [...prefix, name]));
-    }
+  const localDefs = isRecord(schema.$defs) ? { ...defs, ...schema.$defs } : defs;
+  if (typeof schema.$ref === "string") {
+    if (remainingRefDepth <= 0) return [];
+    return findNumericEnumPathsValue({ schema: resolveGoogleRef(schema.$ref, localDefs), prefix, defs: localDefs, remainingRefDepth: remainingRefDepth - 1 });
   }
-  return paths;
+  const own = isGoogleNumericEnumSchema(schema) ? [prefix.join(".")] : [];
+  return [...own, ...googleChildSchemas(schema).flatMap(([segment, child]) => findNumericEnumPathsValue({
+    schema: child, prefix: segment === undefined ? prefix : [...prefix, segment], defs: localDefs, remainingRefDepth,
+  }))];
 }
 function coerceNumericEnumString(value: unknown): unknown {
   return typeof value === "string" && value.trim().length > 0 && Number.isFinite(Number(value)) ? Number(value) : value;
@@ -227,6 +301,8 @@ function coerceNumericEnumString(value: unknown): unknown {
 function coerceAtGooglePath(node: unknown, segments: readonly string[]): unknown {
   if (segments.length === 0)
     return coerceNumericEnumString(node);
+  if (segments[0] === GOOGLE_ARRAY_SEGMENT)
+    return coerceAtGoogleElements(node, segments.slice(1));
   if (!isRecord(node))
     return node;
   const [head, ...rest] = segments as readonly [string, ...string[]];
@@ -235,19 +311,30 @@ function coerceAtGooglePath(node: unknown, segments: readonly string[]): unknown
   return coerced === child ? node : { ...node, [head]: coerced };
 }
 
+function coerceAtGoogleElements(node: unknown, segments: readonly string[]): unknown {
+  if (!Array.isArray(node))
+    return node;
+  const elements = node.map((element) => coerceAtGooglePath(element, segments));
+  return elements.every((element, index) => element === node[index]) ? node : elements;
+}
+
 /** Converts JSON Schema into Gemini's restricted schema dialect. Unsupported constraints are guidance only; hosts must still validate tool input. Reference expansion defaults to four hops. Time and space are proportional to the expanded schema tree; this bound limits reference hops, not ordinary object nesting. */
 export function sanitizeGoogleSchema({ schema }: { schema: unknown }, { defs = {}, maxRefDepth = MAX_GOOGLE_REF_DEPTH }: { defs?: Readonly<Record<string, unknown>>; maxRefDepth?: number } = {}): unknown {
-  return sanitizeGoogleSchemaValue(schema, defs, maxRefDepth);
+  return sanitizeGoogleSchemaValue(schema, { ...defs, [GOOGLE_SCHEMA_ROOT]: schema }, maxRefDepth);
 }
 /** Produces the schema actually placed on a Gemini function declaration, including required node types and array items. */
 export function googleParametersOf({ descriptor }: { descriptor: ProviderToolDescriptor }, { maxRefDepth = MAX_GOOGLE_REF_DEPTH }: { maxRefDepth?: number } = {}): Record<string, unknown> {
-  return enforceGoogleSchemaShape(sanitizeGoogleSchemaValue(inputSchemaOf({ descriptor }), {}, maxRefDepth) as Record<string, unknown>);
+  const schema = inputSchemaOf({ descriptor });
+  return enforceGoogleSchemaShape(sanitizeGoogleSchemaValue(schema, { [GOOGLE_SCHEMA_ROOT]: schema }, maxRefDepth) as Record<string, unknown>);
 }
-/** Finds numeric enum fields through object properties. Array, union and reference traversal are outside this conversion's current scope. */
+/** Finds numeric enum fields through object properties, array items (`[]`), unions and local references.
+ * Original traversal contract before nested shapes were supported:
+ * Finds numeric enum fields through object properties. Array, union and reference traversal are outside this conversion's current scope.
+ */
 export function findNumericEnumPaths({ schema }: { schema: unknown }, { prefix = [] }: { prefix?: readonly string[] } = {}): string[] {
-  return findNumericEnumPathsValue(schema, prefix);
+  return [...new Set(findNumericEnumPathsValue({ schema, prefix, defs: { [GOOGLE_SCHEMA_ROOT]: schema }, remainingRefDepth: MAX_GOOGLE_REF_DEPTH }))];
 }
-/** Reverses Gemini's numeric enum stringification without mutating the incoming tool argument. Paths use dot-separated property names. */
+/** Reverses Gemini's numeric enum stringification without mutating the incoming tool argument. Paths use dot-separated property names, with `[]` for array elements. */
 export function coerceNumericEnumStringsToNumbers({ input, paths }: { input: unknown; paths: readonly string[] }, _optional: Record<string, never> = {}): unknown {
   if (paths.length === 0 || !isRecord(input))
     return input;

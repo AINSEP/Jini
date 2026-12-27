@@ -3,7 +3,7 @@ import type { EncodedAudioTranscriptionRequest, TranscriptionResult } from '../c
 const endpoint = 'https://api.openai.com/v1/audio/transcriptions';
 const maxUploadBytes = 25_000_000;
 const maxResponseBytes = 1024 * 1024;
-const extensions = new Map([
+const extensions: ReadonlyMap<string, string> = new Map([
   ['audio/mpeg', 'mp3'], ['audio/mp4', 'm4a'], ['audio/x-m4a', 'm4a'],
   ['audio/wav', 'wav'], ['audio/x-wav', 'wav'], ['audio/webm', 'webm'],
   ['video/webm', 'webm'], ['video/mp4', 'mp4'],

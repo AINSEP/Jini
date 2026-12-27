@@ -44,6 +44,9 @@ async function describeRejectedMetadata(response: Response): Promise<FailureReco
     return fromHttpResponse({ response });
 }
 
+/** Refusals that mean a location answered with something other than a metadata document. */
+const notMetadata = new WeakSet<OAuthError>();
+
 /** Upstream owns document processing; the host selects candidates and binds the original issuer. */
 async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
     readonly deps: OAuthDiscoveryDeps; readonly candidate: URL; readonly timeoutMs: number;
@@ -85,9 +88,11 @@ async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
     } catch {
         if (fetch.failure) throw fetch.failure.error;
         // Upstream causes can retain arbitrary provider data; expose only facade copy.
-        throw new OAuthError({ code: 'OAUTH_MALFORMED_RESPONSE',
+        const refusal = new OAuthError({ code: 'OAUTH_MALFORMED_RESPONSE',
             message: 'the OAuth metadata endpoint did not return a JSON object',
             operatorAction: 'Check that this server publishes OAuth metadata, or type its endpoints by hand.' });
+        notMetadata.add(refusal);
+        throw refusal;
     }
 }
 function authorizationServerMetadataCandidates({ issuer }: { issuer: URL }, { allowOriginFallback = false }: { allowOriginFallback?: boolean } = {}): readonly URL[] {
@@ -97,7 +102,11 @@ function authorizationServerMetadataCandidates({ issuer }: { issuer: URL }, { al
     if (suffix) paths.push(`${suffix}/.well-known/openid-configuration`);
     // Tenant-scoped discovery must exhaust its candidates before an explicitly permitted origin fallback.
     if (suffix && allowOriginFallback === true) paths.push('/.well-known/oauth-authorization-server', '/.well-known/openid-configuration');
-    return paths.map(path => new URL(path, issuer));
+    return paths.map(path => {
+        const candidate = new URL('/', issuer);
+        candidate.pathname = path;
+        return candidate;
+    });
 }
 function readDiscoveredEndpoint(document: Record<string, unknown>, key: string, guard: OAuthUrlGuard): string | null {
     const endpoint = readOptionalString({ value: document[key] });
@@ -186,7 +195,10 @@ export async function discoverProtectedResourceMetadata(requiredArgs: OAuthDisco
             return { resource: advertisedResource,
                 authorizationServers: readStringArray({ value: document.authorization_servers }), scopesSupported: readStringArray({ value: document.scopes_supported }) };
         } catch (error) {
-            if (isTerminalDiscoveryFailure(error)) throw error;
+            // A catch-all page at one well-known location says nothing about the next one, or about
+            // the authorization server: this document is optional, so keep looking.
+            // An advertised location is authoritative and must surface a malformed document.
+            if (isTerminalDiscoveryFailure(error) && (advertised !== null || !notMetadata.has(error as OAuthError))) throw error;
         }
     }
     return null;

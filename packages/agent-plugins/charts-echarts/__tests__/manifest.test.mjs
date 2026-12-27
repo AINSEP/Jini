@@ -73,7 +73,7 @@ test('the skill lists exactly the kinds the provider declares and its pie and sc
   const skill = await readSkill();
   const provider = await readJson(providerManifestPath);
   const [declaration] = provider.browserProviders;
-  const order = ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar'];
+  const order = ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar', 'funnel', 'heatmap', 'combo'];
   assert.deepEqual([...declaration.kinds].sort(), [...order].sort());
   assert.match(skill, new RegExp(`ECharts draws ${order.map(kind => `\`${kind}\``).join(', ').replace(/, (?=[^,]*$)/, ' and ')} only`));
   assert.match(skill, new RegExp(`\`spec\\.provider: "${declaration.id.replace('.', '\\.')}"\``));

@@ -20,7 +20,14 @@ function executionResult(fields: Omit<ExecutionResult, "executionId">): Executio
 
 test("a declined confirmation maps to the BYOK confirmation refusal naming the tool", () => {
   assert.deepEqual(mapToolExecutionResult({ result: executionResult({ status: "confirmation-denied" }), toolId: "pin_tool" }), {
-    content: 'tool "pin_tool" requires human confirmation, which BYOK mode cannot supply yet',
+    content: 'tool "pin_tool" was denied during confirmation',
+    isError: true,
+  });
+});
+
+test("a declined confirmation keeps the gate's own reason when it has a code", () => {
+  assert.deepEqual(mapToolExecutionResult({ result: executionResult({ status: "confirmation-denied", errorCode: "OVER_LIMIT", error: "over the limit" }), toolId: "pin_tool" }), {
+    content: "over the limit",
     isError: true,
   });
 });
@@ -72,6 +79,25 @@ test("BYOK keeps the existing image captions unchanged and appends structured co
   const structuredContent = { rows: 1 };
   assert.deepEqual(ok({ output: { content, structuredContent } }), {
     content: [...content, { type: "text", text: JSON.stringify({ structuredContent }) }],
+  });
+});
+
+test("a delegated image error keeps the caption, sibling text and error details alongside structured data", () => {
+  const content = [
+    { type: "text", text: "Partial preview" },
+    { type: "image", mimeType: "image/png", data: "AAAA" },
+  ];
+  const evidence = {
+    structuredContent: { rows: 1 },
+    text: "One row was rendered.",
+    error: { code: "MISSING_SOURCE", message: "One source could not be read." },
+  };
+  const output = { content, ...evidence, isError: true, _meta: { display: "private" } };
+  const result = executionResult({ status: "completed", output });
+
+  assert.deepEqual(mapToolExecutionResult({ result, toolId: "render" }), {
+    content: [...content, { type: "text", text: JSON.stringify(evidence) }],
+    isError: true,
   });
 });
 

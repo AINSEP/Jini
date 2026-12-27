@@ -1,3 +1,4 @@
+import { displayDiagnosticText } from "../../core/run-events/display-diagnostic.js";
 import { durableLaunch } from "./accept.js";
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { recoveredRunEvents } from "../../core/index.js";
@@ -135,7 +136,7 @@ function lastDiagnosticLine({ diagnostics }: { diagnostics: string }, _optional 
   // complete stage/cause block; a last-line/300-character tail erased its useful context.
   const startup = diagnostics.lastIndexOf('Startup stage:');
   if (startup >= 0) return startupFailureMessage({ stage: 'saved startup failure', error: diagnostics.slice(startup) }, {});
-  return diagnostics.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).at(-1)?.slice(0, 300);
+  return diagnostics.split(/\r?\n/).map(displayDiagnosticText).findLast(Boolean)?.slice(0, 300);
 }
 
 function exclusion({ run }: { run: DurableRun }, _options = {}): boolean {
@@ -287,11 +288,25 @@ async function launchNext({ ports, run, next, native }: { ports: RecoveryPorts; 
   return next;
 }
 
+/** The row can be settled, replaced or deleted while its attempt is being launched. That attempt
+ * would then run with nothing watching it, so cancel it. */
+async function abandonIfEnded({ ports, run }: { ports: RecoveryPorts; run: DurableRun }, _optional = {}): Promise<RecoveryResult | null> {
+  // An unreadable row proves nothing: keep the attempt and let its watcher probe it.
+  const current = await ports.store.load({ messageId: run.messageId }, { includeTranscriptEvents: false }).catch(() => run);
+  const ended = reloadOutcome({ run, current });
+  if (ended) await ports.cancelAttempt(run, {}).catch(() => undefined);
+  return ended;
+}
+
+// A locator captured before a hard cancel can outlive its rollout. Reuse reconstruction,
+// including prior turns/tool outcomes, instead of retrying a known missing native session.
+function hasMissingNativeResume({ run }: { run: DurableRun }): boolean {
+  return run.request.agentId === 'codex' && /no rollout found for thread id/.test(attemptDiagnostics({ run }, {}));
+}
+
 async function continueDead({ ports, run }: { ports: RecoveryPorts; run: DurableRun }, _optional = {}): Promise<RecoveryResult> {
   await ports.cancelAttempt(run, {}).catch(() => undefined);
-  // A locator captured before a hard cancel can outlive its rollout. Reuse reconstruction,
-  // including prior turns/tool outcomes, instead of retrying a known missing native session.
-  const missingResume = run.request.agentId === 'codex' && /no rollout found for thread id/.test(attemptDiagnostics({ run }, {}));
+  const missingResume = hasMissingNativeResume({ run });
   const native = !missingResume && await nativeAllowed({ ports, run });
   const nextRunId = ports.mintRunId();
   const events = recoveredRunEvents({ saved: savedWork({ message: run.message }) }, { notice: missingResume ? 'silent' : 'visible' });
@@ -300,8 +315,12 @@ async function continueDead({ ports, run }: { ports: RecoveryPorts; run: Durable
   // Cancel/deletion can win while the old attempt is being fenced. Re-read after CAS and do
   // not launch against a removed binding or a newer generation.
   if (!next || next.runId !== nextRunId) return "superseded";
+  // A row already settled keeps its outcome: nothing is launched for it.
+  if (!isActive({ run: next })) return "terminal";
   if (next.cancelReason) return finalize({ ports, run: next, notice: STOPPED_NOTICE, canceled: true });
   const launched = await launchNext({ ports, run, next, native });
+  const ended = await abandonIfEnded({ ports, run: launched });
+  if (ended) return ended;
   attach({ ports, run: launched });
   return "continued";
 }
@@ -332,15 +351,18 @@ async function resolveDead({ ports, run, trigger }: { ports: RecoveryPorts; run:
   // A dead process cannot resume its question. End this turn with the existing card intact,
   // rather than minting an attempt that runs preflight and asks the same question again.
   if (awaitingAnswer({ run })) return finalize({ ports, run, notice: AWAITING_ANSWER_NOTICE, code: "run_terminal_answer_interrupted" });
+  // A queued attempt may be between durable acceptance and the daemon's start transaction.
+  // Give that idempotent launch time to appear before a 404 can advance its generation or
+  // spend the last of its budget.
+  if (!continuesNow({ run, trigger, now: ports.now() })) {
+    attach({ ports, run });
+    return "waiting";
+  }
   const notice = budgetNotice(run, ports.now());
   // Exhaustion carries the last diagnostic or the budget that ran out; staleness has its own notice.
   if (notice === EXHAUSTED_NOTICE) return finalize({ ports, run, notice, code: "run_terminal_recovery_exhausted", detail: exhaustedDetail({ run }) });
   if (notice) return finalize({ ports, run, notice, code: "run_terminal_recovery_stale" });
-  // A queued attempt may be between durable acceptance and the daemon's start transaction.
-  // Give that idempotent launch time to appear before a 404 can advance its generation.
-  if (continuesNow({ run, trigger, now: ports.now() })) return continueDead({ ports, run });
-  attach({ ports, run });
-  return "waiting";
+  return continueDead({ ports, run });
 }
 
 async function resolveMissing({ ports, run, trigger }: { ports: RecoveryPorts; run: DurableRun; trigger: RecoveryTrigger }, _optional = {}): Promise<RecoveryResult> {

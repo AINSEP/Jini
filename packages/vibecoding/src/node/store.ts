@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { ProjectFilesystemPort } from '../core/project-filesystem.js';
 import { ProjectError, type ProjectLimits, type RevisionToken, type SkippedProjectFile } from '../core/project.js';
-import { checkRevisionPins, PIN_METADATA_BYTES } from './revision-pins.js';
+import { PIN_METADATA_BYTES } from './revision-pins.js';
+import { assertHash, checkCurrent, checkManifest, corrupt, MAX_RETAINED_REVISIONS } from './store-validation.js';
 import { assertCandidatePaths, portablePathKey, splitWritablePaths, type ProjectPaths } from './paths.js';
 
 export interface ManifestFile { readonly path: string; readonly hash: string; readonly size: number }
 export interface Manifest { readonly version: 1; readonly files: readonly ManifestFile[] }
-interface Fingerprint { readonly size: number; readonly mtimeMs: number; readonly ctimeMs: number }
+export interface Fingerprint { readonly size: number; readonly mtimeMs: number; readonly ctimeMs: number }
 function fingerprint(info: Fingerprint): Fingerprint {
   return { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs };
 }
@@ -42,10 +43,8 @@ export interface StoreOptions {
   /** Internal deterministic process-crash seam; never needed by the public factory. */
   checkpoint?: (input: { step: StoreCheckpoint }) => void | Promise<void>;
 }
-const HASH = /^[a-f0-9]{64}$/;
-// Keep the disk metadata read bounded independently of the host's in-memory undo limit.
-const MAX_RETAINED_REVISIONS = 10_000;
 // The atomic JSON writer pretty-prints: allow indentation, quotes, comma and newline per ID.
+const READ_CHUNK_BYTES = 64 * 1024;
 const RETAINED_METADATA_BYTES = MAX_RETAINED_REVISIONS * 72 + 32;
 
 /** Immutable object/revision IDs are SHA-256 of their exact bytes. */
@@ -56,8 +55,6 @@ function inside(base: string, target: string): boolean {
   const child = relative(base, target);
   return child === '' || (!child.startsWith(`..${sep}`) && child !== '..' && !isAbsolute(child));
 }
-function corrupt(message: string): never { throw new ProjectError({ code: 'CORRUPT', message }); }
-function assertHash(hash: string): void { if (!HASH.test(hash)) corrupt('invalid content identifier'); }
 function missing(error: unknown): boolean { return (error as NodeJS.ErrnoException)?.code === 'ENOENT'; }
 /** Absent destinations (or a file where a parent folder was expected) are not errors here. */
 async function lstatIfPresent(path: string) {
@@ -100,85 +97,26 @@ async function readJson({ path, maxBytes }: { path: string; maxBytes: number }):
     catch (cause) { throw new ProjectError({ code: 'CORRUPT', message: 'invalid project metadata JSON', cause }); }
   } finally { await handle.close(); }
 }
-/** Read at most maxBytes + 1 so an oversized file is detected without an unbounded buffer. */
+/** Read at most maxBytes + 1 so an oversized file is detected without an unbounded buffer.
+ * Memory grows with the file, not with maxBytes: a host may set limits far above available memory.
+ */
 async function readBounded({ handle, maxBytes }: { handle: fs.FileHandle; maxBytes: number }): Promise<Buffer> {
-  const bytes = Buffer.alloc(maxBytes + 1);
+  const chunks: Buffer[] = [];
   let count = 0;
-  while (count < bytes.length) {
-    const result = await handle.read(bytes, count, bytes.length - count, null);
+  while (count <= maxBytes) {
+    const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, maxBytes + 1 - count));
+    const result = await handle.read(chunk, 0, chunk.length, null);
     if (!result.bytesRead) break;
+    chunks.push(chunk.subarray(0, result.bytesRead));
     count += result.bytesRead;
   }
-  return bytes.subarray(0, count);
-}
-/** Validate manifest structure, portable names, policy and aggregate bounds before any I/O. */
-function checkManifest({ value, paths, limits }: { value: unknown; paths: ProjectPaths; limits: ProjectLimits }): Manifest {
-  const manifest = value as Manifest | null;
-  if (manifest?.version !== 1 || !Array.isArray(manifest.files)) corrupt('unsupported manifest');
-  if (manifest.files.length > limits.maxFiles) corrupt('manifest exceeds file limit');
-  let bytes = 0;
-  const seen = new Set<string>();
-  for (const file of manifest.files) {
-    checkManifestFile({ file, paths, limits });
-    if (seen.has(file.path)) corrupt('duplicate manifest path');
-    seen.add(file.path);
-    bytes += file.size;
-  }
-  if (bytes > limits.maxTreeBytes) corrupt('manifest exceeds tree limit');
-  assertCandidatePaths({ paths: [...seen] });
-  return manifest;
-}
-/** A safe, non-negative integer no larger than `max` (a stored size is untrusted data). */
-function isByteCount(value: number, max = Number.POSITIVE_INFINITY): boolean {
-  return Number.isSafeInteger(value) && value >= 0 && value <= max;
+  return Buffer.concat(chunks, count);
 }
 /** Code-unit order, independent of locale. */
 function compareCodeUnits(a: string, b: string): number {
   if (a === b) return 0;
   return a < b ? -1 : 1;
 }
-function checkManifestFile({ file, paths, limits }: { file: ManifestFile; paths: ProjectPaths; limits: ProjectLimits }): void {
-  if (!file || typeof file.path !== 'string' || typeof file.hash !== 'string') corrupt('invalid manifest file');
-  assertHash(file.hash);
-  paths.check({ relativePath: file.path });
-  if (!isByteCount(file.size, limits.maxFileBytes)) corrupt('invalid manifest size');
-}
-function checkCurrent({ value, root }: { value: unknown; root: string }): Current {
-  const current = value as (Current & { readonly prior?: readonly string[] }) | null;
-  if (current?.version !== 1 || current.root !== root) corrupt('stateDir belongs to another root or schema');
-  assertHash(current.revision);
-  if (!Number.isSafeInteger(current.generation) || current.generation < 1) corrupt('invalid generation');
-  checkPending(current.pending);
-  checkObserved(current.observed);
-  checkRevisionPins(current.revisionPins);
-  const { prior, priorRevisions: canonical, ...journal } = current;
-  // Jenzi wrote durable restore points as `prior` in version 1 journals.
-  const priorRevisions = canonical === undefined ? prior : canonical;
-  // Version 1 pointers written before durable retention have no prior revisions.
-  if (priorRevisions === undefined) return journal;
-  checkPriorRevisions(priorRevisions);
-  return { ...journal, priorRevisions };
-}
-function checkPriorRevisions(revisions: readonly string[]): void {
-  if (!Array.isArray(revisions) || revisions.length > MAX_RETAINED_REVISIONS) corrupt('invalid prior revisions');
-  // Only content IDs may be followed as manifest names.
-  for (const revision of revisions) assertHash(revision);
-}
-function checkObserved(observed: Current['observed']): void {
-  if (!observed || typeof observed !== 'object' || Array.isArray(observed)) corrupt('invalid observed file metadata');
-  for (const value of Object.values(observed)) checkFingerprint(value);
-}
-function checkFingerprint(value: Fingerprint): void {
-  if (!value || typeof value !== 'object') corrupt('invalid file fingerprint');
-  if (!isByteCount(value.size)) corrupt('invalid fingerprint size');
-  if (!Number.isFinite(value.mtimeMs) || !Number.isFinite(value.ctimeMs)) corrupt('invalid fingerprint timestamps');
-}
-function checkPending(pending: Current['pending']): void {
-  if (pending === null) return;
-  if (typeof pending !== 'object' || !pending || !('from' in pending)) corrupt('invalid pending journal');
-  if (pending.from !== null) assertHash(pending.from);
-}
-
 /** Host state is physically separate from the watched/served tree, in both directions.
  * @throws ProjectError INVALID_PATH when either canonical directory contains the other.
  * @complexity O(path length) plus constant directory I/O.
@@ -205,7 +143,8 @@ export function createProjectStore({ root, stateDir, paths, limits, filesystem }
   const objectPath = (hash: string) => { assertHash(hash); return resolve(stateDir, 'objects', hash); };
   const manifestPath = (hash: string) => { assertHash(hash); return resolve(stateDir, 'manifests', `${hash}.json`); };
   const checkpoint = async (step: StoreCheckpoint) => { await options.checkpoint?.({ step }); };
-  const metadataLimit = limits.maxFiles * 1024 + 4096;
+  // One entry is a path of at most PATH_MAX bytes plus its hash or fingerprint.
+  const metadataLimit = limits.maxFiles * 8192 + 4096;
 
   const retainLimit = Math.min(options.historyLimit ?? 50, MAX_RETAINED_REVISIONS);
   const context: StoreContext = { root, stateDir, paths, limits, filesystem, currentPath, objectPath, manifestPath, checkpoint, metadataLimit, retainLimit };
@@ -294,13 +233,13 @@ async function observations(context: StoreContext, { files }: Manifest): Promise
   return result;
 }
 function capturePaths(context: StoreContext) {
-  const { paths, limits } = context;
+  const { paths } = context;
   const listed = paths.reader.list({});
   if (listed.truncated) throw new ProjectError({ code: 'LIMIT', message: 'tree traversal exceeded limits' });
   // Host-disallowed files remain unmanaged; malformed allowed names are refused rather than hidden:
   // each is left out and reported, so one stray asset cannot make the whole project unusable.
   const { names, skipped } = splitWritablePaths({ paths: listed.files.filter(relativePath => paths.allows({ relativePath })),
-    maxDepth: limits.maxDepth });
+    ...paths.bounds });
   assertCandidatePaths({ paths: names });
   return { names, skipped };
 }
@@ -309,7 +248,6 @@ async function scan(context: StoreContext, { current, metadataOnly }: { current:
   files: Map<string, Uint8Array>; entries: ManifestFile[]; observed: Record<string, Fingerprint>;
   verified: Set<string>; skipped: readonly SkippedProjectFile[];
 }> {
-  const { limits } = context;
   const { names, skipped } = capturePaths(context);
   const base = current ? await manifest(context, { revisionId: current.revision }) : { files: [] };
   const previous = new Map(base.files.map(file => [file.path, file]));

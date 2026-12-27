@@ -1,5 +1,4 @@
 import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
-import type { Dispatch, SetStateAction } from "react";
 import type { AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import { describeApiError } from "../rules.js";
 import { t } from "../roles-i18n.js";

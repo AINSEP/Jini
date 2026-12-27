@@ -29,6 +29,8 @@ export interface PdfCommandPorts {
   signing: PdfSigningService | AsyncPdfSigningService;
   maxPdfBytes?: number | undefined;
   maxPageCountBytes?: number | undefined;
+  /** Caps the text pdf.find_text returns, for agents and people. Unset keeps the 32,000 character agent cut. */
+  maxFindTextChars?: number | undefined;
   importPdfs: () => Promise<{ name: string; bytes: Uint8Array }[]>;
   exportPdf: (input: { name: string; bytes: Uint8Array }) => Promise<boolean>;
   loadAsset: (input: PdfAssetRequest) => Promise<Uint8Array>;

@@ -4,9 +4,12 @@ import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js'
 import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
 import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
-import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
+import { applyLayout, layoutKeys, manageSheet, repaint, type FormatPatch } from './layout.js';
 import { applyGridChanges, capturedCharts } from './grid-changes.js';
+import { applyFeaturePatch } from './feature-patches.js';
 import { deleteSpan } from './delete-span.js';
+import { applyBorders, copyRange, fillRange } from './arrange-patches.js';
+import { chartAt } from './feature-patches.js';
 
 export function emptyWorksheet(name: string): Worksheet {
   return { name, rows: 0, columns: 0, cells: [] };
@@ -139,12 +142,23 @@ function applyCells(content: WorkbookContent, patch: Extract<SheetPatch, { op: '
   writeMatrix(tab, patch.values, { ...start, merges });
 }
 
-function addChart(content: WorkbookContent, { op: _op, ...chart }: Extract<SheetPatch, { op: 'sheet.add_chart' }>) {
-  const { start, end } = bounds(chart.range);
-  if (end.column - start.column !== 1) {
-    throw new OfficeError('invalid-range', 'Choose two adjacent columns for the chart.');
+function checkChartRange(range: string) {
+  const { start, end } = bounds(range);
+  if (end.column === start.column) {
+    throw new OfficeError('invalid-range', 'Choose at least two adjacent columns for the chart: labels first, then one column per series.');
   }
+}
+
+function addChart(content: WorkbookContent, { op: _op, ...chart }: Extract<SheetPatch, { op: 'sheet.add_chart' }>) {
+  checkChartRange(chart.range);
   content.charts.push({ ...chart, sheet: worksheet(content, chart.sheet).name });
+}
+
+function updateChart(content: WorkbookContent, { op: _op, chart, ...changes }: Extract<SheetPatch, { op: 'sheet.update_chart' }>) {
+  const current = chartAt(content, chart);
+  if (changes.range !== undefined) checkChartRange(changes.range);
+  const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+  content.charts[chart - 1] = { ...current, ...given, sheet: worksheet(content, changes.sheet ?? current.sheet).name };
 }
 
 function addSheet({ workbook }: WorkbookContent, name: string, emptyWorksheet: (name: string) => Worksheet) {
@@ -154,7 +168,7 @@ function addSheet({ workbook }: WorkbookContent, name: string, emptyWorksheet: (
   workbook.worksheets.push(emptyWorksheet(name));
 }
 
-const formats = { currency: '$#,##0.00', number: '#,##0.00', percent: '0.00%', date: 'yyyy-mm-dd', general: 'General' } as const;
+const fixedFormats = { date: 'yyyy-mm-dd', general: 'General' } as const;
 const currencies = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', CAD: 'CA$', AUD: 'A$' } as const;
 
 /** A cell range, or whole columns (B:D) or rows (2:5) across the visible grid. */
@@ -168,42 +182,95 @@ function formatArea(tab: Worksheet, range: string) {
   return area;
 }
 
-function formatCells(content: WorkbookContent, patch: FormatPatch) {
-  const tab = worksheet(content, patch.sheet);
+const places = (decimals: number) => decimals ? `.${'0'.repeat(decimals)}` : '';
+
+function customPattern(pattern: string | undefined) {
+  if (!pattern) throw new OfficeError('invalid-data', 'A custom format needs a pattern such as 0.000 or #,##0 "kg".');
+  return pattern;
+}
+
+function currencyPattern(currency: FormatPatch['currency'], decimals: number | undefined) {
+  return `"${currencies[currency ?? 'USD']}"#,##0${places(decimals ?? (currency === 'JPY' ? 0 : 2))}`;
+}
+
+/** Decimal places alone mean a plain number format with that many. */
+function numberPattern({ format = 'number', currency, decimals, pattern }: FormatPatch) {
+  if (format === 'custom') return customPattern(pattern);
+  if (format === 'currency') return currencyPattern(currency, decimals);
+  if (format === 'percent') return `0${places(decimals ?? 2)}%`;
+  if (format === 'number') return `#,##0${places(decimals ?? 2)}`;
+  return fixedFormats[format];
+}
+
+function requestedChanges(patch: FormatPatch) {
   const layout = layoutKeys.some((key) => patch[key] !== undefined);
-  if (!patch.format && !layout) throw new OfficeError('invalid-range', 'Supply a number format, a style or a layout change.');
-  const area = formatArea(tab, patch.range);
-  if (patch.format) {
-    const symbol = currencies[patch.currency ?? 'USD'];
-    const pattern = patch.format === 'currency' ? `"${symbol}"#,##0${patch.currency === 'JPY' ? '' : '.00'}` : formats[patch.format];
-    content.workbook = applyNumberFormat(content.workbook, tab.name, area, pattern);
+  const repainting = Boolean(patch.clearFormatting || patch.copyFrom !== undefined);
+  const numbering = [patch.format, patch.decimals, patch.pattern].some((value) => value !== undefined);
+  if (![numbering, layout, repainting, patch.borders].some(Boolean)) {
+    throw new OfficeError('invalid-range', 'Supply a number format, a style, borders or a layout change.');
   }
-  return layout ? applyLayout(content, patch, tab.name, area) : content;
+  return { layout, repainting, numbering };
+}
+
+async function formatCells(content: WorkbookContent, patch: FormatPatch) {
+  const tab = worksheet(content, patch.sheet);
+  const { layout, repainting, numbering } = requestedChanges(patch);
+  const area = formatArea(tab, patch.range);
+  // Removing and copying formatting runs first, so one request can also apply a new format.
+  if (repainting) repaint(content, tab.name, area, patch.copyFrom === undefined ? undefined : bounds(patch.copyFrom));
+  if (numbering) content.workbook = applyNumberFormat(content.workbook, tab.name, area, numberPattern(patch));
+  const laid = layout ? applyLayout(content, patch, tab.name, area) : content;
+  if (!patch.borders) return laid;
+  return applyBorders(laid, tab.name, { startRow: area.start.row, startColumn: area.start.column, endRow: area.end.row,
+    endColumn: area.end.column }, patch.borders);
+}
+
+const presentationOnly = (patch: SheetPatch) => patch.op === 'sheet.add_chart' || patch.op === 'sheet.update_chart'
+  || (patch.op === 'sheet.remove_feature' && patch.feature === 'chart');
+
+async function arrange(content: WorkbookContent, patch: Extract<SheetPatch, { op: 'sheet.copy_range' | 'sheet.fill' }>,
+  calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
+  const next = patch.op === 'sheet.fill' ? await fillRange(content, patch) : await copyRange(content, patch);
+  if (calculate) next.workbook = await calculate(next.workbook);
+  return next;
 }
 
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
   const next = structuredClone(content);
-  if (patch.op === 'sheet.grid') return applyGridChanges(next, patch);
-  if (patch.op === 'sheet.capture') return captureNative(next, patch);
-  if (patch.op === 'sheet.format') return formatCells(next, patch);
-  if (patch.op === 'sheet.manage_sheet') return manageSheet(next, patch);
+  switch (patch.op) {
+    case 'sheet.grid': return applyGridChanges(next, patch);
+    case 'sheet.capture': return captureNative(next, patch);
+    case 'sheet.format': return formatCells(next, patch);
+    case 'sheet.copy_range':
+    case 'sheet.fill': return arrange(next, patch, calculate);
+    case 'sheet.manage_sheet': return manageSheet(next, patch);
+    default: return editCells(next, patch, calculate);
+  }
+}
+
+async function editCells(next: WorkbookContent, patch: CellPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
   applyPatch(next, patch);
   // A chart changes presentation only. Avoid touching cached cell results.
-  if (patch.op !== 'sheet.add_chart' && calculate) next.workbook = await calculate(next.workbook);
+  if (!presentationOnly(patch) && calculate) next.workbook = await calculate(next.workbook);
   if (patch.op === 'sheet.recalc' && !calculate) throw new OfficeError('missing-capability', 'No spreadsheet calculation adapter is configured.');
   return next;
 }
 
-function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' | 'sheet.grid' }>) {
+type CellPatch = Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' | 'sheet.grid' | 'sheet.copy_range'
+  | 'sheet.fill' }>;
+
+function applyPatch(next: WorkbookContent, patch: CellPatch) {
   switch (patch.op) {
     case 'sheet.edit':
     case 'sheet.set_range':
     case 'sheet.add_rows': applyCells(next, patch); break;
     case 'sheet.add_sheet': addSheet(next, patch.name, emptyWorksheet); break;
     case 'sheet.add_chart': addChart(next, patch); break;
+    case 'sheet.update_chart': updateChart(next, patch); break;
     case 'sheet.delete_rows':
     case 'sheet.delete_columns': deleteSpan(next, patch); break;
     case 'sheet.recalc': break;
+    default: applyFeaturePatch(next, patch); break;
   }
 }
 

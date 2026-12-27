@@ -6,10 +6,10 @@ export default {
     setup(sdk: PluginSdk): void {
       sdk.providers.register({ contract: 'fixture', id: 'fixture', contractVersion: 1,
         factory(required, _optional = {}) {
-          let closed = false;
+          let input: typeof required | undefined = required;
           return {
-            port: { read: (_required: Record<string, never>, _options: Record<string, never> = {}) => closed ? undefined : required.value },
-            dispose(_required, _options = {}) { closed = true; },
+            port: { read: (_required: Record<string, never>, _options: Record<string, never> = {}) => input?.value },
+            dispose(_required, _options = {}) { input = undefined; },
           };
         },
       });

@@ -88,7 +88,9 @@ function refusalReply({ status, refusal }: { status: number; refusal: ClientFaci
 /** Known domain refusals are actionable; infrastructure failures never expose exception text. O(1). */
 function failure({ error }: { error: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): RouteReply {
   const copy = (message: string): string => recordFailureCopy({ error, message, step: "Check checkout", operation: "commerce.checkout" }, { reporter });
-  if (error instanceof CommerceOrderNotFoundError || error instanceof CommercePriceNotFoundError || error instanceof CommerceProductNotFoundError) return routeReply({ status: 404, body: { error: 'This order or catalog item is unavailable for your account.', code: 'COMMERCE_NOT_FOUND' } });
+  if (error instanceof CommerceOrderNotFoundError) return routeReply({ status: 404, body: { error: 'This order is unavailable for your account.', code: error.code } });
+  if (error instanceof CommercePriceNotFoundError) return routeReply({ status: 404, body: { error: 'This price is no longer available.', code: error.code } });
+  if (error instanceof CommerceProductNotFoundError) return routeReply({ status: 404, body: { error: 'This product is no longer available.', code: error.code } });
   if (error instanceof CommerceCheckoutValidationError) return refusalReply({ status: 400, refusal: new ClientFacingError({ apiError: { code: 'CHECKOUT_INVALID', message: error.message } }) });
   if (error instanceof Error && 'code' in error && error.code === 'COMMERCE_UNAVAILABLE') return unavailable({}, { reason: copy("Checkout is unavailable. Ask the shop owner to check the payment settings.") });
   return routeReply({ status: 503, body: { error: copy(ORDER_STATUS_RETRY), code: 'CHECKOUT_RETRY' } });

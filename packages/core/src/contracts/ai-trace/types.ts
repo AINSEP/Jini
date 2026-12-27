@@ -40,6 +40,8 @@ export interface AiCapturedText {
 
 /** Token counters; `null` means the provider did not report that counter, not zero. */
 export interface AiTokenUsage {
+  /** Provider-reported total. Its accounting can include tokens outside the input/output counters. */
+  readonly totalTokens?: number;
   readonly inputTokens: number | null;
   readonly outputTokens: number | null;
   readonly cacheReadTokens: number | null;
@@ -106,6 +108,8 @@ export interface AiTraceToolCall {
   /** Canonical bridge identity and its verified CLI echo reference. */
   readonly bridgeToolUseId?: string;
   readonly delegatedToolUseId?: string;
+  /** Native child-thread identities and states observed on this tool result. */
+  readonly childThreads?: readonly { readonly threadId: string; readonly status?: string }[];
   readonly turnId: string;
   readonly name: string;
   readonly input: AiCapturedText | null;
@@ -179,6 +183,10 @@ export interface AiTraceSink {
   record(event: AiTraceEvent): void;
   /** Fired once when the recorder opens a turn, before its completed model_turn event. */
   turnStarted?(input: { readonly traceId: string; readonly turnId: string }): void;
+  /** Fired when a tool is asked for, before its result, with `endedAt: null`. The `tool_call` passed
+   * to `record` later has the same id and replaces it, so only a sink that can update a row should
+   * implement this. */
+  toolStarted?(event: AiTraceToolCall): void;
   /** Host-measured sizes for an already-recorded turn. Optional: only a sink with a place for
    * them stores them, and a host calls it only when it measured something. */
   recordPayload?(input: AiTracePayloadSizes): void;

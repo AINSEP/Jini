@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "4ab1d78722c0",
+      "reason": "The route no longer caps attachment refs per message; the constant this sentence described was removed and the attachment store's maxAttachments decides."
+    },
+    {
+      "id": "24dda48937c2",
+      "reason": "Obsolete: the coverage diff no longer requires both tiers to report the same branch total, because V8 totals depend on which code ran. The helper that enforced it was removed."
+    },
+    {
       "id": "e3e5e6edff92",
       "reason": "Routine diagnostic ports now receive bounded descriptions. The old sentence described the superseded port behavior."
     },
@@ -2954,10 +2962,6 @@
       "reason": "Obsolete: the function that measured the WAL file is gone. Storage is measured from the pages in use, so databases without a WAL need no special case."
     },
     {
-      "id": "f1ab94178ba5",
-      "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so."
-    },
-    {
       "id": "3f6a5debca50",
       "reason": "Obsolete: putIfAbsent now links a complete temporary file into place, so a half-written file no longer occupies the key. The new doc comment states the kernel-enforced create-only guarantee."
     },
@@ -2968,10 +2972,6 @@
     {
       "id": "e6e8eff7abfb",
       "reason": "Rewritten in place: create-only now goes through createFileAtomicAsync (link, or wx without hard links), and the new comment keeps that exactly one racing writer gets the key."
-    },
-    {
-      "id": "f1ab94178ba5",
-      "reason": "Obsolete: a removed source no longer keeps its snapshot. Its session is closed and the snapshot dropped, and the test's new comment says so."
     },
     {
       "id": "1144ead74316",
@@ -3468,6 +3468,134 @@
     {
       "id": "569317195dbe",
       "reason": "The strip is scoped to the current turn. Searching past that turn is the behavior being removed."
+    },
+    {
+      "id": "412fa17a10b7",
+      "reason": "A failed picker write now rolls back, so dispatch only preserves a pick whose save is still pending."
+    },
+    {
+      "id": "e8da18a990c6",
+      "reason": "A failed picker write no longer stays protected from ledger refreshes, and the generation counter was replaced by tracking the pending write."
+    },
+    {
+      "id": "d37d38562b8f",
+      "reason": "The tab identity is now kept across reload, which is the opposite of what the removed line described."
+    },
+    {
+      "id": "9a286b30ddbd",
+      "reason": "A separate child per call is no longer unconditional: read-only tools may opt in to reusing a child."
+    },
+    {
+      "id": "85ec07fda8a7",
+      "reason": "The previous scroll position ref was removed. Scroll direction is now tracked from user input."
+    },
+    {
+      "id": "973fb6fc22c3",
+      "reason": "The open question it recorded is settled: the target id is now passed to the domain delete."
+    },
+    {
+      "id": "980665f2d4bb",
+      "reason": "A rename is now published through the outbox, so the file header describing it as unpublished is out of date."
+    },
+    {
+      "id": "f00317e7a673",
+      "reason": "More settings namespaces are registered now, so the old list and count are stale."
+    },
+    {
+      "id": "0d90d31e34af",
+      "reason": "A token from a detached session can now resume eligible runs, so it no longer dies with the surface."
+    },
+    {
+      "id": "80ed2d3d76b8",
+      "reason": "Plain Text blocks are now refused instead of kept, so there is no graphics control to keep with them."
+    },
+    {
+      "id": "3dbaa98d7701",
+      "reason": "The default ratio being replaced is no longer the value described: the reader now sets a 500:1 ratio."
+    },
+    {
+      "id": "6067e333fc8a",
+      "reason": "The pinned tokenization changed: marked inline text runs are now joined without a space."
+    },
+    {
+      "id": "9ee6b00aedc1",
+      "reason": "Collected text is no longer joined with a space between every text node: marked inline runs are merged first."
+    },
+    {
+      "id": "80fd9e84d809",
+      "reason": "Masked exception export is on by default again, so the removed default statement is wrong."
+    },
+    {
+      "id": "35c21dffe525",
+      "reason": "The file header described masked messages as opt-in; they are exported by default again."
+    },
+    {
+      "id": "471e3dd38e71",
+      "reason": "Masked messages and stacks no longer need an explicit opt-in; the host can turn them off."
+    },
+    {
+      "id": "1cf062e0ae28",
+      "reason": "The 200-code-unit cap this block stated was removed. Its canonical-name reason and throws clause remain on canonicalPath."
+    },
+    {
+      "id": "c3f6d1785ca4",
+      "reason": "Obsolete: the media screen now takes every selected file, not only the first. The comment on vetSelection replaces this sentence with the current behaviour."
+    },
+    {
+      "id": "c71808ef6569",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "52385bac87a0",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "31087480947e",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "3747ed2a65fa",
+      "reason": "The test now verifies that an inconclusive probe leaves capability evidence absent. Its new comment describes that behavior."
+    },
+    {
+      "id": "74c921ba64d9",
+      "reason": "The retry delay was removed. The field remains for reporters and its documentation explains that the next run retries immediately."
+    },
+    {
+      "id": "35fe6613dcbe",
+      "reason": "The retry record now contains diagnostic details only. It no longer describes a pending backoff interval."
+    },
+    {
+      "id": "23b22203c9f2",
+      "reason": "The failed probe no longer writes a synthetic capability map, so there is no map identity to track."
+    },
+    {
+      "id": "dff4ca663c8c",
+      "reason": "The exponential backoff helper was removed. Overlapping runs still share the same pending probe."
+    },
+    {
+      "id": "5851abc04345",
+      "reason": "A failed probe no longer changes capability flags. The comments on the probe and its failure handler describe why they remain unknown."
+    },
+    {
+      "id": "0aac030b13fb",
+      "reason": "The capability cache now holds only probe evidence. Testing for a cache entry replaces the synthetic map identity check."
+    },
+    {
+      "id": "ea731274673d",
+      "reason": "Retries now use the same pending promise as the initial probe. There is no backoff state to reserve for one caller."
+    },
+    {
+      "id": "ed922f05b733",
+      "reason": "Synthetic maps no longer exist. The comment at the cache write preserves the reason that a concurrent detection result takes precedence."
+    },
+    {
+      "id": "5cb05f355d58",
+      "reason": "The failure handler now clears the pending promise and keeps flags unknown. It can retry immediately after either failure or cancellation."
+    },
+    {
+      "id": "0f327697b8eb",
+      "reason": "Failures no longer populate the capability cache. The refresh caller therefore receives a capability map only when probe evidence exists."
     }
   ]
 }

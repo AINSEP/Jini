@@ -80,7 +80,10 @@ export function buildPostHandlers({ routeDeps, listPostToolPosts, createPostTool
         throw new PostNotFoundError(`page '${id}' was not found`);
       }
 
-      return { post: toPostToolViewWithPublicUrl({ deps: routeDeps.postToolViewDeps({ routeDeps }), post }) };
+      const view = toPostToolViewWithPublicUrl({ deps: routeDeps.postToolViewDeps({ routeDeps }), post });
+      // HTML pages retain an empty document placeholder for metadata edits. Point reads at the source.
+      if (post.bodyFormat === "html") return { post: { ...view, bodyFormat: post.bodyFormat }, bodyReadTool: "pages_read_html" };
+      return { post: view };
     },
 
     content_post_create: async (ctx) => createPostToolPost({ routeDeps, ctx }),

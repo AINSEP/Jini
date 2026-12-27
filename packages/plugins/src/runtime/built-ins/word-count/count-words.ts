@@ -25,6 +25,10 @@ export function countWords({ bodyJson }: { bodyJson: unknown }, _optional = {}):
   return joined === "" ? 0 : joined.split(/\s+/).length;
 }
 
+// Depth-first walk. Every node's own `text` is collected before its `content` children are
+// visited, so the collected order is document order. Non-object nodes, nodes without `text`,
+// and nodes without `content` are all simply skipped — never an error (RT-005: an image node
+// contributes nothing rather than throwing).
 /** Collect a node's own text first. Skip malformed values without losing later siblings. */
 function collectTextRuns({ node, texts }: { node: unknown; texts: string[] }): void {
   if (typeof node !== "object" || node === null) return;

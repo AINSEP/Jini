@@ -137,7 +137,8 @@ function createWriter<T>({ required, scope, activeGrant }: ActiveSession<T>): Da
     const current = activeGrant();
     const id = requiredText({ value: request.id, field: 'id' });
     const requestedBase = request.baseRevision;
-    // Capture the edit before a slow storage read lets the caller change its input.
+    // Capture the edit before a slow storage read lets the caller change its input. The queue
+    // and optimistic head hold a frozen copy whose contents match the original fingerprint.
     const value = snapshotValue({ value: request.value });
     const fingerprint = syncMutationFingerprint({ value });
     // Serialize read-through-commit for one record, keeping unrelated ids independent.

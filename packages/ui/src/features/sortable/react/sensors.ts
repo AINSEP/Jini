@@ -20,7 +20,8 @@ function startsOnRow(event: SyntheticEvent) {
 const pointerStart = PointerSensor.activators[0];
 const touchStart = TouchSensor.activators[0];
 
-/** Mouse drags use pointer capture so releasing outside the document still ends the drag. */
+/** The stock pointer sensor, except Ctrl/Cmd presses (open in new tab, macOS context click) and menu buttons.
+ * Mouse drags use pointer capture so releasing outside the document still ends the drag. */
 export class RowMouseSensor extends PointerSensor {
   constructor(props: PointerSensorProps) {
     const event = props.event as PointerEvent;

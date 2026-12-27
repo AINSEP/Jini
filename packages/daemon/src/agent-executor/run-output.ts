@@ -13,7 +13,8 @@ interface OutputSeen { text: boolean; tool: boolean; error: boolean; noReply: bo
 // can mention empty output or headless permissions without being failed runs themselves.
 // One pattern per diagnostic; a line is a diagnostic when any of them matches.
 const EMPTY_OUTPUT = /^(?:jetski|agy|error|fatal):\s*no (?:output|response) produced(?:\s*[—–:-]|[.!]\s*$)/i;
-// Some terminal diagnostics spell out the denial after a generic no-output prefix.
+// Some terminal diagnostics spell out the denial in the same line after a generic no-output prefix.
+// Only the explicit verdict counts: "headless" or "permission" alone can be incidental.
 const EXPLICIT_PERMISSION_DENIAL = /\b(?:permission denied|auto-denied)\b/i;
 const DIAGNOSTIC_LINES: readonly RegExp[] = [
   EMPTY_OUTPUT,

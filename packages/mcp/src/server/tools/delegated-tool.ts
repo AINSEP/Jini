@@ -213,7 +213,7 @@ function delegatedGatewayDescription({ variant, options, example }: { variant: D
     variant.purpose,
     `Use when: ${variant.useWhen}`,
     `Don't use when: ${variant.dontUseWhen}`,
-    `Arguments: ${JSON.stringify(example)}. toolId comes from search_tools or an advertised local command; the tool's own fields go inside input ({} if none). assistantApproval adds optional plain-text card copy.`,
+    `Arguments: ${JSON.stringify(example)}. toolId comes from search_tools or an advertised local command; the tool's own fields go inside input ({} if none). assistantApproval {title, explanation} sets card text.`,
     `Returns: The tool’s status and result.${operationGuidance(options)}`,
     `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
     `Fails when: BAD_REQUEST means invalid arguments: check describe_tool, fix input and retry. ${variant.extraRefusal} A missing toolId raises ToolInputError; other daemon errors carry their own code.`,

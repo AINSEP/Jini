@@ -18,16 +18,16 @@ const PHONE_AREA_CODE = /(?:\(\d{3}\)|\d{3})/;
 export const PATTERNS: readonly SecretRedactionPattern[] = [
   // Langfuse public/secret keys (pk-lf- / sk-lf-). Must run before the
   // generic sk- rule so the more specific label wins.
-  { name: 'langfuse_key', regex: /\b(?:pk|sk)-lf-[A-Za-z0-9-]{16,}\b/g },
+  { name: 'langfuse_key', regex: /(?<![A-Za-z0-9])(?:pk|sk)-lf-[A-Za-z0-9-]{16,}\b/g },
 
   // Anthropic / OpenAI-style keys: 'sk-' + optional sub-prefix + base64-ish.
   // Both vendors plus a long tail of OpenAI-compatible providers (DeepSeek,
   // MiniMax, Together, etc.) ship keys in this shape, so a single rule
   // covers most "sk-..." secrets a user might paste into a prompt.
-  { name: 'sk_key', regex: /\bsk-(?:proj-|live-|test-|ant-)?[A-Za-z0-9_-]{20,}\b/g },
+  { name: 'sk_key', regex: /(?<![A-Za-z0-9])sk-(?:proj-|live-|test-|ant-)?[A-Za-z0-9_-]{20,}\b/g },
 
   // GitHub personal / OAuth / server / user-server / refresh tokens.
-  { name: 'github_token', regex: /\bgh[opsur]_[A-Za-z0-9]{36,}\b/g },
+  { name: 'github_token', regex: /(?<![A-Za-z0-9])gh[opsur]_[A-Za-z0-9]{36,}\b/g },
 
   // GitHub legacy 40-hex personal access tokens that ship with no prefix
   // are indistinguishable from a sha1 hash, so we don't try to match them
@@ -37,19 +37,19 @@ export const PATTERNS: readonly SecretRedactionPattern[] = [
   // chars with no fixed shape, so we cannot reliably redact it without
   // huge collateral damage; flagging the access key id at least
   // signals a paste happened.
-  { name: 'aws_access_key', regex: /\bAKIA[0-9A-Z]{16}\b/g },
+  { name: 'aws_access_key', regex: /(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}\b/g },
 
   // Google API keys — legacy AIza… (Maps / AI Studio) and service-account-
   // bound AQ.… keys AI Studio now issues. AQ. must run before the generic
   // sk_ rule would mis-label unrelated tokens.
-  { name: 'google_api_key', regex: /\bAQ\.[A-Za-z0-9_-]{20,}\b/g },
-  { name: 'google_api_key', regex: /\bAIza[0-9A-Za-z_-]{35}\b/g },
+  { name: 'google_api_key', regex: /(?<![A-Za-z0-9])AQ\.[A-Za-z0-9_-]{20,}\b/g },
+  { name: 'google_api_key', regex: /(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}\b/g },
 
   // Slack tokens.
-  { name: 'slack_token', regex: /\bxox[abprs]-[0-9A-Za-z-]{10,}\b/g },
+  { name: 'slack_token', regex: /(?<![A-Za-z0-9])xox[abprs]-[0-9A-Za-z-]{10,}\b/g },
 
   // Stripe keys.
-  { name: 'stripe_key', regex: /\b(?:sk|pk|rk)_(?:live|test)_[0-9a-zA-Z]{16,}\b/g },
+  { name: 'stripe_key', regex: /(?<![A-Za-z0-9])(?:sk|pk|rk)_(?:live|test)_[0-9a-zA-Z]{16,}\b/g },
 
   // JSON Web Tokens. The "header.payload.signature" triple is distinctive
   // enough that false positives are rare (the literal "eyJ" prefix is the
@@ -157,6 +157,9 @@ export interface SecretRedactionOptions {
   diagnosticToolIds?: readonly string[];
   /** Conservative by default; aggressive masks opaque runs; exact-only replaces only supplied secrets. */
   policy?: 'conservative' | 'aggressive' | 'exact-only';
+  /** Mask only the strings held in lists, objects and flat cookie pairs under a secret name. For a caller
+   * whose own rules already handle the plain `name=value` form and must leave everything else readable. */
+  containersOnly?: boolean;
   /** Literal replacement under exact-only. Defaults to '[REDACTED:exact_secret]'; ignored otherwise. */
   marker?: string;
   exactSecrets?: ReadonlyArray<string | undefined | null>;
@@ -171,7 +174,7 @@ export interface SecretRedactionOptions {
 // correlation ID uses uppercase hex and is meant to reach the model and be quoted to an
 // operator; delegated-tool-calls is the route segment named in delegated tool failures.
 // Matching the ENTIRE run keeps a secret glued onto either spelling redactable.
-const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|pgpassword|password|passwd|pwd|secret|cookie';
+const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|pgpassword|password|passwd|pwd|passphrase|passcode|client[-_]?key|secret|cookie';
 // Keep historical URL categories and the bounded sanitizer's vocabulary stable.
 const SERIALIZED_SECRET_LABELS = `${SECRET_LABELS}|x[-_](?:goog[-_])?api[-_]?key|api key|token|set[-_]cookie|(?:private|access|secret)[-_]?key|secret[-_ ]?access[-_ ]?key`;
 export const EMPTY_QUOTED_ASSIGNMENT_RE = new RegExp(`\\b(?:${SERIALIZED_SECRET_LABELS})\\s*[:=]\\s*$`, 'i');
@@ -301,7 +304,8 @@ export const SIGNED_QUERY_RE = /([?&](?:signature|sig|x-amz-signature|x-goog-sig
 // Match through a trailing fragment; field separators (&/;), quotes, parentheses or whitespace end it.
 // Both name runs are bounded so a long separator-free run costs linear time, not quadratic.
 const URL_SECRET_WORDS = 'token|key|secret|signature|sig|password|passwd|pwd|auth|authorization|credential';
-const URL_CODE_NAME = '(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code';
+// The separator is optional: `userCode` and `activationCode` grant the same access as `user_code`.
+const URL_CODE_NAME = '(?:(?:activation|authorization|auth|device|user|recovery)[._-]?)?code';
 export const URL_SECRET_PARAM_RE = new RegExp(
   `[?&#;]([\\w.-]{0,128}?(?:${URL_SECRET_WORDS})s?(?=[._=-])[\\w.-]{0,128}|${URL_CODE_NAME})=(?!${WRAPPED_QUOTE})[^&;\\s"'<>()]+`,
   'gi',

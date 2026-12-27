@@ -177,3 +177,50 @@ test('routes only the deleting branch of the legacy trash command to the host ac
   await binding.invoke({ id: 'doc.trash', input: { trashed: false, revision: 5 } });
   assert.deepEqual(calls, [['delete', 4], ['restore', 5]]);
 });
+
+test('hands the menu row the actions that can run now', async () => {
+  const { window } = new JSDOM('<main></main>');
+  const root = window.document.querySelector('main');
+  const target = { ref: 'doc-1' };
+  const snapshot = { target, html: '<p>Plan</p>', revision: 1, title: 'Plan', canUndo: false, pending: 0 };
+  const shown = [];
+  let onChange;
+  const editor = { read: () => ({ html: '<p>New</p>', revision: 2 }), render() {}, setReadOnly() {}, destroy() {}, setChrome: chrome => shown.push(chrome) };
+  const renamed = [];
+  const page = createDocsPage({
+    docs: { open: async () => snapshot, edit: async () => ({ ...snapshot, revision: 2 }) },
+    fileActions: { rename: async ref => { renamed.push(ref); } },
+    loadEditor: async () => ({ mountEditor: options => { onChange = options.onChange; return editor; } }),
+  });
+  const destroy = await page.mount({ root, t: value => value, signal: new window.AbortController().signal, route: { view: 'editor', params: target } });
+  assert.deepEqual(Object.keys(shown.at(-1)).sort(), ['rename', 'status', 'suggestion']);
+  onChange('<p>New</p>');
+  assert.equal(shown.at(-1).status, 'Unsaved changes');
+  assert.equal(typeof shown.at(-1).save, 'function');
+  shown.at(-1).rename();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(renamed, [target]);
+  destroy?.();
+  window.close();
+});
+
+test('routes the structure commands to the document editor and names what a removal will delete', async () => {
+  const calls = [];
+  const commands = { edit: (id, input) => { calls.push([id, input]); return { revision: input.revision + 1 }; } };
+  const port = bindDocumentTools({ commands, catalog: {} });
+  for (const id of ['doc.page', 'doc.insert_element', 'doc.remove_element', 'doc.edit_table', 'doc.move_section']) {
+    assert.deepEqual(await port.invoke({ id, input: { revision: 1 } }), { revision: 2 });
+  }
+  assert.deepEqual(calls.map(([id]) => id), ['doc.page', 'doc.insert_element', 'doc.remove_element', 'doc.edit_table', 'doc.move_section']);
+  assert.deepEqual(await port.describeAffectedResources({ id: 'doc.remove_element',
+    input: { element: 'table_rows', table: 1, index: 2, count: 3, revision: 4 } }),
+  ['Remove: table rows', 'Table: 1', 'Number: 2', 'How many: 3', 'Revision: 4', 'Office documents']);
+  assert.deepEqual(await port.describeAffectedResources({ id: 'doc.page', input: {} }), ['Office documents']);
+  const { default: manifest } = await import('../jini-agent-tools.json', { with: { type: 'json' } });
+  assert.equal(manifest.tools.find(tool => tool.name === 'doc_remove_element').effect, 'destructive');
+  for (const name of ['doc_page', 'doc_insert_element', 'doc_remove_element', 'doc_edit_table', 'doc_move_section']) {
+    const tool = manifest.tools.find(entry => entry.name === name);
+    const { default: module } = await import(`../${tool.module}`);
+    assert.equal(typeof module.withWorkspace, 'function', name);
+  }
+});

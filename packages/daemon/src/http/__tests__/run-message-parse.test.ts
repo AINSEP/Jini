@@ -8,7 +8,7 @@ function parse({ body }: { body: unknown }, { runId = 'r' }: { runId?: string } 
   return runMessageRoute.parse(input);
 }
 
-const BAD_ATTACHMENTS = { ok: false, error: { code: 'BAD_REQUEST', message: 'attachmentIds must contain at most 10 opaque attachment refs' } };
+const BAD_ATTACHMENTS = { ok: false, error: { code: 'BAD_REQUEST', message: 'attachmentIds must be a list of opaque attachment refs' } };
 
 function textRequired() {
   return {
@@ -79,8 +79,9 @@ describe('run message body parser', () => {
     expect(parse({ body: { text: 'hi', attachmentIds } })).toEqual({ ok: true, value: { runId: 'r', text: 'hi', attachmentIds } });
   });
 
-  it('refuses 11 attachment refs', () => {
-    expect(parse({ body: { text: 'hi', attachmentIds: Array.from({ length: 11 }, (_, i) => `attachment:${i}`) } })).toEqual(BAD_ATTACHMENTS);
+  it('leaves the attachment count to the store', () => {
+    const attachmentIds = Array.from({ length: 11 }, (_, i) => `attachment:${i}`);
+    expect(parse({ body: { text: 'hi', attachmentIds } })).toEqual({ ok: true, value: { runId: 'r', text: 'hi', attachmentIds } });
   });
 
   it('accepts an empty attachment list and keeps it', () => {

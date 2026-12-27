@@ -25,3 +25,14 @@ it('loads the next page, prevents a second click while loading, and offers retry
   expect(view.queryByRole('button')).toBeNull();
   expect(view.queryByRole('alert')).toBeNull();
 });
+
+it('announces pagination progress while the next page is loading', () => {
+  const props = { hasMore: true, loading: false, error: null, onLoadMore: vi.fn(), t: (key: string) => key };
+  const view = render(<MediaLoadMore {...props} />);
+  const status = view.getByRole('status');
+  expect(status).toBeEmptyDOMElement();
+  view.rerender(<MediaLoadMore {...props} loading />);
+  expect(status).toHaveTextContent('Loading…');
+  view.rerender(<MediaLoadMore {...props} />);
+  expect(status).toBeEmptyDOMElement();
+});

@@ -28,7 +28,7 @@ test('runtime metadata and export targets agree for every code entry', async () 
   }
   expect(Object.keys(pkg.jini.entries).sort()).toEqual(Object.keys(pkg.exports).sort());
   // The archive reader, compatibility checks, and tool validation load their own runtime libraries.
-  for (const [dependency, range] of Object.entries({ yauzl: '^3.4.0', semver: '^7.6.2', '@cfworker/json-schema': '^4.1.1' })) {
+  for (const [dependency, range] of Object.entries({ yauzl: '^3.4.0', semver: '^7.8.6', '@cfworker/json-schema': '^4.1.1' })) {
     expect(pkg.dependencies[dependency]).toBe(range);
     expect(pkg.peerDependencies).not.toHaveProperty(dependency);
     expect(pkg.peerDependenciesMeta).not.toHaveProperty(dependency);

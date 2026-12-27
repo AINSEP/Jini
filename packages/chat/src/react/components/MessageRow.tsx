@@ -7,7 +7,7 @@ import { MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
 import { useSurfaceAnswerContexts } from './mcp-ui-question-input.js';
 import { terminalMessageNotice, continuingRunNotice } from '../../core/durable-projection.js';
 import type { ChatUsageSummary } from '../../core/turn-usage.js';
-import { toolErrorEndLabel, usageEndLabel, usageLayout, useMessageUsage, useUsageSummary } from './MessageRow.usage.js';
+import { messageTimeTitle, toolErrorEndLabel, usageEndLabel, usageLayout, useMessageUsage, useUsageSummary } from './MessageRow.usage.js';
 /**
  * @module MessageRow
  *
@@ -66,7 +66,8 @@ import { useExtEventGroups, type ExtEventGroup } from '../hooks/useExtEventGroup
 import { useRunActivity } from '../hooks/useRunActivity.js';
 import { useAnsweredCards } from '../hooks/useAnsweredCards.js';
 import { interleaveMessageBlocks, splitMidRunBlocks, type MessageBlock } from '../message-blocks.js';
-import { useT, useExtEventRendererRegistry } from '../hooks/context.js';
+import { RunTiming } from './RunTiming.js';
+import { useT, useI18n, useExtEventRendererRegistry } from '../hooks/context.js';
 import type { ExtEventRendererRegistry } from '../ext-event-renderer-registry.js';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
 import { SentAttachmentButton } from './SentAttachment.js';
@@ -112,6 +113,7 @@ export interface MessageRowProps {
   onQuestionFormSubmit?: (text: string, answers: Record<string, string | string[]>) => void;
   /** Live cards belong to the host, not persisted message text or tool results. */
   approvalCards?: readonly ApprovalCardProps[];
+  approvalConversationId?: string | null | undefined;
   projectFileNames?: Set<string>;
   onRequestOpenFile?: (name: string) => void;
   /** The person asked to retry a failed tool call. Omit for no retry button. */
@@ -171,16 +173,18 @@ type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
 /** One "Done · 6m 29s · $0.41 · total $2.50" line from reported usage, never estimated (the total is
  * left off when `showTotal` is false). Partial usage stays partial; output tokens are available to
  * assistive technology and in the tooltip. */
-export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks = defaultUsageSummaryHooks }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined }) {
+export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks = defaultUsageSummaryHooks, useI18nHook = useI18n }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined; useI18nHook?: typeof useI18n }) {
   const t = hooks.useT();
-  const label = usageEndLabel({ usage, ...(message === undefined ? {} : { message }), ...(awaitingAnswer === undefined ? {} : { awaitingAnswer }) });
-  const end = toolErrorEndLabel({ label, ...(message === undefined ? {} : { message }) });
+  const { locale } = useI18nHook();
+  const label = usageEndLabel({ usage, message, awaitingAnswer });
+  const end = toolErrorEndLabel({ label, message });
   const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label: end.key, labelValues: end.values });
   // An empty success summary stays hidden, but a terminal label or token count is useful on its own.
   if (!text && title === undefined && end.key === 'Done') return null;
+  const hoverTitle = [messageTimeTitle({ at: message?.endedAt, locale }), title].filter(Boolean).join(' · ') || undefined;
   const footerText = [t(end.key, end.values), text].filter(Boolean).join(' · ');
   return (
-    <div className="jini-message-usage" title={title} role="note" aria-label={ariaLabel}>
+    <div className="jini-message-usage" title={hoverTitle} role="note" aria-label={ariaLabel}>
       {label === 'Done' ? <span className="jini-message-usage-dot" aria-hidden>●</span> : null}
       {footerText}
     </div>
@@ -224,14 +228,27 @@ function UnavailableServerNotices({ events, t }: { events: readonly AgentEvent[]
     : null)}</>;
 }
 
+/** A run that asked for delete approval but runs without it must not look protected. */
+function UnprotectedDeleteNotice({ events, t }: { events: readonly AgentEvent[]; t: ReturnType<typeof useT> }) {
+  const notice = events.find(event => event.kind === 'status' && event.label === 'native_delete_approval_unsupported');
+  return notice?.kind === 'status' && notice.detail
+    ? <div className="jini-chat-pane__notice" role="status">{t(notice.detail)}</div>
+    : null;
+}
+
+function FullAccessNotice({ events, t }: { events: readonly AgentEvent[] | undefined; t: ReturnType<typeof useT> }) {
+  const access = events?.find(event => event.kind === 'status' && event.label === 'full_cli_access');
+  return access?.kind === 'status' && access.detail ? <div className="jini-chat-pane__notice" role="status">{t(access.detail)}</div> : null;
+}
+
 /** A host status belongs to the run that emitted it, regardless of the current picker selection. */
 function RunContextNotices({ showAccess, events, useTHook = useT }: { showAccess: boolean; events: readonly AgentEvent[] | undefined } & { useTHook?: typeof useT }) {
   const t = useTHook();
-  const access = events?.find(event => event.kind === 'status' && event.label === 'full_cli_access');
   const modelNotApplied = events?.some(event => event.kind === 'status' && event.label === 'model_selection_unapplied');
   return <>
-    {showAccess && access?.kind === 'status' && access.detail ? <div className="jini-chat-pane__notice" role="status">{t(access.detail)}</div> : null}
+    {showAccess ? <FullAccessNotice events={events} t={t} /> : null}
     {modelNotApplied ? <div className="jini-chat-pane__notice" role="status">{t('The agent continued with its current model because the chosen model could not be applied.')}</div> : null}
+    <UnprotectedDeleteNotice events={events ?? []} t={t} />
     <UnavailableServerNotices events={events ?? []} t={t} />
   </>;
 }
@@ -264,7 +281,21 @@ export function AssistantMessageFooter(
 ) {
   const t = useTHook();
   return <>
-      {!pending && !runInProgress ? (
+      {pending || runInProgress ? null : <FinishedMessageDetails {...{ message, visibleContent, renderMessageActions, onFork, t }} />}
+      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
+        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
+      {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
+      <RunTimingDetails events={message.events} inProgress={runInProgress} />
+      {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
+        sending={runSending} sendingLabel={sendingLabel} /> : null}
+  </>;
+}
+
+function FinishedMessageDetails({ message, visibleContent, renderMessageActions, onFork, t }: {
+  message: ChatMessage; visibleContent: string; renderMessageActions: MessageRowProps['renderMessageActions'];
+  onFork: MessageRowProps['onFork']; t: ReturnType<typeof useT>;
+}) {
+  return <>
         <div className="jini-message-actions jini-message-actions--assistant">
           <CopyMessageButton text={visibleContent} label={t('Copy message')} />
           <ForkMessageButton messageId={message.id} onFork={onFork} />
@@ -274,13 +305,7 @@ export function AssistantMessageFooter(
               Feedback stays unbuilt until its storage exists; hosts can add their own controls here. */}
           {renderMessageActions?.(message)}
         </div>
-      ) : null}
-      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
-        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
-      {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
-      <RunTimingDetails events={message.events} inProgress={runInProgress} />
-      {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
-        sending={runSending} sendingLabel={sendingLabel} /> : null}
+    <RunTiming message={message} />
   </>;
 }
 
@@ -305,10 +330,12 @@ export const MessageRow = memo(function MessageRow({
   const message = useMemo(() => props.message.events === undefined ? props.message : {
     ...props.message, events: projectAcceptedInputEvents({ events: props.message.events }, answerContexts),
   }, [props.message, answerContexts]);
-  if (message.role === 'user') return <UserMessageRow {...props} message={message} />;
+  const row = message.role === 'user'
+    ? <UserMessageRow {...props} message={message} />
+    : <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />;
   return <>
-    <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />
-    {props.approvalCards?.map(card => <ApprovalCard key={card.card.id} {...card} />)}
+    {row}
+    {props.approvalCards?.map(card => <ApprovalCard key={JSON.stringify([props.approvalConversationId, card.card.id])} {...card} />)}
   </>;
 });
 
@@ -344,13 +371,14 @@ function SentAttachments({ message, onOpen, renderAttachment }: Pick<MessageRowP
 const defaultUserMessageRowHooks = { useT, useAttachmentGallery };
 type UserMessageRowHooks = typeof defaultUserMessageRowHooks;
 
-function UserMessageRow({ message, notice, renderAttachment, renderMessageActions, onFork, hooks = defaultUserMessageRowHooks }: Pick<MessageRowProps, 'message' | 'notice' | 'renderAttachment' | 'renderMessageActions' | 'onFork'> & { hooks?: UserMessageRowHooks | undefined }) {
+function UserMessageRow({ message, notice, renderAttachment, renderMessageActions, onFork, hooks = defaultUserMessageRowHooks, useI18nHook = useI18n }: Pick<MessageRowProps, 'message' | 'notice' | 'renderAttachment' | 'renderMessageActions' | 'onFork'> & { hooks?: UserMessageRowHooks | undefined; useI18nHook?: typeof useI18n }) {
   const t = hooks.useT();
   // Which attachment chip (if any) this row's preview modal is open for. Row-local, not
   // module-level: two attachments in the same message can never be "open" at once, but two
   // different messages opening their own attachments independently is fine and expected.
   // Previous/next steps through this message's images only.
   const gallery = hooks.useAttachmentGallery({ attachments: message.attachments ?? NO_ATTACHMENTS });
+  const { locale } = useI18nHook();
   return (
     <div
       className="jini-message jini-message-user"
@@ -360,7 +388,7 @@ function UserMessageRow({ message, notice, renderAttachment, renderMessageAction
       data-agent-label="A message from the user"
     >
       <SentAttachments message={message} onOpen={gallery.open} renderAttachment={renderAttachment} />
-      <div className="jini-message-content">{message.content}</div>
+      <div className="jini-message-content" title={messageTimeTitle({ at: message.createdAt, locale })}>{message.content}</div>
       {notice ? <div className="jini-message-notice" role="status">{notice}</div> : null}
       <div className="jini-message-actions jini-message-actions--user">
         <CopyMessageButton text={message.content} label={t('Copy message')} />
@@ -412,6 +440,7 @@ type AssistantMessageRowHooks = typeof defaultAssistantMessageRowHooks;
 
 function AssistantMessageRow({
   showAccessNotice = true,
+  notice,
   message,
   usageSummary,
   showUsageTotal,
@@ -458,7 +487,7 @@ function AssistantMessageRow({
     toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
     questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,
-    visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
+    visibleContent, fallback, notice, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,
   }, { report });
   // The lossless fallback keeps the host's text intact; user receipts still own separate rows,
   // in their original receipt order, outside the assistant's actions and usage footer.
@@ -510,7 +539,8 @@ function RunActivityLine({ events, active, startedAt, runKey, isAnsweredCard, se
   const activityLabel = hooks.useRunActivity({ events, active, startedAt, runKey }, { isAnsweredCard });
   // Until the server accepts the start the turn is still on its way: "Thinking…" there read as the
   // model working while the text had not even arrived (owner, 2026-10-27). No timeout.
-  const label = active && sending ? sendingLabel ?? t('Sending…') : continuingRunNotice({ events, active }, {}) ?? activityLabel;
+  const continuing = continuingRunNotice({ events, active }, {});
+  const label = active && sending ? sendingLabel ?? t('Sending…') : continuing === null ? activityLabel : t(continuing);
   if (label === null) return null;
   return (
     <div className="jini-message-pending jini-run-activity" aria-live="off">

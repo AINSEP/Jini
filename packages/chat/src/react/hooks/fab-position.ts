@@ -166,6 +166,21 @@ export interface FabPositionResult {
   isDragging: boolean;
 }
 
+function droppedPosition(live: { right: number; bottom: number }, window: FabPositionInput["viewport"]): StoredFabPosition {
+  // Persist exactly where it was dropped — no edge-snap (see file header). Clamped to
+  // `[0, 1]` here only to keep the *fraction* well-formed; the margin-aware on-screen clamp
+  // happens once, in `style` below, the same way it already did for the vertical axis alone —
+  // so a drop near an edge still ends up fully on-screen after conversion back to pixels, on
+  // this viewport and any other.
+  return {
+    rightFraction: clamp(live.right / window.innerWidth, 0, 1),
+    bottomFraction: clamp(live.bottom / window.innerHeight, 0, 1),
+    // A completed drag-and-drop is exactly the deliberate placement `pinnedByUser` exists to
+    // recognize — see its own doc for what this unlocks in `style` below.
+    pinnedByUser: true,
+  };
+}
+
 /**
  * @param options.dockOpen When the assistant dock/sheet is open, an UNTOUCHED or migrated-legacy
  *   resting spot moves off it so it never sits over the dock's own composer/close controls by
@@ -290,18 +305,7 @@ export function useFabPosition(options: FabPositionInput, _optional: Record<stri
     draggingRef.current = false;
 
     if (live && wasDragging) {
-      // Persist exactly where it was dropped — no edge-snap (see file header). Clamped to
-      // `[0, 1]` here only to keep the *fraction* well-formed; the margin-aware on-screen clamp
-      // happens once, in `style` below, the same way it already did for the vertical axis alone —
-      // so a drop near an edge still ends up fully on-screen after conversion back to pixels, on
-      // this viewport and any other.
-      const next: StoredFabPosition = {
-        rightFraction: clamp(live.right / window.innerWidth, 0, 1),
-        bottomFraction: clamp(live.bottom / window.innerHeight, 0, 1),
-        // A completed drag-and-drop is exactly the deliberate placement `pinnedByUser` exists to
-        // recognize — see its own doc for what this unlocks in `style` below.
-        pinnedByUser: true,
-      };
+      const next = droppedPosition(live, window);
       setPersisted(next);
       writePersisted(next, environment);
     }

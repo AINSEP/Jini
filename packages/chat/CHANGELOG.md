@@ -1,3 +1,13 @@
+## 0.7.56
+
+- Keep ordinary text such as “Training session: 5 sets” and “session: morning” readable in chat history and page messages. A bare session label triggers masking for token-shaped values of at least 16 characters that contain both letters and digits. Explicit credential labels, quoted session keys, and cookie headers retain their existing masking.
+
+## 0.7.55
+
+- Allow hosts to pass text to the chat pane’s send-as-new-message action. The text sends as a new turn or queues behind the active reply and leaves the composer draft and staged files in place.
+
+- Report embedded send callback failures through the shared logger. Chat redaction also masks explicitly labeled session values.
+
 ## 0.7.54
 
 - Restore the dock header selector and add a stable marker for built-in chat headers.

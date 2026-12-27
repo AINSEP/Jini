@@ -192,10 +192,13 @@ test("review #6: repeated private clients deliver, close and release only their 
         // Sentry 11.6's constructor adds log/metric flush listeners even without init().
         // Those client-owned hooks must leave the host's listeners intact and close must
         // release both; init() would also replace the host's async-context strategy.
+
+        // The constructor registers one flush listener even without init(). Closing
+        // must remove it without disturbing the host listeners.
         const listeners = process.listeners("beforeExit");
         assert.deepEqual(listeners.slice(0, baseline.length), baseline);
-        assert.equal(listeners.length, baseline.length + 2);
-        assert.equal(new Set(listeners.slice(baseline.length)).size, 2);
+        assert.equal(listeners.length, baseline.length + 1);
+        assert.equal(new Set(listeners).size, new Set(baseline).size + 1);
         port.reportError({ error: Object.assign(new Error('failure'), { code: `lifecycle-${i}` }), context: { operation: 'fixture.lifecycle' } });
       } finally { await dispose(); }
       assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.tags['error.code']), [`lifecycle-${i}`]);
@@ -293,6 +296,7 @@ test("an error reported inside an operation's run() is attached to it; a non-Err
 });
 
 test("a broken SDK call inside reportError never throws, and a failing close is swallowed", async () => {
+  const baseline = process.listeners("beforeExit");
   const { transport } = recordingTransport();
   const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
   const hostile = new Error("x");
@@ -300,7 +304,13 @@ test("a broken SDK call inside reportError never throws, and a failing close is 
   assert.doesNotThrow(() => port.reportError({ error: hostile, context: { operation: "x" } }));
   const close = vi.spyOn(NodeClient.prototype, "close").mockRejectedValueOnce(new Error("close failed"));
   let calls = 0;
-  try { await dispose(); calls = close.mock.calls.length; } finally { close.mockRestore(); }
+  try { await dispose(); calls = close.mock.calls.length; } finally {
+    const client = close.mock.contexts[0] as NodeClient | undefined;
+    close.mockRestore();
+    // The rejected mock skipped SDK teardown, including its process hook.
+    await client?.close(2_000);
+  }
+  assert.deepEqual(process.listeners("beforeExit"), baseline);
   assert.equal(calls, 1);
 });
 

@@ -2,7 +2,7 @@
 // Table, column and function access is decided by the SQLite authorizer.
 const whitespace = /[ \t\n\r\f\uFEFF]/;
 const word = /[A-Za-z0-9_$\u0080-\uFFFF]+/y;
-const forms = new Set(["SELECT", "INSERT", "UPDATE", "DELETE", "VALUES", "REPLACE"]);
+const forms: ReadonlySet<string> = new Set(["SELECT", "INSERT", "UPDATE", "DELETE", "VALUES", "REPLACE"]);
 
 function through(sql: string, start: number, delimiter: string): number {
   const end = sql.indexOf(delimiter, start);

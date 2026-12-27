@@ -5,9 +5,11 @@ import { VALUE_OPENERS } from "@jini-ai/core/redaction";
  *  this file's header's Must NOT change list for why a bare prose colon (`password: must be...`)
  *  is deliberately excluded from all three shapes below. */
 export const LABELED_SECRET_LABELS =
-  "password|passwd|pwd|secret|client_secret|api_key|apikey|access_token|refresh_token|id_token|auth_token|token|private_key|secret_access_key|signing_secret|webhook_secret";
+  "password|passwd|pwd|passphrase|passcode|secret|client_secret|client[-_]?key|secret[-_]?key|access[-_]?key|api_key|apikey|access_token|refresh_token|id_token|auth_token|token|private_key|secret_access_key|signing_secret|webhook_secret";
 
-export const AUTH_HEADER_NAMES = "(?:proxy-)?authorization|api-key|x-(?:[a-z0-9]+-)*(?:auth(?:orization)?|key|token|secret|credential)";
+// The segment counts are bounded: some rules may start at any `x-` inside a long dashed run, and an
+// unbounded repeat would rescan the rest of the run from each one.
+export const AUTH_HEADER_NAMES = "(?:proxy-)?authorization|api-key|x-(?:[a-z0-9]{1,64}-){0,16}(?:auth(?:orization)?|key|token|secret|credential)";
 export const AUTH_SCHEMES = "Bearer|Basic|Token|Digest|ApiKey";
 
 /** Where a label starts and its separator ends: groups 1 and 2 of every assignment rule. A `wrapped`
@@ -24,11 +26,17 @@ export interface NamedStart {
 
 export const WHOLE_NAME: NamedStart = { start: String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`, flags: "gi" };
 
+// Any name ending in `session`, and a session ID, takes the same value forms as an ordinary
+// assignment, short values included. Only the session ID form needs a left boundary.
+export const SESSION_START: NamedStart = {
+  start: String.raw`((?<![\w.-])session_?id(?:\\?["'])?|session(?:\\?["'])?)(\s*[:=]\s*)`, flags: "gi",
+};
+
 // `dbPassword`, `clientSecret`, `DBPassword`: a label that is the last step of a camel-case name. The case is the
 // boundary, so these rules run without `i`. Paging and tokenizer names (`nextPageToken`) are not credentials.
 export const CAMEL_NAME = String.raw`(?:(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))` +
   String.raw`(?!(?<=[Nn]ext|[Pp]rev|[Pp]revious|[Pp]age|[Cc]ontinuation|[Ss]ync|[Rr]esume|[Ss]top|[Pp]ad|[Ee]os|[Bb]os|[Uu]nk|[Ss]ep|[Cc]ls|[Mm]ax|[Mm]in)Token)` +
-  "(?:Password|Passwd|Pwd|Secret|Token|ApiKey|APIKey|AccessKey|PrivateKey)";
+  "(?:Password|Passwd|Pwd|Passphrase|Passcode|Secret|SecretKey|ClientKey|Token|ApiKey|APIKey|AccessKey|PrivateKey)";
 export const CAMEL_CLOSED = String.raw`(${CAMEL_NAME}(?:\\?["'])?)(\s*[:=]\s*)`;
 // Quoted values inside brackets (`={"x"}`, `: ["a", "b"]`), after any label or header name. The name may
 // be a quoted key. A cookie under a key is taken from a bare quoted string too: its own rule stops there.

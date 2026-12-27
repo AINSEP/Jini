@@ -320,7 +320,8 @@ function PreviewBody({ preview, controller }: { preview: LibraryPreviewState; co
     // Not a sandboxed iframe: Chrome shows "This page has been blocked" for a PDF inside
     // `sandbox=""` (seen 2026-10-18). `<object>` hands the bytes to the browser's own PDF viewer;
     // the host serves a named inline PDF, or the hook types its fallback blob as `application/pdf`. The
-    // fallback shows when the browser has no inline PDF viewer.
+    // fallback shows when the browser has no inline PDF viewer. Explicit media typing keeps
+    // the blob in the PDF viewer even when the response uses a generic content type.
     return (
       <object className="jini-library-preview-frame jini-library-preview-pdf" title={name} type="application/pdf" data={preview.pdfUrl}>
         <p className="jini-library-preview-none">{t("No preview for this file type. Download it to open it.")}</p>

@@ -224,11 +224,10 @@ async function drainCapped({ s, reader, controller }: {
       chunks.push(value);
     }
   } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // reader already closed / errored — nothing to release
-    }
+    // A pending cancel must not delay refusal. The ignored rejection covers a
+    // reader already closed / errored — nothing to release from the upstream body.
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
   return Buffer.concat(chunks);
 }
@@ -249,6 +248,14 @@ async function readBodyCapped({ s, response, controller }: {
   return Buffer.from(ab);
 }
 
+function discardUnread(response: Response | undefined, controller: AbortController): void {
+  if (!response?.body || response.bodyUsed) return;
+  controller.abort();
+  // Discard HTTP errors even for transports that ignore abort. Successful responses
+  // refused on type or size must remain undisturbed, so rely on the signal for those.
+  if (!response.ok) void response.body.cancel().catch(() => undefined);
+}
+
 async function fetchAndStore({ s, rawUrl, key }: {
   s: AssetCacheState;
   rawUrl: string;
@@ -258,8 +265,8 @@ async function fetchAndStore({ s, rawUrl, key }: {
   const url = assertSafePublicUrl(rawUrl);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response: Response | undefined;
   try {
-    let response: Response;
     try {
       // `dispatcher` carries the connection-time SSRF guard. It is an undici
       // extension of RequestInit; attach it at runtime to avoid the
@@ -287,6 +294,8 @@ async function fetchAndStore({ s, rawUrl, key }: {
     return result;
   } finally {
     clearTimeout(timer);
+    // Validation can refuse the headers before a reader owns the response.
+    discardUnread(response, controller);
   }
 }
 

@@ -3,6 +3,7 @@ import { useT } from '../hooks/context.js';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
 import { useAttachmentGallery, type AttachmentGalleryController } from './AttachmentGallery.hooks.js';
 import { FolderChips } from './FolderChips.js';
+import { Icon } from './Icon.js';
 import type { MessageRowProps } from './MessageRow.js';
 import { SentAttachmentButton } from './SentAttachment.js';
 
@@ -54,12 +55,12 @@ function renderQueuedMessageActions({ prompt, legacyReceipt, legacyStatus, t }: 
       title={t('Cancel queued message')} onClick={() => prompt.onCancel()}>{t('Cancel')}</button>}
     <button type="button" className="jini-message-queue-action" aria-label={sendLabel} title={sendLabel}
       disabled={prompt.disabled || prompt.busy || !prompt.onSendNow} onClick={prompt.onSendNow}>
-      <span aria-hidden="true">↑</span>
+      <Icon name="arrow-up" />
     </button>
     {/* Removal stays available during cancellation; the queue coordinator owns that race. */}
     <button type="button" className="jini-message-queue-action" aria-label={t('Remove queued message')}
       title={t('Remove queued message')} onClick={() => prompt.onCancel()}>
-      <span aria-hidden="true">×</span>
+      <Icon name="close" />
     </button>
   </div>;
 }

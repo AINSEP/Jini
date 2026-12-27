@@ -80,3 +80,45 @@ describe("redactSecretShapes — code-aware static escape decoding", () => {
     expect(pattern.lastIndex).toBe(5);
   });
 });
+
+it.each([
+  ['session=short', 'session=[REDACTED:labeled_secret]'],
+  ['session: short', 'session: [REDACTED:labeled_secret]'],
+  ['Training session: 5 sets', 'Training session: [REDACTED:labeled_secret] sets'],
+  ['session: morning', 'session: [REDACTED:labeled_secret]'],
+  ['session: telecommunications', 'session: [REDACTED:labeled_secret]'],
+  ['session: 1234567890123456', 'session: [REDACTED:labeled_secret]'],
+  [`session=${value}`, 'session=[REDACTED:labeled_secret]'],
+  [`session: "${value}"`, 'session: "[REDACTED:labeled_secret]"'],
+  ['{"session":"short"}', '{"session":"[REDACTED:labeled_secret]"}'],
+  ['sessionid=short', 'sessionid=[REDACTED:labeled_secret]'],
+  ['session_id=short', 'session_id=[REDACTED:labeled_secret]'],
+  ['sessionId=short', 'sessionId=[REDACTED:labeled_secret]'],
+  ['"session_id"="two words"', '"session_id"="[REDACTED:labeled_secret]"'],
+  ['{"sessionId":"two words","status":"ok"}', '{"sessionId":"[REDACTED:labeled_secret]","status":"ok"}'],
+  [String.raw`\"session\":\"two words\"`, String.raw`\"session\":\"[REDACTED:labeled_secret]\"`],
+  ['desk-1 task-2 risk-free task-session=notes', 'desk-1 task-2 risk-free task-session=[REDACTED:labeled_secret]'],
+  ['session=abc123 cookie: xyz', 'session=[REDACTED:labeled_secret] cookie: [REDACTED:auth_header]'],
+  ['Request failed desk-1 session="fixture value"', 'Request failed desk-1 session="[REDACTED:labeled_secret]"'],
+  ["my_session='a b' x-session: c mySession=d", "my_session='[REDACTED:labeled_secret]' x-session: [REDACTED:labeled_secret] mySession=[REDACTED:labeled_secret]"],
+  ['session="cut off value', 'session="[REDACTED:labeled_secret]'],
+  ["session='cut off value", "session='[REDACTED:labeled_secret]"],
+  ['{"user_session":"abc"}', '{"user_session":"[REDACTED:labeled_secret]"}'],
+  ['desk-1 risk-assessment-report task-runner-9000', 'desk-1 risk-assessment-report task-runner-9000'],
+  ['the session expired; sessions: 3, sessionStorage is full', 'the session expired; sessions: 3, sessionStorage is full'],
+  ['const session = await getSession(req)', 'const session = await getSession(req)'],
+])('recognises explicit session labels %#', (text, expected) => {
+  const masked = text === expected ? 0 : expected.split("[REDACTED:").length - 1;
+  expect(strict(text)).toEqual({ text: expected, redactions: masked });
+  expect(strict(expected)).toEqual({ text: expected, redactions: 0 });
+});
+
+// Synthetic value. A session name must not consume the next label and expose what it introduces.
+it.each(['api_key:', 'password:', 'token:', 'dbPassword:', 'client secret:', 'session:', 'headers.apiKey ='])(
+  'still masks the value of a label that follows a session name %#', label => {
+    for (const keepPlaceholders of [false, true]) {
+      const text = `user_session: ${label} abcd1234efgh5678`;
+      expect(redactSecretShapes({ text, policy: { keepPlaceholders } }).text).not.toContain('abcd1234');
+    }
+  },
+);

@@ -13,8 +13,9 @@
  * simplify, because a readiness probe that stops probing still answers `200`. Ownership by the base,
  * borrowing by features, is what makes the feature set genuinely independent.
  */
-import type { PersonalCliToolsSettings } from '@jini-ai/daemon/chat-settings';
+import type { PersonalCliToolsSettings, SqliteDurabilitySettings } from '@jini-ai/daemon/chat-settings';
 import { createPersonalCliToolsSetting } from './personal-cli-tools.js';
+import { createSqliteDurabilitySetting } from './sqlite-durability.js';
 import { createDispatchedRuns } from './shutdown/dispatched-runs.js';
 import { createSqlitePeerTurnStore } from '@jini-ai/daemon/live-chat/node';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
@@ -47,6 +48,7 @@ import {
   type ToolExecutor,
   type ToolResultMediaStoreOptions,
 } from '@jini-ai/daemon';
+import { createStartupStepRecorder } from '@jini-ai/observability/server';
 import { openSqliteEventLog } from '@jini-ai/daemon/store/event-log/sqlite';
 import { createConsoleLogger, type Clock, type Logger } from '@jini-ai/core/primitives';
 import { redactSecrets } from '@jini-ai/core/redaction';
@@ -59,7 +61,9 @@ export type JiniKernelStorage =
    * (`daemonDb`, `toolCatalog`) cannot be activated against it. */
   | { readonly kind: 'memory' }
   /** `<dataDir>/events.db` + `<dataDir>/journal.db`. The directory must already exist. */
-  | { readonly kind: 'sqlite'; readonly dataDir: string; readonly open: SqliteSyncOpener };
+  | { readonly kind: 'sqlite'; readonly dataDir: string; readonly open: SqliteSyncOpener;
+      /** Starting `PRAGMA synchronous` level, default `full`; a level the user has stored wins. */
+      readonly synchronous?: 'full' | 'normal' };
 
 /** The raw sqlite handle and its path, borrowed by `health`/`daemonDb`/`toolCatalog`. */
 export interface KernelSqliteAccess {
@@ -86,6 +90,8 @@ export interface JiniKernelBase {
   readonly registry: ToolRegistry;
   readonly toolExecutor: ToolExecutor;
   readonly personalCliTools?: PersonalCliToolsSettings;
+  /** The stored database durability level; absent under memory storage. */
+  readonly sqliteDurability?: SqliteDurabilitySettings;
   /** The store `options.lifecycle.toolResultMedia` saves screenshots to, so the runs feature serves the same objects. */
   readonly toolResultMedia?: ToolResultMediaStoreOptions;
   /** `null` under memory storage. Owned here; features borrow and must never close it. */
@@ -150,6 +156,17 @@ function tracedIfConfigured(
   return { lifecycle: traced, disposeTracing: traced.dispose };
 }
 
+async function initializeKernelLifecycle(input: Parameters<typeof tracedIfConfigured>[0]) {
+  const result = tracedIfConfigured(input);
+  try {
+    await result.lifecycle.rehydrate({}, { reporter: input.errors?.reporter });
+    return result;
+  } catch (error) {
+    try { result.disposeTracing(); } catch { /* Keep the boot failure. */ }
+    throw error;
+  }
+}
+
 async function closeFailedAcquisition(
   { featureConnection, opened }: { featureConnection: SqliteDb | undefined; opened: readonly ClosableEventLog[] },
   { agentRuntime, disposeTracing }: { agentRuntime?: NativeAgentRuntime | undefined; disposeTracing?: () => void } = {},
@@ -163,11 +180,11 @@ async function closeFailedAcquisition(
 
 /** Say why a CLI's optional flags are off, through the logger the agent executor also uses. */
 function capabilityProbeWarning({ logger = createConsoleLogger({ prefix: '[agent-executor]' }) }: { logger?: Pick<Logger, 'warn'> | undefined }) {
-  return ({ agentId, reason, exitCode, detail, retryAfterMs }: CapabilityProbeFailure): void => {
+  return ({ agentId, reason, exitCode, detail }: CapabilityProbeFailure): void => {
     const why = exitCode === undefined ? reason : `${reason} ${exitCode}`;
     logger.warn({
       message: redactSecrets({
-        input: `${agentId}: the --help capability probe failed (${why}: ${detail}). Optional CLI flags stay off; a run after ${retryAfterMs / 1000}s probes again.`,
+        input: `${agentId}: the --help capability probe failed (${why}: ${detail}). Its optional flags are unknown; the next run probes again.`,
       }),
     });
   };
@@ -198,6 +215,7 @@ interface KernelStorageHandles {
   disposeTracing: () => void;
   journal: ReturnType<typeof createRunByteJournal>;
   sqlite: KernelSqliteAccess | null;
+  sqliteDurability: SqliteDurabilitySettings | undefined;
 }
 
 function createKernelLifecycle(
@@ -215,18 +233,20 @@ function createKernelLifecycle(
 }
 
 function eventLogOpener(
-  { options, sqliteStorage, opened }: {
+  { options, sqliteStorage, opened, connections }: {
     options: CreateJiniKernelBaseOptions; sqliteStorage: Extract<JiniKernelStorage, { kind: 'sqlite' }> | null;
-    opened: ClosableEventLog[];
+    opened: ClosableEventLog[]; connections: SqliteDb[];
   },
   { observability }: { observability?: NativeSqliteObservability | undefined } = {},
 ): (path: string | null) => ClosableEventLog {
   return path => {
     const log = path === null || !sqliteStorage ? createInMemoryEventLog({}) : openSqliteEventLog({
       file: path, clock: options.osPorts.clock,
-      open: (file, settings) => observeNativeSqlite({
-        db: sqliteStorage.open(file, settings), tables: ['jini_event_log_runs', 'jini_event_log_entries'],
-      }, { observability }),
+      open: (file, settings) => {
+        const db = sqliteStorage.open(file, settings);
+        connections.push(db);
+        return observeNativeSqlite({ db, tables: ['jini_event_log_runs', 'jini_event_log_entries'] }, { observability });
+      },
     });
     opened.push(log);
     return log;
@@ -253,9 +273,11 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
   // near-identical cleanup is how one of them eventually drifts and starts leaking.
   const opened: ClosableEventLog[] = [];
   const sqliteObservability = kernelSqliteObservability(options);
-  const openEventLog = eventLogOpener({ options, sqliteStorage, opened }, { observability: sqliteObservability });
+  const connections: SqliteDb[] = [];
+  const openEventLog = eventLogOpener({ options, sqliteStorage, opened, connections }, { observability: sqliteObservability });
   let sqlite: KernelSqliteAccess | null = null;
   let featureConnection: SqliteDb | undefined;
+  let sqliteDurability: SqliteDurabilitySettings | undefined;
   try {
     const eventLog = openEventLog(eventsDbPath);
     // Gap 1's byte journal gets its own store, deliberately separate from `eventLog`: that log
@@ -274,12 +296,15 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
         db: featureConnection, tables: ['jini_event_log_runs', 'jini_event_log_entries', 'tool_catalog'],
       }, { observability: sqliteObservability });
       sqlite = { connection, eventsDbPath, dataDir };
+      connections.push(featureConnection);
+      sqliteDurability = createSqliteDurabilitySetting({ sqlite: featureConnection, connections }, { initial: sqliteStorage.synchronous });
     }
 
     const journal = createRunByteJournal({ eventLog: journalEventLog });
-    const { lifecycle, disposeTracing } = tracedIfConfigured({ lifecycle: createKernelLifecycle({ eventLog, options }), aiTrace: options.aiTrace, errors: options.errors });
-    await lifecycle.rehydrate({});
-    return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
+    const { lifecycle, disposeTracing } = await initializeKernelLifecycle({
+      lifecycle: createKernelLifecycle({ eventLog, options }), aiTrace: options.aiTrace, errors: options.errors,
+    });
+    return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite, sqliteDurability };
   } catch (error) {
     await closeFailedAcquisition({ featureConnection, opened });
     throw error;
@@ -287,10 +312,11 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
 }
 
 function bindKernelExecutor(
-  { osPorts, hostedRuntime, services, journal, cliIsolation }: {
+  { osPorts, hostedRuntime, services, journal, cliIsolation, observability }: {
     osPorts: KernelOsPorts; hostedRuntime: ReturnType<typeof createKernelAgentRuntime>;
     services: DaemonRunServices; journal: KernelStorageHandles['journal'];
     cliIsolation: NonNullable<Parameters<typeof createAgentExecutor>[1]>['cliIsolation'];
+    observability: RouteErrorPorts['observability'] | undefined;
   },
   _optional: Record<string, never> = {},
 ): AgentExecutor {
@@ -298,11 +324,13 @@ function bindKernelExecutor(
   // The preset binds the host's injected OS ports unless the caller supplies a whole runtime.
   const {
     runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts }),
-    bindAgentRuntime, ...executorOptions
+    bindAgentRuntime, startupSpanSink, ...executorOptions
   } = configured;
   const binding: AgentRuntimePort = createAgentRuntimeBindings({ runtime: agentRuntime });
   const decorated = bindAgentRuntime?.({ runtime: agentRuntime, binding }, bindingOptions);
+  const startup = startupSpanSink ?? (observability?.recordFinished ? createStartupStepRecorder({ port: observability, now: Date.now }) : undefined);
   return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: decorated ?? binding }, {
+    ...(startup === undefined ? {} : { startupSpanSink: startup }),
     ...executorOptions, ...(cliIsolation === undefined ? {} : { cliIsolation }), journal, classifyFailure: classifyRunFailureForRetry,
   });
 }
@@ -399,7 +427,7 @@ function bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlit
     closeLiveChats: async input => { await executor.closeLiveChats?.(input); },
   });
   const executor = bindKernelExecutor({
-    osPorts: options.osPorts, hostedRuntime, services, journal,
+    osPorts: options.osPorts, hostedRuntime, services, journal, observability: options.errors?.observability,
     cliIsolation: personalCliTools ? () => personalCliTools.get().enabled ? 'inherit-user' : 'app' : configured,
   });
   return { executor, personalCliTools };
@@ -412,7 +440,7 @@ function bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlit
  */
 export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions): Promise<JiniKernelBase> {
   const storage = await openKernelStorage({ options });
-  const { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite } = storage;
+  const { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite, sqliteDurability } = storage;
   let agentRuntime: NativeAgentRuntime | undefined;
   try {
     const hostedRuntime = createKernelAgentRuntime({ options });
@@ -429,6 +457,7 @@ export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions)
     return {
       eventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
       ...(personalCliTools ? { personalCliTools } : {}),
+      ...(sqliteDurability ? { sqliteDurability } : {}),
       registry: services.registry,
       toolExecutor: services.toolExecutor,
       ...(toolResultMedia === undefined ? {} : { toolResultMedia }),

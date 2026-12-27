@@ -53,7 +53,7 @@ export interface LibraryPreviewState {
   readonly text: string | null;
   /** Safe HTML (raw HTML off) for Markdown — rendered only inside a scriptless sandboxed frame. */
   readonly html: string | null;
-  /** URL for the browser’s built-in PDF viewer. */
+  /** URL for the browser’s built-in PDF viewer. The host may serve a named inline PDF. The fallback is a `blob:` URL typed `application/pdf`. */
   readonly pdfUrl: string | null;
   readonly truncated: boolean;
 }

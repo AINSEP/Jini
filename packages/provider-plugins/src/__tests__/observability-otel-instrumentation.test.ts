@@ -215,7 +215,7 @@ describe("trackFetch", () => {
  it("records a rejected call by error type and message, with no URL path in its name or attributes, and rethrows it", async () => {
   const exporter = new InMemorySpanExporter();
   const fetch = async (_input: unknown) => { throw Object.assign(new Error("connect to https://api.example.com/secret failed"), { code: "ECONNREFUSED" }); };
-  await expect(trackFetch({ fetch, observability: createPort(CONFIG, exporter, { includeExceptionText: true }) })("https://api.example.com/secret")).rejects.toThrow("connect");
+  await expect(trackFetch({ fetch, observability: createPort(CONFIG, exporter) })("https://api.example.com/secret")).rejects.toThrow("connect");
   const [span] = exporter.getFinishedSpans();
   expect(span?.attributes["error.type"]).toBe("ECONNREFUSED");
   expect(span!.status.code).toBe("error");

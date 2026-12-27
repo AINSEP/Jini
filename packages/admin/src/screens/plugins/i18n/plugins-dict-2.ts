@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_2: Record<string, Record<string, string>> = {
     "Move to trash": "Pindahkan ke Sampah",
     "This plugin is already in the Trash. Restore or delete it there first.": "Plugin ini sudah ada di Sampah. Pulihkan atau hapus di sana terlebih dahulu.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Ini menghapusnya dari semua ruang kerja di situs ini. Anda dapat memulihkannya dari Sampah selama 60 hari.",
+    "Move \"{name}\" to trash?": "Pindahkan \"{name}\" ke Sampah?",
     "Inspect package files": "Periksa berkas paket",
     Plugins: "Plugin",
     "Loading plugins…": "Memuat plugin…",

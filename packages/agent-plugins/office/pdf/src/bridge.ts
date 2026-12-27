@@ -1,4 +1,4 @@
-import type { PdfBridge, PdfSigningDraft, PdfSigningSuggestion } from '@jini-ai/office/pdf';
+import type { PdfBridge, PdfFindMatch, PdfFindResult, PdfSigningDraft, PdfSigningSuggestion } from '@jini-ai/office/pdf';
 
 export type PdfTransport = {
   invoke<Output>(id: string, input: unknown): Promise<Output>;
@@ -9,7 +9,11 @@ export type PdfTransport = {
 export function createPdfBridge({ invoke, onChanged, onViewChanged }: PdfTransport): PdfBridge {
   return {
     open: (input) => invoke('pdf.open', input),
-    find: (input) => invoke('pdf.find_text', input),
+    find: async (input) => {
+      const result = await invoke<PdfFindResult | PdfFindMatch[]>('pdf.find_text', input);
+      // A plugin can still be connected to a host that returns the previous array shape.
+      return Array.isArray(result) ? result : result.matches;
+    },
     view: (input) => invoke('pdf.set_view', input),
     viewState: (input) => invoke('pdf.view_state', input),
     startSigning: (input) => invoke('pdf.start_signing', input),

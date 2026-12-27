@@ -48,6 +48,20 @@ describe('fan-out preserves destination capture policies', () => {
     expect(full.events.at(-1)).toMatchObject({ error: { failure: { stderrTail: 'orchard-marker' } } });
   });
 
+  it('reports a tool still waiting on its result, under the same capture policy', () => {
+    const recorded = createRecordingAiTraceSink();
+    const started: unknown[] = [];
+    const sink = createFanOutAiTraceSink({ sinks: [{ ...recorded, toolStarted: call => started.push(call) }] });
+    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { capture: 'full' });
+    recorder.observe({ type: 'tool_use', id: 'choice', name: 'ask_choice', input: { question: 'orchard-marker' } });
+    expect(started).toMatchObject([{ kind: 'tool_call', name: 'ask_choice', endedAt: null, output: null, isError: false }]);
+    expect(JSON.stringify(started)).not.toContain('orchard-marker');
+    expect(recorded.events.filter(event => event.kind === 'tool_call')).toEqual([]);
+    recorder.observe({ type: 'tool_result', toolUseId: 'choice', content: 'yes', isError: false });
+    const finished = recorded.events.filter(event => event.kind === 'tool_call');
+    expect(finished).toMatchObject([{ toolCallId: (started[0] as { toolCallId: string }).toolCallId }]);
+  });
+
   it('keeps payload byte sizes when the text itself is stripped', () => {
     const limited = createRecordingAiTraceSink();
     const sink = createFanOutAiTraceSink({ sinks: [limited] });

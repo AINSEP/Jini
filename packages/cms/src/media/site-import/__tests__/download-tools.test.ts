@@ -18,6 +18,7 @@ function fixture({ onlyScope, allowedMime = ['image/png'], body = Uint8Array.of(
   const contentScan = vi.fn(async () => {});
   const confirm = vi.fn<DownloadBindings['confirm']>().mockResolvedValue({ confirmed: true });
   const refresh = vi.fn(async () => {});
+  const onRefreshError = vi.fn<NonNullable<DownloadBindings['onRefreshError']>>();
   const transfer = vi.fn();
   const bindings: DownloadBindings = {
     policy: { authorize: () => 'allow' }, confirm,
@@ -32,11 +33,11 @@ function fixture({ onlyScope, allowedMime = ['image/png'], body = Uint8Array.of(
       for await (const chunk of chunks) byteLength += chunk.length;
       return consume({ path: '/private/staged', root: '/private', byteLength, sha256: 'hash', contentType: mime, async *openChunks() {} });
     },
-    ...(http ? { http } : {}), onSaved: refresh,
+    ...(http ? { http } : {}), onSaved: refresh, onRefreshError,
   };
   const registrations = createDownloadToolRegistrations(bindings);
   const handler = registrations.find(tool => tool.descriptor.id === 'download.save')!.handler;
-  return { registrations, handler, confirm, publish, refresh, transfer, contentScan, setRevision: () => { revision = '2'; }, setMime: (value: string) => { mime = value; } };
+  return { registrations, handler, confirm, publish, refresh, onRefreshError, transfer, contentScan, setRevision: () => { revision = '2'; }, setMime: (value: string) => { mime = value; } };
 }
 
 it('publishes a validated authored example for every download command', () => {
@@ -99,6 +100,16 @@ it('publishes a collision-safe name only after scan and emits one post-commit re
   expect(contentScan.mock.invocationCallOrder[0]).toBeLessThan(publish.mock.invocationCallOrder[0]!);
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(refresh.mock.invocationCallOrder[0]).toBeGreaterThan(publish.mock.invocationCallOrder[1]!);
+});
+
+it('passes the typed refresh failure to host diagnostics and keeps the saved receipt', async () => {
+  const { handler, refresh, onRefreshError } = fixture();
+  const error = Object.assign(new Error('Index temporarily unavailable'), { code: 'INDEX_UNAVAILABLE' });
+  refresh.mockRejectedValueOnce(error);
+  onRefreshError.mockRejectedValueOnce(new Error('Diagnostics unavailable'));
+  await expect(handler(ctx())).resolves.toMatchObject({ id: 'item-1' });
+  expect(onRefreshError).toHaveBeenCalledExactlyOnceWith({ error });
+  expect(onRefreshError.mock.calls[0]?.[0].error).toBe(error);
 });
 
 function withName(name: string): ToolExecutionContext {

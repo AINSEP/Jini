@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
-import { isTimingMs, RUN_TIMING_EVENT, timingRecord, type RunTiming, type ToolTiming } from '../../core/run-timing.js';
+import { isTimingMs, RUN_ATTEMPT_TIMING_EVENT, timingRecord, type RunTiming, type ToolTiming } from '../../core/run-timing.js';
 
 function wireRecord(raw: string): Record<string, unknown> | undefined {
   try { return timingRecord(JSON.parse(raw)); }
@@ -74,7 +74,7 @@ export function collectRunTiming({ runId, queuedAt }: { runId: string; queuedAt:
       ...(firstTokenAt === undefined ? {} : { firstTokenAt }),
       ...(approvalWaitMs === undefined ? {} : { approvalWaitMs }),
     };
-    return { kind: 'ext', name: RUN_TIMING_EVENT, data: timing };
+    return { kind: 'ext', name: RUN_ATTEMPT_TIMING_EVENT, data: timing };
   }
 
   function observeAgent(event: AgentEvent | undefined, payload: Record<string, unknown> | undefined, at: number): void {

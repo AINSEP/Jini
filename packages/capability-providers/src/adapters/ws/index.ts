@@ -129,19 +129,25 @@ export class WebSocketRealtimeProvider implements RealtimeProvider {
         this.socketsFor(message.channel).add(socket);
       } else {
         subscribedChannels.delete(message.channel);
-        this.socketsByChannel.get(message.channel)?.delete(socket);
+        this.removeSocket(message.channel, socket);
       }
     } });
 
     socket.on({ event: 'close', listener: () => {
       for (const channel of subscribedChannels) {
-        this.socketsByChannel.get(channel)?.delete(socket);
+        this.removeSocket(channel, socket);
       }
+      subscribedChannels.clear();
     } });
 
     // `ws` always follows an 'error' with a 'close' for the same socket, which already
     // performs the subscription cleanup above; there is nothing additional to do here beyond reporting.
     socket.on({ event: 'error', listener: error => this.reportFailure({ error, step: 'Handle realtime socket error' }) });
+  }
+
+  private removeSocket(channel: string, socket: RealtimeWebSocketLike): void {
+    const sockets = this.socketsByChannel.get(channel);
+    if (sockets?.delete(socket) && sockets.size === 0) this.socketsByChannel.delete(channel);
   }
 
   private socketsFor(channel: string): Set<RealtimeWebSocketLike> {
@@ -186,8 +192,9 @@ export class WebSocketRealtimeProvider implements RealtimeProvider {
     return () => {
       if (unsubscribed) return;
       unsubscribed = true;
-      handlers.delete(subscription as RealtimeHandler);
-      if (handlers.size === 0) this.handlersByChannel.delete(channel);
+      if (handlers.delete(subscription as RealtimeHandler) && handlers.size === 0) {
+        this.handlersByChannel.delete(channel);
+      }
     };
   }
 }

@@ -1,18 +1,38 @@
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { auditSubpathIsolation } from '../check-subpath-isolation.js';
-import { checkPackageLayers } from '../check-package-layers.js';
+import type { auditSubpathIsolation } from '../check-subpath-isolation.js';
+import type { checkPackageLayers } from '../check-package-layers.js';
 import { assertPackedExports } from '../lib/packed-exports.js';
 
 describe('fetch-query optional adapter isolation', () => {
   // A whole-repo import-closure audit plus a whole-repo layer scan: 50s under a parallel
   // workspace run, far past Vitest's 5s default.
-  it('keeps TanStack out of the default runtime closure while the optional entry reaches it', () => {
+  it('keeps TanStack out of the default runtime closure while the optional entry reaches it', async () => {
     // Use the repository's AST import-closure owner, including transitive imports;
     // checking only index.ts would miss a hidden SDK import in a re-exported helper.
     const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
-    const audit = auditSubpathIsolation({ repoRoot });
+    // Run both synchronous scans outside the test worker so progress replies can be read.
+    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
+      import { auditSubpathIsolation } from './scripts/check-subpath-isolation.ts';
+      import { checkPackageLayers } from './scripts/check-package-layers.ts';
+      const repoRoot = process.cwd();
+      const { closures, findings } = auditSubpathIsolation({ repoRoot });
+      const relevant = ({ package: pkg, subpath }) =>
+        (pkg === '@jini-ai/ui' && subpath.startsWith('./fetch-query')) || (pkg === '@jini-ai/core' && subpath === './fetch');
+      const layerFindings = checkPackageLayers({ repoRoot }, { injection: false }).filter(finding =>
+        finding.file.startsWith('packages/core/src/fetch/') || finding.file.startsWith('packages/ui/src/features/panel-kit/fetch-query/'));
+      process.stdout.write(JSON.stringify({
+        audit: { closures: closures.filter(relevant), findings: findings.filter(relevant) },
+        layerFindings,
+      }));
+    `], { cwd: repoRoot, encoding: 'utf8', timeout: 115_000 });
+    const { audit, layerFindings } = JSON.parse(stdout) as {
+      audit: ReturnType<typeof auditSubpathIsolation>;
+      layerFindings: ReturnType<typeof checkPackageLayers>;
+    };
     const entry = (subpath: string) => audit.closures.find(closure => closure.package === '@jini-ai/ui' && closure.subpath === subpath);
     expect(entry('./fetch-query')).toBeDefined();
     expect(entry('./fetch-query')!.dependencies.some(dependency => dependency.startsWith('@tanstack/'))).toBe(false);
@@ -26,8 +46,7 @@ describe('fetch-query optional adapter isolation', () => {
     expect(entry('./fetch-query')!.files).toContain('packages/core/src/fetch/cache.ts');
     expect(entry('./fetch-query/tanstack')!.files).toContain('packages/core/src/fetch/cache.ts');
     expect(audit.findings.filter(finding => finding.package === '@jini-ai/core' && finding.subpath === './fetch')).toEqual([]);
-    expect(checkPackageLayers({ repoRoot }, { injection: false }).filter(finding =>
-      finding.file.startsWith('packages/core/src/fetch/') || finding.file.startsWith('packages/ui/src/features/panel-kit/fetch-query/'))).toEqual([]);
+    expect(layerFindings).toEqual([]);
   }, 120_000);
 
   it('publishes a universal fetch entry with both runtime and declaration targets required by the packed-exports guard', () => {

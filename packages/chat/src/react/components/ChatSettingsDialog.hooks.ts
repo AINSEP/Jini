@@ -93,7 +93,7 @@ export interface ChatSettingsHostTab {
   switches: readonly ChatSettingsHostSwitch[];
 }
 
-/** The chat settings dialog's tabs. */
+/** The chat settings dialog's tabs. A host can add more to these built-in ones. */
 export type ChatSettingsTab = 'display' | 'permissions' | 'behavior';
 const TAB_LABELS: Record<ChatSettingsTab, string> = { display: 'Display', permissions: 'Agent permissions', behavior: 'Agent behavior' };
 
@@ -130,7 +130,7 @@ export function useChatSettingsView(required: {
   const hostTabs = uniqueHostTabs(required.hostTabs ?? []);
   const tabs = settingsTabs({ behavior: [alwaysOn, multipleAgents, historyCompaction, stopOnExit, memory, behaviorRow].some(Boolean),
     hostTabs, t, base: required.agentHandle });
-  return { t, permissions,
+  return { t, permissions, agentHandle: required.agentHandle,
     ...selectedSettingsTab({ tab, tabs, hostTabs }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
     display: required.displaySections.map(section => ({ ...section,
@@ -203,7 +203,7 @@ function alwaysOnView({ port, t, descriptionId }: { port: ChatAlwaysOnPort | und
 function stopOnExitView({ port, t, descriptionId }: { port: ChatStopOnExitPort | undefined; t: (key: string) => string; descriptionId: string }) {
   if (!port) return undefined;
   const disabled = !!port.busy;
-  return { label: t('Stop AI chat when you exit chat assistant'), checked: !!port.on, disabled, descriptionId,
+  return { label: t('Stop the AI when I close the chat'), checked: !!port.on, disabled, descriptionId,
     description: t('Stops the current reply when you close the chat assistant.'), error: port.error ?? null,
     onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) port.onChange({ on: checked }); } };
 }

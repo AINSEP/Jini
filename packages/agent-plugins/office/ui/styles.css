@@ -218,3 +218,6 @@ button.jini-office-file-title:hover { text-decoration: underline; }
   .jini-office-new span { display: none; }
   .jini-office-filter { padding-inline: var(--jini-space-1, .25rem); }
 }
+
+/* The editor's menu row offers these, so they are not drawn twice. */
+.jini-office-docs-actions > .is-in-menu-row { display: none; }

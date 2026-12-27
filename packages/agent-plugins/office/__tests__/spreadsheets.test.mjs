@@ -361,3 +361,59 @@ test('says when a workbook had too many styles to show, and what that leaves out
   plain.app.destroy();
   reduced.app.destroy();
 });
+
+test('draws the menu row with only the actions that can run, and says what an XLSX export leaves out', async () => {
+  const { window } = new JSDOM(fragment);
+  const root = window.document.querySelector('section');
+  const drawn = [];
+  let removed = 0;
+  const renamed = [];
+  const downloads = [];
+  const snapshot = { title: 'Budget', revision: 2, pending: 0, canUndo: false, workbook: { format: 'xlsx', worksheets: [
+    { name: 'Data', rows: 0, columns: 0, cells: [] },
+  ] }, charts: [] };
+  const app = mountOfficeSpreadsheets({ root }, {
+    target: { ref: 'book-1' },
+    bindings: { open: async () => snapshot, download: async input => downloads.push(input.format) },
+    fileActions: { rename: async target => renamed.push(target) },
+    loadChrome: async () => ({ mountSheetMenuRow: (_element, { chrome }) => {
+      drawn.push(chrome);
+      return { update: next => drawn.push(next), destroy: () => removed++ };
+    } }),
+  });
+  await app.ready;
+  const chrome = drawn.at(-1);
+  assert.equal(typeof chrome.rename, 'function');
+  assert.equal(typeof chrome.exportXlsx, 'function');
+  assert.equal(chrome.duplicate, undefined);
+  assert.equal(chrome.trash, undefined);
+  assert.equal(chrome.undoSaved, undefined);
+  assert.equal(chrome.run, undefined);
+  assert.equal(root.querySelector('.jini-office-spreadsheets__menu').hidden, true);
+  await chrome.rename();
+  await chrome.exportXlsx();
+  assert.deepEqual(renamed, [{ ref: 'book-1' }]);
+  assert.deepEqual(downloads, ['xlsx']);
+  app.destroy();
+  assert.equal(removed, 1);
+  window.close();
+});
+
+test('passes every series of a chart to the host renderer, named by the header row', async () => {
+  const { window } = new JSDOM(fragment);
+  const root = window.document.querySelector('section');
+  const values = [['Name', 'Q1', 'Q2'], ['Cara', 3, 4], ['Ada', 10, null]];
+  const cells = values.flatMap((line, row) => line.map((value, column) => ({ row, column, value })));
+  const spreadsheet = { title: 'Scores', revision: 1, pending: 0, canUndo: false,
+    workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 3, columns: 3, cells }] },
+    charts: [{ title: 'Quarters', sheet: 'Data', range: 'A1:C3', style: 'stacked-bar' }] };
+  const calls = [];
+  const app = mountOfficeSpreadsheets({ root, invoke: async () => spreadsheet }, {
+    mountChart: ({ container: _container, ...input }) => { calls.push(input); return () => {}; },
+  });
+  await app.ready;
+  assert.deepEqual(calls, [{ style: 'stacked-bar', series: ['Q1', 'Q2'],
+    rows: [{ name: 'Cara', value: 3, values: [3, 4] }, { name: 'Ada', value: 10, values: [10, null] }] }]);
+  app.destroy();
+  window.close();
+});

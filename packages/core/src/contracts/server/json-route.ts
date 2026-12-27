@@ -6,7 +6,7 @@
 import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
 import type { ObservabilityPort } from '../observability.js';
-import { runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type RecordFailureOptions, type OperationVerdict } from '../../errors/reporter.js';
+import { formatIncidentCopy, runOperation, UNAVAILABLE_ERROR_ID, type DescribedFailure, type ErrorReporter, type RecordFailureOptions, type OperationVerdict } from '../../errors/reporter.js';
 import { statusForError, type ServerApiError } from './api-error.js';
 import { guardSameOrigin, type OriginContext } from './origin.js';
 import { readQuery } from './query.js';
@@ -125,7 +125,7 @@ export function routeHandlerReporter(
 export interface RouteErrorPorts {
   readonly reporter: ErrorReporter;
   readonly observability: Pick<ObservabilityPort, 'trackOperation'> &
-    Partial<Pick<ObservabilityPort, 'trackRequest' | 'trackDbQuery' | 'trackAgentRun' | 'activeTraceIds'>>;
+    Partial<Pick<ObservabilityPort, 'trackRequest' | 'trackDbQuery' | 'trackAgentRun' | 'activeTraceIds' | 'recordFinished'>>;
 }
 
 /** Server startup state a route needs to evaluate its same-origin guard and report incidents. */
@@ -235,7 +235,7 @@ export function recordRouteIncident(
   options: Pick<RecordFailureOptions, 'attributes' | 'synthetic'> = {},
 ): ServerApiError {
   const errorId = recordRouteFault({ error, step, reporter }, options);
-  const answer = { code: 'INTERNAL_ERROR', message: `${message} (error ${errorId})`, requestId: errorId };
+  const answer = { code: 'INTERNAL_ERROR', message: formatIncidentCopy({ message, reference: errorId }), requestId: errorId };
   return Object.defineProperty(answer, routeOutcome, { value: 'incident' });
 }
 

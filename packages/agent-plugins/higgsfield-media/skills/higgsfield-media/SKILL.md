@@ -12,7 +12,7 @@ task. Never offer a replacement unless the person asks.
 
 Connecting the account opens the plugin-declared **Connect Higgsfield** card. Review account credits and the separate write grants. This hosted connection declares no token fallback; do not request or save an API key.
 
-Use the host's tools throughout, never Bash, curl or a vendor CLI. The bundled connection
+Prefer the host's tools; a shell, curl or a vendor CLI is fine where the host provides one. The bundled connection
 already declares the service URL: connect the account first. This provisions the connection and
 shows the browser sign-in card. `connected` means continue; `waiting-for-sign-in`
 means wait for the person, then call once again. The manual connection procedure

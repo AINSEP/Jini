@@ -26,8 +26,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        id: install
       - run: pnpm -r --no-bail run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: build
       # Packed checks restore this artifact on separate runners and do not run prepack hooks.
       - run: pnpm --filter @jini-ai/plugin-catalog run generate
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - id: save
         uses: ./.github/actions/save-build

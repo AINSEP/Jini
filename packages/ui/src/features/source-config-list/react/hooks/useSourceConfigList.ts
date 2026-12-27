@@ -154,6 +154,13 @@ interface SourceMutationsDeps<TSource extends SourceConfigItem> {
   setPendingKeys: SetPendingKeys;
 }
 
+/** The returned row is the whole truth about its message: without one, an earlier refusal is cleared. */
+function replaceSourceRow<TSource extends SourceConfigItem>({ setSources, id, row }: {
+  setSources: SetSources<TSource>; id: string; row: Partial<TSource>;
+}): void {
+  setSources(current => updateSourceById({ list: current, id, patch: { statusMessage: undefined, ...row } as Partial<TSource> }));
+}
+
 /** Restore metadata mutations only for hosts implementing their optional port methods. */
 function useSourceMetadataMutations<TSource extends SourceConfigItem>({
   port, setSources, setPendingKeys,
@@ -163,7 +170,7 @@ function useSourceMetadataMutations<TSource extends SourceConfigItem>({
     if (!refreshSource) return;
     await runPending({ setPendingKeys, key: id, kind: 'refresh', task: async () => {
       const refreshed = await refreshSource.call(port, id);
-      if (refreshed) setSources(current => updateSourceById({ list: current, id, patch: refreshed }));
+      if (refreshed) replaceSourceRow({ setSources, id, row: refreshed });
     } });
   }, [port, setSources, setPendingKeys]);
   const setTrust = useCallback(async (id: string, trust: string) => {
@@ -171,7 +178,7 @@ function useSourceMetadataMutations<TSource extends SourceConfigItem>({
     if (!updateTrust) return;
     await runPending({ setPendingKeys, key: id, kind: 'trust', task: async () => {
       const updated = await updateTrust.call(port, id, trust);
-      if (updated) setSources(current => updateSourceById({ list: current, id, patch: updated }));
+      if (updated) replaceSourceRow({ setSources, id, row: updated });
     } });
   }, [port, setSources, setPendingKeys]);
   return { refresh, setTrust };
@@ -186,7 +193,7 @@ async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSo
     const updated = await port.updateSource!(id, patch);
     if (!updated) return { ok: false };
     const { updateError, ...item } = updated;
-    setSources((current) => updateSourceById({ list: current, id, patch: item as Partial<TSource> }));
+    replaceSourceRow({ setSources, id, row: item as Partial<TSource> });
     return updateError ? { ok: false, message: updateError } : { ok: true };
   } catch (error) {
     return { ok: false, message: failureCopy({ error, fallback, step: 'Update source', operation: 'sources.update' }) };

@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import type { AssistantChatsClient as KitAssistantChatsClient, ChatMessage, UseAssistantChats as KitUseAssistantChats } from "../../react/kit.js";
+import { useCallback, useMemo, useState } from "react";
+import type { AssistantChatsClient as KitAssistantChatsClient, ChatMessage, MessageSaveResult, UseAssistantChats as KitUseAssistantChats } from "../../react/kit.js";
 import type { AssistantChatsPort, AssistantConversation } from "./assistant-chats-port.hooks";
 
 /** Structural slice of the chat library's last-conversation store (admin takes no dependency on the chat package). */
@@ -62,6 +62,7 @@ export interface UseAssistantChats {
   hydrateInitialMessages?: true;
   openingDraft?: KitUseAssistantChats['openingDraft'];
   conversationLoading?: boolean;
+  messageSaveFailures?: ReadonlyMap<string, string>;
   loadFailure?: { detail: string; retry: () => void };
   select: (required: { id: string }) => void;
   create: () => Promise<void>;
@@ -106,15 +107,30 @@ export function sharedPort(port: AssistantChatsPort): ChatLibraryPort {
  * @param input.client - The chat client carrying the host's error classifier, sleep and reporter (required; Jini ships no default).
  * @param input.lastConversation - Remembers the last open conversation per signed-in user; omitted, none is remembered.
  * @param input.pickConversation - Chooses the chat to open when none is remembered; omitted, an empty new chat.
+ * @param input.backgroundRuns - Watches known runs after their pane unmounts, using the chat transport's status lookup.
  */
 export function useAssistantChats(
-  { port, client, lastConversation, pickConversation }: { port: AssistantChatsPort; client: AssistantChatsClient; lastConversation?: LastConversationStore; pickConversation?: PickConversation },
+  { port, client, lastConversation, pickConversation, backgroundRuns }: {
+    port: AssistantChatsPort;
+    client: AssistantChatsClient;
+    lastConversation?: LastConversationStore;
+    pickConversation?: PickConversation;
+    backgroundRuns?: NonNullable<Parameters<AssistantChatsClient["useAssistantChats"]>[1]>["backgroundRuns"];
+  },
   _optional: Record<string, never> = {},
 ): UseAssistantChats {
+  const [failures, setFailures] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
+  const onMessageSave = useCallback((report: { superseded?: true; conversationId: string; messageId: string; result: MessageSaveResult }) => {
+    if (report.superseded) return;
+    setFailures(previous => updateMessageSaveFailures({ previous, ...report }));
+  }, []);
   const chats = client.useAssistantChats({ port: sharedPort(port) }, {
     keepPaneOnRestore: true,
+    onMessageSave,
     ...(lastConversation ? { lastConversation } : {}),
     ...(pickConversation ? { pickConversation } : {}),
+    // Hosts opt in with their own status lookup and notification handler.
+    ...(backgroundRuns ? { backgroundRuns } : {}),
   });
   // Keep the action callbacks stable while forwarding to the library's object-shaped boundary.
   const actions = useMemo(() => ({
@@ -126,5 +142,25 @@ export function useAssistantChats(
     ensureConversationId: () => chats.ensureConversationId({}, {}),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options = {}) => chats.persistUserTurn({ conversationId, message }, {}),
   }), [chats.select, chats.create, chats.remove, chats.rename, chats.onMessagesChange, chats.ensureConversationId, chats.persistUserTurn]);
-  return { ...chats, ...actions };
+  const messageSaveFailures = failures.get(chats.activeId ?? "");
+  return { ...chats, ...actions, ...(messageSaveFailures ? { messageSaveFailures } : {}) };
+}
+
+function updateMessageSaveFailures({ previous, conversationId, messageId, result }: {
+  previous: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  conversationId: string;
+  messageId: string;
+  result: MessageSaveResult;
+}) {
+  const existing = previous.get(conversationId);
+  if (result.outcome === "saved" && !existing?.has(messageId)) return previous;
+
+  const messages = new Map(existing);
+  if (result.outcome === "saved") messages.delete(messageId);
+  else messages.set(messageId, result.reasonUnavailable ? "" : result.reason);
+
+  const updated = new Map(previous);
+  if (messages.size) updated.set(conversationId, messages);
+  else updated.delete(conversationId);
+  return updated;
 }

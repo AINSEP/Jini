@@ -36,6 +36,9 @@ describe('toolTurnCapMessageId', () => {
   it('names the last assistant turn that ended at the tool-turn cap', () => {
     expect(toolTurnCapMessageId({ messages: [capped('succeeded')] })).toBe('m');
   });
+  it('ignores a canceled turn even when it carries the tool-turn cap', () => {
+    expect(toolTurnCapMessageId({ messages: [capped('canceled')] })).toBeNull();
+  });
   it('ignores a run still in progress, an uncapped run and a non-assistant tail', () => {
     expect(toolTurnCapMessageId({ messages: [capped('running')] })).toBeNull();
     expect(toolTurnCapMessageId({ messages: [{ id: 'n', role: 'assistant', content: '', runStatus: 'succeeded' }] })).toBeNull();

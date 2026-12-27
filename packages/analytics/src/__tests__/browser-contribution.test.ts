@@ -14,21 +14,23 @@ function bridge({ surface = 'site', choice, gpc = false, configuration, marker =
 } = {}) {
   const listeners = new Map<string, (event: any) => void>();
   const writes: [string, string][] = [], broadcasts: unknown[] = [], checks: (() => void)[] = [], intervals: number[] = [];
-  const document = { visibilityState: 'visible', addEventListener: (name: string, callback: (event: any) => void) => listeners.set(name, callback) };
+  const removeEventListener = (name: string) => listeners.delete(name);
+  let clearedIntervals = 0;
+  const document = { visibilityState: 'visible', addEventListener: (name: string, callback: (event: any) => void) => listeners.set(name, callback), removeEventListener };
   let receive!: (event: { data: unknown }) => void;
   const window = { created: 0, modes: [] as string[], jiniConsent: choice, jiniBrowserAnalyticsLive: true,
     localStorage: { getItem: (key: string) => key === 'jini:metrics-withdrawal' && marker ? '1' : null, setItem: (key: string, value: string) => { writes.push([key, value]); } },
-    addEventListener: (name: string, callback: (event: any) => void) => listeners.set(name, callback) };
+    addEventListener: (name: string, callback: (event: any) => void) => listeners.set(name, callback), removeEventListener };
   const html = renderBrowserAnalytics({ contributions: [{ ...contribution, ...(configuration ? { configuration } : {}) }], surface, delivery: 'live', ...(surface === 'admin' ? { consent: choice } : {}) });
   runInNewContext(html.slice(html.indexOf('>') + 1, html.lastIndexOf('</script>')), {
     window, document, navigator: { globalPrivacyControl: gpc }, fetch: request,
-    AbortSignal: { timeout: () => undefined }, setInterval: (check: () => void, ms: number) => { checks.push(check); intervals.push(ms); return 1; }, clearInterval() {},
+    AbortSignal: { timeout: () => undefined }, setInterval: (check: () => void, ms: number) => { checks.push(check); intervals.push(ms); return 1; }, clearInterval() { clearedIntervals++; },
     BroadcastChannel: class {
       set onmessage(callback: typeof receive) { receive = callback; }
       postMessage(state: unknown) { broadcasts.push(state); }
     },
   });
-  return { window, writes, broadcasts, intervals, visibility: (state: string) => { document.visibilityState = state; listeners.get('visibilitychange')?.({}); }, focus: () => listeners.get('focus')?.({}), check: () => checks.forEach(check => check()),
+  return { window, writes, broadcasts, intervals, listeners, get clearedIntervals() { return clearedIntervals; }, visibility: (state: string) => { document.visibilityState = state; listeners.get('visibilitychange')?.({}); }, focus: () => listeners.get('focus')?.({}), check: () => checks.forEach(check => check()),
     storage: (key: string | null, newValue: string | null) => listeners.get('storage')!({ key, newValue }),
     broadcast: (data: unknown) => receive({ data }),
     update: (detail: unknown) => listeners.get(surface === 'site' ? 'jini:consent-changed' : 'jini:metrics-consent-changed')!({ detail }) };
@@ -101,6 +103,9 @@ it('a changed provider configuration retires controllers permanently until reloa
   await setImmediate();
   expect(b.window.modes).toEqual(['full', 'pending']);
   expect(b.window.jiniBrowserAnalyticsLive).toBe(false);
+  expect(b.clearedIntervals).toBe(1);
+  expect(b.listeners.has('focus')).toBe(false);
+  expect(b.listeners.has('visibilitychange')).toBe(false);
   b.update({ hasChoice: true, analytics: true });
   expect(b.window.modes).toEqual(['full', 'pending']);
 });

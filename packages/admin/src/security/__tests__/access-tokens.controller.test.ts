@@ -94,3 +94,28 @@ describe('access tokens controller: remove, default and draft guards', () => {
   });
   it('filters by query and category independently', async () => { const { c } = await setup(); c.filter({ query: 'git' }); c.filter({ category: 'ai' }); expect(c.getSnapshot()).toMatchObject({ query: 'git', category: 'ai' }); c.filter({}); expect(c.getSnapshot()).toMatchObject({ query: 'git', category: 'ai' }); });
 });
+describe('access tokens controller: verification after rotation', () => {
+  const verified = { status: 'valid' as const, message: 'Connection verified', checkedAt: 'c' };
+  const publish = row({ kind: 'publish', id: 'p1', providerId: 'cloud', tokenHint: { length: 8, last4: 'aaaa' } });
+  async function verifiedSetup() {
+    const s = await setup({ rows: [publish] });
+    s.api.publish.verify = () => Promise.resolve(verified);
+    await s.c.verify({ row: s.c.getSnapshot().rows[0]! });
+    expect(s.c.getSnapshot().verifications).toEqual({ 'publish:p1': verified });
+    return s;
+  }
+  it('drops the old verdict when the token is replaced and the write returns none', async () => {
+    const { api, c } = await verifiedSetup();
+    api.publish.update = () => Promise.resolve(publish);
+    c.begin({ row: c.getSnapshot().rows[0]! }); c.setDraft({ patch: { token: 'replacement' } });
+    expect(await c.save({})).toBe(true);
+    expect(c.getSnapshot().verifications).toEqual({});
+  });
+  it('drops the old verdict when a refetch shows another token', async () => {
+    const { api, c } = await verifiedSetup();
+    api.publish.list = () => Promise.resolve([{ ...publish, tokenHint: { length: 8, last4: 'bbbb' } }]);
+    delete api.publish.snapshot;
+    await c.load({});
+    expect(c.getSnapshot().verifications).toEqual({});
+  });
+});

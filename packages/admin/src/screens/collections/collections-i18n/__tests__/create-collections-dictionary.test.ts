@@ -4,28 +4,29 @@ import { createCollectionsDictionary } from "../create-collections-dictionary.js
 // Hard-coded from the host's single-file `collections-i18n.ts` as it was BEFORE it was split (evaluated, with every
 // overlay merged in): the split must not drop or add a key in any locale. Mutation: drop one slice from the
 // factory's `overlays` (or its `base`) and both the per-locale counts and that slice's sentinel go red.
+// The localized identifier example adds a key in every locale.
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 70,
-  id: 60,
-  de: 60,
-  "zh-CN": 60,
-  "zh-TW": 60,
-  "pt-BR": 60,
-  ru: 60,
-  fa: 60,
-  ar: 60,
-  ja: 60,
-  ko: 60,
-  pl: 60,
-  hu: 60,
-  fr: 60,
-  uk: 60,
-  tr: 60,
-  th: 60,
-  it: 60,
-  hi: 70,
-  ur: 70,
-  bn: 70,
+  es: 71,
+  id: 61,
+  de: 61,
+  "zh-CN": 61,
+  "zh-TW": 61,
+  "pt-BR": 61,
+  ru: 61,
+  fa: 61,
+  ar: 61,
+  ja: 61,
+  ko: 61,
+  pl: 61,
+  hu: 61,
+  fr: 61,
+  uk: 61,
+  tr: 61,
+  th: 61,
+  it: 61,
+  hi: 71,
+  ur: 71,
+  bn: 71,
 };
 
 // One `es` entry per slice, so a slice that goes missing is named by the failing row.
@@ -72,6 +73,6 @@ describe("createCollectionsDictionary", () => {
     });
     expect(dictionary.es?.["Collections"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(70 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(71 + 1);
   });
 });

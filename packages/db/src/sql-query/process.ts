@@ -1,4 +1,5 @@
 import { fork } from "node:child_process";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 export class SqliteProcessInterruptedError extends Error {}
@@ -15,7 +16,8 @@ export function runSqliteProcess<T>(name: string, request: unknown, timeoutMs: n
   return new Promise((resolve, reject) => {
     const child = fork(fileURLToPath(entry), [], {
       execArgv: source ? ["--import", "tsx"] : [],
-      env: { ...process.env, NODE_OPTIONS: "", ELECTRON_RUN_AS_NODE: "1" },
+      // This child runs caller-written SQL, so it gets none of the host's environment (and none of its secrets).
+      env: { TMPDIR: tmpdir(), NODE_OPTIONS: "", ELECTRON_RUN_AS_NODE: "1" },
       stdio: ["ignore", "ignore", "ignore", "ipc"],
     });
     let response: Reply<T> | undefined;
@@ -62,6 +64,7 @@ export function handleSqliteProcess<Request, Result>(run: (request: Request) => 
     try {
       reply = { ok: true, value: await run(request) };
     } catch (error) {
+      // log-safety-reviewed stored-error-text: Private reply to the parent process, which rethrows it to the SQL caller; nothing here logs it.
       reply = { ok: false, error: error instanceof Error ? error.message : "The SQLite operation failed." };
     }
     process.send?.(reply, (error) => process.exit(error ? 1 : 0));

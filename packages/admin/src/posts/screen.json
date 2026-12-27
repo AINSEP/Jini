@@ -1,0 +1,1 @@
+{"name": "Post editor", "summary": "Byline, publish time, templates, autosave and version conflict notices for posts.", "viewsFrom": {"file": "view-tabs.ts", "export": "VIEWS"}}

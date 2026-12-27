@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/plugins",
-  "version": "0.7.54",
+  "version": "0.7.57",
   "description": "Host-independent extension glue and site-plugin runtime with injected SDK, trust, archive and storage ports.",
   "license": "Apache-2.0",
   "repository": {
@@ -240,7 +240,7 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "semver": "^7.6.2"
+    "semver": "^7.8.6"
   },
   "peerDependencies": {
     "kysely": "^0.29.6",

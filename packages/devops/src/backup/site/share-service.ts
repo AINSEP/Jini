@@ -95,7 +95,7 @@ async function deliverShare(required: { host: ShareServiceHost; registry: SiteSh
     const { url } = await delivery.store.upload({ key, bytes: required.archive, headers: { ...SHARE_DOWNLOAD_HEADERS, "Content-Disposition": `attachment; filename="${required.file}"` } }, signalOption({ signal: optional.signal }));
     uploadedUrl = url;
     await registry.put({ record: { ...row, storage: { ...row.storage, provider: delivery.provider, key, url } } });
-    if (!await delivery.store.verify({ key, url, present: true, bytes: row.bytes }, signalOption({ signal: optional.signal }))) throw new SiteShareRefusal({ code: "DELIVERY_FAILED", message: "Storage upload could not be verified anonymously with the required download headers. Configure public object access and download headers." });
+    if (!await delivery.store.verify({ key, url, present: true, bytes: row.bytes }, signalOption({ signal: optional.signal }))) throw new SiteShareRefusal({ code: "DELIVERY_FAILED", message: delivery.store.unverifiedMessage ?? "Storage upload could not be verified anonymously with the required download headers. Configure public object access and download headers." });
     const current = await registry.get({ shareId: row.shareId });
     if (current?.status === "revoked") throw new SiteShareRefusal({ code: "REVOKED", message: "Share was revoked during upload." });
     const delivered = { ...row, url };
@@ -105,12 +105,12 @@ async function deliverShare(required: { host: ShareServiceHost; registry: SiteSh
     // A failed public upload must be removed too. Keep its locator if deletion fails, so revoke
     // can retry; the failure is never reported as a successful link.
     await registry.put({ record: { ...row, status: "failed", storage: { ...row.storage, provider: delivery.provider, key, ...(uploadedUrl ? { url: uploadedUrl } : {}) } } });
-    await purgeFailedDelivery({ host: required.host, row, delivery, key, uploadedUrl });
+    await purgeFailedDelivery({ host: required.host, row, delivery, key, uploadedUrl, cause: error });
     throw error;
   }
 }
 
-async function purgeFailedDelivery(required: { host: ShareServiceHost; row: SiteShareRecord; delivery: ShareDelivery; key: string; uploadedUrl: string | null }): Promise<void> {
+async function purgeFailedDelivery(required: { host: ShareServiceHost; row: SiteShareRecord; delivery: ShareDelivery; key: string; uploadedUrl: string | null; cause: unknown }): Promise<void> {
   const { delivery, key, uploadedUrl } = required;
   try {
     if (!isOwnShareFolder({ host: required.host, storage: delivery })) {
@@ -118,7 +118,11 @@ async function purgeFailedDelivery(required: { host: ShareServiceHost; row: Site
       if (uploadedUrl && !await delivery.store.verify({ key, url: uploadedUrl, present: false })) throw new Error("purge unverified");
     }
   }
-  catch { throw new SiteShareRefusal({ code: "DELIVERY_CLEANUP_FAILED", message: `Share ${required.row.shareId} delivery failed and remote deletion/purge could not be verified. Retry site_share_revoke.` }); }
+  catch {
+    // A cached public copy can outlive the delete, so the cleanup error must not hide why the link was refused.
+    const reason = required.cause instanceof SiteShareRefusal && required.cause.message === delivery.store.unverifiedMessage ? ` ${delivery.store.unverifiedMessage}` : "";
+    throw new SiteShareRefusal({ code: "DELIVERY_CLEANUP_FAILED", message: `Share ${required.row.shareId} delivery failed and remote deletion/purge could not be verified. Retry site_share_revoke.${reason}` });
+  }
 }
 
 /** Disable locally first, then delete remotely and verify disappearance; failed cleanup is retryable. */

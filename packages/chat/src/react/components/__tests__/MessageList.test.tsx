@@ -11,6 +11,13 @@ const messages: ChatMessage[] = [
 ];
 
 describe('MessageList', () => {
+  it('shows and clears the notice on the affected assistant reply', () => {
+    const view = render(<MessageList messages={messages} messageNotices={{ '2': 'Reply not saved.' }} />);
+    expect(screen.getByText('Reply not saved.').closest('[data-message-id]')).toHaveAttribute('data-message-id', '2');
+    view.rerender(<MessageList messages={messages} />);
+    expect(screen.queryByText('Reply not saved.')).toBeNull();
+  });
+
   it('shows a host notice on the one user message it names, until the host removes it', () => {
     const view = render(<MessageList messages={messages} messageNotices={{ '1': 'Not saved.' }} />);
     expect(screen.getByText('Not saved.')).toHaveAttribute('role', 'status');

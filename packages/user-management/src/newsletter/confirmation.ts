@@ -39,6 +39,9 @@ export interface ConfirmationDeps {
 }
 
 
+/** Why the provider refused a confirmation. Its free-text message is left out: it can name the recipient. */
+export interface ConfirmationRefusal { errorCode: string; retryable: boolean }
+
 async function supersedeConfirmationTokens({ deps, input, now }: {
   deps: ConfirmationDeps; input: Parameters<typeof issueConfirmationToken>[0]["input"]; now: string;
 }): Promise<void> {
@@ -63,7 +66,7 @@ async function supersedeConfirmationTokens({ deps, input, now }: {
 export async function issueConfirmationToken(required: {
   deps: ConfirmationDeps;
   input: { workspaceId: UUID; subscriptionId: UUID; recipientEmail: string };
-}, _optional: Record<string, never> = {}): Promise<{ tokenId: UUID; expiresAt: string }> {
+}, _optional: Record<string, never> = {}): Promise<{ tokenId: UUID; expiresAt: string; delivered?: false; refusal?: ConfirmationRefusal }> {
   const { deps, input } = required;
   const now = deps.clock.nowIso();
   // Resolved first: a missing sender refuses before any prior token is superseded, so the
@@ -94,7 +97,7 @@ export async function issueConfirmationToken(required: {
   const origin = await deps.originRegistry.canonicalOrigin({ workspaceId: input.workspaceId });
   const confirmUrl = `${formatVerifiedOrigin({ origin: origin })}/newsletter/confirm?token=${rawToken}`;
 
-  await deps.mailer.send(
+  const sent = await deps.mailer.send(
     {
       workspaceId: input.workspaceId,
       to: { email: input.recipientEmail },
@@ -115,7 +118,9 @@ export async function issueConfirmationToken(required: {
     }
   );
 
-  return { tokenId, expiresAt };
+  // A refused send is returned, not thrown: the subscription and its token stay, so it can be resent.
+  return sent.ok ? { tokenId, expiresAt }
+    : { tokenId, expiresAt, delivered: false, refusal: { errorCode: sent.errorCode, retryable: sent.retryable } };
 }
 
 /** The two consent-capability calls a bound capability gets, in order; the verdict is the caller's to act on. */

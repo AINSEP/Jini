@@ -146,7 +146,7 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => P
       'Arguments: Pass the resultId from the tool response. Start at offset 0 and pass nextOffset as the new offset until it is null. Avoid shell commands that read files left by the client.',
       'Returns: One block with resultId, offset, nextOffset, and totalChars on the first line, followed by the exact saved text for that page.',
       'Side effects: Reads saved output for the current run without repeating the original action.',
-      `Fails when: The id is unknown or evicted, or the offset is past the end. ${READ_INSTEAD}`,
+      `Fails when: The id is unknown or evicted, belongs to an earlier run, or the offset is past the end. ${READ_INSTEAD}`,
     ].join('\n'),
     metadata: { title: 'Read saved tool output', search: {
       keywords: 'read saved tool result output page oversized truncated continuation offset pagination',
@@ -165,7 +165,8 @@ function createReadToolResult(read: (resultId: string, ctx: McpToolContext) => P
       const text = read(resultId, ctx);
       // Missing and out-of-scope IDs intentionally receive the same response.
       if (text === undefined) throw new CommandRefusal({
-        code: 'TOOL_RESULT_UNAVAILABLE', message: 'Saved result is unavailable in this run.', userAction: READ_INSTEAD,
+        code: 'TOOL_RESULT_UNAVAILABLE', message: 'Saved result is unavailable in this run.',
+        userAction: `Discard this result ID. Only use IDs returned in the current run. ${READ_INSTEAD}`,
       });
       const offset = (args['offset'] as number | undefined) ?? 0;
       const limit = (args['limit'] as number | undefined) ?? 4000;
@@ -233,7 +234,7 @@ function projectToolResult(result: CallToolResult, save: (texts: string[], chars
   const retainedChars = countChars(retained);
   // Keep a catalog reply retrievable when its text cannot fit in one memory-store transaction.
   if (!fitsSavedScope(retained, retainedChars, totalChars)) return saveCatalog?.(result) ?? pageFailure(
-    'TOOL_RESULT_LIMIT_EXCEEDED', `Tool result exceeds the saved-result limit. ${READ_INSTEAD} Never use Bash to read CLI spill files.`);
+    'TOOL_RESULT_LIMIT_EXCEEDED', `Tool result exceeds the saved-result limit. ${READ_INSTEAD}`);
 
   const ids = save(retained, retainedChars).values();
   // Copy the envelope so private normalization notes survive until rendering, not into the page text.
@@ -260,7 +261,7 @@ function savedResultText({ id, length, delegated, label }: { id: string; length:
   const command = delegated
     ? `execute_readonly_delegated_tool(${JSON.stringify({ toolId: 'read_tool_result', input })})`
     : `read_tool_result(${JSON.stringify(input)})`;
-  return `Saved ${label} (${length} characters). Read it with ${command}; follow nextOffset until null. Never use Bash or shell commands to read saved tool results.`;
+  return `Saved ${label} (${length} characters). Read it with ${command}; follow nextOffset until null.`;
 }
 
 function pageFailure(code: string, message: string): CallToolResult {

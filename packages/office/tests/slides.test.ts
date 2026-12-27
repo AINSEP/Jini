@@ -64,8 +64,8 @@ describe('Slides compatibility', () => {
     expect([...registrations.keys()].sort()).toEqual([
       'add_slide', 'apply_theme', 'capture', 'chart', 'create', 'delete', 'duplicate_slide', 'export', 'get', 'image',
       'list', 'move_slide', 'move_to', 'open', 'present', 'preview', 'remove_slide', 'rename', 'save',
-      'save_markup', 'set_style', 'undo', 'update_slide',
-    ].map((name) => `deck.${name}`));
+      'save_markup', 'set_style', 'undo', 'update_slide', 'duplicate', 'find', 'replace_text',
+    ].map((name) => `deck.${name}`).sort());
     expect(registrations.get('deck.open')?.({ deckId: deck.id })).toEqual({
       id: deck.id, slug: "open-me", title: deck.title, theme: deck.theme, revision: 1, canUndo: false, designed: false,
       slides: [{ id: deck.slides[0]!.id, title: deck.title, layout: 'title' }], route: slidesHash("open-me"),
@@ -522,6 +522,23 @@ describe('Optional slide limits', () => {
     expect(() => limited.create({ title: 'New', slides: [1, 2, 3].map(() => blankSlide('title')) }))
       .toThrow('A deck can have at most 2 slides. This change would make 3.');
     expect(limited.edit({ type: 'rename', id: deck.id, revision: 1, title: 'Renamed' }).revision).toBe(2);
+  });
+
+  it('reports a stalled screenshot with its slide number and starts cleanup once', async () => {
+    const stalled = new Promise<never>(() => {});
+    const close = vi.fn(() => stalled);
+    const renderer = createSlideRenderer({ timeoutMs: 20, open: async () => ({
+      load: async () => {},
+      captureScreenshot: () => stalled,
+      print: async () => new Uint8Array(),
+      close,
+    }) });
+    const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
+      slides: [{ id: 'one', content: blankSlide('title') }] };
+
+    await expect(renderer.render(deck, async () => '<p>Slide</p>', 'png', 0))
+      .rejects.toThrow('Slide capture step "screenshot" on slide 1 timed out after 20 ms.');
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('refuses an export larger than the host allows', async () => {

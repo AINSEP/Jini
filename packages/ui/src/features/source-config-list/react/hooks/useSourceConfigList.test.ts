@@ -183,6 +183,23 @@ describe('useSourceConfigList', () => {
     });
   });
 
+  describe.each([
+    ['refresh', (hook: { refresh: (id: string) => Promise<void> }) => hook.refresh('a')],
+    ['setTrust', (hook: { setTrust: (id: string, trust: string) => Promise<void> }) => hook.setTrust('a', 'trusted')],
+  ] as const)('a %s that returns no status message', (_name, act_) => {
+    it('clears the old one', async () => {
+      const port = fakePort({
+        fetchSources: vi.fn().mockResolvedValue([{ ...SEED, statusMessage: 'earlier refusal' }]),
+        refreshSource: vi.fn().mockResolvedValue(SEED),
+        setTrust: vi.fn().mockResolvedValue(SEED),
+      });
+      const { result } = renderHook(() => useSourceConfigList({ port }));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => { await act_(result.current); });
+      expect(result.current.sources[0]?.statusMessage).toBeUndefined();
+    });
+  });
+
   describe('setTrust', () => {
     it('is a no-op when the port has no setTrust', async () => {
       const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]) });

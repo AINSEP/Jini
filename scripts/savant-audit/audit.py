@@ -2,7 +2,7 @@
 """Savant code audit: chunk a repo by directory, ask SubQ Savant for findings, write data only.
 
 Stdlib only. Reads the API key from the SUBQ_API_KEY environment variable.
-Never applies fixes. Exit code is 0 unless every API call failed.
+Never applies fixes. Failed audit requests are reported after all requests finish.
 """
 from __future__ import annotations
 
@@ -453,8 +453,9 @@ def main() -> int:
             fut.result()
 
     called = [r for r in results if r["status"] != "not_reached"]
-    if called and all(r["status"] == "failed" for r in called):
-        log("every API call failed")
+    failed = sum(r["status"] == "failed" for r in called)
+    if failed:
+        log(f"{failed} of {len(called)} audit requests failed")
         return 1
     return 0
 

@@ -5,7 +5,6 @@ export default calendarTool(
   async ({ store, input, signal, zone }) => {
     keys(input, fields);
     const fieldsToSave = { timeZone: zone, ...input };
-    if (input.start?.length === 10) delete fieldsToSave.timeZone;
     const event = await store.create({ event: fieldsToSave, signal });
     return { event };
   },

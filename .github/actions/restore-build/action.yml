@@ -7,6 +7,9 @@ inputs:
   require-core-output:
     description: Require a built core entry point
     default: "true"
+  install-dependencies:
+    description: Install dependencies before restoring the build
+    default: "true"
   ignore-scripts:
     description: Disable dependency lifecycle scripts during installation
     default: "false"
@@ -14,12 +17,15 @@ runs:
   using: composite
   steps:
     - uses: pnpm/action-setup@v4
+      if: inputs.install-dependencies == 'true'
     - uses: actions/setup-node@v4
+      if: inputs.install-dependencies == 'true'
       with:
         node-version: 24
         registry-url: https://registry.npmjs.org
         cache: pnpm
     - shell: bash
+      if: inputs.install-dependencies == 'true'
       env:
         IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
       run: |

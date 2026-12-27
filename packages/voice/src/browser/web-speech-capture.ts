@@ -53,6 +53,7 @@ function recognitionFailure(error: string): VoiceCaptureError {
   const cause = { cause: error };
   switch (error) {
     case "not-allowed":
+    case "NotAllowedError":
       return new VoiceCaptureError("microphone-access-denied", cause);
     case "service-not-allowed":
       return new VoiceCaptureError("recognition-service-denied", cause);

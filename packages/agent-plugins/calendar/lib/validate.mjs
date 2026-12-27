@@ -16,8 +16,11 @@ export function keys(value, allowed) {
   check(Object.keys(value).every((key) => allowed.includes(key)));
 }
 
+const utcOffset = /[+-](?:[01]\d|2[0-3]):[0-5]\d/;
+export const isFixedOffset = value => typeof value === 'string' && value.length === 6 && utcOffset.test(value);
+
 export function timeZone(value) {
-  check(typeof value === 'string' && /^[A-Za-z][A-Za-z_0-9+/-]*$/.test(value), 'INVALID_TIME_ZONE');
+  check(isFixedOffset(value) || (typeof value === 'string' && /^[A-Za-z][A-Za-z_0-9+/-]*$/.test(value)), 'INVALID_TIME_ZONE');
   try {
     new Intl.DateTimeFormat('en', { timeZone: value });
     return value;
@@ -28,7 +31,7 @@ export function timeZone(value) {
 
 const date = /^\d{4}-\d\d-\d\d$/;
 const clock = /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?$/;
-const offset = /(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+const offset = new RegExp(`(?:Z|${utcOffset.source})$`);
 
 export function timeKind(value) {
   check(typeof value === 'string', 'INVALID_TIME');

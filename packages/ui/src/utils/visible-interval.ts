@@ -48,8 +48,8 @@ export function startVisibleInterval(
   const onVisibility = () => {
     if (doc.visibilityState === "hidden") { halt(); return; }
     if (handle !== null) return;
-    tick();
     run();
+    tick();
   };
 
   if (doc.visibilityState !== "hidden") run();

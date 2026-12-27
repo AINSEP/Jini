@@ -41,6 +41,19 @@ it("saveSubscription re-sends confirmation for an existing row instead of duplic
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+it("saveSubscription and importSubscriptions report a confirmation the provider refused, without its free text", async () => {
+  const { deps, send } = setup();
+  send.mockResolvedValue({ ok: false, retryable: true, errorCode: "RATE_LIMITED", message: "refused ana@example.test" } as never);
+  const refusal = { errorCode: "RATE_LIMITED", retryable: true };
+
+  const saved = await saveSubscription({ deps, input: { workspaceId: "w", listId: "news", subscriberId: "ana", source: "admin" } });
+  expect(saved).toEqual({ subscription: expect.objectContaining({ status: "pending" }), delivered: false, refusal });
+
+  const imported = await importSubscriptions({ deps, input: { workspaceId: "w", listId: "news", subscribers: [{ subscriberId: "bo", source: "import" }] } });
+  expect(imported.created).toHaveLength(1);
+  expect(imported.undelivered).toEqual([{ index: 0, ...refusal }]);
+});
+
 it("saveSubscription refuses an unknown list, an archived list and an unknown subscriber without writing", async () => {
   const { deps, subscriptionRepo, send } = setup();
   const save = vi.spyOn(subscriptionRepo, "save");

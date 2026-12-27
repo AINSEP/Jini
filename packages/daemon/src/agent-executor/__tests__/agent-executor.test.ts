@@ -821,6 +821,23 @@ describe('AgentExecutor — image prompt delivery (MSG-4: prompt-path defs)', ()
   });
 });
 
+describe('AgentExecutor — images for a prompt-owning driver that cannot receive them', () => {
+  it.each([
+    ['ACP', createAcpHarness],
+    ['pi-rpc', createPiRpcHarness],
+  ] as const)('tells the %s agent the images were not delivered and sends no paths', async (_name, harness) => {
+    const { lifecycle, executor, attachCalls } = harness({ def: { imageDelivery: 'unsupported' } });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-image-unsupported' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'describe this', cwd: '/work' }, { imagePaths: ['/uploads/reference.png'] });
+    await flushAsync();
+    await runPromise;
+
+    expect(attachCalls[0]?.prompt).toBe('describe this\n\n[1 attached image(s) were not delivered: this agent cannot receive images. Tell the user you cannot see them.]');
+    expect(attachCalls[0]?.imagePaths ?? []).toEqual([]);
+  });
+});
+
 describe('AgentExecutor — pre-spawn failure paths never bare-throw', () => {
   it('rejects with AGENT_NOT_FOUND for an unknown agentId and finishes the run failed', async () => {
     const { lifecycle, executor } = createHarness({ def: null });
@@ -1121,7 +1138,7 @@ describe('AgentExecutor — a parsed error-typed stream event routes to the erro
 
     const events = await collectEvents(lifecycle, run.id);
     const errorEvent = events.find((e) => e.kind === 'error');
-    expect(errorEvent?.payload).toEqual({ message: 'boom', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'boom', runId: run.id } });
+    expect(errorEvent?.payload).toEqual({ message: 'boom', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'boom', runId: run.id, nativeEventType: 'error', nativeEventText: 'boom' } });
     expect(events.some((e) => e.kind === 'agent')).toBe(false);
   });
 });
@@ -2180,7 +2197,7 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
   });
 
   describe('translateAcpError (exercised via send("error", payload), since the function itself is not exported)', () => {
-    it('a non-record, non-string payload falls back to a default message', async () => {
+    it('a non-record, non-string payload gets the ACP fallback code and message', async () => {
       const { lifecycle, executor, child, attachCalls } = createAcpHarness();
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' });
@@ -7208,7 +7225,7 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
 
 it('turns off native tools in the launch when the user disables built-in tools', async () => {
   const probe = await probeOverlayDelivery(registryDef('claude'), {
-    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false, reuseExistingItem: true }),
+    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false, allowDeleteWithoutApproval: false, reuseExistingItem: true }),
   });
   const toolsIndex = probe.argv.indexOf('--tools');
   expect(toolsIndex).toBeGreaterThanOrEqual(0);
@@ -7219,7 +7236,7 @@ it.each([true, false])('includes browser and reuse guidance according to the use
   const probe = await probeOverlayDelivery(registryDef('claude'), {
     capabilities: { appendSystemPrompt: true },
     readAgentBehavior: async () => ({
-      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, reuseExistingItem: enabled,
+      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, allowDeleteWithoutApproval: false, reuseExistingItem: enabled,
     }),
   });
   const launch = probe.argv.join(' ');
@@ -7510,14 +7527,19 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     expect(totalOverlayDeliveries(probe)).toBe(1);
   });
 
-  it.each([
-    { resumeSessionId: undefined, probeFailure: false }, { resumeSessionId: 'prior-session', probeFailure: false },
-    { resumeSessionId: undefined, probeFailure: true }, { resumeSessionId: 'prior-session', probeFailure: true },
-  ])('a failed Claude probe falls back once and warns once (%j)', async ({ resumeSessionId, probeFailure }) => {
+  it.each([{ resumeSessionId: undefined }, { resumeSessionId: 'prior-session' }])('a failed Claude probe leaves the flag unknown and keeps the native channel (%j)', async ({ resumeSessionId }) => {
+    const probe = await probeOverlayDelivery(registryDef('claude'), {
+      systemPromptOverlay: OVERLAY_TEXT, probeFailure: true, ...(resumeSessionId ? { resumeSessionId } : {}),
+    });
+    expect(probe.argv).toContain('--append-system-prompt');
+    expect(totalOverlayDeliveries(probe)).toBe(1);
+  });
+
+  it.each([{ resumeSessionId: undefined }, { resumeSessionId: 'prior-session' }])('a Claude CLI that lacks the flag falls back once and warns once (%j)', async ({ resumeSessionId }) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const probe = await probeOverlayDelivery(registryDef('claude'), {
-        systemPromptOverlay: OVERLAY_TEXT, capabilities: { appendSystemPrompt: false }, probeFailure, ...(resumeSessionId ? { resumeSessionId } : {}),
+        systemPromptOverlay: OVERLAY_TEXT, capabilities: { appendSystemPrompt: false }, ...(resumeSessionId ? { resumeSessionId } : {}),
       });
       expect(probe.argv).not.toContain('--append-system-prompt');
       const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };
@@ -7805,7 +7827,7 @@ describe('W5 stream and ACP lifecycle characterization', () => {
     await lifecycle.waitForTerminal({ runId: run.id });
     expect(classifyFailure.mock.calls[0]![0]).toMatchObject({ code: 1, signal: 'SIGTERM', sideEffects: { userVisibleOutputSeen: false, toolCallSeen: true } });
     const events = await collectEvents(lifecycle, run.id);
-    expect(events).toContainEqual(expect.objectContaining({ kind: 'error', payload: { message: 'fixture failure', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'fixture failure', runId: run.id } } }));
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'error', payload: { message: 'fixture failure', failure: { code: 'AGENT_EXECUTION_FAILED', vendorMessage: 'fixture failure', runId: run.id, nativeEventType: 'error', nativeEventText: 'fixture failure', nativeThreadId: 'thread-w5' } } }));
     expect(events.at(-1)).toMatchObject({ kind: 'end', payload: { sessionRef: 'thread-w5', resumable: false } });
   });
 

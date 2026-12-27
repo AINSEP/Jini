@@ -40,6 +40,9 @@ it("distinguishes checking, failure and disabled status without offering an unau
   const { rerender } = render(<Observability {...props} />);
   expect(screen.getByRole("heading", { name: "Observability" })).toHaveClass("host-title");
   expect(screen.getByRole("status")).toHaveTextContent("Checking current status…");
+  const details = screen.getByText("Details", { selector: "summary" }).closest("details")!;
+  expect(details).not.toHaveAttribute("open");
+  expect(details).toHaveTextContent("OpenTelemetry is the open standard");
   expect(screen.getByRole("link", { name: "Read the OpenTelemetry documentation" }))
     .toHaveAttribute("href", "https://opentelemetry.io/docs/");
   expect(screen.getByRole("region", { name: "Observability Overview" }).closest(".host-section")).toHaveAttribute("data-theme", "dark");
@@ -227,4 +230,15 @@ it("starts each timing tab with its own kind filter", async () => {
   await user.click(screen.getByRole("tab", { name: "AI" }));
   expect(await screen.findByRole("button", { name: "turn work" })).toBeVisible();
   expect(within(screen.getByRole("region", { name: "AI" })).getByRole("combobox")).toHaveValue("");
+});
+
+it("keeps the screen mounted when the locale changes", () => {
+  const { props } = setup();
+  const statusIn = (locale: string) => () => ({ status: null, error: null, locale, t });
+  const view = render(<Observability {...props} useObservabilityStatusHook={statusIn("en")} />);
+  const overview = screen.getByRole("region", { name: "Observability Overview" });
+
+  view.rerender(<Observability {...props} useObservabilityStatusHook={statusIn("fr")} />);
+
+  expect(screen.getByRole("region", { name: "Observability Overview" })).toBe(overview);
 });

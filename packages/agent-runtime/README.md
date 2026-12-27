@@ -107,6 +107,11 @@ PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer 
   own stored execution-credential read + decrypt for `{ workspaceId, principalId }`, `null` when
   absent), `defaultBaseUrl` (its provider catalog's Anthropic endpoint) and `clock`; its agent-list
   handler merges the result into the static list with `unionModels({ fallback, live })`.
+- **CLI option check**: `ensureAgentCapabilities` reads a CLI's `--help` once per launch path (15 s
+  limit). A failed or timed-out check leaves the flags unknown, not missing, and the next run checks
+  again. A Claude live session still starts with the delete approval card; a CLI that rejects one of
+  its flags exits before any prompt, and the run is refused unless the person allows deleting without
+  the card. `capabilityProbeFailureFor` returns the last failure.
 - **CLI inventory cache** (`@jini-ai/agent-runtime/cli-probe-cache`): the host calls
   `createCliProbeCache({ initial, probe }, { expiresAt, retryAfterMs })`, injecting `initial` (the
   empty/placeholder snapshot), `probe` (its detection/inventory port) and optionally the catalog

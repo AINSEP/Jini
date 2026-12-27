@@ -1,5 +1,5 @@
 import { rmSync, writeFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { posix, win32 } from 'node:path';
 
 function withoutStaticMcp(argv: readonly string[], mcpPath: string | undefined): string[] | undefined {
   const args = [...argv];
@@ -26,8 +26,29 @@ function guardableHooks(settings: Record<string, any>): Record<string, any> | un
   return hooks;
 }
 
-function guardedArgs({ argv, mcpPath, marker }: {
-  argv: readonly string[]; mcpPath: string | undefined; marker: string;
+/** Leaves room under the 260 character Windows path limit for what the CLI creates below the base. */
+const WINDOWS_RUNTIME_TEMP_LIMIT = 160;
+
+/** Only the exact private directory the executor creates on this platform may gate tools. */
+function canonicalRuntimeTemp(path: string, platform: NodeJS.Platform): boolean {
+  if (platform !== 'win32') return /^\/(?:private\/)?var\/tmp\/jini-[a-zA-Z0-9]{6}$/.test(path);
+  return path.length <= WINDOWS_RUNTIME_TEMP_LIMIT
+    && /^[a-zA-Z]:\\(?:[^\\/:*?"<>|\p{Cc}]+\\)*AppData\\Local\\Temp\\jini-[a-zA-Z0-9]{6}$/u.test(path);
+}
+
+/** A deny hook that passes only while the owner marker exists. Windows uses PowerShell, which is
+ * always there, rather than a POSIX shell that may not be installed. A hook that does not finish
+ * must block the call, and PowerShell starts slowly, so it also gets longer. */
+function ownerGuard(marker: string, platform: NodeJS.Platform) {
+  if (platform !== 'win32') return { type: 'command', command: 'test -f ' + marker + ' || exit 2', timeout: 5 };
+  // A profile folder can hold an apostrophe. PowerShell reads curly quotes as quotes too.
+  const literal = marker.replace(/['\u2018-\u201b]/g, '$&$&');
+  return { type: 'command', shell: 'powershell', timeout: 30, onFailure: 'block',
+    command: "if (-not (Test-Path -LiteralPath '" + literal + "' -PathType Leaf)) { exit 2 }" };
+}
+
+function guardedArgs({ argv, mcpPath, guardHook }: {
+  argv: readonly string[]; mcpPath: string | undefined; guardHook: ReturnType<typeof ownerGuard>;
 }) {
   const args = withoutStaticMcp(argv, mcpPath);
   if (!args) return;
@@ -37,29 +58,53 @@ function guardedArgs({ argv, mcpPath, marker }: {
   if (!settings) return;
   const hooks = guardableHooks(settings);
   if (!hooks) return;
-  const guard = { hooks: [{ type: 'command', command: 'test -f ' + marker + ' || exit 2', timeout: 5 }] };
+  const guard = { hooks: [guardHook] };
   args[index + 1] = JSON.stringify({ ...settings, crossSessionInbound: 'accept',
     hooks: { ...hooks, PreToolUse: [guard, ...(hooks.PreToolUse ?? [])] } });
   return args;
 }
 
-/** Keep an independent deny gate in the launch settings. It is already closed before the
- * SDK hook handshake, and remains closed if an idle hook callback times out. Only the
- * executor's canonical private temp base may enter the shell command. */
-export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, name, mcpPath }: {
-  command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
-  runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
-}) {
-  if (!capabilities?.sessionName || !capabilities.replayUserMessages || basename(command) === 'openclaude'
-    || !runtimeTemp || !/^\/(?:private\/)?var\/tmp\/jini-[a-zA-Z0-9]{6}$/.test(runtimeTemp)) return;
-  const marker = runtimeTemp + '/owner-turn';
-  const args = guardedArgs({ argv, mcpPath, marker });
-  if (!args) return;
-  args.push('--name', name, '--replay-user-messages');
+/** An npm install on Windows names the CLI through a shim (`openclaude.cmd`). */
+function isOpenClaude(command: string, platform: NodeJS.Platform): boolean {
+  if (platform !== 'win32') return posix.basename(command) === 'openclaude';
+  return win32.basename(command).replace(/\.(?:exe|cmd|bat)$/i, '').toLowerCase() === 'openclaude';
+}
+
+/** The launch arguments minus the session selector, which differs between runs of one warm process. */
+function withoutSessionSelector(args: readonly string[]): string[] {
   const comparable = [...args];
   const session = comparable.findIndex(arg => arg === '--resume' || arg === '--session-id');
   if (session >= 0) comparable.splice(session, 2);
-  return { args, comparable, setOwner({ active }: { active: boolean }) {
+  return comparable;
+}
+
+function missingWarmFlags(capabilities: Record<string, boolean> | undefined): string[] {
+  // An inconclusive probe still permits a guarded launch. Unsupported flags stop the CLI before the prompt.
+  if (!capabilities) return [];
+  const missing: string[] = [];
+  if (!capabilities.sessionName) missing.push('--name');
+  if (!capabilities.replayUserMessages) missing.push('--replay-user-messages');
+  return missing;
+}
+
+/** Keep an independent deny gate in the launch settings. It is already closed before the
+ * SDK hook handshake, and remains closed if an idle hook callback times out. Only the
+ * executor's canonical private temp base may enter the shell command. */
+export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, name, mcpPath, refuse = () => {} }: {
+  command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
+  runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
+  /** Told in plain words why this launch can not stay up. */
+  refuse?: (cause: string) => void;
+}, { platform = process.platform }: { platform?: NodeJS.Platform } = {}) {
+  const missing = missingWarmFlags(capabilities);
+  if (missing.length) return void refuse(`the command line tool lacks the ${missing.join(' and ')} flag`);
+  if (isOpenClaude(command, platform)) return void refuse('the openclaude command line tool can not hold tool calls for approval');
+  if (!runtimeTemp || !canonicalRuntimeTemp(runtimeTemp, platform)) return void refuse('there is no usable private temporary folder for this answer');
+  const marker = runtimeTemp + '/owner-turn';
+  const args = guardedArgs({ argv, mcpPath, guardHook: ownerGuard(marker, platform) });
+  if (!args) return void refuse('the launch settings can not take the approval hook (hooks are disabled, or the settings are not inline JSON)');
+  args.push('--name', name, '--replay-user-messages');
+  return { args, comparable: withoutSessionSelector(args), setOwner({ active }: { active: boolean }) {
     if (active) writeFileSync(marker, '', { flag: 'wx', mode: 0o600 });
     else rmSync(marker, { force: true });
   } };

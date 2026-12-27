@@ -15,8 +15,12 @@ describe('QueuedUserMessage', () => {
     expect(within(bubble as HTMLElement).getByRole('status')).toHaveTextContent(/^Queued$/);
     const send = screen.getByRole('button', { name: 'Send now' });
     const remove = screen.getByRole('button', { name: 'Remove queued message' });
-    expect(send).toHaveTextContent(/^↑$/);
-    expect(remove).toHaveTextContent(/^×$/);
+    // Drawn icons, not text characters.
+    expect(send.textContent).toBe('');
+    expect(remove.textContent).toBe('');
+    expect(send.querySelector('svg')).not.toBeNull();
+    expect(remove.querySelector('svg')).not.toBeNull();
+    expect(send.innerHTML).not.toBe(remove.innerHTML);
     expect(send.firstElementChild).toHaveAttribute('aria-hidden', 'true');
     expect(remove.firstElementChild).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('chat-pane-queued')).not.toHaveAttribute('data-message-id');

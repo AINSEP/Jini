@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { ChatMessage } from '../../core/messages.js';
 import { outputLimitNotice, terminalMessageNotice } from '../../core/durable-projection.js';
-import { failedToolCallCount } from '../../core/tool-events.js';
+import { failedToolCallCount } from '../../core/failed-tool-calls.js';
 import { conversationUsage, type ChatUsageSummary } from '../../core/turn-usage.js';
 import { formatUsageCost } from '../../core/usage-format.js';
 import { useI18n } from '../hooks/context.js';
@@ -26,7 +26,7 @@ function terminalUsageLabel(message: ChatMessage | undefined): string | undefine
 /** A run's terminal state wins over its last model response; interrupted usage never claims success.
  * Missing lifecycle data keeps the legacy completed label. O(n) in terminal notice events. */
 export function usageEndLabel(
-  { usage, message, awaitingAnswer = false }: { usage: ChatUsageSummary; message?: ChatMessage; awaitingAnswer?: boolean }, _options = {},
+  { usage, message, awaitingAnswer = false }: { usage: ChatUsageSummary; message?: ChatMessage | undefined; awaitingAnswer?: boolean | undefined }, _options = {},
 ): string {
   return terminalUsageLabel(message) ?? (awaitingAnswer ? 'Waiting for your answer' : usageStopReasonLabel(usage.stopReason));
 }
@@ -34,7 +34,7 @@ export function usageEndLabel(
 /** The words for the end line: a plain success that had failed tool calls says how many. Other
  * labels, and a reply line that is not the run's last (no `message`), stay as they are. */
 export function toolErrorEndLabel(
-  { label, message }: { label: string; message?: ChatMessage }, _options = {},
+  { label, message }: { label: string; message?: ChatMessage | undefined }, _options = {},
 ): { key: string; values?: Record<string, number> } {
   const count = label === 'Done' ? failedToolCallCount({ events: message?.events }) : 0;
   if (count === 0) return { key: label };
@@ -89,6 +89,11 @@ export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { showTo
   const tokensKey = usage.includesEarlierTurns ? '{n} output tokens, including earlier replies' : '{n} output tokens';
   const title = usage.outputTokens === undefined ? undefined : t(tokensKey, { n: usage.outputTokens.toLocaleString(locale) });
   return { text, title, ariaLabel: title === undefined ? undefined : [t(label, labelValues), text, title].filter(Boolean).join(' · ') };
+}
+
+/** A message's time for a hover title, in the app's language; undefined when the message has none. */
+export function messageTimeTitle({ at, locale }: { at: number | undefined; locale: string }): string | undefined {
+  return at === undefined ? undefined : new Date(at).toLocaleString(locale);
 }
 
 function usageDuration({ durationMs }: { durationMs: number | undefined }, _options = {}): string | undefined {

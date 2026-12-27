@@ -61,9 +61,11 @@
  */
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { scanCiWorkflows } from '../packages/devops/src/ci-workflow/repository.js';
 import { checkAgenticDomPurity } from './check-agentic-dom-purity.js';
 import { checkCapabilities } from './check-capabilities.js';
 import { checkCapabilityManifest } from './generate-capabilities.js';
+import { checkShippedTools } from './generate-shipped-tool-ids.js';
 import { checkChatPanePublicSurface } from './check-chatpane-public-surface.js';
 import { checkDriverIsolation } from './check-driver-isolation.js';
 import { checkHardwiring } from './check-hardwiring.js';
@@ -83,6 +85,7 @@ import { checkPackageLayers } from './check-package-layers.js';
 import { checkPackageVariants } from './check-package-variants.js';
 import { checkPluginPackages } from './check-plugin-packages.js';
 import { REPO_ROOT } from './lib/walk-imports.js';
+import { checkPublishedRuntimeImports } from './check-published-runtime-imports.js';
 import { checkSubpathIsolation } from './check-subpath-isolation.js';
 import { runKyselyIsolationSelfTest } from './lib/kysely-isolation-self-test.js';
 import { runPublishHygieneSelfTest } from './lib/publish-hygiene-self-test.js';
@@ -137,12 +140,16 @@ async function main() {
   }
 
   const results = [
+    scanCiWorkflows(REPO_ROOT).map(finding => ({
+      rule: finding.rule, file: finding.file, reason: `[job ${finding.job}, step ${finding.step}] ${finding.reason}`,
+    })),
     await checkEngineBoundaries(),
     checkSourceNeutrality(),
     checkPackageLayers(),
     checkPackageVariants({ repoRoot: REPO_ROOT }),
     checkPluginPackages({ repoRoot: REPO_ROOT }),
     checkSubpathIsolation(),
+    await checkPublishedRuntimeImports({ repoRoot: REPO_ROOT }),
     await checkProtocolPurity(),
     // domSubdir override: the DOM-bearing tree moved from src/dom to src/core/dom (see
     // 070311a07^:packages/agentic/source-map.md's "The DOM split") when the ./core export subpath was added;
@@ -173,6 +180,7 @@ async function main() {
     // CAPABILITIES.md names every public export and nothing else; proven in scripts/__tests__/check-capabilities.test.ts.
     checkCapabilities({ repoRoot: REPO_ROOT }),
     checkCapabilityManifest(REPO_ROOT),
+    checkShippedTools(REPO_ROOT),
     // TODO: vocabulary-firewall check (foundry/automation/** must not import engine domain types) —
     // genuinely unimplemented, not covered by either check above (both are scoped to packages/).
     // TODO: residual-JS allowlist — genuinely unimplemented; scope not yet specified precisely

@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-plugins",
-  "version": "0.7.54",
+  "version": "0.7.57",
   "description": "Support for Agent Plugins: vendor-neutral manifest types and validators, installation, activation, digests and trusted contribution loading. Every Jini agent plugin ships here as its own subpath (@jini-ai/agent-plugins/<id>); resolving one never loads another plugin's files.",
   "license": "Apache-2.0",
   "repository": {
@@ -53,8 +53,8 @@
       "./scheduler": "universal",
       "./scheduler/*": "universal",
       "./calendar": "universal",
-      "./memory": "universal",
-      "./memory/*": "node",
+      "./agent-memory": "universal",
+      "./agent-memory/*": "universal",
       "./calendar/*": "universal",
       "./spreadsheets": "universal",
       "./spreadsheets/*": "universal",
@@ -274,6 +274,9 @@
         "./react/*",
         "./react/use-agent-plugins.hooks"
       ],
+      "react-dom": [
+        "./office/pdf"
+      ],
       "imapflow": [
         "./email/*"
       ],
@@ -288,6 +291,7 @@
       "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis — Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs, import @jini-ai/agent-plugins/spreadsheets/runtime/import-worker.cjs — the workbook worker loads it lazily for XLS imports.",
       "better-sqlite3": "opt-in: import @jini-ai/agent-plugins/spreadsheets/sqlite — SQLite SQL analysis requires better-sqlite3; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: PDF browser page; import @jini-ai/agent-plugins/office/pdf — Supply react-dom/client from the host React runtime to mount the PDF page.",
       "imapflow": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load imapflow. Install it to enable standard mail.",
       "mailparser": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load mailparser. Install it to enable standard mail.",
       "nodemailer": "opt-in: import @jini-ai/agent-plugins/email/* — The email connector could not load nodemailer. Install it to enable standard mail.",
@@ -447,8 +451,8 @@
     "./scheduler": "./scheduler/plugin.json",
     "./scheduler/*": "./scheduler/*",
     "./calendar": "./calendar/plugin.json",
-    "./memory": "./memory/plugin.json",
-    "./memory/*": "./memory/*",
+    "./agent-memory": "./agent-memory/plugin.json",
+    "./agent-memory/*": "./agent-memory/*",
     "./calendar/*": "./calendar/*",
     "./spreadsheets": "./spreadsheets/plugin.json",
     "./spreadsheets/*": "./spreadsheets/*",
@@ -786,15 +790,16 @@
     "charts-echarts",
     "scheduler",
     "calendar",
-    "memory",
-    "!memory/src",
-    "!memory/build.mjs",
-    "!memory/tsconfig.json",
-    "!memory/dist/**/*.map",
-    "!memory/dist/**/*.test.*",
-    "!memory/dist/**/test-sqlite.*",
+    "agent-memory",
+    "!agent-memory/src",
+    "!agent-memory/tsconfig.json",
+    "!agent-memory/dist/**/*.map",
+    "!agent-memory/dist/**/*.test.*",
+    "!agent-memory/dist/**/test-sqlite.*",
     "office",
+    "!office/pdf/src",
     "spreadsheets",
+    "!spreadsheets/lib",
     "ffmpeg-transcode",
     "calendly",
     "charts-recharts",
@@ -854,6 +859,7 @@
     "slack",
     "email",
     "!**/__tests__/**",
+    "!**/screen.json",
     "office/ui/office-built.html",
     "office/slides/styles.css"
   ],
@@ -862,16 +868,16 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build:memory": "tsc -p memory/tsconfig.json && node memory/build.mjs",
+    "build:memory": "tsc -p agent-memory/tsconfig.json && node scripts/build-memory.mjs",
     "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs && node scripts/build-office-slides.mjs && pnpm run build:memory",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p spreadsheets/tsconfig.json --noEmit && tsc -p office/pdf/tsconfig.json",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p spreadsheets/tsconfig.json --noEmit ::: tsc -p office/pdf/tsconfig.json\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "js-yaml": "^5.3.0",
     "yauzl": "^3.4.0",
-    "semver": "^7.6.2",
+    "semver": "^7.8.6",
     "@cfworker/json-schema": "^4.1.1",
     "es-module-lexer": "^1.7.0"
   },
@@ -915,6 +921,7 @@
     "better-sqlite3": "^13.0.0",
     "@jini-ai/core": "^0.7.12",
     "react": "^18.3.0 || ^19.0.0",
+    "react-dom": "^18.3.0 || ^19.0.0",
     "imapflow": "^1.2.0",
     "mailparser": "^3.9.0",
     "nodemailer": "^10.6.2"
@@ -927,6 +934,9 @@
       "optional": true
     },
     "react": {
+      "optional": true
+    },
+    "react-dom": {
       "optional": true
     },
     "imapflow": {

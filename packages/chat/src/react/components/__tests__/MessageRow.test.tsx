@@ -17,6 +17,15 @@ import { registerMidRunUserMessageRenderer } from '../MidRunUserMessage.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 describe('MessageRow', () => {
+  it('translates the notice shown while an interrupted run continues', () => {
+    const message: ChatMessage = { id: 'm', role: 'assistant', content: '', runStatus: 'running',
+      events: [{ kind: 'status', code: 'run_recovering', label: 'Continuing…' }] };
+    render(<I18nContext.Provider value={{ t: key => `translated: ${key}`, locale: 'test' }}>
+      <MessageRow message={message} runStreaming />
+    </I18nContext.Provider>);
+    expect(screen.getByText('translated: Continuing…')).toBeTruthy();
+  });
+
   it('names a tool server the run had to do without', () => {
     const detail = 'This agent cannot connect to these tool servers, so their tools are not available in this chat: "remote".';
     const status = translateRunAgentPayload({ payload: { type: 'status', label: 'mcp_server_unavailable', detail } });
@@ -49,6 +58,15 @@ describe('MessageRow', () => {
     expect(screen.getByRole('status').compareDocumentPosition(screen.getByText('Result')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     view.rerender(<MessageRow message={{ ...message, events: [{ kind: 'text', text: 'Result' }] }} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('says when a run that asked for delete approval is running without it', () => {
+    const note = 'Delete approval is not active for this answer.';
+    render(<MessageRow message={{ id: 'unheld', role: 'assistant', content: 'Result', runStatus: 'succeeded', events: [
+      { kind: 'status', label: 'native_delete_approval_unsupported', detail: note },
+      { kind: 'text', text: 'Result' },
+    ] }} />);
+    expect(screen.getByText(note)).toHaveAttribute('role', 'status');
   });
 
   it('renders a user message with its content and attachments', () => {
@@ -1123,4 +1141,12 @@ it('contains an eager extension callback fault and remounts its slot when a new 
   expect(screen.getByText('Extension restored')).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0055']);
+});
+
+it('says the changes were saved when a stopped turn had already written', () => {
+  render(<MessageRow message={{ id: 'saved-stop', role: 'assistant', content: '', runStatus: 'canceled', events: [
+    { kind: 'tool_use', id: 't', name: 'Write', input: { file_path: 'a.txt' } },
+    { kind: 'tool_result', toolUseId: 't', content: 'ok', isError: false },
+  ] }} />);
+  expect(screen.getByText('Changes made before this were saved.')).toHaveClass('jini-chat-pane__notice');
 });

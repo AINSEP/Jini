@@ -31,11 +31,64 @@ test.each(["Human description", ""])("a stale observed version preserves a newer
   expect(await deps.mediaRepo.findById(input)).toStrictEqual(before);
 });
 
-test.each([undefined, "", "A path through roses"])("a matching observed version saves %j without changing identity or provenance", async description => {
+test.each(["", "A path through roses"])("a matching observed version saves %j without changing identity or provenance", async description => {
   const { deps, media, input } = fixture();
   const { media: saved } = await updateMediaMetadata({ deps, input: { ...input, expectedVersion: media.version, description } });
-  expect(saved).toStrictEqual({ ...media, ...(description === undefined ? {} : { description }), version: 8, updatedAt: "2026-11-29T00:00:00.000Z" });
+  expect(saved).toStrictEqual({ ...media, description, version: 8, updatedAt: "2026-11-29T00:00:00.000Z" });
   expect(await deps.mediaRepo.findById(input)).toStrictEqual(saved);
+});
+
+test("empty and unchanged metadata patches preserve the full record without saving", async () => {
+  const { deps, media, input } = fixture();
+  const save = vi.spyOn(deps.mediaRepo, "saveIfVersion");
+  const basis = { ...input, expectedVersion: media.version };
+  for (const patch of [{}, { description: undefined }, { title: `  ${media.title}  ` }]) {
+    const result = await updateMediaMetadata({ deps, input: { ...basis, ...patch } });
+    expect(result.media).toStrictEqual(media);
+  }
+  expect(await deps.mediaRepo.findById(input)).toStrictEqual(media);
+  expect(save).not.toHaveBeenCalled();
+});
+
+test("a matching slug cannot hide a concurrent change during validation", async () => {
+  const { deps, media, input } = fixture();
+  const winner = { ...media, version: 8, slug: "another-garden" };
+  vi.spyOn(deps.mediaRepo, "findBySlug").mockImplementationOnce(async () => {
+    await deps.mediaRepo.save(winner);
+    return null;
+  });
+  const save = vi.spyOn(deps.mediaRepo, "saveIfVersion");
+  const pending = updateMediaMetadata({ deps, input: { ...input, slug: media.slug, expectedVersion: media.version } });
+  await expect(pending).rejects.toBeInstanceOf(MediaVersionConflictError);
+  await expect(pending).rejects.toMatchObject({ currentVersion: 8 });
+  expect(save).not.toHaveBeenCalled();
+  expect(await deps.mediaRepo.findById(input)).toStrictEqual(winner);
+});
+
+test("an unguarded edit retries if the slug changed during validation", async () => {
+  const { deps, media, input } = fixture();
+  vi.spyOn(deps.mediaRepo, "findBySlug").mockImplementationOnce(async () => {
+    await deps.mediaRepo.save({ ...media, version: 8, slug: "another-garden", title: "New title" });
+    return null;
+  });
+  const saved = await updateMediaMetadata({ deps, input: { ...input, slug: media.slug } });
+  expect(saved.media).toMatchObject({ version: 9, slug: media.slug, title: "New title" });
+  expect(await deps.mediaRepo.findById(input)).toStrictEqual(saved.media);
+});
+
+test("an explicit default caption label keeps a legacy track's version", async () => {
+  const { deps, media, input } = fixture();
+  const captions = { assetId: "track", srclang: "en" };
+  const video = { ...media, captions };
+  const track = { ...media, id: "track", slug: "track", source: { ...media.source, sha256: "caption-hash" } };
+  const mediaRepo = new InMemoryMediaRepo({}, { initialRows: [video, track] });
+  const readContentType = async ({ sha256 }: { sha256: string }) => sha256 === video.source.sha256 ? "video/mp4" : "text/vtt";
+  const result = await updateMediaMetadata({
+    deps: { ...deps, mediaRepo, readContentType },
+    input: { ...input, expectedVersion: video.version, captions: { ...captions, label: null } },
+  });
+  expect(result.media).toStrictEqual(video);
+  expect(await mediaRepo.findById(input)).toStrictEqual(video);
 });
 
 test.each([

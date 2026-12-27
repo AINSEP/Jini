@@ -116,8 +116,12 @@ function savedMcpResult({ routeDeps, expected, server, connection, connectionCod
   const hint = [routeDeps.formatCredentialHint({ hint: server.accessTokenHint ?? null, locale }), routeDeps.formatCredentialHints({ hints: server.envTokenHints, locale })].filter(Boolean).join(' · ');
   const hintPrefix = hint ? `${hint}. ` : '';
   const savedOff = expected === null && server.transport === 'stdio' && !server.enabled;
-  return { saved: true, server, connection: connectionCode, message: `${hintPrefix}${connection}`, ...(savedOff ? { note: SAVED_OFF_NOTE } : {}) };
+  const note = savedOff ? SAVED_OFF_NOTE : server.enabled && connectionCode === 'connected' ? CONNECTED_TOOLS_NOTE : undefined;
+  return { saved: true, server, connection: connectionCode, message: `${hintPrefix}${connection}`, ...(note ? { note } : {}) };
 }
+
+/** A run's tool list can be fixed at start, and some CLIs ignore list changes. */
+const CONNECTED_TOOLS_NOTE = 'Tools this connection allows that are not in your tool list yet are available from your next message. Do not reconnect it.';
 
 const SAVED_OFF_NOTE = 'Saved turned off because it runs a local command. The person turns it on in the external MCP server settings.';
 
@@ -330,8 +334,9 @@ async function pollExternalMcpDeviceAuthorization(
   }
   const result = await routeDeps.externalMcpOAuth.pollDeviceAuthorization({ serverId: id });
   // Match the callback's roster fan-out only when the device authorization becomes usable.
-  if (result.status === "connected") refreshExternalMcpRoster({ routeDeps });
-  return result;
+  if (result.status !== "connected") return result;
+  refreshExternalMcpRoster({ routeDeps });
+  return { ...result, note: CONNECTED_TOOLS_NOTE };
 }
 
 export function buildExternalMcpRegistrations(routeDeps: ExternalMcpToolDeps, surfaces: ChatDeleteSurfaceDeps): ToolRegistration[] {

@@ -16,6 +16,7 @@ import { fakeFormsCatalog } from '../../__tests__/fakes/forms-catalog.js';
 export { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 export { ApiError } from '../../__tests__/harness.js';
 
+// The provider validates required kit bindings before rendering the forms.
 // Required sections have a valid shape at mount, with unused operations still failing on use.
 function unusedFormBindings<T extends object>(section: string, bindings: T): T {
   return Object.fromEntries(Object.entries(bindings).map(([name, binding]) => [

@@ -84,7 +84,12 @@ export function createTauriWindowLifecyclePort(
     // real WebviewWindow constructor loads it immediately) but explicit,
     // so WindowHandle.loadUrl is a real, exercised "URL load" capability
     // matching the Electron adapter's shape rather than a dead method.
-    await handle.loadUrl({ url: options.url });
+    try {
+      await handle.loadUrl({ url: options.url });
+    } catch (error) {
+      handle.close();
+      throw error;
+    }
     return handle;
   } });
 }

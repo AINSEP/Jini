@@ -72,6 +72,7 @@ export const toolMetadata = {
         "Before pushing changes live, is publishing connected?",
         "Can this computer publish changes to the live site?",
         "Where does this local site publish to?",
+        "Why isn't my site updating when I publish?",
       ],
     },
     approval: { class: 'read', confirmation: 'direct' },

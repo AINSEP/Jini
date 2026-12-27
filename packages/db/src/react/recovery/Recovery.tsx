@@ -343,8 +343,11 @@ export function Recovery({ useRecoveryHook, tabId, useRecoveryNavigationHook, us
   const { status, points, error, creating, createRestorePoint, selected, setSelected, t, locale } = useRecoveryHook();
   const { activeTabId, onTabChange, onSelectPoint, onBackFromFlow } = useRecoveryNavigationHook({ tabId, setSelected, port: navigationPort });
 
-  if (error && !points) return <div className="notice error">{error}</div>;
-  if (!points || !status) return <div className="notice">{t("Loading restore points…")}</div>;
+  if (!points || !status) {
+    return error
+      ? <div className="notice error" role="alert">{error}</div>
+      : <div className="notice" role="status">{t("Loading restore points…")}</div>;
+  }
 
   // The former recoveryTabPanel used a flat dispatch to avoid nested JSX branch complexity.
   // The shell now owns that dispatch: each tab supplies one presentation-only panel.
@@ -368,7 +371,7 @@ export function Recovery({ useRecoveryHook, tabId, useRecoveryNavigationHook, us
           <p className="page-description">{t("Restore this site to a previous point in time using a captured restore point.")}</p>
         </div>
       </div>
-      {error ? <div className="notice error">{error}</div> : null}
+      {error ? <div className="notice error" role="alert">{error}</div> : null}
       <DegradedBannerView locale={locale} status={status} copy={copy} />
 
       <I18nProvider initialLocale={locale} dictionaries={dictionaries} fallbackLocale="en" syncDocumentAttributes={false}>

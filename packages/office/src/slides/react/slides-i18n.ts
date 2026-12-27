@@ -1,4 +1,6 @@
 export const slidesEs = {
+  'Drop .pptx files': 'Suelta archivos .pptx',
+  'Drop .pptx or .potx files': 'Suelta archivos .pptx o .potx',
   'Presenter view': 'Vista del presentador',
   'Close': 'Cerrar',
   'Audience view': 'Vista del público',
@@ -160,4 +162,13 @@ export const slidesEs = {
   'PNG of this slide': 'PNG de esta diapositiva',
   'Saving took too long, so your last changes may be missing.': 'El guardado tardó demasiado; es posible que falten los últimos cambios.',
   'Your last slide changes were not saved.': 'No se guardaron los últimos cambios de la diapositiva.',
+  'File': 'Archivo',
+  'Edit': 'Editar',
+  'Insert': 'Insertar',
+  'Back': 'Atrás',
+  'Slide menus': 'Menús de la presentación',
+  'Slide tools': 'Herramientas de diapositivas',
+  'More tools': 'Más herramientas',
+  'Saved': 'Guardado',
+  'Unsaved changes': 'Cambios sin guardar',
 };

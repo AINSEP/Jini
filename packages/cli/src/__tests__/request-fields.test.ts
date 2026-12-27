@@ -21,6 +21,13 @@ describe('parseRequestObject', () => {
     expect(() => parseRequestObject({ text: '{"a":"xxxxxxxx"}' }, { maxBytes: 4, invalid })).toThrow(Refused);
   });
 
+  it('counts UTF-8 bytes and accepts an object exactly at the limit', () => {
+    const text = '{"a":"é"}';
+    const bytes = Buffer.byteLength(text);
+    expect(parseRequestObject({ text }, { maxBytes: bytes, invalid })).toEqual({ a: 'é' });
+    expect(() => parseRequestObject({ text }, { maxBytes: bytes - 1, invalid })).toThrow(Refused);
+  });
+
   it('rejects null text and malformed JSON', () => {
     expect(() => parseRequestObject({ text: null }, { invalid })).toThrow(Refused);
     expect(() => parseRequestObject({ text: '{nope' }, { invalid })).toThrow(Refused);

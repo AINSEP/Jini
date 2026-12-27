@@ -1,7 +1,7 @@
-import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { describeActionFailureCopy, type ActionFailureReporter } from '@jini-ai/core/errors/reporter';
 
 export interface DesktopIpcErrorOptions {
-  reporter?: Pick<ErrorReporter, 'record'> | undefined;
+  reporter?: ActionFailureReporter | undefined;
 }
 
 // Keep Error's default name in the rejection text that Electron sends to the renderer.
@@ -18,7 +18,7 @@ export function runDesktopIpc<T>(
   { reporter }: DesktopIpcErrorOptions = {},
 ): T {
   const fail = (error: unknown): never => {
-    throw new DesktopIpcInvokeError(recordFailureCopy({ error, step, message, operation: 'desktop.ipc.invoke' }, { reporter }));
+    throw new DesktopIpcInvokeError(describeActionFailureCopy({ error, step, message, operation: 'desktop.ipc.invoke' }, { reporter, includeRefusalCode: true }));
   };
   try {
     const result = work();

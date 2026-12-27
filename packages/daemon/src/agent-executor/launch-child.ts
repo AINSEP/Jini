@@ -12,9 +12,10 @@ import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
+import { withProbeCause } from './live-chat/delete-card-cause.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';
-import { unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
+import { deleteCardRefusalMessage, unaskedDeletesStatus, unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
 
 /**
  * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
@@ -153,8 +154,11 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   let warm;
   if (scope.warm) {
     try {
-      warm = await acquireLiveTurn({ scope, staged, spawn: command => {
-        const result = spawn(command);
+      warm = await acquireLiveTurn({ scope, staged, spawn: live => {
+        // A live launch carries the CLI's own arguments, which its session reads. A Windows shim
+        // is wrapped only here, at spawn.
+        const result = spawn(live.windowsVerbatimArguments ? live
+          : scope.createCommandInvocation({ command: live.command, args: live.args, env: childEnv }));
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
       } });
@@ -164,6 +168,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   }
   try {
     await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
+    await reportUnaskedDeletes({ scope, staged, turn: warm?.turn });
   } catch (error) {
     // The turn already owns the live process, but no run input handler is attached yet.
     await stopUndispatchedTurn({ scope, turn: warm?.turn });
@@ -180,24 +185,46 @@ async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; tur
   }
 }
 
-/** The chat's live process, or else one for this run alone when it has to ask before personal tools. */
+/** The chat's live process, or else one for this run alone when it has to ask before a call. */
 async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['warm']>['acquire']>[0]) {
   const { scope, staged: { prepared: { admitted: { input } } } } = admission;
   const warm = scope.warm!;
   const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
   if (kept || (!scope.options.personalToolApproval && !scope.options.nativeDeleteApproval)) return kept;
-  const turn = await warm.singleTurn(admission);
-  if (!turn) requireNativeHook(scope, admission.staged);
+  let cause: string | undefined;
+  const turn = await warm.singleTurn({ ...admission, refuse: reason => { cause = reason; } });
+  if (!turn) {
+    requireDeleteCard(scope, admission.staged, cause);
+    requireBrowserHook(scope, admission.staged);
+  }
   return turn;
 }
 
+/** Whether this run's agent could hold its deletes for a card the host asked for. */
+function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
+  return !!scope.options.nativeDeleteApproval
+    && scope.agentRuntime.strategies.for({ def: prepared.admitted.def }).liveChatWire?.nativeDeleteApproval === 'supported';
+}
+
+/** Without the card nothing stops a delete, so only the user's own setting lets such a run start. */
+function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch, cause = 'the agent did not open a live session') {
+  if (!holdsDeletes(scope, staged) || staged.prepared.admitted.input.agentBehavior?.allowDeleteWithoutApproval === true) return;
+  const { id: defId, name: agentName } = staged.prepared.admitted.def;
+  throw new LiveChatLaunchError(deleteCardRefusalMessage({ agentName, cause: withProbeCause({ scope, defId, cause }) }), 'DELETE_APPROVAL_UNAVAILABLE');
+}
+
 // A plain one-shot process cannot hold a native action for a card.
-function requireNativeHook(scope: ExecutorScope, staged: StagedLaunch) {
-  const { input, def } = staged.prepared.admitted;
-  const browser = scope.options.personalToolApproval && input.chromeIntegration && staged.invocation.args.includes('--chrome');
-  const deletes = scope.options.nativeDeleteApproval
-    && scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval === 'supported';
-  if (browser || deletes) throw new Error('Native approval requires a working tool hook.');
+function requireBrowserHook(scope: ExecutorScope, staged: StagedLaunch) {
+  const { input } = staged.prepared.admitted;
+  const browser = scope.options.personalToolApproval && input.chromeIntegration && staged.cli.args.includes('--chrome');
+  if (browser) throw new Error('Native approval requires a working tool hook.');
+}
+
+/** A one-shot run of an agent that could have held its deletes says that nothing holds them now. */
+async function reportUnaskedDeletes({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
+  const { input: { runId } } = staged.prepared.admitted;
+  if (turn || !holdsDeletes(scope, staged)) return;
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedDeletesStatus() } });
 }
 
 function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn | undefined) {

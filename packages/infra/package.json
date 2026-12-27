@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/infra",
-  "version": "0.7.54",
+  "version": "0.7.57",
   "description": "Host-composed event outbox and subject erasure orchestration.",
   "license": "Apache-2.0",
   "repository": {
@@ -19,11 +19,13 @@
       "./events/domain-outbox": "node",
       "./events/outbox-trace-parent": "node",
       "./subject-erasure": "universal",
-      "./notifications": "node"
+      "./notifications": "node",
+      "./notifications/types": "universal"
     },
     "isolation": {
       "entries": {
-        "./notifications": "events"
+        "./notifications": "events",
+        "./notifications/types": "events"
       }
     }
   },
@@ -64,6 +66,11 @@
       "types": "./dist/notifications/index.d.ts",
       "import": "./dist/notifications/index.js",
       "default": "./dist/notifications/index.js"
+    },
+    "./notifications/types": {
+      "types": "./dist/notifications/types.d.ts",
+      "import": "./dist/notifications/types.js",
+      "default": "./dist/notifications/types.js"
     }
   },
   "typesVersions": {
@@ -88,6 +95,9 @@
       ],
       "notifications": [
         "./dist/notifications/index.d.ts"
+      ],
+      "notifications/types": [
+        "./dist/notifications/types.d.ts"
       ]
     }
   },

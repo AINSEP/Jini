@@ -16,6 +16,8 @@ import {
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { dispatchExternalDriver } from './external-driver.js';
+import { applyUnattendedPolicy, scopeForRunApprovals } from './run-approvals.js';
+import { overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { selectRunModel } from './launch-model.js';
@@ -48,7 +50,7 @@ import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/regis
 import { handoffLaunch } from './launch-child.js';
 import { createChatAttachments } from './live-chat/chat-attachments.js';
 import { liveChatControls, sweepEndedAttachmentFolders, useChatAttachmentFolder } from './live-chat/launch-attachments.js';
-import { agentBehaviorGuidance, computeRuntimeContext, enforceFilesystemRuntime, loadAgentBehavior, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
+import { computeRuntimeContext, enforceFilesystemRuntime, loadAgentBehavior, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import type { AcpPersonalServer } from './acp-personal-tools.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
@@ -134,6 +136,8 @@ export interface StagedLaunch {
   readonly prepared: PreparedLaunch;
   readonly childEnv: NodeJS.ProcessEnv;
   readonly invocation: CommandInvocation;
+  /** The CLI and its own arguments, before a Windows `.cmd` shim wraps them into `invocation`. */
+  readonly cli: { readonly command: string; readonly args: readonly string[] };
   /** Set when the CLI was told to ask before these servers' tools; it asks over ACP. */
   readonly personalServers?: readonly AcpPersonalServer[] | undefined;
 }
@@ -232,9 +236,8 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
   await loadAgentBehavior({ scope, input });
-  const derivedChat = scope.warm?.derive(input);
-  // Install the default before launch staging so it follows the same path as explicit liveChat.
-  if (derivedChat) input.liveChat = derivedChat;
+  // Previous launch rule: Install the default before launch staging so it follows the same path as explicit liveChat.
+  // The default is gone because only the host knows which principal owns the process.
   return { input, ...resolved };
 }
 
@@ -301,34 +304,6 @@ async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorSc
 
 function isNativeChatOverlay({ id, overlay }: { id: string; overlay: string | undefined }): boolean {
   return (id === 'claude' || id === 'codex') && Boolean(overlay?.trim());
-}
-
-const runtimeAbilityTools = {
-  imageGeneration: ['image_gen'], webSearch: ['WebSearch'], webFetch: ['WebFetch'], fileWrite: ['Write', 'Edit'], shell: ['Bash'],
-} as const;
-
-function runtimeAbilityEnabled(ability: keyof typeof runtimeAbilityTools, input: MutableRunInput): boolean {
-  const capability = ability === 'webSearch' || ability === 'webFetch' || ability === 'imageGeneration' ? 'web' : ability;
-  // An explicit capability deny takes precedence over the runtime's supported feature list.
-  if (input.nativeCapabilities?.[capability] === false) return false;
-  // The host may deny individual tools even when the corresponding capability is enabled.
-  return runtimeAbilityTools[ability].some(tool => !input.disallowedTools?.includes(tool));
-}
-
-function runtimeAbilityGuidance(def: RuntimeAgentDef, input: MutableRunInput): string | undefined {
-  // A run that disables native tools should receive only the host's own tool guidance.
-  if (input.nativeToolAccess === false || input.disableNativeBuiltins) return undefined;
-  const abilities = def.runtimeCapabilities?.filter(ability => runtimeAbilityEnabled(ability, input));
-  return abilities?.length
-    ? `Built-in abilities of this runtime: ${abilities.join(', ')}. Prefer these before paid provider tools when they fit and the current permissions allow them.`
-    : undefined;
-}
-
-function overlayWithRuntimeGuidance(hostOverlay: string | null | undefined, def: RuntimeAgentDef, input: MutableRunInput) {
-  const hostInstructions = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
-  const abilities = runtimeAbilityGuidance(def, input);
-  const behavior = agentBehaviorGuidance(input.agentBehavior);
-  return abilities || behavior ? [hostInstructions, abilities, behavior].filter(Boolean).join('\n\n') : hostInstructions;
 }
 
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {
@@ -446,6 +421,7 @@ async function admitLaunch({ scope, context }: {
   }
   await resolveCliIsolation(scope, input);
   applyCliIsolationPolicy(scope, input, def);
+  applyUnattendedPolicy({ scope, input, def });
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def, isolatedConfigHome }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
@@ -719,7 +695,8 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
       try {
         const context = await prepareRunContext({ scope, requiredArgs, optionalArgs });
         const startupTrace = selectTrace({ record: context.def.recordStartupTimings === true });
-        const runScope = startupTrace ? { ...scope, startupTrace } : scope;
+        const approvalScope = scopeForRunApprovals({ scope, input: context.input, def: context.def });
+        const runScope = startupTrace ? { ...approvalScope, startupTrace } : approvalScope;
         const admitted = await admitLaunch({ scope: runScope, context });
         if (!admitted) return;
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });

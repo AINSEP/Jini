@@ -1,5 +1,7 @@
+import { addDraftFiles } from './attach.mjs';
 import { MailError } from './client.mjs';
 import { displayHeader, encodeMessage, excerpt, header, htmlText, messageIds, partText, replyThread } from './message.mjs';
+import { preserveDraft } from './preserve.mjs';
 
 export const draftPath = id => 'drafts/' + encodeURIComponent(id);
 const reviewFields = ['from', 'to', 'cc', 'bcc', 'subject'];
@@ -43,9 +45,10 @@ function listAttachments(payload) {
 }
 
 const shownLimit = 8000;
-const unfetched = part => Boolean(part.body?.attachmentId) && !part.body.data;
-const lines = text => text.replace(/\r\n?/g, '\n').trimEnd();
+const readable = ({ body }) => Boolean(body?.data) || (body?.size === 0 && !body.attachmentId);
+const lines = text => text.replace(/\r\n?/g, '\n');
 
+// Preserve the established excerpt when a draft edit keeps the existing MIME text.
 function shownBody(text) {
   const characters = Array.from(text);
   if (characters.length <= shownLimit) return text;
@@ -62,23 +65,34 @@ function htmlNote(plain, html) {
 }
 
 // Every unnamed text part is sent as message text, so all of them are shown.
-function reviewText(payload) {
+function reviewText(payload, forSend) {
   const parts = leafParts(payload).filter(part => part && !part.filename);
   const plain = parts.filter(part => part.mimeType === 'text/plain');
   const html = parts.filter(part => part.mimeType === 'text/html');
+  const textParts = [...plain, ...html];
   // Text the mailbox holds back cannot be shown, so it cannot be approved.
-  if ([...plain, ...html].some(unfetched)) return null;
+  // A missing or unfetched body is different from a readable, zero-byte text part.
+  if (!textParts.length || !textParts.every(readable)) {
+    if (forSend) throw new MailError('The draft has no complete, readable text body. Review and send it in the mailbox.');
+    return null;
+  }
   const text = plain.length ? plain.map(partText).join('\n') : htmlText(html.map(partText).join('\n'));
-  return { body: shownBody(lines(text)), htmlVersion: htmlNote(plain, html) };
+  const body = lines(text);
+  // A partial body cannot be used as the approved send text.
+  if (Array.from(body).length > shownLimit) {
+    if (forSend) throw new MailError('The message text is too long to show in full for approval. Review and send it in the mailbox.');
+    return null;
+  }
+  return { body, htmlVersion: htmlNote(plain, html) };
 }
 
-export function reviewDraft(payload) {
+export function reviewDraft(payload, { forSend = false } = {}) {
+  const text = reviewText(payload, forSend);
   const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
   fields.push(['attachments', listAttachments(payload)]);
   // A confirmation must show every recipient and the complete subject.
   // Attachments are held to the same rule.
   if (fields.some(([, value]) => excerpt(value, 480).truncated)) return null;
-  const text = reviewText(payload);
   return text && { ...Object.fromEntries(fields), ...text };
 }
 
@@ -101,7 +115,7 @@ async function sender(request) {
   return profile.emailAddress;
 }
 
-export async function createDraft(request, input) {
+export async function createDraft(request, input, options = {}) {
   const context = input.replyToMessageId ? await readReplyContext(request, input.replyToMessageId) : { subject: input.subject };
   // Replies inherit the selected subject and new messages need an explicit subject.
   if (context.subject === undefined) throw new MailError('Provide a subject for a new message.');
@@ -110,7 +124,9 @@ export async function createDraft(request, input) {
   }
 
   const from = await sender(request);
-  const draft = await request({ path: 'drafts', method: 'POST', body: { message: encodeMessage({ ...input, ...context, from }) } });
+  const encoded = encodeMessage({ ...input, ...context, from });
+  const message = await addDraftFiles(encoded, input.files ?? [], options);
+  const draft = await request({ path: 'drafts', method: 'POST', body: { message } });
   return reviewSavedDraft(request, draft, input.body);
 }
 
@@ -118,12 +134,19 @@ function canReplaceAsPlainText(payload) {
   return payload?.mimeType === 'text/plain' && !payload.filename && !payload.body?.attachmentId;
 }
 
+// Reconstructing rich or attached MIME as text would silently drop content.
+// Such a draft is edited in place around its saved MIME instead.
+function needsPreservation(payload) {
+  if (canReplaceAsPlainText(payload)) return false;
+  if (!payload?.parts?.length && payload?.mimeType !== 'text/html') {
+    throw new MailError('The mailbox did not return the parts of this draft. Edit this draft in the mailbox to preserve attachments or rich formatting.');
+  }
+  return true;
+}
+
 function editableContext(current, input) {
   const { payload, threadId } = current;
-  // Reconstructing rich or attached MIME as text would silently drop content.
-  if (!canReplaceAsPlainText(payload)) {
-    throw new MailError('Edit this draft in the mailbox to preserve attachments or rich formatting.');
-  }
+  const preserve = needsPreservation(payload);
   const [parent] = messageIds(header(payload, 'In-Reply-To'));
   const original = displayHeader(header(payload, 'Subject'));
   // Changing the subject of a reply can break provider threading.
@@ -132,17 +155,22 @@ function editableContext(current, input) {
   }
   const thread = parent && threadId
     ? replyThread({ id: threadId, parent, references: header(payload, 'References') }) : undefined;
-  return { from: header(payload, 'From'), subject: input.subject ?? original, thread };
+  return { from: header(payload, 'From'), subject: input.subject ?? original, thread, preserve };
 }
 
-export async function updateDraft(request, input) {
+export async function updateDraft(request, input, options = {}) {
   const current = await readVersion(request, input, 'full');
   const context = editableContext(current, input);
   const from = context.from || await sender(request);
-  const draft = await request({
-    path: draftPath(input.draftId), method: 'PUT',
-    body: { message: encodeMessage({ ...input, ...context, from }) },
-  });
+  const encoded = encodeMessage({ ...input, ...context, from });
+  if (context.preserve) {
+    const { raw } = await readVersion(request, input, 'raw');
+    if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the draft contents.');
+    // A long text is shown cut, so the cut form also means "leave the text alone".
+    encoded.raw = preserveDraft(raw, encoded.raw, { body: input.body, shown: text => [text, lines(shownBody(text))] });
+  }
+  const message = await addDraftFiles(encoded, input.files ?? [], options);
+  const draft = await request({ path: draftPath(input.draftId), method: 'PUT', body: { message } });
   return reviewSavedDraft(request, draft, input.body);
 }
 
@@ -168,7 +196,7 @@ function checkReviewedContent(review, input) {
 
 export async function sendDraft(request, input) {
   const current = await readVersion(request, input, 'full');
-  checkReview(reviewDraft(current.payload), input);
+  checkReview(reviewDraft(current.payload, { forSend: true }), input);
   const { raw, threadId } = await readVersion(request, input, 'raw');
   // Without the reviewed MIME, the provider could send a newer revision by draft ID alone.
   if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the reviewed draft contents.');

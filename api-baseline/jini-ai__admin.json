@@ -815,7 +815,7 @@
    "FormsPortsContext": "variable:6ec4cd489b",
    "FormsReactOptions": "interface:b110e32380",
    "forms": "function:2cec776531",
-   "useFormEditor": "function:9db772ba80",
+   "useFormEditor": "function:cd637d28e0",
    "useFormsList": "function:7227604a21",
    "useFormsPorts": "function:70fc5764a1"
   }
@@ -1541,7 +1541,7 @@
    "SidebarContextValue": "interface:5554c87646",
    "SidebarCustomizableNavProps": "interface:de919ca399",
    "SidebarCustomization": "interface:4330e054c5",
-   "SidebarCustomizationOptions": "interface:69da188728",
+   "SidebarCustomizationOptions": "interface:144415612e",
    "SidebarFooterProps": "interface:f2ae6af8e7",
    "SidebarMobileHeaderProps": "interface:cd048e2e07",
    "SidebarNavGroup": "interface:a3632b1205",
@@ -1629,11 +1629,12 @@
    "AdminKitChat": "interface:a5237b55eb",
    "AdminKitComponents": "interface:35cac3e0ea",
    "AdminKitHooks": "interface:b212e9abbd",
-   "AdminKitInput": "type:0b602e78e2",
+   "AdminKitInput": "type:6f749d29ab",
    "AdminKitIssue": "interface:0b1d0b4c00",
    "AdminKitProvider": "function:2cdf92b603",
    "AdminKitValues": "interface:8de268b538",
    "AdminQueryKit": "interface:fe542cee9a",
+   "AdminScreenKitProvider": "function:525ede9d43",
    "AdminSurfaceActionRequest": "interface:5f1492c9b5",
    "AdminSurfaceActionResponse": "interface:7252c60e9b",
    "AdminSurfaceEnvelope": "interface:1a1f314a62",
@@ -1658,7 +1659,7 @@
    "AgentInventorySnapshot": "interface:24df143578",
    "AgentInventorySnapshotArgs": "interface:ef38d81abf",
    "ApiProtocol": "type:f5276b8e61",
-   "AssistantChatsClient": "interface:02b2633125",
+   "AssistantChatsClient": "interface:f2614b781c",
    "AssistantChatsClientPorts": "interface:c8c3ae6b12",
    "AssistantChatsPort": "interface:5c7ffa4ed4",
    "AssistantConversation": "interface:fe732e518a",
@@ -1767,10 +1768,10 @@
    "KitChatPaneAgentToolAction": "interface:b388748d74",
    "KitChatPaneAttachmentUploadOptions": "interface:dcff82a358",
    "KitChatPaneComposerSlots": "interface:03307f9bf0",
-   "KitChatPaneProps": "interface:6d8fe0af4c",
+   "KitChatPaneProps": "interface:077df829bc",
    "KitChatPaneRunContext": "type:3990c85d3a",
-   "KitChatPermissionsPort": "interface:541766e9bf",
-   "KitChatSettingsDialogProps": "interface:13176f185a",
+   "KitChatPermissionsPort": "interface:6dc3b14a2a",
+   "KitChatSettingsDialogProps": "interface:c0c89201d7",
    "KitChatSettingsSection": "interface:cf545df3d3",
    "KitChatSettingsSegmentedProps": "interface:51fb5bf9af",
    "KitChatTranslator": "type:e1f5f30fcd",
@@ -1809,6 +1810,7 @@
    "LoadFailureNoticeProps": "interface:1f27a16768",
    "LocalCliConfig": "interface:3af4bf2cce",
    "Locale": "type:9b845ee1ab",
+   "LocaleSync": "function:c0ecd2819f",
    "MatchMediaPort": "type:1eef261c33",
    "McpUiSurfaceCard": "variable:9909c5777f",
    "MediaProviderCatalogPolicy": "interface:76f2253372",
@@ -1823,7 +1825,7 @@
    "Menu": "variable:88b3ca06f0",
    "MenuItem": "interface:3a2e6a6a19",
    "MenuProps": "interface:7ae81161e8",
-   "MessageSaveResult": "type:bab872ec9b",
+   "MessageSaveResult": "type:082239c514",
    "NativeDialogView": "interface:2e90428ecd",
    "Notice": "variable:d19951a66d",
    "NoticeProps": "interface:6d21eba88d",
@@ -2018,7 +2020,7 @@
   "symbols": {
    "SidebarAgentOptions": "interface:857813cf7a",
    "SidebarCustomizationKit": "interface:ad8fd9c189",
-   "SidebarCustomizationOptions": "interface:69da188728",
+   "SidebarCustomizationOptions": "interface:144415612e",
    "SidebarPreferences": "interface:07aa56e37a",
    "SidebarPreferencesPort": "interface:23dcc685ec",
    "createSidebarCustomization": "function:3cb5b4b593"
@@ -4029,7 +4031,7 @@
  "./screens/menus/MenuEditor.hooks": {
   "types": "./dist/screens/menus/MenuEditor.hooks.d.ts",
   "symbols": {
-   "useMenuItemRemove": "function:f1c8ce4b22"
+   "useMenuItemRemove": "function:eac115764f"
   }
  },
  "./screens/menus/MenuPageLinkFields": {
@@ -6134,7 +6136,7 @@
    "accessTokensLoadErrorMessage": "function:b8a1741b59",
    "copyKeysResultText": "function:8900b2e471",
    "createSecurityDictionary": "function:3056d4d72b",
-   "removeDialogLastRowNote": "function:b7628b34ba",
+   "removeDialogLastRowNote": "function:99dfe42ab9",
    "sharedKeyReplaceWarning": "function:51b440676a",
    "siteKeyGenerateErrorMessage": "function:ee192a2519",
    "siteKeyLoadErrorMessage": "function:4742f41010",
@@ -6329,8 +6331,8 @@
  "./shell/components/AssistantDock/AssistantDock": {
   "types": "./dist/shell/components/AssistantDock/AssistantDock.d.ts",
   "symbols": {
-   "AssistantDock": "function:9d50e886ef",
-   "AssistantDockProps": "interface:1a9741b5bd",
+   "AssistantDock": "function:f5962e4814",
+   "AssistantDockProps": "interface:913f8ddfa2",
    "bindAssistantDock": "function:c83709317e"
   }
  },
@@ -6405,7 +6407,7 @@
   "types": "./dist/shell/components/AssistantDock/DockChatPane.d.ts",
   "symbols": {
    "DockChatPane": "function:cc3cc37f76",
-   "bindDockChatPane": "function:0323e99d5d"
+   "bindDockChatPane": "function:c4bc3acc02"
   }
  },
  "./shell/components/AssistantDock/DockCleanupHeader": {
@@ -6422,8 +6424,8 @@
   "types": "./dist/shell/components/AssistantDock/DockHeader.d.ts",
   "symbols": {
    "DockConversationTools": "interface:cf51a422f5",
-   "DockHeader": "function:193c637b8b",
-   "DockHeaderProps": "interface:f54e022eed",
+   "DockHeader": "function:2712874cea",
+   "DockHeaderProps": "interface:569b631b8b",
    "DockHeaderSlots": "interface:99abe1130f"
   }
  },
@@ -7098,9 +7100,9 @@
    "ChatLibraryPort": "interface:abe08d80a4",
    "LastConversationStore": "interface:976a66f9ac",
    "PickConversation": "type:34499e3859",
-   "UseAssistantChats": "interface:889c8fca40",
+   "UseAssistantChats": "interface:e9331bcf49",
    "sharedPort": "function:a7a4c9bcb9",
-   "useAssistantChats": "function:4382f63dfe"
+   "useAssistantChats": "function:4a12202c9c"
   }
  },
  "./shell/hooks/use-cms-sidebar-label-tooltips.hooks": {
@@ -7195,7 +7197,7 @@
    "SIDEBAR_CONTROL_SELECTOR": "variable:6bf530d0ea",
    "SidebarClick": "interface:53c9a67a3e",
    "isEmptySidebarClick": "function:3a83739d7d",
-   "useSidebarEmptyClickToggle": "function:dd9bef2bbb"
+   "useSidebarEmptyClickToggle": "function:ca57e94d5d"
   }
  },
  "./shell/hooks/use-sites-sidebar-nav.hooks": {

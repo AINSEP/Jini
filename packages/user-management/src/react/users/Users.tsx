@@ -1,4 +1,5 @@
-import { useId, type Dispatch, type SetStateAction } from "react";
+import { RosterLoadFailure } from "../RosterLoadFailure.js";
+import { useEffect, useId, useRef, type Dispatch, type Ref, type SetStateAction } from "react";
 import type { AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import { InfoTip, SecretInput } from "../kit.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
@@ -41,11 +42,11 @@ type NewUserFormController = Pick<UsersController,
   'saving' | 'formError' | 'onCreate' | 'setFormOpen' | 't'>;
 
 const fieldLayout = { display: "grid", gap: "var(--jini-admin-space-1, 0.25rem)", minWidth: 0 } as const;
-const fieldWidth = { width: "100%", boxSizing: "border-box" } as const;
+const fieldWidth = { width: "100%", minWidth: 0, boxSizing: "border-box" } as const;
 
 /** The "New user" form owns the field layout and both form actions. */
 function NewUserForm({ controller }: { controller: NewUserFormController }) {
-  const { username, setUsername, email, setEmail, password, setPassword, saving, formError, onCreate, setFormOpen, t } = controller;
+  const { username, setUsername, email, setEmail, password, setPassword, formError, onCreate, t } = controller;
   const passwordInputId = useId();
   return (
     <form onSubmit={onCreate} className="notice integrations-form form-measure"
@@ -53,7 +54,7 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
       {formError ? <span className="save-error">{formError}</span> : null}
       <label style={fieldLayout}>
         {t("Username")}
-        <input style={fieldWidth} value={username} onChange={(e) => setUsername(e.target.value)} required
+        <input style={fieldWidth} value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus
           {...agentHandle({ handle: "users-new-username" }, { role: "field", label: "The new user's username" })}
         />
       </label>
@@ -84,19 +85,22 @@ function NewUserForm({ controller }: { controller: NewUserFormController }) {
           })}
         </p>
       </div>
-      <div className="editor-actions" style={{ display: "flex", flexWrap: "wrap", gap: "var(--jini-admin-space-2, 0.5rem)" }}>
-        <button type="submit" disabled={saving}
-          {...agentHandle({ handle: "users-new-submit" }, { role: "button", label: "Create this operator account" })}
-        >
-          {saving ? t("Creating…") : t("Create user")}
-        </button>
-        <button type="button" className="btn-secondary" onClick={() => setFormOpen(false)}
-          {...agentHandle({ handle: "users-new-toggle" }, { role: "button", label: "Close the new-user form" })}
-        >
-          {t("Cancel")}
-        </button>
-      </div>
+      <NewUserFormActions controller={controller} />
     </form>
+  );
+}
+
+function NewUserFormActions({ controller }: { controller: Pick<NewUserFormController, 'saving' | 'setFormOpen' | 't'> }) {
+  const { saving, setFormOpen, t } = controller;
+  return (
+    <div className="editor-actions" style={{ display: "flex", flexWrap: "wrap", gap: "var(--jini-admin-space-2, 0.5rem)" }}>
+      <button type="submit" disabled={saving}
+        {...agentHandle({ handle: "users-new-submit" }, { role: "button", label: "Create this operator account" })}
+      >
+        {saving ? t("Creating…") : t("Create user")}
+      </button>
+      <NewUserToggle formOpen setFormOpen={setFormOpen} t={t} />
+    </div>
   );
 }
 
@@ -106,8 +110,32 @@ interface UsersPageHeaderProps {
   t: (key: string) => string;
 }
 
+function NewUserToggle({ formOpen, setFormOpen, t, buttonRef }: UsersPageHeaderProps & { buttonRef?: Ref<HTMLButtonElement> }) {
+  /* Same toggle button throughout — reads "New user" (the page's one primary action) when
+     closed, "Cancel" (a dismiss, not a create) once the form is open, so the tone follows
+     the label instead of a second button competing with the form's own "Create user". */
+  return (
+    <button
+      type="button"
+      ref={buttonRef}
+      className={formOpen ? "btn-secondary" : undefined}
+      onClick={() => setFormOpen((v) => !v)}
+      {...agentHandle({ handle: "users-new-toggle" }, { role: "button", label: "Open or close the new-user form" })}
+    >
+      {formOpen ? t("Cancel") : t("New user")}
+    </button>
+  );
+}
+
 /** The page title and the New user entry point. The open form supplies its own actions. */
 function UsersPageHeader({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
+  const openButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(formOpen);
+  useEffect(() => {
+    // Closing removes the focused form control. Give focus back to the button that opened it.
+    if (wasOpen.current && !formOpen) openButton.current?.focus();
+    wasOpen.current = formOpen;
+  }, [formOpen]);
   return (
     <div
       className="page-header"
@@ -136,17 +164,9 @@ function UsersPageHeader({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
           {t("Operator accounts with access to this admin — assign roles and policies, or disable access.")}
         </p>
       </div>
-      {!formOpen && (
-        <div className="page-actions">
-          <button
-            type="button"
-            onClick={() => setFormOpen((v) => !v)}
-            {...agentHandle({ handle: "users-new-toggle" }, { role: "button", label: "Open the new-user form" })}
-          >
-            {t("New user")}
-          </button>
-        </div>
-      )}
+      <div className="page-actions">
+        {formOpen ? null : <NewUserToggle formOpen={false} setFormOpen={setFormOpen} t={t} buttonRef={openButton} />}
+      </div>
     </div>
   );
 }
@@ -206,7 +226,7 @@ function UsersContent({ controller, renderServerLabel }: {
   controller: UsersController; renderServerLabel: UsersBaseProps['renderServerLabel'];
 }) {
   const { users, roles, policies, canGrant, error, formOpen, setFormOpen, toggleError, notice, t, translate } = controller;
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <RosterLoadFailure title={t("Users")} detail={error} retry={controller.listRetry} t={t} />;
   if (!users || !roles || !policies) return <div className="notice">{t("Loading users…")}</div>;
   return (
     <div className="page">

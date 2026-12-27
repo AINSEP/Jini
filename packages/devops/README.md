@@ -156,10 +156,25 @@ The check compares HEAD with the merge base, reports findings with the Jini
 imports to use, and returns 1 on findings or errors. Add `--json` to emit an
 array of findings on stdout. The check reads added dependencies, new JS/TS files, and newly introduced raw
 timer calls and hard-coded webhook URLs. It also checks new generic exports in
-files listed in the base branch's baseline or copy list. A `Jini-Check:
+files listed in the base branch's baseline or copy list. The reviewed names
+`parseCron` and `mergePdfs` are also checked when newly exported from any source
+file, including CommonJS export objects, or used as the whole stem of a new
+source filename. For example, `parse-cron.ts` matches. The check leaves
+unexported object keys and partial name matches alone. A `Jini-Check:
 @jini-ai/<package>` commit trailer requires an added import of the named
 package in the PR's source diff. A trailer naming a specific subpath requires
 that exact import. A trailer never suppresses a finding.
+
+### Whole-tree check
+
+`check --base` reads only what a pull request adds, so copies already in the app
+stay unreported. `jini-first check --all` scans every tracked file as it is on
+disk and reports every match: overlapping dependencies, guarded operations, stdio
+JSON-RPC servers and each export that overlaps a Jini capability. Test files are
+exempt. It honours `jini-first.allow.json` in the app root: a valid, unexpired
+entry (path, reason, `jiniGap` link and expiry) waives its path, and an invalid or
+expired entry is reported. It needs no base ref, returns 1 on any finding, and
+takes `--json`.
 
 Use a trusted workflow and install a pinned published guard outside the PR
 checkout. Fetch full history so the guard can inspect the base SHA and compute
@@ -261,3 +276,38 @@ paths, refs, file contents, policy and when to write baseline updates.
 | Check caught errors and failure copy | Pass files to `scanErrorSource` with optional overrides for vague copy, property names, copy sinks and trusted calls. `checkErrorRatchet` uses the historic adoption source when the trusted baseline is absent and also checks proposed rows against the HEAD baseline. Prepare mode returns candidate rows for the host to write after inspecting the reports. |
 | Read debt from an integration base | Resolve trusted ancestry with `resolveTrustedDebtBase`, then use `debtAtBase` with a parser. Its missing-file callback reads only from that resolved tree. |
 | Compare weighted allowances | Read a saved baseline with `parseFindingBaseline`, or just its rows with `readFindingRows`. Pass actual, proposed and trusted rows to `compareDebt`, optionally with `exactRenames` to carry primary and related paths forward. The report includes regressions, raised allowances, missing rows and stale rows. |
+
+### Stop an app redefining a command Jini ships
+
+Write the app's tool declarations to a JSON file (a list of ids, of `{ "id", "name" }`
+objects, or an agent plugin's `jini-agent-tools.json`), then run this in CI:
+
+```sh
+pnpm exec jini-host-checks duplicate-tools --declarations tools.json --allow allowed-tools.json
+```
+
+Every duplicate is listed, not only the first. An allowlist entry is `{ "id", "reason" }`;
+a missing reason or an entry that no longer matches anything fails too. In a test, call
+`findDuplicateTools({ declared: registry.list({}) })` from `@jini-ai/devops/host-checks`.
+The shipped list is generated from Jini's source and plugin manifests at release time.
+
+What it cannot catch:
+
+- The same feature under a different name, such as an app's `spreadsheet_style` beside `sheet_format`.
+- A shipped command whose id is built at run time from parts, unless a plugin manifest also names it.
+- Commands shipped by a newer Jini than the installed `@jini-ai/devops`, or by packages outside Jini.
+- Tools the app never writes into the declarations file.
+
+### Check GitHub Actions for fail-fast behavior
+
+With `@jini-ai/devops` installed as a dev dependency, run this from the repository root and make it a required CI check.
+
+```sh
+pnpm exec jini-host-checks ci-workflow
+```
+
+The command reports all findings with the workflow file, job and step. It checks whether a prior failure can skip a check step, requires `strategy.fail-fast: false` on matrices, and flags `--bail`, recursive `pnpm run` without `--no-bail`, and `&&` between checks. It follows statically named scripts in repository package manifests, including workspace-filtered calls.
+
+Checkout, toolchain and install steps can use normal setup gating. Checks may explicitly require a setup step to have succeeded. Publish, deploy, release, tag and push steps may stop on failure and must be gated on success. The guard analyzes workflow and package script text, so it cannot see commands generated at runtime or hidden in external actions or shell scripts.
+
+To document a deliberate exception, put `# ci-guard-exception <rule>: <reason>` on the affected YAML property. Use the rule identifier from the finding.

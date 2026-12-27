@@ -192,8 +192,8 @@ export function useMessageListAutoScroll(
   // The send check runs before the scroll in this effect so a send re-sticks in time for that same
   // commit's scroll. The user's own send (or retry) is an explicit "take me to the latest turn":
   // without this, a user who had scrolled up to read history and then sent stayed parked up there,
-  // because the stick gate below — correct for streamed chatter — also swallowed their own send
-  // (owner-reported "Chat auto-scroll still sticks", todos audit 2026-10-04).
+  // because the stick gate below — correct for streamed chatter — also swallowed their own send.
+  // Ordinary streamed updates keep the current follow state so readers can stay parked in history.
   useEffect(() => {
     const previous = previousMessagesRef.current;
     previousMessagesRef.current = messages;
@@ -211,6 +211,13 @@ export function useMessageListAutoScroll(
     // to trust here. Follow the final transcript render even after the transport has acknowledged
     // its last scroll.
     const el = containerRef.current;
+    // Gated on `stickToBottomRef`, same as the ResizeObserver effect below: `scrollIntent` turns
+    // true on EVERY streamed event (tool-call chatter included, not just a finished reply — see
+    // `useConversation.applyRunToAssistantMessage`), so scrolling unconditionally here yanked a user
+    // who had deliberately scrolled up to read history back to the bottom on the very next chunk
+    // (owner-reported, 2026-08-30). `stickToBottomRef` already reflects the user's own last scroll
+    // gesture via the `onScroll` handler below, captured BEFORE this content change, so it is safe
+    // to trust here.
     if (el && stickToBottomRef.current && (scrollIntent || previous !== messages)) {
       clearScrollInput();
       el.scrollTop = el.scrollHeight;

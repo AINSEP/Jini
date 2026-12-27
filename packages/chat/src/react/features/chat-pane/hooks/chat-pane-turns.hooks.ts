@@ -60,7 +60,7 @@ function useEnqueueTurn({ state, controllers, composerState, options, recordAcce
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
     if (takeComposerFiles) assignQueuedUploads(state, options.conversationId, accepted.at(-1)?.id);
-    recordAcceptedInput({ inputs: accepted });
+    recordAcceptedInput({ inputs: accepted }, { preserveComposer: !takeComposerFiles });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
     if (takeComposerFiles) moveQueuedComposerFiles({ latestComposerRef, attachments, folders: composer.folders });
   }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput]);
@@ -233,9 +233,9 @@ function useSendTextTurn({ state, composerState, enqueueTurn, sendGuardedPrompt 
     const redaction = guard.redact({ text: prompt }, {});
     const input = newQueuedInput({ turn: redaction, attachments: [], folders: [] }, { origin: 'programmatic', afterStop: stopMark(state) });
     if (isChatPaneQueueableBlocker({ blocker: sendBlocker })) {
-      enqueueTurn({ turn: redaction, inputs: [input], takeComposerFiles: false });
+      enqueueTurn({ turn: redaction, inputs: [{ ...input, preserveComposer: true }], takeComposerFiles: false });
     } else {
-      await sendGuardedPrompt({ redaction, inputs: [input], attachments: [], folders: [], onTransportAccepted: () => {} });
+      await sendGuardedPrompt({ redaction, inputs: [input], attachments: [], folders: [], preserveComposer: true, onTransportAccepted: () => {} });
     }
   }, [state, guard.redact, enqueueTurn, sendBlocker, sendGuardedPrompt]);
 }

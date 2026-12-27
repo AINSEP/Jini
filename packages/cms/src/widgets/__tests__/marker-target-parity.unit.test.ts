@@ -82,6 +82,7 @@ test("marker-target parity: admin and rendering apply the shared embed target le
     readSource("../../core/html-embed-references.ts"),
     /import \{ MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH \} from '\.\.\/widgets\/markers\/limits\.js'/,
   );
+  assert.match(readSource("../html/html-embeds.ts"), /import \{[^}]*\btoEmbedRef\b[^}]*\} from "\.\.\/\.\.\/core\/html-embed-references\.js"/);
   const bound = Number(/const MAX_EMBED_ID_LENGTH = (\d+);/.exec(source)?.[1]);
   assert.ok(Number.isInteger(bound) && bound > 0, "could not read MAX_EMBED_ID_LENGTH from markers/limits.ts");
 

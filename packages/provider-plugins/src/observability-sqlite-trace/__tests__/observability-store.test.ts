@@ -295,6 +295,19 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('gives a run the input of its first turn when the run started without one', async () => {
+    const { store } = open('full');
+    store.recordAiTrace({ event: { kind: 'run_started', traceId: 't1', runId: 'r1', at: 1000, agentId: 'agent',
+      provider: null, model: null, sessionId: null, input: null, tags: [] } });
+    store.recordAiTrace({ event: { kind: 'model_turn', traceId: 't1', turnId: 'turn1', index: 0, startedAt: 1000, endedAt: 1100, model: 'm',
+      input: { chars: 5, text: 'hello' }, output: null, reasoning: null, usage: null, costUsd: null, costSource: null,
+      ttftMs: null, stopReason: null, error: null } });
+    await store.flush({});
+    using trace = openTestTraceDatabase(path);
+    expect(await trace.db.query({ sql: 'SELECT model, input_chars, input_text FROM runs' }))
+      .toEqual([{ model: 'm', input_chars: 5, input_text: 'hello' }]);
+  });
+
   it('reads tool failure reasons and recovery for the owning run', async () => {
     const { store, reader } = open();
     store.recordAiTrace({ event: { kind: 'run_started', traceId: 't1', runId: 'r1', at: 1000, agentId: 'agent',
@@ -350,12 +363,12 @@ describe('observability records', () => {
 });
 
 describe('first activity and first text', () => {
-  it('takes both from the recorded turns when the host sends no run timing', async () => {
+  it.each([{ chars: 6 }, null])('takes both from recorded turns with output %j', async (output) => {
     const { store, reader } = open();
     store.recordAiTrace({ event: { kind: 'run_started', traceId: 'life', runId: 'r', at: 1_000, agentId: 'a', provider: null,
       model: null, sessionId: null, input: null, tags: [] } });
     store.recordAiTrace({ event: { kind: 'model_turn', traceId: 'life', turnId: 'turn', index: 0, startedAt: 1_100, endedAt: 1_900,
-      model: null, input: null, output: { chars: 6 }, reasoning: null, usage: null, costUsd: null, costSource: null,
+      model: null, input: null, output, reasoning: null, usage: null, costUsd: null, costSource: null,
       ttftMs: 500, firstEventMs: 40, stopReason: null, error: null } });
     const { rows } = await reader.readAiRuns({ since: 0 });
     expect(rows).toMatchObject([{ runId: 'r', firstActivityMs: 140, firstReplyMs: 600 }]);

@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_5: Record<string, Record<string, string>> = {
     "Move to trash": "移至垃圾桶",
     "This plugin is already in the Trash. Restore or delete it there first.": "此外掛已在垃圾桶中。請先在那裡還原或刪除它。",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "這會為此網站的所有工作區移除它。您可以在 60 天內從垃圾桶還原它。",
+    "Move \"{name}\" to trash?": "要將「{name}」移至垃圾桶嗎？",
     "Inspect package files": "檢視套件檔案",
     Plugins: "外掛",
     "Loading plugins…": "正在載入外掛…",

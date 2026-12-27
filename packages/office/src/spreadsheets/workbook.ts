@@ -1,13 +1,22 @@
 import { OfficeError } from '../core/errors.js';
 import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import { checkCoordinates, checkSheetSize } from './limits.js';
+import { offsetFormula } from './references.js';
 import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
 
 export function idFor({ index }: { index: number }) { return `sheet-${index}`; }
 
+/** The grid engine re-infers a plain string cell's type on Enter. Forced strings keep text that reads
+ * as a formula, number or boolean, at the cost of a leading apostrophe in the editor. */
+function textType(text: string) {
+  const trimmed = text.trim();
+  const retyped = text.startsWith('=') || (trimmed !== '' && !Number.isNaN(Number(trimmed))) || /^(?:true|false)$/iu.test(text);
+  return retyped ? 4 : 1;
+}
+
 export function toGridCell({ formula, value }: SheetCell): ICellData {
   if (formula) return { f: formula, v: value };
-  if (typeof value === 'string') return { v: value, t: 4 };
+  if (typeof value === 'string') return { v: value, t: textType(value) };
   if (typeof value === 'boolean') return { v: value ? 1 : 0, t: 3 };
   return { v: value };
 }
@@ -68,7 +77,9 @@ function cellStyles(base: Partial<IWorksheetData>) {
 function currentCell(existing: ICellData | undefined, entry: SheetCell) {
   if (!existing) return toGridCell(entry);
   const original = readGridCell({ ...entry, cell: existing });
-  return original.formula === entry.formula && original.value === entry.value ? existing : toGridCell(entry);
+  if (original.formula !== entry.formula || original.value !== entry.value) return toGridCell(entry);
+  // Earlier saves forced every string.
+  return existing.t === 4 && typeof existing.v === 'string' ? { ...existing, t: textType(existing.v) } : existing;
 }
 
 function mergeGridSheet(base: Partial<IWorksheetData> | undefined, id: string, tab: Worksheet) {
@@ -125,12 +136,34 @@ function projectedWorksheet(source: Partial<IWorksheetData>): Worksheet {
   return { name, cells, rows, columns };
 }
 
+type SharedMaster = { row: number; column: number; formula: string };
+
+/**
+ * A filled block keeps one formula and lets its neighbours refer to it by id. This returns any cell's
+ * own formula, so a neighbour is not read as a plain value.
+ */
+export function formulaReader(cellData: Partial<IWorksheetData>['cellData']) {
+  const masters = new Map<string, SharedMaster>();
+  for (const [row, columns] of Object.entries(cellData ?? {})) {
+    for (const [column, cell] of Object.entries(columns as Record<string, ICellData | undefined>)) {
+      if (cell?.f && cell.si) masters.set(cell.si, { row: Number(row), column: Number(column), formula: cell.f });
+    }
+  }
+  return (row: number, column: number, cell: ICellData) => {
+    const master = !cell.f && cell.si ? masters.get(cell.si) : undefined;
+    if (!master) return cell.f || undefined;
+    return offsetFormula(master.formula, row - master.row, column - master.column) ?? undefined;
+  };
+}
+
 function projectCells({ cellData }: Partial<IWorksheetData>) {
   const cells: SheetCell[] = [];
+  const formulaOf = formulaReader(cellData);
   for (const [row, columns] of Object.entries(cellData ?? {})) {
     for (const [column, cell] of Object.entries(columns)) {
       if (!cell) continue;
-      const entry = readGridCell({ row: Number(row), column: Number(column), cell });
+      const read = readGridCell({ row: Number(row), column: Number(column), cell });
+      const entry = { ...read, formula: formulaOf(read.row, read.column, cell) };
       validateCell(entry);
       if (entry.value !== null || entry.formula) cells.push(entry);
     }

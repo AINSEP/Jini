@@ -105,7 +105,8 @@ export async function flipMarker<DB>(spec: MarkerFlipSpec<DB>, _optional = {}): 
     if (spec.expectedVersion !== null && current !== spec.expectedVersion) {
       return { ok: false, reason: "version-changed" };
     }
-    return { ok: true, version: current };
+    // `noop` keeps the service and follow-ups from announcing the same move twice.
+    return { ok: true, version: current, noop: true };
   });
 }
 

@@ -1,4 +1,4 @@
-import { bounds, dayStartMs, todayRange } from '../lib/range.mjs';
+import { dayStartMs, requestedRange, todayRange } from '../lib/range.mjs';
 import { expandOccurrences } from '../lib/recurrence.mjs';
 import { calendarTool, check, keys } from '../lib/validate.mjs';
 
@@ -6,8 +6,7 @@ function search(input, zone, nowMs) {
   keys(input, ['range', 'query', 'limit']);
   const { limit = 100, query = '' } = input;
   check(Number.isInteger(limit) && limit >= 1 && limit <= 200 && typeof query === 'string');
-  if (input.range !== undefined) keys(input.range, ['start', 'end', 'timeZone']);
-  const range = input.range ? bounds({ timeZone: zone, ...input.range }) : todayRange(nowMs(), zone);
+  const range = input.range === undefined ? todayRange(nowMs(), zone) : requestedRange(input.range, zone);
   return { range, limit, query: query.toLowerCase() };
 }
 

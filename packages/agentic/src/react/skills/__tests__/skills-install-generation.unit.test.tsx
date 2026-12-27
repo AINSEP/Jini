@@ -19,11 +19,16 @@ test("proposal waits for one locked confirmation and superseded upload reads can
   const controller = () => { if (!current) throw new Error("not mounted"); return current; };
   await act(async () => { controller().propose({ githubUrl: "https://example.com/skill" }); });
   expect(installSkill).not.toHaveBeenCalled();
+  const firstConfirm = controller().confirm;
   await act(async () => { await Promise.all([controller().confirm(), controller().confirm()]); });
   expect(installSkill).toHaveBeenCalledExactlyOnceWith({ githubUrl: "https://example.com/skill" });
+  await act(async () => { await firstConfirm(); });
+  await act(async () => { controller().propose({ githubUrl: 'superseded' }); });
   let older: Promise<void> = Promise.resolve();
   let newer: Promise<void> = Promise.resolve();
-  await act(async () => { older = controller().proposeFiles([]); newer = controller().proposeFiles([]); });
+  await act(async () => { older = controller().proposeFiles([]); newer = controller().proposeFiles([]); await controller().confirm(); });
+  expect(controller().pending).toBeNull();
+  expect(installSkill).toHaveBeenCalledTimes(1);
   await act(async () => { reads[1]?.({ githubUrl: "https://example.com/new" }); await newer; });
   expect(controller().pending).toEqual({ githubUrl: "https://example.com/new" });
   await act(async () => { reads[0]?.({ githubUrl: "https://example.com/old" }); await older; });

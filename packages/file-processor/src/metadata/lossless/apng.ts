@@ -1,6 +1,6 @@
 import { promisify } from 'node:util';
 import { inflate } from 'node:zlib';
-import { malformed } from './exif.js';
+import { malformed } from './errors.js';
 import { assertIccProfile } from './icc.js';
 
 const MAX_PIXELS = 32_000_000;

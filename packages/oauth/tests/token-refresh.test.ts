@@ -146,7 +146,7 @@ test("concurrent callers collapse onto ONE refresh — the rotating token is red
         }), refresher.getAccessToken({
             key: KEY
         })];
-    // Allow the shared lookup to reach the pending refresh.
+    // The lookup enters the map before reading storage. Allow the shared lookup to reach the pending refresh.
     await new Promise((resolve) => setImmediate(resolve));
     // All three must now be waiting on the SAME attempt, not three of their own.
     assert.equal(refresher.inFlightCount({}), 1);

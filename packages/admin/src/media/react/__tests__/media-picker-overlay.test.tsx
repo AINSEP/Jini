@@ -29,6 +29,9 @@ it('renders the picker the host overlay mounts outside the media Provider with t
     </KitProvider>,
   );
   const chosen = port.pick({ accept: ['image/*'] });
-  fireEvent.click(await screen.findByRole('button', { name: 'Choose' }, { timeout: 5000 }));
+  const choose = await screen.findByRole('button', { name: 'Choose' }, { timeout: 5000 });
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('data-jini-variant', 'secondary');
+  expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('data-jini-variant', 'secondary');
+  fireEvent.click(choose);
   expect(await chosen).toEqual(expect.objectContaining({ title: 'photo.png' }));
 });

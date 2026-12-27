@@ -36,13 +36,27 @@ export interface ObservabilityToolDeps {
 }
 const readFailureRecording: AgentToolDefinition = {
   name: "observability_read_failure_recording",
-  description: "Read whether local failure recording is enabled on this machine.",
+  purpose: "Show whether failures are being recorded on this machine.",
+  description: `Read whether local failure recording is enabled on this machine.
+Use when: You need to know the current setting before changing it, or why no new failures are appearing.
+Don't use when: You want the recorded errors themselves. This returns only the on/off switch.
+Arguments: Takes no arguments; omit input or pass an empty object {}.
+Returns: { enabled }, a boolean.
+Side effects: None.
+Fails when: Any argument is passed, the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN), or the run is cancelled.`,
   sideEffects: "none", authorization: { permission: "system.read" },
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
 };
 const changeFailureRecording: AgentToolDefinition = {
   name: "observability_change_failure_recording",
-  description: "Enable or disable local failure recording. This changes future recording and leaves existing history to expire on schedule.",
+  purpose: "Turn local failure recording on or off.",
+  description: `Enable or disable local failure recording. This changes future recording and leaves existing history to expire on schedule.
+Use when: The user asked to start or stop recording failures on this machine.
+Don't use when: You only need the current setting (use observability_read_failure_recording), or the user wants existing history removed, which this does not do.
+Arguments: enabled, a boolean, and nothing else.
+Returns: { enabled }, the setting after the change.
+Side effects: Changes a saved setting that affects which failures are recorded from now on.
+Fails when: enabled is missing or not a boolean, another argument is passed, the caller lacks system.write permission (OBSERVABILITY_FORBIDDEN), or the run is cancelled.`,
   sideEffects: "mutates-durable-state", authorization: { permission: "system.write" },
   inputSchema: { type: "object", properties: { enabled: { type: "boolean" } }, required: ["enabled"], additionalProperties: false },
 };

@@ -1,5 +1,11 @@
 /** One stroked path per name the word processor's toolbar asks for, on a 24 by 24 grid. */
 const paths: Readonly<Record<string, string>> = {
+  'arrow-go-back-line': 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2',
+  'eye-line': 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
+  'information-line': 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7v1',
+  'list-unordered': 'M9 6h11M9 12h11M9 18h11M4 6v.5M4 12v.5M4 18v.5',
+  'quill-pen-line': 'M4 20l4-1L20 7l-3-3L5 16zM14 7l3 3',
+  'save-line': 'M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7',
   'chat-1-line': 'M4 4h16v13H11l-5 4v-4H4z',
   'emotion-line': 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 14c2 3 6 3 8 0M9 9v1M15 9v1',
   'file-list-2-line': 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',

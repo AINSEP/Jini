@@ -132,7 +132,8 @@ export interface SyncServerHost<T> {
   /**
    * Ordered changes after the cursor. A null cursor starts at the beginning of history.
    * Throws {@link SyncCursorError} when the cursor belongs to another scope or the required
-   * history falls outside the retained window; the caller must resnapshot.
+   * history falls outside the retained window. The caller must resnapshot, including when
+   * a null cursor would start before the retained history.
    */
   pull(required: { grant: SyncGrant; cursor: string | null }): Promise<ChangePage<T>>;
   /** A full resnapshot with its cursor, for an expired or absent cursor. */

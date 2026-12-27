@@ -16,6 +16,7 @@ jobs:
 
   full-suites:
     needs: build
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/nightly-suites.yml
     with:
       checksum: ${{ needs.build.outputs.checksum }}
@@ -30,24 +31,32 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/restore-build
+      - id: build
+        uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
 
       - name: Install Chromium for the packed browser fixture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: chromium
         run: npx --yes --package=playwright@1.58.2 playwright install --with-deps chromium
 
       - name: Public tarball export contracts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: >-
           pnpm exec vitest run
           scripts/__tests__/api-surface.test.ts
           scripts/__tests__/canvas.packed.test.ts
-          scripts/__tests__/diagnostics-page-message.packed.test.ts
           scripts/__tests__/canvas-discovery.test.ts
           scripts/__tests__/manifest-export-keys.unit.test.ts
           scripts/__tests__/public-tarball-surface.integration.test.ts
 
+      - name: Packed browser fixture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        run: pnpm exec vitest run scripts/__tests__/diagnostics-page-message.packed.test.ts
+
       - name: Canvas and Diagram browser regressions
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success' }}
         env:
           CANVAS_CHROMIUM_BIN: google-chrome
         run: node --test scripts/browser-tests/canvas.test.mjs scripts/browser-tests/diagram.test.mjs
@@ -61,14 +70,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/restore-build
+      - id: build
+        uses: ./.github/actions/restore-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
 
       - run: pnpm check:packed-install
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
 
   candidate-import:
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -76,16 +88,36 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/restore-build
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        id: install
+
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.build.result == 'success' }}
+        uses: ./.github/actions/restore-build
+        with:
+          install-dependencies: 'false'
           checksum: ${{ needs.build.outputs.checksum }}
 
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
-      - run: pnpm guard:plugins
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      - run: pnpm exec tsx scripts/check-agent-plugin-content.ts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: pnpm exec tsx scripts/check-plugin-packages.ts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - run: pnpm --filter @jini-ai/plugin-catalog run test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - run: pnpm guard:plugins:packed
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
 
       - name: Pack candidate
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: pack
         env:
           JINI_CANDIDATE_DIR: ${{ runner.temp }}/jini-candidate
         run: |
@@ -100,20 +132,27 @@ jobs:
           for (const name of publishOrder({ registry, names: [...registry.keys()] })) {
             const entry = registry.get(name);
             if (entry.pkg.private === true) continue;
-            assertJiniPackagePublicationAllowed({ name });
-            const dist = `${entry.dir}/dist`;
-            if (existsSync(dist)) {
-              execFileSync('find', [dist, '-name', '*.map', '-delete'], { stdio: 'inherit' });
+            try {
+              assertJiniPackagePublicationAllowed({ name });
+              const dist = entry.dir + '/dist';
+              if (existsSync(dist)) {
+                execFileSync('find', [dist, '-name', '*.map', '-delete'], { stdio: 'inherit' });
+              }
+              execFileSync('pnpm', ['pack', '--pack-destination', process.env.JINI_CANDIDATE_DIR], {
+                cwd: entry.dir,
+                stdio: 'inherit',
+              });
+            } catch (error) {
+              console.error(name, error.message);
+              process.exitCode = 1;
             }
-            execFileSync('pnpm', ['pack', '--pack-destination', process.env.JINI_CANDIDATE_DIR], {
-              cwd: entry.dir,
-              stdio: 'inherit',
-            });
           }
           NODE
           sha256sum "$JINI_CANDIDATE_DIR"/*.tgz
 
       - name: Install and import candidate
+        # Packing can leave usable archives even when an individual package failed.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           mkdir -p "$RUNNER_TEMP/jini-consumer"
           cd "$RUNNER_TEMP/jini-consumer"
@@ -138,8 +177,15 @@ jobs:
             assert.ok(archives.has(resolve(entry.resolved.slice(5))), `${path} must resolve to an archive from this candidate`);
           }
 
-          await import('@jini-ai/cms/presentation/html');
-          await import('@jini-ai/agent-plugins/cloudflare/lib/forms.mjs');
+          const imports = await Promise.allSettled([
+            import('@jini-ai/cms/presentation/html'),
+            import('@jini-ai/agent-plugins/cloudflare/lib/forms.mjs'),
+          ]);
+          for (const result of imports) {
+            if (result.status === 'fulfilled') continue;
+            console.error(result.reason);
+            process.exitCode = 1;
+          }
           NODE
 
   release-candidate:
@@ -149,6 +195,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Require every candidate job
+        if: ${{ !cancelled() }}
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |

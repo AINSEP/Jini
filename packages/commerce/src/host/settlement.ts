@@ -74,12 +74,12 @@ export function createSettlement({ parts, bindings }: { parts: CommerceParts; bi
       setStage("inbox");
       await inbox.runOnce({ limit: BATCH }, { traceWork });
       setStage("projection");
-      const projected = storage.state.catalog ? await relay.runOnce({ limit: BATCH }, { traceWork }) : { stopped: false };
+      const projected = storage.state.catalog ? await relay.runOnce({ limit: BATCH }, { traceWork }) : undefined;
       setStage("reconcile");
       await reconcile(traceWork);
-      if (projected.stopped) {
+      if (projected?.stopped) {
         setStage("projection");
-        throw new Error("Durable order projection is delayed; its outbox message remains queued.");
+        throw projected.error;
       }
     },
   };

@@ -17,7 +17,7 @@ import { requireInputRecord, requireString, type ToolHandler } from "@jini-ai/co
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 
 import { cancelCampaign, saveCampaign, type CampaignWriteServiceDeps } from "@jini-ai/user-management/newsletter/campaign-write-service";
-import { issueConfirmationToken } from "@jini-ai/user-management/newsletter/confirmation";
+import { issueConfirmationToken, type ConfirmationRefusal } from "@jini-ai/user-management/newsletter/confirmation";
 
 import { NewsletterCampaignNotFoundError, NewsletterSubscriptionNotFoundError } from "@jini-ai/user-management/newsletter/errors";
 
@@ -61,6 +61,15 @@ function toUnsubscribeSubscriptionDeps(deps: NewsletterToolDeps): UnsubscribeSub
   };
 }
 
+function confirmationLogger({ deps }: { deps: NewsletterToolDeps }) {
+  return deps.logger ?? createConsoleLogger({ prefix: "[newsletter]" });
+}
+
+function logRefusedConfirmation({ deps, refusal }: { deps: NewsletterToolDeps; refusal: ConfirmationRefusal | undefined }): void {
+  const detail = refusal ? ` (${refusal.errorCode}, ${refusal.retryable ? "retryable" : "not retryable"})` : "";
+  confirmationLogger({ deps }).error({ message: `The mail provider refused a newsletter confirmation message${detail}. Check mail configuration.` });
+}
+
 export async function resendPendingSubscriptionConfirmation(
   { deps, subscriptionId, signal }: { deps: NewsletterToolDeps; subscriptionId: string; signal: AbortSignal },
   _options: Record<string, never> = {},
@@ -72,10 +81,12 @@ export async function resendPendingSubscriptionConfirmation(
     const contact = await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId });
     if (signal.aborted) return { confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true };
     if (contact) {
-      await issueConfirmationToken({
+      const issued = await issueConfirmationToken({
         deps: deps.buildConfirmationDeps({ deps }),
         input: { workspaceId: deps.workspaceId, subscriptionId: subscription.id, recipientEmail: contact.email },
       });
+      // Logged only: the acknowledgement below stays the same for every subscription.
+      if (issued.delivered === false) logRefusedConfirmation({ deps, refusal: issued.refusal });
     }
   } catch (error) {
     // A contact-specific failure must not turn this acknowledgement into an enumeration oracle.
@@ -83,7 +94,7 @@ export async function resendPendingSubscriptionConfirmation(
     // Keep the original failure path if diagnostics fail.
     const message = recordFailureCopy({ error, operation: "newsletter.confirmation", step: "Send newsletter confirmation",
       message: "Could not process the confirmation request. Check mail configuration." }, { reporter: deps.reporter });
-    try { (deps.logger ?? createConsoleLogger({ prefix: "[newsletter]" })).error({ message }); } catch { /* Preserve the constant acknowledgement. */ }
+    try { confirmationLogger({ deps }).error({ message }); } catch { /* Preserve the constant acknowledgement. */ }
   }
   return { delivered: true, mailDeliveryAvailable: true };
 }
@@ -209,11 +220,14 @@ export function createNewsletterCreateSubscriptionHandler(deps: NewsletterToolDe
   await deps.newsletterReady;
   const source = typeof input.source === "string" ? (input.source as SubscriptionRow["source"]) : "admin";
   ctx.signal.throwIfAborted();
-  const { subscription } = await saveSubscription({
+  const { subscription, delivered, refusal } = await saveSubscription({
     deps: deps.buildSubscriptionsDeps({ deps }),
     input: { workspaceId: deps.workspaceId, listId, subscriberId: requireString({ input, key: "subscriberId" }), source },
   });
-  return { subscription: toSubscriptionToolView(subscription) };
+  if (delivered !== false) return { subscription: toSubscriptionToolView(subscription) };
+  logRefusedConfirmation({ deps, refusal });
+  return { subscription: toSubscriptionToolView(subscription), delivered, refusal,
+    note: "The subscription was saved, but the mail provider refused its confirmation message. Check mail configuration, then resend it." };
 };
 }
 

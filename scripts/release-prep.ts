@@ -11,7 +11,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentPluginPackages, AGENT_PLUGINS_ROOT, isPublishedAgentPluginFile } from './lib/agent-plugin-packages.js';
+import { TABLE_FILE, writeCapabilityTable } from './generate-capability-table.js';
+import { agentPluginPackages, AGENT_PLUGINS_ROOT, changesAgentPluginPayload } from './lib/agent-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { discoverJiniPackages } from './lib/pack-jini-packages.js';
 import {
@@ -30,7 +31,7 @@ const VERSION_SOURCE = 'packages/core/package.json';
 /** Order matters: the builds embed the new plugin versions (the Spreadsheets server bundle among
  * them), and the plugin catalog hashes what they wrote. The provider build also writes its catalog. */
 const REBUILD: readonly (readonly string[])[] = [
-  ['--filter', '@jini-ai/provider-plugins...', '--filter', '@jini-ai/agent-plugins...', 'run', 'build'],
+  ['-r', '--no-bail', '--filter', '@jini-ai/provider-plugins...', '--filter', '@jini-ai/agent-plugins...', 'run', 'build'],
   ['--filter', '@jini-ai/plugin-catalog', 'run', 'generate'],
 ];
 
@@ -99,7 +100,7 @@ function pluginStates(releaseBase: string, changed: ReadonlySet<string>): Plugin
 function sourceChangedPlugins(releaseBase: string): Set<string> {
   return changedPluginIds({
     changedFiles: lines(git('diff', '--name-only', releaseBase, '--', AGENT_PLUGINS_ROOT)),
-    root: AGENT_PLUGINS_ROOT, ids: agentPluginPackages.map(row => row.name), isPublished: isPublishedAgentPluginFile,
+    root: AGENT_PLUGINS_ROOT, ids: agentPluginPackages.map(row => row.name), isPublished: changesAgentPluginPayload,
   });
 }
 
@@ -159,6 +160,7 @@ function printPlan(plan: Plan): void {
   for (const edit of plan.edits) console.log(`  ${edit.content === null ? 'delete' : 'edit  '} ${edit.path}  (${edit.reason})`);
   console.log('\nThen rebuild, which regenerates:');
   console.log(`  ${PLUGIN_CATALOG}\n  ${PROVIDER_CATALOG}`);
+  console.log(`  ${TABLE_FILE} (rows not yet released get ${plan.next})`);
   for (const args of REBUILD) console.log(`  $ pnpm ${args.join(' ')}`);
 }
 
@@ -219,6 +221,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): void {
   if (dryRun) return;
   applyEdits(plan.edits);
   rebuildAll(plan);
+  writeCapabilityTable(repoRoot, { release: plan.next });
   verify(plan);
 }
 

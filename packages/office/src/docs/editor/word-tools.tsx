@@ -1,12 +1,12 @@
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useState } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { EditorCopy } from './copy.js';
 import { MenuAction, ToolButton, ToolMenu } from './tool-primitives.js';
 import type { EditorIcon } from './toolbar.js';
 import { defaultPage, pageMargins, pageSizes, type PageSetup } from './word-extensions.js';
 
-const symbols = ['—', '–', '…', '•', '©', '®', '™', '°', '±', '×', '÷', '€', '£', '¥', '→', '✓'];
-const emoji = ['😀', '🙂', '🎉', '✅', '📌', '💡', '📅', '⭐', '❤️', '👏', '🔍', '✍️'];
+export const symbols = ['—', '–', '…', '•', '©', '®', '™', '°', '±', '×', '÷', '€', '£', '¥', '→', '✓'];
+export const emoji = ['😀', '🙂', '🎉', '✅', '📌', '💡', '📅', '⭐', '❤️', '👏', '🔍', '✍️'];
 
 export function CharacterMenu({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   const t = useContext(EditorCopy);
@@ -20,7 +20,7 @@ export function CharacterMenu({ editor, Glyph }: { editor: Editor; Glyph: Editor
   </ToolMenu>;
 }
 
-function contents(editor: Editor) {
+export function insertContents(editor: Editor) {
   const headings: { level: number; text: string }[] = [];
   editor.state.doc.descendants((node) => {
     if (node.type.name === 'tableOfContents') return false;
@@ -61,7 +61,7 @@ export function StructureMenu({ editor, Glyph }: { editor: Editor; Glyph: Editor
     <MenuAction name="Two columns" run={() => editor.chain().focus().wrapIn('columns', { count: 2 }).run()} />
     <MenuAction name="Three columns" run={() => editor.chain().focus().wrapIn('columns', { count: 3 }).run()} />
     <MenuAction name="Remove columns" run={() => editor.chain().focus().lift('columns').run()} />
-    <button type="button" onClick={() => report(contents(editor))}>{t('Insert or refresh table of contents')}</button>
+    <button type="button" onClick={() => report(insertContents(editor))}>{t('Insert or refresh table of contents')}</button>
     <form className="jini-office-docs-simple-fields" onSubmit={(event) => { event.preventDefault(); insertFootnote(); }}>
       <label>{t('Footnote')} <input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
       <button type="submit">{t('Insert footnote')}</button>
@@ -121,7 +121,7 @@ function applySetup(editor: Editor, settings: PageSetup) {
   editor.view.dispatch(transaction);
 }
 
-function PageFields({ editor }: { editor: Editor }) {
+export function PageFields({ editor }: { editor: Editor }) {
   const t = useContext(EditorCopy);
   const initial = editor.state.doc.firstChild;
   const config = initial?.type.name === 'pageProperties' ? initial.attrs as PageSetup : defaultPage;
@@ -149,21 +149,27 @@ function PageFields({ editor }: { editor: Editor }) {
   </form>;
 }
 
-export function PageTools({ editor, Glyph, zoom, setZoom, spellcheck, setSpellcheck }: {
-  editor: Editor; Glyph: EditorIcon; zoom: number; setZoom: (zoom: number) => void; spellcheck: boolean; setSpellcheck: (enabled: boolean) => void;
+export const zoomLevels = [75, 90, 100, 110, 125, 150];
+
+export type ViewToggle = { label: string; checked: boolean; change: (checked: boolean) => void };
+
+export function PageSetupMenu({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
+  return <ToolMenu label="Page setup" icon={<Glyph name="pages-line" />}><PageFields editor={editor} /></ToolMenu>;
+}
+
+export function ViewMenu({ Glyph, zoom, setZoom, toggles }: {
+  Glyph: EditorIcon; zoom: number; setZoom: (zoom: number) => void; toggles: readonly ViewToggle[];
 }) {
   const t = useContext(EditorCopy);
-  return <>
-    <ToolMenu label="Page setup" icon={<Glyph name="pages-line" />}><PageFields editor={editor} /></ToolMenu>
-    <ToolMenu label="Zoom and proofing" icon={<Glyph name="zoom-in-line" />}>
-      <div className="jini-office-docs-simple-fields">
-        <label>{t('Zoom')} <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
-          {[60, 75, 90, 100, 110, 125, 150, 175, 200].map((value) => <option key={value} value={value}>{value}%</option>)}
-        </select></label>
-        <label><input type="checkbox" checked={spellcheck} onChange={(event) => setSpellcheck(event.target.checked)} /> {t('Spellcheck')}</label>
-      </div>
-    </ToolMenu>
-  </>;
+  return <ToolMenu label="Zoom and proofing" icon={<Glyph name="zoom-in-line" />}>
+    <div className="jini-office-docs-simple-fields">
+      <label>{t('Zoom')} <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
+        {zoomLevels.map((value) => <option key={value} value={value}>{value}%</option>)}
+      </select></label>
+      {toggles.map(({ label, checked, change }) => <label key={label}>
+        <input type="checkbox" checked={checked} onChange={(event) => change(event.target.checked)} /> {t(label)}</label>)}
+    </div>
+  </ToolMenu>;
 }
 
 function transferMarks(editor: Editor) {
@@ -171,21 +177,21 @@ function transferMarks(editor: Editor) {
   return { marks: editor.state.storedMarks ?? $from.marks(), block: $from.parent.attrs };
 }
 
-export function PaintFormat({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
+/** Copy the formatting at the cursor, then apply it to the next selection. The menu and the toolbar share one copy. */
+export function usePaintFormat(editor: Editor | null) {
   const [paint, setPaint] = useState<ReturnType<typeof transferMarks>>();
-  return <ToolButton label={paint ? 'Apply copied formatting' : 'Format painter · copy formatting'}
-    icon={<Glyph name="paint-brush-line" />} pressed={Boolean(paint)} onClick={() => {
-      if (!paint) { setPaint(transferMarks(editor)); return; }
-      const chain = editor.chain().focus().unsetAllMarks();
-      for (const mark of paint.marks) chain.setMark(mark.type.name, mark.attrs);
-      const { align, spacing, indent } = paint.block;
-      chain.updateAttributes('paragraph', { align, spacing, indent }).updateAttributes('heading', { align, spacing, indent }).run();
-      setPaint(undefined);
-    }} />;
+  return { active: Boolean(paint), toggle: () => {
+    if (!editor) return;
+    if (!paint) { setPaint(transferMarks(editor)); return; }
+    const chain = editor.chain().focus().unsetAllMarks();
+    for (const mark of paint.marks) chain.setMark(mark.type.name, mark.attrs);
+    const { align, spacing, indent } = paint.block;
+    chain.updateAttributes('paragraph', { align, spacing, indent }).updateAttributes('heading', { align, spacing, indent }).run();
+    setPaint(undefined);
+  } };
 }
 
-export function ToolbarOverflow({ children, Glyph }: { children: ReactNode; Glyph: EditorIcon }) {
-  return <ToolMenu label="More tools" icon={<Glyph name="more-2-line" />}>
-    <div className="jini-office-docs-tool-overflow">{children}</div>
-  </ToolMenu>;
+export function PaintFormat({ Glyph, paint }: { Glyph: EditorIcon; paint: ReturnType<typeof usePaintFormat> }) {
+  return <ToolButton label={paint.active ? 'Apply copied formatting' : 'Format painter · copy formatting'}
+    icon={<Glyph name="paint-brush-line" />} pressed={paint.active} onClick={paint.toggle} />;
 }

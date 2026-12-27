@@ -214,7 +214,7 @@
 }
 .jini-ui-info-tip-bubble {
   position: fixed; transform-origin: 0 0;
-  transform: var(--info-tip-portal-transform, matrix(1, 0, 0, 1, 0, 0)) translate(-50%, calc(-100% - 8px));
+  transform: var(--jini-ui-info-tip-portal-transform, matrix(1, 0, 0, 1, 0, 0)) translate(-50%, calc(-100% - 8px));
   width: max-content; max-width: min(18rem, calc(100vw - 16px)); padding: 0.55rem 0.75rem; border-radius: var(--jini-radius-sm);
   background: var(--jini-bg-panel); color: var(--jini-text); font-size: 0.78rem; font-weight: 400;
   line-height: 1.4; letter-spacing: normal; text-transform: none;
@@ -233,7 +233,7 @@
 .jini-ui-info-tip-bullet > span:first-child { flex: none; }
 
 .jini-ui-info-tip-bubble-below {
-  transform: var(--info-tip-portal-transform, matrix(1, 0, 0, 1, 0, 0)) translate(-50%, 8px);
+  transform: var(--jini-ui-info-tip-portal-transform, matrix(1, 0, 0, 1, 0, 0)) translate(-50%, 8px);
 }
 .jini-ui-info-tip-bubble-below::after {
   top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--jini-bg-panel);

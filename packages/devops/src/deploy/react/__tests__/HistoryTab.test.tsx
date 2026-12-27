@@ -51,6 +51,7 @@ describe("host-supplied history", () => {
     expect(html).toMatch(/Pending site.*Accepted.*Published site.*Reachable/);
     expect(html.match(/<a href=/g)).toHaveLength(1);
     expect(html).toContain('href="https://example.test/site"');
+    expect(html).toMatch(/<li style="overflow-wrap:anywhere"><h3>Published site<\/h3>/);
     expect(runs[0].projectName).toBe("Published site");
   });
 

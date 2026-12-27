@@ -52,6 +52,27 @@ describe('MessageRow toolCallDisplay', () => {
     expect(screen.getByRole('button', { name: 'Used 3 tools · 1 failed' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('draws ten rows of a long collapsed turn until the rest are asked for', async () => {
+    const events = Array.from({ length: 12 }, (_unused, index) => [use(`c${index}`, `tool_${index}`), result(`c${index}`)]).flat();
+    render(<MessageRow message={assistant('long', events)} runSucceeded toolCallDisplay="collapsed" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Used 12 tools' }));
+    expect(cardTitles()).toHaveLength(10);
+    await userEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(cardTitles()).toHaveLength(12);
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
+  });
+
+  it('gives a sent message and its reply footer their time on hover', () => {
+    const at = Date.UTC(2026, 0, 2, 3, 4, 5);
+    const { container } = render(<>
+      <MessageRow message={{ id: 'sent', role: 'user', content: 'Go', createdAt: at }} />
+      <MessageRow message={{ ...turn, endedAt: at }} runSucceeded />
+    </>);
+    const time = new Date(at).toLocaleString('en');
+    expect(screen.getByText('Go')).toHaveAttribute('title', time);
+    expect(container.querySelector('.jini-message-usage')?.getAttribute('title')?.startsWith(time)).toBe(true);
+  });
+
   it('show (default) renders every card where it happened', () => {
     render(<MessageRow message={turn} runSucceeded />);
     expect(cardTitles()).toHaveLength(3);
@@ -306,6 +327,19 @@ describe('MessageRow retried tool calls (f2: a failure the turn retried successf
     await user.click(head);
     expect(head).toHaveAttribute('aria-expanded', 'true');
     expect(cards[0]!.querySelector('.op-output')).toHaveTextContent('boom');
+  });
+
+  it('the end line counts the same failures as the tool line', () => {
+    const finished = { ...retriedTurn, events: [...retriedTurn.events!, { kind: 'usage' as const, costUsd: 0.1 }] };
+    render(<MessageRow message={finished} runSucceeded toolCallDisplay="collapsed" />);
+    expect(screen.getByRole('button', { name: 'Used 3 tools · 1 failed' })).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('Finished with 1 tool error');
+  });
+
+  it('a call id that failed and then succeeded is not failed on its card either', () => {
+    const message = assistant('same-id', [use('a', 'alpha'), result('a', true), result('a')]);
+    render(<MessageRow message={message} runSucceeded toolCallDisplay="collapsed" />);
+    expect(screen.getByRole('button', { name: 'Used 1 tool' })).toBeInTheDocument();
   });
 
   it('delegated wrapper calls match by their tool id, not the shared wrapper name', () => {

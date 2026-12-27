@@ -18,6 +18,7 @@ const requestedSchemaShape = z.strictObject({
   type: z.literal('object'), properties: z.record(id, choiceField), required: z.tuple([id]).readonly(),
 });
 const presentationShape = {
+  danger: z.boolean().optional(),
   toolId: id.optional(),
   title: text.optional(),
   summary: text.optional(),
@@ -98,7 +99,8 @@ export function createApprovalChoiceForm(
   if (!field) return undefined;
   return { id: card.id, title: card.title ?? card.target, questions: [{
     // A server-defined field name is data, not a key in the form renderer's local state.
-    id: 'answer', label: field.title ?? field.field, type: 'radio', options: field.options,
+    id: 'answer', label: field.title ?? field.field, type: 'radio',
+    options: field.options.map(option => card.danger && option.value === 'allow' ? { ...option, danger: true } : option),
     required: true, recommendFirst: true, allowCustom: card.allowCustom === true,
     customInput: 'checkbox', customMaxLength: MAX_TEXT_CHARS,
     ...(field.description === undefined ? {} : { help: field.description }),

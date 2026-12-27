@@ -65,21 +65,28 @@ function imageContentBlocksOf({ output }: { output: unknown }, _optional = {}): 
 function imageResultDetails({ output }: { output: unknown }): string {
   const candidate = { value: output };
   if (!isNonArrayRecord(candidate)) return "";
-  const { federated, structuredContent, untrusted } = candidate.value;
-  const metadata = federated !== undefined || structuredContent !== undefined ? JSON.stringify({ federated, structuredContent }) : "";
-  return [metadata, typeof untrusted === "string" ? untrusted : ""].filter(Boolean).join("\n\n");
+  // Content already has its own blocks. The error flag travels on the provider result, and
+  // client metadata stays out of model text.
+  const { untrusted, ...details } = candidate.value;
+  delete details.content;
+  delete details.isError;
+  delete details._meta;
+  const metadata = JSON.stringify(details);
+  return [metadata === "{}" ? "" : metadata, typeof untrusted === "string" ? untrusted : ""].filter(Boolean).join("\n\n");
 }
 
-/** A successful tool output as the model sees it: image content blocks when {@link imageContentBlocksOf}
+/** A completed handler's output as the model sees it: image content blocks when {@link imageContentBlocksOf}
  *  admits them, the bare string for a string output, and JSON text (`null` for nothing) otherwise. */
 export function ok({ output }: { output: unknown }, _optional = {}): ByokMetaToolResult {
+  const candidate = { value: output };
+  const error = isNonArrayRecord(candidate) && candidate.value.isError === true ? { isError: true } : {};
   const blocks = imageContentBlocksOf({ output });
   if (blocks) {
     const text = imageResultDetails({ output });
     if (text) blocks.push({ type: "text", text });
-    return { content: blocks };
+    return { content: blocks, ...error };
   }
-  return { content: typeof output === "string" ? output : JSON.stringify(output ?? null) };
+  return { content: typeof output === "string" ? output : JSON.stringify(output ?? null), ...error };
 }
 
 /**
@@ -151,7 +158,9 @@ export function mapToolExecutionResult({ result, toolId }: { result: Awaited<Ret
     case "denied":
       return err({ content: deniedText({ result, toolId }) });
     case "confirmation-denied":
-      return err({ content: `tool "${toolId}" requires human confirmation, which BYOK mode cannot supply yet` });
+      // A person declined, or the gate reported its own reason. Saying the mode cannot confirm
+      // would tell the model the tool is unusable here.
+      return err({ content: (result.errorCode && result.error) || `tool "${toolId}" was denied during confirmation` });
     case "timed-out":
       return err({ content: `tool "${toolId}" timed out` });
     case "cancelled":

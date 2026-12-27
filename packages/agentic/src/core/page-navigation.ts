@@ -50,16 +50,19 @@ export async function resolvePageNavigation(
   return {
     path: `${path}${query}`,
     ...(entity.control ? { nextAction: entity.control } : {}),
-    ...bindSelectionObservation({ page: screen.id, entityId: entity.entityId ?? input.entity.id }, { acknowledgeSelection }),
+    ...bindSelectionObservation({ page: screen.id, entityId: entity.entityId ?? entityId }, { acknowledgeSelection }),
   };
 }
 
 function requireNavigationTarget(
   { screen, type }: { screen: AgentNavigationScreen; type: string },
 ): AgentNavigationScreen['entityTargets'][number] {
-  const target = screen.entityTargets.find(candidate => candidate.type === type);
-  if (!target || !screen.routeTemplates.includes(target.routeTemplate)) throw new ToolInputError({ message: 'This entity is not a published destination' });
-  return target;
+  const published = screen.entityTargets.filter(candidate => screen.routeTemplates.includes(candidate.routeTemplate));
+  const target = published.find(candidate => candidate.type === type);
+  if (target) return target;
+  const opens = published.length ? `It opens: ${published.map(candidate => candidate.type).join(', ')}.` : 'It opens no entities.';
+  throw new ToolInputError({ message: `Screen ${screen.id} publishes no destination for a "${type}" entity. ${opens} `
+    + 'Open a screen by its path instead. To support this entity, the app must add its type and route to the screen manifest.' });
 }
 
 /** Capture the resolved target now, but let the driving layer observe it only after render. */

@@ -18,11 +18,11 @@ export type {
 export {
   SETTINGS_APP_NOT_ALLOWED, SETTINGS_AUTHORIZATION_DENIED, SETTINGS_CROSS_TENANT,
   SETTINGS_CURSOR_INVALID, SETTINGS_GRANT_REVOKED, SETTINGS_HOST_UNMAPPED, SETTINGS_INPUT_INVALID,
-  SETTINGS_KILL_SWITCH_CLOSED, SETTINGS_NAMESPACE_ESCAPE, SETTINGS_POLICY_CHANGED, SETTINGS_SECRET_DEFINITION,
+  SETTINGS_KILL_SWITCH_CLOSED, SETTINGS_NAMESPACE_ESCAPE, SETTINGS_POLICY_CHANGED, SETTINGS_POLICY_UNAVAILABLE, SETTINGS_SECRET_DEFINITION,
   SettingsAppNotAllowedError, SettingsAuthorizationError, SettingsCrossTenantError,
   SettingsCursorError, SettingsError, SettingsGrantRevokedError, SettingsHostMappingError,
   SettingsInputError, SettingsKillSwitchClosedError, SettingsNamespaceEscapeError,
-  SettingsPolicyChangedError, SettingsSecretDefinitionError,
+  SettingsPolicyChangedError, SettingsPolicyUnavailableError, SettingsSecretDefinitionError,
 } from './errors.js';
 export type { SettingsAuthorizeFn } from './authorization.js';
 export { normalizeSettingsScope, settingsScopeKey } from './scope.js';

@@ -22,6 +22,8 @@ import { replacesDamagedBlob } from "./blob-repair.js";
 import { reportingDiskFull } from "./disk-space.js";
 import { removeStaleBlobTemporaries } from "./blob-temporaries.js";
 
+const MAX_CACHED_BLOB_SIZES = 4096;
+
 export interface LocalFsBlobStoreDeps {
   /** Root directory blob storage keys are resolved relative to. */
   rootDir: string;
@@ -34,6 +36,7 @@ export class LocalFsBlobStore implements BlobStorePort {
   readonly staleTemporariesRemoved: Promise<void>;
   // Storage keys include workspace + content hash: immutable bytes make successful sizes
   // reusable for this process. Promises coalesce concurrent reads of the same hash as well.
+  // FIFO eviction bounds how many keys this process retains.
   private readonly sizesByKey = new Map<string, Promise<number | null>>();
 
   constructor(deps: LocalFsBlobStoreDeps) {
@@ -98,6 +101,10 @@ export class LocalFsBlobStore implements BlobStorePort {
       throw err;
     });
     this.sizesByKey.set(storageKey, pending);
+    if (this.sizesByKey.size > MAX_CACHED_BLOB_SIZES) {
+      const oldest = this.sizesByKey.keys().next();
+      if (!oldest.done) this.sizesByKey.delete(oldest.value);
+    }
     // Missing/restored blobs and transient failures must be retried. Identity guards prevent
     // an older stat from clearing a newer entry after a write/remove invalidated the cache.
     void pending.then((size) => {

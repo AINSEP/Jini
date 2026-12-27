@@ -92,7 +92,7 @@ function RadioOption({ option, name, checked, locked, recommendation, onSelect }
   option: FormOption; name: string; checked: boolean; locked: boolean;
   recommendation: { id: string; label: string } | undefined; onSelect: (value: string) => void;
 }): ReactNode {
-  return <label className={`qf-chip${checked ? ' qf-chip-on' : ''}`} title={option.description}>
+  return <label className={`qf-chip${checked ? ' qf-chip-on' : ''}${option.danger ? ' jini-approval-danger' : ''}`} title={option.description}>
     <input type="radio" name={name} value={option.value} checked={checked} disabled={locked}
       aria-label={option.label} aria-describedby={recommendation?.id} onChange={() => onSelect(option.value)} />
     <OptionCopy option={option} />

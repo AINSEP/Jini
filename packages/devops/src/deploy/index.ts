@@ -21,6 +21,7 @@ export * from './ops-tools.js';
 export * from './ops-registry.js';
 export * from './site-update/contracts.js';
 export * from './site-update/check-for-update.js';
+export { createDeployOpsReleaseFeed } from './site-update/plugin-release-feed.js';
 export * from './site-update/run-site-update.js';
 export * from './site-update/fake-site-update.js';
 export * from './site-update/desktop-site-update.js';

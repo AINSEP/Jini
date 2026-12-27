@@ -59,6 +59,23 @@ export function parseCliArgs(argv: readonly string[]) {
 }
 
 export async function runHostCheckCli(argv: readonly string[]): Promise<number> {
+  if (argv[0] === 'duplicate-tools') {
+    const { duplicateToolsUsage, runDuplicateToolsCli } = await import('./duplicate-tools-cli.js')
+    if (argv[1] !== '--help') return runDuplicateToolsCli(argv.slice(1))
+    process.stdout.write(duplicateToolsUsage)
+    return 0
+  }
+  switch (argv.join(' ')) {
+    case 'ci-workflow':
+      return (await import('../ci-workflow/repository.js')).runCiWorkflowCli(process.cwd())
+    case 'ci-workflow --help':
+      process.stdout.write('Usage: jini-host-checks ci-workflow (run from the repository root)\n')
+      return 0
+  }
+  return runProfileCli(argv)
+}
+
+async function runProfileCli(argv: readonly string[]): Promise<number> {
   const { readFile } = await import('node:fs/promises')
   const { canonicalRoot } = await import('./source.js')
   const { parseHostProfile, runHostChecks } = await import('./index.js')

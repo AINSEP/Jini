@@ -1,5 +1,5 @@
 export {
-  CANVAS_ROOT, normalizeCanvasRoot,
+  CANVAS_ROOT, canvasRootId, normalizeCanvasRoot,
   type CanvasCatalog, type CanvasChildSlot, type CanvasDocument, type CanvasFailure,
   type CanvasIssue, type CanvasIssueCode, type CanvasJsonObject, type CanvasNode, type CanvasResult,
 } from './document.js';
@@ -13,3 +13,8 @@ export {
 export {
   canvasPropsSchema, canvasPropsProblems, type CanvasPropsProblem, type CanvasPropsSchema,
 } from './props-schema.js';
+export {
+  createCustomViews, materializeCustomView,
+  type CustomViewBase, type CustomViewBinding, type CustomViewKey, type CustomViewSnapshot, type CustomViewStore,
+} from './custom-view.js';
+export { createCustomViewToolRegistrations } from './custom-view-tools.js';

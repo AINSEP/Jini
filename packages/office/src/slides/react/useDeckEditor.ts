@@ -3,6 +3,7 @@ import type { DeckEditRequest, DeckTheme, SlideContent, SlideDeck } from '../../
 import type { DeckActionId } from './deck-actions.js';
 import type { DeckDeleteControls } from './deck-delete.js';
 import type { DocumentsUi, OfficeBridge, Translate } from './ports.js';
+import type { DetailsPanel } from './useDetailsPanel.js';
 
 export interface DeckEditorApi {
   /** The saved deck at its latest revision. */
@@ -45,6 +46,7 @@ export interface DeckInternals extends Pick<DeckDeleteControls, 'deleteDeck' | '
   write(request: DeckEditRequest): Promise<SlideDeck>;
   run(work: () => Promise<unknown>): Promise<void>;
   openTool(tool: DeckTool): void;
+  details: DetailsPanel;
 }
 
 export const DeckContext = createContext<{ editor: DeckEditorApi; internals: DeckInternals } | undefined>(undefined);

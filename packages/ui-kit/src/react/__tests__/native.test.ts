@@ -33,6 +33,24 @@ it('native controls publish semantic change events on the focusable element', ()
   expect(view.container.querySelector('[data-agent-element="name"]')?.tagName).toBe('INPUT');
   expect(screen.getByRole('button', { name: 'Remove' }).textContent).toBe('×');
 });
+it.each([true, false, undefined])('enhances the closed select only when base-select is supported (%s)', supported => {
+  const original = Object.getOwnPropertyDescriptor(window, 'CSS');
+  const css = supported === undefined ? {} : { supports: () => supported };
+  Object.defineProperty(window, 'CSS', { configurable: true, value: css });
+  try {
+    const props = { label: 'Choice', value: 'a', options: [{ value: 'a', label: 'Long choice' }], onValueChange: vi.fn() };
+    const view = render(h(Select, props));
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Choice' });
+    expect(select.firstElementChild?.tagName).toBe(supported ? 'BUTTON' : 'OPTION');
+    expect(select.querySelector<HTMLElement>('button > selectedcontent')?.style.textOverflow).toBe(supported ? 'ellipsis' : undefined);
+    view.rerender(h(Select, { ...props, value: 'b', options: [{ value: 'b', label: 'New choice' }] }));
+    expect(select.value).toBe('b');
+    expect(select.firstElementChild?.tagName).toBe(supported ? 'BUTTON' : 'OPTION');
+  } finally {
+    if (original) Object.defineProperty(window, 'CSS', original);
+    else Reflect.deleteProperty(window, 'CSS');
+  }
+});
 it('tabs rove with keyboard, skip disabled tabs and associate panels', () => {
   const onValueChange = vi.fn();
   render(h(Tabs, { label: 'Sections', value: 'a', onValueChange,

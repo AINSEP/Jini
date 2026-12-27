@@ -41,11 +41,15 @@ const CHECKED_ON = '2026-12-22';
 const fewestMegapixels = ({ width, height }: Dimensions) => (width * height) / 1_048_576;
 const mostMegapixels = ({ width, height }: Dimensions) => Math.ceil((width * height) / 1_000_000);
 
+function isPixelDimension(value: number | undefined): value is number {
+  return value !== undefined && value > 0 && Number.isSafeInteger(value);
+}
+
 function fluxPrice({ referenceImages = [] }: ImageCostRequest, size: Dimensions): Range | string {
   let minUsd = 0.03 + Math.max(0, fewestMegapixels(size) - 1) * 0.015;
   let maxUsd = 0.03 + (mostMegapixels(size) - 1) * 0.015;
   for (const { width, height } of referenceImages) {
-    if (!width || !height) return 'Reference image dimensions are needed to price its input.';
+    if (!isPixelDimension(width) || !isPixelDimension(height)) return 'Reference image dimensions are needed to price its input.';
     minUsd += fewestMegapixels({ width, height }) * 0.015;
     maxUsd += mostMegapixels({ width, height }) * 0.015;
   }
@@ -103,7 +107,7 @@ export function quoteImageCost(request: ImageCostRequest): ImageCostQuote {
   const size = parseSize(request.size);
   const count = request.count ?? 1;
   if (!size) return unknown('An exact image size is needed.');
-  if (!Number.isInteger(count) || count < 1) return unknown('The image count must be a positive integer.');
+  if (!Number.isSafeInteger(count) || count < 1) return unknown('The image count must be a positive integer.');
   const price = rule.price(request, size);
   if (typeof price === 'string') return unknown(price);
   return {

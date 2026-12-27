@@ -1,6 +1,6 @@
 import type { ComputerElement, ComputerTarget } from './contracts.js';
 import type { ComputerAction } from './driver.js';
-import { targetElement } from './policy.js';
+import { clickRefusal, targetElement } from './policy.js';
 import { inspect, windowKey, type CallState } from './session-state.js';
 import { computerTools, type ComputerTool } from './tools.js';
 
@@ -13,18 +13,32 @@ function sameElement(prior: ComputerElement | undefined, current: ComputerElemen
     prior.label === current.label && prior.description === current.description;
 }
 
+const controlName = ({ label, description, role }: ComputerElement) => label || description ? `"${label || description}"` : `the unnamed ${role}`;
+
+/** How a refused click names its control; other operations keep their own messages. */
+const clickPrefix = (operation: ComputerTool, prior: ComputerElement | undefined) =>
+  operation === 'click' && prior ? `Refused to click ${controlName(prior)}: ` : '';
+
+/** A refused click sends nothing, so control continues; its snapshot is already spent. */
+function assertClickable(operation: ComputerTool, refused: string, subject: Parameters<typeof clickRefusal>[0]) {
+  const reason = operation === 'click' ? clickRefusal(subject) : undefined;
+  if (reason) throw new Error(refused + reason);
+}
+
 async function guardedElement(state: CallState, operation: ComputerTool, target: ComputerTarget, element: string) {
   const { session, handoff } = state;
   const previous = session.snapshots.get(windowKey(target));
   session.snapshots.delete(windowKey(target));
   const index = previous?.elements.findIndex(({ id }) => id === element) ?? -1;
   const prior = previous?.elements[index];
-  const current = await inspect(state, target);
+  const refused = clickPrefix(operation, prior);
+  const current = await inspect(state, target, refused);
   const node = current.elements[index];
   if (!node || !sameElement(prior, node) || previous?.title !== current.title) {
-    throw new Error('The target changed. Read the window snapshot again.');
+    throw new Error(refused + 'The target changed. Read the window snapshot again.');
   }
   const app = session.apps.get(target.app)!;
+  assertClickable(operation, refused, { snapshot: current, element: node, app });
   const verified = targetElement({ snapshot: current, id: node.id, operation, app });
   if (!verified) return handoff('The host could not establish that this control is safe.');
   await state.capture(target);

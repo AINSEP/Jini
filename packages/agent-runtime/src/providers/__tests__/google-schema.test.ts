@@ -278,3 +278,67 @@ test("sanitizeGoogleSchema describes unsupported boolean literals without emitti
   } });
   assert.deepEqual(schema.properties.use, { type: "boolean", const: false, description: "Stop using this key." });
 });
+
+test("numeric enums inside arrays, unions and references are decoded back to numbers", async () => {
+  const { findNumericEnumPaths } = await import("../google-schema.js");
+  const code = { type: "integer", enum: [301, 302] };
+  const schema = { type: "object", $defs: { code }, properties: {
+    list: { type: "array", items: code },
+    either: { anyOf: [{ type: "null" }, { type: "object", properties: { code } }] },
+    shared: { $ref: "#/$defs/code" },
+    untyped: { enum: [1, 2] },
+  } };
+  const paths = findNumericEnumPaths({ schema });
+  assert.deepEqual(paths, ["list.[]", "either.code", "shared", "untyped"]);
+  assert.deepEqual(coerceNumericEnumStringsToNumbers({ input: { list: ["301", "302"], either: { code: "301" }, shared: "302", untyped: "1" }, paths }),
+    { list: [301, 302], either: { code: 301 }, shared: 302, untyped: 1 });
+});
+
+test("sanitizeGoogleSchema resolves other local pointers and keeps the fields of an allOf", () => {
+  const schema = { type: "object", definitions: { id: { type: "string" } }, properties: {
+    a: { $ref: "#/definitions/id" },
+    b: { $ref: "#/properties/a" },
+    c: { allOf: [{ type: "object", properties: { x: { type: "string" } }, required: ["x"] }, { properties: { y: { type: "number" } }, required: ["y"] }] },
+  } };
+  assert.deepEqual(sanitizeGoogleSchema({ schema }), { type: "object", properties: {
+    a: { type: "string" },
+    b: { type: "string" },
+    c: { type: "object", properties: { y: { type: "number" }, x: { type: "string" } }, required: ["x", "y"] },
+  } });
+});
+
+test("sanitizeGoogleSchema stops expanding a type that contains itself through allOf", () => {
+  const out: any = sanitizeGoogleSchema({ schema: {
+    $defs: { node: { type: "object", properties: { child: { allOf: [{ $ref: "#/$defs/node" }] } } } },
+    type: "object",
+    properties: { root: { $ref: "#/$defs/node" } },
+  } });
+  assert.match(JSON.stringify(out), /further nesting simplified/);
+});
+
+test("sanitizeGoogleSchema keeps the fields of an allOf member that is an alias or has its own siblings", () => {
+  const out: any = sanitizeGoogleSchema({ schema: {
+    $defs: {
+      base: { type: "object", properties: { x: { type: "string" } }, required: ["x"] },
+      alias: { $ref: "#/$defs/base" },
+    },
+    allOf: [{ $ref: "#/$defs/alias", properties: { y: { type: "number" } }, required: ["y"] }],
+  } });
+  assert.deepEqual(Object.keys(out.properties).sort(), ["x", "y"]);
+  assert.deepEqual([...out.required].sort(), ["x", "y"]);
+});
+
+test("sanitizeGoogleSchema keeps both members' constraints on a property they share", () => {
+  const out: any = sanitizeGoogleSchema({ schema: {
+    allOf: [{ properties: { x: { type: "string" } } }, { properties: { x: { maxLength: 5 } } }],
+  } });
+  assert.deepEqual(out.properties.x, { type: "string", maxLength: 5 });
+});
+
+test("sanitizeGoogleSchema respects the depth budget for nested inline allOf members", () => {
+  const schema = { type: "object", allOf: [{ allOf: [{ properties: { label: { type: "string" } } }] }] };
+  assert.deepEqual(sanitizeGoogleSchema({ schema }, { maxRefDepth: 1 }), { type: "object" });
+  assert.deepEqual(sanitizeGoogleSchema({ schema }, { maxRefDepth: 2 }), {
+    type: "object", properties: { label: { type: "string" } },
+  });
+});

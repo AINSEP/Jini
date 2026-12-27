@@ -143,7 +143,7 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     const settled = dispatchQueuedBatch({
       options, state, target, turn: queuedTurn, inputs: queuedInputs, sendGuardedPrompt, sendIntoRunningTurn,
       continueAfterAssistantId: recovery && interrupted ? last.id : undefined,
-      restoreToDraft: !recovery && !options.queueStorage,
+      restoreToDraft: canRestoreQueuedDraft({ recovery, hasStorage: Boolean(options.queueStorage), inputs: queuedInputs }),
     });
     // Both an automatic refusal and a refused Continue leave the batch held.
     void settled.then(() => release(), (error: unknown) => release({ error, pause: true }));
@@ -184,6 +184,12 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     drain(target);
   });
   return queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state });
+}
+
+function canRestoreQueuedDraft({ recovery, hasStorage, inputs }: {
+  recovery: boolean; hasStorage: boolean; inputs: readonly QueuedChatInput[];
+}): boolean {
+  return !recovery && !hasStorage && !inputs.some(input => input.preserveComposer);
 }
 
 function interruptedReply(message: ChatMessage | undefined): message is ChatMessage {
@@ -238,7 +244,7 @@ function dispatchQueuedBatch({ options, state, target, turn, inputs, sendGuarded
   const sent = target !== null
     ? sendIntoRunningTurn({ ...target, turn, inputs, attachments, retireFromStorage,
       ...(restoreToDraft ? { restoreToDraft: removeFromPane } : {}) })
-    : sendGuardedPrompt({ redaction: turn, inputs, attachments,
+    : sendGuardedPrompt({ redaction: turn, inputs, attachments, preserveComposer: inputs.every(input => input.preserveComposer),
       ...(continueAfterAssistantId === undefined ? {} : { continueAfterAssistantId }),
       ...(restoreToDraft ? { onTransportRefused: removeFromPane } : {}),
       onTransportAccepted: () => { retireFromStorage(); removeFromPane(); },
@@ -379,7 +385,7 @@ function queuedMidRunTarget(
   },
   _options = {},
 ): { deliver: DeliverMidRunMessage; runId: string } | null {
-  return liveDelivery && !queuedInputs.some(input => input.folders?.length) ? findMidRunTarget({
+  return liveDelivery && !queuedInputs.some(input => input.preserveComposer || input.folders?.length) ? findMidRunTarget({
     deliver,
     blocker, messages,
   }) : null;

@@ -5,7 +5,7 @@ import { CalendarConflict, CalendarSignInRequired } from './http.mjs';
 const date = { type: 'string', description: 'RFC 3339 time with seconds and an explicit UTC offset.' };
 const eventTime = { type: 'string', description: 'RFC 3339 with an offset, or an all-day date with exclusive end.' };
 const calendarId = { type: 'string', description: 'Calendar ID or primary.' };
-const timeZone = { type: 'string', description: 'IANA time zone.' };
+const timeZone = { type: 'string', description: 'An IANA time zone or a fixed UTC offset such as +02:00.' };
 const window = { timeMin: date, timeMax: date, timeZone };
 const sendUpdates = { type: 'string', enum: ['all', 'externalOnly', 'none'] };
 const text = {

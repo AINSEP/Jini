@@ -11,7 +11,7 @@
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { readCommandInputRecovery, ToolInputError, type CommandInputRecovery } from '@jini-ai/core';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
-import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 
 /** Request deadline. Generous enough for a slow tool call, short enough that a stalled daemon doesn't hang a stdio server turn forever. */
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -113,7 +113,7 @@ async function readTextWithLimit(resp: Response, maxBytes: number): Promise<stri
  * that isn't valid JSON resolves to `{}` rather than throwing — a malformed daemon response should
  * surface as a normal non-2xx/shape mismatch to the caller, not an opaque parse exception.
  */
-async function readJsonWithLimit({ resp, maxBytes }: { resp: Response; maxBytes: number }, _options = {}): Promise<unknown> {
+export async function readJsonWithLimit({ resp, maxBytes }: { resp: Response; maxBytes: number }, _options = {}): Promise<unknown> {
   assertDeclaredLengthWithinLimit(resp, maxBytes);
   const body = resp.body;
   const text = body != null && typeof body.getReader === 'function'
@@ -181,8 +181,17 @@ function formatDaemonHttpError({ status, data }: { status: number; data: unknown
   const envelope = data as DaemonErrorEnvelope;
   const code = typeof envelope?.error?.code === 'string' ? envelope.error.code : undefined;
   const rawMessage = typeof envelope?.error?.message === 'string' ? envelope.error.message : undefined;
-  const detail = [code, rawMessage].filter(value => value !== undefined).join(': ');
+  const message = refusalMessage({ status, message: rawMessage, requestId: envelope?.error?.requestId });
+  const detail = [code, message].filter(value => value !== undefined).join(': ');
   return safeDiagnostic({ text: detail ? `HTTP ${status}: ${detail}` : `HTTP ${status}` }, options);
+}
+
+function refusalMessage({ status, message, requestId }: {
+  status: number; message: string | undefined; requestId: unknown;
+}): string | undefined {
+  if (status < 400 || status >= 500 || !message) return message;
+  if (!isIncidentId(requestId) || requestId === UNAVAILABLE_ERROR_ID) return message;
+  return message.includes(requestId) ? message : formatIncidentCopy({ message, reference: requestId });
 }
 
 /** Constructed only while decoding a typed response from the configured authenticated daemon. */
@@ -214,22 +223,23 @@ export function readDaemonRefusalCopy({ error }: { error: DaemonHttpError }): Da
 }
 
 function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, options: DaemonRequestOptions): DaemonHttpError {
-  const envelope = (data as DaemonErrorEnvelope | null)?.error;
-  const code = typeof envelope?.code === 'string' ? envelope.code : undefined;
+  const { code: rawCode, details: rawDetails, message, requestId } = (data as DaemonErrorEnvelope | null)?.error ?? {};
+  const code = typeof rawCode === 'string' ? rawCode : undefined;
   const required = { message: formatDaemonHttpError({ status: resp.status, data }, options), status: resp.status };
-  const receipt = readDaemonErrorReceipt({ status: resp.status, code, incidentId: envelope?.requestId });
+  const receipt = readDaemonErrorReceipt({ status: resp.status, code, incidentId: requestId });
   if (receipt !== undefined && daemonResponseAuthenticated({ resp, options })) {
     return new RecordedDaemonHttpError(required, receipt);
   }
-  const details = { code, ...daemonRefusalDetails({ resp, code, details: envelope?.details }, options) };
-  const refusal = daemonRefusalCopy({ status: resp.status, code, message: envelope?.message }, options);
+  const details = { code, ...daemonRefusalDetails({ resp, code, details: rawDetails }, options) };
+  const refusal = daemonRefusalCopy({ status: resp.status, code, message, requestId }, options);
   return refusal === undefined ? new DaemonHttpError(required, details) : new DaemonRefusalHttpError(required, details, refusal);
 }
 
-function daemonRefusalCopy({ status, code, message }: { status: number; code: string | undefined; message: unknown },
+function daemonRefusalCopy({ status, code, message, requestId }: { status: number; code: string | undefined; message: unknown; requestId: unknown },
   options: DaemonRequestOptions): DaemonRefusalCopy | undefined {
   if (status < 400 || status >= 500 || !code || typeof message !== 'string') return undefined;
-  return { code: safeDiagnostic({ text: code }, options), message: safeDiagnostic({ text: message }, options) };
+  const text = refusalMessage({ status, message, requestId }) ?? message;
+  return { code: safeDiagnostic({ text: code }, options), message: safeDiagnostic({ text }, options) };
 }
 
 function daemonRefusalDetails(

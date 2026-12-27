@@ -48,7 +48,11 @@ export interface ProjectLimits {
   /** Bytes per binary change, default 2 MiB. */
   readonly maxBinaryBytes?: number;
   readonly maxTreeBytes: number;
+  /** Path segments per file, unrestricted by default. */
   readonly maxDepth: number;
+  /** UTF-16 code units per relative path, unrestricted by default. Filesystem limits still apply. */
+  readonly maxPathLength?: number;
+  /** Changed files per turn, unrestricted by default. */
   readonly maxChanges: number;
   readonly validationTimeoutMs: number;
 }
@@ -83,7 +87,7 @@ export interface FileTreeProject {
   readonly target: EditTarget;
   readonly history: EditHistory;
   getRevision(): Promise<RevisionToken>;
-  /** Captures external edits as an ordinary undoable revision without rewriting the tree.
+  /** Captures external edits as an ordinary undoable revision, without rewriting the tree.
    * Metadata-only capture skips reading the objects for unchanged working files.
    */
   capture(options?: { readonly metadataOnly?: boolean }): Promise<RevisionToken>;

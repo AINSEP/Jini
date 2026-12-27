@@ -1,6 +1,9 @@
 import { OfficeError } from '../core/errors.js';
 import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import type { SheetPatch, WorkbookContent } from './model.js';
+import { duplicateSheet, setSheetHidden, setTabColor } from './arrange-patches.js';
+import { dropSheetFeatures } from './features.js';
+import { gridTab } from './grid-tab.js';
 import { captureWorkbook, restoreWorkbook } from './workbook.js';
 
 /** Cell style, merge, sizing, visibility, freeze and tab operations on the workbook grid. */
@@ -15,12 +18,7 @@ function invalid(message: string): never {
   throw new OfficeError('invalid-range', message);
 }
 
-export function gridTab(grid: Grid, name: string) {
-  const id = grid.sheetOrder?.find(value => grid.sheets?.[value]?.name === name);
-  const tab = id && grid.sheets?.[id];
-  if (!tab) invalid('Choose an existing worksheet.');
-  return { id, tab };
-}
+export { gridTab };
 
 const styleFields = {
   bold: value => ({ bl: Number(value) }),
@@ -35,6 +33,10 @@ const styleFields = {
   verticalAlign: value => ({ vt: ['top', 'middle', 'bottom'].indexOf(String(value)) + 1 }),
   // The grid's wrap strategies: 1 lets text overflow, 3 wraps it.
   wrap: value => ({ tb: value ? 3 : 1 }),
+  // The grid's baseline offsets: 1 is normal, 2 subscript, 3 superscript.
+  script: value => ({ va: ['normal', 'subscript', 'superscript'].indexOf(String(value)) + 1 }),
+  // The grid turns text clockwise for a positive angle; a request counts counter-clockwise, as Excel does.
+  rotation: value => ({ tr: value === 'vertical' ? { a: 0, v: 1 } : { a: -Number(value) } }),
 } satisfies Record<keyof NonNullable<FormatPatch['style']>, (value: unknown) => object>;
 
 function styleCells(required: { grid: Grid; tab: Tab; area: CellArea; style: NonNullable<FormatPatch['style']> }) {
@@ -105,6 +107,48 @@ function freezePanes(tab: Tab, { rows, columns }: NonNullable<FormatPatch['freez
   tab.freeze = { ySplit: rows, xSplit: columns, startRow: rows || -1, startColumn: columns || -1 };
 }
 
+function sourceStyles(grid: Grid, tab: Tab, { start, end }: CellArea) {
+  return Array.from({ length: end.row - start.row + 1 }, (_row, row) => Array.from({ length: end.column - start.column + 1 }, (_column, column) => {
+    const style = tab.cellData?.[start.row + row]?.[start.column + column]?.s;
+    return structuredClone(typeof style === 'string' ? grid.styles?.[style] : style);
+  }));
+}
+
+type SourceStyles = ReturnType<typeof sourceStyles>;
+
+/** The source block repeats across the area. */
+function tiledStyle(styles: SourceStyles | undefined, rowOffset: number, columnOffset: number) {
+  const painted = styles?.[rowOffset % styles.length];
+  return painted?.[columnOffset % painted.length];
+}
+
+function paintCell(data: NonNullable<Tab['cellData']>, row: number, column: number, style: ReturnType<typeof tiledStyle>) {
+  const cell = data[row]?.[column];
+  if (!cell && !style) return;
+  const { s: _style, ...rest } = cell ?? {};
+  (data[row] ??= {})[column] = style ? { ...rest, s: style } : rest;
+}
+
+/** Removes formatting, or repeats a source block's formatting across the area as a format painter does. */
+function paintCells({ tab, area: { start, end }, styles }: { tab: Tab; area: CellArea; styles: SourceStyles | undefined }) {
+  const data = (tab.cellData ??= {});
+  for (let r = start.row; r <= end.row; r++) {
+    for (let c = start.column; c <= end.column; c++) paintCell(data, r, c, tiledStyle(styles, r - start.row, c - start.column));
+  }
+}
+
+/** Clears formatting and then paints a source block's formatting, when the request asks for either. */
+export function repaint(content: WorkbookContent, sheet: string, area: CellArea, source: CellArea | undefined) {
+  const grid = restoreWorkbook(content.workbook, 'Workbook');
+  const { tab } = gridTab(grid, sheet);
+  // Read before clearing, so that a source overlapping the target keeps its formatting.
+  const styles = source && sourceStyles(grid, tab, source);
+  tab.rowCount = Math.max(tab.rowCount ?? 0, area.end.row + 1);
+  tab.columnCount = Math.max(tab.columnCount ?? 0, area.end.column + 1);
+  paintCells({ tab, area, styles });
+  content.workbook = { ...content.workbook, grid: JSON.stringify(grid) };
+}
+
 export const layoutKeys = ['style', 'merge', 'columnWidth', 'rowHeight', 'hideColumns', 'hideRows', 'freeze'] as const;
 
 /** Apply everything in a format patch except its number format. */
@@ -162,6 +206,7 @@ function deleteSheet(content: WorkbookContent, grid: Grid, sheet: string) {
   });
   grid.sheetOrder = grid.sheetOrder!.filter(other => other !== id);
   delete grid.sheets![id];
+  dropSheetFeatures(grid, id);
   content.charts = content.charts.filter(chart => chart.sheet !== sheet);
 }
 
@@ -179,9 +224,16 @@ export function manageSheet(content: WorkbookContent, patch: SheetsPatch) {
   // A chart without a sheet means the first one, which these operations can change.
   for (const chart of content.charts) chart.sheet ??= first;
   const sheet = patch.sheet ?? first;
-  if (patch.action === 'rename') renameSheet(content, grid, sheet, patch.name);
-  else if (patch.action === 'delete') deleteSheet(content, grid, sheet);
-  else moveSheet(grid, sheet, patch.position);
+  const actions: Record<SheetsPatch['action'], () => void> = {
+    rename: () => renameSheet(content, grid, sheet, patch.name),
+    delete: () => deleteSheet(content, grid, sheet),
+    move: () => moveSheet(grid, sheet, patch.position),
+    duplicate: () => duplicateSheet(content, grid, sheet, patch.name),
+    hide: () => setSheetHidden(grid, sheet, true),
+    show: () => setSheetHidden(grid, sheet, false),
+    color: () => setTabColor(grid, sheet, patch.color),
+  };
+  actions[patch.action]();
   content.workbook = captureWorkbook(JSON.stringify(grid), content.workbook.format);
   return content;
 }

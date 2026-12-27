@@ -9,7 +9,9 @@ const review = { from: account, to: recipient, cc: '', bcc: '', subject: 'Status
 const version = { draftId: 'd1', messageId: 'm1' };
 const draft = { id: 'd1', message: { id: 'm1', threadId: 't1' } };
 const headers = values => Object.entries(values).map(([name, value]) => ({ name, value }));
-const reviewed = { ...draft, message: { ...draft.message, payload: { headers: headers(review) } } };
+const reviewed = { ...draft, message: { ...draft.message, payload: {
+  mimeType: 'text/plain', body: { size: 0 }, headers: headers(review),
+} } };
 
 function harness(responses, { accessToken = 'access-fixture', approve = false, files } = {}) {
   const seen = [];
@@ -190,7 +192,7 @@ test('requires a host credential and denies every unapproved write before contac
 
 const attached = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/mixed',
   headers: headers(review), parts: [
-    { mimeType: 'text/plain', filename: '', body: { size: 4 } },
+    { mimeType: 'text/plain', filename: '', body: { size: 0 } },
     { mimeType: 'application/pdf', filename: 'report.pdf', body: { attachmentId: 'a1', size: 2048 } },
   ] } } };
 const listing = '"report.pdf" (application/pdf, 2048 bytes)';
@@ -206,6 +208,26 @@ test('the send review lists attachments and a different list is refused before s
   assert.equal(sent.structuredContent.sent, true);
 });
 
+test('refuses to send an attachment-only draft even when the attachment list matches', async () => {
+  const payload = { ...attached.message.payload, parts: attached.message.payload.parts.slice(1) };
+  const attachmentOnly = { ...attached, message: { ...attached.message, payload } };
+  const service = harness([attachmentOnly, attachmentOnly], { approve: true });
+  const saved = await service.call('mail.read_draft', { draftId: version.draftId });
+  assert.equal(saved.structuredContent.sendReview, null);
+  const result = await service.call('mail.send_draft', { ...version, ...review, attachments: listing });
+  assert.equal(result.content[0].text, 'The draft has no complete, readable text body. Review and send it in the mailbox.');
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
+});
+
+test('refuses text that the mailbox holds separately even with an empty inline value', async () => {
+  const payload = { ...reviewed.message.payload, body: { size: 4, data: '', attachmentId: 'text1' } };
+  const unfetched = { ...reviewed, message: { ...reviewed.message, payload } };
+  const service = harness([unfetched], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review });
+  assert.equal(result.content[0].text, 'The draft has no complete, readable text body. Review and send it in the mailbox.');
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET']);
+});
+
 test('too many attachments to show leaves no send review', async () => {
   const parts = Array.from({ length: 20 }, (_, index) =>
     ({ mimeType: 'application/pdf', filename: `attachment-${index}.pdf`, body: { size: 1 } }));
@@ -215,15 +237,14 @@ test('too many attachments to show leaves no send review', async () => {
   assert.equal(result.structuredContent.sendReview, null);
 });
 
-test('the send review shows the text, marks a cut and compares the HTML version', async () => {
+test('the send review compares the whole text within the display limit and the HTML version', async () => {
   const data = value => ({ data: Buffer.from(value).toString('base64url') });
-  const long = 'é'.repeat(8100);
+  const body = 'é'.repeat(8000);
   const mixed = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/alternative',
     headers: headers(review), parts: [
-      { mimeType: 'text/plain', body: data(long) },
+      { mimeType: 'text/plain', body: data(body) },
       { mimeType: 'text/html', body: data('<p>Something <b>else</b></p>') },
     ] } } };
-  const body = 'é'.repeat(8000) + '\n[cut, 100 more characters]';
   const htmlVersion = 'An HTML version is included. Its text differs from the plain text, so check the draft in the mailbox before sending.';
   const service = harness([mixed, mixed, mixed, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
     { id: 'sent1', threadId: 't1' }], { approve: true });
@@ -234,6 +255,20 @@ test('the send review shows the text, marks a cut and compares the HTML version'
   assert.match(noNote.content[0].text, /^The HTML note differs/);
   const sent = await service.call('mail.send_draft', { ...version, ...review, body, htmlVersion });
   assert.equal(sent.structuredContent.sent, true);
+});
+
+test('refuses a send when the message changed after the first 8,000 characters', async () => {
+  const prefix = 'x'.repeat(8000);
+  const withBody = text => ({ ...reviewed, message: { ...reviewed.message, payload: {
+    headers: headers(review), mimeType: 'text/plain', body: { data: Buffer.from(text).toString('base64url') },
+  } } });
+  const service = harness([withBody(prefix + 'before'), withBody(prefix + 'after!')], { approve: true });
+  const saved = await service.call('mail.read_draft', { draftId: version.draftId });
+  assert.equal(saved.structuredContent.sendReview, null);
+  // A previously displayed excerpt cannot approve a revision with a different suffix.
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: prefix + '\n[cut, 6 more characters]' });
+  assert.equal(result.content[0].text, 'The message text is too long to show in full for approval. Review and send it in the mailbox.');
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
 });
 
 test('every part that is not the shown text is named in the attachments', async () => {
@@ -285,4 +320,114 @@ test('an oversized or unconfigured file is not attached', async () => {
   const result = await service.call('mail.attach_file', { ...version, fileId: 'f1', fileName: 'a.bin' });
   assert.match(result.content[0].text, /attachment limit is 3145728 bytes/);
   assert.equal(service.seen.length, 1);
+});
+
+test('creates a draft with a host file and rewrites its body without changing that file', async () => {
+  const files = { read: async (id, { maxBytes }) => {
+    assert.equal(id, 'f1');
+    assert.equal(maxBytes, 3 * 1024 * 1024);
+    return { name: 'report.bin', mimeType: 'application/octet-stream', bytes: Buffer.from([0, 255, 1]) };
+  } };
+  const refs = [{ fileId: 'f1', fileName: 'report.bin' }];
+  const fixturePayload = body => ({ mimeType: 'multipart/mixed', headers: headers(review),
+    parts: [
+      { mimeType: 'text/plain', body: { data: Buffer.from(body).toString('base64url') } },
+      { mimeType: 'application/octet-stream', filename: 'report.bin', body: { size: 3 } },
+    ],
+  });
+  const initial = { ...draft, message: { ...draft.message, payload: fixturePayload('before') } };
+  const created = harness([{ emailAddress: account }, draft, initial], { approve: true, files });
+  const create = await created.call('mail.create_draft', { to: [recipient], subject: 'Status', body: 'before', files: refs });
+  assert.equal(create.structuredContent.sendReview.attachments, '"report.bin" (application/octet-stream, 3 bytes)');
+  const { raw } = JSON.parse(created.seen[1].body).message;
+  const before = Buffer.from(raw, 'base64url').toString('latin1');
+  assert.match(before, /filename\*=UTF-8''report\.bin\r\nContent-Transfer-Encoding: base64\r\n\r\nAP8B/);
+
+  const changed = { ...draft, message: { ...draft.message, id: 'm2', payload: fixturePayload('after') } };
+  const updated = harness([initial, { ...draft, message: { ...draft.message, raw } }, changed, changed], { approve: true });
+  const update = await updated.call('mail.update_draft', { ...version, to: [recipient], body: 'after' });
+  assert.equal(update.structuredContent.messageId, 'm2');
+  assert.equal(update.structuredContent.sendReview.body, 'after');
+  const after = Buffer.from(JSON.parse(updated.seen[2].body).message.raw, 'base64url').toString('latin1');
+  assert.equal(after, before.replace('\r\n\r\nYmVmb3Jl\r\n', '\r\n\r\nYWZ0ZXI=\r\n'));
+});
+
+const crlf = (...rows) => rows.join('\r\n');
+const plainPartWire = crlf('Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: quoted-printable', '', 'Hello =E2=9C=93');
+const htmlPart = html => crlf('Content-Type: text/html; charset=UTF-8', '', html);
+const multipart = (type, boundary, ...parts) => crlf(`Content-Type: ${type}; boundary="${boundary}"`, '',
+  ...parts.flatMap(part => ['--' + boundary, part]), '--' + boundary + '--', '');
+const imagePart = crlf('Content-Type: image/png; name="logo.png"', 'Content-Disposition: inline; filename="logo.png"',
+  'Content-ID: <logo@example.test>', 'Content-Transfer-Encoding: base64', '', 'iVBORw0KGgo=');
+const pdfPart = crlf('Content-Type: application/pdf', 'Content-Disposition: attachment; filename="report.pdf"',
+  'Content-Transfer-Encoding: base64', '', 'cGRm');
+const savedMail = entity => crlf('From: ' + account, 'To: ' + recipient, 'Subject: Status',
+  'Reply-To: desk@example.test', 'MIME-Version: 1.0', entity);
+
+// Drive one update against a saved rich draft and return what would be written.
+async function updateSaved(wire, args) {
+  const payload = { mimeType: 'multipart/mixed', headers: headers(review), parts: [{ mimeType: 'text/plain' }] };
+  const current = { ...draft, message: { ...draft.message, payload } };
+  const saved = { ...draft, message: { ...draft.message, raw: Buffer.from(wire).toString('base64url') } };
+  const service = harness([current, saved, draft, attached], { approve: true });
+  const result = await service.call('mail.update_draft', { ...version, to: ['next@example.test'], ...args });
+  const put = service.seen.find(({ method }) => method === 'PUT');
+  return { result, wire: put && Buffer.from(JSON.parse(put.body).message.raw, 'base64url').toString() };
+}
+
+const bodyOf = wire => wire.slice(wire.indexOf('\r\n\r\n'));
+const formatted = savedMail(multipart('multipart/mixed', 'outer',
+  multipart('multipart/related', 'rel',
+    multipart('multipart/alternative', 'alt', plainPartWire, htmlPart('<div><b>Hello ✓</b><img src="cid:logo@example.test"></div>')),
+    imagePart),
+  pdfPart));
+
+test('changing recipients keeps formatted text, inline images and attachments byte for byte', async () => {
+  const { result, wire } = await updateSaved(formatted, { body: 'Hello ✓' });
+  assert.equal(result.isError, undefined);
+  assert.match(wire, /^From: from@example\.test\r\nTo: next@example\.test\r\nSubject: Status\r\nMIME-Version: 1\.0\r\nReply-To: desk@example\.test\r\n/);
+  assert.equal(bodyOf(wire), bodyOf(formatted));
+  assert.match(result.structuredContent.sendReview.attachments, /report\.pdf/);
+});
+
+test('new text is refused for formatted HTML and nothing is written', async () => {
+  const { result, wire } = await updateSaved(formatted, { body: 'Changed' });
+  assert.match(result.content[0].text, /formatted HTML version .* Pass the current text unchanged/);
+  assert.equal(wire, undefined);
+});
+
+test('new text replaces a bare HTML wrapper and keeps inline images and attachments', async () => {
+  const bare = savedMail(multipart('multipart/mixed', 'outer',
+    multipart('multipart/alternative', 'alt', plainPartWire, htmlPart('<div dir="ltr">Hello ✓<br></div>')),
+    imagePart, pdfPart));
+  const { result, wire } = await updateSaved(bare, { body: 'Changed' });
+  assert.equal(result.isError, undefined);
+  assert.equal(wire.includes('text/html'), false);
+  assert.ok(wire.includes(Buffer.from('Changed').toString('base64')));
+  assert.ok(wire.endsWith(['', '--outer', imagePart, '--outer', pdfPart, '--outer--', ''].join('\r\n')));
+});
+
+test('an HTML-only draft without formatting takes new text as its whole body', async () => {
+  const { result, wire } = await updateSaved(savedMail(htmlPart('<div>Old</div>')), { body: 'New' });
+  assert.equal(result.isError, undefined);
+  assert.match(wire, /Content-Type: text\/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\nTmV3\r\n$/);
+});
+
+test('text split across parts or signed is refused unless it is unchanged', async () => {
+  const split = savedMail(multipart('multipart/mixed', 'outer', plainPartWire, imagePart, plainPartWire));
+  const refused = await updateSaved(split, { body: 'Changed' });
+  assert.match(refused.result.content[0].text, /split across several parts/);
+  const signed = savedMail(multipart('multipart/signed', 'sig', plainPartWire,
+    crlf('Content-Type: application/pgp-signature', '', 'sig')));
+  const blocked = await updateSaved(signed, { body: 'Changed' });
+  assert.match(blocked.result.content[0].text, /multipart\/signed body cannot be rewritten/);
+  const kept = await updateSaved(split, { body: 'Hello ✓\nHello ✓' });
+  assert.equal(bodyOf(kept.wire), bodyOf(split));
+});
+
+test('a draft whose saved MIME has no closing delimiter is not written', async () => {
+  const broken = savedMail(crlf('Content-Type: multipart/mixed; boundary="x"', '', '--x', plainPartWire));
+  const { result, wire } = await updateSaved(broken, { body: 'Changed' });
+  assert.equal(result.content[0].text, 'The mailbox did not return the draft attachments.');
+  assert.equal(wire, undefined);
 });

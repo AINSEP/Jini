@@ -17,9 +17,9 @@ Keep one `AssistantHost` for the lifetime of the app. Pass the conversation ID y
 await host.startTurn({ agentId: 'claude', prompt }, { conversationId });
 ```
 
-The host combines that ID with the trusted workspace and principal. Eligible Claude processes sleep after 15 idle minutes. A sleeping chat keeps its local mailbox address for seven days after the last owner turn. Incompatible launches use the ordinary one-shot path. Calls without a conversation ID remain one-shot.
+The host combines that ID with the trusted workspace and principal. Eligible Claude processes sleep after 15 idle minutes. A sleeping chat keeps its local mailbox address for seven days after the last owner turn. Incompatible launches use the ordinary one-shot path. Calls without a conversation ID use a per-turn process unless the host supplies a native session ID in its turn plan and enables live chat.
 
-Apps that call `createAgentExecutor` directly get the same default on a local single-principal executor. On the first turn, pass the host's persisted session ID as `newSessionId`. On later turns, pass it as `resumeSessionId` and keep the same `cwd`. The executor uses the working directory as the workspace and `local-owner` as the principal. An explicit `liveChat` takes precedence. When neither session ID nor a chat identity is available, the executor launches a fresh CLI and logs `LIVE_CHAT_NO_CONVERSATION_ID` once per executor. At shutdown, call `await executor.closeLiveChats?.({ shutdown: true })` to close both kinds of live chat.
+Apps that call `createAgentExecutor` directly supply `liveChat: { workspaceId, principalId, chatId }` from trusted host state to enable live chat. The legacy `warmChat` alias is also accepted. Keep passing the native session ID as `newSessionId` on creation and `resumeSessionId` on continuation. For a run that should skip live chat, omit both identities or pass `liveChat: false`. At shutdown, call `await executor.closeLiveChats?.({ shutdown: true })` to close both kinds of live chat.
 
 In kernel security mode `host`, process reuse stays on by default while the shared mailbox stays off. Only set `security: { mode: "host", singlePrincipal: true }` when the app serves one principal and trusts other processes on the OS account.
 

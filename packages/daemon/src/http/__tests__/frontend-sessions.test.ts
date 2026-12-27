@@ -94,6 +94,58 @@ describe('frontendSessionRoutes', () => {
     controller.abort();
   });
 
+  it('restores only the originating owner and tab using the previous stream token', async () => {
+    let owner: FrontendSessionOwnerFixture = OWNER;
+    const registry = createFrontendSessionRegistry({});
+    const { fetch } = setup({ registry, randomIds: true, resolveOwner: async () => owner });
+    async function open(token?: string) {
+      const headers = token ? { 'x-frontend-bind-token': token } : {};
+      const frames = readFrames({ response: await fetch(new Request(`${STREAM}?capability=page.click`, { headers })) });
+      return { frames, attachment: frameData((await frames.next())[0]) as { sessionId: string; bindToken: string } };
+    }
+
+    const original = await open();
+    const oldToken = original.attachment.bindToken;
+    const release = registry.bindRunByToken({ runId: 'run-reload', bindToken: oldToken, owner });
+    await original.frames.cancel();
+    expect(registry.sessionFor({ runId: 'run-reload' })).toBeUndefined();
+    for (const wrong of [
+      { owner: OWNER, proof: 'wrong-token' },
+      { owner: { ...OWNER, tabId: 'other-tab' }, proof: oldToken },
+      { owner: { ...OWNER, principalId: 'other-person' }, proof: oldToken },
+    ]) {
+      owner = wrong.owner;
+      const outsider = await open(wrong.proof);
+      expect(registry.sessionFor({ runId: 'run-reload' })).toBeUndefined();
+      await outsider.frames.cancel();
+    }
+
+    owner = OWNER;
+    const reloaded = await open(oldToken);
+    expect(reloaded.attachment.bindToken).not.toBe(oldToken);
+    expect(registry.sessionFor({ runId: 'run-reload' })?.sessionId).toBe(reloaded.attachment.sessionId);
+    const waiting = registry.invoke({ runId: 'run-reload', capabilityId: 'page.click', input: {} });
+    const { invocationId } = frameData((await reloaded.frames.next())[0]) as { invocationId: string };
+    const answer = await fetch(new Request(`http://local/api/frontend-sessions/${reloaded.attachment.sessionId}/responses`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-frontend-bind-token': reloaded.attachment.bindToken },
+      body: JSON.stringify({ invocationId, ok: true, output: 'saved' }),
+    }));
+    expect(await answer.json()).toEqual({ settled: true });
+    await expect(waiting).resolves.toBe('saved');
+
+    // A second reload can win the race with the earlier connection closing, but old proof can't.
+    const inFlight = registry.invoke({ runId: 'run-reload', capabilityId: 'page.click', input: {} });
+    const disconnected = expect(inFlight).rejects.toThrow('detached before answering');
+    expect(frameData((await reloaded.frames.next())[0])).toMatchObject({ type: 'invocation' });
+    const newest = await open(reloaded.attachment.bindToken);
+    await disconnected;
+    const replay = await open(oldToken);
+    expect(registry.sessionFor({ runId: 'run-reload' })?.sessionId).toBe(newest.attachment.sessionId);
+    release();
+    expect(registry.sessionFor({ runId: 'run-reload' })).toBeUndefined();
+    await Promise.all([newest.frames.cancel(), reloaded.frames.cancel(), replay.frames.cancel()]);
+  });
+
   it('refuses a cross-origin stream request before attaching anything', async () => {
     const registry = createFrontendSessionRegistry({});
     const attachSpy = vi.spyOn(registry, 'attach');

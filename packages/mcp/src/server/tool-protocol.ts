@@ -60,6 +60,7 @@ import { DaemonHttpError, DaemonRequestTimeout, readDaemonIncident, readDaemonRe
 import { bestEffort, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { withSupportReference } from './support-reference.js';
 import { reclassifyToolError, type ModelFacingErrorRule } from '@jini-ai/core/model-facing-tool-errors';
 
 const observerLogger = createConsoleLogger({ prefix: 'mcp' });
@@ -213,11 +214,32 @@ export function projectMcpRegistration(required: ToolProjectionInput): McpToolDe
  * convention `@jini-ai/daemon`'s `tool-result-media.ts`/`tool-result-surfaces.ts` already apply to
  * this identical envelope shape one layer up, kept consistent here rather than reinvented.
  */
-function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown; _meta?: unknown } {
+function isMcpContentEnvelope(payload: unknown): payload is Record<string, unknown> & { content: CallToolResult['content'] } {
   const checked = { value: payload };
   if (!isNonArrayRecord(checked)) return false;
   const content = checked.value['content'];
   return Array.isArray(content) && content.every(block => isPassthroughContentBlock({ block }));
+}
+
+/**
+ * Preserve sibling fields as text because the wire envelope has no slots for them. Every sibling is
+ * kept, as the daemon's BYOK path does; only those with their own slot (`content`, `isError`,
+ * `structuredContent`) and client metadata (`_meta`) stay out of the text. A failed batch's own
+ * markers (`batch`, `status`, `outcome`) also stay out: `isError` and its evidence block carry them.
+ */
+function mcpContentWithDiagnostics(payload: Record<string, unknown> & { content: CallToolResult['content'] }): CallToolResult['content'] {
+  const { content, isError: _isError, _meta, structuredContent: _structured, untrusted, ...siblings } = payload;
+  // The projected envelope has no `results`, so read the outcome marker itself.
+  if (siblings['outcome'] === 'partial_failure' || siblings['outcome'] === 'error') {
+    delete siblings['batch'];
+    delete siblings['status'];
+    delete siblings['outcome'];
+  }
+  const diagnostics = JSON.stringify(siblings);
+  const blocks = diagnostics === '{}' ? content : [...content, { type: 'text' as const, text: diagnostics }];
+  // A federated result with images carries its text and structured data here, already inside the
+  // untrusted-data boundary. Send it verbatim so the boundary's delimiters survive.
+  return typeof untrusted === 'string' && untrusted ? [...blocks, { type: 'text', text: untrusted }] : blocks;
 }
 
 /** A payload is an error when it flags itself so or reports a failed batch outcome. */
@@ -231,7 +253,7 @@ function isErrorPayload({ payload }: { payload: unknown }, _optional = {}): bool
  * Wraps a tool result as an MCP `CallToolResult`, preserving explicit errors and failed batch outcomes.
  *
  * A payload that is already a well-formed MCP content envelope (see {@link isMcpContentEnvelope}) is
- * returned with its `content` array verbatim, so a typed block inside it — `image`, `resource`, or any
+ * returned with its existing `content` blocks, so a typed block inside it — `image`, `resource`, or any
  * other block the pinned SDK's `ContentBlockSchema` recognizes — reaches the client as a real content
  * block rather than flattened text (see this module's own doc for the bug this closes). Every other
  * payload keeps the original behavior: a string passes through as one text block; anything else is
@@ -244,7 +266,7 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
   const notes = normalizationNotesFor(payload);
   if (isMcpContentEnvelope(payload)) {
-    return appendNormalizationNotes({ content: payload.content as CallToolResult['content'],
+    return appendNormalizationNotes({ content: mcpContentWithDiagnostics(payload),
       ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
       ...(isError ? { isError: true } : {}) }, notes);
   }
@@ -336,10 +358,16 @@ function wireInputSchema(tool: McpToolDef): McpToolDef['inputSchema'] {
 }
 
 /** Projects a tool list into the `Tool[]` shape `tools/list` returns. */
-export function toolsToList({ tools }: { tools: readonly McpToolDef[] }): Tool[] {
+export function toolsToList(
+  { tools }: { tools: readonly McpToolDef[] },
+  { hasDeleteApproval = false }: { hasDeleteApproval?: boolean } = {},
+): Tool[] {
   return tools.map((tool) => ({
     name: tool.name,
-    description: tool.description,
+    // The hook classifies calls using their arguments, which aren't available during listing.
+    description: hasDeleteApproval && tool.annotations?.readOnlyHint !== true
+      ? `${tool.description}\nFor a delete tool that accepts multiple paths, pass every path you intend to delete in one call so the approval card can list them together.`
+      : tool.description,
     inputSchema: wireInputSchema(tool),
     ...(tool.annotations !== undefined ? { annotations: tool.annotations } : {}),
   }));
@@ -544,7 +572,7 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
     return includeRefusalRecordIds(commandRecoveryResult({ recovery: error.commandRecovery }), error.recordIds);
   }
   if (error instanceof ClientFacingError && statusForError({ error: error.apiError }) < 500) {
-    return errorResult({ message: safeDiagnostic({ text: error.apiError.message }, daemonCallOptions({ ctx })) });
+    return commandRefusalResult({ refusal: error.apiError, ctx });
   }
   if (isDaemonRefusal(error)) return daemonRefusalResult({ error, ctx });
   if (error instanceof ToolInputError) {
@@ -557,12 +585,10 @@ function toolCallFailure({ error, ctx }: { error: unknown; ctx: McpToolContext }
       reference: errorId === UNAVAILABLE_ERROR_ID ? undefined : errorId,
     }) });
   }
-  return errorResult({ message: `The tool could not finish. Share the error reference with support. (error ${errorId})` });
+  return errorResult({ message: withSupportReference({ message: 'The tool could not finish.', errorId }) });
 }
 
-function commandRefusalResult({ refusal, ctx }: {
-  refusal: { code: string; message: string; userAction?: string | undefined }; ctx: McpToolContext;
-}): CallToolResult {
+function commandRefusalResult({ refusal, ctx }: { refusal: { code: string; message: string; userAction?: string | undefined }; ctx: McpToolContext }): CallToolResult {
   const options = daemonCallOptions({ ctx });
   const safe = (text: string) => safeDiagnostic({ text }, options);
   const { code, message, userAction } = refusal;

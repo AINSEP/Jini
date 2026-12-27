@@ -1,3 +1,11 @@
+## 0.7.56
+
+- Keep native selects usable when the browser or webview exposes a CSS namespace without feature detection.
+
+## 0.7.55
+
+- Truncate long selected labels with an ellipsis in browsers that support customizable native selects.
+
 ## 0.7.49
 
 - Buttons that use the shared tooltip layer stay in place again when the kit's native stylesheet is loaded. The bubble styles now apply only to the kit's own tooltip.

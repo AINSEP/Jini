@@ -1,7 +1,7 @@
 import { useId, type ComponentType, type CSSProperties } from "react";
 import type { Translate } from "@jini-ai/core/text";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
-import { I18nProvider, SettingsDialogShell, type KitDictionaries, type SettingsDialogTab } from "../../react/kit.js";
+import { I18nProvider, LocaleSync, SettingsDialogShell, type KitDictionaries, type SettingsDialogTab } from "../../react/kit.js";
 import type { PluginRulesProvider } from "./rules-context.js";
 import type { AgentPluginDisableConfirmDialog } from "./AgentPluginDisableConfirmDialog.js";
 import type { AddAgentPluginPanel } from "./AddAgentPluginPanel.js";
@@ -147,6 +147,8 @@ function AgentPluginsView({ props, themeBoundary, tab, controller, tabs, pending
       fallbackLocale="en"
       syncDocumentAttributes={false}
     >
+      {/* The provider reads `initialLocale` once; this carries later changes to it. */}
+      <LocaleSync locale={locale} />
       {/* `agent-plugins-section` (styles.css) scopes this screen's own measure to it alone — this
           panel has no `--page-flow` variant, so it had none of that modifier's existing
           `max-width` on `.jini-tabbed-dialog-content` (added for the identical "card ran the full

@@ -4,6 +4,7 @@ import { DAY } from './timing.mjs';
 import { check, eventTime } from './validate.mjs';
 
 const invalid = 'INVALID_RECURRENCE';
+export const defaultMaxOccurrences = 1000;
 
 export function validateRecurrence(recurrence) {
   compile(recurrence);
@@ -16,9 +17,7 @@ function dateOnly(ms) {
 
 function occurrenceFields(event, change) {
   const { kind, originalStart, ...overrides } = change ?? {};
-  const fields = { ...event, ...overrides, allDay: change?.allDay ?? event.allDay };
-  if (fields.allDay) delete fields.timeZone;
-  return fields;
+  return { ...event, ...overrides, allDay: change?.allDay ?? event.allDay };
 }
 
 function series(event) {
@@ -87,7 +86,7 @@ function* replacements({ changes, lookup }, range, floating, signal) {
   }
 }
 
-export function expandOccurrences({ event, range, maxOccurrences = 1000, signal }) {
+export function expandOccurrences({ event, range, maxOccurrences = defaultMaxOccurrences, signal }) {
   signal?.throwIfAborted();
   bounds(range);
   check(Number.isSafeInteger(maxOccurrences) && maxOccurrences > 0, invalid);

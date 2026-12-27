@@ -189,6 +189,16 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** The run's scheduled grant. A call approved with the schedule runs without a second card. */
   readonly approvedSchedule?: Pick<import('@jini-ai/core').RunRef, 'scheduled' | 'actionGate'>;
+  /**
+   * This run's approval cards. A port given here is used in place of the executor's; an omitted one
+   * keeps the executor's. `'unattended'` is for a scheduled or background run nobody is watching: it
+   * shows no card, takes no live session for one, does not join a chat's process and does not get the
+   * person's browser or own MCP servers. A CLI that can not drop those servers refuses their calls
+   * where it can ask over its protocol, and otherwise reports `personal_tool_approval_unsupported`.
+   * Native deletes then follow the run's permissions. An `approvedSchedule` grant for a personal tool
+   * needs ports here, not `'unattended'`.
+   */
+  readonly approvals?: 'unattended' | Pick<CreateAgentExecutorOptions, 'personalToolApproval' | 'nativeDeleteApproval'>;
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
   readonly argvPromptVariants?: ArgvPromptVariants;
   /** Host-selected mandatory filesystem boundary; no user grant may widen it. */
@@ -316,13 +326,18 @@ export interface AgentExecutor {
    * `lifecycle.emit()`, and resolves once the child process is confirmed
    * spawned (fire-and-forget from there — see index.ts module doc). Callers await
    * `lifecycle.waitForTerminal(runId)` separately for completion.
+   *
+   * Earlier executor behavior:
    * On a local single-principal executor, omitting `liveChat` defaults the chat identity
    * to `cwd` and the host-supplied `resumeSessionId` or `newSessionId`; `liveChat: false` opts out.
+   *
+   * Now supply a trusted `liveChat` identity or its legacy `warmChat` alias for live reuse.
+   * Native session IDs alone resume CLI history in a fresh process.
    * @throws {@link AgentExecutorError} on every failure path — the
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "approvals" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -472,6 +487,9 @@ interface McpRunHelperOptions {
 export interface McpJsonInjectionOptions extends RunHomeSeams, McpRunHelperOptions {
   /** The callback listener serves the authenticated descriptor batch endpoint. */
   readonly batchToolDescriptors?: boolean;
+  /** The callback listener serves `runToolRefreshRoutes`, so the stdio child can pick up servers
+   * connected mid-run. Leave unset when a run's tools are fixed when it starts. */
+  readonly federationRefresh?: boolean;
   /** Allow the stdio child to emit payload-free timing on its diagnostic stderr. */
   readonly mcpStartupTiming?: boolean;
   /** Component discovery is advertised only when the host opts in. */
@@ -639,7 +657,13 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   readonly personalToolApproval?: import('@jini-ai/core').PersonalToolApprovalPort;
   /** Read the persisted preferences for this run's authenticated operator. */
   readonly readAgentBehavior?: (input: { runId: string }) => Promise<import('@jini-ai/core/settings').AgentBehaviorSettings>;
-  /** Hold native delete requests for the host's answer during an owner turn. */
+  /**
+   * Hold native delete requests for the host's answer during an owner turn. When the agent supports
+   * this but its live session does not start, the run is refused (`DELETE_APPROVAL_UNAVAILABLE`).
+   * Only if `readAgentBehavior` reports the user's `allowDeleteWithoutApproval` switch as on does it
+   * go one-shot with no delete card, under the CLI's usual permissions, and say so with a
+   * `native_delete_approval_unsupported` status.
+   */
   readonly nativeDeleteApproval?: import('@jini-ai/core/contracts/agents/live-chat-session').DeleteApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */
   readonly liveChats?: import('./live-chat/options.js').LiveChatsOptions;

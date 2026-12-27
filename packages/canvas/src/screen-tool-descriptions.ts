@@ -210,6 +210,22 @@ export const screenToolDescriptions = {
       ],
     } },
   },
+  'design.screen.moveElement': {
+    purpose: 'Move a screen element by handle while preserving its markup.',
+    description: [
+      'Move a screen element by handle while preserving its markup.',
+      'Use when: You want to reorder or nest existing elements on the same screen.',
+      'Don\'t use when: You want to move the entire screen, which uses design.board.arrange.',
+      'Arguments: boardId, expectedRevision, screenId, handle, targetHandle and position (before, after, or inside at the end).',
+      'Returns: revision after the move.',
+      'Side effects: Saves the reordered screen markup. Existing handles move with their elements.',
+      'Fails when: canvas.handle.unsafe for invalid placement, canvas.component.owned for changes to linked content, or canvas.revision.stale if the board changed.',
+    ].join('\n'),
+    metadata: { search: {
+      keywords: 'move reorder nest screen element by handle',
+      queries: ['Move this heading above the image.', 'Move this button into the sidebar.'],
+    } },
+  },
   'design.screen.setViewport': {
     purpose: 'Set a screen viewport width in CSS pixels without changing board geometry.',
     description: [

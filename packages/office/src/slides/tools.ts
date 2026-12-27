@@ -12,10 +12,11 @@ import { emptyInput, nativeOutput } from './tool-contract.js';
 import {
   chartSource, deckAddSlide, deckAddress, deckApplyTheme, deckCreate, deckExport, deckExportMime, deckExportName, deckGet, deckSaved, deckRename, deckMoveSlide,
   deckRemoveSlide, deckUndo, deckUpdateSlide, deckTheme, deckStyle, deckSetStyle, deckMoveTo, deckDuplicateSlide, deckPresent,
-  isHtmlDeck, libraryAsset, slideContent, slideLayout, type SlideDeck,
+  deckCopy, deckFindText, deckReplaceText, deckTitle, isHtmlDeck, libraryAsset, slideContent, slideLayout, type SlideDeck,
 } from '../slides.js';
 import type { SlideAssets } from './slide-ports.js';
 import { authorizeReferences } from './reference-access.js';
+import { findText, replaceText } from './text-search.js';
 import { importPresentation, type DeckImportPort } from './import-presentation.js';
 import type { DeckStore } from './store.js';
 import { designedDeckGuidance } from './guidance.js';
@@ -46,7 +47,7 @@ function outline(deck: SlideDeck) {
   })) };
 }
 
-async function emitDeck(emit: SurfaceEmitter, deck: SlideDeck, component: string) {
+async function emitDeck(emit: SurfaceEmitter, deck: Pick<SlideDeck, 'id' | 'title'>, component: string) {
   const surfaceId = randomUUID();
   const { catalogId } = createLabCatalog({});
   const messages = [
@@ -59,6 +60,21 @@ async function emitDeck(emit: SurfaceEmitter, deck: SlideDeck, component: string
     await emit({ channel: 'a2ui', payload: { message: parsed.message } });
   }
   return surfaceId;
+}
+
+const previewFields = { surfaceId: z.uuid().optional(), notice: z.string().optional() };
+
+async function deckPreview(deck: Pick<SlideDeck, 'id' | 'title'>, caller: CommandCaller, operation: string,
+  { ids, report }: Pick<Ports, 'ids' | 'report'>) {
+  const emit = caller.tool?.options?.emitSurface;
+  // Native imports and hosts without a chat renderer still save the deck normally.
+  if (caller.actor === 'user' || !emit) return {};
+  try {
+    return { surfaceId: await emitDeck(emit, deck, resolveSlideIds(ids).component) };
+  } catch (error) {
+    report?.({ operation, error });
+    return { notice: 'The deck was saved in Office → Slides. The chat preview could not be displayed.' };
+  }
 }
 
 const summarySchema = deckUndo.extend({ slug: z.string().optional(), title: z.string(), theme: deckTheme, slideCount: z.number().int() });
@@ -196,23 +212,20 @@ function registerDeckReads({ registry, store, assets }: Ports & { registry: Slid
     input: emptyInput.extend({ reference: libraryAsset }), risk: 'read', apply: ({ reference }) => assets.image(reference, 'thumbnail') }));
 }
 
-function registerDeckWrites({ registry, store, assets, report, ids }: Ports & { registry: SlideToolRegistry }) {
+function registerDeckWrites({ registry, store, assets, ...ports }: Ports & { registry: SlideToolRegistry }) {
   registry.register(command({ id: 'deck.create', description: 'Create a new saved slide deck and display a live chat preview when available.\nUse when: Starting a brand-new presentation from scratch, either as structured slides or designed HTML slides with an optional shared style.\nDon\'t use when: Adding slides to or revising an existing presentation — use deck.add_slide, deck.update_slide, or deck.set_style instead.\nArguments: title (required trimmed string, 1–120 chars), theme (optional: "paper", "midnight", "fern", or "terracotta"; default "paper"), style (optional shared HTML deck style patch with colors, fonts, header, footer), slides (optional array of slideContent objects; defaults to one blank title or html slide).\nReturns: Deck outline { id, slug?, title, theme, revision, canUndo, designed, slides } plus optional surfaceId or notice for agent callers; full SlideDeck for user callers. Use id and revision for follow-up edits.\nSide effects: Persists a new deck in the deck store and emits a chat preview surface if available. Does not navigate the workspace page.\nFails when: Throws CommandRefusal with code INPUT on invalid slide/style fields; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: create presentation, new slide deck, make slides. Examples: "Create a 5-slide pitch deck for our product launch"; "Make a new presentation about team onboarding".',
-    input: deckCreate, output: z.union([fullDeck, outlineSchema.extend({ surfaceId: z.uuid().optional(), notice: z.string().optional() })]),
+    input: deckCreate, output: z.union([fullDeck, outlineSchema.extend(previewFields)]),
     risk: 'local-reversible', guidanceCapabilities: ['slide-design'], apply: async (data, caller) => {
       const deck = store.create(data, (draft) => authorizeReferences(assets, caller, draft));
       if (caller.actor === 'user') return deck;
-      const emit = caller.tool?.options?.emitSurface;
-      if (!emit) return outline(deck);
-      try { return { ...outline(deck), surfaceId: await emitDeck(emit, deck, resolveSlideIds(ids).component) }; }
-      catch (error) { report?.({ operation: 'deck.create', error }); return { ...outline(deck), notice: 'The deck was saved in Office → Slides. The chat preview could not be displayed.' }; }
+      return { ...outline(deck), ...await deckPreview(deck, caller, 'deck.create', ports) };
     } }));
   registry.register(command({ id: 'deck.add_slide', description: 'Add a new structured or HTML slide to an existing deck.\nUse when: Appending or inserting a new slide into a deck at the end, at a 1-based position, or immediately after another slide.\nDon\'t use when: Creating a new deck — use deck.create instead; editing an existing slide — use deck.update_slide instead; copying an existing slide — use deck.duplicate_slide instead.\nArguments: id (required deck UUID from deck.list/deck.get), revision (required latest positive integer revision), slide (required slideContent object), position (optional 1-based index), afterSlideId (optional slide UUID; mutually exclusive with position; omit both to append).\nReturns: Updated deck outline with incremented revision and updated slides list (full SlideDeck for user callers).\nSide effects: Inserts and saves the new slide in the deck store and records an undo snapshot.\nFails when: Throws CommandRefusal with code INPUT if deck or afterSlideId is unavailable, both position and afterSlideId are supplied, position is out of range; Error on stale revision; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: add slide, insert slide, append presentation page. Examples: "Add a summary slide at the end of my deck"; "Insert a chart slide after slide 2".',
     input: deckAddSlide, output: editReply, risk: 'local-reversible', guidanceCapabilities: ['slide-design'], apply: (data, caller) => {
       return editResult(store.edit({ type: 'add_slide', ...data },
         (next, previous) => authorizeReferences(assets, caller, next, previous)), caller);
     } }));
-  registry.register(command({ id: 'deck.update_slide', description: 'Update an existing slide’s content, layout, notes, or HTML by slideId and current deck revision.\nUse when: Revising text, bullets, speaker notes, layout, image/chart source, or HTML on a specific slide in an existing deck.\nDon\'t use when: Adding a new slide — use deck.add_slide instead; changing deck-wide title — use deck.rename instead; changing deck-wide HTML colors/fonts/chrome — use deck.set_style instead.\nArguments: id (required deck UUID), revision (required latest positive integer revision from deck.get or last edit), slideId (required stable slide UUID from deck.get), patch (partial slide fields: layout, title, notes, subtitle, bullets, image, left, right, source, chartType, html, section, footnote, chrome).\nReturns: Updated deck outline with new revision and slides list (full SlideDeck for user callers).\nSide effects: Persists the patched slide and pushes the previous deck state onto undo history. Does not change slide IDs.\nFails when: Throws CommandRefusal with code INPUT if deck or slideId is unavailable, patch fields are incompatible with the layout; Error on stale revision; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: edit slide, update slide content, change speaker notes. Examples: "Update the bullets on slide 3"; "Add speaker notes to the intro slide".',
+  registry.register(command({ id: 'deck.update_slide', description: 'Update an existing slide’s content, layout, notes, or HTML by slideId and current deck revision.\nUse when: Revising text, bullets, speaker notes, layout, image/chart source, or HTML on a specific slide in an existing deck.\nDon\'t use when: Adding a new slide — use deck.add_slide instead; changing deck-wide title — use deck.rename instead; changing deck-wide HTML colors/fonts/chrome — use deck.set_style instead.\nArguments: id (required deck UUID), revision (required latest positive integer revision from deck.get or last edit), slideId (required stable slide UUID from deck.get), patch (partial fields for the selected layout). All layouts accept title and notes. Use subtitle for title slides, bullets for bullet slides, image for image slides, left and right for two-column slides, source and chartType ("bar", "line", or "pie") for chart slides, and html, section, footnote, and chrome for HTML slides. Pass layout to switch layouts.\nReturns: Updated deck outline with new revision and slides list (full SlideDeck for user callers).\nSide effects: Persists the patched slide and pushes the previous deck state onto undo history. Does not change slide IDs.\nFails when: Throws CommandRefusal with code INPUT if deck or slideId is unavailable, patch fields are incompatible with the layout; Error on stale revision; BUSY while undoing; or UNAVAILABLE if disabled.\nKeywords: edit slide, update slide content, change speaker notes. Examples: "Update the bullets on slide 3"; "Add speaker notes to the intro slide".',
     input: deckUpdateSlide, output: editReply, risk: 'local-reversible', guidanceCapabilities: ['slide-design'], apply: (data, caller) =>
       editResult(store.edit({ type: 'update_slide', ...data },
         (next, previous) => authorizeReferences(assets, caller, next, previous)), caller) }));
@@ -246,6 +259,51 @@ function registerDesignedDeckWrites({ registry, store, assets }: Ports & { regis
       (next, previous) => authorizeReferences(assets, caller, next, previous)), caller) }));
 }
 
+const copyTitle = (title: string) => deckTitle.parse(`${title.slice(0, 115).trimEnd()} copy`);
+
+function describe(what: string, use: string, dont: string, args: string, returns: string, side: string, fails: string, keywords: string, examples: string) {
+  return [what, `Use when: ${use}`, `Don't use when: ${dont}`, `Arguments: ${args}`, `Returns: ${returns}`, `Side effects: ${side}`,
+    `Fails when: ${fails}`, `Keywords: ${keywords}. Examples: ${examples}.`].join('\n');
+}
+
+function registerDeckText({ registry, store, assets }: Ports & { registry: SlideToolRegistry }) {
+  registry.register(command({ id: 'deck.duplicate', description: describe('Copy a whole slide deck into a new deck.',
+    'The user asks for a copy of a presentation.', 'Copying one slide, use deck.duplicate_slide.',
+    'id (deck UUID), revision (latest) and an optional title; defaults to the old title plus "copy".',
+    'The new deck outline (full SlideDeck for user callers).', 'Saves a new deck; the original is unchanged.',
+    'the deck is unavailable or the revision is stale.', 'duplicate deck, copy presentation', '"Make a copy of my pitch deck"'),
+    input: deckCopy, output: z.union([fullDeck, outlineSchema]), risk: 'local-reversible', apply: (input, caller) => {
+      const source = savedDeck(store, input, caller);
+      const copy = store.create({ title: input.title ?? copyTitle(source.title), theme: source.theme,
+        ...(source.style && { style: source.style }), slides: source.slides.map(slide => slide.content) },
+      draft => authorizeReferences(assets, caller, draft));
+      return editResult(copy, caller);
+    } }));
+  registry.register(command({ id: 'deck.find', description: describe('Find text across every slide of a deck.',
+    'Locating a word or phrase in titles, body text, speaker notes or HTML slides.', 'Changing the text, use deck.replace_text.',
+    'id (deck UUID), find and optional matchCase.', 'revision, total and matches with slideId, slide number, field and text.',
+    'None (read-only).', 'the deck is unavailable.', 'find in slides, search presentation', '"Which slides mention revenue?"'),
+    input: deckFindText, output: z.strictObject({ revision: z.number().int(), total: z.number().int(), matches: z.array(z.strictObject({
+      slideId: z.uuid(), slide: z.number().int(), field: z.string(), text: z.string() })) }),
+    risk: 'read', apply: ({ id, ...query }, caller) => {
+      const deck = savedDeck(store, { id }, caller);
+      const matches = findText(deck, query);
+      return { revision: deck.revision, total: matches.length, matches: matches.slice(0, 200) };
+    } }));
+  registry.register(command({ id: 'deck.replace_text', description: describe('Replace text on every slide of a deck.',
+    'The user asks to find and replace a word or phrase throughout a presentation.', 'Editing one slide, use deck.update_slide.',
+    'id (deck UUID), revision (latest), find, replace and optional matchCase. HTML tags and styles are never changed.',
+    'Updated deck outline and replaced, the number of matches changed.', 'Saves the deck; deck.undo reverts all the replacements at once.',
+    'nothing matches, a field would become too long, or the revision is stale.', 'find and replace in slides, rename term',
+    '"Change Acme to Apex on every slide"'),
+    input: deckReplaceText, output: z.union([fullDeck, outlineSchema.extend({ replaced: z.number().int() })]), risk: 'local-reversible',
+    apply: (input, caller) => {
+      const { replaced } = replaceText(savedDeck(store, input, caller), input);
+      const deck = store.edit({ type: 'replace_text', ...input }, (next, previous) => authorizeReferences(assets, caller, next, previous));
+      return caller.actor === 'user' ? deck : { ...outline(deck), replaced };
+    } }));
+}
+
 function registerDeckDelete({ registry, store }: { registry: SlideToolRegistry; store: DeckStore }) {
   registry.register(command({
     id: 'deck.delete',
@@ -256,8 +314,13 @@ function registerDeckDelete({ registry, store }: { registry: SlideToolRegistry; 
     approval: { title: 'Delete slide deck', actionVerb: 'Delete', approval: { class: 'delete', confirmation: 'plan' } },
     summarizeApproval: ({ input }) => {
       const { id, revision } = deckUndo.parse(input);
-      return { summary: 'Permanently delete the selected deck and its edit history.',
-        facts: [{ label: 'Deck ID', value: id }, { label: 'Revision', value: String(revision) }] };
+      const deck = store.get({ id });
+      const facts = [{ label: 'Deck ID', value: id }, { label: 'Revision', value: String(revision) }];
+      // A renamed deck's current title does not describe the revision the caller selected.
+      if (deck.revision !== revision) return { summary: 'The selected deck revision has changed.', facts };
+      const title = deck.title.replace(/\s+/gu, ' ').trim();
+      return { summary: `Permanently delete “${title}” and its edit history.`,
+        facts: [{ label: 'Deck title', value: title }, ...facts] };
     },
     apply: ({ id, revision }) => {
       store.deleteDeck({ deckId: id, workspaceId: store.workspaceId, expectedRevision: revision });
@@ -266,19 +329,20 @@ function registerDeckDelete({ registry, store }: { registry: SlideToolRegistry; 
   }));
 }
 
-function registerDeckImport({ registry, store, deckImport }: Ports & { registry: SlideToolRegistry }) {
+function registerDeckImport({ registry, store, deckImport, ...ports }: Ports & { registry: SlideToolRegistry }) {
   if (!deckImport) return;
   const count = z.number().int().nonnegative();
   registry.register(command({
     id: 'deck.import',
-    description: 'Import a PowerPoint file as a new editable slide deck. Pass a source reference granted by the host. Returns the saved deck address and the counts of charts, drawings, and pictures left out. hiddenSlides counts slides hidden in the file that the deck shows. tables counts tables imported as plain paragraphs.',
+    description: 'Import a presentation file as a new editable slide deck.\nUse when: The user asks to import a shared presentation or template.\nDon\'t use when: Creating a deck from scratch, which uses deck.create, or editing an existing deck.\nArguments: source (required reference granted by the host).\nReturns: The saved deck ID, title, optional slug, chat preview surfaceId when available, and omission counts. hiddenSlides counts source slides that were hidden and are now shown. tables counts tables converted to plain paragraphs.\nSide effects: Saves a new deck and supported pictures and emits a chat preview when available.\nFails when: The file is inaccessible, invalid, or exceeds the host import limits.\nKeywords: import slides, presentation template, editable deck. Examples: "Import this presentation as slides"; "Create a deck from the shared template".',
     input: z.strictObject({ source: z.string().trim().min(1).max(512) }),
-    output: z.strictObject({ id: z.uuid(), slug: z.string().optional(), title: z.string(),
+    output: z.strictObject({ id: z.uuid(), slug: z.string().optional(), title: z.string(), ...previewFields,
       omitted: z.strictObject({ charts: count, drawings: count, pictures: count, hiddenSlides: count.optional(), tables: count.optional() }) }),
     risk: 'local-reversible',
     apply: async ({ source }, caller) => {
       const file = await deckImport.open(source, caller);
-      return importPresentation({ ...file, store, port: deckImport, context: caller, signal: caller.signal });
+      const deck = await importPresentation({ ...file, store, port: deckImport, context: caller, signal: caller.signal });
+      return { ...deck, ...await deckPreview(deck, caller, 'deck.import', ports) };
     },
   }));
 }
@@ -291,6 +355,7 @@ export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistr
   registerDeckWrites(ports);
   if (ports.deckDelete !== false) registerDeckDelete(ports);
   registerDesignedDeckWrites(ports);
+  registerDeckText(ports);
 }
 
 import { registerSlideReview } from './review.js';

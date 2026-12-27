@@ -1,4 +1,15 @@
 @import '@univerjs/preset-sheets-core/lib/index.css';
+@import '@univerjs/preset-sheets-sort/lib/index.css';
+@import '@univerjs/preset-sheets-filter/lib/index.css';
+@import '@univerjs/preset-sheets-find-replace/lib/index.css';
+@import '@univerjs/preset-sheets-hyper-link/lib/index.css';
+@import '@univerjs/preset-sheets-thread-comment/lib/index.css';
+@import '@univerjs/preset-sheets-note/lib/index.css';
+@import '@univerjs/preset-sheets-conditional-formatting/lib/index.css';
+@import '@univerjs/preset-sheets-data-validation/lib/index.css';
+@import '@univerjs/preset-sheets-drawing/lib/index.css';
+@import '@univerjs/preset-sheets-table/lib/index.css';
+@import '@univerjs/sheets-crosshair-highlight/lib/index.css';
 
 /* The dedicated engine surface and the host's marked portal scope share palette tokens. */
 :is(.jini-office-spreadsheets__surface, [data-office-spreadsheets-portal]) {
@@ -15,4 +26,33 @@
   --univer-gray-800: var(--jini-office-spreadsheets-grid-surface-raised, var(--jini-bg-elevated, Canvas));
   --univer-gray-900: var(--jini-office-spreadsheets-grid-surface, var(--jini-surface, Canvas));
   --univer-gray-1000: var(--jini-office-spreadsheets-grid-surface, var(--jini-surface, Canvas));
+}
+
+/* The engine's chrome, sized and coloured like the other editors: 40px toolbar, 32px formula bar, 38px sheet bar. */
+:is(.jini-office-spreadsheets__surface, [data-office-spreadsheets-portal]) {
+  --univer-primary-600: var(--jini-primary, #2563eb);
+  --univer-primary-700: var(--jini-accent-strong, var(--jini-primary, #1d4ed8));
+}
+.jini-office-spreadsheets__surface [data-u-comp='headerbar'] > div:has([data-u-comp='ribbon-toolbar']) { height: 40px; background: var(--jini-bg, Canvas); }
+.jini-office-spreadsheets__surface [data-u-comp='ribbon-toolbar'] button { height: 32px; min-width: 32px; border-radius: var(--jini-radius-sm, 6px); }
+.jini-office-spreadsheets__surface [data-u-comp='ribbon-toolbar'] button[aria-pressed='true'] {
+  background: var(--jini-accent-soft, color-mix(in srgb, Highlight 22%, transparent)); color: var(--jini-accent-strong, CanvasText);
+}
+.jini-office-spreadsheets__surface [data-u-comp='ribbon-toolbar'] button:focus-visible { outline: 2px solid var(--jini-primary, Highlight); outline-offset: -2px; }
+.jini-office-spreadsheets__surface [data-u-comp='formula-bar'] { height: 32px; min-height: 32px; }
+.jini-office-spreadsheets__surface [data-u-comp='workbench-layout'] > footer > section { height: 38px; }
+.jini-office-spreadsheets__surface [data-u-comp='slide-tab-item'] {
+  border-block-start: 2px solid transparent; border-radius: 0; box-shadow: none; height: 32px;
+}
+.jini-office-spreadsheets__surface [data-u-comp='slide-tab-item'][aria-selected='true'] {
+  border-block-start-color: var(--jini-primary, Highlight);
+  background: var(--jini-accent-soft, color-mix(in srgb, Highlight 22%, transparent)); color: var(--jini-accent-strong, CanvasText);
+}
+@media (max-width: 720px) {
+  /* Side panels cover the grid instead of squeezing it. */
+  .jini-office-spreadsheets__surface div:has(> [data-u-comp='right-sidebar']) { position: relative; }
+  .jini-office-spreadsheets__surface [data-u-comp='right-sidebar'] {
+    position: absolute; inset-block: 0; inset-inline-end: 0; max-width: 100%;
+    box-shadow: var(--jini-shadow-lg, 0 10px 28px color-mix(in srgb, CanvasText 18%, transparent));
+  }
 }

@@ -13,6 +13,8 @@ it('restores one checksum-verified archive for both guards and publication', () 
   const publish = releaseFile('workflows/publish.yml');
   expect(publish.match(/uses: \.\/\.github\/actions\/restore-release-archives\n/g)).toHaveLength(2);
   expect(publish).toContain("(matrix.check == 'packed-install' || matrix.check == 'packed-plugins')");
+  // The plugin content tests import compiled output, so no check may skip restoring the build.
+  expect(publish).not.toContain("matrix.check != 'content'");
   const action = releaseFile('actions/restore-release-archives/action.yml');
   const script = action.split('run: |\n')[1]!;
   const scratch = mkdtempSync(join(tmpdir(), 'release-artifact-test-'));
@@ -47,7 +49,7 @@ it('checks packed plugins after the CI build and before standalone installation'
   const workflow = releaseFile('workflows/ci.yml');
   const job = workflow.split('\n  packed-install:\n')[1]?.split('\n  metro-smoke:\n')[0];
   expect(job).toContain("github.event_name != 'pull_request'");
-  expect(job).toMatch(/run: pnpm -r run build[\s\S]*run: pnpm guard:plugins:packed[\s\S]*run: pnpm check:packed-install/);
+  expect(job).toMatch(/run: pnpm -r --no-bail run build[\s\S]*run: pnpm guard:plugins:packed[\s\S]*run: pnpm check:packed-install/);
 });
 
 it('checks repository scripts against the build of an affected ready pull request', () => {
@@ -56,16 +58,17 @@ it('checks repository scripts against the build of an affected ready pull reques
   expect(workflow).toContain('ready_for_review');
   expect(job).toContain('github.event.pull_request.draft == false');
   expect(job).toContain("github.event_name == 'pull_request' && steps.workspace_build.outcome == 'success'");
-  expect(job).toMatch(/run: pnpm -r run build\n +id: workspace_build[\s\S]*pnpm test:scripts\n/);
+  expect(job).toMatch(/run: pnpm -r --no-bail run build\n +id: workspace_build[\s\S]*pnpm test:scripts\n/);
 });
 
 function actionScripts(name: string): string[] {
   return releaseFile(`actions/${name}/action.yml`).split('run: |\n').slice(1).map(script => script.split(/^    - /m)[0]!);
 }
 
-it('allows missing core output in force mode while still requiring the commit and checksum', () => {
+it('requires core output unless force is explicit and always verifies build artifacts', () => {
   const publish = releaseFile('workflows/publish.yml');
-  expect(publish.match(/require-core-output: \$\{\{ inputs\.force != true \}\}/g)).toHaveLength(4);
+  const coreRequirements = [...publish.matchAll(/require-core-output: (.*)$/gm)].map(([, value]) => value);
+  expect(coreRequirements).toEqual(Array(3).fill('${{ inputs.force != true }}'));
   const scratch = mkdtempSync(join(tmpdir(), 'release-build-test-'));
   try {
     const git = (args: string[]) => spawnSync('git', args, { cwd: scratch, encoding: 'utf8' });

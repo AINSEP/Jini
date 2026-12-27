@@ -175,6 +175,16 @@ describe('getDaemonJson / postDaemonJson', () => {
     );
   });
 
+  it('preserves a refusal reference carried separately from the message', async () => {
+    const requestId = 'ERR-1234-5678-90AB-CDEF';
+    const fetchImpl = vi.fn(async () => Response.json({
+      error: { code: 'NOT_FOUND', message: 'The record could not be found.', requestId },
+    }, { status: 404 }));
+    await expect(getDaemonJson({ baseUrl: 'http://d.example', route: '/api/records' }, { fetchImpl })).rejects.toMatchObject({
+      message: `HTTP 404: NOT_FOUND: The record could not be found. (error ${requestId})`,
+    });
+  });
+
   it('exposes the HTTP status on the thrown error, so a tool can tell "route not served" from other failures', async () => {
     const fetchImpl = vi.fn(async () => streamResponse(404, [new TextEncoder().encode('{}')]));
     await expect(getDaemonJson({ baseUrl: 'http://d.example', route: '/api/active' }, { fetchImpl })).rejects.toMatchObject({

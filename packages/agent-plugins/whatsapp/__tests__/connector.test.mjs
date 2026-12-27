@@ -174,3 +174,8 @@ test('reports a transport error class without exposing exception text', async ()
   const channel = createChannel({ config, fetch: async () => { throw new DOMException('request failed', 'TimeoutError'); } });
   assert.deepEqual(await channel.deliver({ peer, text: 'hello' }), { kind: 'uncertain', errorClass: 'TimeoutError' });
 });
+
+test('reports the class of a send failure without its text', async () => {
+  const channel = createChannel({ config, fetch: async () => { throw new TypeError('connection reset'); } });
+  assert.deepEqual(await channel.deliver({ peer, text: 'hello' }), { kind: 'uncertain', errorClass: 'TypeError' });
+});

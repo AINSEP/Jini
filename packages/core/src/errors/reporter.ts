@@ -123,7 +123,8 @@ export function isIncidentId(value: unknown): value is string {
 
 /** Attach a known incident reference to boundary-owned copy. */
 export function formatIncidentCopy({ message, reference }: { message: string; reference: string | undefined }): string {
-  return reference === undefined ? message : `${message} (error ${reference})`;
+  // The placeholder means no incident was recorded, so there is nothing to quote.
+  return reference === undefined || reference === UNAVAILABLE_ERROR_ID ? message : `${message} (error ${reference})`;
 }
 
 /**
@@ -180,15 +181,15 @@ export function tryRecordFailureReference(
 /** Use catalog copy for a refusal and boundary-owned copy for an incident. */
 export function describeActionFailureCopy(
   { error, step, operation, message }: { error: unknown; step: string; operation: string; message: string },
-  { reporter }: { reporter?: ActionFailureReporter | undefined } = {},
+  { reporter, includeRefusalCode = false }: { reporter?: ActionFailureReporter | undefined; includeRefusalCode?: boolean } = {},
 ): string {
   const failure = attempt({ read: () => reporter?.describe?.({
     error, step, operation, scope: operation.split('.', 1)[0]!, tracker: NOOP_OPERATION_TRACKER,
     fallback: { message, action: '' },
   }), fallback: undefined });
   if (failure?.kind === 'refusal') {
-    const { message: refusal } = failure.error;
-    return refusal;
+    const { code, message: refusal } = failure.error;
+    return includeRefusalCode ? '[' + code + '] ' + refusal : refusal;
   }
   // A classified incident already has an owner. Record only when the port did not classify it.
   // Classification already reports incidents when the host supports it.
@@ -575,7 +576,7 @@ export async function runTracedOperation<T>(
 
 /** Keep the ID in the words too, so consumers that retain only a message still receive it. */
 function incidentResponse({ fallback, errorId = UNAVAILABLE_ERROR_ID, failure }: { fallback: { readonly message: string; readonly action: string }; errorId?: string; failure?: UserFacingError }): DescribedFailure {
-  return { kind: 'incident', status: 500, error: { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${errorId})`, requestId: errorId }, ...(failure === undefined ? {} : { failure }) };
+  return { kind: 'incident', status: 500, error: { code: 'INTERNAL_ERROR', message: formatIncidentCopy({ message: `${fallback.message} ${fallback.action}`, reference: errorId }), requestId: errorId }, ...(failure === undefined ? {} : { failure }) };
 }
 
 interface RunOperationRequired<T> {

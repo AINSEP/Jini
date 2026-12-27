@@ -1,4 +1,4 @@
-import { addAttachment, maxAttachmentBytes } from './attach.mjs';
+import { addAttachment, loadFile } from './attach.mjs';
 import { MailError } from './client.mjs';
 import { draftPath, readVersion, reviewDraft } from './drafts.mjs';
 import { displayHeader, excerpt, header } from './message.mjs';
@@ -32,16 +32,6 @@ export async function deleteDraft(request, input) {
   }
   await request({ path: draftPath(input.draftId), method: 'DELETE' });
   return { deleted: true, draftId: input.draftId };
-}
-
-async function loadFile(files, { fileId, fileName }, signal) {
-  const file = await files.read(fileId, { maxBytes: maxAttachmentBytes, signal });
-  if (!file?.bytes) throw new MailError('That file is not available to attach.');
-  if (file.bytes.byteLength > maxAttachmentBytes) {
-    throw new MailError(`The file is ${file.bytes.byteLength} bytes. The attachment limit is ${maxAttachmentBytes} bytes.`);
-  }
-  if (file.name !== fileName) throw new MailError(`The file is named ${JSON.stringify(file.name)}. Pass that name as fileName.`);
-  return file;
 }
 
 export async function attachFile(request, input, { files, signal }) {

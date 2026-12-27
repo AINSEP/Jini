@@ -28,20 +28,42 @@ function assertThresholds(thresholds: TierThresholds): void {
   for (const value of Object.values(thresholds)) if (!Number.isFinite(value) || value < 0 || value > 100) throw new RangeError('tier thresholds must be percentages from 0 to 100');
 }
 
-/** The branch total both tiers agree on, or why no trustworthy total exists.
- *  brf is a static property of the source file (branch count from its AST), not of which tier's
- *  test run happened to load it — so it should agree between both records whenever both exist.
- *  Prefer the unit record (the primary/required tier) when both are present.
- *  A disagreement between tiers means one artifact is stale. */
-function sharedBranchTotal(unitRec: FileCoverage | undefined, integrationRec: FileCoverage | undefined): number | { failure: string } {
-  const brf = unitRec?.brf ?? integrationRec?.brf;
-  if (brf === undefined) return { failure: 'no coverage record on either tier' };
-  if (unitRec && integrationRec && unitRec.brf !== integrationRec.brf) return { failure: 'inconsistent branch totals between tiers' };
-  return brf;
+/** V8 may only measure branches reached by a particular tier. A counter alone cannot show
+ * whether a different total describes a real measurement or an inconsistent artifact. */
+function hasBranchEvidence(record: FileCoverage): boolean {
+  const branches = record.entries?.branch;
+  return branches?.size === record.brf
+    && [...branches.values()].filter(hits => hits > 0).length === record.brh;
 }
 
 function bothTiers(file: string, result: TierResult): FileTierEvaluation {
   return { file, unit: { ...result }, integration: { ...result }, ok: result.ok };
+}
+
+/** A single tier can establish branchlessness if the detailed report measured the whole file.
+ * A zero branch summary alone can also describe code that the reporter never executed. */
+function measuredBranchless(record: FileCoverage | undefined): boolean {
+  if (!record || record.brf !== 0 || !hasBranchEvidence(record)) return false;
+  const { lf, lh, fnf, fnh, entries } = record;
+  return lf > 0 && lf === lh && fnf === fnh && entries?.line.size === lf && entries.funcs?.size === fnf;
+}
+
+function inconsistentBranchTotals(unit: FileCoverage, integration: FileCoverage): boolean {
+  return unit.brf !== integration.brf && (!hasBranchEvidence(unit) || !hasBranchEvidence(integration));
+}
+
+const branchlessResult: TierResult = { ok: true, pctValue: 100, detail: '0 branches in this file (vacuously passes both tiers)' };
+
+/** With summary-only evidence, both artifacts must establish that the source has no branches before both tiers can pass.
+ * Judge each present tier independently when there is no shared result. */
+function fileWideResult(unitRec: FileCoverage | undefined, integrationRec: FileCoverage | undefined): TierResult | undefined {
+  if (!unitRec && !integrationRec) return { ok: false, pctValue: 0, detail: 'no coverage record on either tier' };
+  if (!unitRec || !integrationRec) return measuredBranchless(unitRec ?? integrationRec) ? branchlessResult : undefined;
+  if (inconsistentBranchTotals(unitRec, integrationRec)) {
+    return { ok: false, pctValue: 0, detail: 'inconsistent branch totals between tiers' };
+  }
+  if (unitRec.brf === 0 && integrationRec.brf === 0) return branchlessResult;
+  return undefined;
 }
 
 /** Evaluate two independent tiers; missing records differ from a known branchless source file. */
@@ -49,12 +71,9 @@ export function evaluateFileTiers({ file, unitRec, integrationRec, thresholds }:
   file: string; unitRec: FileCoverage | undefined; integrationRec: FileCoverage | undefined; thresholds: TierThresholds;
 }, _optional: Record<string, never> = {}): FileTierEvaluation {
   assertThresholds(thresholds);
-  const brf = sharedBranchTotal(unitRec, integrationRec);
-  if (typeof brf !== 'number') return bothTiers(file, { ok: false, pctValue: 0, detail: brf.failure });
-  // Both artifacts must establish that the source has no branches before both tiers can pass.
-  if (brf === 0 && unitRec && integrationRec) {
-    return bothTiers(file, { ok: true, pctValue: 100, detail: '0 branches in this file (vacuously passes both tiers)' });
-  }
+  const shared = fileWideResult(unitRec, integrationRec);
+  if (shared) return bothTiers(file, shared);
+  // V8 can report different branch totals depending on which code each tier executes.
   const unit = tier(unitRec, thresholds.unit, 'unit');
   const integration = tier(integrationRec, thresholds.integration, 'integration');
   return { file, unit, integration, ok: unit.ok && integration.ok };
