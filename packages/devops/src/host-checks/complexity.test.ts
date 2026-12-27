@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { compareComplexity, complexityScore, parseComplexityDebt, type Violation } from './complexity.js'
 
+// Initialize the compiler-backed runner during collection, before timing the fixture checks.
+const legacyScript = '../../../../scripts/check-complexity.mjs'
+const { compareDebt } = await import(legacyScript)
+
 const limits = { debt: 'scripts/complexity-debt.json', cyclomatic: 10, cognitive: 10 }
 const old: Violation = { file: 'src/main.ts', function: 'Host.run', line: 5, rule: 'complexity', value: 14 }
 const debt = (...records: Violation[]) => parseComplexityDebt(JSON.stringify(records), limits)
@@ -60,9 +64,7 @@ describe('complexity ratchet fixtures', () => {
   })
 })
 
-it('agrees with the legacy script on the same debt and score fixture', async () => {
-  const script = '../../../../scripts/check-complexity.mjs'
-  const { compareDebt } = await import(script)
+it('agrees with the legacy script on the same debt and score fixture', () => {
   const current = [{ ...old, line: 55, value: 15 }]
   expect(compareDebt([old], current)).toEqual({
     added: [], improved: [], stale: [], worsened: [{ prior: old, violation: current[0] }],
@@ -72,9 +74,7 @@ it('agrees with the legacy script on the same debt and score fixture', async () 
   ])
 })
 
-it('keeps the size ratchet on its own rule limits and detects increased size debt', async () => {
-  const script = '../../../../scripts/check-complexity.mjs'
-  const { compareDebt } = await import(script)
+it('keeps the size ratchet on its own rule limits and detects increased size debt', () => {
   const limits = { 'max-lines': 500, 'max-lines-per-function': 80 }
   const prior = { ...old, rule: 'max-lines-per-function', value: 81 }
   const violation = { ...prior, line: 55, value: 82 }

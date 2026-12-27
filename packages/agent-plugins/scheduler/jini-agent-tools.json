@@ -364,6 +364,9 @@
               {
                 "type": "object",
                 "properties": {
+                  "notify": {
+                    "enum": ["always", "new-match"]
+                  },
                   "channels": {
                     "type": "array",
                     "items": {
@@ -759,6 +762,9 @@
                   {
                     "type": "object",
                     "properties": {
+                      "notify": {
+                        "enum": ["always", "new-match"]
+                      },
                       "channels": {
                         "type": "array",
                         "items": {

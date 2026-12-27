@@ -1,6 +1,7 @@
 import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { redactSecrets } from '@jini-ai/core/redaction';
+import type { BrowserActivity, BrowserActivityStep } from './browser-activity.js';
 import { browserAttributes } from './browser-attributes.js';
 import { browserErrorOf, type BrowserError } from './browser-error.js';
 import { errorType, redactLabel } from './otel.js';
@@ -30,7 +31,7 @@ export type BrowserObservabilityEvent =
   | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'agent'; input: AgentRunTrackingInput; options: Pick<AgentRunTrackingOptions, 'traceparent' | 'agentName'>; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
-  | { type: 'error'; error: BrowserError; context: Omit<ErrorReport['context'], 'exactSecrets'> }
+  | { type: 'error'; error: BrowserError; activity?: readonly BrowserActivityStep[]; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
@@ -156,12 +157,15 @@ function browserOutboundOrigin(url: string): string {
 
 function browserError({ error, context }: ErrorReport, secrets: readonly string[],
   admit: ReturnType<typeof browserAttributes>['admit'],
+  activity: BrowserActivity | undefined,
 ): BrowserObservabilityEvent {
   const exactSecrets = [...secrets, ...(context.exactSecrets ?? [])];
   // An ID the page already showed. The server checks it.
   const { incidentId } = context;
+  const steps = activity?.snapshot() ?? [];
   return {
     type: 'error',
+    ...(steps.length === 0 ? {} : { activity: steps }),
     error: browserErrorOf({ error, exactSecrets }),
     context: {
       operation: safeLabel(context.operation, exactSecrets),
@@ -199,13 +203,14 @@ function agentEvent({ runId, options, status, usage, timing, label, failure }: {
 }
 
 /** Times one request from the call until `end`. */
-function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, label: (text: string) => string): ObservabilityPort['trackRequest'] {
+function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, label: (text: string) => string, activity: BrowserActivity | undefined): ObservabilityPort['trackRequest'] {
   return ({ method }, { requestId }: RequestTrackingOptions = {}) => {
     const elapsed = startTiming();
     return {
       ...(requestId ? { requestId } : {}),
       end: ({ statusCode, routePattern }) => {
         // Retain the route pattern and omit the original URL, which can contain user data.
+        activity?.record({ kind: 'request', label: routePattern });
         const route = label(routePattern.split(/[?#]/, 1)[0]!);
         enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
       },
@@ -218,8 +223,8 @@ function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, 
  * the page is hidden; `dispose` stops watching for that. */
 export function createBrowserObservabilityPort(
   { path }: { path: string },
-  { fetch: send = globalThis.fetch.bind(globalThis), exactSecrets = [], page = globalThis as BrowserPage, appName = globalThis.location?.origin ?? 'browser' }:
-    { fetch?: typeof fetch; exactSecrets?: readonly string[]; page?: BrowserPage; appName?: string } = {},
+  { fetch: send = globalThis.fetch.bind(globalThis), exactSecrets = [], page = globalThis as BrowserPage, appName = globalThis.location?.origin ?? 'browser', activity }:
+    { fetch?: typeof fetch; exactSecrets?: readonly string[]; page?: BrowserPage; appName?: string; activity?: BrowserActivity } = {},
 ): ObservabilityPort & { flush(): Promise<void>; droppedCount(): number; dispose(): void; record(signal: PagePaintSignal): void } {
   const admission = browserAttributes(appName);
   const { enqueue, flush, sendBeforeHidden, droppedCount } = createBrowserDelivery(path, send, admission.ready);
@@ -230,6 +235,7 @@ export function createBrowserObservabilityPort(
   const errorOutcome = (error: unknown) => error === undefined ? {} : { error: label(errorType({ error })) };
   const run = <T>(work: () => T) => work();
   const trackOperation: ObservabilityPort['trackOperation'] = ({ name, attributes, traceparent }) => {
+    activity?.record({ kind: 'tool', label: name });
     const elapsed = startTiming();
     return {
       run,
@@ -248,7 +254,7 @@ export function createBrowserObservabilityPort(
       outcome: { outcome: label(outcome), failed }, timing: { startedAt, durationMs },
     });
   };
-  const trackRequest = requestTracker(enqueue, label);
+  const trackRequest = requestTracker(enqueue, label, activity);
   const trackDbQuery: ObservabilityPort['trackDbQuery'] = ({ system }) => {
     const elapsed = startTiming();
     return {
@@ -283,7 +289,7 @@ export function createBrowserObservabilityPort(
   return {
     flush, droppedCount, dispose, supportsMetric: true, recordFinished, record: signal => { enqueue(paintEvent(signal, label)); },
     trackOperation, trackRequest, trackDbQuery, trackOutboundCall, trackAgentRun,
-    reportError: report => enqueue(browserError(report, exactSecrets, admission.admit)),
+    reportError: report => enqueue(browserError(report, exactSecrets, admission.admit, activity)),
     metric: ({ name, value }, { kind, unit, attributes }: MetricOptions = {}) => {
       enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });
     },

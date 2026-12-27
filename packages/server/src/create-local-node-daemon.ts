@@ -38,6 +38,7 @@ import type { SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
  * in practice — see `archived provenance ledger`'s dated entry and the `future/fastify-transport` branch.
  */
 import type { Server } from 'node:http';
+import { bindQueueRetention, type QueueRetentionConfig } from './queue-retention.js';
 
 import express, { type Express } from 'express';
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
@@ -159,6 +160,8 @@ export interface CreateLocalNodeDaemonConfig<
   security?: Omit<Extract<JiniKernelSecurity, { readonly mode: 'sidecar-strict' }>, 'host'>;
   /** Invoked once the HTTP listener has fully closed, before the durable `EventLog` is closed. */
   onShutdown?: () => Promise<void> | void;
+  /** Disposable queues supplied by the host. Scheduled passes measure by default. */
+  queueRetention?: QueueRetentionConfig;
   /**
    * How long `stop()` waits for the runs it started through the built-in agent executor to end.
    * One still going after that is recorded as failed and resumable. Defaults to 4000ms.
@@ -175,6 +178,8 @@ export interface CreateLocalNodeDaemonConfig<
   osPorts: Parameters<typeof composeJiniKernel>[0]['osPorts'];
   /** Optional detector override for a host with custom PATH/env policy or a deterministic test fixture. */
   agentDetector?: () => Promise<readonly DetectedAgent[]>;
+  /** Supplies readiness checks for the host's runtime and recorder when configured. */
+  health?: Omit<NonNullable<BuiltInFeatureOptions['health']>, 'isShuttingDown'>;
   /**
    * Optional host-owned driver attached immediately after `POST /api/runs` durably starts a run.
    * Takes full precedence over {@link resolveRunInput} when both are supplied.
@@ -205,6 +210,8 @@ export interface CreateLocalNodeDaemonConfig<
    * tracker report and one `http.route` operation per typed route. Omit to use the local reporter.
    */
   errors?: RouteErrorPorts;
+  /** Enable test-run labels on incoming requests in a test host. */
+  testRunCorrelation?: boolean;
   /**
    * Host-contributed `{descriptor, handler, policy}` triples, registered into the same internal
    * registry this preset's own gated tools (`jini.terminal.create`, `daemon.db.*`) use — and so
@@ -305,7 +312,7 @@ function localFeatureOptions(
   _optional: Record<string, never> = {},
 ): BuiltInFeatureOptions {
   return {
-    health: { isShuttingDown },
+    health: { ...config.health, isShuttingDown },
     runs: {
       ...(config.onRunStarted === undefined ? {} : { onRunStarted: config.onRunStarted }),
       ...(config.resolveRunInput === undefined ? {} : { resolveRunInput: config.resolveRunInput }),
@@ -343,12 +350,12 @@ function localOriginPolicy(
   });
 }
 
-function createLocalDaemonApp({ observability }: RouteErrorPorts): Express {
+function createLocalDaemonApp({ observability }: RouteErrorPorts, testRunCorrelation = false): Express {
   const app: Express = express();
   app.disable('x-powered-by');
   installRouteRegistrationGuard({ app });
   const trackRequest = observability.trackRequest?.bind(observability);
-  if (trackRequest) applyRequestTracking({ app, observability: { trackRequest } });
+  if (trackRequest) applyRequestTracking({ app, observability: { trackRequest } }, { testRunCorrelation });
   return app;
 }
 
@@ -471,10 +478,11 @@ async function startLocalDaemonListener({ kernel, host, registryPath, writer, cl
 }
 
 async function teardownLocalDaemon(
-  { server, kernel, registryPath, reporter, onShutdown, runStopTimeoutMs }: {
+  { server, kernel, registryPath, reporter, onShutdown, runStopTimeoutMs, retention }: {
     server: Server; kernel: Awaited<ReturnType<typeof composeJiniKernel>>;
     registryPath: string | null; reporter: ErrorReporter; onShutdown: LocalPresetConfig['onShutdown'];
     runStopTimeoutMs: number;
+    retention: ReturnType<typeof bindQueueRetention>;
   },
   _optional: Record<string, never> = {},
 ): Promise<void> {
@@ -482,6 +490,7 @@ async function teardownLocalDaemon(
     // Before the listener closes, so open event streams receive each run's end.
     { step: 'End dispatched runs', work: async () => { await kernel.base.endDispatchedRuns?.({ signal: AbortSignal.timeout(runStopTimeoutMs) }); } },
     { step: 'Close daemon listener', work: () => closeHttpServer(server) },
+    { step: 'Stop queue retention', work: () => retention?.stop() },
     { step: 'Dispose daemon features', work: () => kernel.disposeFeatures() },
     { step: 'Dispose caller packs', work: () => kernel.disposeCallerPacks() },
     { step: 'Remove daemon discovery', work: () => registryPath === null ? undefined : bestEffortDiscovery({
@@ -559,13 +568,14 @@ export async function createLocalNodeDaemon(
   // `errors` rides on the one adapter, so the kernel's route host and every extension's route host
   // (both built from this object) answer in the same reporter mode.
   const errors = config.errors ?? createLocalRouteErrors({ clock: config.osPorts.clock });
+  const retention = bindQueueRetention(config.queueRetention, errors.reporter);
   const adapter: RouteHostContext = { originPolicy: localOriginPolicy({ env, resolvedPortRef }), errors };
 
   let shuttingDown = false;
   let stopPromise: Promise<void> | null = null;
   let server: Server;
 
-  const app = createLocalDaemonApp(errors);
+  const app = createLocalDaemonApp(errors, config.testRunCorrelation);
 
   const kernel = await composeLocalDaemonKernel(config, {
     app, adapter, host, env, resolvedPortRef,
@@ -577,16 +587,19 @@ export async function createLocalNodeDaemon(
   function stop(): Promise<void> {
     shuttingDown = true;
     return stopPromise ??= teardownLocalDaemon({
-      server, kernel, registryPath, reporter: errors.reporter, onShutdown: config.onShutdown,
+      server, kernel, registryPath, reporter: errors.reporter, onShutdown: config.onShutdown, retention,
       runStopTimeoutMs: config.runStopTimeoutMs ?? DEFAULT_RUN_STOP_TIMEOUT_MS,
     });
   }
 
   const activeFeatures = kernel.activation.active.map((record) => record.id);
 
-  return await startLocalDaemonListener({
+  const daemon = await startLocalDaemonListener({
     kernel, host, registryPath, writer: config.osPorts.writer, clock: config.osPorts.clock, reporter: errors.reporter, resolvedPortRef, stop, activeFeatures,
     onListening: (listeningServer) => { server = listeningServer; },
     listen: () => listenLocalNodeDaemon({ app, requestedPort, host, reporter: errors.reporter }),
   });
+  // A client can request shutdown while listener startup finishes registering discovery.
+  if (!shuttingDown) retention?.start();
+  return daemon;
 }

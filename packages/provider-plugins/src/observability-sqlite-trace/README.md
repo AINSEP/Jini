@@ -134,6 +134,7 @@ It returns `undefined` when the store cannot be opened.
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
 | `capture` | `full` (default) or `metadata`: whether prompt, reply and tool text is saved |
 | `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
+| `repeatedQueryThreshold` | Executions of one SQLite statement shape per request before reporting it (default 10) |
 | `errorText` | `redacted` (default) keeps an error's masked message and stack; `type` keeps only its type, code and location, even in `full`. `capture` does not change it |
 | `homeDir` | The user's home folder, hidden in stored error messages and stacks |
 | `appVersion`, `windowsRoot` | With `appVersion`, this process start is recorded as a launch |
@@ -224,7 +225,10 @@ screen does not show "nothing measured" as "nothing slow".
   seven days and 50 MiB). `retention` changes them and cannot remove them.
 - **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
   Every query a request ran is still counted on its span, as `db.query_count` and
-  `db.query_time_ms`. Change the threshold with `recordDbQueries`.
+  `db.query_time_ms`. The recorder reports repeated SQLite statement shapes even when it skips
+  their individual rows. The request shows how many shapes reached the repetition threshold and
+  how many times the most common one ran. The recorder keeps neither SQL text nor shape fingerprints
+  for this feature. Set `repeatedQueryThreshold` to change the repetition threshold.
 - **It never stops the app.** A missing driver or an unusable file warns once; `dispose`
   never throws.
 
@@ -846,3 +850,20 @@ The provider distribution builds the plugin and generates the artifact integrity
 SQLite validates opaque identifiers and pseudonymizes sensitive values in newly recorded evidence.
 Use stored identifiers when querying that evidence. Configure the same redaction secrets on
 related writers in a tag scope so their pseudonyms join.
+
+## Local product usage
+
+Set `localProductAnalytics: true` when opening a local trace to receive its
+`ProductAnalyticsPort`. Call `capture` with a fixed event label. The store keeps
+the label and event time with the trace's normal tags and launch ID. Identity,
+traits, and properties are discarded. Recording defaults to off.
+
+The Observability page's Product usage tab reads counts by label for the
+selected time range and release. The trace's retention and clear operations
+also cover product events. Remote analytics uses its existing consent settings.
+
+## Local AI costs
+
+Set `recordAiCost: true` to store and read known US-dollar costs from model
+turns and completed runs. The default leaves these fields out of local writes
+and reads. The setting does not change remote export.

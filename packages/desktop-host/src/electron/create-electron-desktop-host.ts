@@ -8,6 +8,7 @@ import { createElectronProtocolHandlerPort } from './electron-protocol.js';
 import { createElectronRenderService } from './electron-render-service.js';
 import type { ElectronUrlCapturePoolPort } from './electron-url-capture.js';
 import { startElectronLocalCrashCapture } from './local-crash-capture.js';
+import { recordElectronProcessCrashes, type ElectronProcessCrashOptions } from './process-crashes.js';
 import { createElectronShellPort } from './electron-shell.js';
 import type { ElectronAppLike, ElectronBrowserWindowFactory, ElectronBrowserWindowLike, ElectronDialogLike, ElectronProtocolLike, ElectronShellLike } from './electron-surfaces.js';
 
@@ -100,6 +101,7 @@ export function createElectronDesktopHost(
     captureObservation?: Parameters<typeof createElectronRenderService>[1];
     /** Primary instance only. Supply a crash reporter backed by the local observability store. */
     localCrashCapture?: Parameters<typeof startElectronLocalCrashCapture>[0];
+    processCrashes?: ElectronProcessCrashOptions;
   } = {},
 ): DesktopHost {
   if (overrides.localCrashCapture) startElectronLocalCrashCapture(overrides.localCrashCapture);
@@ -109,7 +111,6 @@ export function createElectronDesktopHost(
     storage.add({ session: window.webContents.session });
     return window;
   };
-  surfaces.app.onWillQuit?.({ listener: () => storage.flush() });
   const createAppWindow = bindAppWindowWaits({ app: surfaces.app, createBrowserWindow }, overrides);
   const ports: DesktopHostPorts = {
     singleInstance: overrides.singleInstance ?? createElectronSingleInstanceLockPort({ app: surfaces.app }),
@@ -119,5 +120,7 @@ export function createElectronDesktopHost(
     renderService: overrides.renderService ?? createElectronRenderService({ createBrowserWindow, capturePool: surfaces.capturePool }, overrides.captureObservation),
     shell: overrides.shell ?? createElectronShellPort({ shell: surfaces.shell, app: surfaces.app, dialog: surfaces.dialog }),
   };
+  const unbindCrashes = recordElectronProcessCrashes(overrides.processCrashes);
+  surfaces.app.onWillQuit?.({ listener: () => { unbindCrashes(); storage.flush(); } });
   return { backend: 'electron', ports };
 }

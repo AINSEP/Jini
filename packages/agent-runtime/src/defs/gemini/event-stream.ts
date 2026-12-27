@@ -113,6 +113,7 @@ function handleGoogleError(obj: JsonObject, onEvent: StreamEventHandler): boolea
 const GOOGLE_USAGE_FIELDS: UsageFields = [
   ['input_tokens', 'input_tokens'],
   ['output_tokens', 'output_tokens'],
+  ['total_tokens', 'total_tokens'],
   ['cached', 'cached_read_tokens'],
 ];
 

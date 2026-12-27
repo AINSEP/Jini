@@ -107,6 +107,7 @@ export interface PostEditorPort<Row extends {
   featuredMediaId?: string | null;
   author?: string | null;
   showAuthor?: boolean;
+  featured?: boolean;
 }, CreateInput, Presentation extends {
   settings: unknown;
   availableThemes: unknown;
@@ -135,7 +136,7 @@ export interface PostEditorPort<Row extends {
   updatePost(
     required: {
       target: { id: string };
-      patch: Partial<Pick<Row, "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "featuredMediaId" | "author" | "showAuthor">> & {
+      patch: Partial<Pick<Row, "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "featured">> & {
         expectedVersion?: number | undefined;
         hideCoverImageInBody?: boolean;
         slugFromTitle?: boolean;

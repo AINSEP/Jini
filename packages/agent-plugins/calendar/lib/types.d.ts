@@ -222,6 +222,12 @@ export interface CalendarSource {
   /** A CSS colour. */
   color?: string;
 }
+export type CalendarSourceVisibility = CalendarSource & { visible: boolean };
+export interface CalendarSourcePreferences {
+  get(options: { signal?: AbortSignal }): Promise<CalendarSourceVisibility[]>;
+  /** Atomically save one source and return current preferences. Return undefined for an unknown source. */
+  setVisible(options: { sourceId: string; visible: boolean; signal?: AbortSignal }): Promise<CalendarSourceVisibility[] | undefined>;
+}
 export interface CalendarPageState {
   hiddenSources: string[];
   view: CalendarView;

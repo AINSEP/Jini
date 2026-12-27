@@ -123,7 +123,7 @@ function withoutMarkup(extension: typeof UniqueID, name?: string) {
   const quiet = extension.extend({
     addGlobalAttributes() {
       return (this.parent?.() ?? []).map(group => ({ ...group,
-        attributes: Object.fromEntries(Object.entries(group.attributes ?? {}).map(([key, attribute]) => [key, { ...attribute, renderHTML: () => ({}) }])) }));
+        attributes: Object.fromEntries(Object.entries(group.attributes ?? {}).map(([key, attribute]) => [key, { ...attribute, rendered: false }])) }));
     },
   });
   // A second name keeps the outline apart from the document's own table of contents node.

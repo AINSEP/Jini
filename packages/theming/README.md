@@ -108,9 +108,16 @@ client implementing `set`, `importTheme`, `remove` and `exportActive` to
 `<Appearance state={state} client={client} resolvedScheme={scheme} fontChoices={fontChoices} {...policy} />`
 from `@jini-ai/theming/react`. The client can reject with a typed `AppearanceRefusalCode`
 in `{ code }`; the component supplies its own copy. Import `@jini-ai/theming/react.css`. Refresh
-the state after mutations. Use `composeThemeCss` with the active base, any imported layer,
-and the saved font and accent to update the host style. The host resolves system mode and
+the state after mutations. Pass the service's complete state as the second argument to
+`composeThemeCss` with the active base and any imported layer as the first argument. This
+applies saved font, accent, and mode-specific token values. The host resolves system mode and
 can register package fonts from `service.fonts({ id })` using `FontFace`.
+
+To update a token, call `set({ themeId, mode: 'light', tokens: { '--shell-opacity': '0.6' } })`.
+Other tokens and the active display mode keep their current values. Use a null value to reset
+one token, or `set({ themeId, tokens: null })` to reset the theme's token overrides in both modes.
+The host keeps the theme's source files separate from these settings. Both modes are available
+from the token controls on the Appearance page.
 
 The page has three tabs, `ui`, `themes` and `files`. Add your own with
 `extraTabs={[{ id: 'logo', label: 'Logo', content: <Logo />, before: 'themes' }]}` (leave `before`

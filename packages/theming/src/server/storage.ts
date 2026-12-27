@@ -1,8 +1,10 @@
-import { ToolInputError } from '@jini-ai/core';
-import { isAccent, isMode, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard } from '../appearance.js';
+import { isAccent, isMode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard, type TokenOverrides } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
 import { readBackdrop, readLayout, type ThemeLayout } from '../images.js';
 import { asRecord, isThemeFont, readPreview, type ThemeFont } from '../manifest.js';
+import { readTokenOverrides } from './token-overrides.js';
+import { themeExists } from './storage-rules.js';
+export { refuse, themeExists } from './storage-rules.js';
 import { previewFromCss } from '../package.js';
 
 export type AppearanceStore = {
@@ -37,6 +39,7 @@ export type Stored = AppearanceSettings & {
   modeUnset?: true;
   rememberThemeOverrides: boolean;
   overrides: Map<string, ThemeOverrides>;
+  tokenOverrides: TokenOverrides;
 };
 export const settingsKey = 'appearance.json';
 export const fontKey = (id: string, file: string): string => `appearance-fonts/${id}/${file.slice('fonts/'.length)}`;
@@ -49,10 +52,6 @@ export function themeFileKeys({ id, fonts = [], backdrop }: ImportedTheme): stri
 }
 const customId = /^custom-[\w-]{1,40}$/;
 
-export function refuse(message: string, code: AppearanceRefusalCode = 'package-invalid'): never {
-  throw Object.assign(new ToolInputError({ message }), { code });
-}
-
 export function parseRecord(text: string | undefined): Record<string, unknown> | undefined {
   if (text === undefined) return undefined;
   let parsed: unknown;
@@ -62,10 +61,6 @@ export function parseRecord(text: string | undefined): Record<string, unknown> |
 
 export function fontAllowed(font: unknown, options: StoreContext['options']): font is string {
   return font === 'theme' || !!options.fontChoices?.some(item => item.id === font);
-}
-
-export function themeExists(id: unknown, imported: ImportedTheme[], { themes, defaults }: StoreContext): id is string {
-  return id === defaults.theme || themes.some(theme => theme.id === id) || imported.some(theme => theme.id === id);
 }
 
 /** Some settings files name a stored font `0.woff2`; the bytes live under the same key as `fonts/0.woff2`. */
@@ -153,6 +148,7 @@ export async function readSettings(context: StoreContext): Promise<Stored> {
     imported,
     rememberThemeOverrides: raw.rememberThemeOverrides !== false,
     overrides: new Map(),
+    tokenOverrides: readTokenOverrides(raw.tokenOverrides, id => themeExists(id, imported, context), context.options),
   };
   stored.overrides = themeOverrides(raw.overrides, stored, context);
   return stored;

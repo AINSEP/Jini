@@ -220,7 +220,7 @@ export interface AdminKitComponents {
   Dialog: ComponentType<DialogProps>; ConfirmDialog: ComponentType<KitConfirmDialogProps>; Tabs: ComponentType<TabsProps>;
   Menu: ComponentType<MenuProps>; Notice: ComponentType<NoticeProps>; Spinner: ComponentType<SpinnerProps>;
   Badge: ComponentType<BadgeProps>; InfoTip: ComponentType<InfoTipProps>; Lightbox: ComponentType<LightboxProps>;
-  WidgetSelect: ComponentType<WidgetSelectProps>; TabBar: ComponentType<TabBarProps>; HtmlEditor: ComponentType<HtmlEditorProps>;
+  WidgetSelect: ComponentType<WidgetSelectProps>; TabBar: ComponentType<TabBarProps>; HtmlEditor?: ComponentType<HtmlEditorProps>;
   ErrorNotice: ComponentType<ErrorNoticeProps>; Icon: ComponentType<IconProps>;
   RemixIcon: ComponentType<RemixIconProps>; Toast: ComponentType<ToastProps>; I18nProvider: ComponentType<I18nProviderProps>;
   SettingsDialogShell: ComponentType<SettingsDialogShellProps>; CodeWithLines: ComponentType<CodeWithLinesProps>;

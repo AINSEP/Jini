@@ -8,6 +8,10 @@ export const toolMetadata = {
     search: { keywords: "observability self-test verify error saving masking secrets" },
     approval: { class: "edit", confirmation: "direct" },
   },
+  observability_compare_versions: {
+    search: { keywords: "compare releases versions commits regression slowdown new errors baseline" },
+    approval: { class: "read", confirmation: "direct" },
+  },
   observability_read_timings: {
     search: { keywords: "slow performance latency timings percentiles p95 duration speed how long" },
     approval: { class: "read", confirmation: "direct" },

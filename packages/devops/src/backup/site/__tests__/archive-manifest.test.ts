@@ -22,6 +22,14 @@ const codec = createArchiveManifestCodec(deps);
 const parse = (value: unknown, expected = schema) => codec.parseArchiveManifest({ bytes: Buffer.from(JSON.stringify(value)), schema: expected });
 const valid = { formatVersion: 2, profile: "share", ...base };
 const invalid = { code: "INVALID_ARCHIVE" };
+it("round-trips copy identity and rejects a malformed identity", () => {
+  const site = { ...base.site, copyId: "15fa9c81-3ad2-42ad-8911-b6395c473d3e" };
+  const bytes = Buffer.from(codec.buildArchiveManifest({ ...base, site }));
+  expect(codec.parseArchiveManifest({ bytes, schema }).site).toEqual(site);
+  expect(parse(valid).site).toEqual(base.site);
+  expect(() => parse({ ...valid, site: { ...site, copyId: "invalid" } })).toThrow(expect.objectContaining(invalid));
+});
+
 const mediaFiles = (count: number) => {
   const rows = Array.from({ length: count }, (_, i) => ({ id: `m${i}`, slug: `s${i}`, path: `media/m${i}.bin`, sha256: hash }));
   return { files: [...base.files, ...rows.map(row => ({ path: row.path, bytes: 1, sha256: hash }))], media: rows };

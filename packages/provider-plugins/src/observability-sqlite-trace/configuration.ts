@@ -1,3 +1,4 @@
+import { queryThreshold } from './query-threshold.js';
 import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
 import type { AiContentCapture } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceRetention } from './retention.js';
@@ -13,6 +14,7 @@ export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly retention?: TraceRetention;
   /** Read by the observability entry only. Absent records every query. */
   readonly recordDbQueries?: 'failed' | number;
+  readonly repeatedQueryThreshold?: number;
 }
 
 /** A host registered the plugin without a required binding. Plain words; `details` is what Copy details shows. */
@@ -98,6 +100,8 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
     path,
     ...(retention === undefined ? {} : { retention }),
     ...(recordDbQueries === undefined ? {} : { recordDbQueries }),
+    // Keep the settings shape stable for existing configurations with no override.
+    ...(settings.repeatedQueryThreshold === undefined ? {} : { repeatedQueryThreshold: queryThreshold(settings.repeatedQueryThreshold) }),
     app: textOf({ value: settings.app, name: 'app' }, { fallback: 'jini' }),
     scenario: textOf({ value: settings.scenario, name: 'scenario' }, { fallback: 'default' }),
     commit: textOf({ value: settings.commit, name: 'commit' }, { fallback: 'unknown' }),

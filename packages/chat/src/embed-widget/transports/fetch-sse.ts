@@ -108,7 +108,7 @@ function mapEndFrame(frame: Record<string, unknown>, streamError: string): Fetch
 const nonEmptyString = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
 async function* responseChunks(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<Uint8Array> {
   const reader = body.getReader();
-  const cancel = () => { void reader.cancel().catch(() => {}); };
+  const cancel = () => { void reader.cancel().catch(() => { /* Already closed or aborted. */ }); };
   signal.addEventListener('abort', cancel, { once: true });
   if (signal.aborted) cancel();
   try {
@@ -119,7 +119,8 @@ async function* responseChunks(body: ReadableStream<Uint8Array>, signal: AbortSi
     }
   } finally {
     signal.removeEventListener('abort', cancel);
-    try { await reader.cancel(); } catch { /* Already closed or aborted. */ }
+    // Terminal frames should settle even when the upstream source never finishes canceling.
+    cancel();
     reader.releaseLock();
   }
 }

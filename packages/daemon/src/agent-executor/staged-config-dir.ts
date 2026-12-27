@@ -47,7 +47,7 @@ export async function prepareStagedConfigDirIfNeeded({ input, deps }: { readonly
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a ${configDir.envKey} for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not stage a ${configDir.envKey} for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

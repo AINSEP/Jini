@@ -16,11 +16,11 @@ it('reports a launch that ended unexpectedly once, unless it saved a crash for i
     await store.flush({});
     await store.close({});
   };
-  const endedLaunch = (id: string) => db.run({
+  const endedLaunch = (id: string, role: string | null = 'daemon') => db.run({
     sql: `INSERT INTO launches (launch_id, app, scenario, "commit", pid, os, os_version, arch, memory_bytes,
       node_version, started_at, last_seen_at, role, end_noticed)
-      VALUES (?, 'test', 'unit', 'abc', ?, 'linux', '1', 'x64', 1, '22', 1000, 2000, 'daemon', 0)`,
-    params: [id, GONE],
+      VALUES (?, 'test', 'unit', 'abc', ?, 'linux', '1', 'x64', 1, '22', 1000, 2000, ?, 0)`,
+    params: [id, GONE, role],
   });
   const savedCrash = (launchId: string, role: string) => db.run({
     sql: `INSERT INTO crashes (app, scenario, "commit", crash_id, occurred_at, role, launch_id)
@@ -41,10 +41,12 @@ it('reports a launch that ended unexpectedly once, unless it saved a crash for i
   await savedCrash('saved-its-own', 'daemon');
   await endedLaunch('saved-a-child');
   await savedCrash('saved-a-child', 'renderer');
+  await endedLaunch('legacy-saved-a-child', null);
+  await savedCrash('legacy-saved-a-child', 'electron-renderer');
   await start();
   expect(await db.query({ sql: "SELECT launch_id FROM crashes WHERE reason = 'ended_unexpectedly' ORDER BY launch_id" }))
-    .toEqual([{ launch_id: 'killed' }, { launch_id: 'saved-a-child' }]);
-  expect(imported).toHaveBeenCalledTimes(2);
+    .toEqual([{ launch_id: 'killed' }, { launch_id: 'legacy-saved-a-child' }, { launch_id: 'saved-a-child' }]);
+  expect(imported).toHaveBeenCalledTimes(3);
   expect(await db.query({ sql: "SELECT message FROM errors WHERE error_id = 'ended-unexpectedly-killed'" })).toEqual([{
     message: 'process_crash: ended_unexpectedly. Records it had not yet written when it ended are lost and are not counted.',
   }]);

@@ -35,7 +35,7 @@ test('a late credential answer is sent once and a reissued card is streamed befo
 
 test('reconstructs split UTF-8 and emits the final frame without a newline', async () => {
   const encoder = new TextEncoder();
-  const bytes = encoder.encode('  \n{"value":"café"}\n{"value":"last"}');
+  const bytes = encoder.encode('\uFEFF  \n{"value":"café"}\n{"value":"last"}');
   const split = bytes.indexOf(0xc3) + 1;
   const stream = new ReadableStream<Uint8Array>({ start(controller) {
     controller.enqueue(bytes.slice(0, split));
@@ -59,6 +59,25 @@ test('rejects a non-object frame, cancels the open response and emits nothing af
   expect(onFrame).not.toHaveBeenCalled();
   expect(cancel.mock.calls).toEqual([[undefined]]);
   expect(stream.locked).toBe(false);
+});
+
+test('rejects malformed UTF-8 and releases the reader even if cancellation fails', async () => {
+  const invalid = Uint8Array.from([...new TextEncoder().encode('{"value":"'), 255, 34, 125, 10]);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(invalid); },
+    cancel() { throw new Error('Cancellation failed.'); },
+  });
+  const onFrame = vi.fn();
+  await expect(readSurfaceFrames({ response: new Response(stream), onFrame })).rejects.toThrow(TypeError);
+  expect(onFrame).not.toHaveBeenCalled();
+  expect(stream.locked).toBe(false);
+});
+
+test('rejects a complete oversized blank line', async () => {
+  const response = new Response(' '.repeat(5 * 1024 * 1024 + 1) + '\n');
+  const onFrame = vi.fn();
+  await expect(readSurfaceFrames({ response, onFrame })).rejects.toThrow('The interactive card is too large.');
+  expect(onFrame).not.toHaveBeenCalled();
 });
 
 test('requires a stream body and a positive restoration confirmation', async () => {

@@ -122,6 +122,6 @@ export async function authorizeScheduledSpend({ call, confirmGate, appendEvent, 
     return { call: { ...call, spend } };
   } catch (err) {
     // Preserve a terminal status already recorded by the confirmation path.
-    return { failure: shown ?? failureResult({ executionId, err, timedOut: false, aborted: controller.signal.aborted }) };
+    return { failure: shown ?? failureResult({ executionId, err, timedOut: false, aborted: controller.signal.aborted, abortReason: controller.signal.reason }) };
   }
 }

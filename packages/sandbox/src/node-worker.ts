@@ -8,6 +8,11 @@ import { Worker } from "node:worker_threads";
 import type { ResourceLimits, WorkerOptions } from "node:worker_threads";
 import { isAbsolute } from "node:path";
 
+function reportWorkerTerminationFailure(error: unknown): void {
+  const kind = error instanceof Error ? "error" : "non-error rejection";
+  process.emitWarning(`Worker termination failed (${kind})`);
+}
+
 export type WorkerSubscription =
   | { event: "message"; listener: (input: { message: unknown }) => void }
   | { event: "error"; listener: (input: { error: Error }) => void }
@@ -116,8 +121,9 @@ export function createQueuedWorkerCapacity(
         try {
           resolve(lease(slots.acquire({})));
           return;
-        } catch {
+        } catch (error) {
           // Busy is the only refusal the fixed-capacity port has; fall through to the queue.
+          if (!(error instanceof WorkerCapacityError)) { reject(error); return; }
         }
         if (waiting.size >= maxQueued) {
           reject(new WorkerCapacityError({}, { message: `Worker capacity queue is full (${maxQueued} waiting); retry shortly` }));
@@ -248,7 +254,8 @@ function runAdmittedWorker<TPayload, TResult>(
     // Teardown must never create a second rejection after the result has already settled.
     // A reply/timeout is not proof the native worker is gone. Retain its slot until teardown
     // completes or an exit arrives; failed termination must not admit more live workers.
-    try { void worker.terminate().then(release, () => {}); } catch { /* best effort */ }
+    try { void worker.terminate().then(release, reportWorkerTerminationFailure); }
+    catch (error) { reportWorkerTerminationFailure(error); }
   }
   function finish(run: () => void): void {
     if (settled) return;

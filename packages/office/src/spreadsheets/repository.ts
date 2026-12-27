@@ -103,7 +103,7 @@ function nextReveal(content: WorkbookContent, patch: SheetPatch): WorkbookReveal
 
 async function write(tx: Tx, current: Version, next: WorkbookRow) {
   const saved = await tx.compareAndSwap(current.ref, current.revision, next);
-  await tx.appendHistory(current.ref, { revision: current.revision, snapshot: current.row });
+  await tx.appendHistory(current.ref, { revision: current.revision, snapshot: current.row, savedAt: Date.now() });
   return snapshot(saved);
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sqliteQueryLabel } from '../sqlite-query-label.js';
+import { sqliteQueryLabel, sqliteStatementShape } from '../sqlite-query-label.js';
 
 const tables = ['x', 'other'];
 
@@ -24,4 +24,14 @@ describe('sqliteQueryLabel', () => {
   ])('labels %j', (source, operation, table) => {
     expect(sqliteQueryLabel({ source, tables })).toStrictEqual(table === undefined ? { operation } : { operation, table });
   });
+});
+
+it('groups binds and literal values while distinguishing quoted SQL columns', () => {
+  const statement = 'select "id" from "notes" where "item_id" = ?';
+  expect(sqliteStatementShape(statement)).toBe(
+    sqliteStatementShape(' SELECT "id" FROM "notes" WHERE "item_id" = 42; -- comment'),
+  );
+  expect(sqliteStatementShape(statement)).not.toBe(
+    sqliteStatementShape('select "id" from "notes" where "author_id" = ?'),
+  );
 });

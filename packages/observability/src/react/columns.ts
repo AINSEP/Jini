@@ -3,7 +3,7 @@
 import type { AiTotalsRow, ErrorGroupRow, ErrorLocation, ProcessCrashRow } from '@jini-ai/core/contracts/observability-module';
 import type { TraceTimingRow } from '@jini-ai/core/contracts/observability';
 import type { Translate } from '@jini-ai/core/text';
-import { ENOUGH_SAMPLES, formatShortTime, formatTime, type ColumnSpec } from './model.js';
+import { ENOUGH_SAMPLES, costInUsd, formatShortTime, formatTime, type ColumnSpec } from './model.js';
 
 export interface ColumnContext {
   readonly translate: Translate;
@@ -32,8 +32,14 @@ export function moment<Row>(at: (row: Row) => number, locale: string | undefined
   };
 }
 
-export function aiModelColumns({ translate }: ColumnContext): readonly ColumnSpec<AiTotalsRow>[] {
+export function aiModelColumns(
+  { translate, locale }: ColumnContext, rows: readonly AiTotalsRow[] = [],
+): readonly ColumnSpec<AiTotalsRow>[] {
   const runs = (row: AiTotalsRow) => row.runs;
+  // Readers that omit the cost field have nothing for a cost column to show.
+  const costs: ColumnSpec<AiTotalsRow>[] = rows.some(row => row.costUsd !== undefined)
+    ? [{ label: 'Known cost', dropOrder: 5, value: row => costInUsd(row.costUsd, locale), order: row => row.costUsd ?? Number.NEGATIVE_INFINITY }]
+    : [];
   return [
     { label: 'Model', primary: true, value: modelName },
     { label: 'Agent', underName: true, dropOrder: 2, value: row => row.agentId },
@@ -46,6 +52,7 @@ export function aiModelColumns({ translate }: ColumnContext): readonly ColumnSpe
     { label: 'Wait, slow', unit: 'ms', hint: 'P95', measure: 'wait', emphasis: 'slow', dropOrder: 4,
       ...slowEnd({ samples: (row: AiTotalsRow) => row.waitedSamples ?? 0, figure: row => row.waitedP95Ms }, translate) },
     { label: 'Retries', unit: 'count', dropOrder: 1, value: row => row.retries },
+    ...costs,
   ];
 }
 
@@ -134,6 +141,7 @@ export function crashColumns({ translate, locale }: ColumnContext): readonly Col
     { label: 'Where', dropOrder: 4, value: row => place(row.locations[0]) },
     { label: 'Last operation', dropOrder: 1, value: row => row.lastOperation ?? null },
     { label: 'Version', dropOrder: 2, value: row => row.appVersion },
+    { label: 'Computer', dropOrder: 5, value: row => row.computerModel ?? null },
     { label: 'When', primary: true, sortFirst: true, ...moment(row => row.at, locale) },
   ];
 }

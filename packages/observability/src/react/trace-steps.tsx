@@ -54,12 +54,14 @@ function timelineOf(spans: readonly TimedTraceSpan[]): Timeline {
 
 /** Labelled and formatted; nothing for a span whose database work was not measured. */
 export function databaseFacts(
-  { dbCalls, dbTimeMs }: { dbCalls?: number; dbTimeMs?: number }, { locale }: { locale?: string | undefined },
+  { dbCalls, dbTimeMs, dbRepeatedShapes, dbMaxQueriesPerShape }: Pick<TimedTraceSpan, 'dbCalls' | 'dbTimeMs' | 'dbRepeatedShapes' | 'dbMaxQueriesPerShape'>, { locale }: { locale?: string | undefined },
 ): readonly (readonly [string, string])[] {
   const time = duration(dbTimeMs, locale);
   return [
     ...(dbCalls === undefined ? [] : [['Database calls', counted(dbCalls, locale) ?? String(dbCalls)] as const]),
     ...(time === null ? [] : [['Database time', time] as const]),
+    ...(dbRepeatedShapes === undefined ? [] : [['Repeated query shapes', String(dbRepeatedShapes)] as const]),
+    ...(dbMaxQueriesPerShape === undefined ? [] : [['Most calls to one query shape', String(dbMaxQueriesPerShape)] as const]),
   ];
 }
 

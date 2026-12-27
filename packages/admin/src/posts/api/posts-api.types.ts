@@ -2,12 +2,12 @@ import type { AdminPost as HeadlessAdminPost } from "@jini-ai/core/contracts/hea
 
 /** First Save's complete snapshot; creation owns one atomic row/revision write. */
 export type AdminPostCreateInput = Pick<AdminPost, "title"> & Partial<Pick<AdminPost,
-  "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "featuredMediaId" | "author" | "showAuthor"
+  "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "featured"
 >> & { hideCoverImageInBody?: boolean };
 
 /** Shared metadata follows the wire contract; the editor's legacy body and nullable inputs stay explicit. */
 export interface AdminPost extends Pick<HeadlessAdminPost,
-  "author" | "showAuthor" | "id" | "workspaceId" | "kind" | "title" | "slug" | "status" |
+  "author" | "showAuthor" | "featured" | "id" | "workspaceId" | "kind" | "title" | "slug" | "status" |
   "updatedAt" | "version" | "templateChoice" | "overridesThemePage" | "ext"
 > {
   /** Derived from the revision ledger for editor URL stability after unpublishing. */

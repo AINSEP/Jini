@@ -1,5 +1,5 @@
 import type { ThemeBackdrop, ThemeLayout } from './images.js';
-import type { PackageManifest, Preview, ThemeFont } from './manifest.js';
+import type { PackageManifest, Preview, Scheme, ThemeFont } from './manifest.js';
 
 export const modes = ['light', 'dark', 'system'] as const;
 export type ColorMode = typeof modes[number];
@@ -16,12 +16,20 @@ export type ImportedTheme = {
 };
 
 export type AppearanceSettings = { theme: string; mode: ColorMode; font: string; accent: string | null };
+export type ThemeTokenOverrides = Partial<Record<Scheme, Record<string, string>>>;
+export type TokenOverrides = Record<string, ThemeTokenOverrides>;
+export type TokenOverridePatch =
+  | { themeId: string; mode: Scheme; tokens: Record<string, string | null> }
+  | { themeId: string; tokens: null };
 export type AppearancePatch = Partial<AppearanceSettings> & {
   rememberThemeOverrides?: boolean;
   resetThemeOverrides?: boolean;
+  /** Set with tokens for a token-only patch. Its mode selects a layer. */
+  themeId?: TokenOverridePatch['themeId'];
+  tokens?: TokenOverridePatch['tokens'];
 };
 export type ThemeCard = { id: string; name: string; builtIn: boolean; description?: string; preview?: Preview; layout?: ThemeLayout };
-export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[]; rememberThemeOverrides?: boolean };
+export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[]; rememberThemeOverrides?: boolean; tokenOverrides?: TokenOverrides };
 
 export const appearanceRefusalText = {
   'theme-not-found': 'That theme is no longer available. Choose another one.',

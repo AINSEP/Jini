@@ -239,3 +239,19 @@ describe("createSqliteAsyncOperationStore — claimDue's real query is sargable 
         }
     });
 });
+
+
+it('cleans settled operations while keeping live and unknown outcomes', async () => {
+  await store.create({ ...BASE, id: 'finished' });
+  const finished = await store.update({ id: 'finished', patch: { status: 'succeeded' } });
+  await store.create({ ...BASE, id: 'waiting' });
+  await store.create({ ...BASE, id: 'unknown' });
+  await store.update({ id: 'unknown', patch: { status: 'unknown' } });
+  const before = finished!.updatedAt + 1;
+  expect(await store.purgeTerminal({ before, dryRun: true })).toBe(1);
+  expect(await store.purgeTerminal({ before: finished!.updatedAt })).toBe(0);
+  expect(await store.purgeTerminal({ before })).toBe(1);
+  expect(await store.get({ id: 'finished' })).toBeNull();
+  expect((await store.get({ id: 'waiting' }))?.status).toBe('submitted');
+  expect((await store.get({ id: 'unknown' }))?.status).toBe('unknown');
+});

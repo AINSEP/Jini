@@ -263,6 +263,7 @@
       "./screens/plugins/hooks/use-linked-lock-tip.hooks": "browser",
       "./screens/plugins/plugins-memory-i18n": "universal",
       "./screens/plugins/plugins-i18n": "universal",
+      "./screens/plugins/plugins-i18n-load": "universal",
       "./security/security-i18n": "universal",
       "./screens/integrations/integrations-i18n": "universal",
       "./screens/providers/providers-i18n": "universal",
@@ -2551,6 +2552,11 @@
       "types": "./dist/screens/plugins/plugins-memory-i18n.d.ts",
       "import": "./dist/screens/plugins/plugins-memory-i18n.js",
       "default": "./dist/screens/plugins/plugins-memory-i18n.js"
+    },
+    "./screens/plugins/plugins-i18n-load": {
+      "types": "./dist/screens/plugins/plugins-i18n-load.d.ts",
+      "import": "./dist/screens/plugins/plugins-i18n-load.js",
+      "default": "./dist/screens/plugins/plugins-i18n-load.js"
     },
     "./screens/plugins/plugins-i18n": {
       "types": "./dist/screens/plugins/plugins-i18n.d.ts",

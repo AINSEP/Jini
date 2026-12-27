@@ -12,6 +12,8 @@ import { requireSafeTarget } from './target.js';
 const QUEUE_LIMIT = 1000;
 const BATCH_SIZE = 100;
 const SEND_AFTER_MS = 5000;
+const MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 1000;
 const SEND_TIMEOUT_MS = 30_000;
 const CLOSE_TIMEOUT_MS = 2000;
 const CLOSED_BEFORE_DELIVERY = 'Export closed before the records could be sent.';
@@ -63,6 +65,7 @@ interface State {
   timer: ReturnType<typeof setTimeout> | undefined;
   /** The batch now with the service, so that closing can wait for it and count it if it is lost. */
   sending: { readonly done: Promise<void>; readonly outgoing: Outgoing } | undefined;
+  retry: { outgoing: Outgoing; readyAt: number } | undefined;
   closing: boolean;
   refusal: string | undefined;
 }
@@ -71,6 +74,7 @@ interface Outgoing {
   readonly records: readonly ExportedRecord[];
   /** Set once it is in `dropped`: closing and the failed send can both find it lost. */
   counted: boolean;
+  retries: number;
 }
 
 function countDropped(state: State, count: number, text: string): void {
@@ -110,9 +114,21 @@ export function waitForStoreClose(work: Promise<void>): Promise<void> {
   return within(work, CLOSE_TIMEOUT_MS, 'The observability store did not finish closing in time.');
 }
 
-/** One batch. A batch the service does not take is dropped and counted, not tried again. A result
- * that arrives after the settings changed says nothing about the new ones, so it sets no
- * `lastExport`; its records are lost all the same. */
+function retryable(statusCode: number | undefined): boolean {
+  return statusCode === undefined || statusCode === 408 || statusCode === 429 || statusCode >= 500;
+}
+
+function failedBatch(state: State, active: Active, outgoing: Outgoing, failure: Pick<ObservabilityExportAttempt, 'errorClass' | 'statusCode'>): void {
+  // The original destination and consent must still apply when a retry is scheduled.
+  if (state.active !== active || state.closing || outgoing.retries >= MAX_RETRIES || !retryable(failure.statusCode)) {
+    countLost(state, outgoing, failedDeliveryReason(failure));
+    return;
+  }
+  const readyAt = Date.now() + RETRY_DELAY_MS * 2 ** outgoing.retries;
+  outgoing.retries++;
+  state.retry = { outgoing, readyAt };
+}
+
 async function sendBatch(
   state: State, active: Active, outgoing: Outgoing, timeoutMs: number,
 ): Promise<void> {
@@ -124,34 +140,48 @@ async function sendBatch(
     state.stillDropping = false;
   } catch (error) {
     const failure = describeTelemetryFailure({ error });
-    countLost(state, outgoing, failedDeliveryReason(failure));
-    if (state.active !== active) return;
-    state.lastExport = { outcome: 'failed', ...attempt, ...failure };
+    failedBatch(state, active, outgoing, failure);
+    // An old transport cannot change the new destination's status.
+    if (state.active === active) state.lastExport = { outcome: 'failed', ...attempt, ...failure };
   }
 }
 
+function queuedBatch(state: State): Outgoing {
+  const retry = state.retry;
+  state.retry = undefined;
+  return retry?.outgoing ?? {
+    records: state.queue.splice(0, BATCH_SIZE).map(entry => entry.record), counted: false, retries: 0,
+  };
+}
+
 async function sendNext(state: State, active: Active, timeoutMs: number): Promise<void> {
-  const outgoing = { records: state.queue.splice(0, BATCH_SIZE).map(entry => entry.record), counted: false };
+  const outgoing = queuedBatch(state);
   const sending = { done: sendBatch(state, active, outgoing, timeoutMs), outgoing };
   state.sending = sending;
   await sending.done;
   state.sending = undefined;
 }
 
+function hasPending(state: State): boolean {
+  return state.retry !== undefined || state.queue.length > 0;
+}
+
 async function send(state: State): Promise<void> {
   state.timer = undefined;
   const { active } = state;
-  if (state.sending !== undefined || active === undefined || state.queue.length === 0) return;
+  if (state.sending !== undefined || active === undefined || !hasPending(state)) return;
   await sendNext(state, active, SEND_TIMEOUT_MS);
   schedule(state);
 }
 
 function schedule(state: State): void {
-  if (state.closing || state.sending !== undefined || state.queue.length === 0) return;
+  if (state.closing || state.sending !== undefined || !hasPending(state)) return;
   const full = state.queue.length >= BATCH_SIZE;
-  if (state.timer !== undefined && !full) return;
+  // A full queue can advance a normal flush, but it cannot bypass retry backoff.
+  if (state.timer !== undefined && (state.retry !== undefined || !full)) return;
   clearTimeout(state.timer);
-  state.timer = setTimeout(() => { void send(state); }, full ? 0 : SEND_AFTER_MS);
+  const delay = state.retry === undefined ? (full ? 0 : SEND_AFTER_MS) : Math.max(0, state.retry.readyAt - Date.now());
+  state.timer = setTimeout(() => { void send(state); }, delay);
   state.timer.unref?.();
 }
 
@@ -201,11 +231,19 @@ function apply(required: ExportPipelineDependencies, state: State, settings: Obs
   const previous = state.active;
   state.active = next;
   state.providerId = next?.exporter.providerId ?? state.providerId;
-  countDropped(state, state.queue.length, 'Export settings changed before delivery.');
+  const reason = 'Export settings changed before delivery.';
+  countDropped(state, state.queue.length, reason);
+  discardRetry(state, reason);
   state.queue = [];
   clearTimeout(state.timer);
   state.timer = undefined;
   void retire(previous);
+}
+
+function discardRetry(state: State, reason: string): void {
+  if (state.retry === undefined) return;
+  countLost(state, state.retry.outgoing, reason);
+  state.retry = undefined;
 }
 
 /** Waits for the batch already sent, then sends the rest, all inside one time limit. What does not
@@ -215,9 +253,10 @@ async function flush(state: State, active: Active, deadline: number): Promise<vo
   if (inFlight !== undefined) {
     await within(inFlight.done, Math.max(0, deadline - Date.now())).catch(() => { countLost(state, inFlight.outgoing, CLOSED_BEFORE_DELIVERY); });
   }
-  while (state.sending === undefined && state.queue.length > 0 && Date.now() < deadline) {
+  while (state.sending === undefined && hasPending(state) && Date.now() < deadline) {
     await sendNext(state, active, deadline - Date.now());
   }
+  discardRetry(state, CLOSED_BEFORE_DELIVERY);
   countDropped(state, state.queue.length, CLOSED_BEFORE_DELIVERY);
 }
 
@@ -259,7 +298,7 @@ function statusOf(state: State): readonly ObservabilityExportStatus[] {
 export function createExportPipeline(required: ExportPipelineDependencies): ExportPipeline {
   const state: State = {
     active: undefined, providerId: undefined, queue: [], lastExport: null, dropped: 0, timer: undefined, sending: undefined,
-    closing: false, refusal: undefined, lastDropAt: undefined, stillDropping: false, dropReasons: new Map(),
+    closing: false, retry: undefined, refusal: undefined, lastDropAt: undefined, stillDropping: false, dropReasons: new Map(),
   };
   return {
     allowed: () => state.active?.aiFields,

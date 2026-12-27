@@ -8,6 +8,7 @@ import {
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { redactSecrets } from '@jini-ai/core/redaction';
+import { activityLabels, admittedActivity, type BrowserActivityLabels, type BrowserActivityStep } from '../browser-activity.js';
 import { ERROR_CODE, ERROR_NAME, MAX_CAUSE_DEPTH, MAX_LINKED_ERRORS, type BrowserError } from '../browser-error.js';
 import { fields, finite, flag, nullable, oneOf, optional, plainObject, refuse, textUpTo, type Check } from './check.js';
 
@@ -33,7 +34,7 @@ export type TimedBrowserEvent =
 
 export type BrowserEvent =
   | (TimedBrowserEvent & { timing?: BrowserTiming })
-  | { type: 'error'; error: AcceptedBrowserError; context: BrowserErrorContext }
+  | { type: 'error'; error: AcceptedBrowserError; activity?: BrowserActivityStep[]; context: BrowserErrorContext }
   | { type: 'metric'; input: { name: string; value: number }; options: { kind?: 'counter' | 'gauge' | 'histogram'; unit?: string; attributes: OperationAttributes } }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
@@ -129,7 +130,7 @@ const incidentId: Check<string | undefined> = value => (isIncidentId(value) && v
 
 type EventShape = Check<BrowserEvent>;
 
-function eventShapes(now: () => number, attributes: Check<OperationAttributes>): Record<BrowserEvent['type'], EventShape> {
+function eventShapes(now: () => number, attributes: Check<OperationAttributes>, allowsActivity: ReturnType<typeof activityLabels>): Record<BrowserEvent['type'], EventShape> {
   const type: Check<string> = value => value as string;
   const timed = timing(now);
   const maybeTiming = optional(timed);
@@ -158,7 +159,7 @@ function eventShapes(now: () => number, attributes: Check<OperationAttributes>):
       timing: maybeTiming,
     }),
     error: shape({
-      error: browserError,
+      error: browserError, activity: optional(value => admittedActivity(value, allowsActivity)),
       context: fields({ operation: label, attributes, level: optional(oneOf(['warning', 'error'])), incidentId }),
     }),
     metric: shape({
@@ -171,8 +172,8 @@ function eventShapes(now: () => number, attributes: Check<OperationAttributes>):
 
 /** @returns The batch without the events of a kind this server does not know, or throws before any
  * of it is recorded. */
-export function batchCheck(now: () => number, app = 'browser'): Check<readonly BrowserEvent[]> {
-  const shapes = eventShapes(now, checkedAttributes(app));
+export function batchCheck(now: () => number, app = 'browser', labels?: BrowserActivityLabels): Check<readonly BrowserEvent[]> {
+  const shapes = eventShapes(now, checkedAttributes(app), activityLabels(labels));
   return (value, at) => {
     if (!Array.isArray(value) || value.length > browserObservabilityBatchSize) {
       return refuse(at, `a list of at most ${browserObservabilityBatchSize} events`);

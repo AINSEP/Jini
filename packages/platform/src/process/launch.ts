@@ -41,6 +41,10 @@ export class SupervisorStartupError extends Error {
   }
 }
 
+function supervisorDependencyError(path: string, cause: unknown): SupervisorStartupError {
+  return new SupervisorStartupError(path, "Install tsx to run the default process supervisor from TypeScript source.", cause);
+}
+
 function supervisorPath(): string {
   return fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./supervisor.ts" : "./supervisor.js", import.meta.url));
 }
@@ -52,7 +56,7 @@ function supervisorArgs(path: string, args: string[], useSource: boolean): strin
     const resolveLoader = createRequire(path)(join(dirname(path), "supervisor-source.cjs")) as () => string;
     return ["--import", pathToFileURL(resolveLoader()).href, path, ...args];
   } catch (cause) {
-    throw new SupervisorStartupError(path, "Install tsx to run the default process supervisor from TypeScript source.", cause);
+    throw supervisorDependencyError(path, cause);
   }
 }
 

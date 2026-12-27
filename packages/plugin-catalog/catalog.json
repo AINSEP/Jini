@@ -14,7 +14,7 @@
     "description": "Recall private notes and repeatable procedures from the host's database.",
     "expectedDigests": {
       "AGENTS.md": "sha256-90c36af6dee35ad6dd2b9f5df6098cc369af06327bc0f2fbfcc35d46e1c0904a",
-      "README.md": "sha256-26147f92938d07cd3d0317e827f209844835344ae1fd47862ba81fb2d0adc2c8",
+      "README.md": "sha256-1f1269e73367e1a07a969d4bb20e6b12430516e0203f45ed260314236e26588a",
       "dist/access.d.ts": "sha256-986e0dce545433e6bacf8b74d8092be550573221a61b5ed23408f607e0719c61",
       "dist/access.js": "sha256-511a52c8b5d2beb2acb1d47705bc708a0d7c9923ae17d4a25d7174d2687020d5",
       "dist/chats.d.ts": "sha256-7e7dced141db0d98e8cc93e09a525f73706d9873573fabb9a9decb1c9502aca4",
@@ -246,10 +246,10 @@
     "version": "0.7.58",
     "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
     "expectedDigests": {
-      "README.md": "sha256-5f37a50ae0dc5b028a7f2b4d188138969abba5f9ccfc0d42edefd4e145f96f96",
+      "README.md": "sha256-e6f890f900eb954bf3c9ba7dbcf58be1fbde14579c24bf0fc8a7a8abe88c8738",
       "exports/events-calendar.css": "sha256-8d78e49c076d40d9536d2f6435114ef70babb42ce4a5eeb1efe8a6039c4c8175",
       "exports/events-calendar.html": "sha256-b9ab8172567b99b317b8224156aeb0293bde9570ca98685889dd4bd5dfe5437b",
-      "jini-agent-tools.json": "sha256-0add7d481f9da7e96c54c36a230171893dab6ffbeb606c08532c565f406640bc",
+      "jini-agent-tools.json": "sha256-02f5d1380fc29767b70de30409fdbb826a1af5a3e99cc64057b97d63687a03ca",
       "jini-calendar-sources.json": "sha256-1fee4b66e5c3accdeefb731ec648cfc22ced77323e8ffda9245ce819b6caec3c",
       "lib/availability.mjs": "sha256-fa65de4d72529a5381dc13ede2b2cea0adc2c6d1d952fbceacc60eca6e4bf815",
       "lib/event-source.mjs": "sha256-8637c14c7fb15702c38cc32ca0ad2256ba05f767c631331733454de2db7e5b93",
@@ -266,7 +266,7 @@
       "lib/sqlite-store.mjs": "sha256-741c8287868f813f4a271aea007270565d2c38b189b757ee21519285a80a7608",
       "lib/store.mjs": "sha256-479ece955fb33b683785279869c04ea610a540eeb3913b8a991e7d1ca2cf44ee",
       "lib/timing.mjs": "sha256-e2e01d4efcba6f70e7e3b08ea3225d35687314cbb47c85c47f8b6a3bab2c1f45",
-      "lib/types.d.ts": "sha256-6aa9c33be1346ee5959a78706019a470f510829eaaeacebade2dd25de9ee0a92",
+      "lib/types.d.ts": "sha256-58aa21643a4f21a60eadff092de9fe02e321fbd5cee55593d38cfaee12e7423b",
       "lib/validate.mjs": "sha256-1fe332df26eab959db64b7e884b3b60e075538b7ca18ee9b2eb04fb9740145a3",
       "mcp.json": "sha256-8c185b5361e47926eb9ee21c6539cef19836f7b25c6f08a018f56079668cdc35",
       "plugin.json": "sha256-580e4efe30961ab5818775fcf3653efcd2ff5942268da95c2304bdedf1972177",
@@ -277,7 +277,7 @@
       "providers/remote/time.mjs": "sha256-d0ba243ae1bfad93e6fa466806ce5f070cf707a880abae90bb7f3eaa4480f91d",
       "providers/remote/tools.mjs": "sha256-2c16555362cead8c7639c6e15f6c682ba210e7cdb13f465ae244a889094ce65d",
       "rpc.mjs": "sha256-eb28368fb4871cf96b5381fd0fc05ae631b8bf5e3d58ac969f673fcd2bbaf11a",
-      "skills/calendar/SKILL.md": "sha256-eec61213c297d711ec2924687cf40c0f052e6deaea40b775cecf48841408439c",
+      "skills/calendar/SKILL.md": "sha256-4d20e999b49aa1151eaf10fb33e87635b55dfd867e80dbdfa006a34e1d4cef13",
       "skills/calendar/references/event-source.md": "sha256-cf0c61129a3af2684b67175b4ff182c04bcb74bfb73a7dd45bceb446424788ec",
       "skills/calendar/references/recurrence.md": "sha256-1a6637d8e26d230df590626da6b5cff52ec8653a6fbce4af8338628c1225e0aa",
       "skills/calendar/references/store.md": "sha256-8b9eb976836f62971a4b6c7d8ac1d9a5a3066d559ae35b7c43fc456fd59af7b9",
@@ -288,7 +288,9 @@
       "tools/find-time.mjs": "sha256-f2beac5fc325ed2e8a47cca3fafbf2cf46f2aec7b20fb9e6824a6079894be241",
       "tools/free-busy.mjs": "sha256-c83f95c5ed1560faab33bd506a1129067d77a059858b8e79b2bd46209097dcf8",
       "tools/get-event.mjs": "sha256-022f0a0a68c17572e7a14078eac3ef085f8f30352904f81d8f795648cb80c093",
+      "tools/get-source-visibility.mjs": "sha256-167e18770327bd0050171b5cc85a10295f987e6bbeb3fd5ca6381b3588466c4a",
       "tools/list-events.mjs": "sha256-30851197436b2572fbaf4021e7ebb542f4af5c03c2748526ecb37e2617298765",
+      "tools/set-source-visibility.mjs": "sha256-edd6d59b0f189d8dff4ccd7785967541a187449d9c1f0a9064222c5954405649",
       "tools/update-event.mjs": "sha256-37b90403e2e2ac30fc31099aafc2a304f800bcf8b666c95ce5b90253d5bc1119",
       "ui/actions.mjs": "sha256-deb4b894b09c2e339ebe141bf80e437185cbe81fb75da51e058c4f1ef1469ba9",
       "ui/calendar.css": "sha256-37be753d243fa3b1a8d46a4fa1c0efca1381e6eb4a027618fab1b3367c69a13e",
@@ -296,7 +298,7 @@
       "ui/calendar.mjs": "sha256-eac58362e8f90de64a0f06520606467d2129f44d3953160c2c2ecf9e84c4deb3",
       "ui/copy.mjs": "sha256-0f04a932b7e522b623e0d9514c52c07ebd3700cfe95a216905f2d14287456ea5",
       "ui/drag.mjs": "sha256-f8943e4a7d3bda284d032ff83dd0ab887558d5f94852c87e0500fe863d974a86",
-      "ui/fragment.mjs": "sha256-8064c36f7c13782537254498e87f2db24195957fbd9d2586e52a6f5d060938ae",
+      "ui/fragment.mjs": "sha256-fb75f14728368972bcea01028a704d47d696a5452191b46cd959f009395f705a",
       "ui/pickers.mjs": "sha256-c5f849dd5b1296f2eef0a74a63af08ccb5bd92d783372c63fe2d945a044eefad",
       "ui/timeline.mjs": "sha256-51897bc674d1089572961fb8453d3cf7c8087b1d5185b1bbaf483cc5360b505c"
     }
@@ -1382,7 +1384,7 @@
     "version": "0.7.58",
     "description": "Generate images and video through Higgsfield, then check the asynchronous job for the resulting assets.",
     "expectedDigests": {
-      "http-session.mjs": "sha256-c701f4086da7b684d77525f990b183410c57b2e4caab2fab1fdf975fad7fc52b",
+      "http-session.mjs": "sha256-b76bb9550ef9e2e2936b3fca57f3065214d33e8d799e8fda77104d07edf63746",
       "mcp.json": "sha256-b5da1125e424a32ebfd49a1d24bb6ce0d8b83c6ad7688ac544d11d329868801c",
       "plugin.json": "sha256-6400fbcb6438b9139aba653c347e6265855124f83eb778a428bdb5019fede469",
       "rpc.mjs": "sha256-28bc73f2a50476cfbe4e00f4f6543cf9d5fab2b3f4140d70ec4d449a1790fd94",
@@ -1585,7 +1587,7 @@
     "description": "Teaches the assistant to investigate what an app recorded about itself: which read tool answers which question (slow, failing, crashed, frozen, memory, background jobs, AI runs, startup and page speed), what typical, slow and slowest figures mean, when a figure has too few samples or an error group is too rough to trust, and how a person turns on export to another service. Know-how only: no code, no MCP server; the tools come from the app's @jini-ai/observability setup.",
     "expectedDigests": {
       "plugin.json": "sha256-c8992ca0a6d392ac968b011c6bed74ee7c04849e05f4a8222b10dd7bcce91406",
-      "skills/observability-investigation/SKILL.md": "sha256-9fed0856baec08b235e17de517d7eb59fe7847ca83d2a319917a973437421377"
+      "skills/observability-investigation/SKILL.md": "sha256-eec6a2b235e843a8b2743aeb73a916d99e9c84d1317ca41cc8cae2ed9b6369d1"
     }
   },
   {
@@ -1692,14 +1694,14 @@
     "version": "0.7.58",
     "description": "SQLite trace",
     "expectedDigests": {
-      "README.md": "sha256-6db34b1a2e3613554cada529dfc23b0f054b1ab74ef6a8dd3abf669049aec5d0",
+      "README.md": "sha256-ec144fbd490fdf3111ac75a9f7ea1afab206d99016d84474d579d8c5f7fdafb0",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_core/package-license.json": "sha256-5fbac70d1e188e22b4e68e87156761694b5d6b17d8bb43c84c9a6fd25a27cfb6",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-b3652b85cd8a7ebc15a4ae4d10bbd68e813a16dbb242076997c222f70894afe3",
-      "server/index.mjs": "sha256-d5c9ae4a8ec302d1abf5d5066c62b445f4b85b66f7115a45705c70eec2e50258",
-      "trace-run.mjs": "sha256-a0f210b402dc178869333f6d6c30c0e288f4b06f6e61cc592d0ebc21849ac56a"
+      "server/index.mjs": "sha256-eeeebab4f9966869d810c2b051cf26319cf180a665f087f6e73fc8234562261e",
+      "trace-run.mjs": "sha256-2e6311e6899cc7ef74bb5f5a3b5a2665994813dbe4830fb24c67fbff1fde438b"
     }
   },
   {
@@ -1716,10 +1718,10 @@
     "version": "0.7.58",
     "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
     "expectedDigests": {
-      "README.md": "sha256-eb38eebae75c0c1b1aa6815e461cedc4a771dcfe0decfded5580f186ed9a1bc5",
+      "README.md": "sha256-cf489cf092f44ce49077258f3cc58e8526dda5e0d8f1b08caf88972b388802b8",
       "docs/page.mjs": "sha256-9c26cfd6abe0bcb1dabe3f7ac2740cd0513edcdc83ebc69d8495f590ac3f5f1f",
       "export/page.mjs": "sha256-9051eafc054d1aa89ed3d5759cac6ccae45a8c96d33a02342b6df5bdbd218c91",
-      "jini-agent-tools.json": "sha256-d1d68c015715d0fb7495a4a1c7c584397865b58a3305ba0e72b33fa82a7cb1f5",
+      "jini-agent-tools.json": "sha256-538a57a2bfdd3a54a4afdfdee6629d3f239baf03508997d9d046d35b2fc9bcbc",
       "notes/page.mjs": "sha256-a54dd06877efa8e9f0fee0d46e668ee0b2c18948263ebbed005406e14f370171",
       "pdf/README.md": "sha256-b583322417716fd3faaca6a42ea0799fa5e09f63e4dd5e8b471e921016a632e6",
       "pdf/page.d.mts": "sha256-2aff9bcfd72c25067508dd5ed7f43a6c48cb33a8dc42c9de5b4002e76d2b28ee",
@@ -1731,8 +1733,8 @@
       "slides/chunk-IJI2T5X7.bundle.mjs": "sha256-db537b73bd1a6f98e50532a32feef3784119a8411a1b72b02b8ff178515c0ad5",
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
       "slides/chunk-UXKLK3NE.bundle.mjs": "sha256-7689367dc3563be988c7b4a2c32d8e7568cd4b724645f8b14da9b45c48cd856f",
-      "slides/page.mjs": "sha256-2343f9122e45a9b5f53cbd6e4a0ab153a757813ea8dac66ed35a38ba853ab2b6",
-      "slides/slides.bundle.mjs": "sha256-fc604dae0d94bfb26d0f02b38f3be9b7e209dfbba9ca4301e6204da50f7d957b",
+      "slides/page.mjs": "sha256-ff25c78696a4dfb623e2092e0169fbde7cbf77234e9a254f78866ff2aa9e4eae",
+      "slides/slides.bundle.mjs": "sha256-e94387c3e80877d13d54c513ba8eba0769fee2df330bf35e9708b58b9e99bdf3",
       "slides/styles.css": "sha256-dda8f053c7ac382a82fb75227c13623ac0c71a081429262e577b9d4cb59e943b",
       "spreadsheets/copy.mjs": "sha256-122fe46f60e4815dbb9518fc63081c450a98ecd1965209b039f6b2ba5cce20cf",
       "spreadsheets/fragment.mjs": "sha256-baa1eccbbdf614b81adc508d7459d26c52a7025daf496902f17e2daed637a529",
@@ -1763,6 +1765,7 @@
       "tools/doc-trash.mjs": "sha256-7f239181728b51d6662976aabaace21841f2905cbad8e629c0d9cb4e61438eaa",
       "tools/doc-undo.mjs": "sha256-779a324e4567c990c590e8ee93949bb65b9b070dfb22bcc4ef9d54890e381a7e",
       "tools/document.mjs": "sha256-2abbc360443450603630ae0d48d381b41169276d532f766915d96f0774bb80e0",
+      "tools/file-frame.mjs": "sha256-aca84d9538494391f9cf2d6ff234c921a16907ebe425295a58809186c25b1f5f",
       "tools/linked-notes.mjs": "sha256-9b64a0b0e9ac6c5c92a32d865baf0caaf6373142d69ca292297d78f3bd830b69",
       "tools/list-docs.mjs": "sha256-06a70df46cfea53447f90e70c9e82fbed404e73bcc956e57308eb6718ec0874c",
       "tools/list-spreadsheets.mjs": "sha256-6baa23850b4a22c12617880d0b9560d8e8e3cbc12d8bb46b3c37b28a4b52dcff",
@@ -1777,6 +1780,8 @@
       "tools/note-search.mjs": "sha256-cb3785291e9db315ee06ce9f6339f35e897bccc767cbe09d4c2be51ce2c17587",
       "tools/note-update.mjs": "sha256-cf6a5a052536ab95f46758bf649e479f7e88dcab4f67139fc25e93d68115e682",
       "tools/office-export.mjs": "sha256-942e539fe2fe107e1ac7043ebbd264b42c817dc614971b91f518383300a77d1b",
+      "tools/open-files.mjs": "sha256-7ed9bb87f7c8718eecca7d9d5095d5c3d12611fcaf177e78adee50d29d317f6e",
+      "tools/permanent-row-delete.mjs": "sha256-eb89a3e17a664df854b58357745799cf3677f1ce72a95837f479184d4b2af483",
       "tools/sheet-add-chart.mjs": "sha256-93c46a2c454005e8953fa524702e7201aa6d09eb7e2769ae704f2ef77ecff036",
       "tools/sheet-add-image.mjs": "sha256-f933f34126208c0e7088d31e98cce6078afc5e5fb2673c5f95c7369c671f9bb9",
       "tools/sheet-add-rows.mjs": "sha256-05fd5cbdb1a639ce3df6202214ecddaba1b3c3574a847800e33abecfa6d50298",
@@ -1816,14 +1821,16 @@
       "tools/stickies-to-todo.mjs": "sha256-363ab6f39fbc0b13ac5706ce5b2c9d0a7237598b459b846ba0e16a24a54ddaec",
       "tools/stickies-unpin.mjs": "sha256-8ecb1e03ad55b2b05c94bc8d2082bd33da631040caaa0075c9edb3d7e7b1b581",
       "tools/stickies-update.mjs": "sha256-588bd6c09f47fa9f1f7accb98bfaa6e16c6fba3047fbf65c18ba18fea4619510",
-      "ui/copy.mjs": "sha256-9dc735c44ecd58881fbe3e3414d094d8f301f38f87439f19745133e00ec4dba2",
+      "tools/view-file.mjs": "sha256-dc3f2993e67fcc7f46087ed1b520a4cf0ccf94cae18d4690b807ee3fd6014358",
+      "ui/copy.mjs": "sha256-b80500c0632ae53dbb51e2718fe200007f1470bf45a97f29eb93b7014e4458d0",
       "ui/file-controls.mjs": "sha256-fed2f923f67391bf314899e0b8c21d07387504d481ef78e978ecc730683d8268",
-      "ui/file-list.mjs": "sha256-e6745191989fc8ade86b0744eb6cdea4969afd7de980b7584034a6137b2972ae",
+      "ui/file-frame.mjs": "sha256-9335bc60b2c416731d11c28858da00b73977ddac13d6f6604423d13783e0e946",
+      "ui/file-list.mjs": "sha256-2228df5a5e574744c95eb93f14715f7e57ba862e8327b18c7fa39384f6a9613a",
       "ui/file-row.mjs": "sha256-498ca5bd1f54e335493c786ae6a5cc708fa2458581f7a252f07aafae9bc24a07",
-      "ui/office-built.html": "sha256-9aa30d0ad7a64dff2e9c7b2883ed97cf50d833a9aeb72533eceda7d0c3dd424e",
-      "ui/office.html": "sha256-3c839bf2d3bd8116dc851b469d5361ec391f8f2d4df9553bfa1f0128791f03d8",
-      "ui/office.mjs": "sha256-687a2ae91225d8d5fc22470e0f28f3b81843966a6dcd236e2d3667302874f148",
-      "ui/styles.css": "sha256-9169254bb9299dd5cef3e44ab13cdc1491f50e6901c93c672f17925a4d822247"
+      "ui/office-built.html": "sha256-dcde953d34d35d1f1c939eb076e709d70889c156611fc40c533ef2fc460b6a00",
+      "ui/office.html": "sha256-a6056db16e74ff0b51396cb1db0669aaf5b9d730bce1353e56577bcc92f0b571",
+      "ui/office.mjs": "sha256-ea62324e60ce8ea12ef64285ee92b99d21cb3d89bfd98e2178caeef16d99df19",
+      "ui/styles.css": "sha256-23dc113d2e30bb349ca24b97b5883db735d2b4632d4f1c6331f5ad85a5442990"
     }
   },
   {
@@ -2187,11 +2194,11 @@
     "version": "0.7.58",
     "description": "Create reminders and schedule workspace jobs.",
     "expectedDigests": {
-      "README.md": "sha256-fd4567622fc4f956ecc56fc45216d81d114f1ff224eb91e6dd3b76aaf81ee2b8",
-      "jini-agent-tools.json": "sha256-b362caec08e3dfb287ceb202b87671b50f62e313936c1ad78f95486135575161",
+      "README.md": "sha256-9255f41bd7d17071f59c0db9cbde7dae8c92bc13459d0ebc55f5bf03b945cfd7",
+      "jini-agent-tools.json": "sha256-57dca1bbf5a238190fd44a1d8c8dd9b2af18265a5b744a5774a88903031ced70",
       "jini-calendar-sources.json": "sha256-cd19e8de9bc398dfc0c117d08e7ce8cb76074813ed5b797a99f1bb4ea7d60000",
       "lib/anchors.mjs": "sha256-c7591327dac7f23cb525beade6937efc8bfa4cff0d5f8d8fba0d0e9b48b81e69",
-      "lib/handlers.mjs": "sha256-b8f1ca95c8492d945ab00323db77a795652fcf7c3fab07213bf619e94e66a821",
+      "lib/handlers.mjs": "sha256-d5bbf59ce552b0f26eab7bffa5b2baf9f5ceed00590ac553b7540d4e51831214",
       "lib/tool.mjs": "sha256-ed6b6b4754fe129497bac807d29e1cd0a8f6382db15f12d1360f68cf70eb6d7b",
       "lib/workspace.mjs": "sha256-fc3e1defaa51eccc146423449a0f8f631af63b71acca999137d20948b7b5f99a",
       "notify/README.md": "sha256-eab3353828c20e6fc1f3f6d61f769268c72eeec3122b21019c1c906558ee434e",

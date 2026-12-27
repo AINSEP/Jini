@@ -19,6 +19,9 @@ const AI = [...RANGE, 'agentId', 'model', 'outcome'] as const;
 const PROCESS = [...RANGE, 'roles'] as const;
 
 export const READS: readonly ReadDefinition[] = [
+  { id: 'test_run', path: '/test-runs/evidence', method: 'readTestRun', keys: ['testRunId', 'limit'], required: ['testRunId'] },
+  { id: 'version_comparison', path: '/versions/comparison', method: 'readVersionComparison',
+    keys: ['releaseKind', 'baseline', 'candidate', 'since', 'until', 'minCount'], required: ['releaseKind', 'baseline', 'candidate'] },
   { id: 'timings', path: '/timings', method: 'readTimings', keys: [...TIMING, 'sort', 'minCount', 'activeFailures'] },
   { id: 'timing_examples', path: '/timings/examples', method: 'readExamples', keys: [...LAUNCH, 'kind', 'name'], required: ['kind', 'name'], wrap: 'examples' },
   { id: 'timing_slowest', path: '/timings/slowest', method: 'readSlowest', keys: TIMING, wrap: 'traces' },
@@ -37,6 +40,7 @@ export const READS: readonly ReadDefinition[] = [
   { id: 'warnings', path: '/warnings', method: 'readWarnings', keys: RANGE },
   { id: 'jobs', path: '/jobs', method: 'readJobs', keys: [...RANGE, 'states', 'stuckAfterMs'] },
   { id: 'job_totals', path: '/jobs/totals', method: 'readJobTotals', keys: ['since', 'until', 'appVersion', 'stuckAfterMs', 'activeFailures'] },
+  { id: 'product_usage', path: '/product-usage', method: 'readProductUsage', keys: RANGE },
   { id: 'startup_steps', path: '/startup', method: 'readStartupSteps', keys: [...PROCESS, 'launchId'] },
   { id: 'page_paints', path: '/page-paints', method: 'readPagePaints', keys: RANGE },
   { id: 'page_paint_totals', path: '/page-paints/totals', method: 'readPagePaintTotals', keys: RANGE },

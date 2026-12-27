@@ -9,6 +9,7 @@ import { FloatingMenu } from '@tiptap/react/menus';
 import { libraryImage, type EditorImageSource } from './images.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { addons, type AddonSettings, type MentionNames } from './addons.js';
+import { EndCaret, documentContent, documentHTML } from './end-caret.js';
 import type { DocsChrome } from './menus.js';
 import type { EditorTranslate } from './presentation-types.js';
 import { Columns, Comment, Contents, Footnote, Highlight, PageBreak, PageProperties, PageRegion, ParagraphOptions, Subscript, Superscript } from './word-extensions.js';
@@ -77,12 +78,10 @@ export const noSettings: { current: AddonSettings } = { current: { typography: t
 export function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision, settings = noSettings }: EditorProps) {
   const source = useRef(imageSource);
   source.current = imageSource;
-  // Node ids and heading anchors change the document without changing what is saved.
-  const reported = useRef<string>(undefined);
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ codeBlock: false, link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) || allowLocalLink?.(href) === true } }),
-      Typeface, ParagraphOptions, Subscript, Superscript, Highlight, PageBreak, Columns, PageProperties, PageRegion, Footnote, Contents, Comment, TaskList, TaskItem.configure({ nested: true }),
+      StarterKit.configure({ codeBlock: false, trailingNode: false, link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) || allowLocalLink?.(href) === true } }),
+      EndCaret, Typeface, ParagraphOptions, Subscript, Superscript, Highlight, PageBreak, Columns, PageProperties, PageRegion, Footnote, Contents, Comment, TaskList, TaskItem.configure({ nested: true }),
       libraryImage({ resolve: async (input) => source.current?.resolve(input), embedded: true }),
       ...addons(settings),
     ],
@@ -95,23 +94,22 @@ export function useWordEditor({ html, label, imageSource, allowLocalLink, onChan
         return true;
       },
     },
-    onCreate: ({ editor: live }) => { reported.current = live.getHTML(); },
     onTransaction: ({ transaction }) => { if (transaction.docChanged) revision.current += 1; },
-    onUpdate: ({ editor: live }) => {
-      const next = live.getHTML();
-      if (next === reported.current) return;
-      reported.current = next;
-      onChange(next);
+    onUpdate: ({ editor: live, transaction }) => {
+      // Focus and selection can initialize the caret.
+      // Node ids and heading anchors change the document without changing what is saved.
+      if (!transaction.docChanged) return;
+      const next = documentHTML(live.state.doc);
+      if (next !== documentHTML(transaction.before)) onChange(next);
     },
     onSelectionUpdate: ({ editor: live }) => {
       if (live.view.hasFocus()) onSelection(selectedText(live));
     },
   });
   useEffect(() => {
-    if (!editor || editor.getHTML() === html) return;
+    if (!editor || documentHTML(editor.state.doc) === html) return;
     editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false).setMeta('preventUpdate', true)
       .replaceWith(0, editor.state.doc.content.size, editor.schema.nodeFromJSON(editorJSON(editor, html)).content));
-    reported.current = editor.getHTML();
   }, [editor, html]);
   return editor;
 }
@@ -133,10 +131,11 @@ function editorJSON(editor: Editor, html: string) {
 
 export function useDocumentHandle(handle: Props['handle'], editor: Editor | null, revision: { current: number }) {
   useImperativeHandle<WordProcessorHandle | null, WordProcessorHandle | null>(handle, () => !editor ? null : ({
-    read: () => ({ html: editor.getHTML(), revision: revision.current, selection: selectedText(editor) }),
+    read: () => ({ html: documentHTML(editor.state.doc), revision: revision.current, selection: selectedText(editor) }),
     update: (expected, html) => {
       if (!editor?.isEditable || editor.isDestroyed || revision.current !== expected) return false;
-      const { doc, tr } = editor.state;
+      const { tr } = editor.state;
+      const doc = tr.doc.copy(documentContent(tr.doc));
       const next = editor.schema.nodeFromJSON(editorJSON(editor, html));
       if (doc.eq(next)) return true;
       const { start, tail } = unchangedDocumentBlocks(doc, next);

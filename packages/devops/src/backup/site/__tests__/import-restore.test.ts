@@ -1,3 +1,4 @@
+import { readSiteCopyId } from "../share-preparation.js";
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -98,6 +99,17 @@ describe('stagedImportWarnings', () => {
 });
 
 describe('restoreStagedImport', () => {
+  it('preserves copy identity across restores to different local installations', async () => {
+    const copyId = '15fa9c81-3ad2-42ad-8911-b6395c473d3e';
+    const owner = createImportRestore({ host: host() });
+    const copies = [harness(), harness()];
+    for (const [index, copy] of copies.entries()) {
+      owner.stageVerifiedImport({ root: copy.root, verified: verified({}, { copyId }) });
+      await owner.restoreStagedImport(request(copy, { siteId: 'local-' + index }));
+      expect(await readSiteCopyId({ directory: copy.dir })).toBe(copyId);
+    }
+  });
+
   async function staged(files: Record<string, string>, over: Partial<VerifiedSiteImport> = {}, hostOver: Partial<ImportRestoreHost<string>> = {}) {
     const h = harness();
     const restore = createImportRestore({ host: host(hostOver) });

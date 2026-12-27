@@ -26,6 +26,7 @@ type Page = Scope & { limit: number };
 
 export interface NotificationStore<E extends NotificationEvent> {
   outbox: FencedOutboxPort<E>;
+  purgeTerminal?(input: { before: number; dryRun?: boolean }): number;
   record(input: { event: E; channels: readonly string[]; now: number }): boolean;
   getPreferences(): NotificationPreferences<E['name']> | undefined;
   putPreferences(input: { preferences: NotificationPreferences<E['name']> }): void;

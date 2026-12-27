@@ -1,4 +1,4 @@
-import type { ArchivePlugin } from "./archive-manifest.js";
+import type { ArchiveManifest, ArchivePlugin } from "./archive-manifest.js";
 import { ARCHIVE_DATABASE_PATH as SITE_BACKUP_DATABASE_PATH } from "./archive-manifest.js";
 import { SAVED_KEYS_PATH } from "./saved-keys-port.js";
 import { addCredentialWarning, type CredentialWarning, type CredentialRedactor } from "./credential-warnings.js";
@@ -8,7 +8,7 @@ import type { AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/
 /** The database projection the host sanitizer returns; the full value travels on to `applyShareProjection`. */
 export interface SiteImportProjection { readonly bytes: Buffer; readonly notices?: readonly string[] | undefined; readonly credentialWarnings?: readonly CredentialWarning[] | undefined }
 /** The parsed manifest fields this verifier reads; the host's manifest value is passed through whole. */
-export interface SiteImportManifest { readonly files: unknown; readonly plugins: readonly ArchivePlugin[]; readonly site: { readonly name: string } }
+export interface SiteImportManifest { readonly files: unknown; readonly plugins: readonly ArchivePlugin[]; readonly site: ArchiveManifest["site"] }
 type ScanResult = { manifestBytes: unknown; fileAliases: unknown; directories: unknown; wrapper: unknown };
 type VerifyOptional = { signal?: AbortSignal | undefined; packageFiles?: PackageFileInventory | undefined; bundledImportPluginIds?: ReadonlySet<string> | undefined };
 
@@ -34,6 +34,7 @@ export interface SiteImportVerifierHost {
 export interface VerifiedSiteImport {
   encryptedKeys?: Buffer;
   name: string;
+  copyId?: string | undefined;
   database: Buffer;
   files: Map<string, Buffer>;
   warnings: string[];
@@ -75,7 +76,7 @@ export async function verifySiteImport(required: { archive: Buffer; reader: Agen
   host.checkShareLimits({ files: [...files].map(([path, content]) => ({ path, bytes: content.length })).concat({ path: SITE_BACKUP_DATABASE_PATH, bytes: projection.bytes.length }) });
   const runtimeFiles = new Map([...files].map(([path, bytes]) => [host.archiveToRuntimePath({ path, files }), bytes]));
   const warnings = [...new Set([...(projection.notices ?? []), ...host.editedArchiveWarnings({ units: modified })])];
-  return { name: manifest.site.name.trim(), database: projection.bytes, files: runtimeFiles, warnings, credentialWarnings, modified, plugins, trustedPlugins, ...(encryptedKeys ? { encryptedKeys } : {}) };
+  return { name: manifest.site.name.trim(), copyId: manifest.site.copyId, database: projection.bytes, files: runtimeFiles, warnings, credentialWarnings, modified, plugins, trustedPlugins, ...(encryptedKeys ? { encryptedKeys } : {}) };
 }
 
 /** A manifest digest alone grants nothing: compare the entire shipped package to this build. */

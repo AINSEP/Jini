@@ -267,12 +267,17 @@ confirmation. `stream.first-stdout` marks the first byte, and
 OpenCode's JSON stream can buffer model output, so this measures when Jini
 observes the first output. Hosts can also receive marks through `startupSpanSink`.
 
-On a dev machine with an installed, authenticated OpenCode CLI, run
-`node packages/agent-runtime/scripts/time-opencode.mjs "Reply with exactly: OK"`.
-This runs bare `opencode run` twice in the current directory and prints spawn,
-first stdout, and total elapsed milliseconds for each invocation. The first
-sample is cold relative to the second. Existing CLI and provider caches are
-left in place.
+With an installed OpenCode CLI and access to the selected model, run
+`node packages/agent-runtime/scripts/time-opencode.mjs --model provider/model "Reply with exactly: OK"`.
+This runs bare `opencode run` twice with JSON output and reports spawn, first stdout, first
+provider output and total elapsed milliseconds. Compare `spawnMs` with the daemon's
+`process.spawn` end mark and the two output timestamps with the corresponding stream marks.
+CLI setup frames count toward first stdout. Provider output requires a complete text or tool
+frame, and an invocation that reports a provider error is excluded.
+
+Use the same model, prompt, project contents and CLI version for both launch paths. For a
+cold versus warm comparison, start each path with a separate empty CLI cache and data
+directory, then reuse them for its second run. Use fresh conversations in both runs.
 
 ## Delete approval before execution
 

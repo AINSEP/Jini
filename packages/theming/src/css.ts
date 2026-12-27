@@ -8,6 +8,7 @@ export type Validation = { ok: true; tokens: number } | { ok: false; error: stri
 const fontImport = /^@import[ \t\r\n\f]+(?:url\([ \t\r\n\f]*(['"]?)(https:\/\/[a-zA-Z0-9_+%:;@&=,./?-]+)\1[ \t\r\n\f]*\)|(['"])(https:\/\/[a-zA-Z0-9_+%:;@&=,./?-]+)\3)[ \t\r\n\f]*;/;
 const leadingTrivia = /^(?:[ \t\r\n\f]+|\/\*[\s\S]*?\*\/)*/;
 const selectors: ReadonlySet<string> = new Set([':root', ':root[data-color-scheme="light"]', ':root[data-color-scheme="dark"]']);
+const unsafeCss = /[<\\\u0000-\u0008\u000e-\u001f]/;
 const tokenName = /^--[a-z0-9][a-z0-9-]*$/i;
 const tokenError = 'Theme CSS may only set custom properties (--tokens) inside :root, :root[data-color-scheme="light"] or :root[data-color-scheme="dark"] blocks. Do not use reserved --jini- tokens, !important or resource functions.';
 
@@ -69,7 +70,16 @@ function validDeclaration(declaration: string): boolean {
   if (colon < 0) return false;
   const name = declaration.slice(0, colon).trim();
   const value = declaration.slice(colon + 1).trim();
-  return tokenName.test(name) && !/^--jini-/i.test(name) && !!value && validThemeValue(value);
+  return validThemeTokenName(name) && !!value && validThemeValue(value);
+}
+
+export function validThemeTokenName(name: string): boolean {
+  return tokenName.test(name) && !/^--jini-/i.test(name);
+}
+
+export function validThemeToken(name: string, value: string): boolean {
+  return validThemeTokenName(name) && !!value.trim() && !unsafeCss.test(value)
+    && !value.includes('/*') && themeCssText(value) !== undefined && validThemeValue(value);
 }
 
 function countTokens(rules: string): number {
@@ -113,7 +123,7 @@ export function validateThemeCss(input: string | Uint8Array, options: ThemeCssOp
   const css = themeCssText(input);
   if (css === undefined) return { ok: false, error: 'Theme CSS must be valid UTF-8.' };
   if (!css.trim()) return { ok: false, error: 'Paste or upload a theme.css first.' };
-  if (/[<\\\u0000-\u0008\u000e-\u001f]/.test(css)) return { ok: false, error: tokenError };
+  if (unsafeCss.test(css)) return { ok: false, error: tokenError };
   const tokens = countTokens(splitThemeCss(css, options).rules);
   return tokens ? { ok: true, tokens } : { ok: false, error: tokenError };
 }

@@ -97,12 +97,13 @@ export function createNotificationMigrations<K extends FencedSqlKernel>(
   const step = (id: string, ddl: string, checksum = sourceChecksum({ text: ddl })): MigrationStep<K> => ({
     id, checksum, up: kernel => executeDdl({ kernel, ddl }),
   });
+  const deliveryIndex = (id: string) => step(id, `CREATE INDEX notifications_delivery_event ON ${notificationOutboxTable}(idempotency_key);`);
   const fenced = [
     createSqlFencedOutboxMigration(ports, { id: '0002_fenced_outbox' }),
     createSqlFencedOutboxUncertaintyMigration(ports, { id: '0003_fenced_uncertainty' }),
   ];
   // The standard history must still agree with ledgers created by earlier versions of this entry.
-  if (history === 'standard') return [step('0001_inbox', inboxDdl), ...fenced, step('0004_retry_attempts', retryDdl)];
+  if (history === 'standard') return [step('0001_inbox', inboxDdl), ...fenced, step('0004_retry_attempts', retryDdl), deliveryIndex('0005_delivery_event_index')];
 
   return [
     step('0001_inbox', legacyInboxDdl, legacyInboxChecksum),
@@ -120,5 +121,6 @@ export function createNotificationMigrations<K extends FencedSqlKernel>(
       checksum: sourceChecksum({ text: 'Copy missing legacy notification deliveries with original IDs, state, fences and retry counts.' }),
       up: adoptLegacyDeliveries,
     },
+    deliveryIndex('0006_delivery_event_index'),
   ];
 }

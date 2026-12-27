@@ -109,3 +109,18 @@ describe('request tracking Express adapter', () => {
     } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
   });
 });
+
+it('forwards test labels only when the test host enables correlation', () => {
+  const traceparent = '00-c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2-a1a1a1a1a1a1a1a1-01';
+  const req = { method: 'GET', headers: { traceparent, 'x-observability-test-name': 'save-record' } };
+  const trackRequest = vi.fn();
+  const observability = { trackRequest };
+  const next = vi.fn();
+  createRequestTrackingMiddleware({ observability })(req as never, {} as never, next);
+  createRequestTrackingMiddleware({ observability }, { testRunCorrelation: true })(req as never, {} as never, next);
+  expect(trackRequest.mock.calls).toEqual([
+    [{ method: 'GET', path: 'unmatched' }, { traceparent }],
+    [{ method: 'GET', path: 'unmatched' }, { traceparent, testRunName: 'save-record' }],
+  ]);
+  expect(next).toHaveBeenCalledTimes(2);
+});

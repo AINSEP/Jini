@@ -1,3 +1,5 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
+import { isAbortError } from '@jini-ai/core/text';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { CORE_ERROR_SENTENCES, interpolateSentence } from '@jini-ai/core/errors/sentences';
 import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from '@jini-ai/core/optimistic-concurrency';
@@ -91,8 +93,26 @@ function safeInternalFailure(
   return errorId === UNAVAILABLE_ERROR_ID ? result : stampToolIncident({ result, errorId });
 }
 
+function recordInterruptedFailure(
+  { executionId, err, abortReason }: { executionId: string; err: unknown; abortReason: unknown },
+  { reporter, ownershipOf }: IncidentReporting = {},
+): void {
+  // An abort acknowledgement and an already-recorded nested failure need no new incident.
+  const acknowledged = readTrackerValue({
+    read: () => isAbortError({ error: err }) || err instanceof ReportedToolError || (abortReason !== undefined && err instanceof Error && err.cause === abortReason),
+  });
+  if (err === abortReason || acknowledged) return;
+  recordToolIncident({ executionId, error: err, step: 'Run interrupted tool', ownership: ownershipOf?.(executionId) }, { reporter });
+}
+
+function interruption(timedOut: boolean, aborted: boolean): 'timed-out' | 'cancelled' | undefined {
+  // Expiration aborts the signal too, so retain its more specific terminal status.
+  if (timedOut) return 'timed-out';
+  return aborted ? 'cancelled' : undefined;
+}
+
 type FailureResult = (
-  required: { executionId: string; err: unknown; timedOut: boolean; aborted: boolean },
+  required: { executionId: string; err: unknown; timedOut: boolean; aborted: boolean; abortReason?: unknown },
   optional?: { normalizationNotes?: readonly string[]; guidance?: string },
 ) => ToolExecutionResult;
 
@@ -106,11 +126,15 @@ export function createExecutionFailureResult(
    * Incident copy remains fixed and the audit records the same reference.
    */
   function failureResult(
-    { executionId, err, timedOut, aborted }: { executionId: string; err: unknown; timedOut: boolean; aborted: boolean },
+    { executionId, err, timedOut, aborted, abortReason }: { executionId: string; err: unknown; timedOut: boolean; aborted: boolean; abortReason?: unknown },
     { normalizationNotes = [], guidance = '' }: { normalizationNotes?: readonly string[]; guidance?: string } = {},
   ): ToolExecutionResult {
-    if (timedOut) return terminal({ executionId, status: 'timed-out' });
-    if (aborted) return terminal({ executionId, status: 'cancelled' });
+    const status = interruption(timedOut, aborted);
+    if (status !== undefined) {
+      // Preserve the terminal result while recording an unrelated rejection that raced cancellation.
+      recordInterruptedFailure({ executionId, err, abortReason }, failureReporting);
+      return terminal({ executionId, status });
+    }
     if (err instanceof ReportedToolError) {
       const error = errorMessageOf({ error: err });
       appendEvent(executionId, 'failed', error);

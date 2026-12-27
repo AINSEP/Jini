@@ -311,12 +311,17 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
   }
 }
 
+function kernelStartupSink({ observability }: { observability: RouteErrorPorts['observability'] | undefined }) {
+  // Some route trackers only support active operations and cannot record completed startup steps.
+  return observability?.recordFinished ? createStartupStepRecorder({ port: observability, now: Date.now }) : undefined;
+}
+
 function bindKernelExecutor(
-  { osPorts, hostedRuntime, services, journal, cliIsolation, observability }: {
+  { osPorts, hostedRuntime, services, journal, cliIsolation, errors }: {
     osPorts: KernelOsPorts; hostedRuntime: ReturnType<typeof createKernelAgentRuntime>;
     services: DaemonRunServices; journal: KernelStorageHandles['journal'];
     cliIsolation: NonNullable<Parameters<typeof createAgentExecutor>[1]>['cliIsolation'];
-    observability: RouteErrorPorts['observability'] | undefined;
+    errors: RouteErrorPorts | undefined;
   },
   _optional: Record<string, never> = {},
 ): AgentExecutor {
@@ -328,9 +333,11 @@ function bindKernelExecutor(
   } = configured;
   const binding: AgentRuntimePort = createAgentRuntimeBindings({ runtime: agentRuntime });
   const decorated = bindAgentRuntime?.({ runtime: agentRuntime, binding }, bindingOptions);
-  const startup = startupSpanSink ?? (observability?.recordFinished ? createStartupStepRecorder({ port: observability, now: Date.now }) : undefined);
+  const { reporter, observability } = errors ?? {};
+  const startup = startupSpanSink ?? kernelStartupSink({ observability });
   return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: decorated ?? binding }, {
     ...(startup === undefined ? {} : { startupSpanSink: startup }),
+    ...(reporter === undefined ? {} : { reporter }),
     ...executorOptions, ...(cliIsolation === undefined ? {} : { cliIsolation }), journal, classifyFailure: classifyRunFailureForRetry,
   });
 }
@@ -427,7 +434,7 @@ function bindPersonalCliTools({ options, hostedRuntime, services, journal, sqlit
     closeLiveChats: async input => { await executor.closeLiveChats?.(input); },
   });
   const executor = bindKernelExecutor({
-    osPorts: options.osPorts, hostedRuntime, services, journal, observability: options.errors?.observability,
+    osPorts: options.osPorts, hostedRuntime, services, journal, errors: options.errors,
     cliIsolation: personalCliTools ? () => personalCliTools.get().enabled ? 'inherit-user' : 'app' : configured,
   });
   return { executor, personalCliTools };

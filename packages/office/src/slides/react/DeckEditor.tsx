@@ -1,5 +1,6 @@
-import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useLayoutEffect, type ReactNode } from 'react';
 import { slidesHash, type DeckEditRequest, type presentationFromHash, type SlideDeck } from '../../slides.js';
+import { deckIdFromHash } from '../routes.js';
 import type { DeckDeleteControls } from './deck-delete.js';
 import { DeckFilmstrip } from './DeckFilmstrip.js';
 import { DeckInspector } from './DeckInspector.js';
@@ -22,6 +23,8 @@ export type { OfficeBridge } from './ports.js';
 
 type EditorProps = Pick<DeckDeleteControls, 'onRequestDelete'> & {
   ui: DocumentsUi; id: string; bridge: OfficeBridge;
+  /** Only the routed page owns the browser address. */
+  routeHash?: string | undefined;
   /** The presenter route from `presentationFromHash`, when the address asks for one. */
   presentation?: ReturnType<typeof presentationFromHash> | undefined;
   /** The host's arrangement of the editor parts. Omit it for the default layout. */
@@ -123,11 +126,23 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
   </DeckContext.Provider>;
 }
 
-function OpenDeck({ useDeckHook = useDeck, id, ...props }: EditorProps) {
+function replaceLegacyDeckAddress(hash: string | undefined, deck: SlideDeck | undefined) {
+  // Ignore embeds and reads that finished after the user navigated elsewhere.
+  if (hash === undefined || hash !== window.location.hash || !deck?.slug) return;
+  const address = deckIdFromHash(hash);
+  // Only replace an old ID or alias after the authorized deck read resolved it.
+  if (address === undefined || address === deck.slug) return;
+  const canonical = hash.replace(/^(#\/?slides\/)[^/?]+/u, (_match, prefix: string) => prefix + deck.slug);
+  // Keep the active editor mounted and preserve the presentation suffix and current history entry.
+  window.history.replaceState(window.history.state, '', canonical);
+}
+
+function OpenDeck({ useDeckHook = useDeck, id, routeHash, ...props }: EditorProps) {
   const { ui, bridge } = props;
   const { useT } = ui;
   const t = useT();
   const { deck, error, setWritten } = useDeckHook(ui, bridge.decks, id, 'open');
+  useLayoutEffect(() => replaceLegacyDeckAddress(routeHash, deck), [routeHash, deck]);
   const write = async (request: DeckEditRequest) => {
     const updated = await ui.editDeck(request);
     setWritten(updated);

@@ -80,6 +80,27 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('counts local product events by label, limits the time range, and clears the stored counts', async () => {
+    const { store, reader } = open();
+    store.productAnalytics.identify({ userId: 'private-user', traits: { role: 'viewer' } });
+    await store.productAnalytics.capture({ name: 'panel_opened', userId: 'private-user', properties: { search: 'private query' } });
+    await store.productAnalytics.capture({ name: 'panel_opened', userId: 'another-user' });
+    await store.productAnalytics.capture({ name: 'document.opened', userId: 'another-user' });
+    await store.productAnalytics.capture({ name: 'User entered text', userId: 'another-user' });
+    const end = Date.now();
+
+    expect((await reader.readProductUsage({ since: 0, until: end })).rows).toMatchObject([
+      { name: 'panel_opened', count: 2, sampled: false },
+      { name: 'document.opened', count: 1, sampled: false },
+    ]);
+    expect((await reader.readProductUsage({ since: end + 1, until: end + 2 })).rows).toEqual([]);
+    using trace = openTestTraceDatabase(path);
+    const columns = await trace.db.query({ sql: 'PRAGMA table_info(product_events)' });
+    expect(columns.map(column => column.name)).toEqual(['app', 'scenario', 'commit', 'launch_id', 'at', 'name']);
+    await store.clear({});
+    expect((await reader.readProductUsage({ since: 0, until: end })).rows).toEqual([]);
+  });
+
   it('adds up page speed per page, counting only the views that reported a measure', async () => {
     const { store, reader } = open();
     const paint = (at: number, page: string, largestContentMs: number | null) =>
@@ -518,4 +539,99 @@ it('drops invalid identity attributes while keeping the rest of a span', async (
   using trace = openTestTraceDatabase(path);
   expect(await trace.db.query({ sql: 'SELECT attributes FROM spans' })).toEqual([{ attributes: '{"good":5}' }]);
   expect(store.droppedWrites({})).toBe(0);
+});
+
+it('gives a rare error its own group and occurrences even behind a storm', async () => {
+  const { store } = open();
+  const reader = createTraceObservabilityReader({ path, beforeRead: () => store.flush({}), maxSamples: 2, now: () => NOW });
+  store.recordError({ errorId: 'rare', operation: 'restore', message: 'rare', occurredAt: 100, thrown: new TypeError('rare'), origin: 'server' });
+  for (let i = 0; i < 12; i++) {
+    store.recordError({ errorId: `storm-${i}`, operation: 'save', message: 'repeat', occurredAt: 200 + i, thrown: new Error('repeat'), origin: 'server' });
+  }
+  const groups = await reader.readErrorGroups({ since: 0 });
+  expect(groups.truncated).toBe(false);
+  expect(groups.rows).toMatchObject([
+    { count: 12, firstSeenAt: 200, lastSeenAt: 211, versions: [{ appVersion: null, count: 12 }] },
+    { count: 1, firstSeenAt: 100, lastSeenAt: 100 },
+  ]);
+  expect(await reader.readErrorOccurrences({ since: 0, groupId: groups.rows[1]!.groupId }))
+    .toMatchObject({ rows: [{ errorId: 'rare' }], truncated: false });
+});
+
+it('merges legacy and current occurrences with the same public error group', async () => {
+  const { store, reader } = open();
+  const error = { operation: 'save', message: 'failed' };
+  store.recordError({ ...error, errorId: 'legacy', occurredAt: 100 });
+  store.recordError({ ...error, errorId: 'current', occurredAt: 200, origin: 'server' });
+  const groups = await reader.readErrorGroups({ since: 0 });
+  expect(groups.rows).toMatchObject([{ count: 2, firstSeenAt: 100, lastSeenAt: 200 }]);
+  expect((await reader.readErrorOccurrences({ since: 0, groupId: groups.rows[0]!.groupId })).rows)
+    .toMatchObject([{ errorId: 'current' }, { errorId: 'legacy' }]);
+});
+
+function release(commit: string) {
+  const store = createSqliteTraceStore({
+    open: ({ path: file }) => openTestTraceDatabase(file).db, path, tags: { ...tags, commit },
+  });
+  closers.push(() => store.close({}));
+  return store;
+}
+
+function recordRelease(store: ReturnType<typeof release>, { count, duration, error }: {
+  count: number; duration: number; error: string;
+}): void {
+  for (let index = 0; index < count; index += 1) {
+    const spanId = `span-${index}`;
+    const startedAt = 1_000 + index;
+    store.recordSpan({ spanId, traceId: spanId, parentSpanId: null, kind: 'operation', name: 'load', startedAt });
+    store.finishSpan({ spanId, endedAt: startedAt + duration, outcome: 'succeeded', failed: false });
+  }
+  for (const id of ['first', 'second']) {
+    store.recordError({ errorId: `${error}-${id}`, occurredAt: 1_500, operation: error, message: 'Internal incident detail' });
+  }
+}
+
+it('compares commits, suppresses weak signals, and reads a saved baseline after its records expire', async () => {
+  const baseline = release('previous');
+  const candidate = release('current');
+  recordRelease(baseline, { count: 6, duration: 20, error: 'old' });
+  recordRelease(candidate, { count: 6, duration: 35, error: 'new' });
+  await baseline.flush({});
+  await candidate.flush({});
+  const source = { path, now: () => NOW };
+  const reader = createTraceObservabilityReader(source);
+  const query = { releaseKind: 'commit', baseline: 'previous', candidate: 'current', minCount: 5 } as const;
+  const live = await reader.readVersionComparison(query);
+  expect(live).toMatchObject({
+    baseline: { timingCount: 6, errorCount: 2 }, candidate: { timingCount: 6, errorCount: 2 },
+    slowdowns: [{ baseline: { p95Ms: 20 }, candidate: { p95Ms: 35 } }], newErrors: [{ count: 2 }],
+    baselineSavedAt: null,
+  });
+  expect(await reader.readVersionComparison({ ...query, minCount: 7 })).toMatchObject({ slowdowns: [], newErrors: [] });
+  expect(await baseline.saveVersionBaseline(source, query)).toEqual({ savedAt: NOW });
+
+  // Only retained detail is gone. The next connection must still be able to compare the snapshot.
+  using trace = openTestTraceDatabase(path);
+  await trace.db.exec({ sql: "DELETE FROM spans WHERE \"commit\" = 'previous'; DELETE FROM errors WHERE \"commit\" = 'previous'" });
+  const reopened = createTraceObservabilityReader(source);
+  expect(await reopened.readVersionComparison(query)).toEqual({ ...live, baselineSavedAt: NOW });
+  expect(JSON.stringify(live)).not.toContain('Internal incident detail');
+
+  await baseline.clear({});
+  expect(await reopened.readVersionComparison(query)).toMatchObject({ baselineSavedAt: null, baseline: { timingCount: 0 } });
+});
+
+it('does not flag new errors or save a baseline when the reader cut the sample short', async () => {
+  const baseline = release('previous');
+  const candidate = release('current');
+  recordRelease(baseline, { count: 6, duration: 20, error: 'old' });
+  recordRelease(candidate, { count: 6, duration: 35, error: 'new' });
+  await baseline.flush({});
+  await candidate.flush({});
+  const source = { path, now: () => NOW, maxSamples: 1 };
+  const query = { releaseKind: 'commit', baseline: 'previous', candidate: 'current', minCount: 1 } as const;
+  expect(await createTraceObservabilityReader(source).readVersionComparison(query)).toMatchObject({
+    baseline: { truncated: true }, candidate: { truncated: true }, slowdowns: [], newErrors: [],
+  });
+  await expect(baseline.saveVersionBaseline(source, query)).rejects.toThrow('complete timing data');
 });

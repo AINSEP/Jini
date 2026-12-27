@@ -1,4 +1,4 @@
-export type { Locale, TranslationDict, TranslationVars } from './types.js';
+export type { Locale, LocaleDictionaryLoaders, TranslationDict, TranslationVars } from './types.js';
 export {
   detectInitialLocale,
   resolveSystemLocale,
@@ -17,3 +17,4 @@ export {
   SETTINGS_DIALOG_DICTIONARIES,
 } from './dictionaries/index.js';
 export type { SettingsDialogDict } from './dictionaries/index.js';
+export { settingsDialogFallback, settingsDialogLoaders } from './dictionaries/load.js';

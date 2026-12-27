@@ -214,6 +214,32 @@ const recording = recordPage({ observability: port, page: '/orders/:id' }, { sig
 // recording.moved({ page }) after an in-page move; recording.dispose() and port.dispose() at the end.
 ```
 
+For error activity, create one trail per mounted page and pass the same code-owned catalog to the
+ingress. Mark controls with `data-observability-control="save"`. Page moves use `recording.moved`,
+tracked requests use their registered route pattern, and tracked tool operations use their catalog
+name. A host can also call `activity.record({ kind, label })` before a request or a tool call.
+
+```ts
+import { createBrowserActivity } from '@jini-ai/observability/browser';
+
+const activityLabels = { click: ['save'], page: ['/orders/:id'], request: ['/api/orders/:id'], tool: ['orders.save'] };
+const activity = createBrowserActivity({ labels: activityLabels });
+const port = createBrowserObservabilityPort({ path: '/api/observability/browser' }, { activity });
+const recording = recordPage({ observability: port, page: '/orders/:id' }, { signals: port, activity });
+// Set ingest.activityLabels to the same catalog when mounting the server routes.
+```
+
+Each error takes a snapshot of the last 12 steps within one minute. The local error details show the
+steps as ordered activity attributes. The trail carries fixed labels and relative times.
+
+Add `data-observability-effect="expected"` to a catalogued control when its current action should
+produce a change. If a click produces no visible mutation, move, tracked request, scroll or focus
+change within 750 ms, the recorder emits a warning. Repeated clicks on that same still-inactive
+control in the window emit one repeated-click warning. Leave off the effect marker for intentional
+no-ops. Set `clickEffectWindowMs` for slower interactions, and call `recording.changed()` for a
+host-rendered response outside the DOM. Report a slow request's route pattern to the activity trail
+when the request starts so the pending click can settle immediately.
+
 Operation, metric and error attributes keep only measurement values or short labels. Fields for
 content, contact details and cost are discarded with a diagnostic. Generic conversation and session
 identifiers are replaced with an alias. The browser uses the page origin as its default alias scope,
@@ -468,3 +494,59 @@ vocabulary (payload kind, IPC channel, bridge) and swallows bridge failures. Opt
 `maxMessageLength`/`maxStackLength`/`rejectionFallback` override the 1000/8000/"Unhandled rejection"
 defaults. The host's renderer boot module calls it once before the UI mounts and keeps the teardown
 for tests.
+
+### Comparing releases
+
+Open **Compare releases** or use the `observability_compare_versions` tool. Compare
+version labels recorded at startup or the exact commit tags supplied to the trace
+store. A slowdown needs at least 20 observations per operation in each release by
+default, with P95 increasing by both 20% and at least 5 ms. A new error group needs
+at least two occurrences and enough timing observations in each release. The
+minimum observation count can be changed in the comparison form or tool. Shorten
+the range when a report says its data was truncated.
+
+**Save or replace baseline** snapshots the selected range's aggregate counts and
+percentiles. The local reader offers the write through a write-authorized route.
+For HTTP page data, enable `saveBaseline` in `createObservabilityClient` only
+where the host offers the write. A saved baseline keeps its original time range
+and survives automatic age and size pruning. An explicit clear can remove it.
+
+### Checking observability in a browser test
+
+In the test server, enable `testRunCorrelation` on the daemon configuration or
+request tracking middleware and, if used, the browser observability ingress.
+Enable database query recording in the test store if the test checks successful
+queries. Keep the test name a fixed identifier without test data.
+
+For each test, call `createObservabilityTestRun({ testName })`. Use its
+`wrapFetch(fetch)` for same-origin app and telemetry requests, or use its
+`headers()` in the browser runner to attach fresh request headers. When using
+runner headers for navigation, apply them to the app's origin only. Wait for the
+work to finish and flush browser telemetry before reading
+`data.readTestRun({ testRunId })` through the authorized observability client using its regular fetch.
+`assertObservabilityTestRun(report, { testRunId, testName, records })` rejects
+unexpected failures, missing expected records, and results over a specified
+duration budget. Set each expected record's kind, name, count and optional
+`maxDurationMs` from the path under test. Give parallel tests separate run IDs.
+
+
+### Health checks and alerts
+
+Run `createHealthMonitor` from the Node entry in a separate process or monitoring service and
+schedule calls to `poll()`. Pass `httpHealthProbe` the application's liveness URL and provide an
+`alert` port that delivers to the destination your host chose. Concurrent polls share one sample.
+An outage or error jump alerts once until it clears. Lost records alert on increases above the first
+sample, with a lower counter starting a new baseline. Delivery failures are returned to the caller
+and retried on subsequent polls if the condition persists.
+
+To monitor error jumps and lost records, give the monitor a `readSignals` port. The server entry's
+`readRecorderHealthSignals` reads the two equal error windows and loss counter from a recorder.
+Expose these counts through your host's authenticated monitoring transport. By default each error
+window is five minutes, and a jump requires at least ten errors and three times the prior count.
+Probe, sampling, and delivery each have a five-second timeout by default. The host can override
+these defaults in the monitor options.
+
+The local Node preset's existing readiness route accepts host-owned `health.aiRuntime` and
+`health.recorder` checks alongside the SQLite and shutdown checks. Supply a lightweight check
+against the runtime and a recorder check such as reading the configured recorder's `recording`
+status. The readiness response contains check names and booleans.
