@@ -1,0 +1,1 @@
+{"name": "Roles and policies", "summary": "Create roles and set the permissions each policy grants.", "viewsFrom": {"file": "Roles.hooks.tsx", "export": "ROLES_TAB_IDS"}}

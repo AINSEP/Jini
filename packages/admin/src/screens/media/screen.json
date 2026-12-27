@@ -1,0 +1,1 @@
+{"name": "Media", "summary": "Upload, browse, edit and delete images and videos in the media library.", "viewsFrom": {"file": "hooks/use-media-tabs.hooks.ts", "export": "MEDIA_TABS"}}

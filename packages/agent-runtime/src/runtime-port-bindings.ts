@@ -15,7 +15,8 @@ import {
 } from './claude-filesystem-policy.js';
 import { createClaudeStreamHandler } from './claude-stream-handler.js';
 import { modelIdentityKind } from './core/model-discovery-shared.js';
-import { ensureAgentCapabilities } from './detection.js';
+import { CAPABILITY_PROBE_TIMEOUT_MS } from './capability-probe-failure.js';
+import { capabilityProbeFailureFor, ensureAgentCapabilities } from './detection.js';
 import { startupFailureMessage } from './diagnostics.js';
 import type { CodexDefOptions } from './defs/codex/options.js';
 import { createCodexSessionStore, type CodexSessionStore } from './defs/codex/session-store.js';
@@ -47,6 +48,10 @@ function bindDefs({ runtime }: { runtime: NativeAgentRuntime }, { codex }: { cod
     get: ({ id }: { id: string }) => codex && id === 'codex' ? runtime.getAgentDef({ id }, { codex }) : runtime.getAgentDef({ id }),
     bind: ({ def }: { def: RuntimeAgentDef }) => bindRuntimeAgentDef({ def, state }, { codex: codex ?? runtime.codex }),
     capabilities: ({ defId }: { defId: string }) => state.capabilities.get(defId),
+    capabilityProbeFailure: ({ defId }: { defId: string }) => {
+      const failure = capabilityProbeFailureFor({ state, defId });
+      return failure && { ...failure, timeoutMs: CAPABILITY_PROBE_TIMEOUT_MS };
+    },
     // A run is waiting on these, so this agent's probes go ahead of every other agent's.
     ensureCapabilities: (required: { def: RuntimeAgentDef; launchPath: string; env: RuntimeEnv }) =>
       withAgentTurn({ agentId: required.def.id, work: () => ensureAgentCapabilities(required, { state }) }),
