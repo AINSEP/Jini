@@ -343,3 +343,15 @@ workbooks), `createSheets` (file and query operations), and
 Cell count, text and formula length, query and save result rows, and SQL
 length have no default Office limits.
 Limit errors use `invalid-range` and name the setting and its configured value.
+
+### Electron upgrade checks
+
+Build the Office package and run `tests/smoke-electron-capture.mjs` with the
+Electron binary pinned by the desktop host. Run it on a display or a virtual
+display in Cloud. The check starts Electron and verifies both an offscreen
+slide image and PDF output. Electron 44 and later require macOS 13 or later.
+
+Before landing an Electron upgrade in a desktop host, build the packaged
+application and smoke-test its launch in Cloud CI. The render check exercises
+the shared capture adapter. The packaged launch checks the host's own
+dependencies and runtime wiring.
