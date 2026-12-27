@@ -60,8 +60,7 @@ export function augmentPromptWithImageAttachments({ prompt, imagePaths }: { read
     `${prompt}\n\n---\n` +
     `The user attached the following image ${plural ? 'file' : 'files'} to this message. ` +
     `${plural ? 'It is a' : 'These are'} real file${plural ? '' : 's'} on disk — read ${plural ? 'it' : 'each one'} ` +
-    `with the host attachment/image tool first, or your native Read/image tool for this supplied path. ` +
-    `Never use Bash, a shell command or a script to inspect attachments:\n${list}`
+    `with the host attachment/image tool first, or your native Read/image tool for this supplied path:\n${list}`
   );
 }
 
