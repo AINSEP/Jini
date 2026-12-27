@@ -229,7 +229,11 @@ function showCreate(view) {
 
 function bindView(view) {
   view.run = command => { void run(view, command); };
-  view.openFile = row => { void view.open(view.piece, 'editor', { ref: fileRef(row) }); };
+  view.openFile = row => {
+    const ref = fileRef(row);
+    if (view.openNamedFile) return void view.openNamedFile({ piece: view.piece, view: 'editor', ref, title: row.title });
+    void view.open(view.piece, 'editor', { ref });
+  };
   view.startRename = row => {
     view.renaming = fileRef(row);
     view.draft = undefined;
@@ -262,9 +266,23 @@ function chooseMode(view, mode) {
   view.rows = view.renaming = view.draft = view.actionFailure = view.message = undefined;
   for (const [key, node] of Object.entries(view.filters)) node.setAttribute('aria-pressed', String(key === mode));
   view.createSlot.replaceChildren();
-  if (view.newButton) view.newButton.hidden = mode === 'trash';
+  for (const control of view.createControls) control.hidden = mode === 'trash';
   render(view);
   void load(view);
+}
+
+function attachCreateControls(view, context, bar) {
+  if (view.actions.create) {
+    view.newButton = newButton(view, () => showCreate(view));
+    view.createControls.push(view.newButton);
+    bar.append(view.newButton);
+  }
+  const [importButton, importInput] = context.importPicker?.(context, command => run(view, command)) ?? [];
+  if (importButton) {
+    view.createControls.push(importButton);
+    bar.append(importButton, importInput);
+  }
+  for (const control of view.createControls) control.hidden = view.trash;
 }
 
 /**
@@ -280,16 +298,13 @@ export async function mountFileList(context, options) {
   const { search, query: alias, trash, ...base } = query;
   const view = { root, signal, t, open, locale, piece, kind, list, actions, canChange, query: base,
     mode: trash ? 'trash' : 'all', search: search ?? alias ?? '', busy: false,
+    openNamedFile: context.openFile, createControls: [],
     get trash() { return this.mode === 'trash'; } };
   bindView(view);
   const page = element(root, 'div', 'jini-office-file-list');
   const { bar, input } = toolbar(view, mode => chooseMode(view, mode));
   view.searchInput = input;
-  if (actions.create) {
-    view.newButton = newButton(view, () => showCreate(view));
-    view.newButton.hidden = view.trash;
-    bar.append(view.newButton);
-  }
+  attachCreateControls(view, context, bar);
   view.createSlot = element(root, 'div', 'jini-office-create');
   view.notice = element(root, 'p', 'jini-office-notice');
   view.results = element(root, 'div', 'jini-office-results');

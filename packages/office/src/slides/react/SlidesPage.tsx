@@ -83,7 +83,7 @@ function ImportButton({ ui, disabled, receive }: { ui: DocumentsUi; disabled: bo
       event.currentTarget.value = '';
       if (files.length) receive(files);
     }} />
-    <button type="button" className="jini-office-button" disabled={disabled} onClick={() => input.current?.click()}>{t('Import')}</button>
+    <button type="button" className="jini-office-button" disabled={disabled} onClick={() => input.current?.click()}>{t('Import files')}</button>
   </>;
 }
 

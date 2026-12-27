@@ -16,6 +16,27 @@
   border-bottom: var(--jini-office-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-border, var(--jini-border, ButtonBorder));
 }
 
+.jini-office-frame-menu:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--jini-space-2, .5rem);
+  padding-inline: var(--jini-space-3, .75rem);
+}
+
+.jini-office-frame-import {
+  display: flex;
+  align-items: center;
+  gap: var(--jini-space-2, .5rem);
+}
+
+.jini-office-tab.jini-office-file-tab {
+  display: block;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .jini-office-tab {
   flex: none;
   display: inline-flex;

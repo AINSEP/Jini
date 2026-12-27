@@ -81,6 +81,7 @@ export const slidesEs = {
   'Slides': 'Diapositivas',
   'Import': 'Importar',
   'Imported decks: {count}. Omitted charts: {charts}, drawings: {drawings}, pictures: {pictures}.': 'Presentaciones importadas: {count}. Gráficos omitidos: {charts}, dibujos: {drawings}, imágenes: {pictures}.',
+  'Import files': 'Importar archivos',
   'Could not open: {files}': 'No se pudieron abrir: {files}',
   'Hidden slides imported as visible: {count}.': 'Diapositivas ocultas importadas como visibles: {count}.',
   'Tables imported as plain text: {count}.': 'Tablas importadas como texto sin formato: {count}.',

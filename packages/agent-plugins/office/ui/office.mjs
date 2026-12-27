@@ -6,6 +6,7 @@ import exportsPage from '../export/page.mjs';
 import notes from '../notes/page.mjs';
 import stickies from '../stickies/page.mjs';
 import { officeTranslator } from './copy.mjs';
+import { createFileFrame, fileViews, importPicker } from './file-frame.mjs';
 
 const pages = [docs, spreadsheets, slides, pdf, exportsPage, notes, stickies];
 
@@ -34,8 +35,8 @@ function showStatus(root, { code, message }, t) {
 }
 
 function navigation(root, available, t, open) {
-  const nav = element(root, 'nav', 'jini-office-tabs');
-  nav.setAttribute('aria-label', t('Open Office files'));
+  const nav = element(root, 'nav', 'jini-office-frame-menu');
+  nav.setAttribute('aria-label', t('Folders'));
   const tabs = new Map(available.map(({ piece, title }) => {
     const tab = element(root, 'button', 'jini-office-tab', t(title));
     tab.type = 'button';
@@ -53,7 +54,7 @@ async function showPage({ panel, route, load, context, signal }) {
     // A host import can finish after navigation or teardown.
     if (signal.aborted) return;
     panel.replaceChildren();
-    return await adapter.mount({ ...context, root: panel, route, signal });
+    return { close: await adapter.mount({ ...context, root: panel, route, signal }) };
   } catch (error) {
     if (signal.aborted) return;
     const failure = typeof error?.code === 'string' && typeof error.message === 'string'
@@ -62,7 +63,7 @@ async function showPage({ panel, route, load, context, signal }) {
   }
 }
 
-function outlet({ root, tabs, available, loaders, context, slidesContext, saves }) {
+function outlet({ root, tabs, available, loaders, context, slidesContext, saves, selectFile }) {
   let active;
   let destroyed = false;
   function destroy() {
@@ -110,14 +111,17 @@ function outlet({ root, tabs, available, loaders, context, slidesContext, saves 
     active = mounted;
     // Only the Slides adapter receives the host's deck deletion ports.
     const pageContext = piece === 'slides' ? { ...context, ...slidesContext } : context;
-    const close = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...pageContext, open: select, onLeaveSave, guardClose }, saves, signal: controller.signal });
+    const mountedPage = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...pageContext, open: select, openFile: target => select(target.piece, target.view, { ref: target.ref }, target.title), onLeaveSave, guardClose }, saves, signal: controller.signal });
     // A late adapter only owns its detached panel and must release its resources.
-    if (!controller.signal.aborted) mounted.dispose = close;
-    else if (close) void dispose(mounted, close);
+    if (!controller.signal.aborted) {
+      mounted.dispose = mountedPage?.close;
+      mounted.loaded = Boolean(mountedPage);
+    } else if (mountedPage?.close) void dispose(mounted, mountedPage.close);
   }
 
-  async function select(piece, view, params) {
+  async function select(piece, view, params, title) {
     saves.clearNotice();
+    selectFile({ piece, view, params, title });
     for (const [key, tab] of tabs) {
       const selected = key === piece;
       tab.dataset.selected = String(selected);
@@ -126,7 +130,7 @@ function outlet({ root, tabs, available, loaders, context, slidesContext, saves 
     return open(piece, view, params);
   }
   // Closing a page drops its guard with it.
-  return { open: select, guard: () => active?.guard, destroy() { destroyed = true; destroy(); } };
+  return { open: select, loaded: () => Boolean(active?.loaded), guard: () => active?.guard, destroy() { destroyed = true; destroy(); } };
 }
 
 const saveLimitMs = 10_000;
@@ -237,23 +241,33 @@ async function openPage({ panel, load, route, context, saves, signal }) {
 }
 
 export function mountOffice({ root, invoke = unavailableTool }, {
-  locale, translate, loaders = {}, disabledPieces = [], initial = {}, deleteDeck, onRequestDelete, onSaveFailed,
+  locale, translate, loaders = {}, disabledPieces = [], initial = {}, deleteDeck, onRequestDelete, onSaveFailed, importFiles = {},
 } = {}) {
   const resolvedLocale = pageLocale(root, locale);
   const t = officeTranslator({ locale: resolvedLocale, translate });
   const available = pages.filter(({ piece }) => !disabledPieces.includes(piece));
   const content = element(root, 'div', 'jini-office-content');
-  const { nav, tabs } = navigation(root, available, t, (piece) => host.open(piece));
+  const { nav: folders, tabs } = navigation(root, available, t, (piece) => host.open(piece));
+  const lifetime = new root.ownerDocument.defaultView.AbortController();
+  const frame = createFileFrame({ root, t, available, folders, importFiles, signal: lifetime.signal,
+    open: ({ piece, view, params, title }) => host.open(piece, view, params, title) });
   const defaults = invoke === unavailableTool ? {} : { slides: loadSlidesPage };
   const saves = leaveSaves({ root, t, onSaveFailed });
-  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke }, slidesContext: { deleteDeck, onRequestDelete }, saves });
+  const host = outlet({ root: content, tabs, available, loaders: { ...defaults, ...loaders }, context: { locale: resolvedLocale, t, invoke, importFiles, importPicker }, slidesContext: { deleteDeck, onRequestDelete }, saves, selectFile: frame.select });
   const unguard = closeGuard({ view: root.ownerDocument.defaultView, current: host.guard, saves });
   root.setAttribute('aria-label', t('Office'));
-  root.replaceChildren(nav, content);
+  root.replaceChildren(...frame.elements, content);
   return {
     ready: host.open(initial.piece ?? available[0]?.piece, initial.view, initial.params),
     open: host.open,
+    openFiles: frame.state,
+    async view({ piece, ref, title }) {
+      if (lifetime.signal.aborted || !Object.hasOwn(fileViews, piece) || !available.some(page => page.piece === piece)) return false;
+      await host.open(piece, fileViews[piece], { ref }, title);
+      return host.loaded() && frame.state().some(file => file.active && file.piece === piece && file.ref === ref);
+    },
     destroy() {
+      lifetime.abort();
       unguard();
       host.destroy();
       root.replaceChildren();

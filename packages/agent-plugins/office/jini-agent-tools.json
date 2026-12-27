@@ -1785,6 +1785,33 @@
           ]
         }
       }
+    },
+    {
+      "name": "files_open_files",
+      "description": "Read the open Office file tabs.\nUse when: You need to know what files are currently open and which tab is active.\nDon't use when: You need to search the catalog or read a file's contents.\nArguments: None.\nReturns: Open file references, types, titles and active status.\nSide effects: None.\nFails when: The workspace has no connected file view (OFFICE_VIEW_UNAVAILABLE).",
+      "effect": "read",
+      "module": "tools/open-files.mjs",
+      "inputSchema": { "type": "object", "additionalProperties": false, "examples": [{}] },
+      "purpose": "Read the workspace's open Office file tabs.",
+      "metadata": { "title": "Get open Office files", "search": { "keywords": "office file tabs active open", "queries": ["What files do I have open?"] } }
+    },
+    {
+      "name": "files_view",
+      "description": "Open a workspace file in its Office editor or viewer.\nUse when: The user asks to see a specific file on screen.\nDon't use when: You only need to read the file yourself or do not have its reference.\nArguments: The file type and reference from the appropriate workspace catalog or open files listing.\nReturns: Whether the file opened.\nSide effects: Navigates the connected Office view.\nFails when: The workspace has no connected file view (OFFICE_VIEW_UNAVAILABLE) or the file cannot be opened (NOT_FOUND).",
+      "effect": "write",
+      "module": "tools/view-file.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "piece": { "enum": ["docs", "spreadsheets", "slides", "pdf", "notes"] },
+          "ref": { "type": "string", "minLength": 1, "maxLength": 240 }
+        },
+        "required": ["piece", "ref"],
+        "additionalProperties": false,
+        "examples": [{ "piece": "docs", "ref": "meeting-notes" }]
+      },
+      "purpose": "Open a selected file in the connected Office view.",
+      "metadata": { "title": "View an Office file", "search": { "keywords": "office file open view show tab", "queries": ["Open the file on screen."] } }
     }
   ]
 }
