@@ -141,6 +141,20 @@ describe('XLSX export of the new formatting', () => {
     expect(reopened.definedNames.getRanges('BudgetCell').ranges).toEqual(['Budget!$A$3']);
   });
 
+  it('exports a new tab ahead of the imported tabs when moved first', async () => {
+    const source = new ExcelJS.Workbook();
+    source.addWorksheet('Budget').getCell('A1').value = 'budget';
+    source.addWorksheet('Summary').getCell('A1').value = 'summary';
+    const { saved, workbook } = await editImportedWorkbook(source, [
+      { op: 'sheet.add_sheet', name: 'New' },
+      { op: 'sheet.set_range', sheet: 'New', range: 'A1', values: [['new tab']] },
+      { op: 'sheet.manage_sheet', action: 'move', sheet: 'New', position: 0 },
+    ]);
+    expect(saved.workbook.worksheets.map(({ name }) => name)).toEqual(['New', 'Budget', 'Summary']);
+    expect(workbook.worksheets.map(tab => [tab.name, tab.getCell('A1').value]))
+      .toEqual([['New', 'new tab'], ['Budget', 'budget'], ['Summary', 'summary']]);
+  });
+
   it('writes borders, text angle, tab color and hidden tabs, and reads them back', async () => {
     const { workbook, bytes, port } = await exported([
       { op: 'sheet.format', range: 'A1:B2', borders: { sides: 'all', style: 'medium', color: '#ff0000' } },
