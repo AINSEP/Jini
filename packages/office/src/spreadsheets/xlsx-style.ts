@@ -1,5 +1,10 @@
-import type { Alignment, Color, Style } from 'exceljs';
-import type { IColorStyle, IStyleData } from '@univerjs/core';
+import type { Alignment, Border, Borders, Color, Style } from 'exceljs';
+import type { IBorderStyleData, IColorStyle, IStyleData } from '@univerjs/core';
+
+/** Indexed by the grid's border style number. */
+const lineStyles: readonly (Border['style'] | undefined)[] = [undefined, 'thin', 'hair', 'dotted', 'dashed', 'dashDot', 'dashDotDot',
+  'double', 'medium', 'mediumDashed', 'mediumDashDot', 'mediumDashDotDot', 'slantDashDot', 'thick'];
+const borderSides = [['t', 'top'], ['r', 'right'], ['b', 'bottom'], ['l', 'left']] as const;
 
 const horizontal: readonly (Alignment['horizontal'] | undefined)[] = [undefined, 'left', 'center', 'right', 'justify'] as const;
 const vertical = [undefined, 'top', 'middle', 'bottom'] as const;
@@ -34,13 +39,47 @@ function fontToGrid(font: Style['font'] = {}): IStyleData {
   };
 }
 
-export function toGridStyle({ font, fill, alignment = {}, numFmt }: Partial<Style>): IStyleData {
+function bordersToGrid(border: Partial<Borders> = {}): IStyleData['bd'] {
+  const entries = borderSides.flatMap(([key, side]) => {
+    const line = border[side];
+    const s = lineStyles.indexOf(line?.style);
+    return s > 0 ? [[key, { s, cl: gridColor(line?.color) ?? { rgb: '#000000' } }] as const] : [];
+  });
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+function bordersFromGrid(borders: IStyleData['bd'], base: Partial<Borders> = {}) {
+  const lines = borderSides.flatMap(([key, side]) => {
+    const line = borders?.[key] as IBorderStyleData | null | undefined;
+    const style = lineStyles[line?.s ?? 0];
+    const color = excelColor(line?.cl);
+    return style ? [[side, { style, ...(color && { color }) }] as const] : [];
+  });
+  return { ...base, ...Object.fromEntries(lines) };
+}
+
+/** Excel counts text angles counter-clockwise, the grid clockwise. */
+function rotationToGrid({ textRotation }: Partial<Alignment>): IStyleData['tr'] {
+  if (textRotation === 'vertical') return { a: 0, v: 1 };
+  return textRotation ? { a: -textRotation } : undefined;
+}
+
+function rotationFromGrid(rotation: IStyleData['tr']) {
+  if (rotation?.v) return 'vertical' as const;
+  return rotation?.a ? -rotation.a : undefined;
+}
+
+export function toGridStyle({ font, fill, alignment = {}, numFmt, border }: Partial<Style>): IStyleData {
+  const bd = bordersToGrid(border);
+  const tr = rotationToGrid(alignment);
   const bg = solidColor(fill);
   const ht = horizontal.indexOf(alignment.horizontal as (typeof horizontal)[number]);
   const vt = vertical.indexOf(alignment.vertical as (typeof vertical)[number]);
   return {
     ...fontToGrid(font),
     ...(bg && { bg }),
+    ...(bd && { bd }),
+    ...(tr && { tr }),
     ...(ht > 0 && { ht }),
     ...(vt > 0 && { vt }),
     ...(alignment.wrapText && { tb: 3 }),
@@ -54,7 +93,7 @@ function remainingFont(font: Style['font'] = {}) {
 }
 
 function remainingAlignment(alignment: Partial<Alignment> = {}) {
-  const { horizontal: h, vertical: v, wrapText: _wrap, ...rest } = alignment;
+  const { horizontal: h, vertical: v, wrapText: _wrap, textRotation: _rotation, ...rest } = alignment;
   return { ...rest,
     ...(h && !horizontal.some(value => value === h) && { horizontal: h }),
     ...(v && !vertical.some(value => value === v) && { vertical: v }),
@@ -63,12 +102,14 @@ function remainingAlignment(alignment: Partial<Alignment> = {}) {
 
 /** Keep the properties the grid cannot represent, including on copies without a template. */
 export function remainingStyle(source: Partial<Style>): Partial<Style> {
-  const { numFmt: _numFmt, font, alignment, fill, ...rest } = source;
+  const { numFmt: _numFmt, font, alignment, fill, border, ...rest } = source;
+  const { top: _top, right: _right, bottom: _bottom, left: _left, ...nextBorder } = border ?? {};
   const nextFont = remainingFont(font);
   const nextAlignment = remainingAlignment(alignment);
   return {
     ...rest,
     ...(Object.keys(nextFont).length && { font: nextFont }),
+    ...(Object.keys(nextBorder).length && { border: nextBorder }),
     ...(Object.keys(nextAlignment).length && { alignment: nextAlignment }),
     ...(fill && !solidColor(fill) && { fill }),
   };
@@ -91,18 +132,22 @@ function fontFromGrid(style: IStyleData, base?: Style['font']): Style['font'] {
 function excelAlignment(grid: IStyleData, base?: Partial<Alignment>) {
   const h = horizontal[grid.ht ?? 0];
   const v = vertical[grid.vt ?? 0];
-  return { ...base, ...(h && { horizontal: h }), ...(v && { vertical: v }), ...(grid.tb === 3 && { wrapText: true }) };
+  const textRotation = rotationFromGrid(grid.tr);
+  return { ...base, ...(h && { horizontal: h }), ...(v && { vertical: v }), ...(grid.tb === 3 && { wrapText: true }),
+    ...(textRotation !== undefined && { textRotation }) };
 }
 
 export function fromGridStyle({ grid, residual }: { grid: IStyleData; residual: Partial<Style> }): Partial<Style> {
   const fgColor = excelColor(grid.bg);
   const alignment = excelAlignment(grid, residual.alignment);
   const font = fontFromGrid(grid, residual.font);
+  const border = bordersFromGrid(grid.bd, residual.border);
   // ExcelJS shares imported style objects across cells and with rows and columns.
   return structuredClone({
     ...residual,
     ...(Object.keys(alignment).length && { alignment }),
     ...(Object.keys(font).length && { font }),
+    ...(Object.keys(border).length && { border }),
     ...(fgColor && { fill: { type: 'pattern', pattern: 'solid', fgColor } as const }),
     ...(grid.n?.pattern && { numFmt: grid.n.pattern }),
   });

@@ -187,7 +187,10 @@ loaders: {
 ```
 
 Bind `open` and `patch` to the workspace editor service. Optionally supply
-`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. Pass
+`download`, `pick`, `ask`, `select`, and a numeric `mountChart` slot. `mountChart`
+receives `{ container, rows, style }`, where `style` is `bar`, `stacked-bar`, `line`, `area`,
+`pie`, `donut` or `scatter` and each row is `{ name, value }`. A chart with several value
+columns also passes `series` (their names) and gives each row `values`. Pass
 `subscribe(target, changed)` to follow edits made outside the page, such as in the
 assistant chat. Call `changed()` after each one; the page reopens the workbook once
 its own save finishes. `subscribe` may return a teardown callback. Import

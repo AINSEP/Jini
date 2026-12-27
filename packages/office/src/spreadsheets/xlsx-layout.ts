@@ -51,6 +51,18 @@ function tabSizes(tab: Tab, sheet: Worksheet) {
   tab.columnData = columns;
 }
 
+function tabState(tab: Tab, sheet: Worksheet) {
+  if (sheet.state !== 'visible') tab.hidden = 1;
+  const argb = sheet.properties.tabColor?.argb;
+  if (argb) tab.tabColor = `#${argb.slice(-6)}`;
+}
+
+function applyTabState(tab: Tab, sheet: Worksheet) {
+  sheet.state = tab.hidden ? 'hidden' : 'visible';
+  if (tab.tabColor) sheet.properties.tabColor = { argb: `FF${tab.tabColor.slice(1).toUpperCase()}` };
+  else delete (sheet.properties as Partial<Worksheet['properties']>).tabColor;
+}
+
 export function importSizes(grid: Grid, workbook: Workbook) {
   for (const [index, id] of (grid.sheetOrder ?? []).entries()) {
     const sheet = workbook.worksheets[index];
@@ -58,6 +70,7 @@ export function importSizes(grid: Grid, workbook: Workbook) {
     if (!sheet || !tab) continue;
     tab.mergeData = sheet.model.merges.map(mergeRange);
     tabSizes(tab, sheet);
+    tabState(tab, sheet);
   }
 }
 
@@ -212,6 +225,7 @@ export function prepareLayout(grid: Grid, sheet: Worksheet, values: Sheet, hasOr
   return () => {
     applyMerges(tab, sheet, values);
     applySizes(tab, sheet);
+    applyTabState(tab, sheet);
     applyStyles(grid, tab, sheet, origins);
   };
 }
