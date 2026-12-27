@@ -126,7 +126,7 @@ function manifestLook(raw: Record<string, unknown>): PackageResult<Pick<PackageM
     return fail('manifest.json backdrop needs light and dark pictures, each a .webp, .png or .jpg file such as images/day.webp.');
   }
   const layout = readLayout(raw.layout);
-  if (raw.layout !== undefined && !layout) return fail('manifest.json layout can set navigation to "pill" and topbar to "separate".');
+  if (raw.layout !== undefined && !layout) return fail('manifest.json layout can set navigation to "pill" or "docked" and topbar to "separate" or "integrated".');
   return { ok: true, value: { ...(backdrop ? { backdrop } : {}), ...(layout && Object.keys(layout).length ? { layout } : {}) } };
 }
 
