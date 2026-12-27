@@ -4,8 +4,8 @@
  * names tool ids and grants nothing. Every describe and call still goes through the run's own
  * catalog, executor and approval checks.
  */
-import { bearerTokenFromHeader, jsonResponse } from '@jini-ai/core/contracts/server';
-import type { RunScopedCaller, RunScopedCallerResolver } from '../run-credentials.js';
+import { jsonResponse } from '@jini-ai/core/contracts/server';
+import { authorizeRunBearer, type RunScopedCaller, type RunScopedCallerResolver } from '../run-credentials.js';
 import { gated, type DaemonRoute } from './route-table.js';
 
 export const RUN_FEDERATED_TOOLS_PATH = '/api/run-tools/federated';
@@ -18,8 +18,11 @@ export interface RunToolRefreshHttpDeps {
   readonly federatedToolIds: (caller: RunScopedCaller) => readonly string[] | undefined;
 }
 
+// Bearer-scoped tool IDs and refusals are specific to the live run at the time of the request.
+const cacheHeaders = { 'cache-control': 'no-store' };
+
 const refusal = ({ status, code, message }: { readonly status: number; readonly code: string; readonly message: string }): Response =>
-  jsonResponse({ status, body: { error: { code, message } } });
+  jsonResponse({ status, body: { error: { code, message } } }, { headers: cacheHeaders });
 
 /** The run comes from the credential alone: the request has no run or principal to choose.
  * Mount behind the host's daemon gate and let that gate allow this GET for live run credentials.
@@ -29,14 +32,14 @@ export function runToolRefreshRoutes({ runScopedCallers, federatedToolIds }: Run
     route: {
       method: 'GET', path: RUN_FEDERATED_TOOLS_PATH,
       handler: async ({ request }) => {
-        const token = bearerTokenFromHeader({ header: request.headers.get('authorization') ?? undefined });
-        const caller = token ? runScopedCallers.resolveCaller({ token }) : undefined;
-        if (!caller) return refusal({ status: 401, code: 'UNAUTHENTICATED', message: 'a live run credential is required' });
-        const toolIds = federatedToolIds(caller);
+        const decision = authorizeRunBearer({ authorization: request.headers.get('authorization') ?? undefined, runScopedCallers });
+        if (!decision.allowed) return refusal({ status: 401, code: 'UNAUTHENTICATED', message: 'a live run credential is required' });
+        const toolIds = federatedToolIds(decision.caller);
+        // Missing views must never fall back to the host's global list.
         if (toolIds === undefined) return refusal({ status: 404, code: 'NOT_FOUND', message: 'run tool view is unavailable' });
-        return jsonResponse({ status: 200, body: { toolIds: [...toolIds] } });
+        return jsonResponse({ status: 200, body: { toolIds } }, { headers: cacheHeaders });
       },
     },
-    gates: [],
+    gates: [{ name: 'require-auth' }],
   })];
 }

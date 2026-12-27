@@ -927,6 +927,28 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(await titles()).not.toContain(removed.id);
   });
 
+  it('aborts an in-flight refresh descriptor request on client disconnect', async () => {
+    const descriptorRequest = deferred<AbortSignal>();
+    const host = await assembleRunToolHost({ runId: 'run', resolveBaseUrl: () => 'https://daemon.invalid' }, {
+      credential: 'callback', federationRefresh: true, batchToolDescriptors: true,
+      fetchImpl: async (input, init) => {
+        if (String(input).endsWith('/api/run-tools/federated')) return Response.json({ toolIds: ['mcp__live__inspect'] });
+        expect(String(input)).toBe('https://daemon.invalid/api/tools/describe-batch');
+        expect(new Headers(init?.headers).get('authorization')).toBe('Bearer callback');
+        const signal = init!.signal!;
+        descriptorRequest.resolve(signal);
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    });
+    const { runPromise } = await bootWireServer({ ...host.required, ...host.options });
+    const signal = await descriptorRequest.promise;
+    expect(signal.aborted).toBe(false);
+    await closeDown(runPromise);
+    expect(signal.aborted).toBe(true);
+  });
+
   it('keeps a withdrawn tool out of the list when an earlier describe completes', async () => {
     const descriptor = operation({ id: 'mcp__live__inspect' });
     const describing = deferred<void>();

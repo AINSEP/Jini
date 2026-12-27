@@ -125,7 +125,9 @@ function federatedIdsSource({ options, resolveBaseUrl, serverOptions }: Omit<Sta
   options: RunToolHostOptions;
 }): FederatedIdsSource | undefined {
   const { subscribeFederation, federationRefresh } = options;
-  if (subscribeFederation) return (refresh, signal) => subscribeFederation(reports => refresh(admittedToolIds(reports)), signal);
+  if (subscribeFederation) return (refresh, signal) => subscribeFederation(async reports => {
+    await refresh(admittedToolIds(reports));
+  }, signal);
   const headers = serverOptions.authHeaders;
   if (federationRefresh !== true || headers === undefined) return undefined;
   return pollRunFederatedIds({ resolveBaseUrl, headers, fetchImpl: serverOptions.fetchImpl ?? fetch });
@@ -141,20 +143,21 @@ function federationSubscription({ options, resolveBaseUrl, serverOptions }: Omit
   return { subscribeFederatedDescriptors(install, signal) {
     let revision = 0;
     subscribe(async toolIds => {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       revision += 1;
       const current = revision;
       const batch = options.batchToolDescriptors === true && serverOptions.authHeaders !== undefined && toolIds.length > 0;
       let descriptors: readonly ToolDescriptor[];
       try {
-        descriptors = toolIds.length ? await resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }, { batch }) : [];
+        descriptors = toolIds.length ? await resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }, { batch, signal }) : [];
       } catch {
         // The admission snapshot is authoritative even if describing it fails.
         if (!signal.aborted && current === revision) await install([], { keepAdmitted: new Set(toolIds) });
-        return;
+        return false;
       }
       // A slower lookup must not reinstate a connection removed by a newer reload.
       if (!signal.aborted && current === revision) await install(descriptors);
+      return true;
     }, signal);
   } };
 }
@@ -213,13 +216,13 @@ function buildTools({ runId, delegatedGatewayOptions, options }: {
  * The advertised batch route replaces those GETs for bearer-authenticated callbacks.
  */
 async function resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }: StartupToolsInput,
-  { batch = false }: { batch?: boolean } = {},
+  { batch = false, signal }: { batch?: boolean; signal?: AbortSignal } = {},
 ): Promise<readonly ToolDescriptor[]> {
   const ids = [...new Set(toolIds)];
   const ctx = {
     baseUrl: await resolveBaseUrl(),
     fetchImpl: serverOptions.fetchImpl ?? fetch,
-    ...withoutUndefined({ source: { authHeaders: serverOptions.authHeaders, diagnosticToolIds: serverOptions.diagnosticToolIds } }),
+    ...withoutUndefined({ source: { authHeaders: serverOptions.authHeaders, diagnosticToolIds: serverOptions.diagnosticToolIds, signal } }),
   };
   // Large legacy rosters still feed the same exposure budget. Choose the old route before I/O
   // when a roster cannot fit the batch contract, never retry after an auth or descriptor failure.
