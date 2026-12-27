@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { useToolbarFocus } from './roving.hooks.js';
 import { visibleCount } from './fit.js';
 import { ChromeMenu, type ChromeItem } from './menu.js';
@@ -29,26 +29,37 @@ export interface ToolRowProps {
   label: string;
   moreLabel: string;
   moreIcon?: ReactNode;
+  className?: string;
+  /** Controls that stay in view when other tools move into the overflow menu. */
+  trailing?: ReactNode;
+  useToolbarFocusHook?: typeof useToolbarFocus;
+  useToolbarFitHook?: typeof useToolbarFit;
 }
 
 const moreWidth = 40;
 
-/** A toolbar that never wraps. Tools that do not fit move, from the right, into "More tools". */
-export function ToolRow({ items, label, moreLabel, moreIcon = '⋯' }: ToolRowProps) {
-  const { row, onFocus, onKeyDown } = useToolbarFocus();
+function useToolbarFit(row: RefObject<HTMLDivElement | null>, items: readonly ToolItem[]) {
+  const trailing = useRef<HTMLSpanElement>(null);
   // A tool in "More tools" is not in the row to be measured, so each width is remembered.
   const widths = useRef(new Map<string, number>());
   const [available, setAvailable] = useState(Number.POSITIVE_INFINITY);
+  const [reserved, setReserved] = useState(0);
   const [, remeasured] = useState(0);
   useEffect(() => {
     const element = row.current;
     const Resize = element?.ownerDocument.defaultView?.ResizeObserver;
     // Embedded DOM environments may omit resize observation. Keep the full toolbar available.
     if (!element || !Resize) return;
-    const observer = new Resize(([entry]) => setAvailable(entry?.contentRect.width || Number.POSITIVE_INFINITY));
+    const observer = new Resize(entries => {
+      for (const { target, contentRect } of entries) {
+        if (target === element) setAvailable(contentRect.width || Number.POSITIVE_INFINITY);
+        else setReserved(contentRect.width);
+      }
+    });
     observer.observe(element);
+    observer.observe(trailing.current!);
     return () => observer.disconnect();
-  }, []);
+  }, [row]);
   useLayoutEffect(() => {
     let changed = false;
     for (const child of Array.from(row.current?.children ?? [])) {
@@ -60,16 +71,25 @@ export function ToolRow({ items, label, moreLabel, moreIcon = '⋯' }: ToolRowPr
     }
     if (changed) remeasured(version => version + 1);
   });
-  const shown = visibleCount(items.map(item => ({ width: widths.current.get(item.key) ?? 0, separator: item.separator ?? false })), available, moreWidth);
+  const measured = items.map(item => ({ width: widths.current.get(item.key) ?? 0, separator: item.separator ?? false }));
+  return { trailing, shown: visibleCount(measured, Math.max(0, available - reserved), moreWidth) };
+}
+
+/** A toolbar that never wraps. Tools that do not fit move, from the right, into "More tools". */
+export function ToolRow({ items, label, moreLabel, moreIcon = '⋯', className, trailing, useToolbarFocusHook = useToolbarFocus,
+  useToolbarFitHook = useToolbarFit }: ToolRowProps) {
+  const { row, onFocus, onKeyDown } = useToolbarFocusHook();
+  const fit = useToolbarFitHook(row, items);
   const draw = (item: ToolItem) => item.separator
     ? <span key={item.key} data-tool={item.key} className="jini-office-chrome-separator" role="separator" aria-orientation="vertical" />
     : <span key={item.key} data-tool={item.key} className="jini-office-chrome-tool">{item.node}</span>;
-  const rest = items.slice(shown);
+  const rest = items.slice(fit.shown);
   while (rest[0]?.separator) rest.shift();
-  return <div ref={row} className="jini-office-chrome-toolbar" role="toolbar" aria-label={label} onKeyDown={onKeyDown} onFocus={onFocus}>
-    {items.slice(0, shown).map(draw)}
+  return <div ref={row} className={className ? `jini-office-chrome-toolbar ${className}` : "jini-office-chrome-toolbar"} role="toolbar" aria-label={label} onKeyDown={onKeyDown} onFocus={onFocus}>
+    {items.slice(0, fit.shown).map(draw)}
     {rest.length > 0 && <span className="jini-office-chrome-more"><ChromeMenu label={moreLabel} trigger={moreIcon}>
       <div className="jini-office-chrome-overflow">{rest.map(draw)}</div>
     </ChromeMenu></span>}
+    <span ref={fit.trailing} className="jini-office-chrome-end">{trailing}</span>
   </div>;
 }

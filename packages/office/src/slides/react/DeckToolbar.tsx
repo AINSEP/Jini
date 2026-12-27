@@ -52,11 +52,7 @@ export function DeckToolbar({ buttons, menu, children, menuRowButtons, useDeckEd
       <DeckTitle />
       <DeckMenuBar offered={new Set([...ids, ...(shown.menu ?? exportIds)])}>{menuRowButtons}</DeckMenuBar>
     </div>
-    <div className="jini-office-chrome-toolbar jini-office-slide-tools jini-office-slide-actions">
-      <ToolRow label={t('Slide tools')} moreLabel={t('More tools')} items={items} />
-      {trailing.map(button)}
-      {children}
-      <DeckExportMenu items={shown.menu} />
-    </div>
+    <ToolRow className="jini-office-slide-tools jini-office-slide-actions" label={t('Slide tools')} moreLabel={t('More tools')}
+      items={items} trailing={<>{trailing.map(button)}{children}<DeckExportMenu items={shown.menu} /></>} />
   </header>;
 }

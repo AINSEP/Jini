@@ -58,7 +58,7 @@ it('uses a single Tab stop and skips disabled tools when moving across groups', 
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   const toolbar = (disabled = false) => createElement(ToolRow, {
-    label: 'Editor tools', moreLabel: 'More tools', items: [
+    label: 'Editor tools', moreLabel: 'More tools', trailing: createElement(IconButton, { label: 'Present' }), items: [
       { key: 'undo', node: createElement(IconButton, { label: 'Undo' }) },
       { key: 'redo', node: createElement(IconButton, { label: 'Redo', disabled: true }) },
       { key: 'separator', separator: true },
@@ -67,22 +67,26 @@ it('uses a single Tab stop and skips disabled tools when moving across groups', 
   });
   await act(async () => root.render(toolbar()));
   const buttons = Array.from(host.querySelectorAll('button'));
-  const [undo, , insert] = buttons;
+  const [undo, , insert, present] = buttons;
   const tabStops = () => buttons.map(button => button.tabIndex);
   const key = (name: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
   expect(host.querySelector('[role="toolbar"]')?.getAttribute('aria-label')).toBe('Editor tools');
   expect(host.querySelector('[role="separator"]')?.getAttribute('aria-orientation')).toBe('vertical');
-  expect(tabStops()).toEqual([0, -1, -1]);
+  expect(tabStops()).toEqual([0, -1, -1, -1]);
   undo!.focus();
   key('ArrowRight');
   expect(document.activeElement).toBe(insert);
-  expect(tabStops()).toEqual([-1, -1, 0]);
+  expect(tabStops()).toEqual([-1, -1, 0, -1]);
+  key('ArrowRight');
+  expect(document.activeElement).toBe(present);
   key('ArrowRight');
   expect(document.activeElement).toBe(undo);
   key('End');
+  expect(document.activeElement).toBe(present);
+  key('ArrowLeft');
   expect(document.activeElement).toBe(insert);
   await act(async () => root.render(toolbar(true)));
-  expect(tabStops()).toEqual([0, -1, -1]);
+  expect(tabStops()).toEqual([0, -1, -1, -1]);
   await act(async () => root.unmount());
 });
 

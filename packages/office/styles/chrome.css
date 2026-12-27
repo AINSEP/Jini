@@ -13,8 +13,10 @@
 .jini-office-chrome-status { color: var(--jini-muted, GrayText); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; padding: 0 6px; }
 .jini-office-chrome-menu { position: relative; display: inline-flex; }
 .jini-office-chrome-tool, .jini-office-chrome-more { display: inline-flex; flex: none; align-items: center; }
+.jini-office-chrome-end { display: inline-flex; flex: none; align-items: center; gap: var(--jini-space-1, 4px); margin-inline-start: auto; }
 .jini-office-chrome-more { margin-inline-start: auto; }
-.jini-office-chrome-separator { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--jini-border, color-mix(in srgb, CanvasText 14%, transparent)); }
+.jini-office-chrome-more + .jini-office-chrome-end { margin-inline-start: 0; }
+.jini-office-chrome-separator { flex: none; width: 1px; height: 18px; border-inline: 4px solid transparent; background: var(--jini-border) content-box; }
 
 :is(.jini-office-chrome-menu-row, .jini-office-chrome-toolbar) button:is(.jini-office-chrome-text, .jini-office-chrome-icon),
 .jini-office-chrome-panel button.jini-office-chrome-icon {

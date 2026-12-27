@@ -34,7 +34,9 @@ export function useToolbarFocus() {
     const sync = () => { active.current = tabStop(element, active.current); };
     sync();
     // Editors change command availability and move controls into overflow independently of the bar.
-    const observer = new MutationObserver(sync);
+    const Observer = element.ownerDocument.defaultView?.MutationObserver;
+    if (!Observer) return;
+    const observer = new Observer(sync);
     observer.observe(element, { subtree: true, childList: true, attributes: true,
       attributeFilter: ['disabled', 'aria-disabled', 'hidden', 'inert'] });
     return () => observer.disconnect();
@@ -50,8 +52,9 @@ export function useToolbarFocus() {
     const current = list.indexOf(target as HTMLElement);
     if (current < 0) return;
     // Text and selection controls use these keys for their native value and cursor navigation.
-    if (list[current]!.matches('input, select, textarea') && !event.altKey) return;
-    const rtl = getComputedStyle(currentTarget).direction === 'rtl';
+    const nativeControl = list[current]!.matches('input, select, textarea');
+    if (nativeControl !== event.altKey) return;
+    const rtl = currentTarget.ownerDocument.defaultView?.getComputedStyle?.(currentTarget)?.direction === 'rtl';
     event.preventDefault();
     list[destination(event.key, current, list.length, rtl)]!.focus();
   };
