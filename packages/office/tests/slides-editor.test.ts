@@ -1092,6 +1092,8 @@ it('finds passages across slides and replaces them in one undoable edit', async 
   const inputs = dialog().querySelectorAll('input');
   await type(inputs[0]!, 'Plan');
   expect(dialog().querySelector('[role="status"]')?.textContent).toBe('Matching text passages: 2');
+  await act(async () => { dialog().querySelector('form')!.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); });
+  expect(fake.requests).toEqual([]);
   await press(inputs[2]!);
   expect(dialog().querySelector('[role="status"]')?.textContent).toBe('Matching text passages: 1');
   await type(inputs[1]!, 'Schedule');

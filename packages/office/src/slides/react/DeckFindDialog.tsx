@@ -24,13 +24,15 @@ export function DeckFindDialog({ ui, t, editor, write, run, close }: Pick<DeckIn
   });
   return <SlideModal ui={ui} title={title} onClose={close} closeDisabled={pending}>
     <h2>{title}</h2>
-    <form className="jini-office-slide-find" onSubmit={(event) => { event.preventDefault(); void replaceAll(); }}>
+    {/* Enter in a search field must not perform a bulk replacement with the current value. */}
+    <form className="jini-office-slide-find" onSubmit={(event) => event.preventDefault()}>
       <label>{t('Find')}<input value={find} maxLength={500} onChange={(event) => setFind(event.currentTarget.value)} /></label>
       <label>{t('Replace with')}<input value={replace} maxLength={6000} onChange={(event) => setReplace(event.currentTarget.value)} /></label>
       <label className="jini-office-slide-check"><input type="checkbox" checked={matchCase}
         onChange={(event) => setMatchCase(event.currentTarget.checked)} />{t('Match case')}</label>
       <div className="jini-office-slide-actions">
-        <button type="submit" className="jini-office-button is-primary" disabled={locked || !matches.length}>{t('Replace all')}</button>
+        <button type="button" className="jini-office-button is-primary" disabled={locked || !matches.length}
+          onClick={() => void replaceAll()}>{t('Replace all')}</button>
       </div>
     </form>
     {error && <p role="alert">{t(error)}</p>}
