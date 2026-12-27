@@ -99,6 +99,7 @@ export function ensureAgentCapabilities(
   const defId = def.id;
   if (!helpArgs || !capabilityFlags || state.capabilities.has(defId)) return Promise.resolve();
   const key = `${defId}\u0000${launchPath}`;
+  // The shared probe a caller should await, or `undefined` when one has to be started.
   const existing = state.capabilityProbes.get(key);
   if (existing) return existing;
   // Registered before the probe can settle, so a failure always removes its own entry.

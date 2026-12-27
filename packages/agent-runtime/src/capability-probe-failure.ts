@@ -3,7 +3,6 @@
  * first start, a busy machine), so a failure is never evidence about the CLI's flags: they stay
  * unknown, the next run probes again, and the failure is reported to the host.
  */
-import type { RuntimeCapabilityMap } from '@jini-ai/core/contracts/agents';
 import { redactDiagnosticDetail } from '@jini-ai/core/redaction';
 import { isCredentialEnvName } from './provider-env.js';
 
