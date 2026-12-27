@@ -33,7 +33,7 @@ const WINDOWS_RUNTIME_TEMP_LIMIT = 160;
 function canonicalRuntimeTemp(path: string, platform: NodeJS.Platform): boolean {
   if (platform !== 'win32') return /^\/(?:private\/)?var\/tmp\/jini-[a-zA-Z0-9]{6}$/.test(path);
   return path.length <= WINDOWS_RUNTIME_TEMP_LIMIT
-    && /^[a-zA-Z]:\\(?:[^\\/:*?"<>|\x00-\x1f]+\\)*AppData\\Local\\Temp\\jini-[a-zA-Z0-9]{6}$/.test(path);
+    && /^[a-zA-Z]:\\(?:[^\\/:*?"<>|\p{Cc}]+\\)*AppData\\Local\\Temp\\jini-[a-zA-Z0-9]{6}$/u.test(path);
 }
 
 /** A deny hook that passes only while the owner marker exists. Windows uses PowerShell, which is

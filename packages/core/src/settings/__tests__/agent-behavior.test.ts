@@ -3,16 +3,16 @@ import { AGENT_BEHAVIOR_NAMESPACE, readAgentBehaviorSettings, type AgentBehavior
 import { ensureSettingsUiTabDefinitions } from "../ui-tab-definitions.js";
 import { fixture } from "./write-tool-fixture.js";
 
-async function boot(overrides: Parameters<typeof fixture>[1] = {}) {
-  const confirmWrite = "confirmWrite" in overrides ? overrides.confirmWrite : vi.fn(async () => true);
-  const spy = confirmWrite && vi.fn(confirmWrite);
-  const f = fixture([], { ...overrides, confirmWrite: spy });
+/** `answer`: what the human card returns, or "no card" for a host without one. */
+async function boot({ answer = true, replacedList = false }: { answer?: boolean | "no card"; replacedList?: boolean } = {}) {
+  const confirmWrite = vi.fn(async () => answer === true);
+  const f = fixture([], { ...(answer === "no card" ? {} : { confirmWrite }), ...(replacedList ? { confirmationSettings: [] } : {}) });
   let next = 0;
   await ensureSettingsUiTabDefinitions({
     settingsRepo: f.settingsRepo, clock: f.deps.clock, ids: { newId: () => `setting-${++next}` },
     principals: f.deps.principalRepo,
   }, { systemPrincipalId: "00000000-0000-4000-8000-000000000001" });
-  return { ...f, confirmWrite: spy };
+  return { ...f, confirmWrite };
 }
 
 const cases: [AgentBehaviorKey, boolean, boolean][] = [
@@ -41,20 +41,20 @@ test.each(cases)("%s defaults to %s and persists a caller-only tool write", asyn
 const noCard = { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "allowDeleteWithoutApproval" } as const;
 
 test.each([
-  ["the host replaces the confirmation list", { confirmationSettings: [] }, async () => false],
-  ["the user declines the card", {}, async () => false],
-  ["the host has no confirmation card", { confirmationSettings: [] }, undefined],
-])("the assistant can not allow deleting without a card when %s", async (_why, extra, confirmWrite) => {
-  const f = await boot({ ...extra, confirmWrite });
+  ["the host replaces the confirmation list", { answer: false, replacedList: true }, 1],
+  ["the user declines the card", { answer: false }, 1],
+  ["the host has no confirmation card", { answer: "no card" as const, replacedList: true }, 0],
+])("the assistant can not allow deleting without a card when %s", async (_why, host, asked) => {
+  const f = await boot(host);
   await f.call("settings_set_value", { ...noCard, scope: "user", value: true }).catch(() => undefined);
-  if (confirmWrite) expect(f.confirmWrite).toHaveBeenCalledTimes(1);
+  expect(f.confirmWrite).toHaveBeenCalledTimes(asked);
   expect((await readAgentBehaviorSettings({ repo: f.settingsRepo,
     scopeContext: { workspaceId: f.deps.workspaceId, principalId: "caller" },
   })).allowDeleteWithoutApproval).toBe(false);
 });
 
 test.each([[true, true], [false, false]])("lists the no-card switch as protected with a card available: %s", async (canConfirm, writable) => {
-  const f = await boot({ confirmationSettings: [], ...(canConfirm ? {} : { confirmWrite: undefined }) });
+  const f = await boot({ replacedList: true, answer: canConfirm || "no card" });
   expect(await f.call("settings_list_definitions", {})).toMatchObject({
     data: expect.arrayContaining([expect.objectContaining({ ...noCard, confirmationRequired: true, agentWritable: writable })]),
   });
