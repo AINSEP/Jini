@@ -16,6 +16,10 @@ interface SignalTable {
 }
 
 const TABLES = {
+  product_events: {
+    time: 'at',
+    columns: 'at INTEGER NOT NULL, name TEXT NOT NULL',
+  },
   job_runs: {
     time: 'at',
     columns: `job_id TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, queue TEXT, state TEXT NOT NULL,

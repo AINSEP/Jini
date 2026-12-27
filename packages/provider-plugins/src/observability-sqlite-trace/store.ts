@@ -26,6 +26,7 @@ import { combineRules, createEvidenceMasking, traceOf, writeEvidence, type Trace
 import { rewriteError, rewriteSpan } from './stored-evidence.js';
 import { SAME_TAGS, scopeValues } from './scope.js';
 import { errorRecorder } from './error-facts.js';
+import { createLocalProductAnalytics } from './product-events.js';
 import { createSignalSink } from './signal-sink.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
@@ -45,6 +46,7 @@ export interface SqliteTraceStore {
   readonly fatal?: FatalCrashReporter;
   /** Takes job runs, start-up steps, freezes, page paints, samples and run timing. */
   readonly signals?: ObservabilitySignalSink;
+  readonly productAnalytics: ReturnType<typeof createLocalProductAnalytics>;
   recordAiTrace(required: { readonly event: AiTraceEvent }): void;
   turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
   recordSpan(required: SpanStart): void;
@@ -482,6 +484,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const local: LocalTraceStore = {
     ...(fatal === undefined ? {} : { fatal }),
     signals,
+    productAnalytics: createLocalProductAnalytics({ queue, tags: settings.tags, launchId }),
     ...(sampler === undefined ? {} : { samplesResources: true as const }),
     capture,
     errorText,

@@ -10,6 +10,15 @@ import type { RunawayCallKind, RunawayCause } from './runaway.js';
 
 export type { ErrorOrigin };
 
+/** Anonymous product event counts in the requested time range. */
+export interface ProductUsageRow {
+  readonly name: string;
+  readonly count: number;
+  readonly firstSeenAt: number;
+  readonly lastSeenAt: number;
+  readonly sampled: boolean;
+}
+
 /** Which AI did the work. */
 export interface AiIdentity {
   /** The agent or command-line tool that ran, for example a local coding agent's id. */

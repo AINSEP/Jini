@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
-  createNoopObservabilityPort, SLOW_WORK_MS, type LocalTraceOpenOptions, type ObservabilityAdapter,
+  createNoopObservabilityPort, SLOW_WORK_MS, type LocalTraceOpenOptions, type ObservabilityAdapter, type ProductAnalyticsPort,
   type TraceClearRequest, type TraceClearResult, type TraceTimingsReader,
 } from '@jini-ai/core/contracts/observability';
 import type {
@@ -222,6 +222,8 @@ function openLocalTrace(
     }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
     const timings = createTraceObservabilityReader({
       stuck: options.jobStuckLimits,
+      productApp: settings.app,
+      productRecording: options.localProductAnalytics === true,
       path: settings.path,
       open: driver.openReader,
       beforeRead: () => store.flush({}),
@@ -231,6 +233,7 @@ function openLocalTrace(
       // For a crash handler; see `FatalCrashReporter`.
       ...fatalOf(store),
       timings,
+      ...(options.localProductAnalytics === true ? { productAnalytics: store.productAnalytics } : {}),
       signals: store.signals,
       droppedWrites: () => store.droppedWrites({}),
       storedLosses: () => store.storedLosses({}),
@@ -263,6 +266,7 @@ export type AppTraceOptions = Omit<TraceSettingsOptions, 'retention'> & HostDriv
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
 export interface AppTrace extends ObservabilityAdapter {
   aiTraceSink: AiTraceSink;
+  productAnalytics?: ProductAnalyticsPort | undefined;
   /** Empties the trace file, or what is from before a time, and returns the space. The current launch
    * stays recorded. A trace that is off removes nothing; a file that cannot be written rejects. */
   clear(request?: TraceClearRequest): Promise<TraceClearResult>;
@@ -282,7 +286,7 @@ function emptyTimings(): Required<ObservabilityReader> {
   return {
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,
     readResourceSeries: none, readProcessMemory: none, readFreezes: none, readWarnings: none, readJobs: none, readStartupSteps: none, readPagePaints: none,
-    readPagePaintTotals: none,
+    readPagePaintTotals: none, readProductUsage: none,
     readError: async () => ({ row: null, recording: false }),
     readJobTotals: async () => ({
       queued: 0, running: 0, stuck: null, oldestQueuedAt: null,
@@ -308,6 +312,7 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
     aiTraceSink: trace.aiTraceSink,
     clear: (request = {}) => trace.clear(request),
     timings: trace.timings,
+    productAnalytics: trace.productAnalytics,
     signals: trace.signals,
     ...fatalOf(trace),
     // The port contract: dispose never throws. The store has already reported its own failures.

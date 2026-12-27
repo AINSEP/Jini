@@ -14,6 +14,7 @@ import type { PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Warnings } from './warning-panels.js';
 import { WarningSettingsPanel } from './warning-settings.js';
+import { ProductUsage } from './product-usage.js';
 import { Pages, PageViews } from './page-panels.js';
 import { ErrorList, FindError } from './error-panels.js';
 import { ExportStatus } from './export-panels.js';
@@ -129,6 +130,9 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
       ...(warningLimits ? [{ id: 'limits', title: translate('Warning limits'), Panel: WarningSettingsPanel }] : []),
     ] },
     { id: 'startup', label: translate('Start-up'), panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
+    { id: 'product-usage', label: translate('Product usage'), panels: [
+      panel('events', 'Events', 'readProductUsage', ProductUsage),
+    ] },
     { id: 'export', label: translate('Export'), panels: [
       ...(settings ? [{ id: 'settings', title: translate('Settings'), Panel: ExportSettingsPanel }] : []),
       panel('status', 'Status', 'readExportStatus', ExportStatus),

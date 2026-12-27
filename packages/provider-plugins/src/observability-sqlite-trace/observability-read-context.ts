@@ -8,6 +8,8 @@ import { boundedLimit, windowOf, withTraceFile, type Query, type TraceTimingSour
 
 export interface TraceObservabilitySource extends TraceTimingSource {
   stuck?: JobStuckLimits | undefined;
+  productApp?: string;
+  productRecording?: boolean;
 }
 
 export interface ReadContext {

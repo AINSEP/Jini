@@ -24,6 +24,7 @@ export function createDefaultLocalObservability(
   const observability = combineObservabilityPorts({ ports });
   return {
     observability,
+    productAnalytics: local?.productAnalytics,
     // An unavailable driver with no other AI destination uses the existing noop sink.
     aiTraceSink: aiTraceSinks.length === 0 ? noopAiTraceSink : createFanOutAiTraceSink({ sinks: aiTraceSinks }),
     tracker: createTracker({ observability }),

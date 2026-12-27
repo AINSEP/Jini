@@ -462,6 +462,8 @@ export const browserObservabilityBatchBytes = 64 * 1024;
 
 /** Host boundary for an optional local diagnostics store. */
 export interface LocalTraceOpenOptions {
+ /** Opt in to local anonymous event counts. Remote analytics has its own consent. */
+ localProductAnalytics?: boolean;
  path?: string;
  /** `false` keeps every record: no age or size pruning. */
  retention?: { maxAgeMs?: number; maxBytes?: number } | false;
@@ -479,4 +481,4 @@ export interface LocalTraceOpenOptions {
 export type LocalTraceOpener = (
  required: { appName: string; dataDir: string },
  options?: LocalTraceOpenOptions,
-) => { observability: ObservabilityPort; aiTraceSink: AiTraceSink; close(): Promise<void> } | undefined;
+) => { observability: ObservabilityPort; aiTraceSink: AiTraceSink; productAnalytics?: ProductAnalyticsPort; close(): Promise<void> } | undefined;

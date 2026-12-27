@@ -8,7 +8,7 @@ import type {
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
-  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ProcessMemoryRow, ResourceSampleRow, ResourceSeriesRow,
+  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ProcessMemoryRow, ProductUsageRow, ResourceSampleRow, ResourceSeriesRow,
   RunawayWarningRow,
 } from './rows.js';
 import type { JobRunState, ObservabilityProcessRole, ObservabilitySignalSink } from './signals.js';
@@ -119,6 +119,7 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readJobs?: ObservabilityRead<JobsQuery, JobRunRow>;
   /** The backlog. Never count `readJobs` rows for it. */
   readonly readJobTotals?: (query?: JobTotalsQuery) => Promise<JobTotals>;
+  readonly readProductUsage?: ObservabilityRead<ObservabilityQuery, ProductUsageRow>;
   readonly readStartupSteps?: ObservabilityRead<StartupStepsQuery, AppStartupStepRow>;
   readonly readPagePaints?: ObservabilityRead<ObservabilityQuery, PagePaintRow>;
   /** Page speed per page. Never work it out from `readPagePaints` rows, which a row limit cuts. */
