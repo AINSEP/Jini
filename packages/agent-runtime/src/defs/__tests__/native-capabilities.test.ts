@@ -33,3 +33,15 @@ describe('per-run native capability overrides', () => {
       'features.multi_agent=false', 'web_search="disabled"']) expect(args).toContain(override);
   });
 });
+
+it.each([undefined, 'thread'])('preserves the multi-agent denial on current CLI launches (%s)', resumeSessionId => {
+  const runtimeContext = resumeSessionId === undefined ? {} : { resumeSessionId };
+  const cliVersion = 'codex-cli 0.172.0-alpha.2';
+  for (const policy of [{ nativeToolAccess: false }, { nativeCapabilities: { subagents: false } }]) {
+    const args = codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { ...policy, cliVersion }, runtimeContext });
+    expect(args).toContain('features.multi_agent_v2=false');
+  }
+  const old = codexAgentDef.buildArgs({ prompt: '', imagePaths: [] },
+    { options: { cliVersion: 'codex-cli 0.110.0', nativeToolAccess: false }, runtimeContext });
+  expect(old).not.toContain('features.multi_agent_v2=false');
+});
