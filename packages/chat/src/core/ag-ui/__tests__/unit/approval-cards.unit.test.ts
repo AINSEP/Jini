@@ -201,8 +201,9 @@ it('reserves the fourth slot for custom and rejects an over-cap card without tru
 
 it('exposes only scoped pending cards as model context, with no approval tool', () => {
   const registry = registryFixture();
-  registry.parkCard({ ...pause, card: batch });
-  registry.parkCard({ ...pause, card: choice });
+  const detail = { label: 'Message body', value: 'Text for the reviewer' };
+  registry.parkCard({ ...pause, card: { ...batch, items: batch.items.map(item => ({ ...item, detail })) } });
+  registry.parkCard({ ...pause, card: { ...choice, detail } });
   const context = registry.readCardContext(owner);
   expect(context?.description).toBe('Pending user decisions. You may recommend a choice, but only the user can submit it.');
   expect(JSON.parse(context!.value)).toEqual([batch, choice]);

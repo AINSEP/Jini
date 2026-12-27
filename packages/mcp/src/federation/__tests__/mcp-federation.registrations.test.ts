@@ -115,7 +115,11 @@ test.each([
   const session = new InMemoryMcpSession({ tools });
   const { deps } = fakeDeps();
   const config = { ...CONFIG, allowedToolNames: [name], readOnlyRemoteNames: new Set<string>([name]) };
-  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, deps, nativeToolIds: new Set() });
+  const confirmCall = vi.fn(async () => {
+    expect(session.calls).toEqual([]);
+    return { confirmed: true as const };
+  });
+  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, deps: { ...deps, confirmCall }, nativeToolIds: new Set() });
   const registration = registrationFor(registrations, `mcp__${config.connectionId}__${name}`);
   const { id } = registration.descriptor;
   const dispatch = vi.fn(({ input }: { input: unknown }) => registration.handler(toolContext(input)));
@@ -136,8 +140,10 @@ test.each([
     expect(result.structuredContent?.command).not.toHaveProperty("inputExample");
   }
   expect(dispatch).not.toHaveBeenCalled();
+  expect(confirmCall).not.toHaveBeenCalled();
   expect(session.calls).toEqual([]);
   expect(await surface.executeTool(scriptedCall(id, valid))).not.toHaveProperty("isError");
+  expect(confirmCall.mock.calls).toHaveLength(name === "send" || name === "message" ? 1 : 0);
   expect(dispatch).toHaveBeenCalledOnce();
   expect(session.calls).toEqual([{ name, arguments: valid }]);
 });

@@ -61,13 +61,10 @@ import {
 export const TERMINAL_CREATE_TOOL_ID = 'terminal.create';
 
 /**
- * Deny-by-default `ToolPolicy` for `terminal.create`. Matching
- * `db-ops.ts`'s `denyAllDaemonDbPolicy` / `@jini-ai/deploy`'s
- * `denyAllDeployPublishPolicy` precedent: spawning an interactive shell is
- * strictly more dangerous than any of those (it is not one bounded
- * operation but an open-ended session), so a host must explicitly opt in
- * with its own policy rather than getting a working shell spawner for free
- * merely by registering the tool.
+ * Deny-by-default `ToolPolicy` for `terminal.create`. Spawning an interactive
+ * shell is not one bounded operation but an open-ended session, reachable over
+ * HTTP, so a host must explicitly opt in with its own policy rather than
+ * getting a working shell spawner for free merely by registering the tool.
  */
 export const denyAllTerminalCreatePolicy: ToolPolicy = {
   authorize: () => 'deny',

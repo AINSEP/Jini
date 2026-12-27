@@ -10,7 +10,7 @@ export type WindowRead = 'snapshot' | 'screenshot' | 'focus_app' | 'read_clipboa
 async function waitThenRemember(state: CallState, args: unknown, target: ComputerTarget) {
   const { session, signal, capture, handoff } = state;
   const { label, timeoutMs } = computerTools.wait_for.input.parse(args);
-  const result = await waitForLabel({ driver: session.driver, target, label, timeoutMs, signal });
+  const result = await waitForLabel({ driver: session.driver, target, label, timeoutMs, signal, waitThroughProtectedScreens: state.waitThroughProtectedScreens });
   signal.throwIfAborted();
   if (requiresComputerHandoff(result)) return handoff('A protected screen was detected.');
   await capture(target);

@@ -13,15 +13,16 @@
  * Theme tokens, each optional (the clamps keep a theme from making the page unusable):
  *   --shell-tint, --shell-opacity, --shell-blur, --shell-saturate, --shell-brightness,
  *   --shell-gap, --shell-inset-block, --shell-inset-inline, --shell-radius, --shell-border,
- *   --shell-shadow, --float-tint, --float-opacity, --card-sheen, --nav-pill-ink,
+ *   --shell-shadow, --panel-tint, --panel-opacity, --float-tint, --float-opacity, --float-blur,
+ *   --float-shadow, --card-sheen, --nav-pill-ink,
  *   --canvas-from, --canvas-to, --canvas-glow (the gradient; each is --bg when unset)
  *
  * `themeLook` hands each theme token to this sheet as --jini-theming-<name>, so that is the name read here.
  */
 :root:root[data-shell] {
-  --jini-theming-look-filter: blur(clamp(0px, var(--jini-theming-shell-blur, 0px), 40px))
-    saturate(clamp(0.5, var(--jini-theming-shell-saturate, 1), 2)) brightness(clamp(0.4, var(--jini-theming-shell-brightness, 1), 1.5));
-  --jini-theming-look-float-filter: var(--jini-theming-look-filter);
+  --jini-theming-look-filter-color: saturate(clamp(0.5, var(--jini-theming-shell-saturate, 1), 2)) brightness(clamp(0.4, var(--jini-theming-shell-brightness, 1), 1.5));
+  --jini-theming-look-filter: blur(clamp(0px, var(--jini-theming-shell-blur, 0px), 40px)) var(--jini-theming-look-filter-color);
+  --jini-theming-look-float-filter: blur(clamp(0px, var(--jini-theming-float-blur, var(--jini-theming-shell-blur, 0px)), 40px)) var(--jini-theming-look-filter-color);
   --jini-theming-look-gap: clamp(0px, var(--jini-theming-shell-gap, 0px), 40px);
   --jini-theming-look-edge-block: clamp(0px, var(--jini-theming-shell-inset-block, var(--jini-theming-look-gap)), 64px);
   --jini-theming-look-edge-inline: clamp(0px, var(--jini-theming-shell-inset-inline, var(--jini-theming-look-gap)), 160px);
@@ -31,6 +32,8 @@
     linear-gradient(160deg, var(--jini-theming-canvas-from, var(--jini-theming-bg)), var(--jini-theming-canvas-to, var(--jini-theming-bg)));
   --jini-theming-look-app-bg: var(--jini-theming-canvas-image, var(--jini-theming-look-canvas)) center / cover no-repeat fixed var(--jini-theming-bg);
   --jini-theming-look-shell-bg: color-mix(in srgb, var(--jini-theming-shell-tint, var(--jini-theming-bg)) var(--jini-theming-shell-opacity, 100%), transparent);
+  --jini-theming-look-panel-bg: color-mix(in srgb, var(--jini-theming-panel-tint, var(--jini-theming-shell-tint, var(--jini-theming-bg))) var(--jini-theming-panel-opacity, var(--jini-theming-shell-opacity, 100%)), transparent);
+  --jini-theming-look-float-shadow: var(--jini-theming-float-shadow);
   --jini-theme-app-bg: var(--jini-theming-look-app-bg);
   --jini-theme-shell-bg: var(--jini-theming-look-shell-bg);
   --jini-theme-chat-panel: transparent;
@@ -72,7 +75,7 @@
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background: var(--jini-theming-look-shell-bg);
+  background: var(--jini-theming-look-panel-bg);
   -webkit-backdrop-filter: var(--jini-theming-look-filter);
   backdrop-filter: var(--jini-theming-look-filter);
 }
@@ -197,6 +200,7 @@
     --jini-theming-look-filter: none;
     --jini-theming-look-float-filter: none;
     --jini-theming-look-float-fill: var(--jini-theming-float-tint, var(--jini-theming-surface));
+    --jini-theming-look-panel-bg: var(--jini-theming-panel-tint, var(--jini-theming-bg));
     --jini-theming-look-app-bg: var(--jini-theming-bg);
     --jini-theming-look-shell-bg: var(--jini-theming-bg);
   }
@@ -206,6 +210,7 @@
     --jini-theming-look-filter: none;
     --jini-theming-look-float-filter: none;
     --jini-theming-look-float-fill: var(--jini-theming-float-tint, var(--jini-theming-surface));
+    --jini-theming-look-panel-bg: var(--jini-theming-panel-tint, var(--jini-theming-bg));
     --jini-theming-look-app-bg: var(--jini-theming-bg);
     --jini-theming-look-shell-bg: var(--jini-theming-bg);
   }

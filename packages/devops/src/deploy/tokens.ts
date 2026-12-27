@@ -49,7 +49,7 @@ export interface DeployPublishToolInput {
  * run, 'deploy.publish', input, signal)` — never by holding a direct
  * reference to a handler. This plain function remains available to trusted
  * composition code; routes and agents use the registration so they cannot
- * bypass authorization and the audit trail. The registration denies by default.
+ * bypass authorization and the audit trail. By default the registration asks a person before it publishes.
  *
  * @param requiredArgs - Target id, file set, project name and injected bound targets.
  * @param options - Optional metadata and response headers forwarded to the selected target.

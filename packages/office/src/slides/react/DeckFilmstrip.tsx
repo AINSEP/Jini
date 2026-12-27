@@ -20,7 +20,7 @@ export function DeckFilmstrip({ useDeckEditorHook = useDeckEditor, useDeckIntern
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
   const { deck, slide, pending, draft, selectSlide, moveSlideTo } = useDeckEditorHook();
-  const { ui, t, bridge } = useDeckInternalsHook();
+  const { ui, t, bridge, view } = useDeckInternalsHook();
   const { pageEntity, SlideSorter } = ui;
   const [move, setMove] = useState<Move>();
   const designed = isHtmlDeck(deck);
@@ -55,6 +55,7 @@ export function DeckFilmstrip({ useDeckEditorHook = useDeckEditor, useDeckIntern
     await moveSlideTo(id, position);
     setMove(undefined);
   };
+  if (!view.filmstrip) return null;
   return <nav className="jini-office-slide-filmstrip" aria-label={t('Deck slides')}>
     <DeckActionButton id="addSlide" className="jini-office-button is-tonal" />
     {SlideSorter ? <SlideSorter label={t('Deck slides')} disabled={disabled} translate={t}

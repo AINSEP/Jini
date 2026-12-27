@@ -47,7 +47,7 @@ async function alwaysGrantAuthorizes(approvals: FederatedApprovalDeps, request: 
 
 /** Whether a remembered grant lets this call skip its card. A write-shaped call never does. */
 export async function isRemembered({ approvals, request, keys }: { approvals: FederatedApprovalDeps; request: FederatedCallConfirmationRequest; keys: ApprovalContext }, options: FederatedCallConfirmerOptions = {}): Promise<boolean> {
-  if (request.writeShapedInputs.length > 0) return false;
+  if (request.requiresFreshApproval || request.writeShapedInputs.length > 0) return false;
   if (await alwaysGrantAuthorizes(approvals, request, keys, options)) return true;
   // Neither a matching chat grant nor an always grant can authorize permanent deletion.
   if (request.destructive) return false;
@@ -69,7 +69,7 @@ export async function cardOffers({ request, principalId, keys, approvals, option
   request: FederatedCallConfirmationRequest; principalId: string; keys: ApprovalContext;
   approvals: FederatedApprovalDeps | undefined; options: FederatedCallConfirmerOptions;
 }): Promise<FederatedCardOffers> {
-  if (request.destructive || request.writeShapedInputs.length > 0) return { offerChat: false, offerAlways: false };
+  if (request.destructive || request.requiresFreshApproval || request.writeShapedInputs.length > 0) return { offerChat: false, offerAlways: false };
   return { offerChat: keys.chatKey !== undefined, offerAlways: await mayOfferAlways({ principalId, keys, approvals, options }) };
 }
 
@@ -104,7 +104,7 @@ async function persistGrant({ input, grantedAt }: { input: RememberInput; grante
 export async function rememberApproval(input: RememberInput): Promise<void> {
   const { context, request, keys, choice, options } = input;
   // Defense in depth: a forged remember choice must not persist a destructive call's approval.
-  if (request.destructive || request.writeShapedInputs.length > 0) return;
+  if (request.destructive || request.requiresFreshApproval || request.writeShapedInputs.length > 0) return;
   let grantedAt: string;
   try {
     grantedAt = nowIso({ clock: input.approvals.clock });

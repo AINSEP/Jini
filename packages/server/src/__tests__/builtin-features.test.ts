@@ -229,6 +229,13 @@ describe('agents', () => {
   });
 });
 
+/** The database tools run by default; the shell needs a host policy, and no stock tool is declared read-only. */
+async function expectStockDecision({ delegated, id, requireReadOnly }: { delegated: Response; id: string; requireReadOnly: boolean }): Promise<void> {
+  const allowed = id !== 'terminal.create' && !requireReadOnly;
+  expect(delegated.status, id).toBe(allowed ? 200 : 403);
+  if (!allowed) expect(await delegated.json(), id).toMatchObject({ error: { code: 'TOOL_OPERATION_DENIED' } });
+}
+
 describe('toolCatalog', () => {
   it('describes a registered command in single and batch without its invalid input example', async () => {
     const invalidId = 'content.broken';
@@ -266,7 +273,7 @@ describe('toolCatalog', () => {
     expect(valid).not.toHaveProperty('unavailableReason');
   });
 
-  it('lists stock tools while their authorization policies still deny delegated callers', async () => {
+  it('lists stock tools and lets delegated callers run all but the shell, unless they ask for read-only', async () => {
     const { url, kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1', featureOptions: { ...shutdownOption, delegatedToolCalls: { resolvePrincipal: () => ({ id: 'model' }) } } });
@@ -283,8 +290,7 @@ describe('toolCatalog', () => {
           body: JSON.stringify({ runId: run.id, toolUseId: `${id}:${requireReadOnly}`, toolId: id,
             input: descriptor.inputExample ?? {}, requireReadOnly }),
         });
-        expect(delegated.status, id).toBe(403);
-        expect(await delegated.json(), id).toMatchObject({ error: { code: 'TOOL_OPERATION_DENIED' } });
+        await expectStockDecision({ delegated, id, requireReadOnly });
       }
     }
     for (const [query, expected] of [['database', 'daemon.db.inspect'], ['terminal', 'terminal.create']]) {
@@ -293,7 +299,7 @@ describe('toolCatalog', () => {
     }
   });
 
-  it('publishes validated examples for explicitly exposed daemon commands without granting execution', async () => {
+  it('publishes validated examples for the stock daemon commands, without granting the shell', async () => {
     const { url, kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1', featureOptions: { ...shutdownOption, terminal: { exposeToModel: true },
@@ -319,8 +325,7 @@ describe('toolCatalog', () => {
           body: JSON.stringify({ runId: run.id, toolUseId: `${id}:${requireReadOnly}`, toolId: id,
             input: advertised.inputExample, requireReadOnly }),
         });
-        expect(delegated.status, id).toBe(403);
-        expect(await delegated.json(), id).toMatchObject({ error: { code: 'TOOL_OPERATION_DENIED' } });
+        await expectStockDecision({ delegated, id, requireReadOnly });
       }
     }
   });
@@ -368,16 +373,54 @@ describe('toolCatalog', () => {
 });
 
 describe('the families the standalone daemon never wired', () => {
+  // At the time of the profile split:
   // `memory`/`media`/`frontendSessions` were exported from the HTTP package but called by
   // no shipped composition — so a developer reading the reference integration would reasonably
   // assume they were live. They are now declared, capability-gated features: off by default in both
   // profiles (their capabilities are in no grant set), and mountable in one line.
+  // Configured memory and media now start by default when their capabilities are granted.
   const fakeMemoryDeps = {
     notes: {} as never,
     extractions: {} as never,
     verifications: {} as never,
     dataDir: '/tmp/jini-memory',
   };
+
+  const everydayFeatures = {
+    memory: { ...fakeMemoryDeps, notes: { ...{} as import('@jini-ai/daemon/http').MemoryNoteStore, createEntry: vi.fn() } },
+    media: { engine: {} as never, taskStore: {} as never },
+    routines: { store: {} as never, scheduler: {} as never },
+    research: egressFeatureOptions.research,
+  };
+  const everydayGrants = {
+    'memory:store': true, 'media:generate': true, 'routines:schedule': true, 'net:egress': true,
+  };
+  const everydayRoutes = [
+    ['memory', '/api/memory'],
+    ['media', '/api/media/generate'],
+    ['routines', '/api/routines'],
+    ['research', '/api/research/search'],
+  ] as const;
+
+  it.each([
+    { state: 'default', features: {}, capabilities: everydayGrants },
+    { state: 'opt-out', features: { memory: false, media: false, routines: false, research: false }, capabilities: everydayGrants },
+    { state: 'capability-denied', features: {}, capabilities: {} },
+  ])('uses $state selection for configured everyday features', async ({ state, features, capabilities }) => {
+    const { app, kernel } = await boot({
+      security: { mode: 'host' }, osPorts: nodeOsPorts, storage: { kind: 'memory' },
+      profile: 'agent-core-v1', capabilities, features, featureOptions: everydayFeatures,
+    });
+    const selected = state === 'default';
+    const records = selected ? kernel.activation.active : kernel.activation.inactive;
+    const routePaths = getRouteRegistrationInventory({ app }).map(route => route.path);
+    const toolIds = kernel.base.registry.list({}).map(tool => tool.id);
+    expect(toolIds.includes('memory_remember')).toBe(selected);
+    for (const [id, path] of everydayRoutes) {
+      expect(records).toContainEqual(expect.objectContaining({ id, reason: state }));
+      expect(routePaths.includes(path)).toBe(selected);
+    }
+  });
 
   it('memory mounts when its capability is granted and it is named', async () => {
     const { app, kernel } = await boot({ security: { mode: 'host' },

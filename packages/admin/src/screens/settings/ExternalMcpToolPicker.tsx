@@ -12,7 +12,7 @@ import {
   type ToolPickerFilter,
   type VisibleToolRow,
 } from "./ExternalMcpToolPicker.hooks.js";
-import { displayToolDescription, isToolRowLocked, toolPickerFooterLocks, type ToolPickerRow } from "./external-mcp-tool-picker-rules.js";
+import { displayToolDescription, toolPickerFooterLocks, type ToolPickerRow } from "./external-mcp-tool-picker-rules.js";
 import type { UseWiredExternalMcpToolPicker } from "./hooks/use-external-mcp-tool-picker.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
@@ -79,18 +79,16 @@ function ToolPickerRowItem(props: {
   onMayWrite: (remoteName: string, mayWrite: boolean) => void;
 }) {
   const { row, handle, t, productVars, onEnabled, onMayWrite } = props;
-  const locked = isToolRowLocked(row);
   const lockReason = describeToolRowLock({ row, t, productVars });
   const badges = describeToolRowBadges({ row, t });
 
   return (
-    <li className="jini-external-mcp-tool-row" data-locked={locked || undefined}>
+    <li className="jini-external-mcp-tool-row">
       <div className="jini-external-mcp-tool-title">
         <label className="jini-external-mcp-tool-enable">
           <input
             type="checkbox"
             checked={row.enabled}
-            disabled={locked}
             {...agentHandle({ handle }, { role: "checkbox", label: `Enable the tool ${row.remoteName}` })}
             onChange={(event) => onEnabled(row.remoteName, event.target.checked)}
           />
@@ -103,11 +101,8 @@ function ToolPickerRowItem(props: {
         ))}
       </div>
 
-      {/* The write grant — only for a tool that declares it writes (see this file's header). A
-          locked row renders no write control either: its allowlist grant is refused outright, so a
-          write grant on top of it would be doubly meaningless. Sits at the row's right edge so it
-          reads as a second switch on THIS tool, not a stray checkbox under the description. */}
-      {row.writeDeclared && !locked ? (
+      {/* The write grant sits beside its own tool so a person can adjust it independently. */}
+      {row.writeDeclared ? (
         <label className="jini-external-mcp-tool-write">
           <input
             type="checkbox"

@@ -280,7 +280,8 @@ function reopenBinding({ options, expiresAtMs }: { options: ApprovalCardReopenOp
 
 function modelCard({ card }: { card: ApprovalCardRequest }) {
   if (card.kind === 'batch') return { ...card, items: card.items.map(({ id, target, title }) => ({ id, target: title ?? target })) };
-  const { title, summary: _summary, facts: _facts, toolId: _toolId, ...choice } = card;
+  // Presentation details belong to the user's card and may contain the full reviewed content.
+  const { title, summary: _summary, detail: _detail, facts: _facts, toolId: _toolId, ...choice } = card;
   return { ...choice, target: title ?? choice.target };
 }
 

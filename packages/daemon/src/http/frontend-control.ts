@@ -80,7 +80,7 @@ export interface CreateFrontendControlOptions {
   readonly resolveBindToken: (requiredArgs: { readonly request: RunCreateRequest }) => string | undefined;
   /** Authenticated owner of a run's originating surface when session ownership is enabled. */
   readonly resolveBindOwner?: (required: { readonly request: RunCreateRequest }) => FrontendSessionOwner | undefined;
-  /** @default `@jini-ai/daemon`'s `denyAllFrontendCapabilityPolicy` — a host grants access explicitly. */
+  /** Defaults to allowing every call; `@jini-ai/daemon`'s `denyAllFrontendCapabilityPolicy` switches page actions off. */
   readonly policy?: ToolPolicy;
   /** Applied to every registration. Frontend output is untrusted page text; bound it. */
   readonly maxOutputBytes?: number;
@@ -266,7 +266,7 @@ export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOp
       authorize: ctx => {
         // Missing live capability must fail before asking for confirmation or invoking the surface.
         if (!ctx.run || !advertisesTool({ runId: ctx.run.id, toolId: ctx.tool.id })) return 'deny';
-        return options.policy?.authorize(ctx) ?? 'deny';
+        return options.policy?.authorize(ctx) ?? 'allow';
       },
     },
     ...(options.maxOutputBytes !== undefined ? { maxOutputBytes: options.maxOutputBytes } : {}),

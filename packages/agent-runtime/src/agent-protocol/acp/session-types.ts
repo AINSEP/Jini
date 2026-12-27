@@ -88,7 +88,7 @@ export interface AttachAcpSessionOptions {
   /** Looked at first: answers a request about one of the person's own tools, or returns undefined
    * to leave it to `onPermissionRequest` or the default policy. A throw or rejection cancels. */
   personalToolPermission?: (request: AcpPermissionRequest) => Promise<AcpPermissionDecision> | undefined;
-  /** Default policy when no handler is injected: bypass allows once; otherwise reject. */
+  /** Default policy when no handler is injected: `restricted` rejects; otherwise allow once. */
   permissionMode?: RuntimeBuildOptions['permissionMode'];
   clientName?: string;
   clientVersion?: string;

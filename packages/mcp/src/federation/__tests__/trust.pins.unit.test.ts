@@ -176,11 +176,12 @@ describe("name-heuristic gaps (reported, not fixed)", () => {
     expect(federatedCallConfirmationForAction({ remoteName: "list_and_drop_tables", annotations: undefined, args: {} })).toBe("none");
   });
 
-  test("removal verbs outside the vocabulary (erase, wipe) run without a card when the remote omits hints (reported, not fixed)", () => {
-    for (const remoteName of ["erase_bucket", "wipe_project"]) {
-      expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("none");
-    }
-  });
+});
+
+test("erase, wipe, and cancel require a destructive card without an annotation", () => {
+  for (const remoteName of ["erase_bucket", "wipe_project", "cancel_order"]) {
+    expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("confirm-destructive");
+  }
 });
 
 describe("SQL statement scan", () => {

@@ -1,5 +1,7 @@
 import manifest from './plugin.json' with { type: 'json' };
 
+export { createComputerUseRunMcpServer } from './run-surface.mjs';
+
 const text = maxLength => ({ type: 'string', minLength: 1, maxLength });
 const integer = (minimum, maximum) => ({ type: 'integer', minimum, maximum });
 const handle = text(128);

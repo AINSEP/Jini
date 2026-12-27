@@ -164,6 +164,10 @@ function ApprovalDetails({ item, t }: { item: Batch['items'][number] | Choice; t
     {item.summary && item.summary !== itemTitle(item) && <p>{item.summary}</p>}
     {item.facts && item.facts.length > 0 && <dl>{item.facts.map((fact, index) =>
       <div key={index}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>}
+    {item.detail && <div className="jini-approval-detail" role="region" aria-label={item.detail.label} tabIndex={0}>
+      <strong>{item.detail.label}</strong>
+      <div className="jini-approval-detail-value">{item.detail.value}</div>
+    </div>}
     {item.toolId && <details><summary>{t('Technical details')}</summary><code>{item.toolId}</code></details>}
   </>;
 }

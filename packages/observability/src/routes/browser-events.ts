@@ -3,7 +3,7 @@
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { createHash, createHmac } from 'node:crypto';
 import {
-  admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope, browserObservabilityBatchSize, type AgentRunStatus, type OperationAttributes,
+  admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope, browserObservabilityBatchSize, traceIdsFromTraceparent, type TraceIds, type AgentRunStatus, type OperationAttributes,
 } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
@@ -28,7 +28,7 @@ export type TimedBrowserEvent =
   | { type: 'finished'; input: { kind: string; name: string; attributes: OperationAttributes; traceparent?: string }; outcome: { outcome: string; failed: boolean } }
   | { type: 'request'; input: { method: string; path: string }; outcome: { statusCode: number; routePattern: string }; requestId?: string }
   | { type: 'db'; input: { system: string }; outcome: { operation: string; table?: string; error?: string } }
-  | { type: 'outbound'; input: { method: string; url: string }; outcome: { statusCode?: number; error?: string } }
+  | { type: 'outbound'; input: { method: string; url: string }; spanContext?: TraceIds; outcome: { statusCode?: number; error?: string } }
   | { type: 'agent'; input: { runId: string }; options: { traceparent?: string; agentName?: string };
       outcome: { status: AgentRunStatus; error?: string; usage?: { inputTokens?: number; outputTokens?: number } } };
 
@@ -130,6 +130,10 @@ const incidentId: Check<string | undefined> = value => (isIncidentId(value) && v
 
 type EventShape = Check<BrowserEvent>;
 
+// Ignore invalid correlation hints while still accepting the measurement.
+const spanContext: Check<TraceIds | undefined> = value =>
+  traceIdsFromTraceparent({ traceparent: typeof value === 'string' && value.length === 55 ? value : undefined });
+
 function eventShapes(now: () => number, attributes: Check<OperationAttributes>, allowsActivity: ReturnType<typeof activityLabels>): Record<BrowserEvent['type'], EventShape> {
   const type: Check<string> = value => value as string;
   const timed = timing(now);
@@ -148,7 +152,7 @@ function eventShapes(now: () => number, attributes: Check<OperationAttributes>, 
       outcome: fields({ statusCode: finite, routePattern: routeName }), requestId: maybeLabel, timing: maybeTiming,
     }),
     db: shape({ input: fields({ system: label }), outcome: fields({ operation: label, table: maybeLabel, error: maybeLabel }), timing: maybeTiming }),
-    outbound: shape({ input: fields({ method: label, url: label }), outcome: fields({ statusCode: maybeNumber, error: maybeLabel }), timing: maybeTiming }),
+    outbound: shape({ input: fields({ method: label, url: label }), spanContext, outcome: fields({ statusCode: maybeNumber, error: maybeLabel }), timing: maybeTiming }),
     agent: shape({
       input: fields({ runId: label }),
       options: fields({ traceparent: maybeLabel, agentName: maybeLabel }),

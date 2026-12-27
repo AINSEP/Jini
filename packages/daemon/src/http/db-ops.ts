@@ -34,8 +34,9 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  * three routes also keep `requireSameOrigin: true` as a first line of
  * defense (matching `daemon-status.ts`'s shutdown route), but that transport
  * gate is defense in depth, not a substitute for the tool-execution
- * boundary — see {@link denyAllDaemonDbPolicy}'s doc for why the default
- * policy denies every call rather than allowing one.
+ * boundary. The default policy allows the three operations: they report no
+ * stored values, and `vacuum` only compacts the file. A host switches them off
+ * with {@link denyAllDaemonDbPolicy} or a policy of its own.
  */
 import { randomUUID } from 'node:crypto';
 import type { Principal, ToolPolicy, ToolRegistration } from '@jini-ai/core';
@@ -98,18 +99,19 @@ export interface DaemonDbOperations {
 }
 
 /**
- * Deny-by-default `ToolPolicy` shared by all three DB tools — every call is
- * denied, unconditionally, regardless of principal. Matching
- * `@jini-ai/deploy`'s `denyAllDeployPublishPolicy` precedent: a host must
- * explicitly opt in with its own policy (e.g. role-gated, or "same principal
- * that owns the daemon process") rather than getting a working DB inspector
- * for free merely by registering the tools. `inspect`/`verify` disclose
- * internal schema and row-count information; `vacuum` rewrites the database
- * file in place — none of the three has a safe "mostly harmless" default the
- * way a pure read-only, non-sensitive tool might.
+ * A host's off switch for all three DB tools: pass it as `policy` and every call is denied,
+ * regardless of principal. It is not the default.
  */
 export const denyAllDaemonDbPolicy: ToolPolicy = {
   authorize: () => 'deny',
+};
+
+/**
+ * The default. `inspect`/`verify` disclose internal schema names and row counts but no stored
+ * values; `vacuum` rewrites the database file in place without changing its contents.
+ */
+const allowDaemonDbPolicy: ToolPolicy = {
+  authorize: () => 'allow',
 };
 
 export interface CreateDaemonDbToolRegistrationsOptions {
@@ -133,18 +135,18 @@ export interface DaemonDbToolRegistrations {
  * @overallScore 100/100
  */
 export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbToolRegistrationsOptions, optionalArgs: {
-  /** Defaults to {@link denyAllDaemonDbPolicy} — see its doc for why a permissive default was rejected. Applies to all three tools; pass distinct `ToolRegistration.policy` values by registering them individually if a host wants per-operation rules. */
+  /** Defaults to allowing every call; {@link denyAllDaemonDbPolicy} switches the tools off. Applies to all three tools; pass distinct `ToolRegistration.policy` values by registering them individually if a host wants per-operation rules. */
   readonly policy?: ToolPolicy;
   readonly requiresConfirmation?: boolean;
   readonly timeoutMs?: number;
-  /** Include these registrations in model discovery. Authorization still applies. */
-  readonly exposeToModel?: true;
+  /** Shown in model discovery unless `false`, which marks the registrations host-only. Authorization still applies. */
+  readonly exposeToModel?: boolean;
 } = {}
 ): DaemonDbToolRegistrations {
   const { operations } = requiredArgs;
-  const { policy = denyAllDaemonDbPolicy, requiresConfirmation, timeoutMs, exposeToModel } = optionalArgs;
+  const { policy = allowDaemonDbPolicy, requiresConfirmation, timeoutMs, exposeToModel } = optionalArgs;
   const descriptorExtras = {
-    ...(exposeToModel === true ? {} : { metadata: { callerScope: 'host-only' as const } }),
+    ...(exposeToModel === false ? { metadata: { callerScope: 'host-only' as const } } : {}),
     ...(requiresConfirmation !== undefined ? { requiresConfirmation } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   };
@@ -162,7 +164,7 @@ Don't use when: You want to check for SQLite corruption or foreign-key errors �
 Arguments: Takes no arguments (omit input or pass undefined).
 Returns: { kind, location, sizeBytes, schemaVersion, tables, generatedAt } where each entry in tables has { name, rowCount }.
 Side effects: None; read-only inspection (discloses internal schema names, row counts, and file size).
-Fails when: The configured ToolPolicy denies the call (default denyAllDaemonDbPolicy produces executor status 'denied' and HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.inspect() throws ('failed').
+Fails when: A host policy denies the call (executor status 'denied', HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.inspect() throws ('failed').
 Keywords: database status, table row counts, sqlite size. Examples: "How big is the daemon database right now?" / "Show me the tables and row counts in the database."`,
         ...descriptorExtras,
       },
@@ -179,7 +181,7 @@ Don't use when: You only need table counts, schema version, or file size — use
 Arguments: Optional boolean quick (defaults to false for a full integrity_check; set true for a faster quick_check).
 Returns: { ok, mode, issues, elapsedMs, generatedAt } where mode is 'integrity_check' or 'quick_check' and each issue has { kind: 'integrity' | 'foreign_key', message }.
 Side effects: None; read-only verification that does not modify or repair database rows.
-Fails when: The configured ToolPolicy denies the call (default denyAllDaemonDbPolicy produces executor status 'denied' and HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.verify() throws ('failed').
+Fails when: A host policy denies the call (executor status 'denied', HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.verify() throws ('failed').
 Keywords: database integrity, check corruption, foreign key check. Examples: "Check if the daemon database has any corruption." / "Run a quick integrity check on the database."`,
         inputSchema: { type: 'object', additionalProperties: false, properties: { quick: { type: 'boolean' } } },
         inputExample: { quick: true },
@@ -202,7 +204,7 @@ Don't use when: You only want to check current size without modifying the file �
 Arguments: Takes no arguments (omit input or pass undefined).
 Returns: { ok: true, beforeBytes, afterBytes, reclaimedBytes, elapsedMs }.
 Side effects: Rewrites the daemon database file in place to reclaim unused space; does not alter logical table contents or schema.
-Fails when: The configured ToolPolicy denies the call (default denyAllDaemonDbPolicy produces executor status 'denied' and HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.vacuum() throws ('failed').
+Fails when: A host policy denies the call (executor status 'denied', HTTP code TOOL_OPERATION_DENIED), confirmation is refused ('confirmation-denied' / TOOL_OPERATION_DENIED), execution times out or is cancelled ('timed-out' / 'cancelled'), or operations.vacuum() throws ('failed').
 Keywords: compact database, reclaim disk space, sqlite vacuum. Examples: "Shrink the daemon database file to free up space." / "Run vacuum on the database and tell me how much space it freed."`,
         ...descriptorExtras,
       },

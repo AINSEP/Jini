@@ -262,37 +262,48 @@ describe('computeRuntimeContext', () => {
 
 describe('buildAgentBuildArgsOptions', () => {
   it('forwards settingSources, including an empty list (load no settings)', () => {
-    expect(buildAgentBuildArgsOptions({ input: { settingSources: [] }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted',  settingSources: [] });
+    expect(buildAgentBuildArgsOptions({ input: { settingSources: [] }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true, settingSources: [] });
   });
   it('forwards settings verbatim', () => {
-    expect(buildAgentBuildArgsOptions({ input: { settings: '{"hooks":{}}' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted',  settings: '{"hooks":{}}' });
+    expect(buildAgentBuildArgsOptions({ input: { settings: '{"hooks":{}}' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true, settings: '{"hooks":{}}' });
   });
   it('forwards chromeIntegration verbatim, including an explicit false (disable)', () => {
-    expect(buildAgentBuildArgsOptions({ input: { chromeIntegration: true }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted', chromeIntegration: true });
-    expect(buildAgentBuildArgsOptions({ input: { chromeIntegration: false }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted', chromeIntegration: false });
+    expect(buildAgentBuildArgsOptions({ input: { chromeIntegration: true }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true, chromeIntegration: true });
+    expect(buildAgentBuildArgsOptions({ input: { chromeIntegration: false }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true, chromeIntegration: false });
   });
-  it('returns undefined when nothing was selected at all', () => {
-    expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted' });
+  it('defaults to full access when nothing was selected at all', () => {
+    expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true });
   });
 
-  it('returns undefined when the overlay is null (an explicit "no overlay" signal, not just absent)', () => {
-    expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: null })).toEqual({ permissionMode: 'restricted' });
+  it('defaults to full access when the overlay is null (an explicit "no overlay" signal, not just absent)', () => {
+    expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: null })).toEqual({ permissionMode: 'bypass', cliParity: true });
   });
 
   it('includes only model when only model is selected', () => {
-    expect(buildAgentBuildArgsOptions({ input: { model: 'gpt-5' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted',  model: 'gpt-5' });
+    expect(buildAgentBuildArgsOptions({ input: { model: 'gpt-5' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true, model: 'gpt-5' });
   });
 
   it('includes only reasoning when only reasoning is selected', () => {
-    expect(buildAgentBuildArgsOptions({ input: { reasoning: 'high' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted',  reasoning: 'high' });
+    expect(buildAgentBuildArgsOptions({ input: { reasoning: 'high' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true, reasoning: 'high' });
   });
 
   it('includes only permissionMode when only it is selected', () => {
     expect(buildAgentBuildArgsOptions({ input: { permissionMode: 'restricted' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted' });
   });
 
+  it.each([
+    { nativeToolAccess: false },
+    { disableNativeBuiltins: true },
+  ])('stays restricted when built-in tools are turned off: %j', input => {
+    expect(buildAgentBuildArgsOptions({ input, systemPromptOverlay: undefined })).toEqual({ ...input, permissionMode: 'restricted' });
+  });
+
+  it('keeps an explicit CLI parity off under the bypass default', () => {
+    expect(buildAgentBuildArgsOptions({ input: { cliParity: false }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass' });
+  });
+
   it('includes only systemPromptOverlay when only it is present', () => {
-    expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: 'extra instructions' })).toEqual({ permissionMode: 'restricted',  systemPromptOverlay: 'extra instructions' });
+    expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: 'extra instructions' })).toEqual({ permissionMode: 'bypass', cliParity: true, systemPromptOverlay: 'extra instructions' });
   });
 
   it('combines every field when all four are present', () => {
@@ -300,6 +311,7 @@ describe('buildAgentBuildArgsOptions', () => {
       model: 'gpt-5',
       reasoning: 'high',
       permissionMode: 'bypass',
+      cliParity: true,
       systemPromptOverlay: 'overlay text',
     });
   });
@@ -307,11 +319,11 @@ describe('buildAgentBuildArgsOptions', () => {
   // Finding 2 (SEC-assistant-env-isolation-2026-09-07): disallowedTools/allowedTools are the new
   // tool-restriction mechanism — see AgentExecutorRunInput's own doc on both fields.
   it('includes only disallowedTools when only it is selected', () => {
-    expect(buildAgentBuildArgsOptions({ input: { disallowedTools: ['Bash'] }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted',  disallowedTools: ['Bash'] });
+    expect(buildAgentBuildArgsOptions({ input: { disallowedTools: ['Bash'] }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true, disallowedTools: ['Bash'] });
   });
 
   it('includes only allowedTools when only it is selected', () => {
-    expect(buildAgentBuildArgsOptions({ input: { allowedTools: ['Read'] }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted',  allowedTools: ['Read'] });
+    expect(buildAgentBuildArgsOptions({ input: { allowedTools: ['Read'] }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true, allowedTools: ['Read'] });
   });
 
   it('combines disallowedTools/allowedTools with the other four fields when all six are present', () => {
@@ -322,6 +334,7 @@ describe('buildAgentBuildArgsOptions', () => {
       model: 'gpt-5',
       reasoning: 'high',
       permissionMode: 'bypass',
+      cliParity: true,
       disallowedTools: ['Bash'],
       allowedTools: ['Read'],
       systemPromptOverlay: 'overlay text',

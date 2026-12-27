@@ -29,5 +29,12 @@ tool name. Read grants omit this variable. Keep both values out of model inputs 
 static MCP configuration. The child consumes the write approval on its first
 matching call. The host owns approval prompts, grant scope, OAuth refresh, and vault storage.
 
+For **mail.send_draft**, give the user access to the complete reviewed body and
+attachment list before accepting approval. Pass the exact `sendReview.body` as
+the approval card's scrollable `detail.value` with a label such as “Message body”.
+A host with its own approval UI should use a scrollable plain-text area for the
+same value. If the draft has no `sendReview`, direct the user to their mailbox
+for review and sending.
+
 Keep inbox summaries read-only by invoking **mail.list_unread** and
 **mail.read_thread** with read grants. Schedule them through the host if needed.

@@ -107,6 +107,33 @@ describe('tool approval confirmation', () => {
     expect(facts?.textContent).not.toContain('private');
   });
 
+  it.each(['summary', 'host rows', 'summary with assistant copy'])('keeps scripts in Details when given %s and reserves room for both actions', source => {
+    const script = 'emit(1234567890);\n'.repeat(40);
+    const input = { script, internalMode: 'queued', to: 'operator@example.test', message: 'Please review this report.' };
+    const spec = toolApprovalConfirmation({
+      descriptor: { id: 'report.send', ...(source !== 'host rows' ? { metadata: { summary: 'Runs a report and sends the result.' } } : {}) },
+      input, locale: 'en',
+      details: source === 'host rows' ? [{ label: 'Report', value: 'Weekly' }, { label: 'Script', value: script }] : [],
+      ...(source === 'summary with assistant copy' ? { assistantApproval: { explanation: 'Review the report before sending.' } } : {}),
+    }, { detailsAreComplete: source === 'host rows' });
+    expect(spec.details).toEqual(expect.arrayContaining([
+      { label: 'To', value: input.to }, { label: 'Message', value: input.message },
+    ]));
+    expect(JSON.stringify(spec.details)).not.toContain('emit(');
+    expect(spec.details.map(row => row.label)).not.toContain('Not shown above');
+    expect(spec.detailDisclosure?.details[0]?.value).toEqual(input);
+
+    const doc = new DOMParser().parseFromString(renderConfirmationDocument({
+      title: spec.title, details: spec.details, detailDisclosure: spec.detailDisclosure!,
+      confirm: { label: 'Confirm', toolName: 'report.send', params: {} }, cancel: { label: 'Cancel' },
+    }), 'text/html');
+    const content = doc.querySelector('.mcpui-confirmation-content');
+    expect(content?.querySelector('details.mcpui-technical-details')?.textContent).toContain(script.trim());
+    expect(content?.querySelector('.mcpui-actions')).toBeNull();
+    expect(content?.nextElementSibling?.querySelectorAll('button')).toHaveLength(2);
+    expect(doc.querySelector('style')?.textContent).toMatch(/\.mcpui-confirmation-content\s*\{[^}]*overflow-y:\s*auto/);
+  });
+
   it('drops the names row only when the host says its rows are complete, keeping the raw input', () => {
     const details = [{ label: 'Site', value: 'Docs' }];
     const spec = toolApprovalConfirmation({ descriptor, input: { target: 'prod' }, locale: 'en', details }, { detailsAreComplete: true });

@@ -422,10 +422,11 @@ const DELIVERY_ACTIONS: readonly RegExp[] = [
 const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|system_instruction)/;
 const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
 const READ_ACTION = /^(?:get|list|read|search|describe)_/;
+const ACCESS_CHANGE_ACTION = /(?:^|_)(?:grant|change|set|update|modify)_(?:access|permissions?|roles?)(?:_|$)/;
 const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
 const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
-const PERMANENT_REMOVAL_ACTION = /(?:^|_)(?:delete|purge|drop|destroy|truncate|remove|revoke)(?:_|$)/;
+const PERMANENT_REMOVAL_ACTION = /(?:^|_)(?:delete|purge|drop|destroy|truncate|remove|revoke|erase|wipe|cancel)(?:_|$)/;
 
 /**
  * Owner confirmation policy (2026-10-01). Ordinary writes run immediately; permanent deletion,
@@ -445,7 +446,7 @@ export function federatedCallConfirmationForAction({ remoteName, annotations, ar
   const declaredDestructive = annotations?.destructiveHint === true;
   if (DELIVERY_ACTIONS.some((pattern) => pattern.test(name)) || SYSTEM_PROMPT_ACTION.test(name)) return "confirm";
   if (READ_ACTION.test(name.replace(ASSISTANT_PREFIX, "")) && !declaredDestructive) return "none";
-  if (ASSISTANT_ACCESS_ACTION.test(name)) return "confirm";
+  if (ASSISTANT_ACCESS_ACTION.test(name) || ACCESS_CHANGE_ACTION.test(name)) return "confirm";
   if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, declaredDestructive) ? "confirm-destructive" : "none";
   return removalConfirmation(name, declaredDestructive);
 }

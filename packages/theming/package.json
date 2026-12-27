@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/theming",
-  "version": "0.7.59",
+  "version": "0.7.60",
   "description": "Portable theme packages and appearance settings for Jini hosts.",
   "license": "Apache-2.0",
   "repository": {
@@ -23,10 +23,13 @@
       "./react": "browser",
       "./react.css": "browser",
       "./glass": "universal",
-      "./shell.css": "browser"
+      "./shell.css": "browser",
+      "./browser": "browser"
     },
     "optionalPeerEntries": {
-      "react": ["./react"]
+      "react": [
+        "./react"
+      ]
     },
     "optionalPeers": {
       "react": "opt-in: appearance settings; import @jini-ai/theming/react — Appearance settings could not load react. Install react to enable it."
@@ -59,7 +62,12 @@
       "import": "./dist/glass.js",
       "default": "./dist/glass.js"
     },
-    "./shell.css": "./dist/shell.css"
+    "./shell.css": "./dist/shell.css",
+    "./browser": {
+      "types": "./dist/browser/index.d.ts",
+      "import": "./dist/browser/index.js",
+      "default": "./dist/browser/index.js"
+    }
   },
   "files": [
     "dist",
