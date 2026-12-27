@@ -95,6 +95,17 @@ export interface FrontendSessionBridgeArgs {
   /** Overrides the browser fetch default; request takes precedence over fetch. */
   readonly fetch?: typeof globalThis.fetch;
   readonly request?: (args: { url: string; init: RequestInit; timeoutMs: number }) => Promise<Response>;
+  /**
+   * Keeps the bind proof across a page reload. Injected so this module reads no browser globals;
+   * the `@jini-ai/chat/react` entry supplies the native one. Used only for same-origin streams with headers.
+   */
+  readonly reloadProof?: {
+    /** Returns the saved proof only when this document is a reload, and always clears it. */
+    take(required: { key: string }): string | undefined;
+    save(required: { key: string; token: string }): void;
+    /** Subscribes to page departure and returns the unsubscribe. */
+    onLeave(required: { listener: () => void }): () => void;
+  };
 }
 
 export interface FrontendSessionBridge {
@@ -408,50 +419,34 @@ function createBridgeAccess(
   };
 }
 
-function readReloadProof({ browser, key }: { browser: Window | undefined; key: string }): string | undefined {
-  if (!browser) return undefined;
-  try {
-    const navigation = browser.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    const storage = browser.sessionStorage;
-    const token = navigation?.type === 'reload' ? storage.getItem(key) : null;
-    storage.removeItem(key);
-    return token ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Keep the current proof in memory. Save it only when leaving the document, so a new tab
- * opened while this one is live does not inherit the proof from copied session storage. */
-function createReloadProof({ base, endpointPrefix, headers }: {
+ * opened while this one is live does not inherit the proof from copied per-tab storage. */
+function createReloadProof({ base, endpointPrefix, headers, reloadProof }: {
   base: string; endpointPrefix: string; headers: FrontendSessionBridgeArgs['headers'];
+  reloadProof: FrontendSessionBridgeArgs['reloadProof'];
 }) {
   const key = `frontend-session:${endpointPrefix}`;
-  const browser = base === '' && headers ? globalThis.window : undefined;
-  let token = readReloadProof({ browser, key });
-
-  const saveForReload = () => {
-    if (!token) return;
-    try { browser?.sessionStorage.setItem(key, token); } catch { /* In-document rebind still works. */ }
-  };
-  browser?.addEventListener('pagehide', saveForReload);
+  const store = base === '' && headers ? reloadProof : undefined;
+  let token = store?.take({ key });
+  const stopWatching = store?.onLeave({ listener: () => { if (token) store.save({ key, token }); } });
   return {
     headers: () => ({ ...headers?.(), ...(token ? { 'x-frontend-bind-token': token } : {}) }),
-    adopt: (bindToken: string) => { if (browser) token = bindToken; },
-    close: () => browser?.removeEventListener('pagehide', saveForReload),
+    adopt: (bindToken: string) => { if (store) token = bindToken; },
+    close: () => stopWatching?.(),
   };
 }
 
 function createFrontendStreamConnection({
-  openStream, base, endpointPrefix, query, headers, core, resolveReady, rejectReady, options, handleInvocation,
+  openStream, base, endpointPrefix, query, headers, reloadProof, core, resolveReady, rejectReady, options, handleInvocation,
 }: {
+  reloadProof: FrontendSessionBridgeArgs['reloadProof'];
   openStream: FrontendSessionBridgeArgs['openStream']; base: string; endpointPrefix: string; query: string;
   headers: FrontendSessionBridgeArgs['headers']; core: SessionCore;
   resolveReady: (value: Attached) => void; rejectReady: (error: unknown) => void;
   options: FrontendSessionBridgeOptions; handleInvocation: FrameActions['invocation'];
 }) {
   let source: ReturnType<FrontendSessionBridgeArgs['openStream']> | undefined;
-  const proof = createReloadProof({ base, endpointPrefix, headers });
+  const proof = createReloadProof({ base, endpointPrefix, headers, reloadProof });
 
   function disconnect({ error }: { error: unknown }): void {
     const previous = source;
@@ -488,7 +483,7 @@ function createFrontendStreamConnection({
  * @returns The pane's bridge, the attach result, and a teardown.
  */
 export function createFrontendSessionBridge(
-  { baseUrl: base, openStream, request, fetch, endpointPrefix = '/api/frontend-sessions', headers }: FrontendSessionBridgeArgs,
+  { baseUrl: base, openStream, request, fetch, endpointPrefix = '/api/frontend-sessions', headers, reloadProof }: FrontendSessionBridgeArgs,
   options: FrontendSessionBridgeOptions = {},
 ): FrontendSessionBridge {
   const query = claimedCapabilities(options).map((id) => `capability=${encodeURIComponent(id)}`).join('&');
@@ -503,7 +498,7 @@ export function createFrontendSessionBridge(
     enqueuePage: (work) => { core.pageQueue = core.pageQueue.then(work).catch(error => options.onError?.(error)); },
   } });
   const { connect, disconnect, closeProof, isIdle } = createFrontendStreamConnection({
-    openStream, base, endpointPrefix, query, headers, core, resolveReady, rejectReady, options, handleInvocation,
+    openStream, base, endpointPrefix, query, headers, reloadProof, core, resolveReady, rejectReady, options, handleInvocation,
   });
   let closed = false;
 
