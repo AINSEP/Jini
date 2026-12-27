@@ -65,24 +65,53 @@ function resolveGoogleRef(ref: string, defs: GoogleDefs): unknown {
   const named = ref.startsWith(prefix) ? defs[ref.slice(prefix.length)] : undefined;
   return named ?? resolveGooglePointer(ref, defs[GOOGLE_SCHEMA_ROOT]) ?? { type: "object" };
 }
+/** A schema with its `allOf` folded in, and the `$ref` hops its own children may still follow. */
+interface FlatGoogleSchema {
+  readonly schema: Record<string, unknown>;
+  readonly remainingRefDepth: number;
+}
 /** Gemini has no `allOf`. Folds its members into the outer schema so their fields are not dropped;
- * the outer schema's own keywords win, and `properties` and `required` are combined. */
-function mergeGoogleAllOf(schema: Record<string, unknown>, defs: GoogleDefs, remainingRefDepth: number): Record<string, unknown> {
+ * the outer schema's own keywords win, and `properties` and `required` are combined. Hops spent
+ * inlining a `$ref` member are spent for the children too, so a type that contains itself through
+ * `allOf` stops expanding. */
+function mergeGoogleAllOf(schema: Record<string, unknown>, defs: GoogleDefs, remainingRefDepth: number): FlatGoogleSchema {
   const { allOf, ...outer } = schema;
-  if (!Array.isArray(allOf) || remainingRefDepth <= 0)
-    return schema;
-  return allOf.filter(isRecord).reduce<Record<string, unknown>>((merged, member) => {
-    const resolved = typeof member.$ref === "string" ? resolveGoogleRef(member.$ref, defs) : member;
-    return isRecord(resolved) ? mergeGoogleMember(merged, mergeGoogleAllOf(resolved, defs, remainingRefDepth - 1)) : merged;
-  }, outer);
+  if (!Array.isArray(allOf))
+    return { schema, remainingRefDepth };
+  return allOf.filter(isRecord).reduce<FlatGoogleSchema>((merged, member) => {
+    const inlined = inlineGoogleMember(member, defs, remainingRefDepth);
+    return mergeGoogleFlat(merged, inlined);
+  }, { schema: outer, remainingRefDepth });
+}
+function mergeGoogleFlat(outer: FlatGoogleSchema, member: FlatGoogleSchema): FlatGoogleSchema {
+  return { schema: mergeGoogleMember(outer.schema, member.schema), remainingRefDepth: Math.min(outer.remainingRefDepth, member.remainingRefDepth) };
+}
+/** One `allOf` member: its own keywords over its `$ref` target, which may itself be an alias. */
+function inlineGoogleMember(member: Record<string, unknown>, defs: GoogleDefs, remainingRefDepth: number): FlatGoogleSchema {
+  const { $ref, ...siblings } = member;
+  const own = mergeGoogleAllOf(siblings, defs, remainingRefDepth);
+  if (typeof $ref !== "string")
+    return own;
+  const resolved = resolveGoogleRef($ref, defs);
+  if (remainingRefDepth <= 0)
+    return mergeGoogleFlat(own, { schema: terminalGoogleRefStub(resolved), remainingRefDepth: 0 });
+  return isRecord(resolved) ? mergeGoogleFlat(own, inlineGoogleMember(resolved, defs, remainingRefDepth - 1)) : own;
 }
 function mergeGoogleMember(outer: Record<string, unknown>, member: Record<string, unknown>): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...member, ...outer };
   if (isRecord(outer.properties) && isRecord(member.properties))
-    merged.properties = { ...member.properties, ...outer.properties };
+    merged.properties = mergeGoogleProperties(outer.properties, member.properties);
   if (Array.isArray(outer.required) && Array.isArray(member.required))
     merged.required = [...new Set([...outer.required, ...member.required])];
   return merged;
+}
+/** A property both sides declare keeps both sets of constraints, the outer one winning. */
+function mergeGoogleProperties(outer: Record<string, unknown>, member: Record<string, unknown>): Record<string, unknown> {
+  const properties: Record<string, unknown> = { ...member, ...outer };
+  for (const [name, schema] of Object.entries(outer)) {
+    if (Object.hasOwn(member, name)) properties[name] = { allOf: [schema, member[name]] };
+  }
+  return properties;
 }
 function terminalGoogleRefStub(resolved: unknown): Record<string, unknown> {
   const type = isRecord(resolved) && typeof resolved.type === "string" ? resolved.type : "object";
@@ -216,8 +245,8 @@ function sanitizeGoogleSchemaValue(schema: unknown, defs: Readonly<Record<string
   const localDefs = isRecord(schema.$defs) ? { ...defs, ...schema.$defs } : defs;
   if (typeof schema.$ref === "string")
     return sanitizeGoogleSchemaValueRef(schema.$ref, localDefs, remainingRefDepth);
-  const flat = mergeGoogleAllOf(schema, localDefs, remainingRefDepth);
-  const { result, hasConst, constValue, inferredNullable } = buildGoogleSchemaResult({ schema: flat, localDefs, remainingRefDepth });
+  const { schema: flat, remainingRefDepth: childRefDepth } = mergeGoogleAllOf(schema, localDefs, remainingRefDepth);
+  const { result, hasConst, constValue, inferredNullable } = buildGoogleSchemaResult({ schema: flat, localDefs, remainingRefDepth: childRefDepth });
   if (inferredNullable)
     result.nullable = true;
   applyGoogleConstTypeInference(result, hasConst, constValue);

@@ -7,7 +7,7 @@
  * `SubscriberDirectoryPort`, read-only.
  */
 import type { UUID } from "@jini-ai/core/primitives";
-import { issueConfirmationToken, type ConfirmationDeps } from "./confirmation.js";
+import { issueConfirmationToken, type ConfirmationDeps, type ConfirmationRefusal } from "./confirmation.js";
 import {
   NewsletterListNotFoundError,
   NewsletterSubscriberNotFoundError,
@@ -51,7 +51,7 @@ async function requireActiveList(
 export async function saveSubscription(required: {
   deps: SubscriptionsDeps;
   input: { workspaceId: UUID; listId: UUID; subscriberId: UUID; source: SubscriptionRow["source"] };
-}, _optional: Record<string, never> = {}): Promise<{ subscription: SubscriptionRow }> {
+}, _optional: Record<string, never> = {}): Promise<{ subscription: SubscriptionRow; delivered?: false; refusal?: ConfirmationRefusal }> {
   const { deps, input } = required;
 
   await requireActiveList({ listRepo: deps.listRepo, workspaceId: input.workspaceId, listId: input.listId });
@@ -82,12 +82,13 @@ export async function saveSubscription(required: {
   };
   await deps.subscriptionRepo.save(subscription, existing ? { expected: existing } : {});
 
-  await issueConfirmationToken({
+  const { delivered, refusal } = await issueConfirmationToken({
     deps: deps.confirmationDeps,
     input: { workspaceId: input.workspaceId, subscriptionId: subscription.id, recipientEmail: contact.email },
   });
 
-  return { subscription };
+  // The row is saved either way; a refused message can be sent again.
+  return delivered === false ? { subscription, delivered, ...(refusal ? { refusal } : {}) } : { subscription };
 }
 
 export interface UnsubscribeSubscriptionDeps {
@@ -138,7 +139,12 @@ export async function unsubscribeSubscription(required: {
 export async function importSubscriptions(required: {
   deps: SubscriptionsDeps;
   input: { workspaceId: UUID; listId: UUID; subscribers: readonly { subscriberId: UUID; source: SubscriptionRow["source"] }[] };
-}, _optional: Record<string, never> = {}): Promise<{ created: SubscriptionRow[]; failed: { index: number; code: string; message: string }[] }> {
+}, _optional: Record<string, never> = {}): Promise<{
+  created: SubscriptionRow[];
+  failed: { index: number; code: string; message: string }[];
+  /** Created rows whose confirmation message the provider refused. */
+  undelivered?: ({ index: number } & ConfirmationRefusal)[];
+}> {
   const { deps, input } = required;
   if (input.subscribers.length < 1 || input.subscribers.length > IMPORT_BATCH_MAX) {
     throw new NewsletterValidationError({
@@ -155,22 +161,24 @@ export async function importSubscriptions(required: {
 
   const created: SubscriptionRow[] = [];
   const failed: { index: number; code: string; message: string }[] = [];
+  const undelivered: ({ index: number } & ConfirmationRefusal)[] = [];
 
   for (let index = 0; index < input.subscribers.length; index += 1) {
     const row = input.subscribers[index];
     try {
       if (row === undefined) throw new Error(`Newsletter import has no subscriber at index ${index}`);
-      const { subscription } = await saveSubscription({
+      const { subscription, refusal } = await saveSubscription({
         deps,
         input: { workspaceId: input.workspaceId, listId: input.listId, subscriberId: row.subscriberId, source: row.source },
       });
       created.push(subscription);
+      if (refusal) undelivered.push({ index, ...refusal });
     } catch (err) {
       failed.push(subscriptionImportFailure(err, index));
     }
   }
 
-  return { created, failed };
+  return { created, failed, ...(undelivered.length > 0 ? { undelivered } : {}) };
 }
 
 function subscriptionImportFailure(err: unknown, index: number): { index: number; code: string; message: string } {

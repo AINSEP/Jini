@@ -42,6 +42,13 @@ describe("newsletterCreateSubscriptionRoute", () => {
     expect(saved).toEqual([{ workspaceId: WORKSPACE_ID, listId: "list-1", subscriberId: "m-1", source: "api" }]);
     expect(result).toEqual({ ok: true, value: { data: fakeSubscription() } });
   });
+
+  it("says the confirmation was refused when the host service reports it", async () => {
+    const refusal = { errorCode: "RATE_LIMITED", retryable: true };
+    const deps = { ...baseDeps(), saveSubscription: async () => ({ subscription: fakeSubscription(), delivered: false as const, refusal }) };
+    const result = await route.handle({ input: { listId: "list-1", subscriberId: "m-1", source: "api" }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
+    expect(result).toEqual({ ok: true, value: { data: fakeSubscription(), delivered: false, refusal } });
+  });
 });
 
 it("refuses a null subscription body with the specific subscriber validation error", async () => {

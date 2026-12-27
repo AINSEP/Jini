@@ -16,6 +16,23 @@ describe('splitSearchWords', () => {
   });
 });
 
+describe('contractions', () => {
+  it('reads each English contraction as one word, with or without its apostrophe', () => {
+    expect(splitSearchWords({ text: "Why ISN'T the site’s cache clearing? We'll see what's up, l'article" }))
+      .toEqual(['why', 'isnt', 'the', 'site', 'cache', 'clearing', 'we', 'see', 'what', 'up', 'l', 'article']);
+  });
+
+  it('ranks one authored phrase the same however the query spells its contraction', () => {
+    const rows = [
+      { id: 'site.check', searchPhrases: ['diagnose site publish'], keywords: 'site publish diagnose' },
+      { id: 'publish.status', searchPhrases: ["why isn't my site publishing"], keywords: 'site publish' },
+    ];
+    for (const query of ["why isn't my site publishing", 'why isnt my site publishing', 'why isn’t my site publishing']) {
+      expect(ids(rows, query)[0]).toBe('publish.status');
+    }
+  });
+});
+
 describe('stemSearchWord', () => {
   it.each([
     // Porter, from the pinned `stemmer` package.

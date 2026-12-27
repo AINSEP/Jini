@@ -18,7 +18,7 @@ interface NewsletterCreateSubscriptionRouteDeps extends NewsletterRouteBaseDeps 
  * permission check, as the hand-written route answered it. A non-string `source` is not an error: it
  * falls back to the default, exactly as before.
  */
-export const newsletterCreateSubscriptionRoute = defineJsonRoute<{ listId: string; subscriberId: string; source: NewsletterSubscriptionSource }, { data: NewsletterSubscription }, NewsletterCreateSubscriptionRouteDeps, NewsletterRoutePrincipal>({
+export const newsletterCreateSubscriptionRoute = defineJsonRoute<{ listId: string; subscriberId: string; source: NewsletterSubscriptionSource }, { data: NewsletterSubscription; delivered?: false; refusal?: { errorCode: string; retryable: boolean } }, NewsletterCreateSubscriptionRouteDeps, NewsletterRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions",
   parse: (raw) => {
@@ -32,7 +32,7 @@ export const newsletterCreateSubscriptionRoute = defineJsonRoute<{ listId: strin
   },
   handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
-    const { subscription } = await deps.saveSubscription({ workspaceId: deps.workspaceId, listId: input.listId, subscriberId: input.subscriberId, source: input.source });
-    return ok({ value: { data: subscription } });
+    const { subscription, delivered, refusal } = await deps.saveSubscription({ workspaceId: deps.workspaceId, listId: input.listId, subscriberId: input.subscriberId, source: input.source });
+    return ok({ value: { data: subscription, ...(delivered === false ? { delivered, ...(refusal ? { refusal } : {}) } : {}) } });
   } }),
 }, { successStatus: 201 });
