@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createElement } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ToolExecutionContext } from '@jini-ai/core';
+import type { ObservabilityRoute, RecordKind } from '@jini-ai/core/contracts/observability-module';
+import { defineRecordKind } from '@jini-ai/observability';
+import { createObservabilityClient, ObservabilityPage } from '@jini-ai/observability/react';
+import { setupObservability } from '@jini-ai/observability/server';
+import { buildObservabilityRegistrations } from '@jini-ai/observability/tool-registrations';
+import { expect, it } from 'vitest';
+import { openDefaultLocalTrace } from '../default.js';
+import { openSqliteTraceDatabase, openSqliteTraceReadConnection } from '../load.js';
+
+const SECRET = 'fixture-exact-value';
+const TEST_ID = '12'.repeat(16);
+const parcel = defineRecordKind({
+  name: 'parcelCheck',
+  title: 'Parcel checks',
+  fields: {
+    parcel: { type: 'id' },
+    result: { type: 'oneOf', values: ['accepted', 'rejected'] },
+    weight: { type: 'number', unit: 'kg' },
+    reason: { type: 'shortText' },
+  },
+  latestBy: 'parcel',
+  failedWhen: { field: 'result', equals: 'rejected' },
+});
+
+function host(dataDir: string, routes: Map<string, ObservabilityRoute>, kinds: readonly RecordKind[] = [parcel]) {
+  return setupObservability({
+    appName: 'fixture', dataDir,
+    host: { mount: route => { routes.set(route.path, route); } },
+    authorize: ({ request }) => request.headers.get('x-fixture-access') === 'allow',
+    openStore: (input, options) => openDefaultLocalTrace(input, {
+      ...options, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
+    }),
+  }, { sampling: false, freezes: false, warnings: false,
+    store: { appVersion: '1', recordKinds: kinds, exactSecrets: [SECRET] },
+  });
+}
+
+function browser(routes: Map<string, ObservabilityRoute>) {
+  return createObservabilityClient({
+    baseUrl: 'http://fixture.test',
+    fetch: (url, init) => routes.get(new URL(url).pathname)!.handler({
+      request: new Request(url, { ...init, headers: { ...init.headers, 'x-fixture-access': 'allow' } }), params: {},
+    }),
+  }, { reads: ['readRecordKinds', 'readRecords'], clear: true });
+}
+
+function toolContext(input: unknown): ToolExecutionContext {
+  return { executionId: 'fixture', principal: { id: 'operator' }, run: { id: 'run' }, input, signal: new AbortController().signal };
+}
+
+async function recorded(server: Awaited<ReturnType<typeof host>>) {
+  const request = server.recorder.observability.trackRequest({ method: 'GET', path: '/fixture' }, {
+    testRunName: 'parcel_check', traceparent: `00-${TEST_ID}-${'34'.repeat(8)}-01`,
+  });
+  request.end({ statusCode: 200, routePattern: '/fixture' });
+  server.recorder.observability.reportError({ error: new Error('fixture failure'), context: { operation: 'fixture.verify' } });
+  await server.record!(parcel.name, {
+    fields: { parcel: 'parcel-1', result: 'accepted', weight: 1 }, testRunId: TEST_ID, outcome: 'succeeded',
+  });
+  await server.record!(parcel.name, {
+    fields: { parcel: 'parcel-1', result: 'rejected', weight: 2, reason: `Check failed for ${SECRET}` },
+    testRunId: TEST_ID, outcome: 'failed',
+  });
+  await expect(server.record!(parcel.name, { fields: { weight: 'invalid' } })).rejects.toThrow('invalid field value');
+}
+
+async function checkScreen(routes: Map<string, ObservabilityRoute>) {
+  const data = browser(routes);
+  render(createElement(ObservabilityPage, { data }));
+  expect(await screen.findByRole('option', { name: 'Parcel checks' })).toBeDefined();
+  const failed = await screen.findByText(/· Failed$/);
+  fireEvent.click(failed);
+  expect(screen.getByText('Untrusted text')).toBeDefined();
+  expect(screen.getByText(/Check failed for \[REDACTED:/)).toBeDefined();
+  expect(screen.queryByText(new RegExp(SECRET))).toBeNull();
+  expect(screen.getByText(/Dropped records · invalid field value · 1/)).toBeDefined();
+  cleanup();
+  const denied = await routes.get('/records')!.handler({ request: new Request('http://fixture.test/records?kind=parcelCheck'), params: {} });
+  expect(denied.status).toBe(403);
+}
+
+async function checkTools(server: Awaited<ReturnType<typeof host>>) {
+  const permission: string[] = [];
+  const tools = buildObservabilityRegistrations({
+    workspaceId: 'fixture', traceTimings: server.reader,
+    authorize: async input => { permission.push(input.permission); return { allowed: true, reason: 'matched' }; },
+  });
+  const list = tools.find(tool => tool.descriptor.id === 'observability_list_record_kinds')!;
+  const read = tools.find(tool => tool.descriptor.id === 'observability_read_records')!;
+  await expect(list.handler(toolContext({}))).resolves.toMatchObject({ kinds: [{
+    declaration: parcel, dropped: { 'invalid field value': 1 },
+  }] });
+  const answer = await read.handler(toolContext({ kind: parcel.name, latest: true }));
+  expect(answer).toMatchObject({
+    evidenceTrust: expect.stringContaining('untrusted recorded data'),
+    rows: [{ kind: parcel.name, failed: true, fields: { parcel: 'parcel-1', result: 'rejected', weight: 2 } }],
+    truncated: false,
+  });
+  expect(JSON.stringify(answer)).toContain('[REDACTED:');
+  expect(JSON.stringify(answer)).not.toContain(SECRET);
+  expect(permission).toEqual(['system.read', 'system.read']);
+}
+
+async function checkTightBudget(dataDir: string, routes: Map<string, ObservabilityRoute>) {
+  const trace = await host(dataDir, routes);
+  try {
+    const records = await trace.reader.readRecords!({ kind: parcel.name, since: 0 });
+    expect(records.rows).toEqual([]);
+    const errors = await trace.reader.readErrorGroups!({ since: 0 });
+    expect(errors.rows).toHaveLength(1);
+    expect(errors.rows[0]?.message).toBe('fixture failure');
+    const cleared = await browser(routes).clearTrace!();
+    expect(cleared.removed).toBeGreaterThan(0);
+    await expect(trace.reader.readErrorGroups!({ since: 0 })).resolves.toMatchObject({ rows: [] });
+    await expect(trace.reader.readRecords!({ kind: parcel.name, since: 0 })).resolves.toMatchObject({ rows: [] });
+  } finally {
+    await trace.close();
+  }
+}
+
+it('shows a new declaration on screen and through tools, masks secrets, and frees custom space before errors', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'declared-records-'));
+  const routes = new Map<string, ObservabilityRoute>();
+  try {
+    const server = await host(folder, routes);
+    try {
+      await recorded(server);
+      await checkScreen(routes);
+      await checkTools(server);
+      const evidence = await server.reader.readTestRun!({ testRunId: TEST_ID });
+      expect(evidence.records.filter(row => row.kind === 'record').map(row => row.failed)).toEqual([false, true]);
+      server.settings.change({ maxBytes: 1 });
+    } finally {
+      await server.close();
+    }
+    await checkTightBudget(folder, routes);
+  } finally {
+    cleanup();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
