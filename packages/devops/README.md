@@ -262,6 +262,27 @@ paths, refs, file contents, policy and when to write baseline updates.
 | Read debt from an integration base | Resolve trusted ancestry with `resolveTrustedDebtBase`, then use `debtAtBase` with a parser. Its missing-file callback reads only from that resolved tree. |
 | Compare weighted allowances | Read a saved baseline with `parseFindingBaseline`, or just its rows with `readFindingRows`. Pass actual, proposed and trusted rows to `compareDebt`, optionally with `exactRenames` to carry primary and related paths forward. The report includes regressions, raised allowances, missing rows and stale rows. |
 
+### Stop an app redefining a command Jini ships
+
+Write the app's tool declarations to a JSON file (a list of ids, of `{ "id", "name" }`
+objects, or an agent plugin's `jini-agent-tools.json`), then run this in CI:
+
+```sh
+pnpm exec jini-host-checks duplicate-tools --declarations tools.json --allow allowed-tools.json
+```
+
+Every duplicate is listed, not only the first. An allowlist entry is `{ "id", "reason" }`;
+a missing reason or an entry that no longer matches anything fails too. In a test, call
+`findDuplicateTools({ declared: registry.list({}) })` from `@jini-ai/devops/host-checks`.
+The shipped list is generated from Jini's source and plugin manifests at release time.
+
+What it cannot catch:
+
+- The same feature under a different name, such as an app's `spreadsheet_style` beside `sheet_format`.
+- A shipped command whose id is built at run time from parts, unless a plugin manifest also names it.
+- Commands shipped by a newer Jini than the installed `@jini-ai/devops`, or by packages outside Jini.
+- Tools the app never writes into the declarations file.
+
 ### Check GitHub Actions for fail-fast behavior
 
 With `@jini-ai/devops` installed as a dev dependency, run this from the repository root and make it a required CI check.
