@@ -221,8 +221,8 @@ async function refuseBundle(
 export async function stageAuthorizedPublishBundle({ input, deps, context, authorize }: {
   input: { body: unknown; host: string | undefined };
   deps: BundleCreateRouteDeps;
-  context: PublishRoutePrincipal | undefined;
-  authorize: Parameters<typeof authorizePublishContent>[0]["authorize"];
+  context?: PublishRoutePrincipal | undefined;
+  authorize?: Parameters<typeof authorizePublishContent>[0]["authorize"];
 }) {
   await authorizePublishContent({ authorize, permission: "publish_content.apply" });
   const principalId = principalOf({ context }).id;
