@@ -153,20 +153,23 @@ function place(block: Element, range: { from: number; to: number }, text: string
   return { from: range.from + at, to: range.from + at + needle.length };
 }
 
+type Target = { block: Element; range: { from: number; to: number }; after: Run[] };
+
 /** Carry the old runs' styles onto `range` of the rewritten block. */
-function restoreRuns(source: Run[], block: Element, range: { from: number; to: number }, { keep, report }: Preserve) {
-  const after = runs(block, range.from, range.to);
+function restoreRuns(source: Run[], block: Element, range: { from: number; to: number }, preserve: Preserve) {
+  const target = { block, range, after: runs(block, range.from, range.to) };
   for (const property of carried) {
     const whole = uniform(source, property);
-    if (whole && keep) {
-      apply(block, range, property, whole);
-      continue;
-    }
-    for (const { value, text } of stretches(source, property)) {
-      const found = place(block, range, text);
-      if (found && keep) apply(block, found, property, value);
-      else if (!hasStyle(after, property, value, text)) report(`${label(property, value)} on ${quote(text)}`);
-    }
+    if (whole && preserve.keep) apply(block, range, property, whole);
+    else restoreStretches(source, target, property, preserve);
+  }
+}
+
+function restoreStretches(source: Run[], { block, range, after }: Target, property: Carried, { keep, report }: Preserve) {
+  for (const { value, text } of stretches(source, property)) {
+    const found = keep ? place(block, range, text) : undefined;
+    if (found) apply(block, found, property, value);
+    else if (!hasStyle(after, property, value, text)) report(`${label(property, value)} on ${quote(text)}`);
   }
 }
 
@@ -223,16 +226,24 @@ function spreadShared(before: HTMLElement[], added: Iterable<HTMLElement>) {
   for (const next of added) {
     const peers = before.filter(old => kind(old) === kind(next));
     if (!peers.length) continue;
-    for (const property of Object.values(blockProperties)) {
-      const values = new Set(peers.map(old => old.style.getPropertyValue(property)));
-      const [value] = values;
-      if (values.size === 1 && value && !next.style.getPropertyValue(property)) next.style.setProperty(property, value);
-    }
-    const source = peers.flatMap(old => runs(old));
-    for (const property of carried) {
-      const value = uniform(source, property);
-      if (value) apply(next, { from: 0, to: next.textContent?.length ?? 0 }, property, value);
-    }
+    shareBlockStyle(peers, next);
+    shareRunStyle(peers, next);
+  }
+}
+
+function shareBlockStyle(peers: HTMLElement[], next: HTMLElement) {
+  for (const property of Object.values(blockProperties)) {
+    const values = new Set(peers.map(old => old.style.getPropertyValue(property)));
+    const [value] = values;
+    if (values.size === 1 && value && !next.style.getPropertyValue(property)) next.style.setProperty(property, value);
+  }
+}
+
+function shareRunStyle(peers: HTMLElement[], next: HTMLElement) {
+  const source = peers.flatMap(old => runs(old));
+  for (const property of carried) {
+    const value = uniform(source, property);
+    if (value) apply(next, { from: 0, to: next.textContent?.length ?? 0 }, property, value);
   }
 }
 
