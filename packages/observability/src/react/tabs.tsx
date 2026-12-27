@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 export interface TabItem {
   readonly id: string;
   readonly label: string;
+  readonly description?: string;
 }
 
 function destination(key: string, index: number, count: number): number | undefined {
@@ -45,6 +46,7 @@ export function TabRow({ items, selected, label, idPrefix, panelId, onSelect, se
           id={`${idPrefix}-${item.id}`}
           type="button"
           role="tab"
+          title={item.description}
           aria-selected={item.id === selected}
           aria-controls={panelId}
           tabIndex={item.id === selected ? 0 : -1}
