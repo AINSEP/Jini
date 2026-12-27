@@ -61,3 +61,9 @@ it('a mixed-purpose plugin with a deployment capability is not held to the vendo
   const mixed = { ...candidate('repo-tools', ['git']), provides: ['deploy-target:zephyr', 'source-control'] };
   expect(rank('git', [mixed], 12, true).map(match => match.pluginId)).toEqual(['repo-tools']);
 });
+
+it('does not load a plugin because an everyday word is also one of its keywords', () => {
+  const source = candidate('github', ['github', 'push', 'rest', 'run']);
+  expect(rank('Push my meeting to 3pm, pause the reminder for the rest of the week so it does not run', [source], 12, true)).toEqual([]);
+  expect(rank('push it to github', [source], 12, true).map(match => match.pluginId)).toEqual(['github']);
+});

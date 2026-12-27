@@ -5,7 +5,7 @@ import type { ToolDescriptor } from './tool-registry.js';
 type Path = readonly (string | number)[];
 type IssueKind = 'missing' | 'unknown' | 'wrong_type' | 'invalid';
 
-export type CommandInputIssue = { path: string; kind: IssueKind; schema: JsonValue; expectedType?: string; receivedType?: string };
+export type CommandInputIssue = { path: string; kind: IssueKind; schema: JsonValue; expectedType?: string; receivedType?: string; rule?: string };
 export type CommandInputRecovery = {
   stage: 'invalid_command_arguments';
   command: CommandInputDescription;
@@ -56,6 +56,28 @@ export function commandInputPath(path: Path): string {
   return path.map(key => `/${String(key).replace(/~/gu, '~0').replace(/\//gu, '~1')}`).join('');
 }
 
+/** What each schema keyword requires, worded around the schema's own limit. */
+const RULES: ReadonlyMap<string, (limit: string) => string> = new Map([
+  ['minimum', limit => `must be at least ${limit}`], ['maximum', limit => `must be at most ${limit}`],
+  ['exclusiveMinimum', limit => `must be greater than ${limit}`], ['exclusiveMaximum', limit => `must be less than ${limit}`],
+  ['multipleOf', limit => `must be a multiple of ${limit}`],
+  ['minLength', limit => `needs a length of at least ${limit}`], ['maxLength', limit => `allows a length of at most ${limit}`],
+  ['minItems', limit => `needs an item count of at least ${limit}`], ['maxItems', limit => `allows an item count of at most ${limit}`],
+  ['minProperties', limit => `needs a property count of at least ${limit}`], ['maxProperties', limit => `allows a property count of at most ${limit}`],
+  ['uniqueItems', () => 'must not repeat an item'],
+  ['format', limit => `must use the format ${limit}`], ['pattern', limit => `must match the pattern ${limit}`],
+  ['enum', limit => `must be one of ${limit}`], ['const', limit => `must equal ${limit}`],
+]);
+
+/** The failed rule in words, read only from the schema that declares it, never from the rejected value. */
+export function commandInputRule({ keyword, schema }: { keyword: string; schema: unknown }): string | undefined {
+  const limit = childAt(schema, keyword);
+  const rule = RULES.get(keyword);
+  if (rule === undefined || limit === undefined) return undefined;
+  const text = JSON.stringify(limit);
+  return rule(text.length > 200 ? `${text.slice(0, 200)}…` : text);
+}
+
 export function commandInputIssue({ path, kind, schema, fragment }: { path: Path; kind: IssueKind; schema: unknown; fragment?: unknown }): CommandInputIssue {
   const pointer = commandInputPath(path);
   const relevant = kind === 'unknown'
@@ -89,13 +111,13 @@ export function commandInputRecovery({ descriptor, inputExample, issues, input }
     issues: issues.map(issue => safeIssue(issue, input)) };
 }
 
-function issueText({ path, kind, expectedType, receivedType }: CommandInputIssue): string {
+function issueText({ path, kind, expectedType, receivedType, rule }: CommandInputIssue): string {
   const name = path === '' ? 'The input' : `Field ${JSON.stringify(path)}`;
   switch (kind) {
     case 'missing': return `Missing required field ${JSON.stringify(path)}.`;
     case 'unknown': return `${name} is not accepted.`;
     case 'wrong_type': return `${name} has the wrong type. Expected ${expectedType ?? 'the type declared in the schema'} and received ${receivedType ?? 'an unknown type'}.`;
-    case 'invalid': return `${name} does not meet the input requirements.`;
+    case 'invalid': return `${name} does not meet the input requirements${rule === undefined ? '' : `: it ${rule}`}.`;
   }
 }
 

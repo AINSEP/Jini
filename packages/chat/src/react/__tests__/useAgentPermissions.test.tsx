@@ -34,3 +34,16 @@ it('removes credentials and control sequences from a failed save', async () => {
   await act(async () => view.result.current.onChange({ key: 'shell', enabled: false }));
   expect(view.result.current.error).toBe('Could not save Agent permissions: Write was refused; password=[redacted] retry');
 });
+
+it('does not read or watch the store while permissions are unavailable, and does once they are', async () => {
+  const load = vi.fn(async () => ({}));
+  const subscribe = vi.fn(() => () => undefined);
+  const store = { load, subscribe, save: async () => undefined };
+  const view = renderHook(({ reason }: { reason?: string | undefined }) =>
+    useAgentPermissions({ store, policy }, { unavailableReason: reason }), { initialProps: { reason: 'Hosted model' } as { reason?: string | undefined } });
+  expect(load).not.toHaveBeenCalled();
+  expect(subscribe).not.toHaveBeenCalled();
+  view.rerender({ reason: undefined });
+  await waitFor(() => expect(view.result.current.canEdit).toBe(true));
+  expect(subscribe).toHaveBeenCalledOnce();
+});

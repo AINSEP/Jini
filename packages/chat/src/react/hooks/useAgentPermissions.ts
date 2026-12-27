@@ -54,7 +54,7 @@ const failureOf = (message: string, cause: unknown): Failure =>
   ({ message, reason: sanitizeUntrustedText({ text: errorMessageOf({ error: cause }) }) });
 
 /** Load, reload and save the stored switches. A reply from before the latest request is dropped. */
-function useStoredAgentPermissions(store: AgentPermissionsStore) {
+function useStoredAgentPermissions(store: AgentPermissionsStore, { available }: { available: boolean }) {
   const [saved, setSaved] = useState<SavedAgentPermissions>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -71,10 +71,12 @@ function useStoredAgentPermissions(store: AgentPermissionsStore) {
   }, [store]);
   useEffect(() => {
     setSaved(undefined);
+    // Unavailable permissions have nothing to read or watch.
+    if (!available) return undefined;
     void load();
     const unsubscribe = store.subscribe?.(() => { if (!saving.current) void load(); });
     return () => { latest.current += 1; unsubscribe?.(); };
-  }, [store, load]);
+  }, [store, load, available]);
   const save = useCallback(async (capabilities: NativeCapabilities) => {
     if (saving.current) return;
     saving.current = true;
@@ -103,7 +105,7 @@ function useStoredAgentPermissions(store: AgentPermissionsStore) {
 export function useAgentPermissions({ store, policy }: { store: AgentPermissionsStore; policy: AgentPermissionsPolicy },
   { agentId, t = key => key, canEdit = true, unavailableReason, onMoreSettings }: UseAgentPermissionsOptions = {},
 ): AgentPermissionsController {
-  const { saved, busy, failure, save } = useStoredAgentPermissions(store);
+  const { saved, busy, failure, save } = useStoredAgentPermissions(store, { available: unavailableReason === undefined });
   if (unavailableReason !== undefined) {
     return { enabled: false, canEdit: false, unavailableReason, capabilities: [], onChange: () => undefined,
       nativeToolPolicy: undefined, onMoreSettings };

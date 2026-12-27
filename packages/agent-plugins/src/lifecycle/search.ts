@@ -100,6 +100,9 @@ export interface AgentPluginSearchMatch extends AgentPluginSearchCandidate {
  * available to explicit search without silently loading unrelated guidance. */
 const INCIDENTAL_TERMS: ReadonlySet<string> = new Set('a an and are as at be build can could create do for from get help i in is it make me my new of on or please the this to use want we with you your site sites page pages website websites plugin plugins tell which load just don t anything'.split(' '));
 const DEPLOYMENT_TERMS: ReadonlySet<string> = new Set('deploy deployment deploying deployed publish publishing published host hosting hosted'.split(' '));
+/** Words with an everyday meaning that plugins also declare as technical keywords. One of them alone is not
+ * evidence of a topic, so they never count in the keyword or capability fields; a plugin's own name still does. */
+const EVERYDAY_TERMS: ReadonlySet<string> = new Set('actions api blob job logs move push ref rest run token tree workflow'.split(' '));
 function automaticTerms(query: string): string[] {
   return [...new Set((query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(term => !INCIDENTAL_TERMS.has(term)))];
 }
@@ -129,10 +132,11 @@ function automaticScore({ candidate, terms }: { candidate: AgentPluginSearchCand
   }
   const capabilities = candidate.provides ?? [];
   if (!passesDeploymentGate({ candidate, capabilities, terms })) return 0;
+  const topical = (text: string) => automaticTerms(text).filter(term => !EVERYDAY_TERMS.has(term));
   const fields = [
-    { terms: automaticTerms(capabilities.join(' ')), weight: 6 },
+    { terms: topical(capabilities.join(' ')), weight: 6 },
     { terms: automaticTerms(`${candidate.pluginId} ${candidate.id ?? ''} ${candidate.displayName ?? ''}`), weight: 5 },
-    { terms: automaticTerms(candidate.keywords.join(' ')), weight: 4 },
+    { terms: topical(candidate.keywords.join(' ')), weight: 4 },
   ];
   return terms.reduce((score, term) => score + fields.reduce((sum, field) => sum + (field.terms.includes(term) ? field.weight : 0), 0), 0);
 }

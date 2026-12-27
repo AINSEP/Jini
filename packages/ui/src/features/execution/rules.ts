@@ -627,7 +627,14 @@ export function pickerModelOptions(
     // A later duplicate only upgrades an entry whose label was just its id.
     if (existing.label === id && label !== id) choices.set(id, { ...existing, label });
   }
-  return [...choices.values()];
+  return distinctModelLabels([...choices.values()]);
+}
+
+/** Two models can be published under one name (a provider or context variant). Name each by its id too. O(rows). */
+function distinctModelLabels(options: AgentModelOption[]): AgentModelOption[] {
+  const uses = new Map<string, number>();
+  for (const { label } of options) uses.set(label, (uses.get(label) ?? 0) + 1);
+  return options.map(row => uses.get(row.label)! > 1 && row.label !== row.id ? { ...row, label: `${row.label} (${row.id})` } : row);
 }
 
 /** Case-insensitive substring match against a model's id or label, mirroring

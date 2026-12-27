@@ -3,7 +3,8 @@
  * Both approval cards a host offering Agent permissions (Full CLI access) needs, over the
  * confirmation-card port it already has: the personal-tool gate and the native-delete card.
  */
-import { redactApprovalInput, type PersonalToolApprovalPort } from "@jini-ai/core";
+import type { PersonalToolApprovalPort } from "@jini-ai/core";
+import { redactSecrets } from "@jini-ai/core/redaction";
 import type {
   DeleteApprovalDecision, DeleteApprovalPort, DeleteApprovalProposal, ResolvedDeleteTarget,
 } from "@jini-ai/core/contracts/agents/live-chat-session";
@@ -56,9 +57,10 @@ function targetRow(target: ResolvedDeleteTarget): FederatedConfirmationSpec["det
 
 function proposalRows(proposal: DeleteApprovalProposal): FederatedConfirmationSpec["details"] {
   if (proposal.mode === "targets") return proposal.targets.map(targetRow);
-  const shown = redactApprovalInput({ value: { command: proposal.command }, locale: "en" }) as { command: string };
-  return [{ label: "Command", value: shown.command, format: "code" }, { label: "Folder", value: proposal.cwd },
-    { label: "Why the files are not listed", value: proposal.reason }];
+  // All three are free text from the agent's CLI, so each is masked the same way.
+  const shown = (text: string): string => redactSecrets({ input: text }, { redactPii: false });
+  return [{ label: "Command", value: shown(proposal.command), format: "code" }, { label: "Folder", value: shown(proposal.cwd) },
+    { label: "Why the files are not listed", value: shown(proposal.reason) }];
 }
 
 function refused(result: Readonly<Record<string, unknown>>): DeleteApprovalDecision {

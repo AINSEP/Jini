@@ -79,7 +79,8 @@ function wrapperCall({ event }: { event: ToolUseEvent }, _options: Record<string
     return name ? { name, input: call.input, matchInput: true, buffered, bridgeOnly } : undefined;
   }
   const inner = delegatedCall({ input: call.input });
-  return inner ? { ...inner, matchInput: wrapper !== undefined, buffered, bridgeOnly } : undefined;
+  // The gateway accepts its own server prefix on `toolId` and runs the bare tool, which names the canonical row.
+  return inner ? { ...inner, name: inner.name.replace(/^mcp__jini__/, ''), matchInput: wrapper !== undefined, buffered, bridgeOnly } : undefined;
 }
 
 /**
