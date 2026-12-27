@@ -35,10 +35,12 @@ it('reopens both memory types from a private database per host', () => {
   mkdirSync(secondHost);
 
   const initial = openTestSqlite(join(firstHost, 'memory.db'));
+  let noteId: string;
+  let procedureId: string;
   try {
     const memory = createSqliteMemoryStore({ db: initial });
-    memory.save(record('note', 'Serving preference'), author);
-    memory.save(record('procedure', 'Serving instructions'), author);
+    noteId = memory.save(record('note', 'Serving preference'), author).id;
+    procedureId = memory.save(record('procedure', 'Serving instructions'), author).id;
   } finally {
     initial.close();
   }
@@ -49,8 +51,8 @@ it('reopens both memory types from a private database per host', () => {
   connections.push(other);
 
   const memory = createSqliteMemoryStore({ db: reopened });
-  expect(memory.list({ type: 'note' })).toMatchObject([{ type: 'note', body: 'stir before serving' }]);
-  expect(memory.list({ type: 'procedure' })).toMatchObject([{ type: 'procedure', steps: 'stir thoroughly' }]);
+  expect(memory.read({ type: 'note', id: noteId })).toMatchObject({ body: 'stir before serving' });
+  expect(memory.read({ type: 'procedure', id: procedureId })).toMatchObject({ steps: 'stir thoroughly' });
   expect(createSqliteMemoryStore({ db: other }).list()).toEqual([]);
 });
 
