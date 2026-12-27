@@ -328,6 +328,15 @@ it.each([
   expect(readRange(next, 'Report', 'A1').values).toEqual([[{ value: null, formula: `=${external}+Budget!${local}` }]]);
 });
 
+it('renames local references while preserving external workbook qualifiers and formula strings', async () => {
+  const external = "[Book.xlsx]Budget!E5+'[Other Book.xlsx]Budget'!E5+[Book.xlsx]Start:Budget!E5";
+  const literal = '"Budget!E5"';
+  const content = formulaAcrossTabs(`=SUM(${external}+Budget!E5+'BUDGET'!E5,${literal})`);
+  const next = await patchWorkbook(content, { op: 'sheet.manage_sheet', action: 'rename', sheet: 'Budget', name: "Next year's budget" });
+  expect(readRange(next, 'Report', 'A1').values).toEqual([[{
+    value: null, formula: `=SUM(${external}+'Next year''s budget'!E5+'Next year''s budget'!E5,${literal})`,
+  }]]);
+});
 it('shrinks a range with the same sheet qualifier on both endpoints', async () => {
   const content = formulaAcrossTabs('=SUM(Budget!A1:Budget!A5)');
   const next = await patchWorkbook(content, { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:1' });

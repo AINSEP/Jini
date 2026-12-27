@@ -166,11 +166,18 @@ export function applyLayout(content: WorkbookContent, patch: FormatPatch, sheet:
   return content;
 }
 
+// Workbook-qualified names can include a sheet span. Consume the whole qualifier together.
+const sheetReference = /"(?:[^"]|"")*"|(?:'((?:[^']|'')+)'|(\[[^\[\]\r\n]+\](?:[\p{L}_][\p{L}\p{N}_.]*:)?)?([\p{L}_][\p{L}\p{N}_.]*))!/gu;
+
 /** Rewrite sheet-qualified references, leaving quoted text in the formula alone. */
-function mapReferences(formula: string, map: (name: string, match: string) => string) {
-  return formula.split(/("(?:[^"]|"")*")/u).map((part, index) => index % 2 ? part
-    : part.replace(/(?:'((?:[^']|'')+)'|([\p{L}_][\p{L}\p{N}_.]*))!/gu,
-      (match, quoted: string | undefined, bare: string | undefined) => map(quoted?.replaceAll("''", "'") ?? bare!, match))).join('');
+function mapReferences(formula: string, map: (name: string, match: string, external: boolean) => string) {
+  return formula.replace(sheetReference,
+    (match, quoted: string | undefined, workbook: string | undefined, bare: string | undefined) => {
+      const name = quoted?.replaceAll("''", "'") ?? bare;
+      // The string alternative has no worksheet capture.
+      if (name === undefined) return match;
+      return map(name, match, workbook !== undefined || name.includes('['));
+    });
 }
 
 export function eachFormula(grid: Grid, map: (formula: string, sheetId: string, cell: ICellData) => string) {
@@ -190,7 +197,7 @@ function renameSheet(content: WorkbookContent, grid: Grid, from: string, to: str
   const { id, tab } = gridTab(grid, from);
   if (grid.sheetOrder!.some(other => other !== id && sameName(grid.sheets![other]!.name!, to))) invalid('Choose a unique worksheet name.');
   const quoted = `'${to.replaceAll("'", "''")}'!`;
-  eachFormula(grid, formula => mapReferences(formula, (name, match) => (sameName(name, from) ? quoted : match)));
+  eachFormula(grid, formula => mapReferences(formula, (name, match, external) => (!external && sameName(name, from) ? quoted : match)));
   tab.name = to;
   for (const chart of content.charts) if (chart.sheet === from) chart.sheet = to;
 }
