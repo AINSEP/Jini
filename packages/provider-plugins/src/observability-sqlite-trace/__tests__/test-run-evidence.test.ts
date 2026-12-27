@@ -49,6 +49,8 @@ it('isolates concurrent request, database, tool and error records in one read pe
     expect(b).toMatchObject({ testName: 'second', truncated: false });
     expect(a.records.map(row => row.kind).sort()).toEqual(['run', 'span', 'span', 'tool']);
     expect(b.records.map(row => row.kind).sort()).toEqual(['error', 'run', 'span', 'span', 'tool']);
+    expect(a.records).toContainEqual(expect.objectContaining({ kind: 'span', name: 'select first' }));
+    expect(b.records).toContainEqual(expect.objectContaining({ kind: 'span', name: 'select second' }));
     expect(a.records.find(row => row.kind === 'tool')).toMatchObject({ name: 'first', durationMs: 5 });
     expect(b.records.find(row => row.kind === 'tool')).toMatchObject({ name: 'second', durationMs: 5 });
     expect(b.records.find(row => row.kind === 'error')).toMatchObject({ name: 'second', failed: true });

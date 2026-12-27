@@ -80,7 +80,7 @@ const SORT_COLUMNS: ReadonlyMap<TraceTimingSort, string> = new Map<TraceTimingSo
 const ATTRIBUTES = `CASE WHEN json_valid(attributes) THEN attributes ELSE '{}' END`;
 // A request's stored name holds the raw path, which would make one group per id. Group by the route.
 // Every query is stored under one name, so group them by operation and table instead.
-const SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
+export const TIMING_SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
     coalesce(json_extract(${ATTRIBUTES}, '$."http.method"') || ' ', '') || coalesce(json_extract(${ATTRIBUTES}, '$."http.route"'), '(unmatched)')
   WHEN kind = 'db.query' THEN coalesce(nullif(trim(coalesce(json_extract(${ATTRIBUTES}, '$."db.operation"'), '') || ' '
     || coalesce(json_extract(${ATTRIBUTES}, '$."db.table"'), '')), ''), name)
@@ -154,7 +154,7 @@ function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, lau
   const repeated = (path: string, single: string) => `coalesce(json_extract(${ATTRIBUTES}, '$."${path}"'), ${single})`;
   const elapsed = 'max(ended_at - started_at, 0)';
   return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}${candidates?.definitions ?? ''}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id, calls, spent) AS (
-    SELECT kind, ${SPAN_NAME}, started_at, ${elapsed}, failed, outcome, attributes, trace_id,
+    SELECT kind, ${TIMING_SPAN_NAME}, started_at, ${elapsed}, failed, outcome, attributes, trace_id,
       coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id,
       ${repeated('repeat.count', '1')}, ${repeated('repeat.total_ms', elapsed)}
       FROM spans WHERE ${selected('spans')} AND kind <> 'budget'
@@ -331,7 +331,7 @@ function withFailure(row: TraceTimingRow, failures: ReadonlyMap<string, FailureF
   return failure === undefined ? row : { ...row, failure };
 }
 
-const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${SPAN_NAME} AS name, started_at,
+const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${TIMING_SPAN_NAME} AS name, started_at,
   CASE WHEN ended_at IS NULL THEN NULL ELSE max(ended_at - started_at, 0) END AS duration, failed, attributes`;
 
 function timedSpan(row: SqliteTraceRow): TimedTraceSpan {

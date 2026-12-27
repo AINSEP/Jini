@@ -2,7 +2,7 @@ import { validTestRunId } from '@jini-ai/core/contracts/observability';
 import type { TestEvidenceKind, TestEvidenceRecord, TestRunEvidence, TestRunQuery } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow } from './contract.js';
 import { limitOf, numberOf, textOf, type ReadContext } from './observability-read-context.js';
-import { TraceTimingError } from './timings.js';
+import { TIMING_SPAN_NAME, TraceTimingError } from './timings.js';
 
 const TRACE_LIMIT = 500;
 
@@ -18,7 +18,7 @@ interface Source {
 
 // Explicit projections keep captured inputs, outputs, stacks and arbitrary attributes out of this read.
 const SOURCES: readonly Source[] = [
-  { kind: 'span', table: 'spans', id: 'span_id', name: 'name', at: 'started_at', end: 'ended_at', failed: 'failed' },
+  { kind: 'span', table: 'spans', id: 'span_id', name: TIMING_SPAN_NAME, at: 'started_at', end: 'ended_at', failed: 'failed' },
   { kind: 'run', table: 'runs', id: 'coalesce(run_id, source.trace_id)', name: 'agent_id', at: 'started_at', end: 'ended_at', failed: "outcome = 'failed'" },
   { kind: 'turn', table: 'turns', id: 'turn_id', name: 'model', at: 'started_at', end: 'ended_at', failed: 'error_code IS NOT NULL' },
   { kind: 'tool', table: 'tool_calls', id: 'tool_call_id', name: 'name', at: 'started_at', end: 'ended_at', failed: 'is_error' },
