@@ -51,27 +51,52 @@ function fragment(root: HTMLElement, markdown: string) {
   return template.content;
 }
 
+function outerTables(root: ParentNode) {
+  return Array.from(root.querySelectorAll('table')).filter(table => !table.parentElement?.closest('table'));
+}
+
 /** Detach outer tables so their cells do not take part in prose formatting. */
 function detachTables(block: Element) {
-  const tables = block.matches('table') ? [block] : Array.from(block.querySelectorAll('table'))
-    .filter(table => !table.parentElement?.closest('table'));
+  const tables = block.matches('table') ? [block] : outerTables(block);
   tables.forEach(table => table.remove());
   return tables;
 }
 
-/** Consume exact copies one at a time so repeated source tables keep their multiplicity. */
+function tableContents(table: Element) {
+  // Markdown and the editor wrap the same cell text differently. Keep the row and cell boundaries.
+  const rows = Array.from(table.querySelectorAll('tr')).filter(row => row.closest('table') === table)
+    .map(row => Array.from(row.children, cell => (cell.textContent ?? '').replace(/\s+/gu, ' ').trim()));
+  return { table, cells: JSON.stringify(rows), firstRow: rows[0]?.some(Boolean) ? JSON.stringify(rows[0]) : '' };
+}
+
+type TableContents = ReturnType<typeof tableContents>;
+
+function unmatchedTables(tables: TableContents[], supplied: TableContents[], key: 'cells' | 'firstRow') {
+  const copies = new Map<string, number>();
+  for (const table of supplied) {
+    const value = table[key];
+    copies.set(value, (copies.get(value) ?? 0) + 1);
+  }
+  return tables.filter(table => {
+    const value = table[key];
+    const count = copies.get(value) ?? 0;
+    // Blank first rows cannot identify an edited table. Consume each other match only once.
+    if (!value || !count) return true;
+    copies.set(value, count - 1);
+    return false;
+  });
+}
+
 function restoreTables(content: DocumentFragment, tables: Element[]) {
-  const supplied = new Map<string, number>();
-  for (const { outerHTML } of content.querySelectorAll('table')) {
-    supplied.set(outerHTML, (supplied.get(outerHTML) ?? 0) + 1);
-  }
-  for (const table of tables) {
-    const { outerHTML } = table;
-    const copies = supplied.get(outerHTML) ?? 0;
-    // The rewrite can supply a table verbatim. Keep only that copy.
-    if (copies) supplied.set(outerHTML, copies - 1);
-    else content.append(table);
-  }
+  const original = tables.map(tableContents);
+  const supplied = outerTables(content).map(tableContents);
+  // Match unchanged cells first, then use the first row to recognize edits when some tables were omitted.
+  const originalEdits = unmatchedTables(original, supplied, 'cells');
+  const suppliedEdits = unmatchedTables(supplied, original, 'cells');
+  const omitted = unmatchedTables(originalEdits, suppliedEdits, 'firstRow');
+  const replacements = unmatchedTables(suppliedEdits, originalEdits, 'firstRow');
+  // Markdown has no table IDs. Pair remaining replacements in section order and restore the surplus originals.
+  for (const { table } of omitted.slice(replacements.length)) content.append(table);
 }
 
 function replaceSection(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.replace_section' }>,

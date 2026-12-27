@@ -74,6 +74,37 @@ describe('formatting across a section replacement', () => {
     expect(lost).toEqual([]);
   });
 
+  it.each(['Draft', 'Approved'])('keeps a single Markdown table with status %s', status => {
+    const original = '<table><tbody><tr><th><p>Item</p></th><th><p>Status</p></th></tr>'
+      + '<tr><td><p>Report</p></td><td><p>Draft</p></td></tr></tbody></table>';
+    const { html, lost } = run(`<h1>Plan</h1>${original}`,
+      replace(`Updated plan\n\n| Item | Status |\n| --- | --- |\n| Report | ${status} |`));
+    expect(html.match(/<table>/gu)).toHaveLength(1);
+    expect(html).toContain(`<td>${status}</td>`);
+    expect(html).not.toContain(original);
+    expect(lost).toEqual([]);
+  });
+
+  it('treats a fully rewritten Markdown table as a replacement', () => {
+    const { html } = run('<h1>Plan</h1><table><tr><th>Item</th></tr><tr><td>Report</td></tr></table>',
+      replace('| Decision |\n| --- |\n| Approved |'));
+    expect(html.match(/<table>/gu)).toHaveLength(1);
+    expect(html).toContain('<th>Decision</th>');
+    expect(html).toContain('<td>Approved</td>');
+    expect(html).not.toContain('Report');
+  });
+
+  it('restores an omitted table before a table whose body was edited', () => {
+    const omitted = '<table><tbody><tr><th>Owner</th></tr><tr><td>Team</td></tr></tbody></table>';
+    const edited = '<table><tbody><tr><th>Status</th></tr><tr><td>Draft</td></tr></tbody></table>';
+    const { html } = run(`<h1>Plan</h1>${omitted}${edited}`,
+      replace('| Status |\n| --- |\n| Approved |'));
+    expect(html.match(/<table>/gu)).toHaveLength(2);
+    expect(html).toContain(omitted);
+    expect(html).toContain('<td>Approved</td>');
+    expect(html).not.toContain('Draft');
+  });
+
   it('keeps a heading style when the replacement renames it', () => {
     const { html } = run('<h1 style="text-align:center">Old</h1><p>x</p>', replace('# New\n\ny'));
     expect(html).toBe('<h1 style="text-align:center">New</h1>\n<p>y</p>');
