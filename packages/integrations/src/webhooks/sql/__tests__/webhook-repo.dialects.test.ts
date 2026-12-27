@@ -44,6 +44,22 @@ describe.each(["sqlite", "postgres"] as const)("webhook sql adapters [%s]", (dia
     };
   }
 
+  test("purges only old terminal rows in the chosen workspace", async () => {
+    const { deliveries } = make();
+    const cutoff = Date.parse(T0) + 1000;
+    await deliveries.enqueue({ record: { ...delivery("old"), status: "delivered", deliveredAt: T0 } });
+    await deliveries.enqueue({ record: { ...delivery("other"), workspaceId: "other", status: "dead", deadAt: T0 } });
+    await deliveries.enqueue({ record: { ...delivery("recent"), status: "dead", deadAt: new Date(cutoff).toISOString() } });
+    await deliveries.enqueue({ record: delivery("pending") });
+    assert.equal(await deliveries.purgeTerminal({ workspaceId: "ws", before: cutoff, dryRun: true }), 1);
+    assert.ok(await deliveries.findById({ workspaceId: "ws", id: "old" }));
+    assert.equal(await deliveries.purgeTerminal({ workspaceId: "ws", before: cutoff }), 1);
+    assert.equal(await deliveries.findById({ workspaceId: "ws", id: "old" }), null);
+    assert.ok(await deliveries.findById({ workspaceId: "other", id: "other" }));
+    assert.ok(await deliveries.findById({ workspaceId: "ws", id: "recent" }));
+    assert.ok(await deliveries.findById({ workspaceId: "ws", id: "pending" }));
+  });
+
   test("a stale save is refused and the first editor's change survives", async () => {
     const { subscriptions } = make();
     await subscriptions.save(subscription);

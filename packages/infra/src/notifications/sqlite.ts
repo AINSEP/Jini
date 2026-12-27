@@ -29,6 +29,7 @@ type Page = Scope & { limit: number };
 
 export interface NotificationStore<E extends NotificationEvent> {
   outbox: FencedOutboxPort<E>;
+  purgeTerminal?(input: { before: number; dryRun?: boolean }): number;
   record(input: { event: E; channels: readonly string[]; now: number }): boolean;
   getPreferences(): NotificationPreferences<E['name']> | undefined;
   putPreferences(input: { preferences: NotificationPreferences<E['name']> }): void;
@@ -99,7 +100,7 @@ function bindRecord<E extends NotificationEvent>(db: DatabaseSync, createId: () 
 /** Use the host's migrated notification tables and fenced worker on the borrowed SQLite handle. */
 export function createSqliteNotificationStore<E extends NotificationEvent>({ db, createId, outbox, transaction }: {
   db: DatabaseSync; createId: () => string; outbox: FencedOutboxPort<E>; transaction: Transaction;
-}): NotificationStore<E> {
+}): NotificationStore<E> & Required<Pick<NotificationStore<E>, 'purgeTerminal'>> {
   const get = db.prepare('SELECT value FROM notifications_preferences WHERE slot = 1');
   const put = db.prepare(`INSERT INTO notifications_preferences(slot, value) VALUES (1, ?)
     ON CONFLICT(slot) DO UPDATE SET value = excluded.value`);
@@ -107,6 +108,7 @@ export function createSqliteNotificationStore<E extends NotificationEvent>({ db,
     attempts_before_retry = attempts_before_retry + attempts, attempts = 0 WHERE scope = ? AND idempotency_key = ? AND status = 'failed'`);
   return {
     outbox,
+    purgeTerminal: bindTerminalCleanup(db, transaction),
     record: bindRecord<E>(db, createId, transaction),
     ...bindInbox<E>(db),
     getPreferences: () => {
@@ -116,4 +118,30 @@ export function createSqliteNotificationStore<E extends NotificationEvent>({ db,
     putPreferences: ({ preferences }) => { put.run(JSON.stringify(preferences)); },
     retry: ({ channel, id, now }) => Boolean(retry.run(new Date(now).toISOString(), channel, id).changes),
   };
+}
+
+
+function bindTerminalCleanup(db: DatabaseSync, transaction: Transaction): NonNullable<NotificationStore<NotificationEvent>['purgeTerminal']> {
+  // The lease expiry is an upper bound on the finish time. Keep unread items and retain each inbox
+  // item in every channel until all its deliveries are terminal and old enough.
+  const candidates = `SELECT e.id FROM notifications_events e WHERE e.at < ? AND e.read_at < ?
+    AND NOT EXISTS (SELECT 1 FROM ${table} d WHERE d.idempotency_key=e.id AND (
+      d.status NOT IN ('cancelled','delivered','denied','failed') OR d.lease_expires_at >= ?
+      OR d.next_attempt_at >= ? OR COALESCE(d.resolved_at, '') >= ? OR d.unresolved_attempt IS NOT NULL
+      OR d.evidence_id IS NOT NULL))
+    ORDER BY e.at, e.id LIMIT 1000`;
+  const find = db.prepare(candidates);
+  const removeDeliveries = db.prepare(`DELETE FROM ${table} WHERE idempotency_key = ?`);
+  const removeEvent = db.prepare('DELETE FROM notifications_events WHERE id = ?');
+  return ({ before, dryRun = false }) => transaction({ db, work: () => {
+    const cutoff = new Date(before).toISOString();
+    const targets = find.all(before, before, cutoff, cutoff, cutoff);
+    // A measurement never alters inbox rows or retry receipts.
+    if (dryRun) return targets.length;
+    for (const { id } of targets) {
+      removeDeliveries.run(id);
+      removeEvent.run(id);
+    }
+    return targets.length;
+  } }, { mode: 'savepoint' });
 }

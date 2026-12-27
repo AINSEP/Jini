@@ -52,7 +52,7 @@ async function setup(db: DatabaseSync) {
     clock: { nowMs: () => 100 }, random: () => 0.5,
     scheduler: createNodeOutboxScheduler({}), logger: { error: () => {} },
   };
-  return { ports, sent, setMinute: (value: number) => { minute = value; }, service: createDesktopNotifications(ports) };
+  return { store, ports, sent, setMinute: (value: number) => { minute = value; }, service: createDesktopNotifications(ports) };
 }
 
 test('rolls back inbox and delivery rows with the producer and deduplicates committed events', async () => {
@@ -144,4 +144,23 @@ test('applies trigger changes before dispatch and permits explicitly requested n
   expect(explicit.enqueue({ event: next, channels: [channel, channel] })).toBe(true);
   expect(await explicit.drain({ channel })).toBe(1);
   expect(sent).toEqual([{ deliveryId: 'delivery-2', event: next }]);
+});
+
+
+test('purges old read notices only after every delivery settles', async () => {
+  using db = new DatabaseSync(':memory:');
+  const { ports, store, service } = await setup(db);
+  const channel = 'desktop';
+  store.record({ event: { ...event, id: 'waiting' }, channels: [channel, 'secondary'], now: 100 });
+  service.enqueue({ event: { ...event, id: 'unread' } });
+  service.enqueue({ event });
+  for (let sent = 0; sent < 3; sent++) expect(await service.drain({ channel })).toBe(1);
+  expect(service.markRead({ channel, id: 'waiting' })).toBe(true);
+  expect(service.markRead({ channel, id: event.id })).toBe(true);
+  const before = 86_400_000;
+  expect(store.purgeTerminal({ before, dryRun: true })).toBe(1);
+  expect(service.inbox({ channel, limit: 10 }).entries).toHaveLength(3);
+  expect(store.purgeTerminal({ before })).toBe(1);
+  expect(service.inbox({ channel, limit: 10 }).entries.map(({ event }) => event.id).sort()).toEqual(['unread', 'waiting']);
+  expect(store.find({ channel: 'secondary', id: 'waiting' })).toBeDefined();
 });

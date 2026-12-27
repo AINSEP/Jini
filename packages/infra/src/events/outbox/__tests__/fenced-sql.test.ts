@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { PGlite } from '@electric-sql/pglite';
-import { type KyselyKernel } from '@jini-ai/db/kernel';
+import { withOwnedKernelTransaction, type KyselyKernel } from '@jini-ai/db/kernel';
 import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
 import { openMemorySqliteKernel, openSqliteFileKernel, sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { migrate } from '@jini-ai/db/migrate';
 import { sql } from 'kysely';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fencedOutboxConformance, processFencedOutbox, type EnqueueIntent, type FencedConformanceSubject } from '../index.js';
-import { type SqlFencedOutboxTransaction, withSqlFencedOutboxTransaction } from '../sql/index.js';
+import { createSqlFencedOutboxRetention, type SqlFencedOutboxTransaction, withSqlFencedOutboxTransaction } from '../sql/index.js';
 import { outboxRequestDigest } from '../request-digest.js';
 import { deferredValue } from './fenced-fixtures.js';
 import { NOW, row, type TestEvent } from './fixtures.js';
@@ -67,6 +67,26 @@ describe.each(['sqlite', 'postgres'] as const)('fenced SQL outbox [%s]', (dialec
   for (const check of fencedOutboxConformance({ createSubject: async () => makeSubject(await openDb(dialect)) }, { controls: true })) {
     it(check.name, { timeout: 15_000 }, check.run);
   }
+
+  it('purges only the selected disposable scope after a terminal delivery ages out', { timeout: 15_000 }, async () => {
+    const kernel = await openDb(dialect);
+    const outbox = sqlStore<typeof event>(kernel, table);
+    const retention = createSqlFencedOutboxRetention({
+      kernel, disposableTable: table, scope: intent.scope,
+      runOwnedTransaction: work => withOwnedKernelTransaction({ kernel, work }),
+    });
+    await outbox.enqueueWithReceipt({ intent });
+    const [claim] = await outbox.claimReady(claimInput);
+    expect(await outbox.beginDispatch({ ...claim!, nowIso: NOW })).toBe(true);
+    expect(await outbox.complete({ ...claim!, nowIso: NOW, completion: { status: 'delivered' } })).toBe(true);
+    await outbox.enqueueWithReceipt({ intent: { ...intent, idempotencyKey: 'pending' } });
+    const before = Date.parse(NOW) + 2_000;
+    expect(await retention.purgeTerminal({ before, dryRun: true })).toBe(1);
+    expect(await retention.purgeTerminal({ before: Date.parse(NOW) })).toBe(0);
+    expect(await retention.purgeTerminal({ before })).toBe(1);
+    expect(await retention.purgeTerminal({ before })).toBe(0);
+    expect((await outbox.claimReady(claimInput)).map(row => row.idempotencyKey)).toEqual(['pending']);
+  });
 
   it('stores an event-derived digest and replays legacy rows without trusting the caller digest', { timeout: 15_000 }, async () => {
     const kernel = await openDb(dialect);

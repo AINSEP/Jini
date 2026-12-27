@@ -115,3 +115,18 @@ entries — the host binds them with `@jini-ai/node-adapters`' builders (`nodeSp
 `{ storage: { kind }, close() }`), its daemon stop (`onShutdown`), and optionally `bootWork`/`stopServing`/`stopOnEnd`.
 `@jini-ai/server/shutdown/idle-park` (`createIdlePark`): the host injects its run ledger probe, background-work probe,
 watch count, graceful `stop` and the `exitCode` it carries; its HTTP adapter calls `admit()` per request and owns the refusal copy.
+
+### Terminal queue retention
+
+The local daemon preset accepts `queueRetention: { stores, days, scheduledDryRun }`.
+Bind disposable outbox scopes, webhook deliveries, async operations, and notification stores
+only after their migrations have run. Each binding exposes `purgeTerminal({ before, dryRun })`.
+For a workspace-scoped webhook store, bind the workspace in the host adapter. Use
+`createSqlFencedOutboxRetention` for a dedicated disposable outbox table and scope. Keep
+commerce, audit and evidence tables out of these bindings.
+
+The preset starts the retention runner once the listener is up and drains active cleanup
+before disposing the stores. The default is 60 days and scheduled passes only measure.
+After choosing a replay window, set `scheduledDryRun: false` to delete eligible rows.
+Purged delivery rows no longer provide replay deduplication. Unread notifications and
+unsettled deliveries remain available.
