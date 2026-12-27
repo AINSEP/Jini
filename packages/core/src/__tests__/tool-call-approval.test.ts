@@ -42,12 +42,13 @@ test.each([
   ["Place an order", "spending"],
   ["Click Send message", "outbound"],
   ["Click Sign in", "access"],
+  ["Transfer ownership", "access"],
   ["Open details", null],
 ])("a browser label or action summary of %s reports %s", (hint, reason) => {
   expect(classifyToolCallApproval({ toolName: "computer", args: {}, browser: { actionHints: [hint] } }).reason).toBe(reason);
 });
 
-test.each(["get_transfer_status", "list_posts", "create_post_draft", "update_post", "update_payment_method", "get_login_status", "archive_post"])(
+test.each(["get_transfer_status", "list_posts", "create_post_draft", "update_post", "update_payment_method", "get_login_status", "archive_post", "transfer_file", "checkout_branch"])(
   "%s runs without a card with default settings", toolName => {
     expect(classifyToolCallApproval({ toolName, args: {} }).confirmation).toBe("none");
   });
@@ -59,4 +60,14 @@ test("unreadable input alone preserves the existing surface policy", () => {
   expect(classifyToolCallApproval(call)).toMatchObject({ unreadable: true, confirmation: "none" });
   expect(classifyToolCallApproval({ ...call, priorUnknownApproval: "executor-depth" })).toMatchObject({ unreadable: true, confirmation: "confirm", reason: "unknown" });
   expect(classifyToolCallApproval({ ...call, toolName: "send_email" })).toMatchObject({ unreadable: true, confirmation: "confirm", reason: "outbound" });
+});
+
+test("deep SQL still detects deletion and read-only SQL stays direct", () => {
+  let args: Record<string, unknown> = { sql: "DELETE FROM records" };
+  for (let i = 0; i < 8; i++) args = { next: args };
+  const settings = { ...DEFAULT_APPROVAL_CARDS, toolChanges: true };
+  const call = { toolName: "execute_sql", annotations: { readOnlyHint: false }, settings };
+  expect(classifyToolCallApproval({ ...call, args })).toMatchObject({ confirmation: "confirm-destructive", reason: "deletion" });
+  expect(classifyToolCallApproval({ ...call, args: { sql: "SELECT * FROM records" } }).confirmation).toBe("none");
+  expect(classifyToolCallApproval({ ...call, args: { sql: "SELECT 1; UPDATE records SET visible = true" } }).reason).toBe("toolChanges");
 });

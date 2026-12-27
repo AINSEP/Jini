@@ -37,6 +37,10 @@ const READ = words("get list read search describe find fetch lookup show view ch
 const ORDINARY_WRITE = words("add append cancel clear copy create edit export format generate import move rename render reorder save set sync update upsert");
 const SPEND = words("pay payment payout charge buy purchase checkout refund transfer");
 const NON_ACTION_NOUN_PREFIX = words("add archive cancel clear copy delete drop edit export format generate import move purge remove rename render restore save tombstone truncate unpublish update upsert");
+const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
+  checkout: words("branch commit repo repository ref"),
+  transfer: words("asset assets file files ownership"),
+};
 const SEND = words("tweet retweet send deliver reply forward broadcast invite");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
 const ORDERING = words("place submit create confirm make");
@@ -60,8 +64,8 @@ const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|syste
 const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
 const READ_ACTION = /^(?:get|list|read|search|describe)_/;
 const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
-const ACCESS_VERBS = words("grant revoke set update edit change add remove assign reset rotate connect disconnect link unlink");
-const ACCESS_OBJECTS = words("access permission permissions role roles credentials password account");
+const ACCESS_VERBS = words("grant revoke set update edit change add remove assign reset rotate connect disconnect link unlink transfer");
+const ACCESS_OBJECTS = words("access permission permissions role roles credentials password account ownership");
 const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
 const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
@@ -85,7 +89,8 @@ function spendsAt(parts: readonly string[], index: number): boolean {
     return index === 0 || ORDERING.has(verb);
   }
   // A charge or refund can be an existing record being edited or deleted.
-  return SPEND.has(parts[index]!) && !NON_ACTION_NOUN_PREFIX.has(preceding);
+  const verb = parts[index]!;
+  return SPEND.has(verb) && !NON_ACTION_NOUN_PREFIX.has(preceding) && !NON_FINANCIAL_TARGETS[verb]?.has(parts[index + 1]!);
 }
 
 function postsAt(parts: readonly string[], index: number): boolean {
@@ -218,10 +223,16 @@ function unknownDecision(call: Call): Decision {
   return call.priorUnknownApproval === "all" ? card("unknown") : direct;
 }
 
+function isReadCall(call: Call, parts: readonly string[]): boolean {
+  if (call.effect === "read" || call.annotations?.readOnlyHint === true || parts.some(part => READ.has(part))) return true;
+  // Read-only SQL remains direct even when a connector describes the executor as a write.
+  return SQL_ACTION.test(parts.join("_")) && isReadOnlySql(call.args);
+}
+
 function fallbackDecision(call: Call, parts: readonly string[]): Decision {
   if (call.browser) return call.effect === "read" ? direct : card("browserActions");
   // A reviewed read or a normal read verb does not count as an ordinary write.
-  if (call.effect === "read" || call.annotations?.readOnlyHint === true || parts.some(part => READ.has(part))) return direct;
+  if (isReadCall(call, parts)) return direct;
   if (documentedEffect(call, parts) || isOrdinary(parts, call.args)) return card("toolChanges");
   return unknownDecision(call);
 }
@@ -231,7 +242,9 @@ function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsS
   for (const decision of decisions) {
     // Unknown effects are outside the opt-in categories and always need a card.
     if (decision.reason === null) continue;
-    if (decision.reason === "unknown" || settings[decision.reason]) answer = strongestDecision(answer, decision);
+    if (decision.reason === "unknown" || (settings[decision.reason] ?? DEFAULT_APPROVAL_CARDS[decision.reason])) {
+      answer = strongestDecision(answer, decision);
+    }
   }
   return answer;
 }
@@ -286,20 +299,35 @@ function nestedValues(value: unknown): unknown[] {
   return value !== null && typeof value === "object" ? Object.values(value) : [];
 }
 
-function sqlCallDeletesData(args: unknown, declaredDestructive: boolean): boolean {
-  const pending: { value: unknown; depth: number }[] = [{ value: args, depth: 0 }];
+function sqlStatements(args: unknown): string[] {
+  const pending: unknown[] = [args];
+  const visited = new WeakSet<object>();
   const statements: string[] = [];
   while (pending.length > 0) {
-    const { value, depth } = pending.pop()!;
-    if (typeof value === "string") statements.push(value);
-    // The shared argument walk separately requires a card when the depth is exhausted.
-    else if (depth <= MAX_DEPTH) {
-      for (const child of nestedValues(value)) pending.push({ value: child, depth: depth + 1 });
+    const value = pending.pop();
+    if (typeof value === "string") {
+      statements.push(value);
+    } else if (value !== null && typeof value === "object" && !visited.has(value)) {
+      // Existing deletion checks inspect every SQL value, including deeply nested batches.
+      visited.add(value);
+      for (const child of nestedValues(value)) pending.push(child);
     }
   }
+  return statements;
+}
+
+function sqlCode(statement: string): string {
+  return statement.replace(/'(?:(?:'')|[^'])*'|\/\*[\s\S]*?\*\/|--[^\r\n]*/g, " ");
+}
+
+function sqlCallDeletesData(args: unknown, declaredDestructive: boolean): boolean {
+  const statements = sqlStatements(args);
   if (statements.length === 0) return declaredDestructive;
-  return statements.some(statement => {
-    const code = statement.replace(/'(?:(?:'')|[^'])*'|\/\*[\s\S]*?\*\/|--[^\r\n]*/g, " ");
-    return /\b(?:drop|truncate|delete|execute)\b/i.test(code);
-  });
+  return statements.some(statement => /\b(?:drop|truncate|delete|execute)\b/i.test(sqlCode(statement)));
+}
+
+function isReadOnlySql(args: unknown): boolean {
+  const statements = sqlStatements(args).flatMap(statement => sqlCode(statement).split(";").map(part => part.trim()).filter(Boolean));
+  // A leading SELECT alone does not establish a read when the batch contains other statements.
+  return statements.length > 0 && statements.every(statement => /^(?:select|show)\b/i.test(statement));
 }
