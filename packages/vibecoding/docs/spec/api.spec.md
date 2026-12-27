@@ -249,7 +249,8 @@ The validator runs once outside the shared lock. Refusal returns bounded diagnos
 and working-tree drift are checked again under the lock before selection. No compiler is supplied.
 
 Defaults: 2000 files, 2 MiB/file, 64 MiB/tree, depth 32, 100 changes/turn, 30 seconds validation,
-and 50 history entries. Options must be positive safe integers. Overflow refuses without truncation.
+and 50 history entries. Limits must be positive safe integers, or
+`Number.POSITIVE_INFINITY` for no limit. Overflow refuses without truncation.
 Portable names have a 200-code-unit relative-path cap; Windows devices (including extensions),
 controls, reserved punctuation, trailing dots/spaces, traversal, drive/UNC and backslash spellings
 are refused. Case/NFC collisions include directory prefixes and are checked on the final candidate,

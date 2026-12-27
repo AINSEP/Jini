@@ -22,16 +22,21 @@ export function portablePathKey({ path }: { path: string }, _options = {}): stri
   return path.normalize('NFC').toLowerCase().toUpperCase().toLowerCase();
 }
 /** Resolve positive integer bounds once; no silent clamping or partial tree captures.
+ * `Number.POSITIVE_INFINITY` means no limit and resolves to the largest safe integer.
  * @complexity O(number of limits) time and space.
  */
 export function projectLimits(input: { limits?: Partial<ProjectLimits> }, _options = {}): Required<ProjectLimits> {
   const limits = { ...DEFAULT_PROJECT_LIMITS, ...input.limits };
-  for (const value of Object.values(limits)) {
-    if (!Number.isSafeInteger(value) || value <= 0) throw new TypeError('project limits must be positive safe integers');
+  for (const key of Object.keys(limits) as (keyof ProjectLimits)[]) {
+    if (limits[key] === Number.POSITIVE_INFINITY) limits[key] = Number.MAX_SAFE_INTEGER;
+    if (!Number.isSafeInteger(limits[key]) || limits[key] <= 0) {
+      throw new TypeError('project limits must be positive safe integers or Infinity');
+    }
   }
   // Without an explicit shared cap, the reader and store must accept every permitted change size.
-  limits.maxFileBytes = input.limits?.maxFileBytes ??
-    Math.max(limits.maxFileBytes, limits.maxTextBytes, limits.maxBinaryBytes);
+  if (input.limits?.maxFileBytes === undefined) {
+    limits.maxFileBytes = Math.max(limits.maxFileBytes, limits.maxTextBytes, limits.maxBinaryBytes);
+  }
   return limits;
 }
 /** Names must already be canonical: never normalize a traversal into an authorized filename.
@@ -91,6 +96,10 @@ export function assertCandidatePaths({ paths }: { paths: readonly string[] }, _o
     }
   }
 }
+/** The reader requires safe integers, which arithmetic on an unlimited bound can exceed. */
+function safeCount(value: number): number {
+  return Math.min(value, Number.MAX_SAFE_INTEGER);
+}
 /** The injected reader owns physical containment and bounded traversal; this adapter adds project policy.
  * @complexity Construction O(1); path checks O(depth), listing bounded by configured limits.
  */
@@ -100,7 +109,8 @@ export function createProjectPaths({ root, policy, limits, filesystem }: {
   const reader = filesystem.createReader({ rootPath: root,
     denyRules: { segments: EXCLUDED, filenamePatterns: [/^\.env/i, ATOMIC_TEMP] },
     limits: { maxFileBytes: limits.maxFileBytes, binarySniffBytes: 1024,
-      maxListedFiles: limits.maxFiles + 1, maxWalkDepth: limits.maxDepth, maxWalkEntries: limits.maxFiles * (limits.maxDepth + 1) },
+      maxListedFiles: safeCount(limits.maxFiles + 1), maxWalkDepth: limits.maxDepth,
+      maxWalkEntries: safeCount(limits.maxFiles * (limits.maxDepth + 1)) },
   }, { excludedListingDirs: EXCLUDED });
 
   function check({ relativePath }: { relativePath: string }): string {

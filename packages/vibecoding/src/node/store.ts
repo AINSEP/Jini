@@ -44,6 +44,7 @@ export interface StoreOptions {
   checkpoint?: (input: { step: StoreCheckpoint }) => void | Promise<void>;
 }
 // The atomic JSON writer pretty-prints: allow indentation, quotes, comma and newline per ID.
+const READ_CHUNK_BYTES = 64 * 1024;
 const RETAINED_METADATA_BYTES = MAX_RETAINED_REVISIONS * 72 + 32;
 
 /** Immutable object/revision IDs are SHA-256 of their exact bytes. */
@@ -96,16 +97,20 @@ async function readJson({ path, maxBytes }: { path: string; maxBytes: number }):
     catch (cause) { throw new ProjectError({ code: 'CORRUPT', message: 'invalid project metadata JSON', cause }); }
   } finally { await handle.close(); }
 }
-/** Read at most maxBytes + 1 so an oversized file is detected without an unbounded buffer. */
+/** Read at most maxBytes + 1 so an oversized file is detected without an unbounded buffer.
+ * Memory grows with the file, not with maxBytes: a host may set limits far above available memory.
+ */
 async function readBounded({ handle, maxBytes }: { handle: fs.FileHandle; maxBytes: number }): Promise<Buffer> {
-  const bytes = Buffer.alloc(maxBytes + 1);
+  const chunks: Buffer[] = [];
   let count = 0;
-  while (count < bytes.length) {
-    const result = await handle.read(bytes, count, bytes.length - count, null);
+  while (count <= maxBytes) {
+    const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, maxBytes + 1 - count));
+    const result = await handle.read(chunk, 0, chunk.length, null);
     if (!result.bytesRead) break;
+    chunks.push(chunk.subarray(0, result.bytesRead));
     count += result.bytesRead;
   }
-  return bytes.subarray(0, count);
+  return Buffer.concat(chunks, count);
 }
 /** Code-unit order, independent of locale. */
 function compareCodeUnits(a: string, b: string): number {
