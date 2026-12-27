@@ -91,7 +91,6 @@ Other outputs:
   - screenshot tools to check each slide;
   - chart tools, if the host has them, to render charts.
 - With no such tools, answer with slide specs, or one self-contained HTML file, in chat.
-- Don't install packages or run shell commands to make a deck unless the host says you may.
 - Ask before overwriting an existing page or deck.
 - The host may add its own instructions. They win over this section.
 
