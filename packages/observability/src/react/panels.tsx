@@ -7,6 +7,7 @@ import { AiRuns } from './ai-run-panels.js';
 import { FailingNowList } from './failing-now.js';
 import { NOTHING_MATCHES } from './filters.js';
 import { ServerLogs, ToolGaps } from './log-panels.js';
+import { CompareVersions } from './version-comparison.js';
 import { AiTotals } from './ai-totals.js';
 import { ENDED_UNEXPECTEDLY, aiModelColumns, crashColumns, errorColumns, tokenColumns } from './columns.js';
 import { JobCounts, JobRuns } from './job-panels.js';
@@ -93,6 +94,9 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
   ];
   const tabs: readonly ModuleTab[] = [
     { id: 'overview', label: translate('Overview'), panels: overview },
+    { id: 'comparison', label: translate('Compare releases'), panels: [
+      panel('releases', 'Compare releases', 'readVersionComparison', CompareVersions),
+    ] },
     { id: 'pages', label: translate('Pages'), panels: [
       panel('speed', 'Speed', 'readPagePaintTotals', Pages),
       panel('views', 'Page views', 'readPagePaints', PageViews),

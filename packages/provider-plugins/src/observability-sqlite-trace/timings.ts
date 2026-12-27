@@ -175,10 +175,11 @@ export function windowOf({ since, until }: TraceTimingFilter, now: () => number 
 }
 
 /** Conditions over `kind` and `name`, shared by both reads. */
-function conditions({ kinds, nameContains }: TraceTimingFilter): { sql: string; params: SqlValue[] } {
+function conditions({ kinds, nameContains, commit }: TraceTimingFilter & { commit?: string }): { sql: string; params: SqlValue[] } {
   const entries: ReadonlyArray<readonly [string, SqlValue | undefined]> = [
     ['kind IN (SELECT value FROM json_each(?))', kinds?.length ? JSON.stringify(kinds) : undefined],
     ['instr(name, ?) > 0', nameContains || undefined],
+    ['"commit" = ?', commit],
   ];
   const used = entries.filter((entry): entry is readonly [string, SqlValue] => entry[1] !== undefined);
   return { sql: used.length ? `WHERE ${used.map(([sql]) => sql).join(' AND ')}` : '', params: used.map(([, value]) => value) };
@@ -259,48 +260,52 @@ function timingGroups(active: boolean, sort: string) {
  * or the window held more rows than one report ranks (the newest are kept).
  * @complexity O(n log n) in SQLite over the window's rows; at most `limit` rows reach the process.
  */
-export async function readTraceTimings(source: TraceTimingSource, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
-  const { now } = source;
-  const maxSamples = Math.min(source.maxSamples ?? MAX_SAMPLES, MAX_SAMPLES);
+export function readTraceTimings(source: TraceTimingSource, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
+  return withTraceFile(source, (run, shape) => timingReportInSnapshot(run, shape, query, source));
+}
+
+export function timingReportInSnapshot(
+  run: Query, shape: FileShape, query: TraceTimingsQuery & { commit?: string },
+  { now, maxSamples: requestedSamples }: Pick<TraceTimingSource, 'now' | 'maxSamples'>,
+  { includeFailures = true }: { includeFailures?: boolean } = {},
+): TraceTimingsReport {
+  const maxSamples = Math.min(requestedSamples ?? MAX_SAMPLES, MAX_SAMPLES);
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_GROUPS, max: MAX_GROUPS });
   const minCount = minimumCount(query);
   const groups = timingGroups(query.activeFailures === true, sortColumn(query));
   const where = conditions(query);
   const window = windowOf(query, now);
-  const { found, failures } = await withTraceFile(source, (run, shape) => {
-    const launches = launchFilter(query, shape);
-    const candidates = boundedCandidates(shape.indexedStarts);
-    const common = samples(shape, launches, candidates);
-    const found = run(`WITH ${common}, eligible AS (SELECT * FROM samples ${where.sql}),
-    ${groups.newest} recent AS (
-      SELECT * FROM eligible ORDER BY ${SAMPLE_ORDER} LIMIT ?
-    ), ranked AS (
-      SELECT kind, name, started_at, duration, failed, calls, spent, typical,
-        sum(calls) OVER (PARTITION BY kind, name ORDER BY typical) AS position,
-        sum(calls) OVER (PARTITION BY kind, name) AS total
-      FROM (SELECT *, CASE WHEN calls = 1 THEN duration ELSE CAST(round(spent * 1.0 / calls) AS INTEGER) END AS typical
-        FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
-    ), grouped AS (
-      SELECT kind, name, sum(calls) AS total_count, sum(failed) AS failed_count,
-        ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
-        max(duration) AS max_ms, sum(spent) AS total_ms, max(started_at) AS last_seen
-      FROM ranked GROUP BY kind, name HAVING sum(calls) >= ?
-    ), groups AS (
-      SELECT grouped.*${groups.age} FROM grouped ${groups.join} ORDER BY ${groups.order} LIMIT ?
-    )
-    SELECT sampled, ${candidates.cut} AS scan_cut, groups.* FROM (SELECT count(*) AS sampled FROM recent)
-    LEFT JOIN groups ON 1 ORDER BY ${groups.order}`,
-    [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
-    const selected = found.slice(0, limit).filter(row => Number(row.failed_count) > 0)
-      .map(row => [String(row.kind), String(row.name)] as const);
-    const failures = selected.length > 0 ? readFailureFacts({
-      query: run, hasLaunches: shape.hasLaunches, window, decisions: 'settled', groups: selected,
-      params: [...window, ...launches.params, ...where.params, maxSamples],
-      seen: `${common}, settled AS (SELECT * FROM samples ${where.sql}),
-        seen AS (SELECT *, started_at AS at FROM settled ORDER BY ${SAMPLE_ORDER} LIMIT ?)`,
-    }) : undefined;
-    return { found, failures };
-  });
+  const launches = launchFilter(query, shape);
+  const candidates = boundedCandidates(shape.indexedStarts);
+  const common = samples(shape, launches, candidates);
+  const found = run(`WITH ${common}, eligible AS (SELECT * FROM samples ${where.sql}),
+  ${groups.newest} recent AS (
+    SELECT * FROM eligible ORDER BY ${SAMPLE_ORDER} LIMIT ?
+  ), ranked AS (
+    SELECT kind, name, started_at, duration, failed, calls, spent, typical,
+      sum(calls) OVER (PARTITION BY kind, name ORDER BY typical) AS position,
+      sum(calls) OVER (PARTITION BY kind, name) AS total
+    FROM (SELECT *, CASE WHEN calls = 1 THEN duration ELSE CAST(round(spent * 1.0 / calls) AS INTEGER) END AS typical
+      FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
+  ), grouped AS (
+    SELECT kind, name, sum(calls) AS total_count, sum(failed) AS failed_count,
+      ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
+      max(duration) AS max_ms, sum(spent) AS total_ms, max(started_at) AS last_seen
+    FROM ranked GROUP BY kind, name HAVING sum(calls) >= ?
+  ), groups AS (
+    SELECT grouped.*${groups.age} FROM grouped ${groups.join} ORDER BY ${groups.order} LIMIT ?
+  )
+  SELECT sampled, ${candidates.cut} AS scan_cut, groups.* FROM (SELECT count(*) AS sampled FROM recent)
+  LEFT JOIN groups ON 1 ORDER BY ${groups.order}`,
+  [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
+  const selected = found.slice(0, limit).filter(row => Number(row.failed_count) > 0)
+    .map(row => [String(row.kind), String(row.name)] as const);
+  const failures = includeFailures && selected.length > 0 ? readFailureFacts({
+    query: run, hasLaunches: shape.hasLaunches, window, decisions: 'settled', groups: selected,
+    params: [...window, ...launches.params, ...where.params, maxSamples],
+    seen: `${common}, settled AS (SELECT * FROM samples ${where.sql}),
+      seen AS (SELECT *, started_at AS at FROM settled ORDER BY ${SAMPLE_ORDER} LIMIT ?)`,
+  }) : undefined;
   const sampled = Number(found[0]?.sampled) > maxSamples || Number(found[0]?.scan_cut) === 1;
   return {
     // A window with no group still answers one row, which carries only the sample count.

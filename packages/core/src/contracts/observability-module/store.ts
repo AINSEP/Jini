@@ -5,6 +5,7 @@ import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
 import type {
   LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from '../observability.js';
+import type { ObservabilityBaselineWriter, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
@@ -99,6 +100,7 @@ export type ObservabilityRead<Query, Row> = (query?: Query) => Promise<Observabi
  * A read that refuses the caller's query throws an error with the code `observability_invalid_query`,
  * which the routes answer as a bad request. */
 export interface ObservabilityReader extends TraceTimingsReader {
+  readonly readVersionComparison?: (query: VersionComparisonQuery) => Promise<VersionComparison>;
   readonly readAiRuns?: ObservabilityRead<AiRunsQuery, AiRunRow>;
   readonly readAiTotals?: ObservabilityRead<AiRunsQuery, AiTotalsRow>;
   readonly readErrorGroups?: ObservabilityRead<ErrorGroupsQuery, ErrorGroupRow>;
@@ -137,7 +139,7 @@ export interface ObservabilityStore {
    * which would be counted twice. */
   readonly samplesResources?: boolean;
   /** Absent on a store that can only write. Named as the local trace store names it. */
-  readonly timings?: ObservabilityReader;
+  readonly timings?: ObservabilityReader & Partial<ObservabilityBaselineWriter>;
   /** `{}` clears everything. */
   readonly clear?: (request: TraceClearRequest) => Promise<TraceClearResult>;
   /** What the store really does with error text. Absent on a store written before the option, which

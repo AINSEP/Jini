@@ -34,6 +34,18 @@ function statedReasons(result: unknown): unknown {
 
 /** Each text is a whole literal, so the description check can read it. The Arguments line repeats the route table. */
 const READER_TOOLS: readonly (readonly [keyof ObservabilityReader, ToolText])[] = [
+  ["readVersionComparison", {
+    name: "observability_compare_versions", sideEffects: "none", authorization: READ,
+    purpose: "Compare release timings and error groups and flag regressions.",
+    description: `Compare a baseline and a candidate with the same release identifier kind.
+Use when: You need to know what slowed down or which errors appeared after an update.
+Don't use when: You want to save a new baseline or examine an individual occurrence.
+Arguments: Required: releaseKind (version or commit), baseline, candidate. Optional: sinceIso, untilIso and minCount. Times are ISO-8601; without sinceIso, comparison uses all retained history. A saved baseline keeps its original range.
+Returns: Counts and summaries for both sides, any saved baseline timestamp, slowdowns and new error groups. Truncated summaries suppress flags.
+Side effects: None; read-only.
+Fails when: The input is invalid, the trace cannot be read, or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
+Keywords: compare versions, release regression, slowdown, new errors. Example requests: "Did the last update slow down requests?"`,
+  }],
   ["readExamples", {
     name: "observability_read_examples", sideEffects: "none", authorization: READ,
     purpose: "List single recorded occurrences of one kind and name of work.",
@@ -302,6 +314,7 @@ const ARGUMENT: Partial<Record<QueryKey, string>> = { since: "sinceIso", until: 
 type ToolQueryKey = Exclude<QueryKey, 'activeFailures'>;
 const SCHEMAS: Readonly<Record<ToolQueryKey, Readonly<Record<string, unknown>>>> = {
   since: dateTime, until: dateTime, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true }, minCount: count, bucketMs: count, stuckAfterMs: count,
+  releaseKind: { type: "string", enum: ["version", "commit"] }, baseline: text, candidate: text,
   appVersion: text, arch: text, agentId: text, model: text, kind: text, name: text, nameContains: text, traceId: text,
   launchId: text, groupId: text, errorId: text, kinds: stringArray, roles: stringArray, origins: stringArray, excludeOrigins: stringArray,
   states: { type: "array", items: { type: "string", enum: ["queued", "running", "succeeded", "failed", "canceled", "interrupted"] } },

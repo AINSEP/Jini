@@ -29,6 +29,7 @@ offer that read; say so and use what is there.
 | Background work is late or stuck | `observability_read_job_totals` | `observability_read_jobs` |
 | An agent or model is slow or uses many tokens | `observability_read_ai_totals` | `observability_read_ai_runs` |
 | Start-up is slow | `observability_read_startup_steps` | |
+| Compare two versions or commits | `observability_compare_versions` | Review both sample counts and check whether either range was truncated. |
 | Pages load or respond slowly | `observability_read_page_paint_totals` | `observability_read_page_paints` |
 | What did one operation save? | `observability_read_examples` with its kind and name | |
 | Is anything sent to another service? | `observability_read_export_status` | |

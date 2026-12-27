@@ -12,7 +12,7 @@ import { errorGroup } from './error-facts.js';
 import { traceSpansInSnapshot } from './timings.js';
 import { wasExpired } from './expired-errors.js';
 import {
-  all, limitOf, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
+  all, equals, limitOf, numberOf, ofVersion, oneOf, page, textOf, within, type Condition, type ReadContext,
 } from './observability-read-context.js';
 
 const FACT_COLUMNS = ['group_id', 'grouped_by', 'origin', 'type', 'code', 'file', 'line', 'function_name'];
@@ -54,10 +54,10 @@ function notSelfTest({ query }: ReadContext): Condition | undefined {
     ? undefined : { sql: 'e.self_test = 0', params: [] };
 }
 
-function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery): SqliteTraceRow[] {
+function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery & { commit?: string }): SqliteTraceRow[] {
   return selectErrors(context, all([
     within('e.occurred_at', query, context), ofVersion('e.launch_id', query, context), ofOrigin(query, context),
-    notOfOrigin(query, context), notSelfTest(context),
+    notOfOrigin(query, context), notSelfTest(context), equals('e."commit"', query.commit),
   ]), context.scanLimit + 1);
 }
 
@@ -113,7 +113,7 @@ function groupRow({ grouping, newest, versions, ...counts }: Group): ErrorGroupR
   };
 }
 
-export function readErrorGroups(context: ReadContext, query: ErrorGroupsQuery): ObservabilityRows<ErrorGroupRow> {
+export function readErrorGroups(context: ReadContext, query: ErrorGroupsQuery & { commit?: string }): ObservabilityRows<ErrorGroupRow> {
   const limit = limitOf(query, 50, 500);
   const errors = errorsNewestFirst(context, query);
   const groups = new Map<string, Group>();

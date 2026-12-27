@@ -11,6 +11,7 @@ import {
   readCrashes, readFreezes, readPagePaints, readPagePaintTotals, readProcessMemory, readResourceSamples, readResourceSeries, readStartupSteps,
 } from './observability-reads-process.js';
 import { readWarnings } from './observability-reads-warnings.js';
+import { compareVersions } from './version-comparison.js';
 import { createTraceTimingsReader } from './timings.js';
 
 export type { TraceObservabilitySource } from './observability-read-context.js';
@@ -22,6 +23,7 @@ export function createTraceObservabilityReader(source: TraceObservabilitySource)
   const timings = createTraceTimingsReader(source);
   return {
     ...timings,
+    readVersionComparison: query => compareVersions(source, query),
     readAiRuns: reading(readAiRuns),
     readAiTotals: reading(readAiTotals),
     readErrorGroups: reading(readErrorGroups),

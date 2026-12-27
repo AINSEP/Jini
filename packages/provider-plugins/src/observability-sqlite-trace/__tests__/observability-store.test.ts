@@ -519,3 +519,70 @@ it('drops invalid identity attributes while keeping the rest of a span', async (
   expect(await trace.db.query({ sql: 'SELECT attributes FROM spans' })).toEqual([{ attributes: '{"good":5}' }]);
   expect(store.droppedWrites({})).toBe(0);
 });
+
+function release(commit: string) {
+  const store = createSqliteTraceStore({
+    open: ({ path: file }) => openTestTraceDatabase(file).db, path, tags: { ...tags, commit },
+  });
+  closers.push(() => store.close({}));
+  return store;
+}
+
+function recordRelease(store: ReturnType<typeof release>, { count, duration, error }: {
+  count: number; duration: number; error: string;
+}): void {
+  for (let index = 0; index < count; index += 1) {
+    const spanId = `span-${index}`;
+    const startedAt = 1_000 + index;
+    store.recordSpan({ spanId, traceId: spanId, kind: 'operation', name: 'load', startedAt });
+    store.finishSpan({ spanId, endedAt: startedAt + duration });
+  }
+  for (const id of ['first', 'second']) {
+    store.recordError({ errorId: `${error}-${id}`, occurredAt: 1_500, operation: error, message: 'Internal incident detail' });
+  }
+}
+
+it('compares commits, suppresses weak signals, and reads a saved baseline after its records expire', async () => {
+  const baseline = release('previous');
+  const candidate = release('current');
+  recordRelease(baseline, { count: 6, duration: 20, error: 'old' });
+  recordRelease(candidate, { count: 6, duration: 35, error: 'new' });
+  await baseline.flush({});
+  await candidate.flush({});
+  const source = { path, now: () => NOW };
+  const reader = createTraceObservabilityReader(source);
+  const query = { releaseKind: 'commit', baseline: 'previous', candidate: 'current', minCount: 5 } as const;
+  const live = await reader.readVersionComparison(query);
+  expect(live).toMatchObject({
+    baseline: { timingCount: 6, errorCount: 2 }, candidate: { timingCount: 6, errorCount: 2 },
+    slowdowns: [{ baseline: { p95Ms: 20 }, candidate: { p95Ms: 35 } }], newErrors: [{ count: 2 }],
+    baselineSavedAt: null,
+  });
+  expect(await reader.readVersionComparison({ ...query, minCount: 7 })).toMatchObject({ slowdowns: [], newErrors: [] });
+  expect(await baseline.saveVersionBaseline(source, query)).toEqual({ savedAt: NOW });
+
+  // Only retained detail is gone. The next connection must still be able to compare the snapshot.
+  using trace = openTestTraceDatabase(path);
+  await trace.db.exec({ sql: "DELETE FROM spans WHERE \"commit\" = 'previous'; DELETE FROM errors WHERE \"commit\" = 'previous'" });
+  const reopened = createTraceObservabilityReader(source);
+  expect(await reopened.readVersionComparison(query)).toEqual({ ...live, baselineSavedAt: NOW });
+  expect(JSON.stringify(live)).not.toContain('Internal incident detail');
+
+  await baseline.clear({});
+  expect(await reopened.readVersionComparison(query)).toMatchObject({ baselineSavedAt: null, baseline: { timingCount: 0 } });
+});
+
+it('does not flag new errors or save a baseline when the reader cut the sample short', async () => {
+  const baseline = release('previous');
+  const candidate = release('current');
+  recordRelease(baseline, { count: 6, duration: 20, error: 'old' });
+  recordRelease(candidate, { count: 6, duration: 35, error: 'new' });
+  await baseline.flush({});
+  await candidate.flush({});
+  const source = { path, now: () => NOW, maxSamples: 1 };
+  const query = { releaseKind: 'commit', baseline: 'previous', candidate: 'current', minCount: 1 } as const;
+  expect(await createTraceObservabilityReader(source).readVersionComparison(query)).toMatchObject({
+    baseline: { truncated: true }, candidate: { truncated: true }, slowdowns: [], newErrors: [],
+  });
+  await expect(baseline.saveVersionBaseline(source, query)).rejects.toThrow('complete timing data');
+});

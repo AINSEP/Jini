@@ -2,6 +2,9 @@
  * @file The trace file: schema, `PRAGMA user_version` migrations, one serialized write queue and
  * the row mappers both ports share. The plugin owns this file; it is never the application database.
  */
+import { saveReleaseBaseline } from './version-comparison.js';
+import type { TraceObservabilitySource } from './observability-read-context.js';
+import type { VersionBaselineRequest } from '@jini-ai/core/contracts/observability-module';
 import { randomBytes } from 'node:crypto';
 import { loadavg, platform } from 'node:os';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
@@ -382,6 +385,7 @@ type LocalTraceStore = SqliteTraceStore & {
   open(): Promise<void>;
   /** Whether the file has been opened. */
   opened(): boolean;
+  saveVersionBaseline(source: TraceObservabilitySource, request: VersionBaselineRequest): Promise<{ savedAt: number }>;
 };
 
 function lostRecord(queue: ReturnType<typeof createWriteQueue>, report: FailureReporter): SqliteTraceStore['countLost'] {
@@ -501,6 +505,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
       await maintenance?.start(db);
     },
     opened: queue.opened,
+    saveVersionBaseline: (source, request) => saveReleaseBaseline(source, request, queue.use),
     ...endingPorts({ queue, sampler, launch, path: required.path, report }),
   };
   return linkingHeldTraces({ store: local, open: required.open });

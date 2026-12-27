@@ -11,7 +11,7 @@ import {
 } from '@jini-ai/core/contracts/observability';
 import type {
   FatalCrashReporter, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityLosses,
-  ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink, ObservabilityStore,
+  ObservabilityProcessRole, ObservabilitySignalSink, ObservabilityStore,
   ObservabilityStoreOpener, ObservabilityStoreOptions, RunawaySettings, StoredErrorText,
 } from '@jini-ai/core/contracts/observability-module';
 import { createServerExport, type ServerExport } from './export/index.js';
@@ -78,7 +78,7 @@ export interface ObservabilityServer {
   /** `false` until the store has opened, if it cannot open, and once closing begins. */
   readonly recording: boolean;
   readonly recorder: ObservabilityRecorder;
-  readonly reader: ObservabilityReader;
+  readonly reader: NonNullable<ObservabilityStore['timings']>;
   /** Absent when the store cannot save a crash before returning. */
   readonly fatal?: FatalCrashReporter;
   /** Saves a made-up error, reads it back and checks it was masked. It sends nothing outside. Absent
