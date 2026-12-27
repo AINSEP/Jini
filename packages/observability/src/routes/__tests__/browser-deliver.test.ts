@@ -96,3 +96,18 @@ it('accepts only bounded, catalogued browser activity and attaches it to the err
     }),
   }));
 });
+
+it('links timed browser work and browser errors to the opted-in test trace', async () => {
+  const { calls, port } = fakePort();
+  const trace = { traceId: 'ab'.repeat(16), spanId: 'cd'.repeat(8) };
+  const traceparent = `00-${trace.traceId}-${trace.spanId}-01`;
+  await deliverBatch({
+    observability: port, errorOrigin: 'page', now: () => 10,
+    testRun: { name: 'browser-save', trace, traceparent },
+  }, [
+    { type: 'finished', input: { kind: 'ui.load', name: 'load', attributes: {} }, outcome: { outcome: 'ok', failed: false }, timing: { startedAt: 1, durationMs: 2 } },
+    { type: 'error', error: { message: 'save failed' }, context: { operation: 'save', attributes: {} } },
+  ]);
+  expect(calls.finished).toHaveBeenCalledWith(expect.objectContaining({ traceparent, startedAt: 1, durationMs: 2 }));
+  expect(calls.reportError).toHaveBeenCalledWith(expect.objectContaining({ context: expect.objectContaining({ trace }) }));
+});

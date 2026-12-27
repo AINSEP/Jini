@@ -23,12 +23,16 @@ export interface ReadContext {
 const DEFAULT_SCAN_LIMIT = 50_000;
 
 export function read<T>(source: TraceObservabilitySource, work: (context: ReadContext) => T): Promise<T> {
-  return withTraceFile(source, (query, { hasLaunches }) => work({
+  return withTraceFile(source, (query, shape) => work(makeReadContext(query, shape, source)));
+}
+
+export function makeReadContext(query: Query, { hasLaunches }: { hasLaunches: boolean }, source: TraceObservabilitySource): ReadContext {
+  return {
     query, hasLaunches,
     tables: new Set(query("SELECT name FROM sqlite_master WHERE type = 'table'").map(row => String(row.name))),
     now: (source.now ?? Date.now)(),
     scanLimit: source.maxSamples ?? DEFAULT_SCAN_LIMIT,
-  }));
+  };
 }
 
 export interface Condition { readonly sql: string; readonly params: readonly SqlValue[] }

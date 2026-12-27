@@ -36,7 +36,7 @@ export interface SqliteTraceObservabilityPort extends ObservabilityPort {
 
 type MintId = NonNullable<SqliteTraceObservabilityOptions['mintId']>;
 type SpanAttributes = {
-  kind: string; name: string; attributes?: OperationAttributes | undefined; detached?: boolean; traceparent?: string | undefined;
+  kind: string; name: string; attributes?: OperationAttributes | undefined; testRunName?: string | undefined; detached?: boolean; traceparent?: string | undefined;
 };
 type SpanOutcome = Omit<SpanEnd, 'spanId' | 'endedAt'>;
 /** Every query a request ran, kept ones and dropped ones alike. */
@@ -86,23 +86,35 @@ function definedAttributes({ entries }: { readonly entries: Readonly<Record<stri
   return Object.fromEntries(Object.entries(entries).filter((entry): entry is [string, string | number] => entry[1] !== undefined));
 }
 
+/** The label stays local. Nested spans inherit it to preserve each measurement for the test. */
+type LocalTraceIds = TraceIds & { testRunName?: string | undefined };
+
+function localSpanOwner(active: LocalTraceIds | undefined, options: {
+  detached?: boolean | undefined; traceparent?: string | undefined; testRunName?: string | undefined;
+}) {
+  // An explicit owner or a whole-log cut must bypass ambient run attribution.
+  // A parent the caller named wins over the ambient one.
+  const parent = options.detached ? undefined : traceIdsFromTraceparent({ traceparent: options.traceparent }) ?? active;
+  // An explicit parent can name another trace. Only its own test label may follow it there.
+  const inherited = parent?.traceId === active?.traceId ? active?.testRunName : undefined;
+  return { parent, testName: options.testRunName ?? inherited };
+}
+
 function createSpanStarter({ store, now, mint, context }: {
-  store: SpanWriter; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>;
+  store: SpanWriter; now: () => number; mint: MintId; context: AsyncLocalStorage<LocalTraceIds>;
 }): StartSpan {
-  return ({ kind, name, attributes, detached, traceparent }) => {
-    // An explicit owner or a whole-log cut must bypass ambient run attribution.
-    // A parent the caller named wins over the ambient one.
-    const parent = detached ? undefined : traceIdsFromTraceparent({ traceparent }) ?? context.getStore();
-    const ids: TraceIds = {
+  return ({ kind, name, attributes, testRunName, detached, traceparent }) => {
+    const { parent, testName } = localSpanOwner(context.getStore(), { detached, traceparent, testRunName });
+    const ids: LocalTraceIds = {
       traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
       spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),
     };
     const startedAt = now();
-    store.recordSpan({ spanId: ids.spanId, traceId: ids.traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt, attributes });
+    store.recordSpan({ spanId: ids.spanId, traceId: ids.traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt, attributes, testRunName: testName });
     let ended = false;
     return {
       ids,
-      run: work => context.run(ids, work),
+      run: work => context.run({ ...ids, testRunName: testName }, work),
       discardIfQuiet(outcome): boolean {
         // The flag is checked first so that other requests do not read the clock again.
         if (ended || outcome.quietWhenFast !== true || !leavesNoRecord({ outcome, durationMs: now() - startedAt })) return false;
@@ -161,8 +173,8 @@ function measuredByHost(attributes: RequestSpanAttributes | undefined): Operatio
 }
 
 function requestTracking({ span, totals }: { span: StartSpan; totals: RequestScope }): ObservabilityPort['trackRequest'] {
-  return ({ method }, { requestId, traceparent } = {}) => {
-    const tracked = span({ kind: 'http.request', traceparent, name: method, attributes: definedAttributes({ entries: {
+  return ({ method }, { requestId, traceparent, testRunName } = {}) => {
+    const tracked = span({ kind: 'http.request', traceparent, testRunName, name: method, attributes: definedAttributes({ entries: {
       'http.method': method, 'http.request_id': requestId,
     } }) });
     const queries: QueryTotals = { count: 0, ms: 0 };
@@ -171,7 +183,8 @@ function requestTracking({ span, totals }: { span: StartSpan; totals: RequestSco
       // A second scope, so a query inside a nested operation still counts towards its request.
       run: work => tracked.run(() => totals.run(queries, work)),
       end: request => {
-        if (tracked.discardIfQuiet(request)) return;
+        // Keep evidence that a correlated test request completed, including quiet ingress.
+        if (testRunName === undefined && tracked.discardIfQuiet(request)) return;
         const { statusCode, routePattern, attributes } = request;
         const route = exportSafeRoute(routePattern.split(/[?#]/, 1)[0]);
         tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
@@ -403,7 +416,7 @@ function safeTracker<Args extends unknown[], Tracker extends { end(outcome: neve
 export function createSqliteTraceObservabilityPort({ store }: { readonly store: SqliteTraceStore }, options: SqliteTraceObservabilityOptions = {}): SqliteTraceObservabilityPort {
   const now = options.now ?? Date.now;
   const mint = options.mintId ?? platformMint;
-  const context = new AsyncLocalStorage<TraceIds>();
+  const context = new AsyncLocalStorage<LocalTraceIds>();
   const spans = foldRepeatedSpans({ store,
     mintIds: () => ({ traceId: mintHex({ bytes: TRACE_ID_BYTES, mint }), spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }) }) });
   const span = createSpanStarter({ store: spans, now, mint, context });
@@ -415,7 +428,11 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const noop = createNoopObservabilityPort({});
   const finished = finishedRecording({ store: spans, mint, keepDbQuery: ({ failed, durationMs, parented }) => failed || durationMs > slowQueryThreshold({ recordDbQueries, parented }) });
   return {
-    activeTraceIds: () => context.getStore(),
+    activeTraceIds: () => {
+      const active = context.getStore();
+      // The public trace context can fan out to external exporters.
+      return active === undefined ? undefined : { traceId: active.traceId, spanId: active.spanId };
+    },
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},

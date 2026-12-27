@@ -1,3 +1,4 @@
+import type { ObservabilityBaselineWriter, VersionBaselineRequest } from '@jini-ai/core/contracts/observability-module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -22,7 +23,7 @@ import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-databa
 import { createSqliteTraceObservabilityPort } from './observability-port.js';
 import { maskErrorText } from './redaction.js';
 import { createSqliteTraceStore } from './store.js';
-import { createTraceObservabilityReader } from './observability-reader.js';
+import { createTraceObservabilityReader, type TraceObservabilitySource } from './observability-reader.js';
 import type { OpenTraceReadConnection } from './timings.js';
 
 type BetterSqliteConnection = Omit<Parameters<typeof adaptTraceDriver>[0], 'inTransaction' | 'prepare'> & {
@@ -220,12 +221,16 @@ function openLocalTrace(
       warn(message);
       report(error);
     }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
-    const timings = createTraceObservabilityReader({
+    const source: TraceObservabilitySource = {
       stuck: options.jobStuckLimits,
       path: settings.path,
       open: driver.openReader,
       beforeRead: () => store.flush({}),
-    });
+    };
+    const timings = {
+      ...createTraceObservabilityReader(source),
+      saveVersionBaseline: (request: VersionBaselineRequest) => store.saveVersionBaseline(source, request),
+    };
     return {
       errorText: store.errorText,
       // For a crash handler; see `FatalCrashReporter`.
@@ -268,7 +273,7 @@ export interface AppTrace extends ObservabilityAdapter {
   clear(request?: TraceClearRequest): Promise<TraceClearResult>;
   /** Reads this trace through the writer's own SQLite library; use it rather than a second reader
    * over the file. A trace that is off reads as empty, with `recording: false` on reports. */
-  timings: Required<TraceTimingsReader> & ObservabilityReader;
+  timings: Required<TraceTimingsReader> & ObservabilityReader & Partial<ObservabilityBaselineWriter>;
   /** Records jobs, start-up steps, freezes, page paints, samples and run timing. Absent when the
    * trace is off. */
   signals?: ObservabilitySignalSink;
@@ -277,7 +282,7 @@ export interface AppTrace extends ObservabilityAdapter {
 }
 
 /** A trace that is off holds nothing. */
-function emptyTimings(): Required<ObservabilityReader> {
+function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparison' | 'readTestRun'>> {
   const none = async () => ({ rows: [], truncated: false, recording: false });
   return {
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,

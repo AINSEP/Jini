@@ -5,8 +5,9 @@
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { OriginContext } from '@jini-ai/core/contracts/server';
 import type {
-  ObservabilityExportStatus, ObservabilityLosses, ObservabilityReader, ObservabilityRouteHost,
+  ObservabilityBaselineWriter, ObservabilityExportStatus, ObservabilityLosses, ObservabilityReader, ObservabilityRouteHost,
 } from '@jini-ai/core/contracts/observability-module';
+import { baselineRoute } from './version-baseline.js';
 import { browserIngestRoute, type BrowserIngestOptions } from './browser-ingest.js';
 import { InvalidValue, fields, finite, optional } from './check.js';
 import { readRoutes } from './reads.js';
@@ -18,7 +19,7 @@ export type { ObservabilityRouteFailure } from './respond.js';
 
 export interface ObservabilityRoutesDependencies {
   readonly host: ObservabilityRouteHost;
-  readonly reader: ObservabilityReader;
+  readonly reader: ObservabilityReader & Partial<ObservabilityBaselineWriter>;
 }
 
 interface SharedRouteOptions {
@@ -80,6 +81,7 @@ export function mountObservabilityRoutes(required: ObservabilityRoutesDependenci
   const { clear, exportStatus, losses, ingest, onError, origin } = options;
   const definitions = [
     ...readRoutes(reader),
+    ...(reader.saveVersionBaseline === undefined ? [] : [baselineRoute(reader.saveVersionBaseline.bind(reader))]),
     ...(clear === undefined ? [] : [clearRoute(clear)]),
     ...(exportStatus === undefined ? [] : [exportStatusRoute(exportStatus)]),
     ...(losses === undefined ? [] : [lossesRoute(losses)]),

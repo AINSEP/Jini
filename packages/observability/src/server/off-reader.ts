@@ -3,7 +3,7 @@ import type { ObservabilityReader } from '@jini-ai/core/contracts/observability-
 /** Every read, empty, for a store that could not open or cannot read. All reads are present, so a
  * page shows "not recording" rather than finding its tabs missing.
  * @returns A reader that holds nothing. */
-export function createOffReader(_required: Record<string, never>): Required<ObservabilityReader> {
+export function createOffReader(_required: Record<string, never>): Required<Omit<ObservabilityReader, 'readVersionComparison' | 'readTestRun'>> {
   const none = async () => ({ rows: [], truncated: false, recording: false });
   return {
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,

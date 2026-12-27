@@ -19,6 +19,9 @@ const AI = [...RANGE, 'agentId', 'model', 'outcome'] as const;
 const PROCESS = [...RANGE, 'roles'] as const;
 
 export const READS: readonly ReadDefinition[] = [
+  { id: 'test_run', path: '/test-runs/evidence', method: 'readTestRun', keys: ['testRunId', 'limit'], required: ['testRunId'] },
+  { id: 'version_comparison', path: '/versions/comparison', method: 'readVersionComparison',
+    keys: ['releaseKind', 'baseline', 'candidate', 'since', 'until', 'minCount'], required: ['releaseKind', 'baseline', 'candidate'] },
   { id: 'timings', path: '/timings', method: 'readTimings', keys: [...TIMING, 'sort', 'minCount', 'activeFailures'] },
   { id: 'timing_examples', path: '/timings/examples', method: 'readExamples', keys: [...LAUNCH, 'kind', 'name'], required: ['kind', 'name'], wrap: 'examples' },
   { id: 'timing_slowest', path: '/timings/slowest', method: 'readSlowest', keys: TIMING, wrap: 'traces' },

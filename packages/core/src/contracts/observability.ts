@@ -11,7 +11,30 @@ import type { AiTraceSink } from './ai-trace/types.js';
  * watcher. Inputs carry ids and fixed labels only; adapters own redaction of anything raw.
  */
 export interface RequestTrackingInput { method: string; path: string; }
-export interface RequestTrackingOptions { requestId?: string; /** The caller's W3C parent, when the request carried one. */ traceparent?: string; }
+export interface RequestTrackingOptions {
+ requestId?: string;
+ /** The caller's W3C parent, when the request carried one. */
+ traceparent?: string;
+ /** A fixed test label forwarded only by a host that enables test-run correlation. */
+ testRunName?: string;
+}
+export const TEST_RUN_NAME_HEADER = 'x-observability-test-name';
+
+export function validTestRunName(value: unknown): value is string {
+ return typeof value === 'string' && /^[a-z0-9][a-z0-9._-]{0,95}$/i.test(value);
+}
+
+export function validTestRunId(value: unknown): value is string {
+ return typeof value === 'string' && /^(?!0{32}$)[a-f0-9]{32}$/.test(value);
+}
+
+/** Both fields are required so an ordinary distributed trace never becomes a test run. */
+export function readTestRunHeaders(traceparent: unknown, name: unknown): { traceparent: string; name: string; trace: TraceIds } | undefined {
+ if (typeof traceparent !== 'string' || !validTestRunName(name)) return undefined;
+ const trace = traceIdsFromTraceparent({ traceparent });
+ return trace === undefined ? undefined : { traceparent, name, trace };
+}
+
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome {

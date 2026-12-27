@@ -1,7 +1,7 @@
 /** @file What the observability page reads, fetched from the module's routes. The host passes `fetch`,
  * so its own sign-in, headers and base address apply. */
 import type { TraceClearResult } from '@jini-ai/core/contracts/observability';
-import type { ObservabilityExportStatus, ObservabilityLosses, ObservabilityPageData, ObservabilityReader } from '@jini-ai/core/contracts/observability-module';
+import type { ObservabilityBaselineWriter, ObservabilityExportStatus, ObservabilityLosses, ObservabilityPageData, ObservabilityReader } from '@jini-ai/core/contracts/observability-module';
 import { READS, type ReadDefinition } from '../routes/read-table.js';
 
 export type ObservabilityReadName = keyof ObservabilityReader;
@@ -123,7 +123,8 @@ function unwrap({ body, wrap, status }: { body: object; wrap: string; status: nu
  */
 export function createObservabilityClient(
   { fetch, baseUrl }: { fetch: ObservabilityFetch; baseUrl: string },
-  { reads, clear = false, exportStatus = false, losses = false }: {
+  { reads, clear = false, exportStatus = false, losses = false, saveBaseline = false }: {
+    saveBaseline?: boolean;
     reads?: readonly ObservabilityReadName[] | undefined; clear?: boolean | undefined; exportStatus?: boolean | undefined;
     losses?: boolean | undefined;
   } = {},
@@ -131,5 +132,12 @@ export function createObservabilityClient(
   const offered = READS.filter(({ method }) => reads === undefined || reads.includes(method));
   const root = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const reading = Object.fromEntries(offered.map(definition => [definition.method, read({ fetch, baseUrl: root, definition })]));
-  return { ...reading as ObservabilityPageData, ...extras({ fetch, baseUrl: root }, { clear, exportStatus, losses }) };
+  return {
+    ...reading as ObservabilityPageData, ...extras({ fetch, baseUrl: root }, { clear, exportStatus, losses }),
+    ...(saveBaseline ? { saveVersionBaseline: baselineSaver(fetch, root) } : {}),
+  };
+}
+
+function baselineSaver(fetch: ObservabilityFetch, root: string): ObservabilityBaselineWriter['saveVersionBaseline'] {
+  return async body => await answered({ response: await send({ fetch, url: `${root}/versions/baseline`, body }) }) as { savedAt: number };
 }
