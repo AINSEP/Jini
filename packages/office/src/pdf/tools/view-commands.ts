@@ -16,6 +16,7 @@ const page = z.number().int().positive();
 const findInput = pdfFileInput.extend({
   query: z.string().trim().max(240).optional(),
   pages: z.array(page).min(1).max(1000).optional().describe('One-based page numbers. Omit to search the document.'),
+  includeOcr: z.boolean().optional().describe('Read image-only pages with local OCR. Defaults to true for a non-empty query and false otherwise.'),
   includeLines: z.boolean().optional().describe('Include underscore blanks, horizontal rules and printed checkboxes. Defaults to true.'),
 });
 const viewInput = pdfFileInput.extend({
@@ -78,6 +79,14 @@ const ocrRuns = (words: readonly OcrWord[]): Run[] => words.map(({ text, left, t
 const noBounds = { x: 0, y: 0, width: 0, height: 0 };
 const maxFormLines = 200;
 
+function skippedOcrMatch(page: number, reason: string): PdfFindMatch {
+  return { page, text: '', bounds: noBounds, source: 'ocr-skipped', reason };
+}
+
+function mergeFindMatches(found: PdfFindMatch[], ocr: PdfFindMatch[]) {
+  return [...found, ...ocr].sort((a, b) => a.page - b.page);
+}
+
 function findMatches({ id, layout, needle, includeLines }: { id: string; layout: readonly PdfPageLayout[]; needle: string; includeLines: boolean }) {
   let room = maxFormLines;
   let omitted = 0;
@@ -102,14 +111,25 @@ function findMatches({ id, layout, needle, includeLines }: { id: string; layout:
   return found;
 }
 
+function findOcrRuns(words: readonly OcrWord[], query: string) {
+  const runs = ocrRuns(words);
+  // Extraction keeps each word's original confidence and bounds for review clients.
+  if (!query) {
+    return runs.map(({ text, confidence, ...bounds }) => ({
+      text, bounds, ...(confidence !== undefined && { confidence }),
+    }));
+  }
+  return matchingRuns(runs, query);
+}
+
 /** Image-only pages have no text layer, so read them with OCR and search the recognized words. */
 async function ocrMatches({ reader, bytes, pages, query, signal }: {
   reader: PdfPageReader; bytes: Uint8Array; pages: number[]; query: string; signal?: AbortSignal | undefined;
 }): Promise<PdfFindMatch[]> {
   const { pages: read, skipped } = await reader.ocr({ bytes, pages, signal });
   return [
-    ...read.flatMap(({ page, words }) => matchingRuns(ocrRuns(words), query).map((match) => ({ page, ...match, source: 'ocr' as const }))),
-    ...skipped.map(({ page, reason }): PdfFindMatch => ({ page, text: '', bounds: noBounds, source: 'ocr-skipped', reason })),
+    ...read.flatMap(({ page, words }) => findOcrRuns(words, query).map((match) => ({ page, ...match, source: 'ocr' as const }))),
+    ...skipped.map(({ page, reason }) => skippedOcrMatch(page, reason)),
   ];
 }
 
@@ -143,20 +163,27 @@ function registerFind({ registry, signing, library, requireAccess, pageReader, m
   const clipped = (found: PdfFindMatch[], caller: CommandCaller) => clipFindText(found, caller, maxFindTextChars);
   registry.register(command({ output: jsonOutput,
     id: 'pdf.find_text', input: findInput, risk: 'read',
-    description: 'Search a PDF for text runs, underscore blanks, horizontal rules, printed checkboxes, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines and checkboxes for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), and optional includeLines (boolean, defaults true; lines and checkboxes return regardless of query). Bounds are normalized top-left fractions. A blankId with source "checkbox" takes only kind checkbox (value true to tick it), and near is the text beside the box.\nReturns: Array of PdfFindMatch sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped" | "lines-skipped"), optional near, blankId, confidence (0-1), and reason. The page reader\'s own limits decide how many pages OCR reads; each skipped page comes back as ocr-skipped with a reason (limit, timeout or failed). Text and nearby text share a 32,000 character limit unless the host sets another. A text-truncated entry says how many characters were left out. At most 200 blank lines and checkboxes are listed; a lines-skipped entry says how many more were left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
-    apply: async ({ id, query, pages, includeLines }, caller) => {
+    description: 'Search a PDF for text runs, underscore blanks, horizontal rules, printed checkboxes, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines and checkboxes for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), optional includeOcr (boolean, defaults to true for a non-empty query and false otherwise; set true without a query to extract words and their source coordinates from image-only pages), and optional includeLines (boolean, defaults true; lines and checkboxes return regardless of query). Bounds are normalized top-left fractions. A blankId with source "checkbox" takes only kind checkbox (value true to tick it), and near is the text beside the box.\nReturns: Array of PdfFindMatch sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped" | "lines-skipped"), optional near, blankId, confidence (0-1), and reason. The page reader\'s own limits decide how many pages OCR reads; each skipped page comes back as ocr-skipped with a reason (limit, timeout, failed, or unavailable when OCR is explicitly requested and the host has no OCR reader). Text and nearby text share a 32,000 character limit unless the host sets another. A text-truncated entry reports clipping. At most 200 blank lines and checkboxes are listed; a lines-skipped entry says how many more were left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
+    apply: async ({ id, query, pages, includeLines, includeOcr }, caller) => {
       await requireAccess(id, caller);
       const layout = await signing.layout({ id, pages, includeRules: includeLines });
       await requireAccess(id, caller);
       const needle = normalize(query ?? '');
       const found = findMatches({ id, layout, needle, includeLines: includeLines !== false });
       const blankPages = layout.filter(({ text }) => !text.length).map(({ page }) => page);
-      if (!needle || !pageReader || !blankPages.length) return clipped(found, caller);
+      // Keep browsing the text layer inexpensive unless extraction explicitly requests OCR.
+      if (!(includeOcr ?? Boolean(needle)) || !blankPages.length) return clipped(found, caller);
+      if (!pageReader) {
+        // Preserve ordinary search results when OCR was not explicitly requested.
+        if (!includeOcr) return clipped(found, caller);
+        const skipped = blankPages.map((page) => skippedOcrMatch(page, 'unavailable'));
+        return clipped(mergeFindMatches(found, skipped), caller);
+      }
       const file = await library.read({ id });
       if (!file) return clipped(found, caller);
       const ocr = await ocrMatches({ reader: pageReader, bytes: file.bytes, pages: blankPages, query: needle, signal: caller.signal });
       await requireAccess(id, caller);
-      return clipped([...found, ...ocr].sort((a, b) => a.page - b.page), caller);
+      return clipped(mergeFindMatches(found, ocr), caller);
     },
   }));
 }
