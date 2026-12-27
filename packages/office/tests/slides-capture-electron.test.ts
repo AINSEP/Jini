@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createElectronSlideCapture } from '../src/slides/capture-electron.js';
+import type { OpenSlideCapture } from '../src/slides/slide-ports.js';
 import { createSlideRenderer } from '../src/slides/pptx.js';
 import { blankSlide } from '../src/slides.js';
 
@@ -35,4 +36,27 @@ it('fails a step that never finishes, closes its window and leaves later exports
   expect(windows[0]!.destroyed).toBe(true);
   hang = false;
   await expect(render()).resolves.toEqual(new Uint8Array([1]));
+});
+
+it('prints through the optional native capture without opening the browser', async () => {
+  const nativePage = new Uint8Array([10, 42]);
+  const signal = new AbortController().signal;
+  const open = vi.fn<OpenSlideCapture>();
+  const printPdfPage = vi.fn(async () => nativePage);
+  const renderer = createSlideRenderer({
+    open,
+    printPdfPage,
+    merge: async ({ pages }) => {
+      const printed = [];
+      for await (const page of pages) printed.push(page);
+      expect(printed).toEqual([nativePage, nativePage]);
+      return new Uint8Array([1]);
+    },
+  });
+  const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
+    slides: [{ id: 'one', content: blankSlide('One') }, { id: 'two', content: blankSlide('Two') }] };
+  await expect(renderer.render(deck, async (_deck, index) => `<p>${index}</p>`, 'pdf', 0, signal)).resolves.toEqual(new Uint8Array([1]));
+  expect(printPdfPage).toHaveBeenNthCalledWith(1, { html: '<p>0</p>' }, { signal });
+  expect(printPdfPage).toHaveBeenNthCalledWith(2, { html: '<p>1</p>' }, { signal });
+  expect(open).not.toHaveBeenCalled();
 });

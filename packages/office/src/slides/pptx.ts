@@ -6,7 +6,7 @@ import { slideSize, type SlideDeck } from '../slides.js';
 import { onSlide, SlideCaptureTimeout } from './capture-timeout.js';
 import { addSlideText, writePptx } from './pptx-text.js';
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
-import type { OpenSlideCapture, PdfMerger, SlideCapture, SlideDocuments, SlideRenderOptions, SlideRenderer } from './slide-ports.js';
+import type { OpenSlideCapture, PdfMerger, PrintSlidePdf, SlideCapture, SlideDocuments, SlideRenderOptions, SlideRenderer } from './slide-ports.js';
 import type { SlideText } from './text-layer.js';
 
 const pdfMerger: PdfMerger = async ({ title, pages }) => {
@@ -27,13 +27,31 @@ function pngBase64(bytes: Uint8Array) {
   return Buffer.from(bytes).toString('base64');
 }
 
-async function* printPages(deck: SlideDeck, documents: SlideDocuments, page: SlideCapture) {
+async function* printPages(deck: SlideDeck, documents: SlideDocuments, print: PrintSlidePdf, signal?: AbortSignal) {
   for (const index of deck.slides.keys()) {
+    assertCaptureActive(signal);
     const html = await documents(deck, index);
-    yield await onSlide(index + 1, async () => {
-      await page.load(html);
-      return page.print();
-    });
+    assertCaptureActive(signal);
+    yield await onSlide(index + 1, () => print({ html }, { signal }));
+  }
+}
+
+async function loadAndPrint({ page, html }: { page: SlideCapture; html: string }): Promise<Uint8Array> {
+  await page.load(html);
+  return page.print();
+}
+
+async function mergePrintedDeck({ deck, documents, print, merge, signal }: {
+  deck: SlideDeck; documents: SlideDocuments; print: PrintSlidePdf; merge: PdfMerger; signal: AbortSignal | undefined;
+}): Promise<Uint8Array> {
+  try {
+    assertCaptureActive(signal);
+    const pdf = await merge({ title: deck.title, pages: printPages(deck, documents, print, signal) });
+    assertCaptureActive(signal);
+    return pdf;
+  } catch (error) {
+    assertCaptureActive(signal);
+    throw captureFailure(error);
   }
 }
 
@@ -88,8 +106,10 @@ function captureFailure(error: unknown): OfficeError {
   return error instanceof OfficeError ? error : new OfficeError('io-failed', 'Could not render the slide.', { cause: error });
 }
 
-export function createSlideRenderer({ open, merge = pdfMerger, report, maxExportBytes }: {
+export function createSlideRenderer({ open, merge = pdfMerger, report, maxExportBytes, printPdfPage }: {
   open: OpenSlideCapture; merge?: PdfMerger; report?: DocumentFailure;
+  /** Optional native printer. Without it, PDF export uses the configured browser capture. */
+  printPdfPage?: PrintSlidePdf | undefined;
   /** The largest file `render` hands back; defaults to 64 MiB. */
   maxExportBytes?: number | undefined;
 }): SlideRenderer {
@@ -131,17 +151,22 @@ export function createSlideRenderer({ open, merge = pdfMerger, report, maxExport
       await page.load(html);
       return pngBase64((await page.captureScreenshot({})).bytes);
     }),
-    render: async (deck, documents, format, index, signal, options) =>
-      withinExportLimit(await withPage(format === 'pdf' ? 1 : 2, signal, async (page) => {
-        if (format === 'pdf') return merge({ title: deck.title, pages: printPages(deck, documents, page) });
-        if (format === 'pptx') return makePptx(deck, documents, page, { ...options, report });
-        const html = await documents(deck, index);
-        const { bytes: png } = await onSlide(index + 1, async () => {
-          await page.load(html);
-          return page.captureScreenshot({});
+    render: async (deck, documents, format, index, signal, options) => {
+      const render = format === 'pdf' && printPdfPage
+        ? mergePrintedDeck({ deck, documents, print: printPdfPage, merge, signal })
+        : withPage(format === 'pdf' ? 1 : 2, signal, async (page) => {
+          // Browser PDF exports keep one capture for the entire deck.
+          if (format === 'pdf') return merge({ title: deck.title, pages: printPages(deck, documents, ({ html }) => loadAndPrint({ page, html }), signal) });
+          if (format === 'pptx') return makePptx(deck, documents, page, { ...options, report });
+          const html = await documents(deck, index);
+          const { bytes: png } = await onSlide(index + 1, async () => {
+            await page.load(html);
+            return page.captureScreenshot({});
+          });
+          if (!png.length) throw new OfficeError('bad-format', 'Slide capture returned no image.');
+          return png;
         });
-        if (!png.length) throw new OfficeError('bad-format', 'Slide capture returned no image.');
-        return png;
-      }), format, maxExportBytes),
+      return withinExportLimit(await render, format, maxExportBytes);
+    },
   };
 }
