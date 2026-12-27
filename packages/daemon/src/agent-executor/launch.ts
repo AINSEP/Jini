@@ -48,7 +48,7 @@ import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/regis
 import { handoffLaunch } from './launch-child.js';
 import { createChatAttachments } from './live-chat/chat-attachments.js';
 import { liveChatControls, sweepEndedAttachmentFolders, useChatAttachmentFolder } from './live-chat/launch-attachments.js';
-import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
+import { agentBehaviorGuidance, computeRuntimeContext, enforceFilesystemRuntime, loadAgentBehavior, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import type { AcpPersonalServer } from './acp-personal-tools.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
@@ -238,16 +238,6 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   return { input, ...resolved };
 }
 
-async function loadAgentBehavior({ scope, input }: { scope: ExecutorScope; input: MutableRunInput }) {
-  if (!scope.options.readAgentBehavior) return;
-  try {
-    input.agentBehavior = await scope.options.readAgentBehavior({ runId: input.runId });
-  } catch {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
-      message: 'The agent behavior preferences could not be read.' });
-  }
-}
-
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {
   Object.assign(input, scope.agentRuntime.launch.resolveNativeToolPolicy({ def, policy: input }));
   // The user preference can narrow the launch policy. Enabling it leaves the host's limits intact.
@@ -339,17 +329,6 @@ function overlayWithRuntimeGuidance(hostOverlay: string | null | undefined, def:
   const abilities = runtimeAbilityGuidance(def, input);
   const behavior = agentBehaviorGuidance(input.agentBehavior);
   return abilities || behavior ? [hostInstructions, abilities, behavior].filter(Boolean).join('\n\n') : hostInstructions;
-}
-
-function agentBehaviorGuidance(settings: AgentBehaviorSettings | undefined): string | undefined {
-  if (!settings) return undefined;
-  const browser = settings.askBeforeBrowserPosting
-    ? 'Before posting or publishing through your own browser, explain what you intend to post and ask the user for confirmation.'
-    : 'You do not need a separate conversational confirmation to post through your own browser. Follow all approval prompts from the tool.';
-  const reuse = settings.reuseExistingItem
-    ? 'Before creating an item, look for an existing item that fits. Reuse it unless the user asks for a new item.'
-    : undefined;
-  return [browser, reuse].filter(Boolean).join('\n\n');
 }
 
 function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; imageDelivery: ImagePromptDelivery }) {

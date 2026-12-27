@@ -1,5 +1,12 @@
-import { defineTool, ToolInputError, type ToolRegistration } from '@jini-ai/core';
-import type { MemoryHttpDeps } from '@jini-ai/daemon/http';
+import { definePack, defineTool, ToolInputError, type Principal, type ToolRegistration } from '@jini-ai/core';
+import { memoryRoutes, type MemoryHttpDeps } from '@jini-ai/daemon/http';
+import { mountBuiltinRoutes, requireOptions } from './builtin-feature-routes.js';
+import { defineJiniFeature, type JiniFeature } from './feature.js';
+
+export type MemoryFeatureOptions = MemoryHttpDeps & {
+  /** The only authenticated principal that can write to this store through an agent tool. */
+  readonly rememberPrincipalId?: string;
+};
 
 const titleLimit = 120;
 const bodyLimit = 8_000;
@@ -51,4 +58,28 @@ Fails when: Memory is off, the title already exists, or the entry cannot be save
       return { id: result.entry.id, title: result.entry.name };
     },
   };
+}
+
+/** Register the memory routes and their optional write tool together in one pack. */
+export function createMemoryFeature({ options, defaultPrincipal }: {
+  options: { readonly memory?: MemoryFeatureOptions };
+  defaultPrincipal: Principal;
+}): JiniFeature {
+  return defineJiniFeature({
+    id: 'memory',
+    provides: ['memory:store'],
+    compose: (context) => {
+      const deps = requireOptions(options.memory, 'memory', 'featureOptions.memory');
+      const remember = createMemoryRememberRegistration({
+        notes: deps.notes, dataDir: deps.dataDir, principalId: deps.rememberPrincipalId ?? defaultPrincipal.id,
+      });
+      return {
+        pack: definePack({ name: 'jini.memory', deps: [], services: () => ({ context }) }, {
+          tools: () => remember ? [remember] : [],
+          http: ({ app, services }) =>
+            mountBuiltinRoutes({ app, context: services.context, routes: memoryRoutes({ deps, host: services.context.routeHost }) }),
+        }),
+      };
+    },
+  });
 }

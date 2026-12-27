@@ -2,6 +2,7 @@ import { promises as fsPromises } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PreparedAgentLogFile, PreparedPromptFile, RuntimeAgentDef, RuntimeContext } from '@jini-ai/core/contracts/agents';
+import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -20,6 +21,27 @@ import { takesSingleTurn } from './live-chat/single-turn.js';
 import { JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
+
+export async function loadAgentBehavior({ scope, input }: { scope: ExecutorScope; input: MutableRunInput }) {
+  if (!scope.options.readAgentBehavior) return;
+  try {
+    input.agentBehavior = await scope.options.readAgentBehavior({ runId: input.runId });
+  } catch {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+      message: 'The agent behavior preferences could not be read.' });
+  }
+}
+
+export function agentBehaviorGuidance(settings: AgentBehaviorSettings | undefined): string | undefined {
+  if (!settings) return undefined;
+  const browser = settings.askBeforeBrowserPosting
+    ? 'Before posting or publishing through your own browser, explain what you intend to post and ask the user for confirmation.'
+    : 'You do not need a separate conversational confirmation to post through your own browser. Follow all approval prompts from the tool.';
+  const reuse = settings.reuseExistingItem
+    ? 'Before creating an item, look for an existing item that fits. Reuse it unless the user asks for a new item.'
+    : undefined;
+  return [browser, reuse].filter(Boolean).join('\n\n');
+}
 
 /** The filesystem slot's members with an absent one as a no-op, so the launch path branches only on the policy decision. */
 function filesystemHooks({ slot }: { slot: AgentRuntimeStrategies['filesystem'] }) {

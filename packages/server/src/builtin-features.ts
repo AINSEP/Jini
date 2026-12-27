@@ -41,10 +41,10 @@ import {
   searchToolCatalog,
 } from '@jini-ai/registry/tool-catalog/sqlite';
 import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite'; import type { SqliteDb } from '@jini-ai/core/contracts/storage';
-import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
+import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 
-import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes, optionalRunRouteDeps } from './builtin-feature-routes.js';
-import { createMemoryRememberRegistration } from './memory-remember.js';
+import { delegatedFeatureRoutes, httpRoutePack, mountBuiltinRoutes, optionalRunRouteDeps, requireOptions } from './builtin-feature-routes.js';
+import { createMemoryFeature, type MemoryFeatureOptions } from './memory-remember.js';
 import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
 
@@ -106,23 +106,9 @@ export interface BuiltInFeatureOptions {
     readonly isShuttingDown?: () => boolean;
   };
   /** Required to activate `memory` — this package has no note store of its own to default to. */
-  readonly memory?: MemoryHttpDeps & {
-    /** The only authenticated principal that can write to this store through an agent tool. */
-    readonly rememberPrincipalId?: string;
-  };
+  readonly memory?: MemoryFeatureOptions;
   readonly media?: Omit<MediaHttpDeps, 'reportInternalError'>;
   readonly frontendSessions?: FrontendSessionsHttpDeps;
-}
-
-/** Thrown when a feature is activated without the host-supplied options it cannot default. */
-function requireOptions<T>(value: T | undefined, featureId: string, optionPath: string): T {
-  if (value === undefined) {
-    throw new Error(
-      `jini: feature "${featureId}" is active but "${optionPath}" was not supplied — ` +
-        `this feature has no zero-config default. Supply it, or disable "${featureId}".`,
-    );
-  }
-  return value;
 }
 
 function requireSqlite(context: FeatureBuildContext, featureId: string) {
@@ -522,23 +508,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     },
   });
 
-  const memoryFeature = defineJiniFeature({
-    id: 'memory',
-    provides: ['memory:store'],
-    compose: (context) => {
-      const deps = requireOptions(options.memory, 'memory', 'featureOptions.memory');
-      const remember = createMemoryRememberRegistration({
-        notes: deps.notes, dataDir: deps.dataDir, principalId: deps.rememberPrincipalId ?? LOCAL_DAEMON_PRINCIPAL.id,
-      });
-      return {
-        pack: definePack({ name: 'jini.memory', deps: [], services: () => ({ context }) }, {
-          tools: () => remember ? [remember] : [],
-          http: ({ app, services }) =>
-            mountBuiltinRoutes({ app, context: services.context, routes: memoryRoutes({ deps, host: services.context.routeHost }) }),
-        }),
-      };
-    },
-  });
+  const memoryFeature = createMemoryFeature({ options, defaultPrincipal: LOCAL_DAEMON_PRINCIPAL });
 
   const mediaFeature = defineJiniFeature({
     id: 'media',
