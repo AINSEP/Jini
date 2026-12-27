@@ -21,10 +21,13 @@ export type TokenOverrides = Record<string, ThemeTokenOverrides>;
 export type TokenOverridePatch =
   | { themeId: string; mode: Scheme; tokens: Record<string, string | null> }
   | { themeId: string; tokens: null };
-export type AppearancePatch = (Partial<AppearanceSettings> & {
+export type AppearancePatch = Partial<AppearanceSettings> & {
   rememberThemeOverrides?: boolean;
   resetThemeOverrides?: boolean;
-}) | TokenOverridePatch;
+  /** Set with tokens for a token-only patch. Its mode selects a layer. */
+  themeId?: TokenOverridePatch['themeId'];
+  tokens?: TokenOverridePatch['tokens'];
+};
 export type ThemeCard = { id: string; name: string; builtIn: boolean; description?: string; preview?: Preview; layout?: ThemeLayout };
 export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[]; rememberThemeOverrides?: boolean; tokenOverrides?: TokenOverrides };
 
