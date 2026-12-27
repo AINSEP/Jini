@@ -427,11 +427,23 @@ injected through the page's mount options.
 Spreadsheet hosts can pass `sheetLimits` to `createWorkbookPort` (editor
 workbooks), `createSheets` (file and query operations), and
 `SpreadsheetToolHost` (tool range reads). Defaults support
-1,048,576 rows and 16,384 columns. Optional settings include `cells`,
-`cellChars`, `formulaChars`, `queryRows`, `saveRows`, and `sqlChars`.
-Cell count, text and formula length, query and save result rows, and SQL
-length have no default Office limits.
-Limit errors use `invalid-range` and name the setting and its configured value.
+1,048,576 rows, 16,384 columns, and a 6,000,000-byte saved grid
+(`gridBytes`). If an XLSX layout cannot fit even without styles, import
+keeps the worksheet values and retains the original file as the export template.
+
+The following additional settings are optional and have no Office defaults.
+
+| Settings | Scope |
+| --- | --- |
+| `fileBytes` | Bytes in a CSV or XLSX file |
+| `zipEntries`, `expandedZipBytes` | Entries and total expanded bytes in an XLSX archive |
+| `tabs` | Worksheet tabs per workbook |
+| `readCells` | Cells per range read, including empty cells |
+| `charts`, `chartRows` | Charts per workbook and rows in one chart's data range |
+| `cells`, `cellChars`, `formulaChars` | Cells and cell text or formula length |
+| `queryRows`, `saveRows`, `sqlChars` | Query and save result rows and SQL length |
+
+Limit errors use `invalid-range` with the configured limit and a way to proceed.
 
 ## Spreadsheet page
 

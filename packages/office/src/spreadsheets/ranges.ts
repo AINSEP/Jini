@@ -1,10 +1,11 @@
 import { OfficeError } from '../core/errors.js';
-import { checkCoordinates, checkLimit, checkSheetSize, type SheetLimits } from './limits.js';
+import { checkCoordinates, checkLimit, checkSheetSize, checkWorksheets, gridSize, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
 import { applyNumberFormat, captureWorkbook } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
 import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, repaint, type FormatPatch } from './layout.js';
+import { fitEditedGrid } from './grid-budget.js';
 import { applyGridChanges, capturedCharts } from './grid-changes.js';
 import { applyFeaturePatch } from './feature-patches.js';
 import { captureNamedRangeDeletions, deleteSpan } from './delete-span.js';
@@ -48,6 +49,7 @@ export function readRange(content: WorkbookContent, name: string | undefined, ra
   checkLimit(limits, 'rows', end.row + 1);
   checkLimit(limits, 'columns', end.column + 1);
   checkLimit(limits, 'cells', size);
+  checkLimit(limits, 'readCells', size);
   const cells = new Map(tab.cells.map((cell) => [cellKey(cell), cell]));
   const values = Array.from({ length: end.row - start.row + 1 }, (_, row) =>
     Array.from({ length: end.column - start.column + 1 }, (_, column) => {
@@ -244,6 +246,7 @@ async function arrange(content: WorkbookContent, patch: Extract<SheetPatch, { op
 type Calculate = (document: SheetDocument) => Promise<SheetDocument>;
 
 export interface WorkbookPatchOptions {
+  sheetLimits?: SheetLimits | undefined;
   calculate?: Calculate | undefined;
   /** Keep the edit and replace deleted references with #REF! in surviving formulas. */
   allowBrokenReferences?: boolean | undefined;
@@ -261,7 +264,29 @@ export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch,
   // Existing callers can still pass their calculation adapter directly.
   const options = typeof optional === 'function' ? { calculate: optional } : optional;
   const next = options.inPlace ? content : structuredClone(content);
-  return applyWorkbookPatch(next, patch, options);
+  const limits = { ...sheetLimits, ...options.sheetLimits };
+  // A full capture is itself a saved grid. Check the payload before parsing it.
+  if (patch.op === 'sheet.capture') checkLimit(limits, 'gridBytes', gridSize(patch.grid));
+  const updated = await applyWorkbookPatch(next, patch, options);
+  if (patch.op !== 'sheet.capture') updated.workbook = fitEditedGrid(updated.workbook, limits);
+  checkWorkbookContent(updated, limits);
+  return updated;
+}
+
+export function checkWorkbookContent(content: WorkbookContent, limits: SheetLimits) {
+  checkLimit(limits, 'gridBytes', gridSize(content.workbook.grid));
+  checkWorksheets(limits, content.workbook.worksheets);
+  checkWorkbookCharts(content, limits);
+}
+
+export function checkWorkbookCharts({ charts }: WorkbookContent, limits: SheetLimits) {
+  checkLimit(limits, 'charts', charts.length);
+  // Older chart data needs no range parse unless there is a row limit.
+  if (limits.chartRows === undefined) return;
+  for (const chart of charts) {
+    const { start, end } = bounds(chart.range);
+    checkLimit(limits, 'chartRows', end.row - start.row + 1);
+  }
 }
 
 function applyWorkbookPatch(next: WorkbookContent, patch: SheetPatch, options: WorkbookPatchOptions) {

@@ -1,5 +1,5 @@
 import { OfficeError } from '../core/errors.js';
-import { checkCellText, checkLimit, checkWorksheet, sheetLimits as defaults, type SheetLimits } from './limits.js';
+import { checkCellText, checkLimit, checkWorksheets, sheetLimits as defaults, type SheetLimits } from './limits.js';
 import type { WorkbookSqlEngine } from './sql.js';
 import type { SheetCodec, SheetFormat, SheetValue, Worksheet } from './ports.js';
 import { sheetTable } from './table.js';
@@ -32,18 +32,23 @@ export function createSheets({ codec, analysis, sheetLimits }: {
 }) {
   const limits = { ...defaults, ...sheetLimits };
   const open: SheetCodec['open'] = async input => {
-    const sheets = await codec.open(input);
-    for (const sheet of sheets) checkWorksheet(limits, sheet);
+    const policy = { ...limits, ...input.limits };
+    checkLimit(policy, 'fileBytes', input.bytes.byteLength);
+    const sheets = await codec.open({ ...input, limits: policy });
+    checkWorksheets(policy, sheets);
     return sheets;
   };
-  const save: SheetCodec['save'] = input => {
+  const save: SheetCodec['save'] = async input => {
+    checkLimit(limits, 'fileBytes', input.bytes.byteLength);
     checkLimit(limits, 'cells', input.edits.length);
     for (const cell of input.edits) {
       checkLimit(limits, 'rows', cell.row + 1);
       checkLimit(limits, 'columns', cell.column + 1);
       checkCellText(limits, cell);
     }
-    return codec.save(input);
+    const bytes = await codec.save({ ...input, limits });
+    checkLimit(limits, 'fileBytes', bytes.byteLength);
+    return bytes;
   };
   const table = async (input: Selection) => {
     const sheets = await open(input);
@@ -53,8 +58,10 @@ export function createSheets({ codec, analysis, sheetLimits }: {
   };
   const loadWorkbook = codec.importWorkbook;
   const importWorkbook: SheetCodec['importWorkbook'] = loadWorkbook && (async input => {
-    const workbook = await loadWorkbook({ ...input, maxGridBytes: input.maxGridBytes ?? limits.gridBytes });
-    for (const sheet of workbook.worksheets) checkWorksheet(limits, sheet);
+    const policy = { ...limits, ...input.limits };
+    checkLimit(policy, 'fileBytes', input.bytes.byteLength);
+    const workbook = await loadWorkbook({ ...input, limits: policy, maxGridBytes: input.maxGridBytes ?? policy.gridBytes });
+    checkWorksheets(policy, workbook.worksheets);
     return workbook;
   });
   return {

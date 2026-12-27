@@ -1,6 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import { checkCoordinates, checkSheetSize } from './limits.js';
+import { assertVisible } from './merges.js';
 import { offsetFormula } from './references.js';
 import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
 
@@ -148,6 +149,8 @@ function projectedWorksheet(source: Partial<IWorksheetData>): Worksheet {
   const name = source.name;
   if (typeof name !== 'string' || !name.trim()) throw new OfficeError('invalid-data', 'Enter a worksheet name.');
   const cells = projectCells(source);
+  // A native capture can keep value data that the grid no longer shows under a merge.
+  if (source.mergeData?.length) assertVisible(source.mergeData, cells);
   const rows = cells.reduce((max, cell) => Math.max(max, cell.row + 1), 0);
   const columns = cells.reduce((max, cell) => Math.max(max, cell.column + 1), 0);
   checkSheetSize({ rows, columns });

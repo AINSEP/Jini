@@ -152,3 +152,31 @@ it.each([
   expect(sheet.getCell('A1').font.color).toEqual({ argb });
   expect(sheet.getCell('A1').fill).toMatchObject({ fgColor: { argb } });
 });
+
+it('checks file, archive and worksheet budgets on open and import', async () => {
+  const bytes = await template();
+  for (const [limits, message] of [
+    [{ fileBytes: bytes.length - 1 }, /file size in bytes/u],
+    [{ zipEntries: 1 }, /files inside the XLSX workbook/u],
+    [{ expandedZipBytes: 10 }, /expanded XLSX size/u],
+    [{ tabs: 0 }, /worksheet tabs/u],
+  ] as const) {
+    await expect(codec.open({ format: 'xlsx', bytes, limits })).rejects.toMatchObject({ code: 'invalid-range', message });
+    await expect(codec.importWorkbook!({ bytes, name: 'Data', limits })).rejects.toMatchObject({ code: 'invalid-range', message });
+  }
+  await expect(codec.open({ format: 'xlsx', bytes, limits: { fileBytes: bytes.length, tabs: 1 } })).resolves.toHaveLength(1);
+});
+
+it('checks charts and their data rows on XLSX open, import, and copy save', async () => {
+  const workbook = { format: 'xlsx' as const, worksheets: [{ name: 'Data', rows: 3, columns: 2,
+    cells: [{ row: 0, column: 0, value: 'one' }, { row: 0, column: 1, value: 1 },
+      { row: 1, column: 1, value: 2 }, { row: 2, column: 1, value: 3 }] }] };
+  const format = 'xlsx' as const;
+  const { bytes } = await encodeWorkbook(processor)({ format, content: {
+    kind: 'Spreadsheet', workbook, charts: [{ style: 'line', range: 'A1:B3', title: 'Series' }],
+  } });
+  await expect(codec.open({ format, bytes, limits: { charts: 0 } })).rejects.toThrow(/charts per workbook/u);
+  await expect(codec.importWorkbook!({ bytes, name: 'Chart', limits: { chartRows: 2 } })).rejects.toThrow(/rows per chart/u);
+  await expect(codec.save({ format, bytes, edits: [], limits: { charts: 0 } })).rejects.toThrow(/charts per workbook/u);
+  await expect(codec.open({ format, bytes, limits: { charts: 1, chartRows: 3 } })).resolves.toHaveLength(1);
+});

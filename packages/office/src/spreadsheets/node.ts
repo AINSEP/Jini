@@ -1,8 +1,9 @@
 import { OfficeError } from '../core/errors.js';
-import { checkCoordinates } from './limits.js';
+import { checkCoordinates, checkLimit, checkWorksheets } from './limits.js';
 import type { SheetCodec, SheetEdit } from './ports.js';
 import { encodeResult, exportCsv, readCsv, saveCsv } from './csv.js';
 import { exportXlsx, importXlsx, readXlsx, saveXlsx, type WorkbookFileProcessor } from './xlsx.js';
+import { checkXlsxBudget } from './xlsx-budget.js';
 import { numberFormats, workbookGrid } from './workbook.js';
 import { addXlsxCharts } from './xlsx-charts.js';
 import { worksheet } from './ranges.js';
@@ -33,15 +34,37 @@ export type { WorkbookFileProcessor } from './xlsx.js';
 export function createNodeSheetCodec(processor: WorkbookFileProcessor): SheetCodec {
   return {
     importWorkbook: input => codecOperation(() => importXlsx(input, processor.readXlsx), 'Could not import the XLSX spreadsheet.', 'bad-format'),
-    open: input => codecOperation(async () => input.format === 'csv' ? [readCsv(input, processor.detectCsvDelimiter)] : readXlsx(input, processor.readXlsx),
-      `Could not read the ${input.format.toUpperCase()} spreadsheet.`, 'bad-format'),
-    save: input => codecOperation(async () => {
-      for (const edit of input.edits) validateEdit(edit);
-      if (!input.edits.length) return input.bytes;
-      return input.format === 'csv' ? saveCsv(input, processor.detectCsvDelimiter) : saveXlsx(input);
-    }, `Could not save a copy of the ${input.format.toUpperCase()} spreadsheet.`, 'io-failed'),
+    open: input => codecOperation(async () => {
+      if (input.format === 'xlsx') return readXlsx(input, processor.readXlsx);
+      const limits = input.limits ?? {};
+      checkLimit(limits, 'fileBytes', input.bytes.byteLength);
+      const worksheets = [readCsv(input, processor.detectCsvDelimiter)];
+      checkWorksheets(limits, worksheets);
+      return worksheets;
+    }, `Could not read the ${input.format.toUpperCase()} spreadsheet.`, 'bad-format'),
+    save: input => codecOperation(() => saveCopy(input, processor),
+      `Could not save a copy of the ${input.format.toUpperCase()} spreadsheet.`, 'io-failed'),
     result: encodeResult,
   };
+}
+
+async function saveCopy(input: Parameters<SheetCodec['save']>[0], processor: WorkbookFileProcessor) {
+  for (const edit of input.edits) validateEdit(edit);
+  const limits = input.limits ?? {};
+  checkLimit(limits, 'fileBytes', input.bytes.byteLength);
+  if (input.format === 'csv') {
+    checkLimit(limits, 'tabs', 1);
+    const bytes = input.edits.length ? saveCsv(input, processor.detectCsvDelimiter) : input.bytes;
+    checkLimit(limits, 'fileBytes', bytes.byteLength);
+    return bytes;
+  }
+  // Validate the source before opening it for writes. Sheet count does not change in a file copy.
+  if (limits.tabs !== undefined) await readXlsx(input, processor.readXlsx);
+  else await checkXlsxBudget(input.bytes, limits);
+  if (!input.edits.length) return input.bytes;
+  const bytes = await saveXlsx(input);
+  await checkXlsxBudget(bytes, limits);
+  return bytes;
 }
 
 export const encodeWorkbook = (processor: WorkbookFileProcessor): NonNullable<WorkbookAdapters['encode']> =>

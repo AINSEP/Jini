@@ -5,7 +5,8 @@ import type { CellValue, Worksheet as ExcelSheet } from 'exceljs';
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
 import type { IWorkbookData } from '@univerjs/core';
 import { fitTabName, idFor, initialWorkbook, type NumberFormat } from './workbook.js';
-import { sheetLimits } from './limits.js';
+import { checkWorksheets, sheetLimits, type SheetLimits } from './limits.js';
+import { checkXlsxBudget } from './xlsx-budget.js';
 import { applySheetFeatures, importFeatures } from './xlsx-features.js';
 import { parsePoint } from './references.js';
 import { applyNamedRangeDeletions } from './xlsx-names.js';
@@ -85,11 +86,16 @@ export interface WorkbookFileProcessor {
   detectCsvDelimiter(text: string): string;
 }
 
-export async function readXlsx(input: Parameters<WorkbookFileProcessor['readXlsx']>[0], readTypedXlsx: WorkbookFileProcessor['readXlsx']) {
+type XlsxOpen = Parameters<WorkbookFileProcessor['readXlsx']>[0] & { limits?: SheetLimits | undefined };
+
+export async function readXlsx({ limits = {}, ...input }: XlsxOpen, readTypedXlsx: WorkbookFileProcessor['readXlsx']) {
+  await checkXlsxBudget(input.bytes, limits);
   const sheets = await readTypedXlsx(input);
-  return sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map(({ value, ...cell }) => ({
+  const worksheets = sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map(({ value, ...cell }) => ({
     ...cell, value: value instanceof Date ? value.toISOString() : typeof value === 'object' && value !== null ? value.error : value,
   })) }));
+  checkWorksheets(limits, worksheets);
+  return worksheets;
 }
 
 /** ExcelJS builds one object per cell a validation rule covers, so a rule over whole columns is not expanded. */
@@ -136,16 +142,17 @@ async function featureWorkbook({ bytes }: { bytes: Uint8Array }) {
 }
 
 export async function importXlsx(
-  { bytes, name, maxGridBytes = sheetLimits.gridBytes }: { bytes: Uint8Array; name: string; maxGridBytes?: number },
+  { bytes, name, limits, maxGridBytes = limits?.gridBytes ?? sheetLimits.gridBytes }:
+    { bytes: Uint8Array; name: string; maxGridBytes?: number; limits?: SheetLimits | undefined },
   readTypedXlsx: WorkbookFileProcessor['readXlsx'],
 ): Promise<SheetDocument> {
   let source: ExcelJS.Workbook | undefined;
-  const worksheets = await readXlsx({ bytes, onLayout: workbook => { source = workbook; } }, readTypedXlsx);
+  const worksheets = await readXlsx({ bytes, limits, onLayout: workbook => { source = workbook; } }, readTypedXlsx);
   const document = { format: 'xlsx' as const, worksheets };
   if (!source) return document;
   const grid = initialWorkbook({ name, worksheets });
   importSizes(grid, source);
-  const plain = JSON.stringify(grid);
+  const plain = structuredClone(grid);
   // The values remain usable even when the template's basic layout is too large for the editor.
   if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) return document;
   const features = await featureWorkbook({ bytes });
@@ -154,7 +161,8 @@ export async function importXlsx(
   if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) {
     // Without the marker, export leaves the original file's add-ons alone instead of replacing them with nothing.
     delete grid.custom;
-    Object.assign(grid, JSON.parse(plain), { resources: [] });
+    delete grid.resources;
+    Object.assign(grid, plain);
   }
   // The same grid without cell styles, flagged so that the editor can say they were left out.
   const minimal = gridWithoutStyles(grid);
