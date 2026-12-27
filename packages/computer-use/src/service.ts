@@ -26,6 +26,8 @@ export type ComputerUseOptions = {
    */
   restrictedApps?: readonly RegExp[];
   messages?: Partial<ComputerUseMessages>;
+  /** Let wait_for poll past a transient protected screen. Defaults to immediate handoff. */
+  waitThroughProtectedScreens?: boolean;
   /** Read the authenticated caller's desktop-control preference on each agent operation. */
   allowAgentControl?: (input: { caller: unknown }) => boolean | Promise<boolean>;
 };
@@ -50,7 +52,7 @@ class ComputerUseHost {
   private notice: string | null = null;
   private closed = false;
 
-  constructor(ports: ComputerUsePorts, { providers, restrictedApps = [], messages, allowAgentControl }: ComputerUseOptions) {
+  constructor(ports: ComputerUsePorts, { providers, restrictedApps = [], messages, allowAgentControl, waitThroughProtectedScreens = false }: ComputerUseOptions) {
     assertRestrictedPatterns(restrictedApps);
     this.ports = ports;
     this.providers = providers;
@@ -63,7 +65,7 @@ class ComputerUseHost {
     if (!selected) throw new TypeError('Computer use needs at least one provider.');
     this.selected = selected;
     this.call = bindComputerCall({ sessionOf: () => this.session, assertEnabled: () => this.assertEnabled(),
-      stop: (message) => this.stop(message), audit: ports.audit, controls: ports.controls, changed: () => ports.changed() });
+      stop: (message) => this.stop(message), waitThroughProtectedScreens, audit: ports.audit, controls: ports.controls, changed: () => ports.changed() });
   }
 
   private get enabled() { return !this.closed && this.ports.enabled(); }
