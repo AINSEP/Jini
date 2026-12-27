@@ -26,13 +26,10 @@ export interface NamedStart {
 
 export const WHOLE_NAME: NamedStart = { start: String.raw`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\s*=\s*)`, flags: "gi" };
 
-// An explicit session label takes the same value forms as an ordinary assignment.
-// Explicit here means a session ID or a quoted session key; these still accept short credentials.
+// Any name ending in `session`, and a session ID, takes the same value forms as an ordinary
+// assignment, short values included. Only the session ID form needs a left boundary.
 export const SESSION_START: NamedStart = {
-  start: String.raw`(?<![\w.-])(session(?:_?id(?:\\?["'])?|\\?["']))(\s*[:=]\s*)`, flags: "gi",
-};
-export const BARE_SESSION_START: NamedStart = {
-  start: String.raw`(?<![\w.-])(session)(\s*[:=]\s*)`, flags: "gi",
+  start: String.raw`((?<![\w.-])session_?id(?:\\?["'])?|session(?:\\?["'])?)(\s*[:=]\s*)`, flags: "gi",
 };
 
 // `dbPassword`, `clientSecret`, `DBPassword`: a label that is the last step of a camel-case name. The case is the

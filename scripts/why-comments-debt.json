@@ -3528,6 +3528,18 @@
     {
       "id": "471e3dd38e71",
       "reason": "Masked messages and stacks no longer need an explicit opt-in; the host can turn them off."
+    },
+    {
+      "id": "c71808ef6569",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "52385bac87a0",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "31087480947e",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
     }
   ]
 }
