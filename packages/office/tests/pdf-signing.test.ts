@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createToolRegistry } from '@jini-ai/core';
 import { expect, test, vi } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
+import type { PdfPageReader } from '../src/pdf/core/pdf-page-reader.js';
 import type { DocumentLibrary, LibraryItem } from '../src/pdf/core/library-ports.js';
 import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
 import { checkAppearance, planSigningBatch, updatedDraft } from '../src/pdf/signing/signing-fields.js';
@@ -17,7 +18,7 @@ import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
 const id = '00000000-0000-4000-8000-000000000001';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-async function fixture() {
+async function fixture(pageReader?: PdfPageReader) {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE library_items (id TEXT PRIMARY KEY)');
   db.prepare('INSERT INTO library_items VALUES (?)').run(id);
@@ -67,7 +68,7 @@ async function fixture() {
     },
   };
   registerPdfCommands({
-    registry, api, library, signing, canAccess: () => true, changed() {},
+    registry, api, library, signing, ...(pageReader && { pageReader }), canAccess: () => true, changed() {},
     importPdfs: async () => [], exportPdf: async () => false, loadAsset: async () => new Uint8Array(),
     readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {},
   });
@@ -298,6 +299,29 @@ test('PDF search clips text and reports the truncation', async () => {
     expect(output).toEqual([
       { page: 1, text: 'x'.repeat(32_000), bounds, source: 'text' },
       expect.objectContaining({ page: 1, source: 'text-truncated' }),
+    ]);
+  } finally { db.close(); }
+});
+
+test('PDF extraction can include OCR words with their source bounds and confidence', async () => {
+  const ocr = vi.fn<PdfPageReader['ocr']>().mockResolvedValue({
+    pages: [{ page: 1, words: [{ text: 'Total', left: 0.125, top: 0.25, right: 0.375, bottom: 0.5, confidence: 0.875 }] }],
+    skipped: [{ page: 2, reason: 'timeout' }],
+  });
+  const { db, bytes, signing, run } = await fixture({ ocr, image: vi.fn() });
+  try {
+    vi.spyOn(signing, 'layout').mockResolvedValue([
+      { page: 1, text: [], lines: [] },
+      { page: 2, text: [], lines: [] },
+    ]);
+    expect((await run('pdf.find_text', { id })).output).toEqual([]);
+    expect(ocr).not.toHaveBeenCalled();
+
+    const { output } = await run('pdf.find_text', { id, pages: [1, 2], includeOcr: true });
+    expect(ocr).toHaveBeenCalledExactlyOnceWith({ bytes, pages: [1, 2], signal: undefined });
+    expect(output).toEqual([
+      { page: 1, text: 'Total', bounds: { x: 0.125, y: 0.25, width: 0.25, height: 0.25 }, confidence: 0.875, source: 'ocr' },
+      { page: 2, text: '', bounds: { x: 0, y: 0, width: 0, height: 0 }, source: 'ocr-skipped', reason: 'timeout' },
     ]);
   } finally { db.close(); }
 });
