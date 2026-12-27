@@ -379,7 +379,7 @@ describe('the families the standalone daemon never wired', () => {
   };
 
   const everydayFeatures = {
-    memory: fakeMemoryDeps,
+    memory: { ...fakeMemoryDeps, notes: { ...{} as import('@jini-ai/daemon/http').MemoryNoteStore, createEntry: vi.fn() } },
     media: { engine: {} as never, taskStore: {} as never },
     routines: { store: {} as never, scheduler: {} as never },
     research: egressFeatureOptions.research,
@@ -406,6 +406,8 @@ describe('the families the standalone daemon never wired', () => {
     const selected = state === 'default';
     const records = selected ? kernel.activation.active : kernel.activation.inactive;
     const routePaths = getRouteRegistrationInventory({ app }).map(route => route.path);
+    const toolIds = kernel.base.registry.list({}).map(tool => tool.id);
+    expect(toolIds.includes('memory_remember')).toBe(selected);
     for (const [id, path] of everydayRoutes) {
       expect(records).toContainEqual(expect.objectContaining({ id, reason: state }));
       expect(routePaths.includes(path)).toBe(selected);
