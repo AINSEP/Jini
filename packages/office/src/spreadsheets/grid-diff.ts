@@ -87,7 +87,7 @@ function gridMeta(grid: Grid) {
   return rest;
 }
 
-function tabChanges(before: Tab, after: Tab, older: Grid, newer: Grid): SheetGridChange | undefined {
+export function tabChanges(before: Tab, after: Tab, older: Grid, newer: Grid): SheetGridChange | undefined {
   const cells = changedCells(before, after, older, newer);
   const axes = [...changedAxis('row', before.rowData, after.rowData), ...changedAxis('column', before.columnData, after.columnData)];
   const merges = changedMerges(before, after);

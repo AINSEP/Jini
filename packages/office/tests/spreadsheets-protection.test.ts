@@ -1,0 +1,74 @@
+import { expect, it, vi } from 'vitest';
+import { createWorkbookPort, patchWorkbook, readRange, type SheetPatch, type WorkbookContent, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
+import { captureWorkbook } from '../src/spreadsheets/workbook.js';
+import { createMemoryUnitOfWork } from '../src/testing.js';
+
+function grid() {
+  const range = { startRow: 0, endRow: 1, startColumn: 2, endColumn: 3 };
+  return {
+    sheetOrder: ['data', 'locked'],
+    sheets: {
+      data: { name: 'Data', rowCount: 60, columnCount: 26, cellData: { 0: { 2: { v: 17 } } } },
+      locked: { name: 'Locked', rowCount: 60, columnCount: 26, cellData: {} },
+    },
+    resources: [
+      { name: 'SHEET_WORKSHEET_PROTECTION_PLUGIN', data: JSON.stringify({ book: [{ subUnitId: 'locked' }] }) },
+      { name: 'SHEET_RANGE_PROTECTION_PLUGIN', data: JSON.stringify({ data: [{ ranges: [range] }] }) },
+    ],
+  };
+}
+
+function workbook(): WorkbookContent {
+  return { kind: 'Spreadsheet', charts: [], workbook: captureWorkbook(JSON.stringify(grid()), 'xlsx') };
+}
+
+it('commits distant writes but refuses protected cells and worksheets at the same revision', async () => {
+  const store = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets');
+  const port = createWorkbookPort(store);
+  const ref = 'sheet' as WorkbookRef;
+  await port.create({ ref, title: 'Book', workbook: workbook().workbook });
+  await expect(port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.set_range', range: 'B1', values: [[4]] } }))
+    .resolves.toMatchObject({ revision: 2 });
+  for (const [sheet, range] of [['Data', 'C1'], ['Locked', 'A1']] as const) {
+    await expect(port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.set_range', sheet, range, values: [[8]] } }))
+      .rejects.toThrow('protected');
+  }
+  await expect(port.readRange({ ref, range: 'B1:C1' })).resolves.toMatchObject({ values: [[4, 17]] });
+  await expect(port.open({ ref })).resolves.toMatchObject({ revision: 2 });
+});
+
+it('checks all edits before applying an in-place batch or passing it to calculation', async () => {
+  const content = workbook();
+  const calculate = vi.fn();
+  const patch = { op: 'sheet.edit' as const, edits: [
+    { sheet: 'Data', row: 1, column: 0, value: 4 }, { sheet: 'Data', row: 1, column: 2, value: 8 },
+  ] };
+  await expect(patchWorkbook(content, patch, { inPlace: true, calculate })).rejects.toThrow('protected');
+  expect(calculate).not.toHaveBeenCalled();
+  expect(content).toEqual(workbook());
+});
+
+it.each([
+  { op: 'sheet.format', range: 'A1', rowHeight: 24 },
+  { op: 'sheet.format', range: 'C10', columnWidth: 120 },
+  { op: 'sheet.insert_rows', row: 1, position: 'above' },
+  { op: 'sheet.delete_columns', columns: 'B:B' },
+  { op: 'sheet.copy_range', range: 'C1', to: 'A9', move: true },
+  { op: 'sheet.add_rule', range: 'C1', rule: { type: 'checkbox' } },
+] satisfies SheetPatch[])('refuses $op with an affected protected cell or axis', async patch => {
+  await expect(patchWorkbook(workbook(), patch)).rejects.toThrow('protected');
+}, 15_000);
+
+it('allows axis and validation changes outside the protected area', async () => {
+  const format = await patchWorkbook(workbook(), { op: 'sheet.format', range: 'B1', columnWidth: 120 });
+  const insert = await patchWorkbook(format, { op: 'sheet.insert_rows', row: 3, position: 'below' });
+  const rule = await patchWorkbook(insert, { op: 'sheet.add_rule', range: 'A1', rule: { type: 'checkbox' } });
+  expect(rule.workbook.grid).toContain('SHEET_DATA_VALIDATION_PLUGIN');
+  expect(readRange(rule, 'Data', 'C1').values).toEqual([[17]]);
+});
+
+it('refuses a full grid save that drops existing protection', async () => {
+  const updated = { ...grid(), resources: [] };
+  await expect(patchWorkbook(workbook(), { op: 'sheet.capture', grid: JSON.stringify(updated) }))
+    .rejects.toThrow('protected');
+});

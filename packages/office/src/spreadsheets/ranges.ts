@@ -1,3 +1,4 @@
+import { enforceSheetProtection, savedSheetProtection } from './sheet-protection.js';
 import { OfficeError } from '../core/errors.js';
 import { checkCoordinates, checkLimit, checkSheetSize, checkWorksheets, gridSize, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
@@ -263,7 +264,14 @@ export interface WorkbookPatchOptions {
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, optional: WorkbookPatchOptions | Calculate = {}) {
   // Existing callers can still pass their calculation adapter directly.
   const options = typeof optional === 'function' ? { calculate: optional } : optional;
+  const protection = savedSheetProtection(content.workbook.grid);
+  // Stage protected edits even in-place so a refusal cannot leave part of a write applied.
+  if (protection.size) return protectedPatch({ content, patch, options, protection });
   const next = options.inPlace ? content : structuredClone(content);
+  return checkedWorkbookPatch(next, patch, options);
+}
+
+async function checkedWorkbookPatch(next: WorkbookContent, patch: SheetPatch, options: WorkbookPatchOptions) {
   const limits = { ...sheetLimits, ...options.sheetLimits };
   // A full capture is itself a saved grid. Check the payload before parsing it.
   if (patch.op === 'sheet.capture') checkLimit(limits, 'gridBytes', gridSize(patch.grid));
@@ -287,6 +295,29 @@ export function checkWorkbookCharts({ charts }: WorkbookContent, limits: SheetLi
     const { start, end } = bounds(chart.range);
     checkLimit(limits, 'chartRows', end.row - start.row + 1);
   }
+}
+
+async function protectedPatch({ content, patch, options, protection }: {
+  content: WorkbookContent;
+  patch: SheetPatch;
+  options: WorkbookPatchOptions;
+  protection: ReturnType<typeof savedSheetProtection>;
+}) {
+  let checked = false;
+  const check = (draft: WorkbookContent) => {
+    enforceSheetProtection({ before: content, after: draft, patch, protection });
+    checked = true;
+  };
+  const draft = structuredClone(content);
+  const calculate = options.calculate;
+  const next = await checkedWorkbookPatch(draft, patch, { ...options, calculate: calculate && (workbook => {
+    // A calculation adapter receives the edited data only after the command's targets pass.
+    check(draft);
+    return calculate(workbook);
+  }) });
+  // The trusted calculation adapter can update cached results after the edit's check.
+  if (!checked) check(next);
+  return options.inPlace ? Object.assign(content, next) : next;
 }
 
 function applyWorkbookPatch(next: WorkbookContent, patch: SheetPatch, options: WorkbookPatchOptions) {
