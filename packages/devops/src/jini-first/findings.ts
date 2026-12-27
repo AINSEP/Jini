@@ -87,17 +87,34 @@ function guardedToken(scanner: ts.Scanner, token: ts.SyntaxKind, signal: string)
 
 export function signalFindings(path: string, content: string, matcher: CapabilityMatcher, previous = ''): Finding[] {
   if (isTestFile(path) || !SOURCE.test(path) || !matcher.signals?.size) return [];
-  const before = sourceSignals(previous, matcher.signals);
-  return [...sourceSignals(content, matcher.signals)].flatMap(([signal, count]) =>
+  const before = sourceSignals(path, previous, matcher.signals);
+  return [...sourceSignals(path, content, matcher.signals)].flatMap(([signal, count]) =>
     count > (before.get(signal) ?? 0)
       ? [finding(path, 'capability', 'new direct implementation of a guarded operation', matcher.signals!.get(signal)!)] : []);
 }
 
-function sourceSignals(content: string, signals: ReadonlyMap<string, Capability>): Map<string, number> {
+function templateContinuations(path: string, content: string): Set<number> {
+  const positions = new Set<number>();
+  const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node): void {
+    // The parser distinguishes substitution braces from braces in nested code and regexes.
+    if (ts.isTemplateSpan(node)) positions.add(node.literal.getStart(source));
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return positions;
+}
+
+function sourceSignals(path: string, content: string, signals: ReadonlyMap<string, Capability>): Map<string, number> {
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, content);
   const counts = new Map<string, number>();
+  const continuations = content.includes('${') ? templateContinuations(path, content) : undefined;
   // The scanner skips comments, so an example in a comment cannot trigger a finding.
   for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    // After a substitution, scan the remaining template text as a literal again.
+    if (token === ts.SyntaxKind.CloseBraceToken && continuations?.has(scanner.getTokenStart())) {
+      token = scanner.reScanTemplateToken(false);
+    }
     for (const signal of signals.keys()) {
       if (guardedToken(scanner, token, signal)) counts.set(signal, (counts.get(signal) ?? 0) + 1);
     }
