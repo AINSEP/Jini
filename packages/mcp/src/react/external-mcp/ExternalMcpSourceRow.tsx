@@ -145,7 +145,9 @@ function ExternalMcpSourceRow({ hooks, kit, deps, ...props }: {
   const [toolsOpen, setToolsOpen] = useState(false);
   const fieldSpecs = buildExternalMcpFieldSpecs(source.fields, { t: tDrift, editing: true });
   // The SAVED count, not the picker's own draft — see this file's header on why.
-  const enabledToolCount = parseSavedToolNames({ value: source.fields["allowedToolNames"] }).length;
+  const allowedTools = parseSavedToolNames({ value: source.fields["allowedToolNames"] });
+  // A wildcard grants the whole advertised catalog, so counting it as one misstates access.
+  const toolGrantLabel = allowedTools.includes("*") ? tDrift("All") : String(allowedTools.length);
   const rowLabel = sourceDisplayLabel({ source, fieldSpecs });
   // Idle (no listeners, no timers) for every row until its Connect is pressed.
   const signIn = useConnect(
@@ -167,7 +169,7 @@ function ExternalMcpSourceRow({ hooks, kit, deps, ...props }: {
             kit={kit} hooks={hooks} deps={deps}
           />
         </div>
-        {ExternalMcpSourceActions({ cardHandle, rowLabel, enabledToolCount, showConnect, signIn, tDrift, setToolsOpen })}
+        {ExternalMcpSourceActions({ cardHandle, rowLabel, toolGrantLabel, showConnect, signIn, tDrift, setToolsOpen })}
       </div>
       <ExternalMcpConnectStatus state={signIn.state} tDrift={tDrift} onCancel={signIn.cancel} />
       {source.fields["authMode"] === "oauth" && source.fields["transport"] !== "stdio" && <ExternalMcpSharedChoice serverId={source.id} busy={signIn.state.phase !== "idle"}
@@ -178,8 +180,8 @@ function ExternalMcpSourceRow({ hooks, kit, deps, ...props }: {
   );
 }
 
-function ExternalMcpSourceActions({ cardHandle, rowLabel, enabledToolCount, showConnect, signIn, tDrift, setToolsOpen }: {
-  cardHandle: string; rowLabel: string; enabledToolCount: number; showConnect: boolean;
+function ExternalMcpSourceActions({ cardHandle, rowLabel, toolGrantLabel, showConnect, signIn, tDrift, setToolsOpen }: {
+  cardHandle: string; rowLabel: string; toolGrantLabel: string; showConnect: boolean;
   signIn: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useConnect"]>; tDrift: Translate; setToolsOpen: (open: boolean) => void;
 }, _optional = {}) {
   return <>
@@ -203,14 +205,14 @@ function ExternalMcpSourceActions({ cardHandle, rowLabel, enabledToolCount, show
           // the number means on its own — mirrors `SourceConfigItemCard`'s own enable-toggle
           // (`enabledLabel` set as BOTH `aria-label` and the agentHandle `label`, from `@jini-ai/ui`'s
           // own source) rather than inventing a new convention.
-          aria-label={`Open tool permissions for ${rowLabel} — ${enabledToolCount} enabled`}
+          aria-label={`Open tool permissions for ${rowLabel} — ${toolGrantLabel} enabled`}
           {...agentHandle({ handle: `${cardHandle}-tools-open` }, {
             role: "button",
-            label: `Open tool permissions for ${rowLabel} — ${enabledToolCount} enabled`,
+            label: `Open tool permissions for ${rowLabel} — ${toolGrantLabel} enabled`,
           })}
         >
           <span>{tDrift("Tools")}</span>
-          <span className="external-mcp-source-tools-count">{enabledToolCount}</span>
+          <span className="external-mcp-source-tools-count">{toolGrantLabel}</span>
         </button>
   </>;
 }

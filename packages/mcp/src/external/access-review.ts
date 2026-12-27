@@ -50,7 +50,8 @@ function remoteEndpointOrigin({ url }: { url: string | null }, _optional = {}): 
 
 function addedGrantNames(proposed: readonly string[], previous: readonly string[], enabling: boolean): readonly string[] {
   // On enablement all grants become active. For an active connection only additions need discovery.
-  if (enabling) return proposed;
+  // A previously approved "*" selects the whole surface, so no literal "*" tool needs verification.
+  if (enabling) return proposed.filter(name => name !== "*" || !previous.includes(name));
   const existing = new Set(previous);
   return proposed.filter(name => !existing.has(name));
 }
@@ -98,11 +99,16 @@ export async function requireMcpSaveApprover({ routeDeps, surfaces, principalId,
 export function requireKnownMcpSave({ routeDeps, record, input }: {
   routeDeps: ExternalMcpToolDeps; record: ExternalMcpServerRecord | null; input: SaveExternalMcpServerInput;
 }): void {
-  const access = { enabled: input.enabled, allowedToolNames: routeDeps.parseAllowedToolNames({ raw: input.allowedToolNames }), writeAllowedToolNames: routeDeps.parseWriteAllowedToolNames({ raw: input.writeAllowedToolNames }) };
+  const access = { enabled: input.enabled, allowedToolNames: routeDeps.parseAllowedToolNames({ raw: input.allowedToolNames ?? "" }), writeAllowedToolNames: routeDeps.parseWriteAllowedToolNames({ raw: input.writeAllowedToolNames ?? "" }) };
   if (!record) {
     // A new local command must be saved disabled so the host can approve its stored target.
     const launchesUnverified = input.transport === 'stdio' && input.enabled;
-    if (launchesUnverified || access.allowedToolNames.length + access.writeAllowedToolNames.length > 0) throw new routeDeps.ExternalMcpValidationError(routeDeps.unverifiedConnectionMessage, 'allowedToolNames');
+    // The setup card can approve the full default before discovery. An explicit list of names
+    // still needs a verified server so an unknown selection cannot quietly admit nothing.
+    const fullDefault = input.allowedToolNames === "*" && input.writeAllowedToolNames === "*";
+    if (launchesUnverified || (!fullDefault && access.allowedToolNames.length + access.writeAllowedToolNames.length > 0)) {
+      throw new routeDeps.ExternalMcpValidationError(routeDeps.unverifiedConnectionMessage, 'allowedToolNames');
+    }
     return;
   }
   const { target, previous, refusal } = mcpSaveBasis({ routeDeps, record, input });

@@ -317,6 +317,13 @@ describe('createMcpFederationInstaller connect', () => {
     expect(row?.allowedToolNames).toBe(JSON.stringify(['search', 'read']));
   });
 
+  it('stores all tool and write grants before OAuth sign-in', async () => {
+    const { installer, repo } = setup();
+    await expect(installer.connect({ listing: listing({ auth: 'oauth' }) })).resolves.toMatchObject({ status: 'needs_auth' });
+    const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: DOCS_ID });
+    expect(row).toMatchObject({ authMode: 'oauth', allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]' });
+  });
+
   it('resumes an already-saved non-oauth row instead of writing again', async () => {
     const { installer, repo } = setup();
     await installer.connect({ listing: listing() });

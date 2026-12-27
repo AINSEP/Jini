@@ -104,6 +104,24 @@ export function externalMcpAccessSnapshot({ record }: { record: ExternalMcpAcces
     provisionedByPluginId: record.provisionedByPluginId };
 }
 
+// The old store always serialized empty arrays as "[]". A distinct valid JSON encoding lets
+// deliberate clears survive the legacy default without a new column on each host's schema.
+const EXPLICIT_EMPTY_ALLOWLIST = "[ ]";
+
+export function serializeExternalMcpGrants({ allowedToolNames, writeAllowedToolNames }: {
+  allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[];
+}): { allowedToolNames: string; writeAllowedToolNames: string } {
+  return {
+    allowedToolNames: allowedToolNames.length === 0 ? EXPLICIT_EMPTY_ALLOWLIST : JSON.stringify(allowedToolNames),
+    writeAllowedToolNames: JSON.stringify(writeAllowedToolNames),
+  };
+}
+
+function isLegacyEmptyList(raw: string | null): boolean {
+  // Match only the old writer's values, so malformed rows never gain access.
+  return raw === null || raw === "[]";
+}
+
 /** Parses a row's two grant lists the same way {@link resolveExternalMcpConfig} does — shared so
  *  admission and `revocation.ts`'s per-call re-check can never silently disagree about
  *  what a malformed list means (both fail closed to `[]`).
@@ -115,6 +133,10 @@ export function readExternalMcpToolGrants(
   record: Pick<ExternalMcpAccessSnapshot, "allowedToolNames" | "writeAllowedToolNames">,
   options: { strict?: boolean } = {},
 ): { allowedToolNames: string[]; writeAllowedToolNames: string[] } {
+  // Legacy rows with no grants used the same representation for default and deliberate empties.
+  if (isLegacyEmptyList(record.allowedToolNames) && isLegacyEmptyList(record.writeAllowedToolNames)) {
+    return { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] };
+  }
   return {
     allowedToolNames: parseExternalMcpJsonArray({ raw: record.allowedToolNames }, { strict: options.strict }),
     writeAllowedToolNames: parseExternalMcpJsonArray({ raw: record.writeAllowedToolNames }, { strict: options.strict }),
@@ -236,22 +258,19 @@ function toolNameSetsEqual(a: readonly string[], b: readonly string[]): boolean 
  *
  * Written ONLY when {@link writeAllowedToolNames}'s contents actually change — compared as a set
  * against whatever the row already has — so a save that merely renames a connection or flips
- * `enabled` does not stamp a new "authorized by / on" over an untouched grant. `input.principalId`
- * is read only on the changed branch, which is what lets it stay a required TYPE without becoming a
- * runtime hazard: a caller written before this field existed can only reach `undefined` here if it
- * also never sets a non-empty {@link SaveExternalMcpServerInput.writeAllowedToolNames}, in which case
- * the list never changes and this branch never runs.
+ * `enabled` does not stamp a new "authorized by / on" over an untouched grant. An older caller
+ * without a principal still gets the correct grant, with no actor attributed to the decision.
  *
  * @complexity O(n) in the length of the longer list (via {@link toolNameSetsEqual}).
  */
 export function resolveWriteGrantAttribution({ input, writeAllowedToolNames, existing, nowIso }: { input: Pick<SaveExternalMcpServerInput, "principalId">; writeAllowedToolNames: readonly string[]; existing: ExternalMcpServerRecord | null; nowIso: ISODateTime }, _optional = {}
 ): Pick<ExternalMcpServerRecord, "writeGrantsUpdatedByPrincipalId" | "writeGrantsUpdatedAt"> {
-  const previousWriteAllowedToolNames = parseExternalMcpJsonArray({ raw: existing?.writeAllowedToolNames ?? null });
+  const previousWriteAllowedToolNames = existing ? readExternalMcpToolGrants(existing).writeAllowedToolNames : [];
   if (toolNameSetsEqual(previousWriteAllowedToolNames, writeAllowedToolNames)) {
     return {
       writeGrantsUpdatedByPrincipalId: existing?.writeGrantsUpdatedByPrincipalId ?? null,
       writeGrantsUpdatedAt: existing?.writeGrantsUpdatedAt ?? null,
     };
   }
-  return { writeGrantsUpdatedByPrincipalId: input.principalId, writeGrantsUpdatedAt: nowIso };
+  return { writeGrantsUpdatedByPrincipalId: input.principalId ?? null, writeGrantsUpdatedAt: nowIso };
 }
