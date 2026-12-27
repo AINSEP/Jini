@@ -604,8 +604,8 @@
       "metadata": {
         "title": "Get calendar source visibility",
         "search": {
-          "keywords": "calendar filter source visibility hidden visible preferences",
-          "queries": ["Which sources are shown on my calendar?"]
+          "keywords": "calendar filter source visibility hidden visible preferences inspect read",
+          "queries": ["Read my calendar source visibility preferences.", "Which calendar sources are visible or hidden?", "List the display filters and source names for my calendar."]
         }
       }
     },
@@ -628,8 +628,8 @@
       "metadata": {
         "title": "Set calendar source visibility",
         "search": {
-          "keywords": "calendar filter source show hide display",
-          "queries": ["Hide workspace events on my calendar."]
+          "keywords": "calendar filter source show hide display toggle visibility update",
+          "queries": ["Hide the workspace event source on my calendar.", "Show the jobs source on my calendar.", "Change the display visibility of a calendar source."]
         }
       }
     }
