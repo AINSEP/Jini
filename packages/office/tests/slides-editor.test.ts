@@ -287,6 +287,20 @@ it('lets SlidesPage show a host arrangement', async () => {
   expect(thumbnails()).toHaveLength(3);
 });
 
+it('replaces an old deck ID with its slug while keeping the presenter route and history state', async () => {
+  const fake = fakeHost();
+  const id = uuid(1);
+  const legacy = `${slidesHash(id)}/present/audience/${uuid(100)}?view=full`;
+  fake.decks.set(id, { ...fake.decks.get(id)!, slug: 'launch-plan' });
+  window.history.replaceState({ fromList: true }, '', legacy);
+  const entries = window.history.length;
+  await render(createElement(SlidesPage, { ui: fake.ui, bridge: fake.bridge }));
+  expect(window.location.hash).toBe(`${slidesHash('launch-plan')}/present/audience/${uuid(100)}?view=full`);
+  expect(window.history.state).toEqual({ fromList: true });
+  expect(window.history.length).toBe(entries);
+  expect(host.querySelector('dialog')).not.toBeNull();
+});
+
 it('explains useDeckEditor outside DeckEditor', async () => {
   const report = vi.spyOn(console, 'error').mockImplementation(() => {});
   const failing = createRoot(document.createElement('div'), { onUncaughtError: () => {} });

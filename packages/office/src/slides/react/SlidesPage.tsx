@@ -149,7 +149,7 @@ export default function SlidesPage({ ui, bridge: hostBridge, itemId, onRequestDe
   if (!bridge) return <p role="status">{t('Slides are unavailable.')}</p>;
   const routedId = deckIdFromHash(hash);
   const item = itemId ?? routedId;
-  const page = item ? <DeckEditor ui={ui} headingLevel={headingLevel} key={item} bridge={bridge} id={item} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined}>{editor}</DeckEditor>
+  const page = item ? <DeckEditor ui={ui} headingLevel={headingLevel} key={item} bridge={bridge} id={item} routeHash={itemId === undefined ? hash : undefined} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined}>{editor}</DeckEditor>
     : <DeckList ui={ui} bridge={bridge} />;
   return <>
     {failure && <p role="alert">{leaveSaveText({ ...failure, t })}</p>}
