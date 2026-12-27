@@ -16,9 +16,7 @@ function dateOnly(ms) {
 
 function occurrenceFields(event, change) {
   const { kind, originalStart, ...overrides } = change ?? {};
-  const fields = { ...event, ...overrides, allDay: change?.allDay ?? event.allDay };
-  if (fields.allDay) delete fields.timeZone;
-  return fields;
+  return { ...event, ...overrides, allDay: change?.allDay ?? event.allDay };
 }
 
 function series(event) {

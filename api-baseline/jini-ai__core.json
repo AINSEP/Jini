@@ -4449,6 +4449,15 @@
    "trimCharsStart": "function:f1a8952ee2"
   }
  },
+ "./text/escape": {
+  "types": "./dist/text/escape.d.ts",
+  "symbols": {
+   "EscapeMarkupOptions": "interface:6edb221ead",
+   "escapeHtml": "function:127f6fd712",
+   "escapeRegExp": "function:1b3bf284cc",
+   "escapeXml": "function:ec0338a85c"
+  }
+ },
  "./text/line-tail": {
   "types": "./dist/text/line-tail.d.ts",
   "symbols": {
