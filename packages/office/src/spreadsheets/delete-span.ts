@@ -1,5 +1,6 @@
 import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import { OfficeError } from '../core/errors.js';
+import { shiftFeatures } from './features.js';
 import { eachFormula, gridTab, sameName } from './layout.js';
 import { checkCoordinates } from './limits.js';
 import type { SheetChart, SheetGridSpan, SheetPatch, WorkbookContent } from './model.js';
@@ -146,6 +147,7 @@ export function deleteSpan(content: WorkbookContent, patch: DeletePatch) {
   const target = patch.sheet ?? first;
   const grid = restoreWorkbook(content.workbook, 'Workbook');
   deleteGridSpan(grid, workbookGrid(content.workbook.grid), { ...span, sheet: target });
+  shiftFeatures(grid, gridTab(grid, target).id, { ...span, action: 'delete' });
   content.charts = deleteGridCharts(content.charts, first, { ...span, sheet: target });
   content.workbook = captureWorkbook(JSON.stringify(grid), content.workbook.format);
 }

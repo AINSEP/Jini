@@ -2,6 +2,7 @@ import { parseHTML } from 'linkedom/worker';
 import { OfficeError } from '../core/errors.js';
 import type { DocSelection, DocumentContent, DocumentPatch, DocumentRead } from './types.js';
 import { documentImageData } from './asset-ref.js';
+import { describeMedia } from './fallbacks.js';
 import { cleanDocument, fromMarkdown, legalStyle } from './transforms.js';
 import { captureSelection, carryFormatting, describeFormatting, textBlocks, textRange, type Preserve } from './formatting.js';
 
@@ -28,6 +29,7 @@ function sectionBlocks(root: HTMLElement, index: number) {
 
 export function readDocument({ html }: DocumentContent, selection?: DocSelection): DocumentRead {
   const root = htmlRoot(html);
+  describeMedia(root);
   const text = Array.from(root.children).map((block) => block.textContent).join('\n\n') || root.textContent || '';
   const sections = Array.from(root.children).filter((block) => block.matches(headingSelector))
     .map((block, i) => ({ section: i + 1, heading: block.textContent ?? '', level: Number(block.tagName[1]) }));
@@ -175,7 +177,7 @@ function chooseMatches<T>(found: T[], occurrence: 'all' | number) {
 }
 
 function dropEmptyMarks(block: Element) {
-  for (const mark of block.querySelectorAll('strong,b,em,i,u,s,span:not([data-library-image],[data-document-comment]),code')) {
+  for (const mark of block.querySelectorAll('strong,b,em,i,u,s,span:not([data-library-image],[data-document-comment],[data-type]),code')) {
     if (!mark.textContent && !mark.querySelector('img,br')) mark.remove();
   }
 }

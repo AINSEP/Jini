@@ -8,6 +8,10 @@ import { bounds, readRange, unseenRows } from './ranges.js';
 import type { EditorTarget, WorkbookPort } from './repository.js';
 import type { SheetPatch } from './model.js';
 import type { SheetEdit, SheetFormat } from './ports.js';
+import type { OfficeFile } from '../export.js';
+import { describeFeatures } from './features.js';
+import { columnName } from './merges.js';
+import { workbookGrid } from './workbook.js';
 import type { Sheets } from './service.js';
 
 export const editorAddress = z.strictObject({ id: z.uuid(), node: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/u).optional() });
@@ -37,6 +41,19 @@ export const chartInput = z.strictObject({
 export const rangeInput = z.strictObject({ sheet: sheetName.optional(), range: a1Range });
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/iu);
+const a1Cell = z.string().trim().regex(/^\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}$/iu).describe('One cell, such as B2.');
+const sheetRule = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('filter') }),
+  z.strictObject({ type: z.literal('conditional'), operator: z.enum(['greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual',
+    'equal', 'notEqual', 'between', 'containsText', 'notContainsText', 'beginsWith', 'endsWith']),
+    value: z.union([z.string().min(1).max(1_000), z.number()]), maximum: z.number().optional(),
+    background: hexColor.optional(), color: hexColor.optional(), bold: z.boolean().optional() }),
+  z.strictObject({ type: z.literal('checkbox') }),
+  z.strictObject({ type: z.literal('number'), operator: z.enum(['greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual', 'equal',
+    'notEqual', 'between']), value: z.number(), maximum: z.number().optional() }),
+  z.strictObject({ type: z.literal('dropdown'), values: z.array(z.string().trim().min(1).max(255).regex(/^[^,]*$/u)).min(1).max(100) }),
+  z.strictObject({ type: z.literal('table'), name: z.string().trim().min(1).max(255).regex(/^[A-Za-z_][A-Za-z0-9_]*$/u).optional() }),
+]);
 const cellStyle = z.strictObject({
   bold: z.boolean(), italic: z.boolean(), underline: z.boolean(), strikethrough: z.boolean(),
   fontSize: z.number().min(6).max(96), fontFamily: z.string().trim().min(1).max(80), color: hexColor, background: hexColor,
@@ -77,6 +94,8 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
     merge: z.boolean().optional(),
     columnWidth: z.number().int().min(20).max(2_000).optional(),
     rowHeight: z.number().int().min(10).max(1_000).optional(),
+    clearFormatting: z.boolean().optional().describe('Remove number formats and cell styles from the range.'),
+    copyFrom: a1Range.optional().describe('Repeat the formatting of this range on the same worksheet.'),
     hideColumns: z.boolean().optional(),
     hideRows: z.boolean().optional(),
     freeze: z.strictObject({ rows: z.number().int().min(0).max(1_000), columns: z.number().int().min(0).max(1_000) }).optional(),
@@ -88,6 +107,22 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('sheet.delete_columns'), sheet: sheetName.optional(),
     columns: z.string().regex(/^[A-Z]{1,3}:[A-Z]{1,3}$/iu).describe('Whole columns, first to last, such as B:D or C:C.') }),
   z.strictObject({ op: z.literal('sheet.recalc') }),
+  z.strictObject({ op: z.literal('sheet.insert_rows'), sheet: sheetName.optional(), row: z.number().int().min(1)
+    .describe('The row number to insert next to.'), count: z.number().int().min(1).max(1_000).optional(), position: z.enum(['above', 'below']) }),
+  z.strictObject({ op: z.literal('sheet.insert_columns'), sheet: sheetName.optional(), column: z.string().regex(/^[A-Z]{1,3}$/iu)
+    .describe('The column letters to insert next to.'), count: z.number().int().min(1).max(1_000).optional(), position: z.enum(['left', 'right']) }),
+  rangeInput.extend({ op: z.literal('sheet.sort_range'), column: z.string().regex(/^[A-Z]{1,3}$/iu).describe('The column to sort by.'),
+    descending: z.boolean().optional(), header: z.boolean().optional().describe('Keep the first row of the range in place.') }),
+  z.strictObject({ op: z.literal('sheet.replace'), sheet: sheetName.optional().describe('Omit to replace in every worksheet.'),
+    find: z.string().min(1).max(1_000), replace: z.string().max(10_000), matchCase: z.boolean().optional(), wholeCell: z.boolean().optional() }),
+  rangeInput.extend({ op: z.literal('sheet.add_rule'), rule: sheetRule }),
+  z.strictObject({ op: z.literal('sheet.annotate'), sheet: sheetName.optional(), cell: a1Cell, kind: z.enum(['link', 'note', 'comment']),
+    text: z.string().trim().min(1).max(5_000).optional(), url: z.string().trim().min(1).max(2_000).optional() }),
+  z.strictObject({ op: z.literal('sheet.add_image'), sheet: sheetName.optional(), cell: a1Cell,
+    data: z.string().max(2_700_000).describe('A base64 data URL of a PNG, JPEG or GIF picture, 2 MB at most.'),
+    width: z.number().int().min(10).max(4_000).optional(), height: z.number().int().min(10).max(4_000).optional() }),
+  z.strictObject({ op: z.literal('sheet.remove_feature'), sheet: sheetName.optional(),
+    feature: z.enum(['filter', 'conditional', 'validation', 'table', 'link', 'note', 'comment', 'image']), range: a1Range.optional() }),
 ]);
 
 const id = z.uuid();
@@ -135,6 +170,8 @@ export interface SpreadsheetToolHost {
   saveResult(input: { reference: string; name: string; bytes: Uint8Array; match: RevisionMatch<SourceRef> }, caller: SpreadsheetCaller):
     Promise<{ reference: string; name: string }>;
   recordUndo?(caller: SpreadsheetCaller, action: () => Promise<unknown>): void;
+  /** Keeps an exported file, for example in the Library. `sheet.export` is offered only when a host supplies this. */
+  exportFile?(file: OfficeFile, caller: SpreadsheetCaller): Promise<{ reference: string; name: string }>;
 }
 
 export type SpreadsheetTool = {
@@ -165,6 +202,14 @@ function define<S extends z.ZodType>(id: string, description: string, schema: S,
   } };
 }
 
+/** The filters, rules, notes and pictures of one tab, so that an assistant can name what to change or remove. */
+function featureSummary(snapshot: Awaited<ReturnType<WorkbookPort['open']>>, sheet: string | undefined) {
+  if (!snapshot.workbook.grid) return undefined;
+  const grid = workbookGrid(snapshot.workbook.grid);
+  const id = grid.sheetOrder?.find(value => grid.sheets?.[value]?.name === (sheet ?? snapshot.workbook.worksheets[0]?.name));
+  return id === undefined ? undefined : describeFeatures(grid, id);
+}
+
 function replyTarget({ id, node }: Resolved) {
   return node ? { id, node } : { id, officeId: id };
 }
@@ -179,8 +224,9 @@ function rangeReply(workbook: Awaited<ReturnType<WorkbookPort['open']>>, data: {
 }
 
 function defaults(op: SheetPatch['op'], selected: Resolved) {
-  if (op === 'sheet.add_sheet' || op === 'sheet.recalc') return {};
-  if (['sheet.add_rows', 'sheet.manage_sheet', 'sheet.delete_rows', 'sheet.delete_columns'].includes(op)) return { sheet: selected.sheet };
+  if (op === 'sheet.add_sheet' || op === 'sheet.recalc' || op === 'sheet.replace') return {};
+  if (['sheet.add_rows', 'sheet.manage_sheet', 'sheet.delete_rows', 'sheet.delete_columns', 'sheet.insert_rows', 'sheet.insert_columns',
+    'sheet.annotate', 'sheet.add_image', 'sheet.remove_feature'].includes(op)) return { sheet: selected.sheet };
   return { range: selected.range, sheet: selected.sheet };
 }
 
@@ -220,6 +266,52 @@ function addRowsTool(host: SpreadsheetToolHost): SpreadsheetTool {
     const reply = values.length ? await append.execute({ ...data, sheet, values }, caller) as object : editReply(selected, snapshot);
     return { ...reply, skippedRows, skippedCount: skippedRows.length };
   }, append.risk);
+}
+
+// Removing anything the grid's add-ons keep is one tool, so that every removal asks a person.
+function removeFeatureTool(host: SpreadsheetToolHost): SpreadsheetTool {
+  return { ...editTool(host, 'sheet.remove_feature', 'Remove a filter, conditional format, validation rule, table, link, note, comment or picture.'),
+    risk: 'destructive', approvalTitle: 'Remove from spreadsheet', summarizeApproval: ({ input }) => {
+      const data = z.looseObject({ feature: z.string(), sheet: z.string().optional(), range: z.string().optional(), revision: z.number() }).parse(input);
+      return { summary: 'Remove this from the spreadsheet.', facts: [{ label: 'Remove', value: data.feature },
+        { label: 'Worksheet', value: data.sheet ?? 'Active worksheet' }, { label: 'Range', value: data.range ?? 'Selection or whole sheet' },
+        { label: 'Revision', value: String(data.revision) }] };
+    } };
+}
+
+const findInput = officeTarget.extend({ sheet: sheetName.optional(), find: z.string().min(1).max(1_000), matchCase: z.boolean().optional() });
+
+function findTool(host: SpreadsheetToolHost): SpreadsheetTool {
+  return define('sheet.find', 'Find cells whose value or formula contains some text.', findInput, async (data, caller) => {
+    const selected = await host.resolve(data, caller);
+    const snapshot = await host.workbooks.open(selected);
+    const fold = (value: string) => data.matchCase ? value : value.toLowerCase();
+    const needle = fold(data.find);
+    const matches = snapshot.workbook.worksheets.filter(tab => data.sheet === undefined || tab.name === data.sheet)
+      .flatMap(tab => tab.cells.filter(cell => fold(String(cell.formula ?? cell.value ?? '')).includes(needle))
+        .map(cell => ({ sheet: tab.name, cell: `${columnName(cell.column)}${cell.row + 1}`, value: cell.value,
+          ...(cell.formula && { formula: cell.formula }) })));
+    return { ...replyTarget(selected), revision: snapshot.revision, total: matches.length, matches: matches.slice(0, 200) };
+  });
+}
+
+function redoTool(host: SpreadsheetToolHost): SpreadsheetTool {
+  return define('sheet.redo', 'Redo the latest undone spreadsheet edit.', versioned, async (data, caller) => {
+    const selected = await host.resolve(data, caller);
+    if (!host.workbooks.redo) throw new OfficeError('missing-capability', 'This spreadsheet store cannot redo edits.');
+    return editReply(selected, await host.workbooks.redo({ ref: selected.ref, expectedRevision: data.revision }));
+  }, 'local-reversible');
+}
+
+function exportTool(host: SpreadsheetToolHost, exportFile: NonNullable<SpreadsheetToolHost['exportFile']>): SpreadsheetTool {
+  const schema = versioned.extend({ format: z.enum(['xlsx', 'csv']), sheet: sheetName.optional().describe('The tab a CSV export holds.') });
+  return define('sheet.export', 'Export a spreadsheet as XLSX, or one tab as CSV.', schema, async (data, caller) => {
+    const selected = await host.resolve(data, caller);
+    const file = await host.workbooks.export({ ref: selected.ref, format: data.format, expectedRevision: data.revision,
+      ...(data.format === 'csv' && { sheet: data.sheet ?? selected.sheet }) });
+    const saved = await exportFile(file, caller);
+    return { ...saved, ...(file.warnings?.length && { warnings: file.warnings }) };
+  }, 'local-reversible');
 }
 
 // Removing a tab is its own tool so that it alone asks a person; rename and move stay uninterrupted.
@@ -298,7 +390,7 @@ function catalogTools(host: SpreadsheetToolHost) {
     tool('open', officeOnly),
     tool('rename', officeRevision.extend({ title })),
     tool('duplicate', officeRevision),
-    tool('trash', officeRevision.extend({ trashed: z.boolean() }), 'delete'),
+    { ...tool('trash', officeRevision.extend({ trashed: z.boolean() }), 'delete'), approvalTitle: 'Move spreadsheet to trash' },
   ];
 }
 
@@ -310,7 +402,9 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
         const selected = await host.resolve(data, caller);
         const snapshot = await host.workbooks.open(selected);
         const sheets = snapshot.workbook.worksheets.map(({ name, rows, columns }) => ({ name, rows, columns }));
-        return { ...replyTarget(selected), revision: snapshot.revision, sheets, ...rangeReply(snapshot, data, selected, host.sheetLimits) };
+        const extras = featureSummary(snapshot, data.sheet ?? selected.sheet);
+        return { ...replyTarget(selected), revision: snapshot.revision, sheets, ...rangeReply(snapshot, data, selected, host.sheetLimits),
+          ...(extras && { features: extras }) };
       }),
     define('sheet.undo', 'Undo the latest spreadsheet edit.', versioned, async (data, caller) => {
       const selected = await host.resolve(data, caller);
@@ -324,6 +418,17 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
     ...sheetTabTools(host),
     ...deleteSpanTools(host),
     editTool(host, 'sheet.recalc', 'Recalculate workbook formulas.'),
+    editTool(host, 'sheet.insert_rows', 'Insert empty rows above or below a row.'),
+    editTool(host, 'sheet.insert_columns', 'Insert empty columns left or right of a column.'),
+    editTool(host, 'sheet.sort_range', 'Sort the rows of a range by one column.'),
+    editTool(host, 'sheet.replace', 'Find and replace typed cell values.'),
+    editTool(host, 'sheet.add_rule', 'Add a filter, conditional format, checkbox, drop-down or table to a range.'),
+    editTool(host, 'sheet.annotate', 'Add a link, note or comment to a cell.'),
+    editTool(host, 'sheet.add_image', 'Place a picture on a worksheet.'),
+    removeFeatureTool(host),
+    findTool(host),
+    redoTool(host),
+    ...(host.exportFile ? [exportTool(host, host.exportFile)] : []),
   ];
 }
 
@@ -347,7 +452,7 @@ export function registerSpreadsheetTools(registry: ToolRegistry, host: Spreadshe
     registry.register({
       descriptor: defineTool({ id: tool.id, purpose: tool.description, description: registryDescription(tool),
         inputSchema: tool.inputSchema, readOnly: tool.risk === 'read',
-        ...(tool.risk === 'destructive' && { requiresConfirmation: true, sideEffects: 'mutates-durable-state' as const,
+        ...((tool.risk === 'destructive' || tool.risk === 'delete') && { requiresConfirmation: true, sideEffects: 'mutates-durable-state' as const,
           metadata: { title: tool.approvalTitle ?? 'Delete worksheet', actionVerb: 'Delete', approval: { class: 'delete' as const, confirmation: 'plan' as const } } }) }),
       ...(tool.summarizeApproval && { summarizeApproval: tool.summarizeApproval }),
       policy,

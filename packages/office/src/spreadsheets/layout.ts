@@ -1,6 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import type { SheetPatch, WorkbookContent } from './model.js';
+import { dropSheetFeatures } from './features.js';
 import { captureWorkbook, restoreWorkbook } from './workbook.js';
 
 /** Cell style, merge, sizing, visibility, freeze and tab operations on the workbook grid. */
@@ -105,6 +106,48 @@ function freezePanes(tab: Tab, { rows, columns }: NonNullable<FormatPatch['freez
   tab.freeze = { ySplit: rows, xSplit: columns, startRow: rows || -1, startColumn: columns || -1 };
 }
 
+function sourceStyles(grid: Grid, tab: Tab, { start, end }: CellArea) {
+  return Array.from({ length: end.row - start.row + 1 }, (_row, row) => Array.from({ length: end.column - start.column + 1 }, (_column, column) => {
+    const style = tab.cellData?.[start.row + row]?.[start.column + column]?.s;
+    return structuredClone(typeof style === 'string' ? grid.styles?.[style] : style);
+  }));
+}
+
+type SourceStyles = ReturnType<typeof sourceStyles>;
+
+/** The source block repeats across the area. */
+function tiledStyle(styles: SourceStyles | undefined, rowOffset: number, columnOffset: number) {
+  const painted = styles?.[rowOffset % styles.length];
+  return painted?.[columnOffset % painted.length];
+}
+
+function paintCell(data: NonNullable<Tab['cellData']>, row: number, column: number, style: ReturnType<typeof tiledStyle>) {
+  const cell = data[row]?.[column];
+  if (!cell && !style) return;
+  const { s: _style, ...rest } = cell ?? {};
+  (data[row] ??= {})[column] = style ? { ...rest, s: style } : rest;
+}
+
+/** Removes formatting, or repeats a source block's formatting across the area as a format painter does. */
+function paintCells({ tab, area: { start, end }, styles }: { tab: Tab; area: CellArea; styles: SourceStyles | undefined }) {
+  const data = (tab.cellData ??= {});
+  for (let r = start.row; r <= end.row; r++) {
+    for (let c = start.column; c <= end.column; c++) paintCell(data, r, c, tiledStyle(styles, r - start.row, c - start.column));
+  }
+}
+
+/** Clears formatting and then paints a source block's formatting, when the request asks for either. */
+export function repaint(content: WorkbookContent, sheet: string, area: CellArea, source: CellArea | undefined) {
+  const grid = restoreWorkbook(content.workbook, 'Workbook');
+  const { tab } = gridTab(grid, sheet);
+  // Read before clearing, so that a source overlapping the target keeps its formatting.
+  const styles = source && sourceStyles(grid, tab, source);
+  tab.rowCount = Math.max(tab.rowCount ?? 0, area.end.row + 1);
+  tab.columnCount = Math.max(tab.columnCount ?? 0, area.end.column + 1);
+  paintCells({ tab, area, styles });
+  content.workbook = { ...content.workbook, grid: JSON.stringify(grid) };
+}
+
 export const layoutKeys = ['style', 'merge', 'columnWidth', 'rowHeight', 'hideColumns', 'hideRows', 'freeze'] as const;
 
 /** Apply everything in a format patch except its number format. */
@@ -162,6 +205,7 @@ function deleteSheet(content: WorkbookContent, grid: Grid, sheet: string) {
   });
   grid.sheetOrder = grid.sheetOrder!.filter(other => other !== id);
   delete grid.sheets![id];
+  dropSheetFeatures(grid, id);
   content.charts = content.charts.filter(chart => chart.sheet !== sheet);
 }
 

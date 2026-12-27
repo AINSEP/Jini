@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { menuShift, visibleBox, watchVisibleBox } from '../../core/menu-fit.js';
 import { deckActions, knownActions, type DeckActionId } from './deck-actions.js';
 import { useDeckEditor, useDeckInternals } from './useDeckEditor.js';
@@ -74,7 +74,7 @@ export function DeckExportMenu({ items = exportActions, useDeckEditorHook = useD
 }) {
   const { fullscreen, canRun, actions } = useDeckEditorHook();
   const { ui, t, deleteDeck } = useDeckInternalsHook();
-  const { IconButton } = ui;
+  const { IconButton, Glyph } = ui;
   const menu = useActionMenuHook();
   const shown = knownActions(items).filter((id) => id !== 'deleteDeck' || deleteDeck);
   if (!shown.length) return null;
@@ -82,13 +82,17 @@ export function DeckExportMenu({ items = exportActions, useDeckEditorHook = useD
   const enabled = shown.some(canRun);
   return <div className="jini-office-slide-menu" ref={menu.root} onKeyDown={menu.onKeyDown}>
     {/* aria-disabled keeps the trigger focusable, so focus can return to it while an export runs. */}
-    <IconButton label={label} icon="more-2-line" aria-haspopup="menu" aria-expanded={menu.open} aria-disabled={!enabled || undefined}
+    <IconButton className="jini-office-chrome-icon" label={label} icon="more-2-line" aria-haspopup="menu" aria-expanded={menu.open} aria-disabled={!enabled || undefined}
       onClick={() => { if (enabled || menu.open) menu.toggle(); }} />
     {menu.open && <div role="menu" aria-label={label} className="jini-office-slide-menu-list">
-      {shown.map((id) => <button type="button" role="menuitem" tabIndex={-1} key={id} className="jini-office-slide-menu-item"
-        aria-disabled={!canRun(id) || undefined} onClick={() => { menu.close(true); void actions[id](); }}>
-        {t(id === 'fullscreen' && fullscreen ? 'Exit full screen' : deckActions[id].menuLabel ?? deckActions[id].label)}
-      </button>)}
+      {shown.map((id, position) => <Fragment key={id}>
+        {id === 'deleteDeck' && position > 0 && <hr />}
+        <button type="button" role="menuitem" tabIndex={-1} className="jini-office-slide-menu-item"
+          aria-disabled={!canRun(id) || undefined} onClick={() => { menu.close(true); void actions[id](); }}>
+          <span className="jini-office-slide-menu-icon" aria-hidden="true"><Glyph name={deckActions[id].icon} size={16} /></span>
+          {t(id === 'fullscreen' && fullscreen ? 'Exit full screen' : deckActions[id].menuLabel ?? deckActions[id].label)}
+        </button>
+      </Fragment>)}
     </div>}
   </div>;
 }

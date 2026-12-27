@@ -22,6 +22,13 @@ const spanish = {
   'Choose an unencrypted XLSX workbook.': 'Elige un libro XLSX sin cifrar.',
   'Edit the top-left cell of a merged range.': 'Edita la celda superior izquierda del intervalo combinado.',
   'Finish the active cell edit to save.': 'Termina de editar la celda activa para guardar.',
+  'The filter is exported without its chosen values, so every row shows.': 'El filtro se exporta sin los valores elegidos, así que se muestran todas las filas.',
+  'Icon-set conditional formats are not included.': 'Los formatos condicionales con iconos no se incluyen.',
+  'Checkboxes are exported as TRUE/FALSE drop-down lists.': 'Las casillas se exportan como listas desplegables TRUE/FALSE.',
+  'Multiple-choice drop-downs are exported as single-choice lists.': 'Las listas de selección múltiple se exportan como listas de una sola opción.',
+  'Comment threads are exported as cell notes.': 'Los hilos de comentarios se exportan como notas de celda.',
+  'Pictures that are not embedded PNG, JPEG or GIF files are not included.': 'Las imágenes que no son PNG, JPEG o GIF incrustados no se incluyen.',
+  'A cell with several links keeps only its first link.': 'Una celda con varios enlaces conserva solo el primero.',
 };
 
 export function spreadsheetCopy(locale, message) {

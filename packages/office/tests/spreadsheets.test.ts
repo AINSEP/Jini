@@ -264,7 +264,9 @@ describe('spreadsheet compatibility', () => {
       'sheet.delete_sheet', 'sheet.duplicate', 'sheet.format',
       'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.manage_sheet', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',
       'sheet.recalc', 'sheet.rename', 'sheet.saveResult', 'sheet.setRange', 'sheet.set_range', 'sheet.trash', 'sheet.undo',
-    ]);
+      'sheet.add_image', 'sheet.add_rule', 'sheet.annotate', 'sheet.find', 'sheet.insert_columns', 'sheet.insert_rows', 'sheet.redo',
+      'sheet.remove_feature', 'sheet.replace', 'sheet.sort_range',
+    ].sort());
     const caller = { runId: 'spreadsheet-test', signal: new AbortController().signal };
     const edit = tools.find(tool => tool.id === 'sheet.set_range')!;
     expect(await edit.execute({ revision: 1, values: [[18]] }, caller)).toMatchObject({ revision: 2, pending: 0, undoable: true });

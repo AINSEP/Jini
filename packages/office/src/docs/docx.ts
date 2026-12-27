@@ -1,5 +1,6 @@
 import type { OfficeFile } from '../export.js';
 import { docxMime, renderedFile, resolveDocumentImages, runFormat, type DocHtmlWriter, type DocRenderSource } from './format.js';
+import { fallbackHtml } from './fallbacks.js';
 import { cleanDocument, fromMarkdown, showTasks } from './transforms.js';
 import type { DocCreate } from './types.js';
 import { wordPage } from './word-page.js';
@@ -45,7 +46,7 @@ export function bindDocx({ readDocxHtml, readWordText, docxExporter }: DocxProce
 
   async function exportDocx(source: DocRenderSource): Promise<OfficeFile> {
     return runFormat(source.signal, 'io-failed', 'Could not render the Word document.', async () => {
-      const html = showTasks(await resolveDocumentImages(source));
+      const html = showTasks(fallbackHtml(await resolveDocumentImages(source), 'writer').html);
       const { bytes } = await docxExporter.write({ document: { title: source.title, html }, limits: {} }, { signal: source.signal });
       return renderedFile(source.title, 'docx', docxMime, bytes);
     });

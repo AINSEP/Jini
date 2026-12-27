@@ -111,9 +111,12 @@ function Probe({ into }: { into: { current?: DeckEditorApi } }) {
 
 it('draws every default command as a named icon button without visible text', async () => {
   await render(editor(fakeHost()));
-  const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail)')];
+  // The menu row's three menus are the only buttons that show their name as text.
+  const menus = [...host.querySelectorAll('.jini-office-chrome-menu-row .jini-office-chrome-text')];
+  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'Insert']);
+  const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text)')];
   expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
-    'Rename', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
+    'Rename', 'Slide details', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
   ]);
   expect([...host.querySelectorAll('.jini-office-slide-toolbar .is-primary')]).toEqual([button('Present')]);
   for (const control of controls) {
@@ -262,7 +265,7 @@ it('keeps the host’s own controls and their icon names', async () => {
   });
   await render(editor(fake));
   expect(new Set(icons)).toEqual(new Set(['arrow-left-line', 'edit-line', 'arrow-go-back-line', 'fullscreen-exit-line', 'play-line',
-    'more-2-line', 'add-line', 'arrow-up-line', 'arrow-down-line', 'file-copy-line', 'delete-bin-line']));
+    'more-2-line', 'add-line', 'arrow-up-line', 'arrow-down-line', 'file-copy-line', 'delete-bin-line', 'file-text-line']));
   await press(button('Exit full screen'));
   expect(toggle).toHaveBeenCalledOnce();
 });
@@ -821,4 +824,120 @@ it('runs a chosen file import with the controls a host gets by default, and repo
   await settle();
   expect(importPresentation).toHaveBeenCalledTimes(1);
   expect(host.querySelector('[role="status"]')?.textContent).toContain('bad.pptx: The file is damaged. [bad-format]');
+});
+
+const menuTrigger = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('.jini-office-chrome-text')].find((item) => item.textContent === name)!;
+const chromeItems = () => [...host.querySelectorAll<HTMLButtonElement>('.jini-office-chrome-panel [role^="menuitem"]')];
+const chromeItem = (name: string) => chromeItems().find((item) => item.querySelector('.jini-office-chrome-item-label')!.textContent === name)!;
+const chromeNames = () => chromeItems().map((item) => item.querySelector('.jini-office-chrome-item-label')!.textContent);
+const status = () => host.querySelector('.jini-office-chrome-status')!.textContent;
+
+it('offers only the editor’s own actions in File, Edit and Insert, and delete only with a host port', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await press(menuTrigger('File'));
+  expect(chromeNames()).toEqual(['Present', 'Rename', 'Export PPTX', 'Export PDF', 'Export slide PNG']);
+  await press(menuTrigger('File'));
+  await press(menuTrigger('Edit'));
+  expect(chromeNames()).toEqual(['Undo', 'Move up', 'Move down', 'Remove slide']);
+  expect(chromeItem('Move up').disabled).toBe(true);
+  await press(menuTrigger('Edit'));
+  await press(menuTrigger('Insert'));
+  expect(chromeNames()).toEqual(['Add slide', 'Duplicate slide']);
+  await press(chromeItem('Add slide'));
+  expect(fake.requests).toMatchObject([{ type: 'add_slide', id: uuid(1), afterSlideId: uuid(100) }]);
+  expect(chromeItems()).toEqual([]);
+});
+
+it('deletes from the File menu only after the host approves', async () => {
+  const fake = fakeHost();
+  const deleteDeck = vi.fn(async () => {});
+  const onRequestDelete = vi.fn(async () => false);
+  await render(createElement(DeckEditor, { ui: fake.ui, bridge: { ...fake.bridge, deleteDeck }, onRequestDelete, id: uuid(1) }));
+  await press(menuTrigger('File'));
+  await press(chromeItem('Delete deck'));
+  expect(onRequestDelete).toHaveBeenCalledOnce();
+  expect(deleteDeck).not.toHaveBeenCalled();
+});
+
+it('leaves out of File what the host’s toolbar arrangement leaves out', async () => {
+  const fake = fakeHost();
+  await render(editor({ ...fake, bridge: { ...fake.bridge, deleteDeck: async () => {} } },
+    createElement(DeckToolbar, { buttons: ['undo'], menu: ['exportPdf'] })));
+  await press(menuTrigger('File'));
+  expect(chromeNames()).toEqual(['Present', 'Rename', 'Export PDF']);
+});
+
+it('returns focus to the menu button when a focused entry is run', async () => {
+  await render(editor(fakeHost()));
+  await press(menuTrigger('Insert'));
+  await press(chromeItem('Add slide'));
+  expect(document.activeElement).toBe(menuTrigger('Insert'));
+});
+
+it('puts keyboard focus on the first entry that can be used', async () => {
+  // Undo leads Edit; with nothing to undo it is disabled and focus must skip it.
+  const fake = fakeHost();
+  fake.decks.set(uuid(1), { ...fake.decks.get(uuid(1))!, canUndo: false });
+  await render(editor(fake));
+  menuTrigger('Edit').focus();
+  await key('ArrowDown');
+  await act(async () => { await new Promise((resolve) => window.requestAnimationFrame(resolve)); });
+  expect(document.activeElement).toBe(chromeItem('Move down'));
+});
+
+it('says in the menu row whether the slide is saved', async () => {
+  await render(editor(fakeHost()));
+  expect(status()).toBe('Saved');
+  await type(titleInput(), 'Changed');
+  expect(status()).toBe('Unsaved changes');
+});
+
+it('hides and shows the slide details, and keeps them while a draft is open', async () => {
+  await render(editor(fakeHost()));
+  const section = host.querySelector<HTMLElement>('.jini-office-slides-editor')!;
+  expect(button('Slide details').getAttribute('aria-pressed')).toBe('true');
+  await press(button('Slide details'));
+  expect(section.getAttribute('data-details')).toBe('closed');
+  await press(button('Slide details'));
+  await type(titleInput(), 'Changed');
+  expect(section.getAttribute('data-details')).toBe('open');
+  expect(button('Slide details').disabled).toBe(true);
+});
+
+it('closes the details over a narrow slide until asked, and Escape closes them again', async () => {
+  const widths: Array<(width: number) => void> = [];
+  Object.defineProperty(window, 'ResizeObserver', { configurable: true, value: class {
+    constructor(private callback: (entries: Array<{ contentRect: { width: number } }>) => void) {}
+    observe(element: Element) {
+      if (element.classList.contains('jini-office-slides-editor')) widths.push((width) => this.callback([{ contentRect: { width } }]));
+    }
+    disconnect() {}
+  } });
+  try {
+    await render(editor(fakeHost()));
+    const resized = (width: number) => { for (const report of widths) report(width); };
+    const section = host.querySelector<HTMLElement>('.jini-office-slides-editor')!;
+    await act(async () => resized(600));
+    expect(section.getAttribute('data-details')).toBe('closed');
+    expect(section.hasAttribute('data-narrow')).toBe(true);
+    await press(button('Slide details'));
+    expect(section.getAttribute('data-details')).toBe('open');
+    titleInput().focus();
+    await key('Escape');
+    expect(section.getAttribute('data-details')).toBe('closed');
+    expect(document.activeElement).toBe(button('Slide details'));
+    await act(async () => resized(900));
+    expect(section.getAttribute('data-details')).toBe('open');
+  } finally { delete (window as { ResizeObserver?: unknown }).ResizeObserver; }
+});
+
+it('keeps the details of an arrangement without the button', async () => {
+  await render(editor(fakeHost(), createElement(DeckInspector)));
+  expect(host.querySelector('.jini-office-slides-editor')!.hasAttribute('data-details')).toBe(false);
+});
+
+it('places a host’s own icon button in the menu row', async () => {
+  await render(editor(fakeHost(), createElement(DeckToolbar, { menuRowButtons: createElement('button', { type: 'button' }, 'Share') })));
+  expect(host.querySelector('.jini-office-chrome-menu-row')!.textContent).toContain('Share');
 });

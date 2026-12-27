@@ -122,7 +122,7 @@ function editorControls(context, actions) {
   importWord.hidden = !actions.importWord;
   menu.append(importWord, input, ...downloads, print);
   bar.append(review, save, accept, undo, reload, menu);
-  return { bar, review, reviewing, save, accept, undo, reload, downloads, print, importWord };
+  return { bar, menu, review, reviewing, save, accept, undo, reload, downloads, print, printAction: actions.print, importWord };
 }
 
 function refreshControls(controls, state, status, t) {
@@ -158,10 +158,47 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
   const surface = node(root, 'div', 'jini-office-docs-editor');
   status.setAttribute('role', 'status');
 
+  let shownChrome;
   function update() {
     frame.dataset.suggested = String(state.snapshot.pending > 0);
     title.textContent = state.snapshot.title;
     refreshControls(controls, state, status, t);
+    const signature = chromeSignature();
+    if (signature === shownChrome) return;
+    shownChrome = signature;
+    editor.setChrome?.(chrome());
+  }
+
+  function chromeSignature() {
+    return JSON.stringify([controls.save.disabled, controls.review.disabled, controls.reviewing(), controls.undo.hidden || controls.undo.disabled,
+      controls.print.disabled, controls.importWord.disabled, status.textContent]);
+  }
+
+  // The editor draws the menu row. Each action is offered only when it can run now.
+  function chrome() {
+    return { status: status.textContent, ...editChrome(), ...fileChrome(), ...hostChrome() };
+  }
+
+  function editChrome() {
+    return {
+      ...(!controls.undo.hidden && !controls.undo.disabled && { undoSaved: () => controls.undo.click() }),
+      ...(!controls.save.disabled && { save: () => controls.save.click() }),
+      ...(!controls.review.disabled && { suggestion: { pressed: controls.reviewing(), toggle: () => { controls.review.click(); update(); } } }),
+    };
+  }
+
+  function fileChrome() {
+    const files = !controls.print.disabled;
+    return {
+      ...(files && hooks.delivery && { exportFile: format => void run(() => download(format)) }),
+      ...(files && controls.printAction && { printPreview: () => controls.print.click() }),
+      ...(!controls.importWord.disabled && hooks.importInto && { importFile: file => void run(() => importWord(file)) }),
+    };
+  }
+
+  function hostChrome() {
+    const offered = ['rename', 'duplicate', 'trash'].filter(name => hooks.fileActions?.[name]);
+    return Object.fromEntries(offered.map(name => [name, () => void run(() => hooks.fileActions[name](target, state.snapshot))]));
   }
 
   function replace(next) {
@@ -274,7 +311,10 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
     Glyph: hooks.Glyph, imageSource: hooks.imageSource,
     onChange() { state.edits += 1; state.dirty = true; update(); },
     onSelection(selection) { hooks.onSelection?.({ target, selection }); },
+    mentions: hooks.mentions, twitchParent: hooks.twitchParent,
   });
+  // An editor that draws the menu row takes over these controls. Accepting and reloading stay here.
+  if (editor.setChrome) for (const element of [controls.review, controls.save, controls.undo, controls.menu]) element.classList.add('is-in-menu-row');
   update();
   frame.addEventListener('focusin', () => hooks.activate?.(target));
   const unsubscribe = hooks.subscribe?.(target, onSnapshot);

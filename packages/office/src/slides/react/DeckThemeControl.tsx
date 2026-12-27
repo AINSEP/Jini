@@ -12,8 +12,8 @@ export function DeckThemeControl({ useDeckEditorHook = useDeckEditor, useDeckInt
   const disabled = pending || Boolean(draft);
   if (isHtmlDeck(deck)) {
     return <>
-      <IconButton label={t('Style guide')} icon="palette-line" disabled={disabled} onClick={() => openTool('style')} />
-      <IconButton label={t('Mark up slide')} icon="mark-pen-line" disabled={disabled || !ui.AnnotationCanvas} onClick={() => openTool('markup')} />
+      <IconButton className="jini-office-chrome-icon" label={t('Style guide')} icon="palette-line" disabled={disabled} onClick={() => openTool('style')} />
+      <IconButton className="jini-office-chrome-icon" label={t('Mark up slide')} icon="mark-pen-line" disabled={disabled || !ui.AnnotationCanvas} onClick={() => openTool('markup')} />
     </>;
   }
   return <label className="jini-office-slide-theme">{t('Theme')}<select value={deck.theme} disabled={disabled}

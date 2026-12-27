@@ -123,6 +123,12 @@ export function Editor({ ui, bridge, id }: { ui: DocumentsUi; bridge: OfficeBrid
 }
 ```
 
+- `DeckToolbar` draws two rows. The menu row has the deck title, File, Edit and Insert, the
+  save state, the details button and `menuRowButtons`, the host's own small icon buttons. The
+  File menu lists only the exports and delete that `buttons` and `menu` offer. The tool row never
+  wraps; tools that do not fit move into "More tools".
+- The details button shows and hides `DeckInspector`. Below 720px the panel lies over the slide
+  and starts closed. An arrangement without `DeckToolbar` has no button, so the panel stays.
 - `DeckToolbar` contains `DeckTitle` (All decks link and rename), `DeckThemeControl`
   (theme picker, or the style and markup tools of an HTML deck) and
   `DeckExportMenu`. A layout without the toolbar should render the parts it still needs.
@@ -214,6 +220,28 @@ jini-office-docs class to the wrapper and jini-office-docs-surface to the
 editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
+
+### Docs editor
+
+`mountEditor` and `WordProcessor` draw a menu row (File, Edit, Insert), a one-row toolbar, rulers,
+the page and a word count. Import `@jini-ai/office/docs/styles.css`, and `katex/dist/katex.min.css`
+for equations. Colours come from the `--jini-*` tokens (`bg`, `canvas`, `page`, `border`,
+`control-border`, `primary`, `accent-soft`, `accent-strong`, `muted`, `text`, `link`, `hover`,
+`input-fill`, `panel-bg`, `radius-sm`, `radius-md`, `shadow-lg`).
+
+A host wires what it can do through `chrome`, and calls `setChrome` when that changes. An action
+left out is not drawn. The fields are `status`, `undoSaved`, `save`, `suggestion`, `details`,
+`importFile`, `exportFile`, `printPreview`, `rename`, `duplicate`, `trash` and `slot`.
+Pass `mentions` (names offered after `@`) to offer mentions, and `twitchParent` when the page's own
+domain is not the one Twitch should play on. A saved Twitch address keeps the domain it was added on.
+
+Videos load only from the YouTube no-cookie player and the Twitch players, so a host's content
+security policy needs those frame origins, and `media-src` for the HTTPS audio it allows.
+Word, PDF and Markdown downloads write a video or sound as a link, an equation as its LaTeX source
+and a collapsible section as a bold title with its text.
+
+The optional peers of `docs/tiptap` are listed in `package.json`. The drag handle needs TipTap's
+collaboration and Yjs packages installed; no collaboration is turned on.
 
 ### Formatting and pictures
 
@@ -396,3 +424,17 @@ workbooks), `createSheets` (file and query operations), and
 Cell count, text and formula length, query and save result rows, and SQL
 length have no default Office limits.
 Limit errors use `invalid-range` and name the setting and its configured value.
+
+## Spreadsheet page
+
+`@jini-ai/office/spreadsheets/univer` mounts the grid with sort, filter, find and replace, links, comments, notes, conditional formats,
+validation, pictures, tables and row and column highlighting. Import `spreadsheets/univer.css` and `spreadsheets/styles.css`, and supply
+the `--jini-*` theme tokens.
+
+`@jini-ai/office/spreadsheets/react` draws the File, Edit and Insert menu row (`SheetMenuRow`, or `mountSheetMenuRow` for a page without
+React). Pass the grid's `run` and only the actions the host can perform: `exportXlsx`, `exportCsv`, `importFile`, `rename`, `duplicate`,
+`trash`, `addChart`, `undoSaved` and `details`. The packaged agent-plugin page does this when given `loadChrome` and `fileActions`
+(`rename`, `duplicate`, `trash`, `import`).
+
+A host with its own export button shows the `warnings` from `WorkbookPort.export`, or the grid's `exportWarnings()`. `sheet.export` is
+registered only when the tool host supplies `exportFile`. `sheet.remove_feature` and `sheet.trash` ask for delete approval.
