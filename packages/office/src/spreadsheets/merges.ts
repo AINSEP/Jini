@@ -1,7 +1,8 @@
 import { OfficeError } from '../core/errors.js';
 import { columnName } from './column-name.js';
 import { checkCoordinates } from './limits.js';
-import type { SheetCell } from './ports.js';
+import type { IWorkbookData } from '@univerjs/core';
+import type { SheetCell, Worksheet } from './ports.js';
 import { workbookGrid } from './workbook.js';
 
 export { columnName };
@@ -42,6 +43,15 @@ export function assertVisible(ranges: MergeRange[], cells: readonly SheetCell[])
     if (!range) continue;
     const top = address(range.startRow, range.startColumn);
     throw new OfficeError('invalid-range', `${top}:${address(range.endRow, range.endColumn)} is merged and would hide ${address(cell.row, cell.column)}. Write to ${top}, or unmerge the range first.`);
+  }
+}
+
+/** A native capture can hold values that the grid no longer shows under a merge. */
+export function assertGridVisibility(grid: Partial<IWorkbookData>, worksheets: Worksheet[]) {
+  for (const [index, sheet] of worksheets.entries()) {
+    const id = grid.sheetOrder?.[index];
+    const merges = id === undefined ? undefined : grid.sheets?.[id]?.mergeData;
+    if (merges?.length) assertVisible(merges, sheet.cells);
   }
 }
 

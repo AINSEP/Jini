@@ -10,6 +10,13 @@ export interface SheetLimits {
   saveRows?: number;
   sqlChars?: number;
   gridBytes?: number;
+  fileBytes?: number;
+  zipEntries?: number;
+  expandedZipBytes?: number;
+  tabs?: number;
+  readCells?: number;
+  charts?: number;
+  chartRows?: number;
 }
 
 export const sheetLimits = {
@@ -18,10 +25,30 @@ export const sheetLimits = {
   gridBytes: 6_000_000,
 } as const satisfies SheetLimits;
 
+const limitText: Record<keyof SheetLimits, [limit: string, action: string]> = {
+  rows: ['rows per tab', 'Use fewer rows.'],
+  columns: ['columns per tab', 'Use fewer columns.'],
+  cells: ['cells', 'Use a smaller sheet or range.'],
+  cellChars: ['characters per cell', 'Shorten the cell text.'],
+  formulaChars: ['characters per formula', 'Shorten the formula.'],
+  queryRows: ['query result rows', 'Add a SQL LIMIT or filter the results.'],
+  saveRows: ['saved query rows', 'Add a SQL LIMIT or filter the results.'],
+  sqlChars: ['SQL characters', 'Shorten the query.'],
+  gridBytes: ['grid size in bytes', 'Remove some formatting or images, or split the workbook.'],
+  fileBytes: ['file size in bytes', 'Use a smaller file or split the workbook.'],
+  zipEntries: ['files inside the XLSX workbook', 'Remove some sheets or embedded objects and save a new copy.'],
+  expandedZipBytes: ['expanded XLSX size in bytes', 'Remove some data or images, or split the workbook.'],
+  tabs: ['worksheet tabs', 'Remove a tab or split the workbook.'],
+  readCells: ['cells per read', 'Read a smaller range.'],
+  charts: ['charts per workbook', 'Remove a chart or split the workbook.'],
+  chartRows: ['rows per chart', 'Use a smaller data range for the chart.'],
+};
+
 export function checkLimit(limits: SheetLimits, key: keyof SheetLimits, actual: number) {
   const max = limits[key];
   if (max !== undefined && actual > max) {
-    throw new OfficeError('invalid-range', `Spreadsheet limit ${key} (${max}) exceeded. Raise sheetLimits.${key} in the host settings.`);
+    const [limit, action] = limitText[key];
+    throw new OfficeError('invalid-range', `The spreadsheet exceeds the ${limit} limit (${max}). ${action}`);
   }
 }
 
@@ -35,6 +62,16 @@ export function checkWorksheet(limits: SheetLimits, sheet: Worksheet) {
   checkLimit(limits, 'columns', sheet.columns);
   checkLimit(limits, 'cells', sheet.cells.length);
   for (const cell of sheet.cells) checkCellText(limits, cell);
+}
+
+export function checkWorksheets(limits: SheetLimits, worksheets: Worksheet[]) {
+  checkLimit(limits, 'tabs', worksheets.length);
+  for (const sheet of worksheets) checkWorksheet(limits, sheet);
+}
+
+/** The cap measures serialized UTF-8 bytes, including non-ASCII text and JSON escapes. */
+export function gridSize(grid: string | undefined) {
+  return grid === undefined ? 0 : new TextEncoder().encode(grid).length;
 }
 
 export function sheetFormat({ name, mime }: { name: string; mime: string }): SheetFormat | undefined {

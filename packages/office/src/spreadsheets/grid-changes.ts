@@ -3,10 +3,11 @@ import { OfficeError } from '../core/errors.js';
 import { deleteGridCharts, deleteGridSpan } from './delete-span.js';
 import { eachFormula, gridTab, sameName } from './layout.js';
 import { checkCoordinates, checkSheetSize } from './limits.js';
-import { assertVisible, nonOverlappingMerges } from './merges.js';
+import { assertGridVisibility, nonOverlappingMerges } from './merges.js';
 import type { SheetDocument } from './ports.js';
 import type { SheetChart, SheetGridChange, SheetGridPatch, SheetGridRange, SheetGridSpan, WorkbookContent } from './model.js';
 import { formatPoints, mapCellReferences, parsePoint, type RefPoint } from './references.js';
+import { compactGridStyles } from './grid-styles.js';
 import { captureWorkbook, restoreWorkbook, workbookGrid } from './workbook.js';
 
 type Grid = Partial<IWorkbookData>;
@@ -189,11 +190,8 @@ export function applyGridChanges(content: WorkbookContent, { spans, tabs }: Shee
   const grid = restoreWorkbook(content.workbook, 'Workbook');
   applyGridSpans(grid, spans, workbookGrid(content.workbook.grid));
   for (const tab of tabs) applyTab(grid, tab);
-  const updated = captureWorkbook(JSON.stringify(grid), content.workbook.format);
-  for (const sheet of updated.worksheets) {
-    const { tab } = gridTab(grid, sheet.name);
-    if (tab.mergeData?.length) assertVisible(tab.mergeData, sheet.cells);
-  }
+  const updated = captureWorkbook(JSON.stringify(compactGridStyles(grid)), content.workbook.format);
+  assertGridVisibility(grid, updated.worksheets);
   content.charts = moveCharts(content.charts, spans, updated.worksheets[0]!.name);
   content.workbook = updated;
   return content;

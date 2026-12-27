@@ -5,7 +5,8 @@ import type { CellValue, Worksheet as ExcelSheet } from 'exceljs';
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
 import type { IWorkbookData } from '@univerjs/core';
 import { fitTabName, idFor, initialWorkbook, type NumberFormat } from './workbook.js';
-import { sheetLimits } from './limits.js';
+import { checkLimit, checkWorksheets, sheetLimits, type SheetLimits } from './limits.js';
+import { checkXlsxBudget } from './xlsx-budget.js';
 import { applySheetFeatures, importFeatures } from './xlsx-features.js';
 import { parsePoint } from './references.js';
 import { applyNamedRangeDeletions } from './xlsx-names.js';
@@ -85,11 +86,16 @@ export interface WorkbookFileProcessor {
   detectCsvDelimiter(text: string): string;
 }
 
-export async function readXlsx(input: Parameters<WorkbookFileProcessor['readXlsx']>[0], readTypedXlsx: WorkbookFileProcessor['readXlsx']) {
+type XlsxOpen = Parameters<WorkbookFileProcessor['readXlsx']>[0] & { limits?: SheetLimits | undefined };
+
+export async function readXlsx({ limits = {}, ...input }: XlsxOpen, readTypedXlsx: WorkbookFileProcessor['readXlsx']) {
+  await checkXlsxBudget(input.bytes, limits);
   const sheets = await readTypedXlsx(input);
-  return sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map(({ value, ...cell }) => ({
+  const worksheets = sheets.map((sheet) => ({ ...sheet, cells: sheet.cells.map(({ value, ...cell }) => ({
     ...cell, value: value instanceof Date ? value.toISOString() : typeof value === 'object' && value !== null ? value.error : value,
   })) }));
+  checkWorksheets(limits, worksheets);
+  return worksheets;
 }
 
 /** ExcelJS builds one object per cell a validation rule covers, so a rule over whole columns is not expanded. */
@@ -136,34 +142,46 @@ async function featureWorkbook({ bytes }: { bytes: Uint8Array }) {
 }
 
 export async function importXlsx(
-  { bytes, name, maxGridBytes = sheetLimits.gridBytes }: { bytes: Uint8Array; name: string; maxGridBytes?: number },
+  { bytes, name, limits, maxGridBytes = limits?.gridBytes ?? sheetLimits.gridBytes }:
+    { bytes: Uint8Array; name: string; maxGridBytes?: number; limits?: SheetLimits | undefined },
   readTypedXlsx: WorkbookFileProcessor['readXlsx'],
 ): Promise<SheetDocument> {
   let source: ExcelJS.Workbook | undefined;
-  const worksheets = await readXlsx({ bytes, onLayout: workbook => { source = workbook; } }, readTypedXlsx);
+  const worksheets = await readXlsx({ bytes, limits, onLayout: workbook => { source = workbook; } }, readTypedXlsx);
   const document = { format: 'xlsx' as const, worksheets };
   if (!source) return document;
-  const grid = initialWorkbook({ name, worksheets });
-  importSizes(grid, source);
-  const plain = JSON.stringify(grid);
-  const features = await featureWorkbook({ bytes });
-  importFeatures(grid, features.workbook, features.skipValidation ? ['validation'] : []);
-  // Add-on data that does not fit, such as large pictures, stays in the original file only.
-  if (Buffer.byteLength(JSON.stringify(grid)) > maxGridBytes) {
-    // Without the marker, export leaves the original file's add-ons alone instead of replacing them with nothing.
-    delete grid.custom;
-    Object.assign(grid, JSON.parse(plain), { resources: [] });
+  const basic = initialWorkbook({ name, worksheets });
+  importSizes(basic, source);
+  // The values remain usable even when the template's basic layout is too large for the editor.
+  if (Buffer.byteLength(gridWithoutStyles(basic)) > maxGridBytes) {
+    return { ...document, xlsxStylesOmitted: true };
   }
+  const grid = await gridWithOptionalFeatures(basic, bytes, maxGridBytes);
   // The same grid without cell styles, flagged so that the editor can say they were left out.
-  const minimal = JSON.stringify({ ...grid, custom: { ...grid.custom, xlsxStylesOmitted: true } });
+  const minimal = gridWithoutStyles(grid);
   const remaining = maxGridBytes - Buffer.byteLength(minimal);
-  if (remaining < 0) throw new OfficeError('invalid-range', 'The spreadsheet layout exceeds the grid size limit.');
+  // The explicit empty resource list can use the last few bytes of the basic layout budget.
+  if (remaining < 0) return { ...document, xlsxStylesOmitted: true };
   if (importStyles(grid, source, remaining)) {
     const styled = JSON.stringify(grid);
     if (Buffer.byteLength(styled) <= maxGridBytes) return { ...document, grid: styled };
   }
   // Leaving the grid unmarked keeps the template's original layout on export.
   return { ...document, grid: minimal };
+}
+
+async function gridWithOptionalFeatures(basic: Partial<IWorkbookData>, bytes: Uint8Array, maxGridBytes: number) {
+  const grid = structuredClone(basic);
+  const features = await featureWorkbook({ bytes });
+  importFeatures(grid, features.workbook, features.skipValidation ? ['validation'] : []);
+  // Add-on data that does not fit, such as large pictures, stays in the original file only.
+  if (Buffer.byteLength(gridWithoutStyles(grid)) <= maxGridBytes) return grid;
+  // Without the marker, export leaves the original file's add-ons alone instead of replacing them with nothing.
+  return { ...basic, resources: [] };
+}
+
+function gridWithoutStyles(grid: Partial<IWorkbookData>) {
+  return JSON.stringify({ ...grid, custom: { ...grid.custom, xlsxStylesOmitted: true } });
 }
 
 function formulaForCopy({ value, formula }: { value: CellValue; formula: string }) {
@@ -196,13 +214,22 @@ function applyEdits({ workbook, edits }: { workbook: ExcelJS.Workbook; edits: Sh
   }
 }
 
-export async function saveXlsx({ bytes, edits }: { bytes: Uint8Array; edits: SheetEdit[] }) {
+export async function saveXlsx({ bytes, edits, limits = {} }: {
+  bytes: Uint8Array; edits: SheetEdit[]; limits?: SheetLimits | undefined;
+}) {
+  await checkXlsxBudget(bytes, limits);
+  // A no-op copy needs to decode the workbook only when it must check the number of tabs.
+  if (!edits.length && limits.tabs === undefined) return bytes;
   const workbook = await workbookFrom({ bytes });
+  checkLimit(limits, 'tabs', workbook.worksheets.length);
+  if (!edits.length) return bytes;
   readSheets({ workbook });
   clearFormulaCaches({ workbook });
   applyEdits({ workbook, edits });
   readSheets({ workbook });
-  return new Uint8Array(await workbook.xlsx.writeBuffer());
+  const output = new Uint8Array(await workbook.xlsx.writeBuffer());
+  await checkXlsxBudget(output, limits);
+  return output;
 }
 
 export async function exportXlsx(
