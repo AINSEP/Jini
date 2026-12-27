@@ -217,6 +217,15 @@ export interface AssistantChatsClient {
   useAssistantChats(required: { port: AssistantChatsPort }, optional?: {
     lastConversation?: LastConversationStore;
     keepPaneOnRestore?: boolean;
+    /** Notifies the host when a known run finishes in a conversation off screen. */
+    backgroundRuns?: {
+      fetchRunStatus: ChatTransport['fetchRunStatus'];
+      onRunFinished: (event: {
+        runId: string;
+        conversationId: string;
+        outcome: Extract<ChatRunStatus, 'succeeded' | 'failed' | 'canceled'>;
+      }) => void;
+    };
     pickConversation?: (required: { conversations: readonly AssistantConversation[] }) => string | null;
     onMessageSave?: (report: { superseded?: true; conversationId: string; messageId: string; result: MessageSaveResult }) => void;
   }): UseAssistantChats;

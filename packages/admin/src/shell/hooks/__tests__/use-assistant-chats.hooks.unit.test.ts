@@ -80,3 +80,23 @@ it("keeps the pane state and action identities while forwarding action arguments
   expect(state.ensureConversationId.mock.calls).toEqual([[{}, {}]]);
   expect(state.persistUserTurn.mock.calls).toEqual([[{ conversationId: "c7", message }, {}]]);
 });
+
+it("passes the host's offscreen run port to the shared chat client", () => {
+  const port: AssistantChatsPort = {
+    listConversations: async () => [], createConversation: async () => { throw new Error("Unexpected conversation creation"); },
+    renameConversation: async () => {}, deleteConversation: async () => {}, loadMessages: async () => [], saveMessage: async () => {},
+  };
+  const backgroundRuns = { fetchRunStatus: vi.fn(async () => null), onRunFinished: vi.fn() };
+  const useAssistantChatsClient = vi.fn<AssistantChatsClient["useAssistantChats"]>(() => ({
+    conversations: [], initialMessages: [], activeId: null, paneKey: "open",
+    select: vi.fn(), create: vi.fn(), remove: vi.fn(), rename: vi.fn(), onMessagesChange: vi.fn(),
+    ensureConversationId: vi.fn(), persistUserTurn: vi.fn(),
+  }));
+  renderHook(() => useAssistantChats({ port, client: { useAssistantChats: useAssistantChatsClient }, backgroundRuns }));
+
+  const forwarded = useAssistantChatsClient.mock.lastCall?.[1]?.backgroundRuns;
+  expect(forwarded).toBe(backgroundRuns);
+  const event = { runId: "r1", conversationId: "c1", outcome: "succeeded" } as const;
+  forwarded?.onRunFinished(event);
+  expect(backgroundRuns.onRunFinished).toHaveBeenCalledExactlyOnceWith(event);
+});

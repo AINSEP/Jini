@@ -119,7 +119,8 @@ describe("PushToTalkMicButton", () => {
   ])("holds the focused microphone with $key until $releaseBy", async ({ key, releaseBy }) => {
     const capture = fakeCapture();
     const createCapture = vi.fn(() => capture);
-    render(<PushToTalkMicButton onTranscript={vi.fn()} source={fakeSource({ createCapture })} />);
+    const onTranscript = vi.fn();
+    render(<PushToTalkMicButton onTranscript={onTranscript} source={fakeSource({ createCapture })} />);
     const button = await screen.findByRole("button", { name: "Hold to talk" });
     button.focus();
     fireEvent.keyDown(button, { key, ctrlKey: true });
@@ -138,7 +139,14 @@ describe("PushToTalkMicButton", () => {
       else fireEvent.blur(window);
     });
     expect(button).toHaveAttribute("aria-pressed", "false");
-    expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(1);
+    const released = releaseBy === "keyup";
+    expect(capture.stopAndTranscribe).toHaveBeenCalledTimes(released ? 1 : 0);
+    expect(capture.cancel).toHaveBeenCalledTimes(released ? 0 : 1);
+    if (!released) {
+      fireEvent.keyUp(button, { key });
+      expect(capture.stopAndTranscribe).not.toHaveBeenCalled();
+      expect(onTranscript).not.toHaveBeenCalled();
+    }
   });
 
   it("pointerleave stops a recording just like pointerup — a drag off the button never leaves the mic live", async () => {

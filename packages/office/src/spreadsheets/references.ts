@@ -1,4 +1,4 @@
-import { columnName } from './merges.js';
+import { columnName } from './column-name.js';
 
 /** One end of an A1 reference. A whole-row or whole-column reference leaves the other axis unset. */
 export interface RefPoint { row?: number | undefined; column?: number | undefined; rowMark: string; columnMark: string }
@@ -21,6 +21,18 @@ export function formatPoints(points: readonly RefPoint[]) {
 function sheetOf(prefix: string | undefined) {
   const name = prefix?.slice(0, -1);
   return name?.startsWith("'") ? name.slice(1, -1).replaceAll("''", "'") : name;
+}
+
+/** The formula as it reads `rows` and `columns` away: references move unless pinned with $. Null when one would leave the sheet. */
+export function offsetFormula(formula: string, rows: number, columns: number): string | null {
+  let outside = false;
+  const moved = mapCellReferences(formula, (_sheet, points) => points.map(point => {
+    const row = point.row === undefined || point.rowMark ? point.row : point.row + rows;
+    const column = point.column === undefined || point.columnMark ? point.column : point.column + columns;
+    outside ||= (row ?? 0) < 0 || (column ?? 0) < 0;
+    return { ...point, row, column };
+  }));
+  return outside ? null : moved;
 }
 
 /** Rewrite each A1 reference in a formula. `map` returns undefined to leave a reference as it is. */

@@ -10,7 +10,12 @@ import { sheetMenuCopy } from './copy.js';
 
 export { sheetMenuCopy } from './copy.js';
 
-export type SheetChartStyle = 'bar' | 'line' | 'area' | 'pie';
+import { sheetChartStyles, type SheetChartStyle } from '../model.js';
+
+export type { SheetChartStyle };
+
+const chartStyleNames: Record<SheetChartStyle, string> = { bar: 'Bar', 'stacked-bar': 'Stacked bar', line: 'Line', area: 'Area', pie: 'Pie',
+  donut: 'Donut', scatter: 'Scatter' };
 
 /**
  * What the sheet's menu row can do. `run` is the grid's own command runner. Every other action belongs to the
@@ -54,7 +59,7 @@ function ChartForm({ t, submit }: { t: (message: string) => string; submit: (tit
   return <form onSubmit={(event: FormEvent) => { event.preventDefault(); if (title.trim()) submit(title.trim(), style); }}>
     <input autoFocus required maxLength={120} aria-label={t('Title')} placeholder={t('Title')} value={title} onChange={event => setTitle(event.target.value)} />
     <select aria-label={t('Chart type')} value={style} onChange={event => setStyle(event.target.value as SheetChartStyle)}>
-      {(['bar', 'line', 'area', 'pie'] as const).map(value => <option key={value} value={value}>{t(value[0]!.toUpperCase() + value.slice(1))}</option>)}
+      {sheetChartStyles.map(value => <option key={value} value={value}>{t(chartStyleNames[value])}</option>)}
     </select>
     <button type="submit" className="jini-office-chrome-item">{t('Add chart')}</button>
   </form>;

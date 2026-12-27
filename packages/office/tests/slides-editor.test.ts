@@ -333,7 +333,9 @@ it('presents with one exit, named controls and the slide focused', async () => {
 
 it('closes the New deck pop-up from its named X button', async () => {
   await render(slidesPage(fakeHost()));
-  expect(button('New deck').textContent).toContain('New deck');
+  expect(button('New deck').textContent).toBe('');
+  expect(button('New deck').title).toBe('New deck');
+  expect(button('New deck').querySelector('svg')).not.toBeNull();
   await press(button('New deck'));
   const close = host.querySelector('dialog')!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
   expect(close.textContent).toBe('');
@@ -815,9 +817,16 @@ it('runs a chosen file import with the controls a host gets by default, and repo
     throw Object.assign(new Error('The file is damaged.'), { code: 'bad-format' });
   });
   await render(createElement(SlidesPage, { ui, bridge: { ...bridge, importPresentation } }));
-  expect(host.querySelector('.jini-office-deck-drop')?.textContent?.trim()).toBeTruthy();
+  const list = host.querySelector('.jini-office-deck-list')!;
+  expect(list.querySelector('.jini-office-deck-drop')).toBeNull();
+  const drag = new window.Event('dragover', { bubbles: true, cancelable: true });
+  Object.defineProperty(drag, 'dataTransfer', { value: { types: ['Files'] } });
+  await act(async () => { list.dispatchEvent(drag); });
+  expect(drag.defaultPrevented).toBe(true);
   expect(host.querySelector('.jini-office-deck-drop')?.textContent).toContain('.potx');
   expect(host.querySelector('.jini-office-deck-drop')?.textContent).toContain('.pptx');
+  await act(async () => { list.dispatchEvent(new window.MouseEvent('dragleave', { bubbles: true })); });
+  expect(list.querySelector('.jini-office-deck-drop')).toBeNull();
   const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'bad.pptx')], configurable: true });
   await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });

@@ -73,12 +73,12 @@ function DeckImportArea({ ui, drop, templates }: { templates: boolean; ui: Docum
   </div>;
 }
 
-function ImportButton({ ui, disabled, receive }: { ui: DocumentsUi; disabled: boolean; receive(files: File[]): void }) {
+function ImportButton({ ui, disabled, receive, templates }: { ui: DocumentsUi; disabled: boolean; receive(files: File[]): void; templates: boolean }) {
   const { useT } = ui;
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
   return <>
-    <input ref={input} hidden type="file" accept=".pptx,.potx" multiple onChange={event => {
+    <input ref={input} hidden type="file" accept={templates ? '.pptx,.potx' : '.pptx'} multiple onChange={event => {
       const files = [...event.currentTarget.files ?? []];
       event.currentTarget.value = '';
       if (files.length) receive(files);
@@ -96,7 +96,7 @@ function DeckListResults({ ui, decks, error }: { ui: DocumentsUi; decks: DeckSum
 }
 
 function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook = usePresentationDrop, bridge }: { bridge: OfficeBridge } & { ui: DocumentsUi; useDeckListHook?: typeof useDeckList; usePresentationDropHook?: typeof usePresentationDrop }) {
-  const { useT, PageHeading, Glyph } = ui;
+  const { useT, PageHeading, IconButton } = ui;
   const t = useT();
   const { value: decks, error, refresh } = useDeckListHook(bridge.decks);
   const { library, importPresentation } = bridge;
@@ -104,13 +104,10 @@ function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook =
   const [creating, setCreating] = useState(false);
   return <section className="jini-office-deck-list" {...drop.handlers}>
     <PageHeading title={t('Slides')} actions={<>
-      {importPresentation && <ImportButton ui={ui} disabled={drop.busy} receive={drop.receive} />}
-      <button type="button" className="jini-office-button is-primary jini-office-new-deck"
-        aria-label={t('New deck')} onClick={() => setCreating(true)}>
-        <span aria-hidden="true"><Glyph name="add-line" /></span>{t('New deck')}
-      </button>
+      {(library || importPresentation) && <ImportButton ui={ui} disabled={drop.busy} receive={drop.receive} templates={Boolean(importPresentation)} />}
+      <IconButton icon="add-line" label={t('New deck')} onClick={() => setCreating(true)} />
     </>} />
-    {(library || importPresentation) && <DeckImportArea ui={ui} drop={drop} templates={Boolean(importPresentation)} />}
+    {drop.over && <DeckImportArea ui={ui} drop={drop} templates={Boolean(importPresentation)} />}
     {error && <div><p role="alert">{t(error)}</p><button className="jini-office-button" type="button" onClick={refresh}>{t('Retry')}</button></div>}
     <PresentationDropStatus ui={ui} drop={drop} />
     {library && <ImportedPresentations ui={ui} library={library} />}

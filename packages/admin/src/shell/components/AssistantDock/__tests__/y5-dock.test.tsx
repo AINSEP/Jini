@@ -431,7 +431,12 @@ test("the dock forwards behavior settings and uses Stop only on an enabled close
   const open = new URLSearchParams();
   const useConversationDeepLink = vi.fn();
   const onChange = vi.fn();
-  const behaviorSettings = { agentHandle: "chat-settings", stopOnExit: { onChange }, multipleAgents: { on: true, onChange } };
+  const behaviorSettings = {
+    agentHandle: "chat-settings",
+    stopOnExit: { onChange },
+    multipleAgents: { on: true, onChange },
+    memory: { on: false, busy: true, error: null, onChange },
+  } satisfies NonNullable<ComponentProps<typeof Dock>["behaviorSettings"]>;
   const { rerender } = render(<Dock query={open} useConversationDeepLink={useConversationDeepLink} behaviorSettings={behaviorSettings} />);
   expect(dialog.mock.calls[0]![0]).toEqual(expect.objectContaining(behaviorSettings));
   expect(header.mock.calls[0]![0].hideSubagentsIndicator).toBe(true);

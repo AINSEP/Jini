@@ -81,26 +81,27 @@ function isUnmodifiedKey(event: KeyboardEvent<HTMLButtonElement>): boolean {
   return !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 
-function useKeyboardHold({ buttonRef, enabled, startHold, endHold }: Pick<HoldActions, "startHold" | "endHold"> & {
+function useKeyboardHold({ buttonRef, enabled, startHold, endHold, cancelHold }: HoldActions & {
   buttonRef: RefObject<HTMLButtonElement | null>;
   enabled: boolean;
 }) {
   const heldKey = useRef<string | null>(null);
-  const release = useCallback(() => {
+  const cancel = useCallback(() => {
+    // A focus change interrupts the gesture without the key release that submits it.
     if (heldKey.current === null) return;
     heldKey.current = null;
-    endHold(KEYBOARD_HOLD);
-  }, [endHold]);
+    cancelHold(KEYBOARD_HOLD);
+  }, [cancelHold]);
 
   useEffect(() => {
     // Switching windows can lose the keyup without moving focus within the document.
     const view = enabled ? buttonRef.current?.ownerDocument.defaultView : null;
-    view?.addEventListener("blur", release);
+    view?.addEventListener("blur", cancel);
     return () => {
-      view?.removeEventListener("blur", release);
-      release();
+      view?.removeEventListener("blur", cancel);
+      cancel();
     };
-  }, [buttonRef, enabled, release]);
+  }, [buttonRef, enabled, cancel]);
 
   return {
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
@@ -113,9 +114,10 @@ function useKeyboardHold({ buttonRef, enabled, startHold, endHold }: Pick<HoldAc
     onKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
       if (event.key !== heldKey.current) return;
       event.preventDefault();
-      release();
+      heldKey.current = null;
+      endHold(KEYBOARD_HOLD);
     },
-    onBlur: release,
+    onBlur: cancel,
   };
 }
 
@@ -138,7 +140,7 @@ export function PushToTalkMicButton({
     { resolveTextarea },
   );
 
-  const keyboard = useKeyboardHoldHook({ buttonRef, enabled: available === true, startHold, endHold });
+  const keyboard = useKeyboardHoldHook({ buttonRef, enabled: available === true, startHold, endHold, cancelHold });
   if (view === null) return null;
 
   const label = t(view.label);

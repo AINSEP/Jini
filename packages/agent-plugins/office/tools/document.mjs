@@ -27,7 +27,8 @@ export function documentTool(id) {
 
 /** Bind the reusable Office DocPort commands and host catalog commands to a workspace. */
 export function bindDocumentTools({ commands, catalog }) {
-  const editIds = new Set(['doc.insert', 'doc.replace_section', 'doc.rewrite_selection', 'doc.replace_text', 'doc.format']);
+  const editIds = new Set(['doc.insert', 'doc.replace_section', 'doc.rewrite_selection', 'doc.replace_text', 'doc.format', 'doc.page',
+    'doc.insert_element', 'doc.remove_element', 'doc.edit_table', 'doc.move_section']);
   const handlers = {
     'doc.read': commands.read,
     'doc.undo': commands.undo,
@@ -37,7 +38,11 @@ export function bindDocumentTools({ commands, catalog }) {
   };
 
   return {
-    describeAffectedResources: catalog.describeAffectedResources,
+    // The approval card for a removal names what will go.
+    async describeAffectedResources(context) {
+      const resources = await catalog.describeAffectedResources?.(context) ?? ['Office documents'];
+      return context.id === 'doc.remove_element' ? [...removalFacts(context.input), ...resources] : resources;
+    },
     invoke(context) {
       const { id, input, signal = new AbortController().signal } = context;
       const handler = handlers[id];
@@ -48,6 +53,12 @@ export function bindDocumentTools({ commands, catalog }) {
       return catalog.invoke(context);
     },
   };
+}
+
+function removalFacts({ element, index, table, count, revision }) {
+  const what = element.replaceAll('_', ' ');
+  return [`Remove: ${what}`, ...(table === undefined ? [] : [`Table: ${table}`]), `Number: ${index ?? 1}`,
+    ...(count === undefined ? [] : [`How many: ${count}`]), `Revision: ${revision}`];
 }
 
 function requestDelete(catalog, context) {

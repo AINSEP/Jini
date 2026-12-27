@@ -66,6 +66,7 @@ interface ModulePanel extends ObservabilityPanel<ReactNode> {
 interface ModuleTab {
   readonly id: string;
   readonly label: string;
+  readonly description: string;
   readonly split?: boolean;
   /** Reads the tab is about. Absent shows it when any of its panels has something to read. */
   readonly needs?: readonly (keyof ObservabilityPageData)[];
@@ -92,50 +93,52 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
     panel('errors', 'Latest errors', 'readErrorGroups', LatestErrors),
   ];
   const tabs: readonly ModuleTab[] = [
-    { id: 'overview', label: translate('Overview'), panels: overview },
-    { id: 'pages', label: translate('Pages'), panels: [
+    { id: 'overview', label: translate('Overview'), description: 'See recent failures, slow operations and how much was recorded.', panels: overview },
+    { id: 'pages', label: translate('Pages'), description: 'See how quickly pages load and respond.', panels: [
       panel('speed', 'Speed', 'readPagePaintTotals', Pages),
       panel('views', 'Page views', 'readPagePaints', PageViews),
     ] },
-    { id: 'server', label: translate('Server'), split: true, panels: [
+    { id: 'server', label: translate('Server'), description: 'Inspect recorded server activity.', split: true, panels: [
       panel('requests', 'Requests', 'readTimings', Requests),
       panel('logs', 'Logs', 'readServerLogs', ServerLogs),
     ] },
-    { id: 'database', label: translate('Database'), panels: [panel('queries', 'Queries', 'readTimings', Queries)] },
+    { id: 'database', label: translate('Database'), description: 'Compare query timings and inspect individual calls.', panels: [panel('queries', 'Queries', 'readTimings', Queries)] },
     // Timings alone are not an AI tab, so this one names the reads it is about.
-    { id: 'ai', label: translate('AI'), split: true, needs: ['readAiTotals', 'readAiRuns', 'readToolGaps'], panels: [
+    { id: 'ai', label: translate('AI'), description: 'Inspect assistant activity and model usage.', split: true, needs: ['readAiTotals', 'readAiRuns', 'readToolGaps'], panels: [
       panel('models', 'Models', 'readAiTotals', Models),
       panel('runs', 'Runs', 'readAiRuns', AiRuns),
       panel('tools', 'Tools', 'readTimings', Tools),
       panel('tokens', 'Tokens', 'readAiTotals', Tokens),
       panel('gaps', 'Missing tools', 'readToolGaps', ToolGaps),
     ] },
-    { id: 'outside', label: translate('Outside services'), panels: [panel('calls', 'Calls', 'readTimings', OutsideCalls)] },
-    { id: 'jobs', label: translate('Jobs'), panels: [
+    { id: 'outside', label: translate('Outside services'), description: 'See how calls to other services performed.', panels: [panel('calls', 'Calls', 'readTimings', OutsideCalls)] },
+    { id: 'jobs', label: translate('Jobs'), description: 'Check the status and outcomes of background work.', panels: [
       panel('counts', 'Counts', 'readJobTotals', JobCounts),
       panel('runs', 'Runs', 'readJobs', JobRuns),
     ] },
-    { id: 'errors', label: translate('Errors'), split: true, panels: [
+    { id: 'errors', label: translate('Errors'), description: 'Investigate recorded errors and crashes.', split: true, panels: [
       panel('browser', 'Browser', 'readErrorGroups', BrowserErrors),
       panel('server', 'Server', 'readErrorGroups', ServerErrors),
       panel('crashes', 'Crashes', 'readCrashes', Crashes),
       panel('find', 'Find by id', 'readError', FindError),
     ] },
-    { id: 'resources', label: translate('Resources'), split: true, panels: [
+    { id: 'resources', label: translate('Resources'), description: 'Check for high memory use, freezes and other resource problems.', split: true, panels: [
       panel('warnings', 'Warnings', 'readWarnings', Warnings),
       panel('memory', 'Memory', 'readResourceSeries', Memory),
       panel('growth', 'Memory growth', 'readProcessMemory', MemoryGrowth),
       panel('freezes', 'Freezes', 'readFreezes', Freezes),
       ...(warningLimits ? [{ id: 'limits', title: translate('Warning limits'), Panel: WarningSettingsPanel }] : []),
     ] },
-    { id: 'startup', label: translate('Start-up'), panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
-    { id: 'export', label: translate('Export'), panels: [
+    { id: 'startup', label: translate('Start-up'), description: 'See which start-up steps took time or failed.', panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
+    { id: 'export', label: translate('Export'), description: 'Review how recorded data is sent to other services.', panels: [
       ...(settings ? [{ id: 'settings', title: translate('Settings'), Panel: ExportSettingsPanel }] : []),
       panel('status', 'Status', 'readExportStatus', ExportStatus),
     ] },
   ];
   const offered = (read: keyof ObservabilityPageData) => data[read] !== undefined;
   return tabs.filter(tab => tab.needs?.some(offered) ?? true)
-    .map(({ id, label, split = false, panels }) => ({ id, label, split, panels: panels.filter(entry => entry.read === undefined || offered(entry.read)) }))
+    .map(({ id, label, description, split = false, panels }) => ({
+      id, label, description: translate(description), split, panels: panels.filter(entry => entry.read === undefined || offered(entry.read)),
+    }))
     .filter(tab => tab.panels.length > 0);
 }

@@ -52,6 +52,10 @@ import { titleCaseFromPluginId } from "../core/plugin-display-name.js";
  * actual second case rather than guessing at one now.
  */
 
+/** A run's tool list can be fixed at start, and some CLIs ignore list changes, so a fresh
+ * connection says when its tools arrive instead of letting the model reconnect to find them. */
+const CONNECTED_TOOLS_NOTE = 'Tools from this connection that are not in your tool list yet are available from your next message. Do not reconnect it.';
+
 const DEFAULT_POLL_INTERVAL_MS = 3000;
 /** Matches `@jini-ai/daemon/surface-exchanges`'s `DEFAULT_SURFACE_IDLE_TTL_MS` — the same
  *  "long enough to read a card and go sign in, short enough not to hold a subprocess open forever"
@@ -175,11 +179,11 @@ async function connectWithoutOAuth(
     const approved = await approveSignedInAccess({ routeDeps, surfaces, ctx, pluginId, servers: { [serverKey]: config } }, optional);
     if (!approved.approved) return approved.result;
     await provisionAgentPluginMcpServers({ deps: routeDeps.mcp, workspaceId: routeDeps.workspaceId, pluginId, servers: { [serverKey]: config }, principalId: ctx.principal.id, ...routeDeps.host.federation }, { report: routeDeps.report });
-    return { status: 'connected' };
+    return { status: 'connected', note: CONNECTED_TOOLS_NOTE };
   }
   if (!saveToken) throw new ToolInputError({ message: routeDeps.host.messages.noTokenCardAdapter() });
   const result = await saveToken({ ctx, pluginId }, optional);
-  if (result.saved) return { status: "connected", next: result.next };
+  if (result.saved) return { status: "connected", next: result.next, note: CONNECTED_TOOLS_NOTE };
   return { status: "not-connected", reason: result.reason, ...(result.message ? { message: result.message } : {}) };
 }
 
@@ -257,7 +261,7 @@ export async function runAgentPluginConnect<Surfaces, Connection>(
   const pending = await resolvePendingOAuthServers(routeDeps, pluginId, oauthServerKeys);
   const [server] = pending;
   // Every declared OAuth server is already connected: no sign-in to start.
-  if (!server) return { status: "connected" };
+  if (!server) return { status: "connected", note: CONNECTED_TOOLS_NOTE };
   if (pending.length > 1) {
     throw new ToolInputError({ message: routeDeps.host.messages.multipleOAuthServers({ pluginId, serverKeys: pending.map((p) => p.serverKey) }) });
   }
@@ -277,7 +281,7 @@ async function connectAndReviewMcp(
   const { routeDeps, surfaces, ctx, pluginId, server, servers } = input;
   const reviewed = await approveSignedInAccess({ routeDeps, surfaces, ctx, pluginId,
     servers: { [server.serverKey]: servers[server.serverKey]! } }, optional);
-  if (reviewed.approved) return result;
+  if (reviewed.approved) return { ...result, note: CONNECTED_TOOLS_NOTE };
   const reviewEnd = reviewed.result.reason === 'expired' ? 'expired' : 'ended with the run';
   const lifecycle = reviewed.result.reason
     ? ` The access review ${reviewEnd}. Do not retry or reopen it automatically. Wait for a new explicit request.` : '';

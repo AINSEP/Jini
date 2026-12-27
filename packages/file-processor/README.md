@@ -50,6 +50,18 @@ and falls back to comma. Set `delimiter` to `','`, `';'`, `'\t'` or `'|'` on `re
 Malformed quoted fields report the record's starting line and the delimiter used.
 Text and table values are secret-redacted before tool output.
 
+## Workspace image and PDF preview
+
+Register `buildFileViewTool` from `@jini-ai/file-processor/read/pdf-raster` with
+your read-tool policy and `readAuthorizedFile` resolver. The resolver looks up
+an opaque file ID in the app workspace for the authenticated run and principal.
+It must enforce the supplied byte cap before loading bytes and return
+`undefined` for an absent or inaccessible ID.
+
+`view_file` returns one inline PNG, JPEG, GIF, or WebP image, or a JPEG of one
+PDF page. Pass `page` for a specific PDF page, starting at 1. The tool enforces
+a 16 MiB input limit and a 1 MiB encoded result limit.
+
 ## Host CSV imports
 
 Use a dedicated `createFileReader` with `cellMode: 'raw'` to preserve the contents of CSV

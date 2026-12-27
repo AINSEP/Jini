@@ -1247,6 +1247,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |---|---|---|
 | `@jini-ai/devops` | Domain marker. Import the subpaths below. | none (domain marker) |
 | `@jini-ai/devops/host-checks` | Run opt-in complexity and why-comment ratchets against pinned Git commits using a versioned host profile. Also available as `jini-host-checks`. | `parseHostProfile`, `runHostChecks` |
+| `@jini-ai/devops/host-checks` | Fail an app's CI when it redefines a command Jini already ships. Also `jini-host-checks duplicate-tools`. | `findDuplicateTools`, `shippedToolIds` |
 | `@jini-ai/devops/host-checks` | Find removed rationale comments and verify their exact text survives in maintained source. | `scanRationale`, `scanGitRationale`, `classifyBlock`, `extractComments`, `blockId`, `normalizeText`, `commentLines` |
 | `@jini-ai/devops/host-checks/ast` | Find React components that call custom hooks without receiving them from the host. | `scanHookSource` |
 | `@jini-ai/devops/host-checks/ast` | Check catch handlers and error copy against host policy, with adoption and committed allowance ceilings. | `scanErrorSource`, `defaultErrorCopyPolicy`, `checkErrorRatchet`, `parseErrorBaseline` |
