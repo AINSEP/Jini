@@ -288,7 +288,7 @@ function registerDeckImport({ registry, store, deckImport, ...ports }: Ports & {
   const count = z.number().int().nonnegative();
   registry.register(command({
     id: 'deck.import',
-    description: 'Import a PowerPoint file as a new editable slide deck. Pass a source reference granted by the host. Returns the saved deck address, the chat preview surfaceId when available, and the counts of charts, drawings, and pictures left out. hiddenSlides counts slides hidden in the file that the deck shows. tables counts tables imported as plain paragraphs.',
+    description: 'Import a presentation file as a new editable slide deck.\nUse when: The user asks to import a shared presentation or template.\nDon\'t use when: Creating a deck from scratch, which uses deck.create, or editing an existing deck.\nArguments: source (required reference granted by the host).\nReturns: The saved deck ID, title, optional slug, chat preview surfaceId when available, and omission counts. hiddenSlides counts source slides that were hidden and are now shown. tables counts tables converted to plain paragraphs.\nSide effects: Saves a new deck and supported pictures and emits a chat preview when available.\nFails when: The file is inaccessible, invalid, or exceeds the host import limits.\nKeywords: import slides, presentation template, editable deck. Examples: "Import this presentation as slides"; "Create a deck from the shared template".',
     input: z.strictObject({ source: z.string().trim().min(1).max(512) }),
     output: z.strictObject({ id: z.uuid(), slug: z.string().optional(), title: z.string(), ...previewFields,
       omitted: z.strictObject({ charts: count, drawings: count, pictures: count, hiddenSlides: count.optional(), tables: count.optional() }) }),
