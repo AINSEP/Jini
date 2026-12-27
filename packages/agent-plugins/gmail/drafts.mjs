@@ -44,7 +44,7 @@ function listAttachments(payload) {
 }
 
 const shownLimit = 8000;
-const readable = ({ body }) => typeof body?.data === 'string' || (body?.size === 0 && !body.attachmentId);
+const readable = ({ body }) => Boolean(body?.data) || (body?.size === 0 && !body.attachmentId);
 const lines = text => text.replace(/\r\n?/g, '\n');
 
 function htmlNote(plain, html) {
@@ -62,6 +62,7 @@ function reviewText(payload, forSend) {
   const plain = parts.filter(part => part.mimeType === 'text/plain');
   const html = parts.filter(part => part.mimeType === 'text/html');
   const textParts = [...plain, ...html];
+  // Text the mailbox holds back cannot be shown, so it cannot be approved.
   // A missing or unfetched body is different from a readable, zero-byte text part.
   if (!textParts.length || !textParts.every(readable)) {
     if (forSend) throw new MailError('The draft has no complete, readable text body. Review and send it in the mailbox.');
@@ -78,12 +79,12 @@ function reviewText(payload, forSend) {
 }
 
 export function reviewDraft(payload, { forSend = false } = {}) {
+  const text = reviewText(payload, forSend);
   const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
   fields.push(['attachments', listAttachments(payload)]);
   // A confirmation must show every recipient and the complete subject.
   // Attachments are held to the same rule.
   if (fields.some(([, value]) => excerpt(value, 480).truncated)) return null;
-  const text = reviewText(payload, forSend);
   return text && { ...Object.fromEntries(fields), ...text };
 }
 

@@ -219,6 +219,15 @@ test('refuses to send an attachment-only draft even when the attachment list mat
   assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
 });
 
+test('refuses text that the mailbox holds separately even with an empty inline value', async () => {
+  const payload = { ...reviewed.message.payload, body: { size: 4, data: '', attachmentId: 'text1' } };
+  const unfetched = { ...reviewed, message: { ...reviewed.message, payload } };
+  const service = harness([unfetched], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review });
+  assert.equal(result.content[0].text, 'The draft has no complete, readable text body. Review and send it in the mailbox.');
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET']);
+});
+
 test('too many attachments to show leaves no send review', async () => {
   const parts = Array.from({ length: 20 }, (_, index) =>
     ({ mimeType: 'application/pdf', filename: `attachment-${index}.pdf`, body: { size: 1 } }));
