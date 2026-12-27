@@ -166,9 +166,10 @@ function registerFind({ registry, signing, library, requireAccess, pageReader }:
       const blankPages = layout.filter(({ text }) => !text.length).map(({ page }) => page);
       // Keep browsing the text layer inexpensive unless extraction explicitly requests OCR.
       if (!(includeOcr ?? Boolean(needle)) || !blankPages.length) return clipFindText(found, caller);
-      // An explicit extraction request needs to distinguish an unavailable reader from an empty scan.
       if (!pageReader) {
-        const skipped = includeOcr ? blankPages.map((page) => skippedOcrMatch(page, 'unavailable')) : [];
+        // Preserve ordinary search results when OCR was not explicitly requested.
+        if (!includeOcr) return clipFindText(found, caller);
+        const skipped = blankPages.map((page) => skippedOcrMatch(page, 'unavailable'));
         return clipFindText(mergeFindMatches(found, skipped), caller);
       }
       const file = await library.read({ id });
