@@ -24,6 +24,7 @@ const screens = {
 function sourceFiles(directory: string): string[] {
   const root = resolve(sourceRoot, '../../screens', directory);
   return readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .map(name => name.replaceAll('\\', '/'))
     .filter(name => /\.tsx?$/.test(name) && !/(^|\/)__tests__\/|\.(test|spec)\./.test(name))
     .map(name => `../../screens/${directory}/${name}`);
 }
