@@ -17,7 +17,8 @@ const insertImageInput = z.strictObject({
   alt: z.string().max(500).optional(),
 });
 type ImageInput = z.input<typeof insertImageInput>;
-type EditId = 'doc.insert' | 'doc.replace_section' | 'doc.rewrite_selection' | 'doc.replace_text' | 'doc.format';
+type EditId = 'doc.insert' | 'doc.replace_section' | 'doc.rewrite_selection' | 'doc.replace_text' | 'doc.format' | 'doc.page'
+  | 'doc.insert_element' | 'doc.remove_element' | 'doc.edit_table' | 'doc.move_section';
 
 export interface DocCommandHost {
   docs: DocPort;

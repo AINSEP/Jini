@@ -37,7 +37,26 @@ export type DocumentPatch =
   | { op: 'doc.replace_text'; find: string; replace: string; occurrence?: 'all' | number }
   | { op: 'doc.format'; section?: number; bold?: boolean; italic?: boolean; underline?: boolean;
       font?: string; size?: string; color?: string; highlight?: string; spacing?: '1' | '1.15' | '1.5' | '2';
-      align?: 'left' | 'center' | 'right' | 'justify' };
+      align?: 'left' | 'center' | 'right' | 'justify';
+      /** Style only this phrase. `occurrence` picks one match; all matches by default. */
+      find?: string; occurrence?: 'all' | number;
+      strikethrough?: boolean; superscript?: boolean; subscript?: boolean; code?: boolean;
+      /** Removes character formatting first, and paragraph formatting when no phrase is given. */
+      clear?: boolean;
+      /** A web or mail address, or `none` to remove links. */
+      link?: string;
+      heading?: 0 | 1 | 2 | 3 | 4 | 5 | 6; paragraphStyle?: 'normal' | 'title' | 'subtitle'; indent?: number; columns?: 1 | 2 | 3 }
+  | { op: 'doc.page'; size?: 'letter' | 'a4' | 'legal'; margin?: 'normal' | 'narrow' | 'wide'; orientation?: 'portrait' | 'landscape';
+      /** An empty string removes it. */
+      header?: string; footer?: string }
+  | { op: 'doc.insert_element'; element: 'page_break' | 'horizontal_rule' | 'table_of_contents' | 'comment' | 'footnote';
+      afterSection?: number; find?: string; occurrence?: number; text?: string }
+  | { op: 'doc.remove_element';
+      element: 'comment' | 'footnote' | 'page_break' | 'horizontal_rule' | 'table_of_contents' | 'table' | 'table_rows' | 'table_columns';
+      index?: number; table?: number; count?: number }
+  | { op: 'doc.edit_table'; table: number; action: 'insert_row' | 'insert_column' | 'merge_cells' | 'split_cell';
+      row?: number; column?: number; toRow?: number; toColumn?: number }
+  | { op: 'doc.move_section'; section: number; before?: number };
 
 export type DocCreate = { title: string } & ({ html: string } | { markdown: string });
 export type DocEdit = RevisionTarget & { patch: DocumentPatch; suggestion?: boolean; selection?: DocSelection };

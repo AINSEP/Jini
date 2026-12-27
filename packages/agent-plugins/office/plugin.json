@@ -55,6 +55,11 @@
               "doc_rewrite_selection",
               "doc_replace_text",
               "doc_format",
+              "doc_page",
+              "doc_insert_element",
+              "doc_remove_element",
+              "doc_edit_table",
+              "doc_move_section",
               "doc_save",
               "doc_export",
               "doc_import_files"
