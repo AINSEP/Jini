@@ -1,21 +1,28 @@
-import { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentProps, type ComponentType, type Ref } from 'react';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { generateJSON, Mark } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
-import { TableKit } from '@tiptap/extension-table';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import StarterKit from '@tiptap/starter-kit';
+import { FloatingMenu } from '@tiptap/react/menus';
+import type { TableOfContentData } from '@tiptap/extension-table-of-contents';
+import { ChromeMenu } from '../../chrome/menu.js';
+import { IconButton, MenuRow, ToolRow } from '../../chrome/rows.js';
 import { imageSizeVars, imageTooLarge, maxDocumentImageBytes } from '../asset-ref.js';
 import { embeddedImage, libraryImage, type EditorImageSource } from './images.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
-import { SimpleMenus, SimpleToolbar } from './simple-controls.js';
+import { SimpleMenus, toolbarItems, type ImageTools } from './simple-controls.js';
+import { addons, type AddonSettings, type MentionNames } from './addons.js';
+import { documentMenus, type DocsChrome } from './menus.js';
+import { Outline, Rulers } from './page.js';
 import { EditorCopy, english } from './copy.js';
 import type { EditorTranslate } from './presentation-types.js';
-import { ToolMenu } from './tool-primitives.js';
 
 import { Columns, Comment, Contents, defaultPage, Footnote, Highlight, PageBreak, PageProperties, PageRegion, ParagraphOptions, Subscript, Superscript } from './word-extensions.js';
-import { PageTools } from './word-tools.js';
+import { PageSetupMenu, PaintFormat, usePaintFormat, ViewMenu, type ViewToggle } from './word-tools.js';
+import { FindFields } from './find-replace.js';
+import { ToolMenu } from './tool-primitives.js';
 
 const Typeface = Mark.create({
   name: 'typeface',
@@ -50,6 +57,12 @@ type Props = {
   useEditorStateHook?: typeof useEditorState;
   allowLocalLink?: ((href: string) => boolean) | undefined;
   onChange: (html: string) => void; onSelection: (selection: Selection | null) => void;
+  /** The menu row's host actions and save status. */
+  chrome?: DocsChrome | undefined;
+  /** Names offered after "@". Without them, mentions are not offered. */
+  mentions?: MentionNames | undefined;
+  /** The domain Twitch is told it plays on. The default is the page's own. */
+  twitchParent?: string | undefined;
 };
 
 function selectedText(editor: Editor) {
@@ -68,38 +81,6 @@ function browserSelection(editor: Editor) {
     to: view.posAtDOM(range.endContainer, range.endOffset),
     text: selection!.toString(),
   };
-}
-
-function FindReplace({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
-  const [query, find] = useState('');
-  const [replacement, replace] = useState('');
-  const [status, report] = useState<{ key: string; vars?: Record<string, number> }>();
-  const t = useContext(EditorCopy);
-  const next = (edit: boolean) => {
-    const matches: number[] = [];
-    if (query) editor.state.doc.descendants((node, pos) => {
-      if (!node.isTextblock) return true;
-      const text = node.textBetween(0, node.content.size, '', '\uFFFC');
-      for (let i = text.indexOf(query); i >= 0; i = text.indexOf(query, i + query.length)) matches.push(pos + i + 1);
-      return false;
-    });
-    if (!matches.length) return report({ key: query ? 'No matches.' : 'Enter text to find.' });
-    const selection = editor.state.selection;
-    const matchingSelection = matches.includes(selection.from) && selection.to === selection.from + query.length;
-    const from = edit && matchingSelection ? selection.from : (matches.find((position) => position >= selection.to) ?? matches[0]!);
-    if (edit) editor.view.dispatch(editor.state.tr.insertText(replacement, from, from + query.length));
-    else editor.chain().focus().setTextSelection({ from, to: from + query.length }).run();
-    report(edit ? { key: 'Replaced match.' } : { key: 'Match {index} of {total}.', vars: { index: matches.indexOf(from) + 1, total: matches.length } });
-  };
-  return <ToolMenu label="Find and replace" icon={<Glyph name="search-line" />}>
-    <div className="jini-office-docs-simple-fields" role="group" aria-label={t('Find and replace')}>
-      <label>{t('Find')} <input value={query} onChange={(event) => find(event.target.value)} /></label>
-      <label>{t('Replace with')} <input value={replacement} onChange={(event) => replace(event.target.value)} /></label>
-      <div><button type="button" onClick={() => next(false)}>{t('Find next')}</button>
-        <button type="button" onClick={() => next(true)}>{t('Replace')}</button></div>
-      {status && <span role="status">{t(status.key, status.vars)}</span>}
-    </div>
-  </ToolMenu>;
 }
 
 function ImageUpload({ editor, input, t, maxBytes }: { editor: Editor; t: EditorTranslate; maxBytes: number; input: React.RefObject<HTMLInputElement | null> }) {
@@ -135,27 +116,40 @@ function WordCount({ editor, useEditorStateHook = useEditorState }: { editor: Ed
   return <span>{t(words === 1 ? '{count} word' : '{count} words', { count: words })} · {t(characters === 1 ? '{count} character' : '{count} characters', { count: characters })}</span>;
 }
 
-function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision }:
-  Pick<Props, 'html' | 'label' | 'imageSource' | 'allowLocalLink' | 'onChange' | 'onSelection'> & { revision: { current: number } }) {
+type EditorProps = Pick<Props, 'html' | 'label' | 'imageSource' | 'allowLocalLink' | 'onChange' | 'onSelection'>
+  & { revision: { current: number }; settings?: { current: AddonSettings } };
+
+const noSettings: { current: AddonSettings } = { current: { typography: true, translate: (key) => key, insertImages: () => {}, outline: () => {} } };
+
+function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision, settings = noSettings }: EditorProps) {
   const source = useRef(imageSource);
   source.current = imageSource;
+  // Node ids and heading anchors change the document without changing what is saved.
+  const reported = useRef<string>(undefined);
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) || allowLocalLink?.(href) === true } }),
-      Typeface, ParagraphOptions, Subscript, Superscript, Highlight, PageBreak, Columns, PageProperties, PageRegion, Footnote, Contents, Comment, TableKit, TaskList, TaskItem.configure({ nested: true }),
+      StarterKit.configure({ codeBlock: false, link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) || allowLocalLink?.(href) === true } }),
+      Typeface, ParagraphOptions, Subscript, Superscript, Highlight, PageBreak, Columns, PageProperties, PageRegion, Footnote, Contents, Comment, TaskList, TaskItem.configure({ nested: true }),
       libraryImage({ resolve: async (input) => source.current?.resolve(input), embedded: true }),
+      ...addons(settings),
     ],
     content: html, injectCSS: false, immediatelyRender: false,
     editorProps: {
       attributes: { class: 'jini-office-docs-surface', role: 'textbox', 'aria-label': label, 'aria-multiline': 'true' },
       handleKeyDown: (view, event) => {
         if (!event.altKey || event.key !== 'F10') return false;
-        view.dom.closest('.jini-office-docs-word-processor')?.querySelector<HTMLElement>('.tiptap-toolbar button:not(:disabled)')?.focus();
+        view.dom.closest('.jini-office-docs-word-processor')?.querySelector<HTMLElement>('.jini-office-chrome-toolbar button:not(:disabled)')?.focus();
         return true;
       },
     },
+    onCreate: ({ editor: live }) => { reported.current = live.getHTML(); },
     onTransaction: ({ transaction }) => { if (transaction.docChanged) revision.current += 1; },
-    onUpdate: ({ editor: live }) => onChange(live.getHTML()),
+    onUpdate: ({ editor: live }) => {
+      const next = live.getHTML();
+      if (next === reported.current) return;
+      reported.current = next;
+      onChange(next);
+    },
     onSelectionUpdate: ({ editor: live }) => {
       if (live.view.hasFocus()) onSelection(selectedText(live));
     },
@@ -164,8 +158,16 @@ function useWordEditor({ html, label, imageSource, allowLocalLink, onChange, onS
     if (!editor || editor.getHTML() === html) return;
     editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false).setMeta('preventUpdate', true)
       .replaceWith(0, editor.state.doc.content.size, editor.schema.nodeFromJSON(editorJSON(editor, html)).content));
+    reported.current = editor.getHTML();
   }, [editor, html]);
   return editor;
+}
+
+const PlusMenu = FloatingMenu as unknown as ComponentType<Omit<ComponentProps<typeof FloatingMenu>, 'editor'> & { editor: Editor }>;
+
+function emptyTopLine(editor: Editor) {
+  const { empty, $from } = editor.state.selection;
+  return empty && $from.depth === 1 && $from.parent.type.name === 'paragraph' && !$from.parent.childCount;
 }
 
 function toolbarImageProps(source: Props['imageSource']) {
@@ -173,7 +175,7 @@ function toolbarImageProps(source: Props['imageSource']) {
 }
 
 export function WordProcessor({
-  html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection,
+  html, label, readOnly, imageSource, Glyph, handle, allowLocalLink, onChange, onSelection, chrome = noChrome, mentions, twitchParent,
   translate: hostTranslate = english, maxImageBytes = maxDocumentImageBytes, useWordEditorHook = useWordEditor,
   useDocumentHandleHook = useDocumentHandle, useEditorStateHook = useEditorState,
 }: Props) {
@@ -182,12 +184,36 @@ export function WordProcessor({
   const [paged, setPaged] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [spellcheck, setSpellcheck] = useState(true);
+  const [typography, setTypography] = useState(true);
+  const [focusBlock, setFocusBlock] = useState(false);
+  const [invisible, setInvisible] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [outline, setOutline] = useState<TableOfContentData>([]);
+  const [page, setPage] = useState<HTMLElement | null>(null);
   const upload = useRef<HTMLInputElement>(null);
+  const importInput = useRef<HTMLInputElement>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  const [dropIssue, setDropIssue] = useState('');
+  const live = useRef<Editor | null>(null);
+  const settings = useRef<AddonSettings>(noSettings.current);
+  settings.current = {
+    typography, mentions, translate, outline: setOutline,
+    twitchParent: twitchParent ?? globalThis.location?.hostname,
+    insertImages: (files, position) => {
+      void Promise.all(files.map(async (file) => ({ src: await embeddedImage(file, maxImageBytes), alt: file.name }))).then((images) => {
+        if (live.current?.isEditable) live.current.chain().focus().insertContentAt(position, images.map((attrs) => ({ type: 'image', attrs }))).run();
+        setDropIssue('');
+      }, (error: unknown) => setDropIssue(error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.message : 'Could not read the image.'));
+    },
+  };
   // The bridge is scoped to the mounted editor and also compares the stored revision.
   const revision = useRef(1);
-  const editor = useWordEditorHook({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision });
+  const editor = useWordEditorHook({ html, label, imageSource, allowLocalLink, onChange, onSelection, revision, settings });
+  live.current = editor;
   useDocumentHandleHook(handle, editor, revision);
-  useEffect(() => { editor?.setEditable(!readOnly, false); }, [editor, readOnly]);
+  const locked = Boolean(readOnly) || viewing;
+  useEffect(() => { editor?.setEditable(!locked, false); }, [editor, locked]);
   const signalSelection = useRef(onSelection);
   signalSelection.current = onSelection;
   useEffect(() => {
@@ -202,22 +228,70 @@ export function WordProcessor({
     return () => owner.removeEventListener('selectionchange', read);
   }, [editor, readOnly]);
   useEffect(() => { editor?.view.dom.setAttribute('spellcheck', String(spellcheck)); }, [editor, spellcheck]);
+  useEffect(() => { if (editor) setPage(editor.view.dom); }, [editor]);
+  useEffect(() => { if (editor) editor.commands.showInvisibleCharacters?.(invisible); }, [editor, invisible]);
   const setup = useEditorStateHook({ editor, selector: ({ editor: current }) => {
     const node = current?.state.doc.firstChild;
     return node?.type.name === 'pageProperties' ? node.attrs : defaultPage;
   } }) ?? defaultPage;
-  return <EditorCopy.Provider value={translate}><div className="jini-office-docs jini-office-docs-editor jini-office-docs-word-processor" data-paged={paged}
-    data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin}
+  // The menus and toolbar show these, so the editor is drawn again only when one of them changes.
+  const state = useEditorStateHook({ editor, selector: ({ editor: current }) => ({
+    undo: Boolean(current?.can().undo()), redo: Boolean(current?.can().redo()),
+    empty: current?.state.selection.empty ?? true, columns: Boolean(current?.isActive('columns')),
+  }) }) ?? { undo: false, redo: false, empty: true, columns: false };
+  const paint = usePaintFormat(editor);
+  const image: ImageTools = { ...toolbarImageProps(imageSource), upload: () => upload.current?.click(), maxImageBytes };
+  const toggles: ViewToggle[] = [
+    { label: 'Spellcheck', checked: spellcheck, change: setSpellcheck },
+    { label: 'Smart quotes and dashes', checked: typography, change: setTypography },
+    { label: 'Focus current block', checked: focusBlock, change: setFocusBlock },
+    { label: 'Invisible characters', checked: invisible, change: setInvisible },
+    { label: 'Viewing mode', checked: viewing, change: setViewing },
+  ];
+  const editing = Boolean(editor) && !locked;
+  const menus = editor ? documentMenus({ editor, t: translate, chrome, editing, image, anchor, paint, toggles, mentions,
+    twitchParent: settings.current.twitchParent, history: state, pickImport: () => importInput.current?.click() }) : [];
+  const action = (key: string, icon: string, run: (() => void) | undefined, pressed?: boolean) => run
+    && <IconButton label={translate(key)} pressed={pressed} onClick={run}><Glyph name={icon} /></IconButton>;
+  return <EditorCopy.Provider value={translate}><div ref={anchor} className="jini-office-docs jini-office-docs-editor jini-office-docs-word-processor" data-paged={paged}
+    data-paper={setup.size} data-orientation={setup.orientation} data-margin={setup.margin} data-focus={focusBlock} data-viewing={locked}
     style={{ '--jini-office-docs-page-break-label': JSON.stringify(translate('Page break')) } as React.CSSProperties}>
-    {editor && !readOnly && <>
-      <SimpleToolbar editor={editor} {...toolbarImageProps(imageSource)} upload={() => upload.current?.click()} Glyph={Glyph} maxImageBytes={maxImageBytes}
-        extras={<><FindReplace editor={editor} Glyph={Glyph} />
-          <PageTools editor={editor} Glyph={Glyph} zoom={zoom} setZoom={setZoom} spellcheck={spellcheck} setSpellcheck={setSpellcheck} />
-        </>} />
+    <MenuRow label={translate('Document menu')} backLabel={translate('Back')} menus={menus} status={chrome.status}>
+      {action('Undo saved edit', 'arrow-go-back-line', chrome.undoSaved)}
+      {chrome.suggestion && action('Suggestion mode', 'quill-pen-line', chrome.suggestion.toggle, chrome.suggestion.pressed)}
+      {action('Save document', 'save-line', chrome.save)}
+      {action('File details', 'information-line', chrome.details)}
+      {!readOnly && action('Viewing mode', 'eye-line', () => setViewing(!viewing), viewing)}
+      {chrome.slot}
+    </MenuRow>
+    {editor && editing && <>
+      <ToolRow label={translate('Formatting')} moreLabel={translate('More tools')} moreIcon={<Glyph name="more-2-line" />}
+        items={toolbarItems({ editor, Glyph, image, anchor, history: state, t: translate, paint: <PaintFormat Glyph={Glyph} paint={paint} />, extras: [
+          { key: 'find', node: <ToolMenu label="Find and replace" icon={<Glyph name="search-line" />}><FindFields editor={editor} /></ToolMenu> },
+          { key: 'setup', node: <PageSetupMenu editor={editor} Glyph={Glyph} /> },
+          { key: 'view', node: <ViewMenu Glyph={Glyph} zoom={zoom} setZoom={setZoom} toggles={toggles} /> },
+        ] })} />
       <SimpleMenus editor={editor} />
-      <ImageUpload editor={editor} input={upload} t={translate} maxBytes={maxImageBytes} />
+      <PlusMenu editor={editor} pluginKey="jiniOfficePlus" options={{ placement: 'left', offset: 8 }}
+        shouldShow={({ editor: current }) => current.isEditable && current.view.hasFocus() && emptyTopLine(current as Editor)}>
+        <ChromeMenu label={translate('Insert block')} trigger="+" backLabel={translate('Back')} items={menus[2]?.items ?? []} />
+      </PlusMenu>
     </>}
-    <div className="jini-office-docs-word-canvas"><div className="jini-office-docs-word-zoom" style={{ "--jini-office-docs-zoom": zoom / 100 } as React.CSSProperties}><EditorContent className="jini-office-docs-editable" editor={editor} /></div></div>
+    {editor && editing && <ImageUpload editor={editor} input={upload} t={translate} maxBytes={maxImageBytes} />}
+    {dropIssue && <span role="alert">{translate(dropIssue, imageSizeVars(maxImageBytes))}</span>}
+    {chrome.importFile && <input hidden ref={importInput} type="file" accept=".doc,.docx,.md,.txt" aria-label={translate('Choose a Word, Markdown or text file')}
+      onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) chrome.importFile?.(file); }} />}
+    <div className="jini-office-docs-word-body">
+      {outlineOpen && editor && <Outline editor={editor} items={outline} />}
+      <div className="jini-office-docs-word-canvas">
+        <span className="jini-office-docs-outline-toggle"><IconButton label={translate('Document outline')} pressed={outlineOpen}
+          onClick={() => setOutlineOpen(!outlineOpen)}><Glyph name="list-unordered" /></IconButton></span>
+        <div className="jini-office-docs-word-sheet">
+          {paged && <Rulers page={page} zoom={zoom} setup={`${setup.size}:${setup.orientation}:${setup.margin}`} />}
+          <div className="jini-office-docs-word-zoom" style={{ "--jini-office-docs-zoom": zoom / 100 } as React.CSSProperties}><EditorContent className="jini-office-docs-editable" editor={editor} /></div>
+        </div>
+      </div>
+    </div>
     <footer className="jini-office-docs-word-status">
       {editor && <WordCount editor={editor} />}
       <button className="jini-office-docs-simple-tool" type="button" aria-label={translate('Page view')} title={translate('Page view')} aria-pressed={paged} onClick={() => setPaged(!paged)}>
@@ -226,6 +300,8 @@ export function WordProcessor({
     </footer>
   </div></EditorCopy.Provider>;
 }
+
+const noChrome: DocsChrome = {};
 
 function editorJSON(editor: Editor, html: string) {
   return generateJSON(html, editor.options.extensions);

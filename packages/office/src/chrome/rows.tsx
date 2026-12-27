@@ -16,7 +16,7 @@ export function MenuRow({ menus, status, children, label, backLabel }: {
     {menus.filter(menu => menu.items.length).map(menu => <ChromeMenu key={menu.key} label={menu.label} trigger={menu.label}
       items={menu.items} className="jini-office-chrome-text" {...backLabel && { backLabel }} />)}
     <span className="jini-office-chrome-spacer" />
-    <span className="jini-office-chrome-status" role="status">{status}</span>
+    <span className="jini-office-chrome-status" aria-live="polite">{status}</span>
     {children}
   </div>;
 }

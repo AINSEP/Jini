@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useId, useState, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
@@ -6,13 +6,15 @@ import {
   AlignCenterIcon, AlignJustifyIcon, AlignLeftIcon, AlignRightIcon, BoldIcon, Code2Icon, HeadingIcon,
   ImagePlusIcon, ItalicIcon, LinkIcon, ListIcon, Redo2Icon, StrikeIcon, UnderlineIcon, Undo2Icon,
 } from './tiptap-ui/icons.js';
-import { Toolbar, ToolbarGroup } from './tiptap-ui/toolbar.js';
+import { Toolbar } from './tiptap-ui/toolbar.js';
+import type { ToolItem } from '../../chrome/rows.js';
+import { codeLanguages } from './addons.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { imageReference, type EditorImage } from './images.js';
 import { imageSizeVars, imageTooLarge, maxDocumentImageBytes, wrongImageType } from '../asset-ref.js';
 import { EditorCopy, english } from './copy.js';
 import { MenuAction, ToolButton, ToolMenu } from './tool-primitives.js';
-import { CharacterMenu, CommentMenu, PaintFormat, StructureMenu, ToolbarOverflow } from './word-tools.js';
+import { CharacterMenu, CommentMenu, StructureMenu } from './word-tools.js';
 
 export { MenuAction, ToolButton, ToolMenu } from './tool-primitives.js';
 
@@ -34,6 +36,10 @@ function MarkButtons({ editor, from = 0, to, useEditorStateHook = useEditorState
 
 const headingLevels = [1, 2, 3, 4, 5, 6] as const;
 type Action = { name: string; vars?: Record<string, number>; run: () => void };
+export function insertDetails(editor: Editor) {
+  editor.chain().focus().setDetails().run();
+}
+
 function blockActions(editor: Editor): Action[] {
   const chain = () => editor.chain().focus();
   return [
@@ -55,10 +61,11 @@ function blockActions(editor: Editor): Action[] {
     { name: 'Page break', run: () => chain().insertContent({ type: 'pageBreak' }).run() },
     { name: 'Horizontal rule', run: () => chain().setHorizontalRule().run() },
     { name: 'Table', run: () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    { name: 'Collapsible section', run: () => insertDetails(editor) },
   ];
 }
 
-function LinkFields({ editor }: { editor: Editor }) {
+export function LinkFields({ editor }: { editor: Editor }) {
   const t = useContext(EditorCopy);
   const [href, setHref] = useState(String(editor.getAttributes('link')['href'] ?? ''));
   const [error, report] = useState(false);
@@ -93,44 +100,68 @@ function FontSizeButtons({ editor, Glyph, useEditorStateHook = useEditorState }:
   </>;
 }
 
-function Styles({ editor, Glyph, narrow, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; narrow: boolean; useEditorStateHook?: typeof useEditorState }) {
-  const state = useEditorStateHook({ editor, selector: ({ editor: current }) => ({
+function useBlockState(editor: Editor, useEditorStateHook: typeof useEditorState) {
+  return useEditorStateHook({ editor, selector: ({ editor: current }) => ({
     font: current.getAttributes('typeface')['font'] as string | null,
     size: current.getAttributes('typeface')['size'] as string | null,
     align: current.getAttributes('heading')['align'] ?? current.getAttributes('paragraph')['align'],
     indent: Number(current.state.selection.$from.parent.attrs['indent'] ?? 0),
     spacing: String(current.state.selection.$from.parent.attrs['spacing'] ?? '1'),
   }) });
-  const t = useContext(EditorCopy);
-  const update = (attributes: Record<string, string | number>) =>
-    editor.chain().focus().updateAttributes('paragraph', attributes).updateAttributes('heading', attributes).run();
-  return <>
-    <ToolMenu label="Font and size" icon={<span className="jini-office-docs-font-icon">Aa</span>}>
-      <div className="jini-office-docs-simple-fields">
-        <label>{t('Font')} <select value={state.font ?? ''} onChange={(event) => editor.chain().focus().setMark('typeface', { font: event.target.value || null }).run()}>
-          <option value="">{t('Default font')}</option>{[...new Set([...fonts, ...(state.font ? [state.font] : [])])].map((font) => <option key={font}>{font}</option>)}
-        </select></label>
-        <label>{t('Font size')} <select value={state.size ?? ''} onChange={(event) => editor.chain().focus().setMark('typeface', { size: event.target.value || null }).run()}>
-          <option value="">{t('Default size')}</option>{[...new Set(['10pt', '12pt', '14pt', '18pt', '24pt', '36pt', ...(state.size ? [state.size] : [])])].map((size) => <option key={size}>{size}</option>)}
-        </select></label>
-      </div>
-    </ToolMenu>
-    {!narrow && <FontSizeButtons editor={editor} Glyph={Glyph} />}
-    <ToolMenu label="Alignment" icon={<AlignLeftIcon />}>
-      {aligns.map(([align, Icon]) => <button key={align} type="button" data-close-menu aria-pressed={(state.align ?? 'left') === align}
-        onMouseDown={(event) => event.preventDefault()} onClick={() => editor.chain().focus().updateAttributes('paragraph', { align }).updateAttributes('heading', { align }).run()}>
-        <Icon />{t(align[0]!.toUpperCase() + align.slice(1))}
-      </button>)}
-    </ToolMenu>
-    <ToolMenu label="Line spacing and indentation" icon={<Glyph name="line-height" />}>
-      {['1', '1.15', '1.5', '2'].map((spacing) => <MenuAction key={spacing} name="{spacing} line spacing" vars={{ spacing }} active={state.spacing === spacing} run={() => update({ spacing })} />)}
-      <MenuAction name="Indent" run={() => update({ indent: Math.min(8, state.indent + 1) })} />
-      <MenuAction name="Outdent" run={() => update({ indent: Math.max(0, state.indent - 1) })} />
-    </ToolMenu>
-  </>;
 }
 
-function TableMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+function FontMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+  const state = useBlockState(editor, useEditorStateHook);
+  const t = useContext(EditorCopy);
+  return <ToolMenu label="Font and size" icon={<span className="jini-office-docs-font-icon">Aa</span>}>
+    <div className="jini-office-docs-simple-fields">
+      <label>{t('Font')} <select value={state.font ?? ''} onChange={(event) => editor.chain().focus().setMark('typeface', { font: event.target.value || null }).run()}>
+        <option value="">{t('Default font')}</option>{[...new Set([...fonts, ...(state.font ? [state.font] : [])])].map((font) => <option key={font}>{font}</option>)}
+      </select></label>
+      <label>{t('Font size')} <select value={state.size ?? ''} onChange={(event) => editor.chain().focus().setMark('typeface', { size: event.target.value || null }).run()}>
+        <option value="">{t('Default size')}</option>{[...new Set(['10pt', '12pt', '14pt', '18pt', '24pt', '36pt', ...(state.size ? [state.size] : [])])].map((size) => <option key={size}>{size}</option>)}
+      </select></label>
+      <div><FontSizeButtons editor={editor} Glyph={Glyph} /></div>
+    </div>
+  </ToolMenu>;
+}
+
+function AlignMenu({ editor, useEditorStateHook = useEditorState }: { editor: Editor; useEditorStateHook?: typeof useEditorState }) {
+  const state = useBlockState(editor, useEditorStateHook);
+  const t = useContext(EditorCopy);
+  return <ToolMenu label="Alignment" icon={<AlignLeftIcon />}>
+    {aligns.map(([align, Icon]) => <button key={align} type="button" data-close-menu aria-pressed={(state.align ?? 'left') === align}
+      onMouseDown={(event) => event.preventDefault()} onClick={() => editor.chain().focus().updateAttributes('paragraph', { align }).updateAttributes('heading', { align }).run()}>
+      <Icon />{t(align[0]!.toUpperCase() + align.slice(1))}
+    </button>)}
+  </ToolMenu>;
+}
+
+function SpacingMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
+  const state = useBlockState(editor, useEditorStateHook);
+  const update = (attributes: Record<string, string | number>) =>
+    editor.chain().focus().updateAttributes('paragraph', attributes).updateAttributes('heading', attributes).run();
+  return <ToolMenu label="Line spacing and indentation" icon={<Glyph name="line-height" />}>
+    {['1', '1.15', '1.5', '2'].map((spacing) => <MenuAction key={spacing} name="{spacing} line spacing" vars={{ spacing }} active={state.spacing === spacing} run={() => update({ spacing })} />)}
+    <MenuAction name="Indent" run={() => update({ indent: Math.min(8, state.indent + 1) })} />
+    <MenuAction name="Outdent" run={() => update({ indent: Math.max(0, state.indent - 1) })} />
+  </ToolMenu>;
+}
+
+function CodeLanguage({ editor, useEditorStateHook = useEditorState }: { editor: Editor; useEditorStateHook?: typeof useEditorState }) {
+  const t = useContext(EditorCopy);
+  const state = useEditorStateHook({ editor, selector: ({ editor: current }) => ({
+    code: current.isActive('codeBlock'), language: String(current.getAttributes('codeBlock')['language'] ?? ''),
+  }) });
+  if (!state.code) return null;
+  return <label className="jini-office-docs-simple-fields">{t('Code language')} <select value={state.language}
+    onChange={(event) => editor.chain().focus().updateAttributes('codeBlock', { language: event.target.value || null }).run()}>
+    <option value="">{t('Detect automatically')}</option>
+    {[...new Set([...codeLanguages, ...(state.language ? [state.language] : [])])].map((language) => <option key={language}>{language}</option>)}
+  </select></label>;
+}
+
+export function TableMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
   const active = useEditorStateHook({ editor, selector: ({ editor }) => editor.isActive('table') });
   const chain = () => editor.chain().focus();
   return <ToolMenu label="Table" icon={<Glyph name="table-line" />}>
@@ -239,73 +270,69 @@ function ImageUrl({ editor, toolbar, read, maxBytes }: { editor: Editor; toolbar
   </form>;
 }
 
-function useCompactToolbar() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
-  useEffect(() => {
-    const element = ref.current;
-    const Resize = element?.ownerDocument.defaultView?.ResizeObserver;
-    // Embedded DOM environments may omit resize observation. Keep the full toolbar available.
-    if (!element || !Resize) return;
-    const observer = new Resize(([entry]) => setWidth(entry?.contentRect.width ?? 0));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  // Below `narrow` the less used buttons move into "More tools", so the toolbar fits in two rows.
-  return { ref, compact: width < 965, narrow: width < 560 };
+/** Where an image address can still be read after the menu that asked for it has closed. */
+export function ImageMenu({ editor, images, upload, fetchImage, readLink, maxImageBytes = maxDocumentImageBytes, anchor }: {
+  editor: Editor; images: readonly EditorImage[]; upload: () => void; anchor: RefObject<HTMLDivElement | null>;
+  fetchImage?: typeof globalThis.fetch | undefined; readLink?: ReadImage | undefined; maxImageBytes?: number | undefined;
+}) {
+  const read = linkReader(readLink, fetchImage, maxImageBytes);
+  return <>
+    <MenuAction name="Upload image" run={upload} />
+    {read && <ImageUrl editor={editor} toolbar={anchor} read={read} maxBytes={maxImageBytes} />}
+    {images.map((image) => <MenuAction key={image.id} name={image.label} run={() => editor.chain().focus()
+      .setImage({ src: imageReference(image), alt: image.label }).run()} />)}
+  </>;
+}
+
+export type ImageTools = Omit<ComponentProps<typeof ImageMenu>, 'editor' | 'anchor'>;
+
+/** The toolbar, in the order tools leave it from the right when the page is narrow. */
+export function toolbarItems({ editor, Glyph, image, anchor, history, paint, t, extras }: {
+  editor: Editor; Glyph: EditorIcon; image: ImageTools; anchor: RefObject<HTMLDivElement | null>;
+  history: { undo: boolean; redo: boolean }; paint: ReactNode; t: (key: string) => string; extras: readonly ToolItem[];
+}): ToolItem[] {
+  const actions = blockActions(editor);
+  const tool = (key: string, node: ReactNode): ToolItem => ({ key, node });
+  const line = (key: string): ToolItem => ({ key, separator: true });
+  return [
+    tool('undo', <ToolButton label="Undo" icon={<Undo2Icon />} disabled={!history.undo} onClick={() => editor.chain().focus().undo().run()} />),
+    tool('redo', <ToolButton label="Redo" icon={<Redo2Icon />} disabled={!history.redo} onClick={() => editor.chain().focus().redo().run()} />),
+    tool('paint', paint),
+    tool('clear', <ClearFormatting editor={editor} Glyph={Glyph} />),
+    line('s1'),
+    tool('style', <ToolMenu label="Paragraph style" icon={<HeadingIcon />}>
+      {[...actions.slice(0, 9), ...actions.filter(({ name }) => name === 'Blockquote' || name === 'Code block')]
+        .map((action) => <MenuAction key={english(action.name, action.vars)} {...action} />)}
+    </ToolMenu>),
+    tool('lists', <ToolMenu label="Lists and blocks" icon={<ListIcon />}>
+      {actions.filter(({ name }) => /list|nest|quote|code/iu.test(name)).map((action) => <MenuAction key={english(action.name, action.vars)} {...action} />)}
+      <CodeLanguage editor={editor} />
+    </ToolMenu>),
+    tool('font', <FontMenu editor={editor} Glyph={Glyph} />),
+    tool('align', <AlignMenu editor={editor} />),
+    tool('spacing', <SpacingMenu editor={editor} Glyph={Glyph} />),
+    line('s2'),
+    ...marks.map(([, mark], index) => tool(mark, <MarkButtons editor={editor} from={index} to={index + 1} />)),
+    tool('color', <ColorTools editor={editor} Glyph={Glyph} />),
+    line('s3'),
+    tool('link', <ToolMenu label="Link" icon={<LinkIcon />}><LinkFields editor={editor} /></ToolMenu>),
+    tool('image', <ToolMenu label="Image" icon={<ImagePlusIcon />}><ImageMenu editor={editor} anchor={anchor} {...image} /></ToolMenu>),
+    tool('table', <TableMenu editor={editor} Glyph={Glyph} />),
+    tool('characters', <CharacterMenu editor={editor} Glyph={Glyph} />),
+    tool('elements', <StructureMenu editor={editor} Glyph={Glyph} />),
+    line('s4'),
+    tool('comments', <CommentMenu editor={editor} Glyph={Glyph} />),
+    ...extras,
+  ];
 }
 
 function ClearFormatting({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
-  return <ToolButton label="Clear formatting" icon={<Glyph name="format-clear" />} onClick={() => editor.chain().focus().unsetAllMarks().clearNodes()
-        .updateAttributes('paragraph', { align: null, spacing: null, indent: 0, paragraphStyle: null }).run()} />;
+  return <ToolButton label="Clear formatting" icon={<Glyph name="format-clear" />} onClick={() => clearFormatting(editor)} />;
 }
 
-export function SimpleToolbar({ editor, images, upload, Glyph, extras, fetchImage, readLink, maxImageBytes = maxDocumentImageBytes, useEditorStateHook = useEditorState, useCompactToolbarHook = useCompactToolbar }: {
-  editor: Editor; images: readonly EditorImage[]; upload: () => void; Glyph: EditorIcon; extras: ReactNode; fetchImage?: typeof globalThis.fetch | undefined; readLink?: ReadImage | undefined; maxImageBytes?: number;
-  useEditorStateHook?: typeof useEditorState;
-  useCompactToolbarHook?: typeof useCompactToolbar;
-}) {
-  const state = useEditorStateHook({ editor, selector: ({ editor }) => ({ undo: editor.can().undo(), redo: editor.can().redo() }) });
-  const actions = blockActions(editor);
-  const { ref, compact, narrow } = useCompactToolbarHook();
-  const t = useContext(EditorCopy);
-  const read = linkReader(readLink, fetchImage, maxImageBytes);
-  const insert = <ToolbarGroup aria-label={t('Insert')}>
-    <ToolMenu label="Link" icon={<LinkIcon />}><LinkFields editor={editor} /></ToolMenu>
-    <ToolMenu label="Image" icon={<ImagePlusIcon />}>
-      <MenuAction name="Upload image" run={upload} />
-      {read && <ImageUrl editor={editor} toolbar={ref} read={read} maxBytes={maxImageBytes} />}
-      {images.map((image) => <MenuAction key={image.id} name={image.label} run={() => editor.chain().focus()
-        .setImage({ src: imageReference(image), alt: image.label }).run()} />)}
-    </ToolMenu>
-    <TableMenu editor={editor} Glyph={Glyph} />
-    <CharacterMenu editor={editor} Glyph={Glyph} />
-    <StructureMenu editor={editor} Glyph={Glyph} />
-  </ToolbarGroup>;
-  const tools = <ToolbarGroup aria-label={t('Document tools')}><CommentMenu editor={editor} Glyph={Glyph} />{extras}</ToolbarGroup>;
-  const rare = narrow && <ToolbarGroup aria-label={t('More formatting')}>
-    <MarkButtons editor={editor} from={3} /><FontSizeButtons editor={editor} Glyph={Glyph} /><ClearFormatting editor={editor} Glyph={Glyph} />
-  </ToolbarGroup>;
-  return <div ref={ref} className="jini-office-docs-word-tools"><Toolbar aria-label={t('Formatting')}>
-    <ToolbarGroup aria-label={t('History')}>
-      <ToolButton label="Undo" icon={<Undo2Icon />} disabled={!state.undo} onClick={() => editor.chain().focus().undo().run()} />
-      <ToolButton label="Redo" icon={<Redo2Icon />} disabled={!state.redo} onClick={() => editor.chain().focus().redo().run()} />
-      <PaintFormat editor={editor} Glyph={Glyph} />
-      {!narrow && <ClearFormatting editor={editor} Glyph={Glyph} />}
-    </ToolbarGroup>
-    <ToolbarGroup aria-label={t('Paragraph')}>
-      <ToolMenu label="Paragraph style" icon={<HeadingIcon />}>
-        {[...actions.slice(0, 9), ...actions.filter(({ name }) => name === 'Blockquote' || name === 'Code block')]
-          .map((action) => <MenuAction key={english(action.name, action.vars)} {...action} />)}
-      </ToolMenu>
-      <ToolMenu label="Lists and blocks" icon={<ListIcon />}>
-        {actions.filter(({ name }) => /list|nest/iu.test(name)).map((action) => <MenuAction key={english(action.name, action.vars)} {...action} />)}
-      </ToolMenu>
-      <Styles editor={editor} Glyph={Glyph} narrow={narrow} />
-    </ToolbarGroup>
-    <ToolbarGroup aria-label={t('Text marks')}><MarkButtons editor={editor} to={narrow ? 3 : undefined} /><ColorTools editor={editor} Glyph={Glyph} /></ToolbarGroup>
-    {compact ? <ToolbarOverflow Glyph={Glyph}>{rare}{insert}{tools}</ToolbarOverflow> : <>{insert}{tools}</>}
-  </Toolbar></div>;
+export function clearFormatting(editor: Editor) {
+  editor.chain().focus().unsetAllMarks().clearNodes()
+    .updateAttributes('paragraph', { align: null, spacing: null, indent: 0, paragraphStyle: null }).run();
 }
 
 function slashMatch(editor: Editor) {
