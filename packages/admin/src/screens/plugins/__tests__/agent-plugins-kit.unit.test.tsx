@@ -389,3 +389,18 @@ it("preserves host tab and confirmation hooks and renders the host memory pane i
     useAgentPluginSurfacesHook={base.hooks.useAgentPluginSurfacesHook} />);
   expect(screen.getByText("Host memory pane")).toBeVisible();
 });
+
+it("keeps the screen mounted when the locale changes", () => {
+  const base = screenProps();
+  const screenIn = (locale: string) => <AdminKitProvider kit={adminKit}>
+    <AgentPlugins {...base} hooks={{ ...base.hooks, useAgentPluginsHook: () => ({ ...controller, agentPlugins: [], locale }) }} />
+  </AdminKitProvider>;
+  const adminKit = fakeAdminKit();
+  const view = render(screenIn("en"));
+  const section = view.container.querySelector(".agent-plugins-section");
+
+  view.rerender(screenIn("fr"));
+
+  expect(section).not.toBeNull();
+  expect(view.container.querySelector(".agent-plugins-section")).toBe(section);
+});

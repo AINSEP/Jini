@@ -1,6 +1,6 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { AdminWebhookSubscriptionResponse } from "@jini-ai/core/contracts/site/cms-integrations";
-import type { KitDictionaries, TabBarProps, SourceConfigDependencies } from "../../react/kit.js";
+import { LocaleSync, useOptionalAdminKit, type KitDictionaries, type TabBarProps, type SourceConfigDependencies } from "../../react/kit.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { resolveActiveTabId } from "@jini-ai/core/text";
 import { Fragment, useState } from "react";
@@ -165,7 +165,7 @@ function ProvidersView(props: ProvidersProps & {
   themeBoundary: ReturnType<ProvidersProps["hooks"]["useAdminThemeBoundary"]>;
 }) {
   const { locale, themeBoundary, kit, deps, hooks, chrome = "page" } = props;
-  const { I18nProvider, TabBar } = kit;
+  const { TabBar } = kit;
   const { t, onTabChange: navigateProvidersTab } = deps;
   const [selected, setSelected] = useState<string>();
   const context: ProvidersTabContext = { locale, kit, deps, hooks };
@@ -176,14 +176,7 @@ function ProvidersView(props: ProvidersProps & {
   const page = chrome === "page";
 
   return (
-    <I18nProvider
-      // The provider reads `initialLocale` once, so a new locale needs a new mount.
-      key={locale}
-      initialLocale={locale}
-      dictionaries={deps.dictionaries}
-      fallbackLocale="en"
-      syncDocumentAttributes={false}
-    >
+    <ProvidersI18n I18nProvider={kit.I18nProvider} locale={locale} dictionaries={deps.dictionaries}>
       {/* Classic's light pin is REQUIRED, not cosmetic — the same trap `Media.tsx`,
           `AiAssistant.tsx` and `PlaceholderTabs.tsx` each document at their own mounts of
           `@jini-ai/ui/settings-dialog.css` content: with no `data-theme` ancestor the stylesheet
@@ -209,6 +202,27 @@ function ProvidersView(props: ProvidersProps & {
 
         {body}
       </div>
+    </ProvidersI18n>
+  );
+}
+
+function ProvidersI18n({ I18nProvider, locale, dictionaries, children, useOptionalAdminKitHook = useOptionalAdminKit }: {
+  I18nProvider: ProvidersProps["kit"]["I18nProvider"]; locale: string; dictionaries: KitDictionaries; children: ReactNode;
+  useOptionalAdminKitHook?: typeof useOptionalAdminKit;
+}) {
+  const adminKit = useOptionalAdminKitHook();
+  return (
+    <I18nProvider
+      // The provider reads `initialLocale` once. `LocaleSync` carries later changes to it; a host
+      // with no admin kit has no way to set it, so only there does a new locale need a new mount.
+      key={adminKit ? "synced" : locale}
+      initialLocale={locale}
+      dictionaries={dictionaries}
+      fallbackLocale="en"
+      syncDocumentAttributes={false}
+    >
+      {adminKit ? <LocaleSync locale={locale} /> : null}
+      {children}
     </I18nProvider>
   );
 }
