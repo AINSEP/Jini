@@ -35,6 +35,8 @@ export function attachedOnlyVault({ vault, siteId, attachments, policy }: {
     const rows: VaultRecord[] = [];
     for (const id of await attachments.keysFor({ siteId }).catch((error: unknown) => {
       policy.report({ kind: "list", error });
+      // A caller-safe refusal (over the grant cap) must not read as "this site has no keys".
+      if (error instanceof ToolInputError) throw error;
       return [];
     })) {
       const row = await find({ workspaceId, id });

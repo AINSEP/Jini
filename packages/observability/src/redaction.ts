@@ -1,11 +1,15 @@
 import { SECRET_SHAPE_PATTERNS, type SecretRedactionPattern } from "@jini-ai/core";
 import { pathContains } from "@jini-ai/core/primitives";
 import { redactSecrets, redactSecretsInTurns, redactValue } from "@jini-ai/core/redaction";
+import { redactRequestCredentials } from "./core/secrets-only.js";
 import { posix, win32 } from "node:path";
 
-const SENSITIVE_KEY_RE = /token|password|secret|key|dsn|authorization|cookie/i;
+const SENSITIVE_KEY_RE = /token|password|passwd|passphrase|passcode|secret|key|dsn|authorization|cookie|credentials?$/i;
 
 const URL_QUERY_SECRET_RE = /([?&#])(token|password|secret|key|dsn|api[_-]?key|auth|access_token|refresh_token|id_token)(=)([^&\s#"']*)/gi;
+
+// One-time codes that grant access. A bare `code=` outside a URL, `zipcode` and `error_code` stay.
+const URL_CODE_RE = /([?&#](?:(?:activation|authorization|auth|device|user|recovery)[._-]?)?code=)(?!\[REDACTED)[^&\s#"']+/gi;
 
 // Catch loose key=value pairs in log lines that aren't inside a URL — e.g. env
 // dumps, command-line args, or json-line meta. The leading boundary stops it
@@ -26,6 +30,8 @@ const BARE_SECRET_RE = /(^|[\s,;])(access_token|refresh_token|id_token|api[_-]?k
 const HTTP_AUTH_SCHEME_RE = /\b(Bearer|Token|Basic)\s+([a-z0-9._~\-+/=:]{4,})/gi;
 
 const REDACTED = "[REDACTED]";
+// This module reports one marker for every kind.
+const SHARED_MARKER_RE = /\[REDACTED:[a-z_0-9]+\]/g;
 
 export interface RedactionOptions {
   username?: string | undefined;
@@ -78,9 +84,15 @@ export function redactText({ text }: { text: string }, opts: RedactionOptions = 
   // the `Authorization: Bearer` prefix and stops at the space.
   // Lists, objects and cookie pairs under a secret name go first: the rules below would take only
   // their opening bracket and leave the later values readable.
-  let out = redactSecrets({ input: text }, { containersOnly: true });
-  out = out.replace(HTTP_AUTH_SCHEME_RE, (_match, scheme) => `${scheme} ${REDACTED}`);
+  const contained = redactSecrets({ input: text }, { containersOnly: true });
+  // The shared header and userinfo rules go next: they read custom auth headers and quoted Digest
+  // parameters as written, before the looser rules below take only the first word of them.
+  // Markers the text already carries keep their kind; only the ones added here become the plain one.
+  const kept = new Set<string>(contained.match(SHARED_MARKER_RE));
+  const shared = redactRequestCredentials({ text: contained }).text.replace(SHARED_MARKER_RE, marker => kept.has(marker) ? marker : REDACTED);
+  let out = shared.replace(HTTP_AUTH_SCHEME_RE, (_match, scheme) => `${scheme} ${REDACTED}`);
   out = out.replace(URL_QUERY_SECRET_RE, (_match, sep, name, eq) => `${sep}${name}${eq}${REDACTED}`);
+  out = out.replace(URL_CODE_RE, (_match, name) => `${name}${REDACTED}`);
   out = out.replace(BARE_SECRET_RE, (_match, lead, name, sep) => `${lead}${name}${sep}${REDACTED}`);
   // Text redaction shares only the credential catalog; diagnostic IDs and paths must remain
   // readable, so the kernel's general-purpose redaction policy is deliberately not invoked.

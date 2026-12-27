@@ -1,7 +1,7 @@
 import type { VaultRepoPort } from "@jini-ai/core/contracts/vault";
 
 /**
- * Wraps the credential repo so every persistence write (insert/update and the vault's put/applyBatch)
+ * Wraps the credential repo so every persistence write (insert/update and the vault's put/patchMeta/applyBatch)
  * first refuses an aborted signal; reads, deletes and non-function vault members pass straight through.
  * Extracted from `saveProposedCredential` so the guard is testable against a hand-written repo.
  * @complexity O(1) wiring; each call costs what the wrapped repo's call costs.
@@ -10,7 +10,7 @@ export function abortGuardedCredentialRepo<T extends { readonly vault?: VaultRep
   // Since secrets_vault (9b20083b6) create/update write through repo.vault, both write surfaces
   // must refuse cancellation after asynchronous sealing. Preserve each domain's own repo ABI.
   const vault = store.vault && new Proxy(store.vault, { get(target, key) {
-    return guardedMember({ target, key, signal, writes: ['put', 'applyBatch'] });
+    return guardedMember({ target, key, signal, writes: ['put', 'patchMeta', 'applyBatch'] });
   } });
   // A store's project half (`custom-credentials/types.ts`'s `repo.project`) writes too: guarded alike.
   const project = (store as { readonly project?: { readonly repo: { readonly vault?: VaultRepoPort }; readonly createRepo?: { readonly vault?: VaultRepoPort }; readonly replaceRepo?: { readonly vault?: VaultRepoPort } } }).project;

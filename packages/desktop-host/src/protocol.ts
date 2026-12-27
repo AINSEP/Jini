@@ -1,4 +1,4 @@
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 
 export interface ProtocolProxyErrorBody {
@@ -35,7 +35,7 @@ function buildProxyErrorResponse({ error, reporter }: { error: unknown; reporter
   const detail = code === undefined ? 'The desktop app could not load this page from the local service.' : NETWORK_FAILURES[code];
   const body: ProtocolProxyErrorBody = {
     error: 'JINI_PROTOCOL_PROXY_FAILED',
-    message: `${detail} Reopen the page. (error ${errorId})`,
+    message: formatIncidentCopy({ message: `${detail} Reopen the page.`, reference: errorId }),
     target: 'local-service',
     errorId,
     ...(code === undefined ? {} : { code }),

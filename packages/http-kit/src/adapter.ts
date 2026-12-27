@@ -6,7 +6,7 @@ import { assertRequestFactsPort, bindRequestDeps, withResponseSignal, routeReque
  */
 import type { Express, Request, Response } from 'express';
 import { ClientFacingError, guardSameOrigin, httpFallbackCopy, internalErrorMessage, isRouteReply, recordUnreportedRouteIncident, routeErrorOutcome, routeHandlerReporter, routePolicyVerdict, statusForError, type JsonRouteAuthorize, type RouteReply, type Result, type RouteHostInternalErrorContext, type RouteErrorPorts, type RouteHostContext, type ServerApiError } from '@jini-ai/core/contracts/server';
-import { UNAVAILABLE_ERROR_ID, type DescribedFailure, type OperationVerdict } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type DescribedFailure, type OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { reportRouteInternalError } from './internal-error.js';
 import { CLIENT_DISCONNECTED, httpRouteAttributes, recordHttpFailure, recordReplacedFailure, runForwardingPolicy, runHttpRoute } from './reporter-internal-error.js';
 import { sendApiError, type ApiErrorResponseWriter } from './response.js';
@@ -177,7 +177,7 @@ function deliver<Input, Output, Deps, Context>({ call, write }: { readonly call:
     const errorId = recordHttpFailure({ reporter: errors.reporter, error: writeError, step: `Write ${spec.method.toUpperCase()} ${spec.path} response` });
     const id = errorId ?? UNAVAILABLE_ERROR_ID;
     const fallback = httpFallbackCopy({ method: spec.method });
-    const error: ServerApiError = { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${id})`, requestId: id };
+    const error: ServerApiError = { code: 'INTERNAL_ERROR', message: formatIncidentCopy({ message: `${fallback.message} ${fallback.action}`, reference: id }), requestId: id };
     if (res.headersSent) res.destroy?.();
     else sendApiError({ res, status: 500, error });
   }
