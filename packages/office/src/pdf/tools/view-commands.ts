@@ -106,7 +106,11 @@ function findMatches({ id, layout, needle, includeLines }: { id: string; layout:
 function findOcrRuns(words: readonly OcrWord[], query: string) {
   const runs = ocrRuns(words);
   // Extraction keeps each word's original confidence and bounds for review clients.
-  if (!query) return runs.map(({ text, confidence, ...bounds }) => ({ text, bounds, confidence }));
+  if (!query) {
+    return runs.map(({ text, confidence, ...bounds }) => ({
+      text, bounds, ...(confidence !== undefined && { confidence }),
+    }));
+  }
   return matchingRuns(runs, query);
 }
 
