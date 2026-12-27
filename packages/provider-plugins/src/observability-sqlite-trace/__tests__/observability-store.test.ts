@@ -536,3 +536,14 @@ it('gives a rare error its own group and occurrences even behind a storm', async
   expect(await reader.readErrorOccurrences({ since: 0, groupId: groups.rows[1]!.groupId }))
     .toMatchObject({ rows: [{ errorId: 'rare' }], truncated: false });
 });
+
+it('merges legacy and current occurrences with the same public error group', async () => {
+  const { store, reader } = open();
+  const error = { operation: 'save', message: 'failed' };
+  store.recordError({ ...error, errorId: 'legacy', occurredAt: 100 });
+  store.recordError({ ...error, errorId: 'current', occurredAt: 200, origin: 'server' });
+  const groups = await reader.readErrorGroups({ since: 0 });
+  expect(groups.rows).toMatchObject([{ count: 2, firstSeenAt: 100, lastSeenAt: 200 }]);
+  expect((await reader.readErrorOccurrences({ since: 0, groupId: groups.rows[0]!.groupId })).rows)
+    .toMatchObject([{ errorId: 'current' }, { errorId: 'legacy' }]);
+});
