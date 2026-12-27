@@ -75,7 +75,7 @@ export async function openPdfRaster({ bytes, limits: overrides }: {
   }
 }
 
-const imageMimes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+const imageMimes: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const maxInputBytes = 16 * 1024 * 1024;
 const maxResultBytes = 1024 * 1024;
 // Inline images expand by a third in base64. Reserve room for the content envelope.

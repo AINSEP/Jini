@@ -4664,3 +4664,11 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | `@jini-ai/cms/content-types`, `@jini-ai/cms/content-types/sql` | `saveIfVersion` | Replace a content type at its expected version. |
 | `@jini-ai/cms/taxonomy`, `@jini-ai/cms/taxonomy/sql` | `withMergeLock` | Hold the participating terms through a merge. |
 | `@jini-ai/user-management/newsletter/repo.memory` | `finishSendingCampaign` | Finish a campaign that is still sending. |
+
+## Additional public exports
+
+| Entry point | Key exports |
+|---|---|
+| `@jini-ai/cms/admin-http/routes/external-mcp/tool-approvals` | `bindExternalMcpToolApprovalStore` |
+| `@jini-ai/devops/deploy` | `DeployOpsReleaseReader`, `createDeployOpsReleaseFeed` |
+| `@jini-ai/file-processor/read/pdf-raster` | `FileViewToolResult`, `buildFileViewTool` |
