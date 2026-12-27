@@ -387,7 +387,8 @@ export type { JiniChatProviderProps, JiniChatSlots } from './components/JiniChat
  *
  * The DOM page driver lives in `@jini-ai/agentic/dom`; hosts bind it through the bridge's `page` port.
  */
-export { createFrontendSessionBridge, createFrontendNavigationGuard } from '../embed-widget/browser/frontend-session-bridge.js';
+export { createFrontendSessionBridge } from './agent-bridge/create-frontend-session-bridge.js';
+export { createFrontendNavigationGuard } from '../embed-widget/browser/frontend-session-bridge.js';
 export type {
   FrontendSessionBridge,
   FrontendNavigationGuard,

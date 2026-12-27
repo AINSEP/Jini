@@ -41,6 +41,10 @@ const catalog = [
   {
     name: 'notes_search',
     purpose: 'Find facts, procedures, and summaries of past chats.',
+    metadata: { title: 'Search memory', search: {
+      keywords: 'search memory recall find saved note procedure remember lookup keywords',
+      queries: ['search my saved memory', 'do you remember where I keep that', 'find a saved procedure for this task'],
+    } },
     description: `Search private memory and host sources by plain keywords.
 Use when: Recalling a note or finding a procedure before a task. Omit query for a field-only lookup.
 Don't use when: You already have the record type and ID. Read that record directly.
@@ -54,6 +58,10 @@ Fails when: Query or paging arguments are invalid.`,
   {
     name: 'notes_read',
     purpose: 'Read the full text of a saved note or procedure.',
+    metadata: { title: 'Read a memory record', search: {
+      keywords: 'read open saved memory record note procedure chat summary details',
+      queries: ['read that memory record', 'open the saved note', 'show the full saved chat summary'],
+    } },
     description: `Read one active memory record or saved chat summary.
 Use when: A search hit appears relevant and you need its full content.
 Don't use when: The record type or ID is unknown. Search for it first.
@@ -67,6 +75,10 @@ Fails when: The reference is invalid or the record is missing or deleted.`,
   {
     name: 'notes_save',
     purpose: 'Add a memory record or update its supplied fields.',
+    metadata: { title: 'Save to memory', search: {
+      keywords: 'save remember store note procedure preference fact edit memory record',
+      queries: ['remember this for next time', 'save a note about my preference', 'save this as a reusable procedure'],
+    } },
     description: `Save a note or reusable procedure.
 Use when: Recording a preference, location, note or verified way to do a task, or correcting a saved record.
 Don't use when: Content includes secrets. Memory stores no secrets.
@@ -79,6 +91,10 @@ Fails when: Fields are invalid, content includes recognizable credentials, or th
   {
     name: 'notes_delete',
     purpose: 'Move a memory record to trash.',
+    metadata: { title: 'Delete a memory record', search: {
+      keywords: 'delete remove forget trash memory note procedure record soft',
+      queries: ['forget that note', 'delete the saved procedure', 'remove this memory record'],
+    } },
     description: `Soft-delete a note or procedure.
 Use when: A saved record should be removed from active memory.
 Don't use when: The record can be corrected with an edit.
@@ -91,6 +107,10 @@ Fails when: The reference is invalid or the record is missing or already deleted
   {
     name: 'notes_restore',
     purpose: 'Restore a note or procedure from trash.',
+    metadata: { title: 'Restore a memory record', search: {
+      keywords: 'restore undelete recover bring back trashed memory note procedure record',
+      queries: ['restore the deleted note', 'undo forgetting that memory', 'recover a trashed procedure'],
+    } },
     description: `Restore a soft-deleted memory record.
 Use when: A previously deleted record should return to active memory.
 Don't use when: The record is already active.
