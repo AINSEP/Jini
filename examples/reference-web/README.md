@@ -33,17 +33,7 @@ To open the same renderer in Chrome and Electron together:
 pnpm playground
 ```
 
-## Local driver and browser checks
-
-With the workspace packages built, start the loopback test daemon with:
-
-```sh
-JINI_EXTERNAL_DRIVER=1 pnpm daemon --allow-external-driver
-```
-
-Run the command from this example's directory. The launch flag and environment switch
-must both be present. The driver exercises the host's run and tool transport with scripted
-replies. A live provider test uses a configured model separately.
+## Browser checks
 
 On a runner with Playwright and a system Chromium, use the installed browser. This avoids
 downloading a second Chromium and installing system dependencies during the run.
