@@ -311,6 +311,11 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
   }
 }
 
+function kernelStartupSink({ observability }: { observability: RouteErrorPorts['observability'] | undefined }) {
+  // Some route trackers only support active operations and cannot record completed startup steps.
+  return observability?.recordFinished ? createStartupStepRecorder({ port: observability, now: Date.now }) : undefined;
+}
+
 function bindKernelExecutor(
   { osPorts, hostedRuntime, services, journal, cliIsolation, errors }: {
     osPorts: KernelOsPorts; hostedRuntime: ReturnType<typeof createKernelAgentRuntime>;
@@ -329,7 +334,7 @@ function bindKernelExecutor(
   const binding: AgentRuntimePort = createAgentRuntimeBindings({ runtime: agentRuntime });
   const decorated = bindAgentRuntime?.({ runtime: agentRuntime, binding }, bindingOptions);
   const { reporter, observability } = errors ?? {};
-  const startup = startupSpanSink ?? (observability?.recordFinished ? createStartupStepRecorder({ port: observability, now: Date.now }) : undefined);
+  const startup = startupSpanSink ?? kernelStartupSink({ observability });
   return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: decorated ?? binding }, {
     ...(startup === undefined ? {} : { startupSpanSink: startup }),
     ...(reporter === undefined ? {} : { reporter }),
