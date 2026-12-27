@@ -298,6 +298,8 @@ export interface FederatedCallConfirmationRequest {
    * approval so the person reviews the actual input for that call.
    */
   readonly writeShapedInputs: readonly string[];
+  /** Display names bound to this call’s attachment approval. */
+  readonly attachmentNames?: readonly string[];
 }
 
 /**

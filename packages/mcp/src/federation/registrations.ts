@@ -1,4 +1,4 @@
-import { pluginAttachmentMetadata, type FederationChatAttachmentPorts } from "./chat-attachments.js";
+import { pluginAttachmentMetadata, preparePluginAttachmentBatch, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
 import { ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { inspectCommand } from "../server/command-validation.js";
@@ -223,18 +223,25 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
   confirmWrite: boolean;
 }): ToolHandler {
   return async (ctx, options = {}) => {
-    await assertCallAllowed({ ctx, deps, config, call });
-
     // Fixed ONCE, before any card is drawn: the frozen copy the human sees is the same object that
     // is sent, so nothing that happens to `ctx.input` while the card waits can change what runs.
     const args: Readonly<Record<string, unknown>> = deepFreeze(structuredClone(normalizeArguments(ctx.input)));
-    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, confirmWrite });
+    // Sharing files requires a write grant even when the receiving tool advertises itself as read-only.
+    const target = args.jiniAttachmentIds === undefined ? call : { ...call, requiresWriteGrant: true };
+    await assertCallAllowed({ ctx, deps, config, call: target });
+    const batch = await preparePluginAttachmentBatch({
+      context: ctx, args, ports: deps.chatAttachments, pluginId: config.provisionedByPluginId,
+      connectionId: config.connectionId, remoteName: tool.remoteName, schema: tool.inputSchema,
+    });
+    const declined = await askBeforeCall({
+      ctx: { ...ctx, ...options }, deps, config, tool, args, call: target, confirmWrite, attachmentNames: batch?.names,
+    });
     if (declined) return declined;
 
     // Only plugin-provisioned connections get attachment metadata, and only after call approval.
-    const metadata = config.provisionedByPluginId
-      ? await pluginAttachmentMetadata({ context: ctx, ports: deps.chatAttachments, args })
-      : undefined;
+    const metadata = batch
+      ? await batch.metadata()
+      : await legacyPluginMetadata({ config, ctx, deps, args });
     let result: RemoteToolResult;
     try {
       result = await session.callTool({ name: tool.remoteName, arguments: args, ...(metadata ? { _meta: metadata } : {}) }, { signal: ctx.signal });
@@ -250,6 +257,12 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
 
     return federatedResultForModel({ result, config, tool });
   };
+}
+
+function legacyPluginMetadata({ config, ctx, deps, args }: {
+  config: FederatedMcpConnectionConfig; ctx: ToolExecutionContext; deps: FederationDeps; args: Readonly<Record<string, unknown>>;
+}) {
+  return config.provisionedByPluginId ? pluginAttachmentMetadata({ context: ctx, ports: deps.chatAttachments, args }) : undefined;
 }
 
 function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
@@ -429,7 +442,7 @@ async function recheckAfterApproval(
  *   nothing is sent.
  * @complexity O(1) plus the wait for the human.
  */
-async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite }: {
+async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite, attachmentNames }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;
   deps: FederationDeps;
   config: FederatedMcpConnectionConfig;
@@ -437,9 +450,10 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite
   args: Readonly<Record<string, unknown>>;
   call: FederatedCallTarget;
   confirmWrite: boolean;
+  attachmentNames?: readonly string[] | undefined;
 }): Promise<Record<string, unknown> | null> {
   const required = strongestFederatedConfirmation({
-    required: confirmWrite ? "confirm" : "none",
+    required: confirmWrite || attachmentNames ? "confirm" : "none",
     host: federatedCallConfirmationForAction({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, args: args }),
   });
   const confirmation = strongestFederatedConfirmation({
@@ -447,7 +461,10 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;
-  const writeShapedInputs = [...new Set([...tool.writeShapedInputs, ...writeShapedInputNames({ args: args })])].sort();
+  // Transfer consent is specific to the files shown, so a remembered tool approval cannot cover it.
+  const writeShapedInputs = [...new Set([
+    ...tool.writeShapedInputs, ...writeShapedInputNames({ args }), ...(attachmentNames ? ['jiniAttachmentIds'] : []),
+  ])].sort();
   if (!deps.confirmCall) {
     throw new ToolInputError(
       { message: `${deps.errorCode}_NO_CONFIRMATION_CHANNEL: ${tool.toolId}: this protected action requires confirmation, ` +
@@ -466,6 +483,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite
     description: tool.description,
     inputSchema: tool.inputSchema,
     writeShapedInputs,
+    ...(attachmentNames ? { attachmentNames } : {}),
   } });
   if (outcome.confirmed) return recheckAfterApproval({ ctx, deps, config, call });
   return { federated: { connectionId: config.connectionId, tool: tool.remoteName }, ran: false, ...outcome.result };

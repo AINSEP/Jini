@@ -40,9 +40,15 @@ function messageRows(path: string, value: unknown): ArgumentRow[] | undefined {
   return children.flatMap(({ label, item, open }) => open ?? siblingRows(label, item));
 }
 
-function argumentDetails(args: Readonly<Record<string, unknown>>, messages: FederationMessages) {
+function argumentDetails(request: FederatedCallConfirmationRequest, messages: FederationMessages) {
+  // The opaque references stay in the call. The card substitutes the names bound to the approval.
+  const args = request.attachmentNames ? { ...request.arguments, jiniAttachmentIds: request.attachmentNames } : request.arguments;
   const shown = redactApprovalInput({ value: args, locale: "en" }) as Record<string, unknown>;
-  const rows = Object.entries(shown).flatMap(([name, value]) => messageRows(name, value) ?? [argumentDetail(name, value)]);
+  const rows = Object.entries(shown).flatMap(([name, value]) => {
+    // The checked files must be visible before confirmation, including on collapsed cards.
+    if (name === 'jiniAttachmentIds' && request.attachmentNames) return siblingRows(name, value);
+    return messageRows(name, value) ?? [argumentDetail(name, value)];
+  });
   const disclosure = { label: messages.argumentsLabel, details: [{ label: messages.argumentsLabel, value: shown }] };
   return { rows, disclosure };
 }
@@ -52,7 +58,7 @@ export function buildFederatedCallConfirmSpec(
   { request, messages, errorCode }: { request: FederatedCallConfirmationRequest; messages: FederationMessages; errorCode: string },
   { offers = { offerChat: false, offerAlways: false } }: { offers?: FederatedCardOffers } = {},
 ): FederatedConfirmationSpec {
-  const { rows: argumentRows, disclosure } = argumentDetails(request.arguments, messages);
+  const { rows: argumentRows, disclosure } = argumentDetails(request, messages);
   const alternatives: NonNullable<FederatedConfirmationSpec["alternatives"]>[number][] = [];
   // Permanent deletion always needs this call's explicit answer, even if a host asks for scopes.
   if (!request.destructive && request.writeShapedInputs.length === 0) {
