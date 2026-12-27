@@ -241,7 +241,7 @@ export function dropSheetFeatures(grid: Grid, sheetId: string) {
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => (byte % 36).toString(36)).join('');
 
 /** The conditional formats XLSX can hold. */
-const exportableConditions = new Set(['highlightCell', 'colorScale', 'dataBar']);
+const exportableConditions: ReadonlySet<string> = new Set(['highlightCell', 'colorScale', 'dataBar']);
 const exportableImage = /^data:image\/(?:png|jpeg|gif);base64,/u;
 
 export function canExportImage(image: DrawingData) {

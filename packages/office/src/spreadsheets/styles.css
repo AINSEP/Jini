@@ -1,3 +1,4 @@
+@import '../../styles/chrome.css';
 .jini-office-spreadsheets { min-width: 0; }
 .jini-office-spreadsheets__grid {
   position: relative;

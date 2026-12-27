@@ -62,7 +62,8 @@
       "./notes/styles.css": "browser",
       "./stickies/react": "browser",
       "./stickies/styles.css": "browser",
-      "./export/styles.css": "browser"
+      "./export/styles.css": "browser",
+      "./spreadsheets/react": "browser"
     },
     "optionalPeerEntries": {
       "@tiptap/core": [
@@ -90,12 +91,14 @@
         "./docs/tiptap",
         "./notes/react",
         "./stickies/react",
-        "./slides/react"
+        "./slides/react",
+        "./spreadsheets/react"
       ],
       "react-dom": [
         "./docs/tiptap",
         "./notes/react",
-        "./stickies/react"
+        "./stickies/react",
+        "./spreadsheets/react"
       ],
       "jszip": [
         "./docs/docx",
@@ -322,8 +325,8 @@
       "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table to use this adapter.",
       "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-image to use this adapter.",
       "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
-      "react": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/slides/react — Install react to use these editor adapters.",
-      "react-dom": "opt-in: import @jini-ai/office/slides/react, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/docs/tiptap — Install react-dom to use these editor adapters.",
+      "react": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/spreadsheets/react, import @jini-ai/office/slides/react — Install react to use these editor adapters.",
+      "react-dom": "opt-in: import @jini-ai/office/spreadsheets/react, import @jini-ai/office/slides/react, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/docs/tiptap — Install react-dom to use these editor adapters.",
       "jszip": "opt-in: import @jini-ai/office/docs/docx, import @jini-ai/office/slides/pptx — Install jszip to use these adapters.",
       "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
       "@univerjs/engine-formula": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/engine-formula before enabling the corresponding spreadsheet adapter.",
@@ -460,6 +463,11 @@
       "types": "./dist/spreadsheets/univer.d.ts",
       "import": "./dist/spreadsheets/univer.js",
       "default": "./dist/spreadsheets/univer.js"
+    },
+    "./spreadsheets/react": {
+      "types": "./dist/spreadsheets/react/index.d.ts",
+      "import": "./dist/spreadsheets/react/index.js",
+      "default": "./dist/spreadsheets/react/index.js"
     },
     "./spreadsheets/univer-calc": {
       "types": "./dist/spreadsheets/calculate.d.ts",

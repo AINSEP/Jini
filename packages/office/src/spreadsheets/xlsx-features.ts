@@ -91,7 +91,7 @@ function excelConditional(rule: ConditionalRule, priority: number): ConditionalF
   return undefined;
 }
 
-const validationTypes = new Set(['list', 'listMultiple', 'whole', 'decimal', 'date', 'textLength', 'custom', 'checkbox']);
+const validationTypes: ReadonlySet<string> = new Set(['list', 'listMultiple', 'whole', 'decimal', 'date', 'textLength', 'custom', 'checkbox']);
 
 function listFormula(formula: string) {
   if (formula.startsWith('=')) return formula.slice(1);

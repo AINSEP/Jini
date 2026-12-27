@@ -40,6 +40,7 @@ import '@univerjs/sheets-crosshair-highlight/facade';
 import crosshairEn from '@univerjs/sheets-crosshair-highlight/locale/en-US';
 import crosshairEs from '@univerjs/sheets-crosshair-highlight/locale/es-ES';
 import { CommandType, createUniver, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, ICommandService, IContextService, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
+import { xlsxExportWarnings } from './features.js';
 import { diffGrid } from './grid-diff.js';
 import type { SheetGridSpan, SheetPatch } from './model.js';
 import { followGridFocus } from './grid-focus.js';
@@ -264,6 +265,8 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
         }
         await univerAPI.executeCommand(gridCommands[command]);
       },
+      /** What an XLSX export of the grid as it stands would change or leave out. */
+      exportWarnings: () => xlsxExportWarnings(JSON.stringify(workbook.save())),
       reveal: (next: Selection) => restoreSelection(workbook, next),
       setLocale: (next: string) => univer.setLocale(gridLocale(next)),
       choose: ({ index }: { index: number }) => { const sheet = workbook.getSheets()[index];
