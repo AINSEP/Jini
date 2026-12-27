@@ -232,6 +232,14 @@ const recording = recordPage({ observability: port, page: '/orders/:id' }, { sig
 Each error takes a snapshot of the last 12 steps within one minute. The local error details show the
 steps as ordered activity attributes. The trail carries fixed labels and relative times.
 
+Add `data-observability-effect="expected"` to a catalogued control when its current action should
+produce a change. If a click produces no visible mutation, move, tracked request, scroll or focus
+change within 750 ms, the recorder emits a warning. Repeated clicks on that same still-inactive
+control in the window emit one repeated-click warning. Leave off the effect marker for intentional
+no-ops. Set `clickEffectWindowMs` for slower interactions, and call `recording.changed()` for a
+host-rendered response outside the DOM. Report a slow request's route pattern to the activity trail
+when the request starts so the pending click can settle immediately.
+
 Operation, metric and error attributes keep only measurement values or short labels. Fields for
 content, contact details and cost are discarded with a diagnostic. Generic conversation and session
 identifiers are replaced with an alias. The browser uses the page origin as its default alias scope,

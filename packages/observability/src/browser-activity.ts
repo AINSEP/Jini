@@ -39,7 +39,9 @@ export function admittedActivity(value: unknown, allows: ReturnType<typeof activ
 }
 
 export interface BrowserActivity {
-  record(step: Pick<BrowserActivityStep, 'kind' | 'label'>): void;
+  /** Returns whether the event belongs to the code-owned catalog. */
+  record(step: Pick<BrowserActivityStep, 'kind' | 'label'>): boolean;
+  subscribe(listener: (step: Pick<BrowserActivityStep, 'kind' | 'label'>) => void): () => void;
   /** Newest bounded steps in recording order. Takes a detached snapshot. */
   snapshot(): readonly BrowserActivityStep[];
 }
@@ -49,12 +51,19 @@ export interface BrowserActivity {
 export function createBrowserActivity({ labels }: { labels: BrowserActivityLabels }, { now = () => performance.now() } = {}): BrowserActivity {
   const allows = activityLabels(labels);
   const steps: (Pick<BrowserActivityStep, 'kind' | 'label'> & { at: number })[] = [];
+  const listeners = new Set<Parameters<BrowserActivity['subscribe']>[0]>();
   return {
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     record: ({ kind, label }) => {
-      if (!allows(kind, label)) return;
+      if (!allows(kind, label)) return false;
       // Keep bounded storage even when the page is busy and never reports errors.
       if (steps.length === MAX_STEPS) steps.shift();
       steps.push({ kind, label, at: now() });
+      for (const listener of listeners) listener({ kind, label });
+      return true;
     },
     snapshot: () => {
       const at = now();
