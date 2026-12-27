@@ -19,6 +19,24 @@ function Counts({ label, snapshot, context }: { label: string; snapshot: Version
   );
 }
 
+function ErrorCounts({ result, translate }: { result: VersionComparison; translate: Context['slots']['translate'] }) {
+  const before = new Map(result.baseline.errors.map(error => [error.groupId, error]));
+  const after = new Map(result.candidate.errors.map(error => [error.groupId, error]));
+  const groups = new Map([...before, ...after]);
+  return (
+    <details>
+      <summary>{translate('Error group counts')}</summary>
+      <table>
+        <thead><tr><th>{translate('Error group')}</th><th>{translate('Baseline')}</th><th>{translate('Candidate')}</th></tr></thead>
+        <tbody>{[...groups].map(([id, error]) =>
+          <tr key={id}><th scope="row">{error.type} {error.code} · {id}</th>
+            <td>{before.get(id)?.count ?? (result.baseline.truncated ? '—' : 0)}</td>
+            <td>{after.get(id)?.count ?? (result.candidate.truncated ? '—' : 0)}</td></tr>)}</tbody>
+      </table>
+    </details>
+  );
+}
+
 function Changes({ result, translate }: { result: VersionComparison; translate: Context['slots']['translate'] }) {
   const { baseline, candidate, minCount, slowdowns, newErrors } = result;
   if (baseline.truncated || candidate.truncated) {
@@ -58,6 +76,7 @@ function Result({ context, selection }: { context: Context; selection: ReleaseSe
       <Counts label={translate(label) + ' · ' + selection.baseline} snapshot={result.baseline} context={context} />
       <Counts label={translate('Candidate') + ' · ' + selection.candidate} snapshot={result.candidate} context={context} />
       <Changes result={result} translate={translate} />
+      <ErrorCounts result={result} translate={translate} />
     </div>
   );
 }
