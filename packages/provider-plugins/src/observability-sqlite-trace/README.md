@@ -870,6 +870,12 @@ and reads. The setting does not change remote export.
 
 ### Declared records and SQLite scheduling
 
+Declare each kind with `defineRecordKind` and pass the declarations as `store.recordKinds` to
+`setupObservability` with `openDefaultLocalTrace`. The returned `record(kind, input)` is asynchronous.
+The Records tab and read-only assistant tools use the declaration stored in the trace file.
+The per-kind limit is 20% of the file budget, and the shared limit is 40%. Charges include the
+serialized envelope, fields, and index overhead. Short text is displayed as untrusted evidence.
+
 Run one writer process per trace file. Inside it, use one store for observability and AI traces.
 Read-only readers may open a compatible file while its writer runs. The reader and recorder return
 promises, and the underlying SQLite calls execute on the main thread.

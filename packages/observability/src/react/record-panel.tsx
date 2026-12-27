@@ -2,14 +2,22 @@ import { useState } from 'react';
 import type { DeclaredRecord, RecordInput, RecordKind } from '@jini-ai/core/contracts/observability-module';
 import { formatTime } from './model.js';
 import { Failure, timeQuery, type Context } from './row-list.js';
-import { useRead } from './use-read.js';
+import { useRead, type ReadHooked } from './use-read.js';
+
+function envelopeDetails(row: DeclaredRecord, translate: (key: string) => string) {
+  return [
+    ['Record ID', row.id], ['Application', row.app], ['Version', row.version], ['Launch', row.launchId],
+    ['Trace', row.traceId], ['Run', row.runId], ['Test run', row.testRunId],
+    ['Duration', row.durationMs === null ? null : `${row.durationMs} ms`],
+  ].filter(([, value]) => value !== null).map(([key, value]) => <div key={key}><dt>{translate(key!)}</dt><dd>{value}</dd></div>);
+}
 
 function RecordDetails({ row, kind, context }: { row: DeclaredRecord; kind: RecordKind; context: Context }) {
   const { translate } = context.slots;
   return <details>
     <summary>{formatTime({ at: row.at, locale: context.locale })} · {row.failed ? translate('Failed') : row.outcome ?? row.id}</summary>
     <dl>
-      <dt>{translate('Record ID')}</dt><dd>{row.id}</dd>
+      {envelopeDetails(row, translate)}
       {Object.entries(row.fields).map(([name, value]) => {
         const field = kind.fields[name];
         return <div key={name}><dt>{name}</dt>
@@ -20,12 +28,12 @@ function RecordDetails({ row, kind, context }: { row: DeclaredRecord; kind: Reco
   </details>;
 }
 
-function KindRecords({ context, kind }: { context: Context; kind: RecordKind }) {
+function KindRecords({ context, kind, useReadHook = useRead }: { context: Context; kind: RecordKind } & ReadHooked) {
   const { translate } = context.slots;
   const [outcome, setOutcome] = useState<NonNullable<RecordInput['outcome']> | ''>('');
   const [latest, setLatest] = useState(false);
   const query = { ...timeQuery(context.scope), kind: kind.name, limit: 50, latest, ...(outcome ? { outcome } : {}) };
-  const rows = useRead(() => context.data.readRecords!(query), context.scope, JSON.stringify(query));
+  const rows = useReadHook(() => context.data.readRecords!(query), context.scope, JSON.stringify(query));
   return <>
     <label>{translate('Outcome')} <select value={outcome} onChange={event => setOutcome(event.target.value as typeof outcome)}>
       <option value="">{translate('All outcomes')}</option>
@@ -51,9 +59,9 @@ function RecordList({ context, kind, rows }: {
   </>;
 }
 
-export function DeclaredRecordsPanel(context: Context) {
+export function DeclaredRecordsPanel({ useReadHook = useRead, ...context }: Context & ReadHooked) {
   const { translate } = context.slots;
-  const kinds = useRead(() => context.data.readRecordKinds!(), context.scope);
+  const kinds = useReadHook(() => context.data.readRecordKinds!(), context.scope);
   const [name, setName] = useState('');
   if (kinds.error) return <Failure failure={kinds.error} retry={kinds.retry} translate={translate} />;
   if (!kinds.value) return <p role="status">{translate('Loading')}</p>;
@@ -65,6 +73,6 @@ export function DeclaredRecordsPanel(context: Context) {
       {kinds.value.kinds.map(({ declaration }) => <option key={declaration.name} value={declaration.name}>{declaration.title}</option>)}
     </select></label>
     {Object.entries(dropped).map(([reason, count]) => <p key={reason}>{translate('Dropped records')} · {translate(reason)} · {count}</p>)}
-    <KindRecords key={selected.declaration.name} context={context} kind={selected.declaration} />
+    <KindRecords key={selected.declaration.name} context={context} kind={selected.declaration} useReadHook={useReadHook} />
   </>;
 }

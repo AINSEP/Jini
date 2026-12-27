@@ -81,6 +81,8 @@ export function linkingHeldTraces<Store extends SqliteTraceStore>(
   };
   return {
     ...store,
+    // Read the current capture window instead of taking a snapshot when the store opens.
+    get capture() { return store.capture; },
     recordError: input => store.recordError(lost(input) ? { ...input, spanId: undefined } : input),
     recordAiTrace: ({ event }) => {
       if (event.kind !== 'run_started' || event.parentTrace === undefined || !lost(event.parentTrace)) return store.recordAiTrace({ event });

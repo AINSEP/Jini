@@ -10,7 +10,7 @@ import { defineRecordKind } from '@jini-ai/observability';
 import { createObservabilityClient, ObservabilityPage } from '@jini-ai/observability/react';
 import { setupObservability } from '@jini-ai/observability/server';
 import { buildObservabilityRegistrations } from '@jini-ai/observability/tool-registrations';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { openDefaultLocalTrace } from '../default.js';
 import { openSqliteTraceDatabase, openSqliteTraceReadConnection } from '../load.js';
 
@@ -108,11 +108,24 @@ async function checkTools(server: Awaited<ReturnType<typeof host>>) {
   expect(permission).toEqual(['system.read', 'system.read']);
 }
 
+async function fillCustomRecords(server: Awaited<ReturnType<typeof host>>) {
+  const at = Date.now() - 100;
+  for (let index = 0; index < 32; index += 1) {
+    await server.record!(parcel.name, {
+      at: at + index, fields: { parcel: `pressure-${index}`, result: 'rejected', reason: 'late '.repeat(50) },
+    });
+  }
+}
+
 async function checkTightBudget(dataDir: string, routes: Map<string, ObservabilityRoute>) {
   const trace = await host(dataDir, routes);
   try {
+    expect(trace.recorder.aiTraceSink.capture).toBe('metadata');
+    expect(trace.settings.read().captureUntil).toBe(0);
     const records = await trace.reader.readRecords!({ kind: parcel.name, since: 0 });
-    expect(records.rows).toEqual([]);
+    const ids = records.rows.map(row => row.fields.parcel);
+    expect(ids).toContain('pressure-31');
+    expect(ids).not.toContain('pressure-0');
     const errors = await trace.reader.readErrorGroups!({ since: 0 });
     expect(errors.rows).toHaveLength(1);
     expect(errors.rows[0]?.message).toBe('fixture failure');
@@ -131,16 +144,26 @@ it('shows a new declaration on screen and through tools, masks secrets, and free
   try {
     const server = await host(folder, routes);
     try {
+      expect(server.recorder.aiTraceSink.capture).toBe('metadata');
       await recorded(server);
       await checkScreen(routes);
       await checkTools(server);
       const evidence = await server.reader.readTestRun!({ testRunId: TEST_ID });
       expect(evidence.records.filter(row => row.kind === 'record').map(row => row.failed)).toEqual([false, true]);
-      server.settings.change({ maxBytes: 1 });
+      await fillCustomRecords(server);
+      server.settings.change({ maxBytes: 16 * 1024 });
+      server.settings.captureTemporarily();
+      expect(server.recorder.aiTraceSink.capture).toBe('full');
     } finally {
       await server.close();
     }
-    await checkTightBudget(folder, routes);
+    // Move only the clock used for capture and retention. The real SQLite and timers still run.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60 * 1000);
+    try {
+      await checkTightBudget(folder, routes);
+    } finally {
+      clock.mockRestore();
+    }
   } finally {
     cleanup();
     rmSync(folder, { recursive: true, force: true });

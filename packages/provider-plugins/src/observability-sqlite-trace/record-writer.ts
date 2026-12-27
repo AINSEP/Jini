@@ -25,6 +25,14 @@ class InvalidRecord extends TypeError {
 
 const IDENTIFIER = /^[\p{L}\p{N}][\p{L}\p{N}_.:@/-]{0,95}$/u;
 const OUTCOMES = new Set(['succeeded', 'failed', 'cancelled']);
+const ENVELOPE = new Set(['fields', 'at', 'traceId', 'runId', 'testRunId', 'outcome', 'durationMs']);
+
+function dataObject(value: unknown, allowed?: ReadonlySet<string>): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || ![null, Object.prototype].includes(Object.getPrototypeOf(value))) return false;
+  // Check descriptors before enumeration so no record value executes code on admission.
+  return Reflect.ownKeys(value).every(key => typeof key === 'string' && (allowed?.has(key) ?? true) &&
+    Object.hasOwn(Object.getOwnPropertyDescriptor(value, key) ?? {}, 'value'));
+}
 
 function identifier(value: unknown, mask: (text: string) => string): string | null {
   if (value === undefined) return null;
@@ -54,7 +62,7 @@ function fieldValue(kind: RecordKind, key: string, value: unknown, mask: (text: 
 }
 
 function readFields(kind: RecordKind, input: RecordInput, mask: (text: string) => string) {
-  if (!input.fields || typeof input.fields !== 'object' || Array.isArray(input.fields)) throw new InvalidRecord('invalid fields object');
+  if (!dataObject(input.fields)) throw new InvalidRecord('invalid fields object');
   const entries = Object.entries(input.fields);
   if (entries.length > 32) throw new InvalidRecord('too many fields');
   const fields = Object.fromEntries(entries.map(([key, value]) => [key, fieldValue(kind, key, value, mask)]));
@@ -63,6 +71,7 @@ function readFields(kind: RecordKind, input: RecordInput, mask: (text: string) =
 }
 
 function envelope(input: RecordInput, mask: (text: string) => string) {
+  if (!dataObject(input, ENVELOPE)) throw new InvalidRecord('invalid envelope');
   const traceId = identifier(input.traceId, mask);
   const runId = identifier(input.runId, mask);
   const testRunId = identifier(input.testRunId, mask);
@@ -99,8 +108,9 @@ function saveRecord(options: Options, kind: RecordKind, input: RecordInput): voi
   const { traceId, runId, testRunId, outcome, at, duration } = envelope(input, mask);
   const fields = readFields(kind, input, mask);
   const latest = kind.latestBy === undefined ? null : String(fields[kind.latestBy]);
+  const failed = isFailed(kind, fields, outcome);
   const args = [kind.name, at, ...scopeValues(options.tags), options.version, options.launchId, traceId,
-    runId, testRunId, outcome, duration, latest, Number(isFailed(kind, fields, outcome))];
+    runId, testRunId, failed ? 'failed' : outcome, duration, latest, Number(failed)];
   const bytes = sizeOf(args, JSON.stringify(fields));
   if (bytes > Math.floor(options.maxBytes() * 0.2)) throw new InvalidRecord('over size limit');
   const queued = options.queue.writeRecord(async (db, cache) => {

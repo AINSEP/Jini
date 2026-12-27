@@ -491,6 +491,9 @@ export interface TraceClearResult {
 export const browserObservabilityBatchSize = 16;
 export const browserObservabilityBatchBytes = 64 * 1024;
 
+/** Defaults shared by observability setup and the retained local trace provider. */
+export const DEFAULT_TRACE_RETENTION = { maxAgeMs: 30 * 24 * 60 * 60 * 1_000, maxBytes: 250 * 1024 * 1024 } as const;
+
 /** Host boundary for an optional local diagnostics store. */
 export interface LocalTraceOpenOptions {
  /** Opt in to local anonymous event counts. Remote analytics has its own consent. */

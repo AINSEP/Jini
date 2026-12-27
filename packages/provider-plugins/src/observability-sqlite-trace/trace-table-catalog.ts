@@ -33,7 +33,11 @@ function catalogEntry(row: SqliteTraceRow): ExtraTraceTable {
   if (!table.startsWith('trace_extra_') || !IDENTIFIER.test(table) || !validColumn(time, '')) {
     throw new TypeError('Invalid SQLite trace table catalog identifier.');
   }
-  const text: unknown = JSON.parse(String(row.text_columns));
+  return { table, time, text: textColumns(row.text_columns, time), maxBytes };
+}
+
+function textColumns(encoded: unknown, time: string): ExtraTraceTable['text'] {
+  const text: unknown = JSON.parse(String(encoded));
   if (text === null || typeof text !== 'object' || Array.isArray(text)) {
     throw new TypeError('Invalid SQLite trace table catalog text columns.');
   }
@@ -43,7 +47,7 @@ function catalogEntry(row: SqliteTraceRow): ExtraTraceTable {
       throw new TypeError('Invalid SQLite trace table catalog text column.');
     }
   }
-  return { table, time, text: text as ExtraTraceTable['text'], maxBytes };
+  return text as ExtraTraceTable['text'];
 }
 
 /** Entries remain in registration order so an in-progress evidence sweep can resume after upgrade.

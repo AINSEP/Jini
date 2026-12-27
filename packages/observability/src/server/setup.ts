@@ -1,19 +1,24 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { LocalTraceOpenOptions } from '@jini-ai/core/contracts/observability';
+import { DEFAULT_TRACE_RETENTION, type LocalTraceOpenOptions } from '@jini-ai/core/contracts/observability';
 import { mountObservabilityRoutes, type ObservabilityRoutesDependencies, type ObservabilityRoutesOptions } from '../routes/index.js';
 import { createObservabilityServer, type ObservabilityServerDependencies, type ObservabilityServerOptions } from './index.js';
 
 type Settings = ReturnType<NonNullable<LocalTraceOpenOptions['recordingSettings']>>;
 type Retention = Pick<Settings, 'maxAgeMs' | 'maxBytes'>;
 
-const DEFAULTS = { maxAgeMs: 30 * 24 * 60 * 60 * 1_000, maxBytes: 250 * 1024 * 1024, captureUntil: 0 } as const;
+const DEFAULTS = { ...DEFAULT_TRACE_RETENTION, captureUntil: 0 };
 const CAPTURE_MS = 15 * 60 * 1_000;
 
 function retained(value: unknown, fallback: number): number {
   // A malformed preference must never disable retention or enable recording.
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value;
   return fallback;
+}
+
+function activeUntil(until: number, now = Date.now()): number {
+  // Invalid or stale times fail closed, including a clock set back by more than the capture window.
+  return until > now && until <= now + CAPTURE_MS ? until : 0;
 }
 
 function readSettings(path: string, defaults: Settings): Settings {
@@ -23,7 +28,7 @@ function readSettings(path: string, defaults: Settings): Settings {
       maxAgeMs: retained(data.maxAgeMs, defaults.maxAgeMs),
       maxBytes: retained(data.maxBytes, defaults.maxBytes),
       // A backwards clock or an edited preference must not grant a longer session.
-      captureUntil: Math.min(retained(data.captureUntil, 0), Date.now() + CAPTURE_MS),
+      captureUntil: activeUntil(retained(data.captureUntil, 0)),
     };
   } catch {
     // First launch and unusable preferences both start without content capture.
@@ -46,7 +51,7 @@ function recordingSettings(path: string, defaults: Settings) {
     current = next;
     return read();
   };
-  const read = () => ({ ...current, captureUntil: current.captureUntil > Date.now() ? current.captureUntil : 0 });
+  const read = () => ({ ...current, captureUntil: activeUntil(current.captureUntil) });
   return {
     read,
     change: (limits: Partial<Retention>) => apply({

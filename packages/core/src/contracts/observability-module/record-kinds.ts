@@ -72,35 +72,39 @@ function plain(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && [null, Object.prototype].includes(Object.getPrototypeOf(value));
 }
 
+function hasOnlyData(value: object, keys: readonly string[]): boolean {
+  return Reflect.ownKeys(value).every(key => typeof key === 'string' &&
+    keys.includes(key) && Object.hasOwn(Object.getOwnPropertyDescriptor(value, key) ?? {}, 'value'));
+}
+
 function only(value: unknown, keys: readonly string[]): boolean {
-  return plain(value) && Reflect.ownKeys(value).every(key => typeof key === 'string' &&
-    keys.includes(key) && Object.getOwnPropertyDescriptor(value, key)?.get === undefined);
+  return plain(value) && hasOnlyData(value, keys);
 }
 
 function validateChoices(field: Extract<RecordField, { type: 'oneOf' }>) {
   const { values } = field;
-  if (!Array.isArray(values) || values.length < 1 || values.length > 32 || ![...values].every(token)) {
+  if (!Array.isArray(values) || Object.getPrototypeOf(values) !== Array.prototype || values.length < 1 || values.length > 32) {
     throw new TypeError('oneOf needs 1 to 32 distinct label values.');
+  }
+  const indices = Array.from({ length: values.length }, (_, index) => String(index));
+  // Inspect descriptors before reading options so a declaration cannot run a getter or iterator.
+  if (!hasOnlyData(values, [...indices, 'length']) || !indices.every(index => token(values[Number(index)]))) {
+    throw new TypeError('oneOf values must be plain label data.');
   }
   if (new Set(values).size !== values.length) throw new TypeError('oneOf values must be distinct.');
 }
 
+const FIELD_KEYS = new Map([
+  ['id', ['type']], ['label', ['type']], ['boolean', ['type']], ['shortText', ['type']],
+  ['oneOf', ['type', 'values']], ['number', ['type', 'unit']],
+]);
+
 function validateField(field: RecordField): void {
-  switch (field?.type) {
-    case 'id':
-    case 'label':
-    case 'boolean':
-    case 'shortText':
-      if (only(field, ['type'])) return;
-      break;
-    case 'oneOf':
-      if (only(field, ['type', 'values'])) return validateChoices(field);
-      break;
-    case 'number':
-      if (only(field, ['type', 'unit']) && title(field.unit)) return;
-      break;
-  }
-  throw new TypeError('Invalid declared record field type or options.');
+  if (!only(field, ['type', 'values', 'unit'])) throw new TypeError('Invalid declared record field data.');
+  const keys = FIELD_KEYS.get(field.type);
+  if (!keys || !hasOnlyData(field, keys)) throw new TypeError('Invalid declared record field type or options.');
+  if (field.type === 'oneOf') validateChoices(field);
+  if (field.type === 'number' && !title(field.unit)) throw new TypeError('A numeric field needs a unit.');
 }
 
 export function validRecordValue(field: RecordField, value: unknown): value is RecordValue {
@@ -117,9 +121,12 @@ export function validRecordValue(field: RecordField, value: unknown): value is R
 function validateFailure(kind: RecordKind) {
   const rule = kind.failedWhen;
   if (rule === undefined) return;
+  if (!only(rule, ['field', 'equals']) || typeof rule.field !== 'string') {
+    throw new TypeError('failedWhen must be a field and value.');
+  }
   const field = Object.hasOwn(kind.fields, rule.field) ? kind.fields[rule.field] : undefined;
   // Failure matching is on structured fields; text can change during masking.
-  if (!only(rule, ['field', 'equals']) || !field || field.type === 'shortText' || !validRecordValue(field, rule.equals)) {
+  if (!field || field.type === 'shortText' || !validRecordValue(field, rule.equals)) {
     throw new TypeError('failedWhen must match a declared structured field and value.');
   }
 }
@@ -136,11 +143,11 @@ function validateFields(fields: RecordKind['fields']): void {
 
 /** Validates and snapshots a declaration. A host can pass the result straight to setup. */
 export function defineRecordKind<T extends RecordKind>(kind: T): T {
-  if (!only(kind, ['name', 'title', 'fields', 'latestBy', 'failedWhen']) || !KEY.test(kind.name) || !title(kind.title)) {
+  if (!only(kind, ['name', 'title', 'fields', 'latestBy', 'failedWhen']) || typeof kind.name !== 'string' || !KEY.test(kind.name) || !title(kind.title)) {
     throw new TypeError('A record kind needs a valid name and title.');
   }
   validateFields(kind.fields);
-  if (kind.latestBy !== undefined && (!Object.hasOwn(kind.fields, kind.latestBy) || kind.fields[kind.latestBy]?.type !== 'id')) {
+  if (kind.latestBy !== undefined && (typeof kind.latestBy !== 'string' || !Object.hasOwn(kind.fields, kind.latestBy) || kind.fields[kind.latestBy]?.type !== 'id')) {
     throw new TypeError('latestBy must name a declared id field.');
   }
   validateFailure(kind);

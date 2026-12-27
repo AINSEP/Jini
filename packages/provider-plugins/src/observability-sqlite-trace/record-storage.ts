@@ -38,16 +38,21 @@ async function definition(db: SqliteTraceDatabase, kind: RecordKind): Promise<vo
 function requireAdditions(prior: RecordKind, next: RecordKind): void {
   for (const [name, old] of Object.entries(prior.fields)) {
     const field = Object.hasOwn(next.fields, name) ? next.fields[name] : undefined;
+    const label = `Record kind ${prior.name}`;
     // Reinterpreting a stored value would require rewriting history.
-    if (!field || field.type !== old.type) throw new TypeError(`Record kind ${prior.name} changed type or removed field ${name}.`);
-    if (old.type === 'number' && field.type === 'number' && old.unit !== field.unit) {
-      throw new TypeError(`Record kind ${prior.name} changed unit of field ${name}.`);
-    }
-    if (old.type === 'oneOf' && field.type === 'oneOf' && old.values.some(value => !field.values.includes(value))) {
-      throw new TypeError(`Record kind ${prior.name} removed a choice from field ${name}.`);
-    }
+    if (!field || field.type !== old.type) throw new TypeError(`${label} changed type or removed field ${name}.`);
+    requireFieldMetadata(old, field, label, name);
   }
   if (prior.latestBy !== next.latestBy) throw new TypeError(`Record kind ${prior.name} changed latestBy.`);
+}
+
+function requireFieldMetadata(old: RecordKind['fields'][string], field: RecordKind['fields'][string], label: string, name: string) {
+  if (old.type === 'number' && field.type === 'number' && old.unit !== field.unit) {
+    throw new TypeError(`${label} changed unit of field ${name}.`);
+  }
+  if (old.type === 'oneOf' && field.type === 'oneOf' && old.values.some(value => !field.values.includes(value))) {
+    throw new TypeError(`${label} removed a choice from field ${name}.`);
+  }
 }
 
 async function sizeTriggers(db: SqliteTraceDatabase): Promise<void> {

@@ -45,6 +45,11 @@ const STANDALONE = `NOT EXISTS (SELECT 1 FROM runs owner WHERE owner.app = local
     AND NOT EXISTS (SELECT 1 FROM spans active WHERE active.app = local.app AND active.scenario = local.scenario
       AND active."commit" = local."commit" AND active.trace_id = local.trace_id AND active.ended_at IS NULL)`;
 
+// The newest incidents keep a bounded reserve even when the fixed overhead exceeds the budget.
+const RESERVED_ERRORS = `(${STANDALONE}) AND local.rowid NOT IN (
+  SELECT rowid FROM errors ORDER BY occurred_at DESC, rowid DESC LIMIT 32
+)`;
+
 interface Batch {
   db: SqliteTraceDatabase;
   /** The one tag tuple this pass may remove rows of; empty when it trims every tuple in the file. */
@@ -57,6 +62,7 @@ interface Batch {
   extra: readonly ExtraTraceTable[];
   closedChildren: string;
   includeStandalone: boolean;
+  reserveErrors?: boolean;
   pressureBatchSize: number;
   /** The file has `trace_counters`; one pruned before any migration does not. */
   counted: boolean;
@@ -71,16 +77,17 @@ interface Candidate {
   readonly at: number;
 }
 
-function source({ closedChildren, extra }: Batch, table: string) {
+function source({ closedChildren, extra, reserveErrors }: Batch, table: string) {
   if (table === 'runs') {
     return { time: SOURCE_TIMES.runs, rowid: 'rowid', key: 'trace_id', from: 'runs', eligible: closedChildren };
   }
+  const eligible = reserveErrors && table === 'errors' ? RESERVED_ERRORS : STANDALONE;
   const registered = extra.find(entry => entry.table === table);
   const signalTime = registered ? `"${registered.time}"` : SIGNAL_TIMES[table];
   return {
     time: signalTime ?? SOURCE_TIMES[table], rowid: 'local.rowid', key: 'local.rowid', from: `${table} local`,
     // A signal row stands alone: several of these tables name no trace.
-    eligible: signalTime === undefined ? STANDALONE : '1',
+    eligible: signalTime === undefined ? eligible : '1',
   };
 }
 
@@ -208,9 +215,7 @@ async function retentionCandidates(input: Batch): Promise<Candidate[]> {
 function includeCurrentErrors(input: Batch, rows: Candidate[]): Candidate[] | Promise<Candidate[]> {
   // A bounded scan may have more ordinary records farther along its cursor.
   if (!input.includeStandalone || !input.pressure || rows.length > 0 || input.scan.more) return rows;
-  // A declared-record file reserves incident space even when fixed SQLite pages alone exceed the limit.
-  if (input.extra.length > 0) return rows;
-  return oldestOf(input, 'errors', scanEnd(input));
+  return oldestOf({ ...input, reserveErrors: input.extra.length > 0 }, 'errors', scanEnd(input));
 }
 
 // An expired batch never consumes younger rows until the host measures its effect.
@@ -411,7 +416,7 @@ async function pruneBatch(pass: Pass, progress: Progress): Promise<boolean> {
   const { selected, pressure } = await planBatch(batch);
   if (!selected.length && !batch.counted) return !batch.scan.more;
   const expiredIndex = batch.counted && await prepareExpiredTrim(pass.db, BATCH_SIZE);
-  const deleted = await pass.db.transaction({ work: () => deleteSelected({ ...batch, pressure }, selected, expiredIndex) });
+  const deleted = await pass.db.transaction({ work: () => deleteSelected({ ...batch, pressure, reserveErrors: pressure && batch.extra.length > 0 }, selected, expiredIndex) });
   if (selected.length === 0) return !deleted.pending && !batch.scan.more;
   const removed = deleted.removed + deleted.childrenRemoved;
   progress.removed += removed;

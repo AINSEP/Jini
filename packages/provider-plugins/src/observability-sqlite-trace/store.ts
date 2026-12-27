@@ -454,36 +454,19 @@ function recordBudget(options: DatabaseOptions): number {
   return options.recordingSettings?.().maxBytes ?? options.retention?.maxBytes ?? defaultTraceRetention.maxBytes;
 }
 
-export function createSqliteTraceStore(required: DatabaseOptions & {
-  tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
-  recordAiCost?: boolean | undefined;
-  recordKinds?: readonly RecordKind[] | undefined;
-  /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
-   * stack. `'type'` keeps the type, code and location only. */
-  errorText?: TraceErrorText | undefined;
-  /** The user's home folder, hidden in stored error messages and stacks. */
-  homeDir?: string | undefined;
-  /** The application's own folder. A saved crash keeps code locations relative to it, and only file
-   * names for code outside it. */
-  appRoot?: string | undefined;
-  /** Errors from these origins arrive with no usable code locations, so they group by operation. */
-  minifiedOrigins?: readonly ErrorOrigin[] | undefined;
-}, optional: StoreExtras = {}): LocalTraceStore {
-  const kinds = prepareRecordKinds(required.recordKinds ?? []);
-  const capture = () => {
-    // A configured window wins over a static setting and expires on wall time without a timer.
-    if (required.recordingSettings) return required.recordingSettings().captureUntil > Date.now() ? 'full' : 'metadata';
-    return required.capture ?? 'metadata';
-  };
-  const secrets = [...(required.exactSecrets ?? [])];
-  const errorText = appliedErrorText({ errorText: required.errorText });
-  const settings = { tags: { ...required.tags }, capture: capture(), errorText, secrets, homeDir: required.homeDir, recordAiCost: required.recordAiCost === true };
-  const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
-  const ids = createTraceIdentifiers(settings);
-  const evidence = createEvidenceMasking(settings.tags);
-  const launch = optional.launch === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, optional.launch);
+function activeCapture(required: Pick<DatabaseOptions, 'recordingSettings'> & { capture?: AiContentCapture }): AiContentCapture {
+  // A configured window wins over a static setting and expires on wall time without a timer.
+  if (required.recordingSettings) return required.recordingSettings().captureUntil > Date.now() ? 'full' : 'metadata';
+  return required.capture ?? 'metadata';
+}
+
+function localWriteQueue(required: DatabaseOptions & { tags: SqliteTraceTags }, {
+  optional, report, shutdown, launch, kinds,
+}: {
+  optional: StoreExtras; report: FailureReporter; shutdown: () => void; launch: LaunchRecorder | undefined; kinds: readonly RecordKind[];
+}) {
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
-    tags: settings.tags, retention: required.recordingSettings ?? (() => required.retention!),
+    tags: required.tags, retention: required.recordingSettings ?? (() => required.retention!),
     alsoPrune: agePrune,
     serialize: work => schedule(required.open, work), report,
   });
@@ -500,14 +483,51 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     report,
     shutdown,
   });
+  return { queue, maintenance };
+}
+
+type StoreOptions = DatabaseOptions & {
+  tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
+  recordAiCost?: boolean | undefined;
+  recordKinds?: readonly RecordKind[] | undefined;
+  /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
+   * stack. `'type'` keeps the type, code and location only. */
+  errorText?: TraceErrorText | undefined;
+  /** The user's home folder, hidden in stored error messages and stacks. */
+  homeDir?: string | undefined;
+  /** The application's own folder. A saved crash keeps code locations relative to it, and only file
+   * names for code outside it. */
+  appRoot?: string | undefined;
+  /** Errors from these origins arrive with no usable code locations, so they group by operation. */
+  minifiedOrigins?: readonly ErrorOrigin[] | undefined;
+};
+
+function recordingMetadata(required: StoreOptions, launchOptions: StoreExtras['launch']) {
+  const capture = () => activeCapture(required);
+  const secrets = [...(required.exactSecrets ?? [])];
+  const errorText = appliedErrorText({ errorText: required.errorText });
+  const settings = { tags: { ...required.tags }, capture: capture(), errorText, secrets,
+    homeDir: required.homeDir, recordAiCost: required.recordAiCost === true };
+  const launch = launchOptions === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, launchOptions);
+  const launchId = launchOptions === undefined ? null : currentLaunchId();
+  const signalSettings = { ...settings, launchId, get capture() { return capture(); } };
+  const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
+  return { settings, signalSettings, factSettings, launch, launchId, version: launchOptions?.appVersion ?? null };
+}
+
+/** Opens on first use and serializes writes through one queue. Recording failures stay in diagnostics. */
+export function createSqliteTraceStore(required: StoreOptions, optional: StoreExtras = {}): LocalTraceStore {
+  const kinds = prepareRecordKinds(required.recordKinds ?? []);
+  const { settings, signalSettings, factSettings, launch, launchId, version } = recordingMetadata(required, optional.launch);
+  const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
+  const ids = createTraceIdentifiers(settings);
+  const evidence = createEvidenceMasking(settings.tags);
+  const { queue, maintenance } = localWriteQueue(required, { optional, report, shutdown, launch, kinds });
   const admit = admitIdentifiers(report, queue.countLost);
   const recordSample = sampleRecorder({ queue, settings, evidence });
   const sampler = openSampler(optional.resourceSampling, {
     record: recordSample, onFailure: optional.onFailure,
   });
-  const launchId = optional.launch === undefined ? null : currentLaunchId();
-  const signalSettings = { ...settings, launchId, get capture() { return capture(); } };
-  const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
   const writeError = admit((input: TraceErrorRecord) => ids.error(ownErrorId(input)),
     errorRecorder({ queue, settings, factSettings, evidence }));
   launch?.start(queue.write);
@@ -518,16 +538,16 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     queue, settings: signalSettings, normalize: ids.signal, evidence, report, imported: optional.onCrashImported,
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
-  const records = kinds.length ? recordWriter({ queue, evidence, tags: settings.tags, secrets, launchId,
-    version: optional.launch?.appVersion ?? null, kinds, maxBytes: () => recordBudget(required) }) : undefined;
+  const records = kinds.length ? recordWriter({ queue, evidence, tags: settings.tags, secrets: settings.secrets, launchId,
+    version, kinds, maxBytes: () => recordBudget(required) }) : undefined;
   const local: LocalTraceStore = {
     ...(records === undefined ? {} : { records }),
     ...(fatal === undefined ? {} : { fatal }),
     signals,
     productAnalytics: createLocalProductAnalytics({ queue, tags: settings.tags, launchId }),
     ...(sampler === undefined ? {} : { samplesResources: true as const }),
-    get capture() { return capture(); },
-    errorText,
+    get capture() { return signalSettings.capture; },
+    errorText: settings.errorText,
     tags: settings.tags,
     ...aiRecordingPorts({ queue, settings: signalSettings, sampler, ids, admit, report, evidence }),
     ...spanPorts({ queue, settings, ids, admit, evidence }),
