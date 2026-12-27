@@ -3848,6 +3848,10 @@
     {
       "id": "bb54c1317c26",
       "reason": "Browser registration no longer needs opt-in. Host attachment of the relay remains explicit."
+    },
+    {
+      "id": "2c491ef39a9a",
+      "reason": "A bare terminal registration still denies access. The replacement documents that hosts can now bind the shared user preference as well as supply a policy."
     }
   ]
 }
