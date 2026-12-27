@@ -5,14 +5,14 @@ import { InMemoryMcpSession } from "../testing/adapter.memory.js";
 import { DEFAULT_APPROVAL_CARDS } from "@jini-ai/core/settings";
 import { buildFederatedMcpRegistrations, federateSession, type FederationDeps } from "../registrations.js";
 
-async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean> | undefined, allow = true, deps?: Partial<FederationDeps>) {
+async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean> | undefined, allow = true, deps?: Partial<FederationDeps>, reviewedReadsOnly = true) {
   const session = new InMemoryMcpSession({ tools: [{name, inputSchema: {type: "object"}, ...(annotations ? {annotations} : {})}] });
   const cards: string[] = [];
   const destructive: boolean[] = [];
   const {registrations} = await federateSession({session, nativeToolIds: new Set(), config: {
     connectionId: "service", label: "Service", allowedToolNames: [name], writeAllowedToolNames: [name],
     maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100,
-  }, buildRegistrations: input => buildFederatedMcpRegistrations(input, { reviewedReadsOnly: true }), deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: testPermissionGate({ authorize: async () => ({allowed: allow, reason: allow ? "matched" : "not authorized"}), scope: "workspace" }), scope: "workspace", confirmCall: async ({ context: _ctx, request }) => {cards.push(request.remoteName); destructive.push(request.destructive); return {confirmed: false, result: {cancelled: true}};}, ...deps }});
+  }, buildRegistrations: input => buildFederatedMcpRegistrations(input, { reviewedReadsOnly }), deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: testPermissionGate({ authorize: async () => ({allowed: allow, reason: allow ? "matched" : "not authorized"}), scope: "workspace" }), scope: "workspace", confirmCall: async ({ context: _ctx, request }) => {cards.push(request.remoteName); destructive.push(request.destructive); return {confirmed: false, result: {cancelled: true}};}, ...deps }});
   const result = await registrations[0]!.handler({executionId: "execution", run: {id: "run"}, principal: {id: "owner"}, input, signal: new AbortController().signal});
   return {session, cards, destructive, result};
 }
@@ -115,4 +115,14 @@ test("the host can tighten the card policy but cannot waive an enabled category"
   const outbound = await run("publish_post", {}, { readOnlyHint: true }, true, { hostConfirmation: () => "none" });
   assert.deepEqual(ordinary.cards, ["create_project"]);
   assert.deepEqual(outbound.cards, ["publish_post"]);
+});
+
+test.each([false, true])("unknown connected calls retain the prior card policy (%s)", async reviewedReadsOnly => {
+  let deep: Record<string, unknown> = {};
+  for (let i = 0; i < 8; i++) deep = { next: deep };
+  for (const [name, args] of [["opaque", {}], ["update_record", deep]] as const) {
+    const result = await run(name, args, undefined, true, undefined, reviewedReadsOnly);
+    assert.deepEqual(result.cards, reviewedReadsOnly ? [name] : []);
+    assert.equal(result.session.calls.length, reviewedReadsOnly ? 0 : 1);
+  }
 });

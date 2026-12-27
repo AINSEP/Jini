@@ -30,8 +30,9 @@ test("one disabled category does not waive another in the same call", () => {
   expect(risk).toEqual({ confirmation: "confirm", reason: "outbound", actions: ["send_email"], spends: false, unreadable: false });
 });
 
-test("unknown effects remain gated even with the ordinary switch off", () => {
-  expect(classifyToolCallApproval({ toolName: "opaque", args: {} })).toMatchObject({ confirmation: "confirm", reason: "unknown" });
+test("unknown effects only keep previously required cards", () => {
+  expect(classifyToolCallApproval({ toolName: "opaque", args: {} })).toMatchObject({ confirmation: "none", reason: null });
+  expect(classifyToolCallApproval({ toolName: "opaque", args: {}, priorUnknownApproval: "all" })).toMatchObject({ confirmation: "confirm", reason: "unknown" });
   expect(classifyToolCallApproval({ toolName: "update_record", args: {}, effect: "unknown" })).toMatchObject({ confirmation: "confirm", reason: "unknown" });
 });
 
@@ -49,3 +50,12 @@ test.each(["get_transfer_status", "list_posts", "create_post_draft", "update_pos
   "%s runs without a card with default settings", toolName => {
     expect(classifyToolCallApproval({ toolName, args: {} }).confirmation).toBe("none");
   });
+
+test("unreadable input alone preserves the existing surface policy", () => {
+  let args: Record<string, unknown> = {};
+  for (let i = 0; i < 8; i++) args = { next: args };
+  const call = { toolName: "execute_tool", args } as const;
+  expect(classifyToolCallApproval(call)).toMatchObject({ unreadable: true, confirmation: "none" });
+  expect(classifyToolCallApproval({ ...call, priorUnknownApproval: "executor-depth" })).toMatchObject({ unreadable: true, confirmation: "confirm", reason: "unknown" });
+  expect(classifyToolCallApproval({ ...call, toolName: "send_email" })).toMatchObject({ unreadable: true, confirmation: "confirm", reason: "outbound" });
+});

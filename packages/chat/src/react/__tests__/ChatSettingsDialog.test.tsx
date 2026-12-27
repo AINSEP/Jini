@@ -340,6 +340,8 @@ describe('host extras in the Display tab', () => {
     expect(screen.queryByRole('group', { name: 'Chat history' })).toBeNull();
     screen.getByRole('tab', { name: 'Display' }).focus();
     await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Approval cards' })).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('tab', { name: 'Agent behavior' }).getAttribute('aria-selected')).toBe('true');
     const panel = screen.getByRole('tabpanel');
     const group = within(panel).getByRole('group', { name: 'Chat history' });

@@ -1,5 +1,6 @@
 import { DEFAULT_APPROVAL_CARDS, type ReadApprovalCards } from '@jini-ai/core/settings';
-import { authorizeToolInvocation, createToolRegistry, type LegacyToolAuthorizeFn, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
+import { authorizeToolInvocation } from '@jini-ai/core/composition';
+import { createToolRegistry, type LegacyToolAuthorizeFn, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { buildPluginContributionToolRegistrations, createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
 import { expect, it, vi } from 'vitest';
 import { createIssuedTokenMemories } from '../../lifecycle/tools/capabilities.js';

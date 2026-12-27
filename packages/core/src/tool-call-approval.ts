@@ -14,6 +14,8 @@ interface Call {
   readonly annotations?: { readonly readOnlyHint?: boolean | undefined; readonly destructiveHint?: boolean | undefined } | undefined;
   readonly effect?: Effect | undefined;
   readonly settings?: ApprovalCardsSettings | undefined;
+  /** Keep an unknown-effect card only when this call path previously required one. */
+  readonly priorUnknownApproval?: "all" | "executor-depth" | undefined;
   /** Browser adapters may supply a summary or a previously observed label for the action target. */
   readonly browser?: { readonly actionHints?: readonly string[] | undefined } | undefined;
 }
@@ -31,7 +33,7 @@ const removal = { confirmation: "confirm-destructive", reason: "deletion" } as c
 const card = (reason: Reason): Decision => ({ confirmation: "confirm", reason });
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
-const READ = words("get list read search describe find fetch lookup show view check count inspect preview estimate quote");
+const READ = words("get list read search describe find fetch lookup show view check count inspect preview estimate quote report");
 const ORDINARY_WRITE = words("add append cancel clear copy create edit export format generate import move rename render reorder save set sync update upsert");
 const SPEND = words("pay payment payout charge buy purchase checkout refund transfer");
 const NON_ACTION_NOUN_PREFIX = words("add archive cancel clear copy delete drop edit export format generate import move purge remove rename render restore save tombstone truncate unpublish update upsert");
@@ -53,7 +55,9 @@ const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|syste
 const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
 const READ_ACTION = /^(?:get|list|read|search|describe)_/;
 const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
-const ACCESS_CHANGE = /^(?:(?:sign|log)_(?:in|out)|signin|signout|login|logout|share|unshare|(?:grant|revoke|set|update|edit|change|add|remove|assign|share|unshare|reset|rotate|connect|disconnect|link|unlink)_(?:[a-z0-9]+_)*(?:access|permissions?|roles?|credentials?|password|account|api_key|protected_settings))(?:_|$)/;
+const ACCESS_VERBS = words("grant revoke set update edit change add remove assign reset rotate connect disconnect link unlink");
+const ACCESS_OBJECTS = words("access permission permissions role roles credentials password account");
+const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
 const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
 const PERMANENT_REMOVAL_ACTION = /(?:^|_)(?:delete|purge|drop|destroy|truncate|remove|revoke)(?:_|$)/;
@@ -123,8 +127,21 @@ function nameDecisions(parts: readonly string[], args: unknown, destructive: boo
   return decisions;
 }
 
-const accessAt = (parts: readonly string[], index: number): boolean => ACCESS_CHANGE.test(parts.slice(index).join("_"));
-const outwardAt = (parts: readonly string[], index: number): boolean => SEND.has(parts[index]!) || postsAt(parts, index);
+function accessAt(parts: readonly string[], index: number): boolean {
+  const verb = parts[index]!;
+  if (SIGN_IN.has(verb) || verb === "share" || verb === "unshare") return true;
+  // Sign in and log out have both one-word and two-word spellings.
+  if (verb === "sign" || verb === "log") return ["in", "out"].includes(parts[index + 1]!);
+  if (!ACCESS_VERBS.has(verb)) return false;
+  const target = parts.slice(index + 1);
+  return target.some(part => ACCESS_OBJECTS.has(part)) || /(?:^|_)(?:api_key|protected_settings)(?:_|$)/.test(target.join("_"));
+}
+function outwardAt(parts: readonly string[], index: number): boolean {
+  const part = parts[index]!;
+  // A broadcast can be a draft or a stored resource until a delivery action is named.
+  if (part === "broadcast" && (parts[index - 1] === "create" || NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!))) return false;
+  return SEND.has(part) || postsAt(parts, index);
+}
 
 function namesAction(key: string, value: unknown): value is string {
   if (typeof value !== "string" || !ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
@@ -175,19 +192,26 @@ function isOrdinary(parts: readonly string[], args: unknown): boolean {
     legacyNameDecision(parts.join("_"), args, false)?.confirmation === "none";
 }
 
-function namedDecisions(action: string, args: unknown): Decision[] {
+function namedDecisions(action: string, call: Call): Decision[] {
   const parts = nameParts(action);
-  const decisions = nameDecisions(parts, args, false);
+  const decisions = nameDecisions(parts, call.args, false);
   // Dispatching a named action is only understood if the name conveys its effect.
-  return decisions.length > 0 || isOrdinary(parts, args) ? decisions : [card("unknown")];
+  if (decisions.length > 0) return decisions;
+  if (parts.some(part => READ.has(part))) return [direct];
+  if (isOrdinary(parts, call.args)) return [card("toolChanges")];
+  return [unknownDecision(call)];
 }
 
-function fallbackDecision(call: Call, parts: readonly string[], hasNamedAction: boolean): Decision {
+function unknownDecision(call: Call): Decision {
+  return call.priorUnknownApproval === "all" ? card("unknown") : direct;
+}
+
+function fallbackDecision(call: Call, parts: readonly string[]): Decision {
   if (call.browser) return call.effect === "read" ? direct : card("browserActions");
   // A reviewed read or a normal read verb does not count as an ordinary write.
   if (call.effect === "read" || call.annotations?.readOnlyHint === true || parts.some(part => READ.has(part))) return direct;
-  if (documentedEffect(call, parts) || isOrdinary(parts, call.args) || hasNamedAction) return card("toolChanges");
-  return card("unknown");
+  if (documentedEffect(call, parts) || isOrdinary(parts, call.args)) return card("toolChanges");
+  return unknownDecision(call);
 }
 
 function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsSettings): Decision {
@@ -200,8 +224,8 @@ function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsS
   return answer;
 }
 
-function nestedActionDecisions(named: readonly string[], args: unknown) {
-  return named.map(action => ({ action, decisions: namedDecisions(action, args) }));
+function nestedActionDecisions(named: readonly string[], call: Call) {
+  return named.map(action => ({ action, decisions: namedDecisions(action, call) }));
 }
 
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
@@ -214,6 +238,10 @@ function callDecisions(call: Call, parts: readonly string[], nested: readonly { 
   return decisions;
 }
 
+function priorDepthApproval(call: Call, executor: boolean): boolean {
+  return call.priorUnknownApproval === "all" || (executor && call.priorUnknownApproval === "executor-depth");
+}
+
 /**
  * Returns the card strength and reason for a call. A locally declared destructive or monetary
  * effect always needs approval. Remote hints and ordinary declarations never override a protected
@@ -222,13 +250,14 @@ function callDecisions(call: Call, parts: readonly string[], nested: readonly { 
  */
 export function classifyToolCallApproval(call: Call): Risk {
   const parts = nameParts(call.toolName);
-  const executor = parts.some(part => EXECUTOR.has(part));
+  const executor = !call.browser && parts.some(part => EXECUTOR.has(part));
   const { named, unreadable } = inspectArguments(call.args, executor);
-  const nested = nestedActionDecisions(named, call.args);
+  const nested = nestedActionDecisions(named, call);
   const decisions = callDecisions(call, parts, nested);
   // Only calls without a more specific category use the ordinary-action switches.
-  if (decisions.length === 0) decisions.push(fallbackDecision(call, parts, named.length > 0));
-  if (unreadable) decisions.push(card("unknown"));
+  if (decisions.length === 0) decisions.push(fallbackDecision(call, parts));
+  // Deep input retains a card only for legacy blanket gates or personal executors.
+  if (unreadable && priorDepthApproval(call, executor)) decisions.push(card("unknown"));
   const settings = call.settings ?? DEFAULT_APPROVAL_CARDS;
   const decision = activeDecision(decisions, settings);
   const actions = nested.filter(action => activeDecision(action.decisions, settings).confirmation !== "none").map(item => item.action);

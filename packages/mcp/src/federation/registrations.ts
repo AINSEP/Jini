@@ -216,7 +216,7 @@ function federatedResultForModel({ result, config, tool }: {
  * The one `ToolHandler` for an admitted federated tool: gate, ask, forward `tools/call`, and wrap
  * the result. This handler is the tool's single authorization evaluator.
  */
-function federatedToolHandler({ session, config, deps, tool, call, effect, browser }: {
+function federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval }: {
   session: McpSessionPort;
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
@@ -224,6 +224,7 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
   call: FederatedCallTarget;
   effect: "read" | "spends-money" | undefined;
   browser: boolean;
+  priorUnknownApproval: "all" | undefined;
 }): ToolHandler {
   return async (ctx, options = {}) => {
     await assertCallAllowed({ ctx, deps, config, call });
@@ -231,7 +232,7 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
     // Fixed ONCE, before any card is drawn: the frozen copy the human sees is the same object that
     // is sent, so nothing that happens to `ctx.input` while the card waits can change what runs.
     const args: Readonly<Record<string, unknown>> = deepFreeze(structuredClone(normalizeArguments(ctx.input)));
-    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, effect, browser });
+    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, effect, browser, priorUnknownApproval });
     if (declined) return declined;
 
     // Only plugin-provisioned connections get attachment metadata, and only after call approval.
@@ -323,13 +324,14 @@ export function buildFederatedMcpRegistrations(params: {
     };
 
     const effect = descriptor.sideEffects === "spends-money" ? "spends-money" : descriptor.readOnly ? "read" : undefined;
+    const priorUnknownApproval = reviewedReadsOnly && call.requiresWriteGrant && !browser ? "all" : undefined;
     return {
       descriptor,
       // Pass-through, matching `buildDomainRegistrations`'s identical choice and for the identical
       // §2 reason: the handler above IS this tool's one gate, and a `ToolPolicy` check would. See docs/decisions/DR-003-trusted-federation-composition.md.
       // be a second evaluator of the same rule.
       policy: { authorize: () => "allow" },
-      handler: federatedToolHandler({ session, config, deps, tool, call, effect: reviewedReadsOnly && call.requiresWriteGrant === true }),
+      handler: federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval }),
     };
   });
 
@@ -420,6 +422,10 @@ async function recheckAfterApproval(
   return { federated: { connectionId: required.config.connectionId, tool: required.call.remoteName }, ran: false, cancelled: false, reason: "abandoned" };
 }
 
+function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>, browser: boolean): boolean {
+  return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
+}
+
 /**
  * G3: the per-call human gate for protected or unknown actions, with any additional strictness
  * from the host's `hostConfirmation` policy. Write-shaped input names
@@ -432,7 +438,7 @@ async function recheckAfterApproval(
  *   nothing is sent.
  * @complexity O(1) plus the wait for the human.
  */
-async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser }: {
+async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;
   deps: FederationDeps;
   config: FederatedMcpConnectionConfig;
@@ -441,14 +447,16 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
   call: FederatedCallTarget;
   effect: "read" | "spends-money" | undefined;
   browser: boolean;
+  priorUnknownApproval: "all" | undefined;
 }): Promise<Record<string, unknown> | null> {
-  const { confirmation: required } = classifyToolCallApproval({
+  const risk = classifyToolCallApproval({
     toolName: tool.remoteName, annotations: tool.declaredAnnotations, args, effect,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
     browser: browser ? {} : undefined,
+    priorUnknownApproval,
   });
   const confirmation = strongestFederatedConfirmation({
-    required,
+    required: risk.confirmation,
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;
@@ -466,6 +474,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
+    ...(freshApprovalRequired(risk, browser) ? { requireFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,

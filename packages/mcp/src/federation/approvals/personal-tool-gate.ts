@@ -44,6 +44,19 @@ function refusalText(result: Readonly<Record<string, unknown>>): string {
 const decision = (outcome: FederatedCallConfirmationOutcome): PersonalToolDecision =>
   outcome.confirmed ? { approved: true } : { approved: false, reason: refusalText(outcome.result) };
 
+async function approvalRisk(call: PersonalToolCall, context: PersonalToolContext, readApprovalCards: ReadApprovalCards | undefined) {
+  const browser = call.browserOrigin !== undefined || call.browserAction !== undefined;
+  const risk = classifyToolCallApproval({
+    toolName: call.toolName, args: call.input, annotations: call.annotations,
+    settings: await readApprovalCards?.({ principalId: context.principalId }),
+    effect: call.browserAction?.readOnly ? "read" : undefined,
+    browser: browser ? { actionHints: call.browserAction?.actionHints } : undefined,
+    priorUnknownApproval: browser ? undefined : "executor-depth",
+  });
+  // A browser card, payment or unreadable call needs a fresh answer for this invocation.
+  return { risk, fresh: browser || risk.spends || risk.unreadable || risk.reason === "unknown" };
+}
+
 /**
  * Calls that do not spend, post, send or delete are approved without a card. "Allow for this chat"
  * comes from `options.approvals`; a payment, a permanent deletion or an executor input too deep to
@@ -57,19 +70,10 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
   const everyTime = createFederatedCallConfirmer(required, withoutMemory);
   return {
     async approve(call, context) {
-      const browser = call.browserOrigin !== undefined || call.browserAction !== undefined;
-      const risk = classifyToolCallApproval({
-        toolName: call.toolName, args: call.input, annotations: call.annotations,
-        settings: await required.readApprovalCards?.({ principalId: context.principalId }),
-        effect: call.browserAction?.readOnly ? "read" : undefined,
-        browser: browser ? { actionHints: call.browserAction?.actionHints } : undefined,
-      });
-      if (risk.confirmation === "none") return { approved: true };
-      // A browser card, payment or unreadable call needs a fresh answer for this invocation.
-      const requiresFreshApproval = browser || risk.spends || risk.reason === "unknown";
-      if (!requiresFreshApproval && context.preapproved?.()) return { approved: true };
-      // Only the adapter knows which site and turn the person approved.
-      const confirm = requiresFreshApproval ? everyTime : remembering;
+      const { risk, fresh } = await approvalRisk(call, context, required.readApprovalCards);
+      // A schedule's approval is only consulted when a card would otherwise show.
+      if (risk.confirmation === "none" || (!fresh && context.preapproved?.())) return { approved: true };
+      const confirm = fresh ? everyTime : remembering;
       return decision(await confirm({ context: await required.contextFor({ call, context }), request: confirmationRequest(call, risk) }));
     },
   };

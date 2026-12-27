@@ -1,6 +1,6 @@
 import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 
-const TARGET_ROW = /\b\[ref[=:]\s*(ref_\d+)\]/;
+const TARGET_ROW = /\[ref[=:]\s*(ref_\d+)\]/;
 const FIND_ROW = /^\s*(?:[-•*]\s*|\d+\.\s*)?(ref_\d+)\s*[:–-]\s*(.+)$/;
 const CONTROL_LABEL = /(?:^|\s)(?:button|link|menuitem|input|checkbox|switch|submit)\s+"([^"\r\n]+)"/i;
 const TEXT_LIMIT = 64_000;

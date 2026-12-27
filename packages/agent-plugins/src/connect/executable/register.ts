@@ -60,7 +60,7 @@ function withExecutableApproval(
     ...approved,
     async handler(ctx, options) {
       const settings = await readApprovalCards?.({ principalId: ctx.principal.id });
-      const { confirmation } = classifyToolCallApproval({ toolName: owner.name, args: ctx.input, effect, settings });
+      const { confirmation } = classifyToolCallApproval({ toolName: owner.name, args: ctx.input, effect, settings, priorUnknownApproval: "all" });
       const target = confirmation === 'none' ? registration : approved;
       return target.handler(ctx, options);
     },

@@ -212,7 +212,7 @@ function renderBehavior(vm: ReturnType<typeof useChatSettingsView>) {
 /** A host setting saved through its own port, with that port's save error under it. */
 function renderPortSwitch(view: {
   label: string; checked: boolean; disabled: boolean; descriptionId: string; error: string | null;
-  description?: string; tooltip?: string; busyLabel?: string | undefined; onCheckedChange: (input: { checked: boolean }) => void;
+  description?: string | undefined; tooltip?: string; busyLabel?: string | undefined; onCheckedChange: (input: { checked: boolean }) => void;
 }, handle?: string) {
   return <div>
     <SettingSwitch handle={handle} label={view.label} checked={view.checked} disabled={view.disabled}

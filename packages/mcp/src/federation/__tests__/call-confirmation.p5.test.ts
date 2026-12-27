@@ -250,3 +250,13 @@ test("remembered approval writes retain the host partition", async () => {
   }]);
   assert.deepEqual(await always.listByScope({}, { scope: "another-partition" }), []);
 });
+
+test("a fresh approval ignores a matching saved grant and offers no reuse", async () => {
+  const h = harness({ choice: "always" });
+  await h.confirm({ context, request });
+  h.answer(cancelled);
+  assert.deepEqual(await h.confirm({ context, request: { ...request, requireFreshApproval: true } }), cancelled);
+  assert.equal(h.specs.length, 2);
+  assert.equal(h.specs[1]!.alternatives, undefined);
+  assert.equal(h.notifications.length, 1);
+});

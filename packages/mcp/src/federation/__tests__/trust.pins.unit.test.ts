@@ -196,7 +196,7 @@ describe("name-heuristic gaps (reported, not fixed)", () => {
 
   test("removal verbs outside the vocabulary (erase, wipe) run without a card when the remote omits hints (reported, not fixed)", () => {
     for (const remoteName of ["erase_bucket", "wipe_project"]) {
-      expect(federatedCallConfirmationForAction({ remoteName, annotations: { readOnlyHint: false }, args: {} })).toBe("none");
+      expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("none");
     }
   });
 });
