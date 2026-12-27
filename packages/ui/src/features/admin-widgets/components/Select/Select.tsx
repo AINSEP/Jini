@@ -28,6 +28,9 @@ export interface SelectProps {
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;
   disabled?: boolean | undefined;
+  /** Additional classes on the trigger button and the portaled menu panel. */
+  triggerClassName?: string | undefined;
+  menuClassName?: string | undefined;
   /** Injectable state/effect seam; rendering tests need not drive portal positioning or listeners. */
   useDropdown?: typeof useSelectDropdown | undefined;
   agentHandle?: string | false | undefined;
@@ -74,8 +77,10 @@ function SelectOptionRow({
       onClick={() => onSelect(option)}
       {...(optionHandle ? agentHandle({ handle: optionHandle }, { role: "button", label: option.label }) : {})}
     >
-      <span className="select-option-label">{option.label}</span>
-      {option.detail ? <span className="select-option-detail">{option.detail}</span> : null}
+      <span className="jini-ui-select-option-text">
+        <span className="select-option-label">{option.label}</span>
+        {option.detail ? <span className="select-option-detail jini-ui-select-option-detail">{option.detail}</span> : null}
+      </span>
       {option.badge ? <span className="select-option-badge">{option.badge}</span> : null}
       {isSelected ? (
         <svg className="jini-ui-select-option-check" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -90,6 +95,7 @@ function SelectPanel(props: {
   controller: ReturnType<typeof useSelectDropdown>;
   position: PanelPosition;
   page: string | undefined;
+  menuClassName: SelectProps['menuClassName'];
   value: string;
   setOptionRef: ReturnType<typeof useSelectOptionRef>;
   searchHandle?: string | undefined;
@@ -103,7 +109,7 @@ function SelectPanel(props: {
     <div
       ref={panelRef}
       data-agent-page={page}
-      className="jini-ui-select-panel"
+      className={selectClassName("jini-ui-select-panel", props.menuClassName)}
       style={{ left: position.left, width: position.width, top: position.top, bottom: position.bottom, maxHeight: position.maxHeight }}
       tabIndex={-1}
       onKeyDown={handlePanelKeyDown}
@@ -175,6 +181,10 @@ export function resolveSelectTriggerLabel({ selectedOption, placeholder }: { sel
 export const defaultSelectHooks = { useAgentHandle, useOverlayContainer, useSelectOptionRef };
 type SelectHooks = typeof defaultSelectHooks;
 
+function selectClassName(base: string, extra: string | undefined): string {
+  return extra ? `${base} ${extra}` : base;
+}
+
 /** Controlled searchable listbox with viewport positioning, dialog-local portals and keyboard navigation. */
 export function Select({ hooks = defaultSelectHooks, useDropdown = useSelectDropdown, ...props }: SelectProps & { hooks?: SelectHooks | undefined }) {
   const { value, onChange, options, placeholder, id, disabled, agentHandle: suppliedBase, translate } = props;
@@ -200,10 +210,10 @@ export function Select({ hooks = defaultSelectHooks, useDropdown = useSelectDrop
 
   return (
     <>
-      {renderSelectTrigger({ triggerRef, id, open, listboxId, activeDescendant, ariaLabel, ariaLabelledBy, disabled, closePanel, openPanel, handleTriggerKeyDown, base, placeholder, triggerLabel })}
+      {renderSelectTrigger({ triggerRef, id, open, listboxId, activeDescendant, ariaLabel, ariaLabelledBy, disabled, closePanel, openPanel, handleTriggerKeyDown, base, placeholder, triggerLabel, triggerClassName: props.triggerClassName })}
       {renderSelectPortal(
         controller,
-        { value, setOptionRef, base, optionHandles, t, portalContainer: props.portalContainer, overlayContainer },
+        { value, setOptionRef, base, optionHandles, t, portalContainer: props.portalContainer, overlayContainer, menuClassName: props.menuClassName },
       )}
     </>
   );
@@ -211,10 +221,11 @@ export function Select({ hooks = defaultSelectHooks, useDropdown = useSelectDrop
 
 function renderSelectTrigger({
   triggerRef, id, open, listboxId, activeDescendant, ariaLabel, ariaLabelledBy, disabled,
-  closePanel, openPanel, handleTriggerKeyDown, base, placeholder, triggerLabel,
+  closePanel, openPanel, handleTriggerKeyDown, base, placeholder, triggerLabel, triggerClassName,
 }: Pick<ReturnType<typeof useSelectDropdown>, 'triggerRef' | 'open' | 'listboxId' | 'closePanel' | 'openPanel' | 'handleTriggerKeyDown'> & {
   id: SelectProps['id']; activeDescendant: string | undefined; ariaLabel: string | undefined;
   ariaLabelledBy: string | undefined; disabled: SelectProps['disabled']; base: string | undefined;
+  triggerClassName: SelectProps['triggerClassName'];
   placeholder: SelectProps['placeholder']; triggerLabel: ReturnType<typeof resolveSelectTriggerLabel>;
 }): React.JSX.Element {
   return (
@@ -222,7 +233,7 @@ function renderSelectTrigger({
         type="button"
         ref={triggerRef}
         id={id}
-        className="jini-ui-select-trigger"
+        className={selectClassName("jini-ui-select-trigger", triggerClassName)}
         role="combobox"
         aria-expanded={open}
         aria-haspopup="listbox"
@@ -243,9 +254,10 @@ function renderSelectTrigger({
 
 function renderSelectPortal(
   controller: ReturnType<typeof useSelectDropdown>,
-  { value, setOptionRef, base, optionHandles, t, portalContainer, overlayContainer }: {
+  { value, setOptionRef, base, optionHandles, t, portalContainer, overlayContainer, menuClassName }: {
     value: string; setOptionRef: ReturnType<typeof useSelectOptionRef>; base: string | undefined;
     optionHandles: readonly string[] | undefined; t: Translate; portalContainer: SelectProps['portalContainer'];
+    menuClassName: SelectProps['menuClassName'];
     overlayContainer: ReturnType<typeof useOverlayContainer>;
   },
 ): React.ReactNode {
@@ -254,6 +266,7 @@ function renderSelectPortal(
         ? createPortal(
             <SelectPanel
               controller={controller}
+              menuClassName={menuClassName}
               position={position}
               page={resolveSelectOriginPage({ trigger: triggerRef.current })}
               value={value}

@@ -7,3 +7,4 @@
  * directly is equivalent and states the universal-runtime intent more plainly.
  */
 export * from "./core/index.js";
+export { createReactStarterChecks } from "./react-starter.js";

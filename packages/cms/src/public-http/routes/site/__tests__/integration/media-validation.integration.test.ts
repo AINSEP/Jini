@@ -187,7 +187,7 @@ it('writes a non-cacheable 410 for a gone rendition', async () => {
 });
 
 it.each([
-  { error: new ImageTransformUnavailableError({ message: 'image codec unavailable' }), status: 503, message: 'Image resizing is unavailable on this server. Try the original image. (error ERR-1111-1111-1111-0001)', headers: { 'Cache-Control': 'no-store' }, recorded: 1 },
+  { error: new ImageTransformUnavailableError({ message: 'image codec unavailable' }), status: 503, message: 'Image resizing is unavailable. Reload the page or ask the site owner to check image processing. (error ERR-1111-1111-1111-0001)', headers: { 'Cache-Control': 'no-store' }, recorded: 1 },
   { error: new ImageSourceCorruptError({ message: 'private decoder detail' }), status: 422, message: 'source image could not be processed', headers: { 'Cache-Control': 'no-store' }, recorded: 0 },
   { error: new Error('private storage detail'), status: 500, message: 'internal error', headers: {}, recorded: 0 },
 ])('maps a rendition failure to a $status response', async ({ error, status, message, headers, recorded }) => {
