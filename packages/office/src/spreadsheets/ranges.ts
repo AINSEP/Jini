@@ -225,7 +225,7 @@ async function formatCells(content: WorkbookContent, patch: FormatPatch) {
   if (repainting) repaint(staged, tab.name, area, patch.copyFrom === undefined ? undefined : bounds(patch.copyFrom));
   if (numbering) staged.workbook = applyNumberFormat(staged.workbook, tab.name, area, numberPattern(patch));
   if (layout) applyLayout(staged, patch, tab.name, area);
-  if (patch.borders) applyBorders(staged, tab.name, { startRow: area.start.row, startColumn: area.start.column,
+  if (patch.borders) await applyBorders(staged, tab.name, { startRow: area.start.row, startColumn: area.start.column,
     endRow: area.end.row, endColumn: area.end.column }, patch.borders);
   content.workbook = staged.workbook;
   return content;

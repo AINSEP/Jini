@@ -77,9 +77,8 @@ describe('XLSX export of the new formatting', () => {
     const [south, totals] = workbook.worksheets;
     expect(south!.getCell('A1')).toMatchObject({ value: 25, font: { italic: true, name: 'Calibri' }, protection: { hidden: true } });
     expect(totals!.getCell('A1')).toMatchObject({ value: 12, font: { bold: true, name: 'Arial' }, protection: { locked: false } });
-    const parts = await xmlParts(bytes);
-    expect(parts[`xl/worksheets/sheet${south!.id}.xml`]).toMatch(/<sheetProtection[^>]*insertRows="0"/u);
-    expect(parts[`xl/worksheets/sheet${totals!.id}.xml`]).toMatch(/<sheetProtection[^>]*formatCells="0"/u);
+    expect(south!.model).toMatchObject({ sheetProtection: { sheet: true, insertRows: true, formatCells: undefined } });
+    expect(totals!.model).toMatchObject({ sheetProtection: { sheet: true, formatCells: true, insertRows: undefined } });
   });
 
   it('writes borders, text angle, tab color and hidden tabs, and reads them back', async () => {
