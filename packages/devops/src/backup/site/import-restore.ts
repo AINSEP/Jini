@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { ensureSiteCopyId } from "./site-copy-id.js";
+import { ensureSiteCopyId, isSiteCopyId } from "./site-copy-id.js";
 import path from "node:path";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import type { ImportedExtensionState } from "./import-plugin-state.js";
@@ -82,6 +82,12 @@ export interface ImportRestore<K> {
   stageVerifiedImport(required: { root: string; verified: VerifiedSiteImport }, optional?: Record<string, never>): void;
   restoreStagedImport(required: RestoreStagedImportRequest<K>, optional?: RestoreStagedImportOptions): Promise<void>;
   stagedImportWarnings(required: { root: string }, optional?: Record<string, never>): string[];
+}
+
+/** Read the identity saved by the verifier in the private stage. Old stages may lack it. */
+export function readStagedSiteCopyId({ root }: { root: string }): string | undefined {
+  const state = JSON.parse(fs.readFileSync(path.join(root, ".archive-state.json"), "utf8")) as ImportedExtensionState;
+  return isSiteCopyId(state.copyId) ? state.copyId : undefined;
 }
 
 function createImportStager<K>(host: Pick<ImportRestoreHost<K>, "archivePaths" | "inspectThemeManifests" | "writeExclusive">): ImportRestore<K>["stageVerifiedImport"] {

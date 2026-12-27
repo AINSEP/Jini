@@ -217,24 +217,31 @@ async function refuseBundle(
   if (refusal) throw new RouteRefusalError(refusal);
 }
 
+/** Stages a portable bundle through the same grant, schema and manual-send checks as a peer upload. */
+export async function stageAuthorizedPublishBundle({ input, deps, context, authorize }: {
+  input: { body: unknown; host: string | undefined };
+  deps: BundleCreateRouteDeps;
+  context: PublishRoutePrincipal | undefined;
+  authorize: Parameters<typeof authorizePublishContent>[0]["authorize"];
+}) {
+  await authorizePublishContent({ authorize, permission: "publish_content.apply" });
+  const principalId = principalOf({ context }).id;
+  const validated = validateBundleBody({ rawBody: input.body });
+  if ("error" in validated) rejectRoute({ status: 400, error: validated.error });
+  await refuseBundle({ deps, context, host: input.host, entities: validated.entities });
+  return stageBundle({
+    input: {
+      workspaceId: deps.workspaceId, sourcePrincipalId: principalId, artifactFormatVersion: validated.artifactFormatVersion,
+      hashVersion: validated.hashVersion, entities: validated.entities, blobManifest: validated.blobManifest,
+    },
+    deps: { repo: deps.bundleRepo, clock: deps.clock, idGen: deps.idGen },
+  });
+}
+
 /** `POST .../publish-content/bundles` — authorize, validate, the door checks, then stage (201). */
 export const bundleCreateRoute = defineJsonRoute<{ body: unknown; host: string | undefined }, { bundleId: string; expiresAt: string }, BundleCreateRouteDeps, PublishRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/publish-content/bundles",
   parse: (raw) => ok({ value: { body: raw.body, host: raw.facts?.host } }),
-  handle: async ({ input, deps, context, authorize }) => {
-    await authorizePublishContent({ authorize, permission: "publish_content.apply" });
-    const principalId = principalOf({ context }).id;
-    const validated = validateBundleBody({ rawBody: input.body });
-    if ("error" in validated) rejectRoute({ status: 400, error: validated.error });
-    await refuseBundle({ deps, context, host: input.host, entities: validated.entities });
-    const { bundleId, expiresAt } = await stageBundle({
-      input: {
-        workspaceId: deps.workspaceId, sourcePrincipalId: principalId, artifactFormatVersion: validated.artifactFormatVersion,
-        hashVersion: validated.hashVersion, entities: validated.entities, blobManifest: validated.blobManifest,
-      },
-      deps: { repo: deps.bundleRepo, clock: deps.clock, idGen: deps.idGen },
-    });
-    return ok({ value: { bundleId, expiresAt } });
-  },
+  handle: async args => ok({ value: await stageAuthorizedPublishBundle(args) }),
 }, { successStatus: 201 });
