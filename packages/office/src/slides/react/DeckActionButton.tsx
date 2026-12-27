@@ -12,7 +12,7 @@ export function DeckActionButton({ id, className, useDeckEditorHook = useDeckEdi
   const { IconButton } = ui;
   const disabled = !canRun(id);
   if (id === 'deleteDeck') {
-    return <DeckDeleteControl ui={ui} deck={deck} disabled={disabled} deleteDeck={deleteDeck} onRequestDelete={onRequestDelete}
+    return <DeckDeleteControl {...(className && { className })} ui={ui} deck={deck} disabled={disabled} deleteDeck={deleteDeck} onRequestDelete={onRequestDelete}
       run={async (work) => { if (canRun(id)) await run(work); }} />;
   }
   const exiting = id === 'fullscreen' && fullscreen;

@@ -82,7 +82,7 @@ export function DeckExportMenu({ items = exportActions, useDeckEditorHook = useD
   const enabled = shown.some(canRun);
   return <div className="jini-office-slide-menu" ref={menu.root} onKeyDown={menu.onKeyDown}>
     {/* aria-disabled keeps the trigger focusable, so focus can return to it while an export runs. */}
-    <IconButton label={label} icon="more-2-line" aria-haspopup="menu" aria-expanded={menu.open} aria-disabled={!enabled || undefined}
+    <IconButton className="jini-office-chrome-icon" label={label} icon="more-2-line" aria-haspopup="menu" aria-expanded={menu.open} aria-disabled={!enabled || undefined}
       onClick={() => { if (enabled || menu.open) menu.toggle(); }} />
     {menu.open && <div role="menu" aria-label={label} className="jini-office-slide-menu-list">
       {shown.map((id) => <button type="button" role="menuitem" tabIndex={-1} key={id} className="jini-office-slide-menu-item"

@@ -93,7 +93,7 @@ export function ChromeMenu({ label, trigger, items, children, className = 'jini-
         event.preventDefault();
         show();
         const view = event.currentTarget.ownerDocument.defaultView!;
-        view.requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`${focusable}, button, input, select`)?.focus());
+        view.requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`${focusable}, button:not(:disabled), input, select`)?.focus());
       }}>{trigger}</button>
     {open && <div ref={panel} id={id} data-menu-panel className="jini-office-chrome-panel" role={items && !formItem ? 'menu' : 'group'} aria-label={label}
       onClick={event => { if (event.target instanceof Element && event.target.closest('[data-close-menu]')) close(); }}>
@@ -107,7 +107,13 @@ export function ChromeMenu({ label, trigger, items, children, className = 'jini-
         return <button key={item.key} type="button" className="jini-office-chrome-item" tabIndex={-1} disabled={item.disabled}
           role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked}
           onMouseDown={event => event.preventDefault()}
-          onClick={() => { if (item.panel) { setForm(item.key); return; } close(); item.run?.(); }}>
+          onClick={() => {
+            if (item.panel) { setForm(item.key); return; }
+            // A keyboard user has focus on the item about to go, so it returns to the button. A
+            // mouse press never moved focus here, and the editor keeps its selection.
+            if (panel.current?.contains(panel.current.ownerDocument.activeElement)) dismiss(); else close();
+            item.run?.();
+          }}>
           <span className="jini-office-chrome-item-icon" aria-hidden="true">{item.checked ? '✓' : item.icon}</span>
           <span className="jini-office-chrome-item-label">{item.label}</span>
           {item.shortcut && <span className="jini-office-chrome-shortcut" aria-hidden="true">{item.shortcut}</span>}

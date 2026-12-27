@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react';
 import { SlideInspector } from './SlideInspector.js';
 import { useDeckEditor, useDeckInternals } from './useDeckEditor.js';
 
@@ -8,8 +8,19 @@ export function DeckInspector({ children, useDeckEditorHook = useDeckEditor, use
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
   const { content, pending, editSlide } = useDeckEditorHook();
-  const { ui, bridge } = useDeckInternalsHook();
-  return <div className="jini-office-slide-properties">
+  const { ui, bridge, details } = useDeckInternalsHook();
+  const { registerPanel } = details;
+  useLayoutEffect(() => registerPanel(), [registerPanel]);
+  // Lying over the slide, the panel closes with Escape like any overlay.
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !details.narrow || !details.toggleable || details.locked) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const editor = event.currentTarget.closest('.jini-office-slides-editor');
+    details.toggle();
+    editor?.querySelector<HTMLElement>('.jini-office-slide-menus [aria-pressed]')?.focus();
+  };
+  return <div className="jini-office-slide-properties" onKeyDown={onKeyDown}>
     <SlideInspector ui={ui} content={content} bridge={bridge} update={editSlide} disabled={pending} />
     {children}
   </div>;

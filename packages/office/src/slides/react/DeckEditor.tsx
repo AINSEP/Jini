@@ -15,6 +15,7 @@ import type { DocumentsUi, OfficeBridge } from './ports.js';
 import { Presenter } from './Presenter.js';
 import { presentDeck, useDeckController } from './useDeckController.js';
 import { DeckContext, type DeckInternals } from './useDeckEditor.js';
+import { useDetailsPanel } from './useDetailsPanel.js';
 import { useSlideDrop } from './useSlideDrop.js';
 
 export type { OfficeBridge } from './ports.js';
@@ -95,14 +96,17 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
   const controller = useDeckControllerHook({ ui, deck, bridge, write, onRequestDelete, fullscreen, toggleFullscreen: toggle });
   const { editor, action, state, run, root, openTool } = controller;
   const { library } = bridge;
+  const details = useDetailsPanel(root, Boolean(editor.draft));
   const drop = useSlideDropHook({ ui, state, action, deck, library, write, run });
   const internals: DeckInternals = {
-    ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel,
+    ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel, details,
   };
   const notices = <DeckNotices ui={ui} action={action} droppable={Boolean(library)} over={drop.over} />;
   return <DeckContext.Provider value={{ editor, internals }}>
     <section className="jini-office-slides-editor" ref={root} tabIndex={-1} data-fullscreen={fullscreen ? 'true' : undefined}
       data-fullscreen-fallback={fullscreen && fallback ? '' : undefined}
+      data-details={details.toggleable ? (details.shown ? 'open' : 'closed') : undefined}
+      data-narrow={details.narrow ? '' : undefined}
       {...drop.handlers}>
       <DeckContent ui={ui} deck={deck} write={write} controller={controller} notices={notices}>{children}</DeckContent>
       <DeckOverlays ui={ui} deck={deck} bridge={bridge} presentation={presentation} controller={controller} />
