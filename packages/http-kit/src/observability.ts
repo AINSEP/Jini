@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Express, Request, RequestHandler } from 'express';
 // Structural port satisfied by diagnostics/observability, with host-owned logging and tracing.
-import { QUIET_REQUEST_HEADER, TEST_RUN_NAME_HEADER, readTestRunHeaders, type ObservabilityPort, type RequestSpanAttributes, type TrackerScope } from '@jini-ai/core/contracts/observability';
+import { QUIET_REQUEST_HEADER, TEST_RUN_NAME_HEADER, readTestRunHeaders, type ObservabilityPort, type RequestSpanAttributes, type RequestTrackingOptions, type TrackerScope } from '@jini-ai/core/contracts/observability';
 import { runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 
@@ -53,6 +53,14 @@ function expressRoute(req: Request): string {
   return typeof local === 'string' ? local : UNMATCHED;
 }
 
+function requestTrackingOptions(headers: IncomingMessage['headers'] | undefined, enabled: boolean): RequestTrackingOptions | undefined {
+  const traceparent = headers?.traceparent;
+  if (typeof traceparent !== 'string') return undefined;
+  // Ordinary requests keep distributed tracing even when the host does not admit test labels.
+  const test = enabled ? readTestRunHeaders(traceparent, headers?.[TEST_RUN_NAME_HEADER]) : undefined;
+  return test === undefined ? { traceparent } : { traceparent, testRunName: test.name };
+}
+
 /** Starts raw Node request telemetry; call the dispatcher in the returned scope. An incoming
  * `traceparent` header is handed to the port, which decides whether it is valid. */
 export function trackNodeRequest(
@@ -62,11 +70,8 @@ export function trackNodeRequest(
   },
   { fallbackRoute = () => UNMATCHED, testRunCorrelation = false }: { fallbackRoute?: () => string; testRunCorrelation?: boolean | undefined } = {},
 ): TrackerScope {
-  const traceparent = incoming.headers?.['traceparent'];
   const request = { method: incoming.method ?? 'UNKNOWN', path: UNMATCHED };
-  const testRun = testRunCorrelation ? readTestRunHeaders(traceparent, incoming.headers?.[TEST_RUN_NAME_HEADER]) : undefined;
-  const options = typeof traceparent !== 'string' ? undefined
-    : { traceparent, ...(testRun === undefined ? {} : { testRunName: testRun.name }) };
+  const options = requestTrackingOptions(incoming.headers, testRunCorrelation);
   const tracker = startTrackedLifecycle({ start: () => options === undefined
     ? observability.trackRequest(request) : observability.trackRequest(request, options) });
   if (tracker) attachTracking({ out, tracker, fallbackRoute });

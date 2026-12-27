@@ -89,15 +89,22 @@ function definedAttributes({ entries }: { readonly entries: Readonly<Record<stri
 /** The label stays local. Nested spans inherit it to preserve each measurement for the test. */
 type LocalTraceIds = TraceIds & { testRunName?: string | undefined };
 
+function localSpanOwner(active: LocalTraceIds | undefined, options: {
+  detached?: boolean | undefined; traceparent?: string | undefined; testRunName?: string | undefined;
+}) {
+  // An explicit owner or a whole-log cut must bypass ambient run attribution.
+  // A parent the caller named wins over the ambient one.
+  const parent = options.detached ? undefined : traceIdsFromTraceparent({ traceparent: options.traceparent }) ?? active;
+  // An explicit parent can name another trace. Only its own test label may follow it there.
+  const inherited = parent?.traceId === active?.traceId ? active?.testRunName : undefined;
+  return { parent, testName: options.testRunName ?? inherited };
+}
+
 function createSpanStarter({ store, now, mint, context }: {
   store: SpanWriter; now: () => number; mint: MintId; context: AsyncLocalStorage<LocalTraceIds>;
 }): StartSpan {
   return ({ kind, name, attributes, testRunName, detached, traceparent }) => {
-    // An explicit owner or a whole-log cut must bypass ambient run attribution.
-    // A parent the caller named wins over the ambient one.
-    const active = context.getStore();
-    const parent = detached ? undefined : traceIdsFromTraceparent({ traceparent }) ?? active;
-    const testName = testRunName ?? (parent?.traceId === active?.traceId ? active?.testRunName : undefined);
+    const { parent, testName } = localSpanOwner(context.getStore(), { detached, traceparent, testRunName });
     const ids: LocalTraceIds = {
       traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
       spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),

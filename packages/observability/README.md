@@ -497,7 +497,7 @@ For each test, call `createObservabilityTestRun({ testName })`. Use its
 `headers()` in the browser runner to attach fresh request headers. When using
 runner headers for navigation, apply them to the app's origin only. Wait for the
 work to finish and flush browser telemetry before reading
-`data.readTestRun({ testRunId })` through the authorized observability client.
+`data.readTestRun({ testRunId })` through the authorized observability client using its regular fetch.
 `assertObservabilityTestRun(report, { testRunId, testName, records })` rejects
 unexpected failures, missing expected records, and results over a specified
 duration budget. Set each expected record's kind, name, count and optional

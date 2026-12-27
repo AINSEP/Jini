@@ -345,7 +345,7 @@ function localOriginPolicy(
   });
 }
 
-function createLocalDaemonApp({ observability }: RouteErrorPorts, testRunCorrelation: boolean | undefined): Express {
+function createLocalDaemonApp({ observability }: RouteErrorPorts, testRunCorrelation = false): Express {
   const app: Express = express();
   app.disable('x-powered-by');
   installRouteRegistrationGuard({ app });
