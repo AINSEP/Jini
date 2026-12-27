@@ -472,7 +472,7 @@ export function createSpreadsheetPageAdapter(options = {}) {
       root.innerHTML = spreadsheetFragment;
       // The editable grid gets command chrome by default. Read-only previews keep their lightweight header.
       const editor = mountOfficeSpreadsheets({ root: root.firstElementChild, invoke }, {
-        ...options, loadChrome: options.loadChrome ?? (options.loadGrid ? loadSheetChrome : undefined), onLeaveSave, guardClose, locale, t: message => {
+        ...options, loadChrome: options.loadChrome ?? (options.loadGrid && !options.readOnly ? loadSheetChrome : undefined), onLeaveSave, guardClose, locale, t: message => {
           const translated = t(message);
           return translated === message ? spreadsheetCopy(locale, message) : translated;
         }, target: route.params,
