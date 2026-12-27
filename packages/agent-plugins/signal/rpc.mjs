@@ -1,9 +1,21 @@
-import { createSignalConnector } from './connector.mjs';
+import { createSignalConnector, InvalidChannelCredential } from './connector.mjs';
 import { readFile } from 'node:fs/promises';
 
 const schema = (properties = {}, required = []) => ({
   type: 'object', properties, required, additionalProperties: false,
 });
+
+async function invokeConnector(getConnector, method, args, signal) {
+  let connector;
+  try {
+    connector = getConnector();
+  } catch (error) {
+    // Credential validation happens before dispatch, so a rejected credential cannot have sent anything.
+    if (method === 'deliver' && error instanceof InvalidChannelCredential) return { kind: 'permanent-failure' };
+    throw error;
+  }
+  return connector[method](args, signal);
+}
 
 export function signalTools({ getConnector, approvedTool }) {
   let pendingApproval = approvedTool;
@@ -18,7 +30,7 @@ export function signalTools({ getConnector, approvedTool }) {
           if (pendingApproval !== name) throw new Error('Sending requires host approval.');
           pendingApproval = undefined;
         }
-        const output = await getConnector()[method](args, ctx.signal);
+        const output = await invokeConnector(getConnector, method, args, ctx.signal);
         return { structuredContent: output, content: [{ type: 'text', text: JSON.stringify(output) }] };
       },
     };
@@ -56,9 +68,9 @@ export function signalTools({ getConnector, approvedTool }) {
       'Use when: The host has granted approval for this write and you need to send a direct Signal text message to an identifiable peer.\n' +
       'Don\'t use when: You want to read incoming Signal messages — use channel_receive instead. To check account status, use channel_inspect.\n' +
       'Arguments: peer requires { chatId, userId } set to the same recipient E.164 phone number or UUID; text is required (non-blank, up to 1800 chars); optional requestReply boolean and context string are accepted but ignored.\n' +
-      'Returns: { kind: "delivered", messageId, confirmation: "accepted" }, { kind: "confirmed-no-effect" } (HTTP 429), { kind: "permanent-failure" } (invalid peer/text or HTTP 401/403/404), or { kind: "uncertain" } (transport error or non-201/invalid timestamp).\n' +
+      'Returns: { kind: "delivered", messageId, confirmation: "accepted" }, { kind: "confirmed-no-effect" } (HTTP 429), { kind: "permanent-failure" } (invalid stored credential, invalid peer/text or HTTP 401/403/404), or { kind: "uncertain" } (transport error or non-201/invalid timestamp).\n' +
       'Side effects: Consumes the single-use host approval and posts a direct Signal message via /v2/send.\n' +
-      'Fails when: Throws "Sending requires host approval." if no matching approval grant is available, or "Enter a valid bridge origin and linked account credential." for invalid credentials; delivery rejections or transport errors return a structured kind instead of throwing.\n' +
+      'Fails when: Throws "Sending requires host approval." if no matching approval grant is available,; delivery rejections or transport errors return a structured kind instead of throwing.\n' +
       'Keywords: send signal message, text on signal, message peer, reply signal\n' +
       'Example requests: "Send a Signal message to Alex.", "Reply to them on Signal."',
       schema({
