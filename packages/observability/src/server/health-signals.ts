@@ -2,7 +2,9 @@ import type { ObservabilityReader } from '@jini-ai/core/contracts/observability-
 import type { ObservabilityServer } from './index.js';
 import type { HealthSignals } from '../node-monitor.js';
 
-type RecorderHealthSource = Pick<ObservabilityServer, 'recording' | 'reader' | 'readLosses'>;
+type RecorderHealthSource = Pick<ObservabilityServer, 'recording' | 'readLosses'> & {
+  readonly reader: Pick<ObservabilityReader, 'readErrorGroups'>;
+};
 type ErrorWindow = Awaited<ReturnType<NonNullable<ObservabilityReader['readErrorGroups']>>>;
 type HealthSample = { server: RecorderHealthSource; until: number; windowMs: number };
 
