@@ -1,6 +1,6 @@
 export type Embed = { kind: 'youtube' | 'twitch'; src: string; href: string };
 
-const youtubeHosts = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com', 'youtu.be']);
+const youtubeHosts: readonly string[] = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com', 'youtu.be'];
 
 function httpsUrl(value: string) {
   try {
@@ -54,7 +54,7 @@ function twitch(url: URL, parent: string | undefined): Embed | undefined {
 export function allowedEmbed(value: string | null | undefined, parent?: string): Embed | undefined {
   const url = value ? httpsUrl(value) : undefined;
   if (!url) return;
-  if (youtubeHosts.has(url.hostname)) return youtube(url);
+  if (youtubeHosts.includes(url.hostname)) return youtube(url);
   return twitch(url, parent);
 }
 

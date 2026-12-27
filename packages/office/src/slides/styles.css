@@ -95,7 +95,7 @@
 .jini-office-slides-editor .jini-office-slide-tools .jini-office-slide-theme select {
   height: 32px; padding: 0 4px; border: 0; border-radius: var(--jini-office-slides-r-sm, var(--jini-radius-sm, .375rem)); background: transparent; font: inherit; cursor: pointer;
 }
-.jini-office-slides-editor .jini-office-slide-tools .jini-office-slide-theme select:hover:enabled { background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, color-mix(in srgb, CanvasText 7%, transparent))); }
+.jini-office-slides-editor .jini-office-slide-tools .jini-office-slide-theme select:hover:enabled { background: var(--jini-office-slides-hover-bg, var(--jini-hover, color-mix(in srgb, CanvasText 7%, transparent))); }
 .jini-office-slide-tools .jini-office-slide-theme select:focus-visible { outline: 2px solid var(--jini-office-slides-accent, var(--jini-primary, Highlight)); outline-offset: -2px; }
 .jini-office-slides-editor .jini-office-slide-tools button.jini-office-chrome-icon.is-primary {
   height: 30px; gap: 6px; margin-inline: 4px; padding: 0 12px; background: var(--jini-office-slides-accent, var(--jini-primary, Highlight)); color: var(--jini-primary-ink, HighlightText);
@@ -111,7 +111,7 @@
 .jini-office-slide-theme { display: inline-flex; align-items: center; gap: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)); color: var(--jini-office-slides-fg-2, var(--jini-text, CanvasText)); }
 .jini-office-slide-workspace {
   /* Paint the full stage column, including the space below a short slide. The side panels keep their surface. */
-  background: var(--jini-bg-subtle, color-mix(in srgb, CanvasText 5%, Canvas));
+  background: var(--jini-canvas, color-mix(in srgb, CanvasText 5%, Canvas));
   display: grid; grid-template-columns: 176px minmax(0, 1fr) 288px;
   position: relative; flex: 1; min-height: 0;
 }
@@ -128,7 +128,7 @@
   background: transparent; color: var(--jini-office-slides-fg-2, var(--jini-text, CanvasText)); border: 1px solid transparent; border-radius: var(--jini-office-slides-r-sm, var(--jini-radius-sm, .375rem));
   cursor: pointer;
 }
-.jini-office-slide-thumbnail:hover:enabled { background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, color-mix(in srgb, CanvasText 7%, transparent))); }
+.jini-office-slide-thumbnail:hover:enabled { background: var(--jini-office-slides-hover-bg, var(--jini-hover, color-mix(in srgb, CanvasText 7%, transparent))); }
 .jini-office-slide-thumbnail[aria-current] { background: var(--jini-office-slides-selected-bg, var(--jini-accent-soft, color-mix(in srgb, Highlight 22%, transparent))); border-color: var(--jini-office-slides-accent, var(--jini-primary, Highlight)); }
 .jini-office-slide-thumbnail:disabled { cursor: default; opacity: .6; }
 /* Drag to reorder, when the host supplies a sorter. */
@@ -222,7 +222,7 @@
 .jini-office-slide-toolbar select, .jini-office-slide-inspector :is(input, textarea, select), :is(.jini-office-slide-modal, .jini-office-slide-side-form) :is(input, select) {
   min-width: 0; border: var(--jini-office-slides-border-width, var(--jini-border-width, 1px)) solid var(--jini-office-slides-border-strong, var(--jini-control-border, GrayText)); border-radius: var(--jini-office-slides-r-sm, var(--jini-radius-sm, .375rem));
   padding: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText)); font-weight: 400;
-  background: var(--jini-control-bg, Field);
+  background: var(--jini-input-fill, Field);
 }
 .jini-office-slide-inspector textarea { resize: vertical; }
 .jini-office-slide-inspector .jini-office-slide-check { display: flex; align-items: center; gap: var(--jini-office-slides-space-2, var(--jini-space-2, 0.5rem)); }
@@ -434,7 +434,7 @@
   width: 100%; border-color: var(--jini-office-slides-border, var(--jini-border, GrayText)); background: var(--jini-office-slides-surface-2, var(--jini-panel-bg, color-mix(in srgb, CanvasText 4%, Canvas)));
 }
 .jini-office-default-icon-button:where(:not(.is-primary)):hover:enabled:not([aria-disabled='true']), :where(.jini-office-slide-toolbar-title) a.jini-office-icon-button:hover {
-  background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, color-mix(in srgb, CanvasText 7%, transparent))); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
+  background: var(--jini-office-slides-hover-bg, var(--jini-hover, color-mix(in srgb, CanvasText 7%, transparent))); color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
 }
 .jini-office-default-icon-button:is(:disabled, [aria-disabled='true']) { cursor: default; opacity: .45; }
 .jini-office-slide-menu { position: relative; display: inline-flex; }
@@ -453,7 +453,7 @@
   padding: 6px 10px; font-size: 13px; color: var(--jini-office-slides-fg, var(--jini-text, CanvasText));
 }
 .jini-office-slide-menu-item:focus-visible { outline: 2px solid var(--jini-office-slides-accent, var(--jini-primary, Highlight)); outline-offset: -2px; }
-.jini-office-slide-menu-item:is(:hover, :focus-visible) { background: var(--jini-office-slides-hover-bg, var(--jini-control-hover-neutral-bg, color-mix(in srgb, CanvasText 7%, transparent))); }
+.jini-office-slide-menu-item:is(:hover, :focus-visible) { background: var(--jini-office-slides-hover-bg, var(--jini-hover, color-mix(in srgb, CanvasText 7%, transparent))); }
 .jini-office-slide-menu-item[aria-disabled='true'] { cursor: default; opacity: .45; }
 
 /* The main action. One class of specificity: it beats a host's plain `button` rule and loses to a host's own primary rule.
