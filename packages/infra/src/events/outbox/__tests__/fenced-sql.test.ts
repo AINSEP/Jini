@@ -99,6 +99,7 @@ describe.each(['sqlite', 'postgres'] as const)('fenced SQL outbox [%s]', (dialec
     expect(await outbox.beginDispatch({ ...claim, nowIso: NOW })).toBe(true);
     const expired = { scope: intent.scope, limit: 1, nowIso: claim.leaseExpiresAt };
     expect(await outbox.recoverExpired(expired)).toBe(0);
+    if (!outbox.nextDueAt) throw new Error('expected a due-time reader');
     expect(await outbox.nextDueAt({ scopes: [intent.scope] })).toBeNull();
     expect(await outbox.recoverExpiredLeases(expired)).toBe(1);
     expect(await outbox.complete({ ...claim, nowIso: expired.nowIso, completion: { status: 'delivered' } })).toBe(false);
