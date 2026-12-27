@@ -359,3 +359,8 @@ Hosts can register `historyRetentionDefinitions` under `historyRetentionNamespac
 to record the owner's choice and expose it through their existing settings tools and
 revision log. Bind `historyRetentionConfirmation` to the agent settings write gate
 so changes require visible owner approval. The suggested policy starts disabled.
+
+The SQLite adapter exposes `pruneSqliteOfficeHistory` for a host to apply the selected
+policy to a document. Bind its approval callback to the owner's visible confirmation
+card and pass any live undo revisions as protected. A declined card leaves history
+intact. A document edit or changed history during review requires new approval.

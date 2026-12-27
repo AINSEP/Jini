@@ -35,3 +35,5 @@ export async function createSqliteOffice<Content = string>({
     flushCleanup: blobStorage.flushCleanup,
   };
 }
+
+export { pruneSqliteOfficeHistory, type HistoryRetentionApprovalRequest } from './sql/history-retention.js';
