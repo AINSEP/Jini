@@ -119,13 +119,16 @@ function mention(settings: { current: AddonSettings }) {
 }
 
 // Anchors and node ids are for the open editor only. Saved documents stay as they were.
-const withoutMarkup = (extension: typeof UniqueID, name?: string) => extension.extend({
-  ...name && { name },
-  addGlobalAttributes() {
-    return (this.parent?.() ?? []).map(group => ({ ...group,
-      attributes: Object.fromEntries(Object.entries(group.attributes).map(([name, attribute]) => [name, { ...attribute, renderHTML: () => ({}) }])) }));
-  },
-}) as unknown as typeof UniqueID;
+function withoutMarkup(extension: typeof UniqueID, name?: string) {
+  const quiet = extension.extend({
+    addGlobalAttributes() {
+      return (this.parent?.() ?? []).map(group => ({ ...group,
+        attributes: Object.fromEntries(Object.entries(group.attributes ?? {}).map(([key, attribute]) => [key, { ...attribute, renderHTML: () => ({}) }])) }));
+    },
+  });
+  // A second name keeps the outline apart from the document's own table of contents node.
+  return name ? quiet.extend({ name }) : quiet;
+}
 
 function dragGrip(settings: { current: AddonSettings }) {
   return DragHandle.configure({ render: () => {
