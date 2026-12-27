@@ -602,6 +602,8 @@ export type * from './kit-admin-surfaces.js';
 export type { MediaProviderCatalogPolicy, MediaProviderOption };
 
 /* ---------- kit validation ---------- */
+export { validateAdminScreenKit, type AdminScreenKit } from './screen-kit-requirements.js';
+
 // Kept last: the capability manifest names this entry after its first verb export, which must stay `useAdminKit`.
 export { assertAdminKit, validateAdminKit } from './kit-validation.js';
 export type { AdminKitInput, AdminKitIssue } from './kit-validation.js';

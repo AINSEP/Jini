@@ -12,6 +12,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentPluginPackages, AGENT_PLUGINS_ROOT, changesAgentPluginPayload } from './lib/agent-plugin-packages.js';
+import { screenKitRequirements } from '../packages/admin/src/react/screen-kit-manifest.js';
+import { describeScreenKitChanges, parseScreenKitManifest } from './lib/screen-kit-release.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { discoverJiniPackages } from './lib/pack-jini-packages.js';
 import {
@@ -157,6 +159,10 @@ function printPlan(plan: Plan): void {
   for (const item of plan.manual) console.log(`MANUAL: ${item.file} names a package outside the lockstep set`);
   console.log(`\nFiles to change (${plan.edits.length}):`);
   for (const edit of plan.edits) console.log(`  ${edit.content === null ? 'delete' : 'edit  '} ${edit.path}  (${edit.reason})`);
+  const previousKit = show(plan.releaseBase, 'packages/admin/src/react/screen-kit-manifest.ts');
+  for (const instruction of describeScreenKitChanges(parseScreenKitManifest(previousKit), screenKitRequirements)) {
+    console.log(instruction);
+  }
   console.log('\nThen rebuild, which regenerates:');
   console.log(`  ${PLUGIN_CATALOG}\n  ${PROVIDER_CATALOG}`);
   for (const args of REBUILD) console.log(`  $ pnpm ${args.join(' ')}`);

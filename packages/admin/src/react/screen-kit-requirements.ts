@@ -1,0 +1,23 @@
+import type { AdminKit } from './kit.js';
+import type { AdminKitIssue } from './kit-validation.js';
+import { validateScreenKit } from './kit-validation.js';
+import { screenKitRequirements } from './screen-kit-manifest.js';
+
+type ScreenSections = {
+  [K in keyof AdminKit]?: readonly (keyof NonNullable<AdminKit[K]> & string)[];
+};
+const requirements = screenKitRequirements satisfies Readonly<Record<string, ScreenSections>>;
+
+type Screen = keyof typeof requirements;
+type Section<S extends Screen> = keyof (typeof requirements)[S] & keyof AdminKit;
+type Entry<S extends Screen, K extends Section<S>> =
+  (typeof requirements)[S][K] extends readonly (infer Name)[] ? Name : never;
+
+/** The bindings a host must provide for a screen and its built-in collaborators. */
+export type AdminScreenKit<S extends Screen> = {
+  [K in Section<S>]: Pick<AdminKit[K], Entry<S, K> & keyof AdminKit[K]>;
+};
+
+export function validateAdminScreenKit(screen: Screen, input: unknown): readonly AdminKitIssue[] {
+  return validateScreenKit(input, requirements[screen]);
+}

@@ -555,3 +555,14 @@ The runtime popover itself is still styled by ChatPane. Electron uses the same r
 
 AssistantDock uses the fork action from the shared assistant chat client by
 default. Hosts may override it with `onForkFromMessage`.
+
+### Screen kit requirements
+
+The Trash screen declares the kit bindings it uses, including bindings used by
+its built-in controller and confirmation dialog. Use `AdminScreenKit<'Trash'>`
+from `@jini-ai/admin/react/kit` to type those bindings and
+`validateAdminScreenKit('Trash', bindings)` to list missing or invalid
+bindings before mounting the screen. This check reads the declared bindings, so
+lazy host getters should be ready when it runs. Release preparation compares
+the declaration with the previous release and prints host setup instructions
+for newly declared bindings.

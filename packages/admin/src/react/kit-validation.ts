@@ -273,3 +273,21 @@ export function scopeAdminKit(kit: AdminKit, components: Partial<AdminKit['compo
   const scoped = withOverrides(kit.components as unknown as Record<string, unknown>, components);
   return withOverrides(kit as unknown as Record<string, unknown>, { components: scoped }) as unknown as AdminKit;
 }
+
+/** Validate only the declared bindings and list missing leaves even when a section is absent. */
+export function validateScreenKit(input: unknown, requirements: Readonly<Record<string, readonly string[]>>): readonly AdminKitIssue[] {
+  const root = { value: input };
+  const issues: AdminKitIssue[] = [];
+  for (const [section, names] of Object.entries(requirements)) {
+    const binding = { value: isNonArrayRecord(root) ? root.value[section] : undefined };
+    const schema = (kitMembers as Members)[section];
+    // Screen manifests name the immediate members of ordinary kit sections.
+    if (typeof schema !== 'object' || !('members' in schema)) throw new Error(`Unknown kit section ${section}`);
+    for (const name of names) {
+      const member = schema.members[name];
+      if (!member) throw new Error(`Unknown kit member ${section}.${name}`);
+      inspectMember(isNonArrayRecord(binding) ? binding.value[name] : undefined, member, `${section}.${name}`, issues);
+    }
+  }
+  return issues;
+}
