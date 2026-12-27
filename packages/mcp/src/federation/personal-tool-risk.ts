@@ -26,6 +26,7 @@ const OUTWARD = words("post publish comment share submit tweet retweet send mess
 const ORDERING = words("place submit create confirm make");
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
 const CONJUNCTION = words("and or then");
+const EDIT_EXISTING = words("edit update rename");
 const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
 const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name method operation function function_name command");
 /** As a `method`, these say how a request travels, not what it does. `DELETE` still counts. */
@@ -64,14 +65,20 @@ function isRead(parts: readonly string[]): boolean {
   return act === -1 || read < act;
 }
 
+function sendsOutward(parts: readonly string[]): boolean {
+  const action = parts.findIndex(part => OUTWARD.has(part));
+  // In update_post, post names the object being edited. A compound action can still send.
+  return action !== -1 && (parts.some(part => CONJUNCTION.has(part)) ||
+    !parts.slice(0, action).some(part => EDIT_EXISTING.has(part)));
+}
+
 function nameRisk(name: string, annotations: RemoteToolDescriptorAnnotations, args: Readonly<Record<string, unknown>>): Pick<PersonalToolRisk, "confirmation" | "spends"> {
   const parts = nameParts(name);
   const base = federatedCallConfirmationForAction({ remoteName: parts.join("_"), annotations, args });
-  const acting = !isRead(parts) && parts.some((_, index) => actsAt(parts, index));
-  return {
-    confirmation: strongestFederatedConfirmation({ required: base, host: acting ? "confirm" : "none" }),
-    spends: !isRead(parts) && parts.some((_, index) => spendsAt(parts, index)),
-  };
+  const read = isRead(parts);
+  const spends = !read && parts.some((_, index) => spendsAt(parts, index));
+  const acting = !read && (spends || sendsOutward(parts));
+  return { confirmation: strongestFederatedConfirmation({ required: base, host: acting ? "confirm" : "none" }), spends };
 }
 
 function namesAction(key: string, value: unknown): value is string {
