@@ -263,6 +263,7 @@ async function migrateVersion(db: SqliteTraceDatabase): Promise<void> {
     const from = await writableVersion(db);
     if (from < SCHEMA_VERSION) {
       await upgrade(db, from);
+      // A PRAGMA takes no parameters; the value is this module's own integer constant.
       await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
     }
     await ensureCompatibility(db);

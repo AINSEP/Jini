@@ -20,7 +20,10 @@ function versionNumber(input: unknown): number {
   return version;
 }
 
-/** A legacy file declares both minima implicitly with its schema number. */
+/** A legacy file declares both minima implicitly with its schema number.
+ * The file's schema version; a version this build does not know is refused, never guessed at.
+ * A file with explicit minima can declare compatibility with an earlier reader or writer.
+ */
 export function validateCompatibility(versionInput: unknown, minimums: unknown, access: TraceAccess): number {
   const version = versionNumber(versionInput ?? 0);
   const row = minimums as { minimum_reader: unknown; minimum_writer: unknown } | undefined;
@@ -31,6 +34,7 @@ export function validateCompatibility(versionInput: unknown, minimums: unknown, 
   return version;
 }
 
+/** Validate the stored version before changing the database file. */
 export async function writableVersion(db: SqliteTraceDatabase): Promise<number> {
   const [row] = await db.query({ sql: 'PRAGMA user_version' });
   const [exists] = await db.query({ sql: COMPATIBILITY_EXISTS });

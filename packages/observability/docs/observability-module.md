@@ -449,3 +449,21 @@ wrote the file. The support bundle's own rules for user folders and sensitive ke
 5. Answered: the store has one default limit (15 minutes) and the host may give its own, plus one per job
    name (`jobStuckLimits`). A read may pass `stuckAfterMs`, which a job name's own limit still overrides.
 6. No longer open: the parts that use the types are built.
+
+### Authorization in earlier builds
+
+Earlier builds relied entirely on the host mount wrapper. Keep that wrapper when running an
+earlier build during a rollback. The current mounter requires the host authorization callback.
+
+```ts
+/** Implemented by the host.
+ *
+ * @agent-note The module's handlers do no sign-in check of their own. An implementation must run the
+ * host's check for `route.access` before `route.handler`, and refuse an access value it does not
+ * know. Mounting a handler without one publishes the app's recorded data. */
+
+/** @file HTTP handlers over a reader, for any server.
+ *
+ * @agent-note The handlers check no sign-in. `host.mount` must run the app's check for
+ * `route.access` before `route.handler`; see `ObservabilityRouteHost`. */
+```
