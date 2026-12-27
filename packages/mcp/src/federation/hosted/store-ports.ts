@@ -55,4 +55,6 @@ export interface HostedMcpStorePorts extends HostedMcpVaultPorts {
   allowLanHttp?: (required: { readonly url: string }) => boolean;
   settingsLink: string;
   reauthRequiredCode: string;
+  /** Most external MCP servers one workspace may hold. Unrestricted when omitted. */
+  maxServersPerWorkspace?: number;
 }
