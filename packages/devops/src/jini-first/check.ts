@@ -96,32 +96,48 @@ function changesFrozenScope(base: GuardPolicy, head: GuardPolicy): boolean {
   return base.freezeCopies && (!head.freezeCopies || base.copies.some(path => !head.copies.includes(path)));
 }
 
-function exceptionFindings(root: string, base: string, mergeBase: string, approved: boolean): Finding[] {
+function guardNeedsApproval(
+  before: string | undefined, proposed: string | undefined, trusted: string | undefined,
+  approved: boolean, bootstrapApproved: boolean,
+): boolean {
+  const basePolicy = parseGuardPolicy(before);
+  const headPolicy = parseGuardPolicy(proposed);
+  // On first adoption the workflow supplies the approver because no base file can name one.
+  if (trusted === undefined && proposed !== undefined) return !bootstrapApproved;
+  if (approved) return false;
+  const addedBaseline = headPolicy.baseline.some(path => !basePolicy.baseline.includes(path));
+  const addedCopies = headPolicy.copies.some(path => !basePolicy.copies.includes(path));
+  return addedBaseline || addedCopies || changesFrozenScope(basePolicy, headPolicy);
+}
+
+function exceptionFindings(
+  root: string, base: string, mergeBase: string, trustedGuard: string | undefined,
+  approved: boolean, bootstrapApproved: boolean,
+): Finding[] {
   const before = (path: string) => optionalBlob(root, mergeBase, path);
   const after = (path: string) => optionalBlob(root, 'HEAD', path);
-  const basePolicy = parseGuardPolicy(before(GUARD_FILE));
-  const headPolicy = parseGuardPolicy(after(GUARD_FILE));
   // Validate proposed allowlist entries even when the PR cannot use them yet.
   const addsAllow = newAllowEntries(before(ALLOW_FILE), after(ALLOW_FILE));
   const addsGap = newGapEntries(before(GAP_FILE), optionalBlob(root, base, GAP_FILE), after(GAP_FILE));
-  if (approved) return [];
-  const addedBaseline = headPolicy.baseline.some(path => !basePolicy.baseline.includes(path));
-  const addedCopies = headPolicy.copies.some(path => !basePolicy.copies.includes(path));
-  const changedFreeze = changesFrozenScope(basePolicy, headPolicy);
+  const guardNeedsOwner = guardNeedsApproval(before(GUARD_FILE), after(GUARD_FILE), trustedGuard, approved, bootstrapApproved);
   return [
-    ...(addsAllow ? [requiresOwner(ALLOW_FILE)] : []),
-    ...(addsGap ? [requiresOwner(GAP_FILE)] : []),
-    ...(addedBaseline || addedCopies || changedFreeze ? [requiresOwner(GUARD_FILE)] : []),
+    ...(!approved && addsAllow ? [requiresOwner(ALLOW_FILE)] : []),
+    ...(!approved && addsGap ? [requiresOwner(GAP_FILE)] : []),
+    ...(guardNeedsOwner ? [requiresOwner(GUARD_FILE)] : []),
   ];
 }
 
-export function check(cwd: string, baseRef: string, matcher: CapabilityMatcher, events: LabelEvent[] = []): Finding[] {
+export function check(
+  cwd: string, baseRef: string, matcher: CapabilityMatcher, events: LabelEvent[] = [], bootstrapOwnerId = 0,
+): Finding[] {
   const root = git(cwd, 'rev-parse', '--show-toplevel').trimEnd();
   // Verify the ref before using it to read any policy or compute the merge base.
   const base = git(root, 'rev-parse', '--verify', '--end-of-options', `${baseRef}^{commit}`).trim();
   const mergeBase = git(root, 'merge-base', base, 'HEAD').trim();
-  const policy = parseGuardPolicy(optionalBlob(root, base, GUARD_FILE));
+  const trustedGuard = optionalBlob(root, base, GUARD_FILE);
+  const policy = parseGuardPolicy(trustedGuard);
   const approved = ownerApproved(events, policy.ownerIds);
+  const bootstrapApproved = bootstrapOwnerId > 0 && ownerApproved(events, [bootstrapOwnerId]);
   const changes = changesSince(root, mergeBase);
   const baseline = new Set([...policy.baseline, ...policy.copies]);
   const findings = changes.flatMap(change => [
@@ -130,7 +146,7 @@ export function check(cwd: string, baseRef: string, matcher: CapabilityMatcher, 
   ]);
   const review = reviewFindings(optionalBlob(root, base, ALLOW_FILE), optionalBlob(root, base, GAP_FILE), approved, findings);
   return [
-    ...exceptionFindings(root, base, mergeBase, approved),
+    ...exceptionFindings(root, base, mergeBase, trustedGuard, approved, bootstrapApproved),
     ...trailerFindings(root, mergeBase, changes, review.hasWaivedGap),
     ...review.outstanding,
   ];

@@ -99,3 +99,29 @@ it('uses base guard data and requires real added imports for trailers', () => {
   commit('use the shared capability');
   expect(check(root, base, matcher, labelEvents).map(item => item.rule)).toEqual(['baseline']);
 });
+
+it('requires the trusted bootstrap owner to approve the first guard file', () => {
+  const base = commit('initial tree');
+  write('jini-first.guard.json', JSON.stringify({ ownerIds: [7], baseline: ['capture.ts'] }));
+  commit('add guard policy');
+  const proposedOwnerEvents = [{ ...labelEvents[0]!, actor: { id: 7 } }];
+  const required = [['jini-first.guard.json', 'allowlist']];
+
+  expect(check(root, base, matcher, [], 42).map(item => [item.path, item.rule])).toEqual(required);
+  expect(check(root, base, matcher, proposedOwnerEvents, 42).map(item => [item.path, item.rule])).toEqual(required);
+  expect(check(root, base, matcher, labelEvents).map(item => [item.path, item.rule])).toEqual(required);
+  expect(check(root, base, matcher, labelEvents, 42)).toEqual([]);
+});
+
+it('limits bootstrap approval to adding the guard file', () => {
+  const base = commit('initial tree');
+  write('jini-first.guard.json', JSON.stringify({ ownerIds: [42] }));
+  write('jini-first.allow.json', JSON.stringify([exception]));
+  write('capture.ts', source);
+  commit('propose policy and new source');
+
+  expect(check(root, base, matcher, labelEvents, 42).map(item => [item.path, item.rule])).toEqual([
+    ['jini-first.allow.json', 'allowlist'],
+    ['capture.ts', 'capability'],
+  ]);
+});

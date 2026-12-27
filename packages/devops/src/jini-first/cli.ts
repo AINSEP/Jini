@@ -8,7 +8,7 @@ import { hook } from './hook.js';
 import type { LabelEvent } from './review-policy.js';
 import { createCapabilityMatcher, loadCapabilities, type CapabilityMatcher } from './index.js';
 
-const USAGE = 'Usage: jini-first check [--base <ref>] [--label-events <file>] [--json] | check --all [--json] | hook [--warn] | search "<words>"';
+const USAGE = 'Usage: jini-first check [--base <ref>] [--label-events <file>] [--bootstrap-owner-id <id>] [--json] | check --all [--json] | hook [--warn] | search "<words>"';
 
 /** This command's stdout and stderr are its output, read by CI and editor hooks. */
 function print(line: string): void {
@@ -25,22 +25,39 @@ function reportFindings(findings: Finding[], json: boolean | undefined): number 
   return Number(findings.length > 0);
 }
 
-function reportCheck(base: string, json: boolean | undefined, matcher: CapabilityMatcher, eventFile?: string): number {
+interface CheckOptions {
+  all?: boolean | undefined;
+  base?: string | undefined;
+  json?: boolean | undefined;
+  'label-events'?: string | undefined;
+  'bootstrap-owner-id'?: string | undefined;
+}
+
+function parseBootstrapOwnerId(value: string | undefined): number | undefined {
+  if (value === undefined) return;
+  const id = Number(value);
+  // A bootstrap approver must be a positive numeric GitHub account ID.
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(id)) {
+    throw new Error('--bootstrap-owner-id expects a positive numeric GitHub account ID');
+  }
+  return id;
+}
+
+function reportCheck(base: string, options: CheckOptions, matcher: CapabilityMatcher): number {
+  const eventFile = options['label-events'];
   const events: LabelEvent[] = eventFile ? JSON.parse(readFileSync(eventFile, 'utf8')) as LabelEvent[] : [];
-  return reportFindings(check(process.cwd(), base, matcher, events), json);
+  return reportFindings(check(process.cwd(), base, matcher, events, parseBootstrapOwnerId(options['bootstrap-owner-id'])), options.json);
 }
 
 function reportAll(matcher: CapabilityMatcher, json: boolean | undefined, conflicting: boolean): number {
-  if (conflicting) throw new Error('check --all scans the whole tree and takes no base ref or label events. Run it without them, or drop --all.');
+  if (conflicting) throw new Error('check --all scans the whole tree and takes no base ref, label events or bootstrap owner. Run it without them, or drop --all.');
   return reportFindings(checkAll(process.cwd(), matcher), json);
 }
 
-interface CheckOptions { all?: boolean | undefined; base?: string | undefined; json?: boolean | undefined; 'label-events'?: string | undefined }
-
 function runCheck(values: CheckOptions, ref: string | undefined, matcher: CapabilityMatcher): number {
   const base = values.base ?? ref;
-  if (values.all) return reportAll(matcher, values.json, Boolean(base ?? values['label-events']));
-  return reportCheck(base ?? 'origin/main', values.json, matcher, values['label-events']);
+  if (values.all) return reportAll(matcher, values.json, Boolean(base ?? values['label-events'] ?? values['bootstrap-owner-id']));
+  return reportCheck(base ?? 'origin/main', values, matcher);
 }
 
 function reportHook(matcher: CapabilityMatcher, warn = false): number {
@@ -56,7 +73,7 @@ function reportHook(matcher: CapabilityMatcher, warn = false): number {
 
 function main(): number {
   const { positionals, values } = parseArgs({
-    allowPositionals: true, options: { all: { type: 'boolean' }, base: { type: 'string' }, 'label-events': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' }, warn: { type: 'boolean' } },
+    allowPositionals: true, options: { all: { type: 'boolean' }, base: { type: 'string' }, 'label-events': { type: 'string' }, 'bootstrap-owner-id': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' }, warn: { type: 'boolean' } },
   });
   const [command, ...args] = positionals;
   if (values.help) {

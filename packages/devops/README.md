@@ -258,6 +258,12 @@ repository owners authorized to apply the `jini-gap-approved` label. The action 
 GitHub label events to verify who most recently applied or removed the label.
 Local CLI checks without that history evaluate findings without waivers.
 
+The first pull request adding the guard file needs the approval label from the
+bootstrap owner. The action defaults to the repository owner's account ID.
+For an organization-owned repository, set its `bootstrap-owner-id` input to
+the numeric account ID of the designated owner in the trusted workflow. Direct
+CI invocations can pass that ID as `--bootstrap-owner-id`.
+
 An allowlist entry uses a path, reason, issue or inbox link (`jiniGap`), and
 UTC expiry date. A matching entry in `jini-gaps.json` has the same fields
 plus the specific Jini `entryPoint` whose capability is missing. Owners must
