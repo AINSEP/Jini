@@ -102,6 +102,11 @@ pnpm guard
 pnpm typecheck
 ```
 
+For a managed runner that already provides Node.js 24, use
+`./scripts/setup-managed-runner.sh` as its repository setup command. It runs the
+pinned pnpm from the npm cache, installs from the lockfile and builds the workspace
+without installing anything into the runner's global Node prefix.
+
 The headless acceptance fixture is:
 
 ```sh
