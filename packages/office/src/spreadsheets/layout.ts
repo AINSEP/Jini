@@ -55,7 +55,8 @@ function styleCells(required: { grid: Grid; tab: Tab; area: CellArea; style: Non
 }
 
 function cellHoldsData(cell: ICellData | null | undefined) {
-  return Boolean(cell?.f || (cell?.v ?? '') !== '' || cell?.p);
+  // An explicit empty string is a stored value and would be lost by the merge.
+  return cell?.v != null || Boolean(cell?.f || cell?.p);
 }
 
 function holdsData(tab: Tab, { start, end }: CellArea) {
@@ -172,11 +173,11 @@ function mapReferences(formula: string, map: (name: string, match: string) => st
       (match, quoted: string | undefined, bare: string | undefined) => map(quoted?.replaceAll("''", "'") ?? bare!, match))).join('');
 }
 
-export function eachFormula(grid: Grid, map: (formula: string, sheetId: string) => string) {
+export function eachFormula(grid: Grid, map: (formula: string, sheetId: string, cell: ICellData) => string) {
   for (const [id, tab] of Object.entries(grid.sheets ?? {})) {
     for (const row of Object.values(tab.cellData ?? {})) {
-      for (const cell of Object.values(row as Record<string, { f?: string | null }>)) {
-        if (cell?.f) cell.f = map(cell.f, id);
+      for (const cell of Object.values(row as Record<string, ICellData>)) {
+        if (cell?.f) cell.f = map(cell.f, id, cell);
       }
     }
   }

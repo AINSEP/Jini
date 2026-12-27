@@ -4,7 +4,16 @@ import { columnName } from './column-name.js';
 export interface RefPoint { row?: number | undefined; column?: number | undefined; rowMark: string; columnMark: string }
 
 // A quoted string, a reference with its optional sheet, or a word that only contains something like one.
-const token = /("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?(\$?[A-Z]{1,3}\$?[0-9]+(?::\$?[A-Z]{1,3}\$?[0-9]+)?|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?[0-9]+:\$?[0-9]+)(?![\p{L}\p{N}_.(!])|'(?:[^']|'')+'|[\p{L}\p{N}_.$]+/giu;
+const qualifier = String.raw`(?:'(?:[^']|'')+'|(?:\[[^\[\]\r\n]+\])?[\p{L}_][\p{L}\p{N}_.]*)!`;
+const cell = String.raw`\$?[A-Z]{1,3}\$?[0-9]+`;
+const column = String.raw`\$?[A-Z]{1,3}`;
+const row = String.raw`\$?[0-9]+`;
+const endQualifier = `(?:${qualifier})?`;
+const cellRange = `${cell}(?::${endQualifier}${cell})?`;
+const lineRange = `${column}:${endQualifier}${column}|${row}:${endQualifier}${row}`;
+const token = new RegExp(String.raw`("(?:[^"]|"")*")|(${qualifier})?(${cellRange}|${lineRange})(?![\p{L}\p{N}_.(!])|'(?:[^']|'')+'|[\p{L}\p{N}_.$]+`, 'giu');
+const point = `${cell}|${column}|${row}`;
+const endpoints = new RegExp(`^(${point})(?::(${qualifier})?(${point}))?$`, 'iu');
 
 export function parsePoint(text: string): RefPoint {
   const [, first, letters, second, digits] = /^(\$?)([A-Z]*)(\$?)([0-9]*)$/iu.exec(text)!;
@@ -35,11 +44,35 @@ export function offsetFormula(formula: string, rows: number, columns: number): s
   return outside ? null : moved;
 }
 
+type ReferenceMapper = (sheet: string | undefined, points: RefPoint[]) => RefPoint[] | '#REF!' | undefined;
+
+function rewritePoints({ prefix, lastPrefix, addresses }: {
+  prefix: string | undefined; lastPrefix?: string | undefined; addresses: string[];
+}, map: ReferenceMapper) {
+  const points = map(sheetOf(prefix), addresses.map(parsePoint));
+  // A deleted reference replaces the entire token, including any worksheet qualifier.
+  if (points === '#REF!') return points;
+  if (!points) return undefined;
+  const rewritten = lastPrefix
+    ? `${formatPoints(points.slice(0, 1))}:${lastPrefix}${formatPoints(points.slice(1))}`
+    : formatPoints(points);
+  return `${prefix ?? ''}${rewritten}`;
+}
+
+function rewriteReference(prefix: string | undefined, reference: string, map: ReferenceMapper) {
+  const [, first, lastPrefix, last] = endpoints.exec(reference)!;
+  // Keep the two independent targets when their qualifiers name different sheets or workbooks.
+  if (lastPrefix && sheetOf(prefix)?.toLowerCase() !== sheetOf(lastPrefix)?.toLowerCase()) {
+    const start = rewritePoints({ prefix, addresses: [first!] }, map) ?? `${prefix ?? ''}${first}`;
+    const end = rewritePoints({ prefix: lastPrefix, addresses: [last!] }, map) ?? `${lastPrefix}${last}`;
+    return `${start}:${end}`;
+  }
+  const addresses = last === undefined ? [first!] : [first!, last];
+  return rewritePoints({ prefix, lastPrefix, addresses }, map);
+}
+
 /** Rewrite each A1 reference in a formula. `map` returns undefined to leave a reference as it is. */
-export function mapCellReferences(formula: string, map: (sheet: string | undefined, points: RefPoint[]) => RefPoint[] | undefined) {
-  return formula.replace(token, (match, _quoted: string | undefined, prefix: string | undefined, reference: string | undefined) => {
-    if (!reference) return match;
-    const points = map(sheetOf(prefix), reference.split(':').map(parsePoint));
-    return points ? `${prefix ?? ''}${formatPoints(points)}` : match;
-  });
+export function mapCellReferences(formula: string, map: ReferenceMapper) {
+  return formula.replace(token, (match, _quoted: string | undefined, prefix: string | undefined, reference: string | undefined) =>
+    reference === undefined ? match : rewriteReference(prefix, reference, map) ?? match);
 }

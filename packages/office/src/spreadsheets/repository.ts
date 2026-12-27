@@ -69,6 +69,8 @@ export interface WorkbookAdapters {
   sheetLimits?: SheetLimits;
   sheets?: Sheets;
   calculate?: (document: SheetDocument) => Promise<SheetDocument>;
+  /** Allow row and column deletions to leave #REF! in surviving formulas. */
+  allowBrokenReferences?: boolean | undefined;
   encode?: (input: { content: WorkbookContent; format: SheetFormat; sheet?: string | undefined; original?: Uint8Array | undefined }) =>
     Promise<{ bytes: Uint8Array; mime: string }>;
 }
@@ -130,7 +132,9 @@ async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters
   const { row } = current;
   // Native edits must not overwrite a pending owner review.
   if (row.pending && !input.suggestion) throw new OfficeError('invalid-data', 'Accept or undo spreadsheet suggestions before editing.');
-  const draft = await patchWorkbook(row.draft, input.patch, adapters.calculate);
+  const draft = await patchWorkbook(row.draft, input.patch, {
+    calculate: adapters.calculate, allowBrokenReferences: adapters.allowBrokenReferences,
+  });
   for (const sheet of draft.workbook.worksheets) checkWorksheet({ ...sheetLimits, ...adapters.sheetLimits }, sheet);
   // Calculation can intentionally advance the revision even when cached values match.
   if (input.patch.op !== 'sheet.recalc' && JSON.stringify(draft) === JSON.stringify(row.draft)) return snapshot(current);

@@ -57,9 +57,22 @@ export function workbookGrid(grid?: string): Partial<IWorkbookData> {
   throw new OfficeError('bad-format', 'The spreadsheet grid must contain a workbook object.');
 }
 
-function worksheetId(name: string, index: number, previous: Partial<IWorkbookData>) {
-  const found = previous.sheetOrder?.find((id) => previous.sheets?.[id]?.name === name);
-  return found ?? `sheet-${index}-${encodeURIComponent(name)}`;
+function savedWorksheetId(name: string, previous: Partial<IWorkbookData>) {
+  return previous.sheetOrder?.find((id) => previous.sheets?.[id]?.name === name);
+}
+
+function worksheetIds(worksheets: Worksheet[], previous: Partial<IWorkbookData>) {
+  const reserved = new Set([...Object.keys(previous.sheets ?? {}), ...previous.sheetOrder ?? []]);
+  return worksheets.map(({ name }, index) => {
+    const saved = savedWorksheetId(name, previous);
+    if (saved !== undefined) return saved;
+    const base = `sheet-${index}-${encodeURIComponent(name)}`;
+    let id = base;
+    // Renaming or moving a saved tab can leave the generated id in use by a different tab.
+    for (let suffix = 2; reserved.has(id); suffix++) id = `${base}-${suffix}`;
+    reserved.add(id);
+    return id;
+  });
 }
 
 function cellStyles(base: Partial<IWorksheetData>) {
@@ -105,7 +118,7 @@ function mergedCells(base: Partial<IWorksheetData>, tab: Worksheet) {
 export function restoreWorkbook(document: SheetDocument, name: string): Partial<IWorkbookData> {
   if (!document.grid) return initialWorkbook({ name, worksheets: document.worksheets });
   const previous = workbookGrid(document.grid);
-  const order = document.worksheets.map(({ name }, index) => worksheetId(name, index, previous));
+  const order = worksheetIds(document.worksheets, previous);
   const sheets = Object.fromEntries(document.worksheets.map((tab, index) => {
     const id = order[index]!;
     return [id, mergeGridSheet(previous.sheets?.[id], id, tab)];
@@ -225,9 +238,9 @@ function formatPattern(cell: ICellData | undefined, styles: Partial<IWorkbookDat
 export function numberFormats(document: SheetDocument) {
   const grid = workbookGrid(document.grid);
   const formats = new Map<string, NumberFormat[]>();
-  for (const [index, tab] of document.worksheets.entries()) {
-    const id = worksheetId(tab.name, index, grid);
-    const data = grid.sheets?.[id]?.cellData;
+  for (const tab of document.worksheets) {
+    const id = savedWorksheetId(tab.name, grid);
+    const data = id === undefined ? undefined : grid.sheets?.[id]?.cellData;
     if (!data) continue;
     const cells = Object.entries(data).flatMap(([row, entries]) =>
       Object.entries(entries as Record<string, ICellData | undefined>).flatMap(([column, cell]) => {

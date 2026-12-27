@@ -36,6 +36,22 @@ async function exported(patches: SheetPatch[]) {
   return { bytes, workbook, port };
 }
 
+async function editImportedWorkbook(source: ExcelJS.Workbook, patches: SheetPatch[]) {
+  const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
+    encode: encodeWorkbook(processor), sheets: createSheets({ codec: createNodeSheetCodec(processor), analysis: {} as never }),
+  });
+  let { revision } = await port.importFile({ ref, file: {
+    name: 'Budget.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    bytes: new Uint8Array(await source.xlsx.writeBuffer()),
+  } });
+  for (const patch of patches) ({ revision } = await port.edit({ ref, expectedRevision: revision, patch }));
+  const saved = await port.open({ ref });
+  const workbook = new ExcelJS.Workbook();
+  const { bytes } = await port.export({ ref, format: 'xlsx', expectedRevision: revision });
+  await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+  return { port, saved, workbook };
+}
+
 /** Every XML part must parse, or a spreadsheet program refuses the whole file. */
 async function xmlParts(bytes: Uint8Array) {
   const zip = await JSZip.loadAsync(bytes);
@@ -50,6 +66,95 @@ async function xmlParts(bytes: Uint8Array) {
 }
 
 describe('XLSX export of the new formatting', () => {
+  it('keeps original formatting and protection with renamed tabs in the saved order', async () => {
+    const source = new ExcelJS.Workbook();
+    const first = source.addWorksheet('North');
+    first.getCell('A1').value = 12;
+    first.getCell('A1').protection = { locked: false };
+    first.getCell('A1').font = { bold: true, name: 'Arial' };
+    await first.protect('', { formatCells: true });
+    const second = source.addWorksheet('South');
+    second.getCell('A1').value = 25;
+    second.getCell('A1').protection = { hidden: true };
+    second.getCell('A1').font = { italic: true, name: 'Calibri' };
+    await second.protect('', { insertRows: true });
+    const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
+      encode: encodeWorkbook(processor), sheets: createSheets({ codec: createNodeSheetCodec(processor), analysis: {} as never }),
+    });
+    await port.importFile({ ref, file: { name: 'Regions.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: new Uint8Array(await source.xlsx.writeBuffer()) } });
+    await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.manage_sheet', action: 'rename', sheet: 'North', name: 'Totals' } });
+    await port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.manage_sheet', action: 'move', sheet: 'South', position: 0 } });
+    const { bytes } = await port.export({ ref, format: 'xlsx' });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+    expect(workbook.worksheets.map(({ name }) => name)).toEqual(['South', 'Totals']);
+    const [south, totals] = workbook.worksheets;
+    expect(south!.getCell('A1')).toMatchObject({ value: 25, font: { italic: true, name: 'Calibri' }, protection: { hidden: true } });
+    expect(totals!.getCell('A1')).toMatchObject({ value: 12, font: { bold: true, name: 'Arial' }, protection: { locked: false } });
+    expect(south!.model).toMatchObject({ sheetProtection: { sheet: true, insertRows: true, formatCells: undefined } });
+    expect(totals!.model).toMatchObject({ sheetProtection: { sheet: true, formatCells: true, insertRows: undefined } });
+  });
+
+  it('does not borrow worksheet protection from a deleted tab with a reused name', async () => {
+    const source = new ExcelJS.Workbook();
+    source.addWorksheet('Data').getCell('A1').value = 5;
+    await source.addWorksheet('Archive').protect('', { insertRows: true });
+    const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
+      encode: encodeWorkbook(processor), sheets: createSheets({ codec: createNodeSheetCodec(processor), analysis: {} as never }),
+    });
+    await port.importFile({ ref, file: { name: 'Data.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: new Uint8Array(await source.xlsx.writeBuffer()) } });
+    await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.manage_sheet', action: 'delete', sheet: 'Archive' } });
+    await port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.manage_sheet', action: 'duplicate', sheet: 'Data', name: 'Archive' } });
+    const { bytes } = await port.export({ ref, format: 'xlsx' });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+    const archive = workbook.getWorksheet('Archive')!;
+    expect(archive.getCell('A1').value).toBe(5);
+    expect(archive.model).toMatchObject({ sheetProtection: undefined });
+  });
+
+  it('moves imported defined names with deleted rows and columns', async () => {
+    const source = new ExcelJS.Workbook();
+    source.addWorksheet('Budget').getCell('B5').value = 'named data';
+    source.addWorksheet('Other').getCell('C5').value = 'untouched data';
+    source.definedNames.add('Budget!$B$5', 'BudgetCell');
+    source.definedNames.add('Budget!$B$1:$B$5', 'BudgetRange');
+    source.definedNames.add('Other!$C$5', 'OtherCell');
+    const { port, saved, workbook } = await editImportedWorkbook(source, [
+      { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:2' },
+      { op: 'sheet.delete_columns', sheet: 'Budget', columns: 'A:A' },
+    ]);
+    expect(workbook.getWorksheet('Budget')!.getCell('A3').value).toBe('named data');
+    expect(workbook.definedNames.getRanges('BudgetCell').ranges).toEqual(['Budget!$A$3']);
+    expect(workbook.definedNames.getRanges('BudgetRange').ranges).toEqual(['Budget!$A$1:$A$3']);
+    expect(workbook.definedNames.getRanges('OtherCell').ranges).toEqual(['Other!$C$5']);
+    // A full editor capture may omit template-specific metadata.
+    const { custom: _custom, ...grid } = JSON.parse(saved.workbook.grid!);
+    const captured = await port.edit({ ref, expectedRevision: saved.revision, patch: { op: 'sheet.capture', grid: JSON.stringify(grid) } });
+    const { bytes } = await port.export({ ref, format: 'xlsx', expectedRevision: captured.revision });
+    const reopened = new ExcelJS.Workbook();
+    await reopened.xlsx.load(new Uint8Array(bytes).buffer);
+    expect(reopened.definedNames.getRanges('BudgetCell').ranges).toEqual(['Budget!$A$3']);
+  });
+
+  it('exports a new tab ahead of the imported tabs when moved first', async () => {
+    const source = new ExcelJS.Workbook();
+    source.addWorksheet('Budget').getCell('A1').value = 'budget';
+    source.addWorksheet('Summary').getCell('A1').value = 'summary';
+    const { saved, workbook } = await editImportedWorkbook(source, [
+      { op: 'sheet.add_sheet', name: 'New' },
+      { op: 'sheet.set_range', sheet: 'New', range: 'A1', values: [['new tab']] },
+      { op: 'sheet.manage_sheet', action: 'move', sheet: 'New', position: 0 },
+    ]);
+    expect(saved.workbook.worksheets.map(({ name }) => name)).toEqual(['New', 'Budget', 'Summary']);
+    expect(workbook.worksheets.map(tab => [tab.name, tab.getCell('A1').value]))
+      .toEqual([['New', 'new tab'], ['Budget', 'budget'], ['Summary', 'summary']]);
+  });
+
   it('writes borders, text angle, tab color and hidden tabs, and reads them back', async () => {
     const { workbook, bytes, port } = await exported([
       { op: 'sheet.format', range: 'A1:B2', borders: { sides: 'all', style: 'medium', color: '#ff0000' } },

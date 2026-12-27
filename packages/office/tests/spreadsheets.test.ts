@@ -4,7 +4,7 @@ import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
 import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import ExcelJS from 'exceljs';
 import { describe, expect, it, vi } from 'vitest';
-import { bounds, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
+import { bounds, patchWorkbook, readRange, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookContent, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
 import type { ArtifactRef } from '../src/export.js';
 import type { SourceRef } from '../src/storage.js';
 import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
@@ -248,6 +248,42 @@ describe('spreadsheet compatibility', () => {
     expect(registered('sheet.manage_sheet').descriptor.inputSchema.properties.action.enum).toEqual(['rename', 'move', 'duplicate', 'hide', 'show', 'color']);
   });
 
+  function registeredEdit(workbooks: ReturnType<typeof fixture>, id: string) {
+    const register = vi.fn();
+    const resolve: SpreadsheetToolHost['resolve'] = async () => ({ id: '00000000-0000-4000-8000-000000000000', ref });
+    registerSpreadsheetTools({ register } as unknown as ToolRegistry, { workbooks, sheets, resolve } as SpreadsheetToolHost,
+      { authorize: () => 'allow' });
+    const [{ handler }] = register.mock.calls.find(([entry]) => entry.descriptor.id === id)!;
+    return (input: unknown) => handler({ input, run: { id: 'spreadsheet-test' }, signal: new AbortController().signal });
+  }
+
+  it('adds a tab when a saved tab already owns its generated id', async () => {
+    const workbooks = fixture();
+    const original = { id: 'sheet-1-New', name: 'Saved', cellData: { 0: { 0: { v: 'kept' } } } };
+    await workbooks.create({ ref, title: 'Budget', workbook: captureWorkbook(JSON.stringify({
+      sheetOrder: [original.id], sheets: { [original.id]: original },
+    }), 'xlsx') });
+    await registeredEdit(workbooks, 'sheet.add_sheet')({ revision: 1, name: 'New' });
+    const snapshot = await workbooks.open({ ref });
+    const restored = restoreWorkbook(snapshot.workbook, 'Budget');
+    expect(restored.sheetOrder).toHaveLength(2);
+    const [savedId, newId] = restored.sheetOrder!;
+    expect(savedId).toBe(original.id);
+    expect(newId).not.toBe(savedId);
+    expect(restored.sheets![savedId!]).toMatchObject(original);
+    expect(restored.sheets![newId!]).toMatchObject({ id: newId, name: 'New', cellData: {} });
+  });
+
+  it('refuses a merge that would hide an explicit empty string', async () => {
+    const workbooks = fixture();
+    await workbooks.create({ ref, title: 'Budget' });
+    await workbooks.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.set_range', range: 'A1:B1', values: [['Label', '']] } });
+    await expect(registeredEdit(workbooks, 'sheet.format')({ revision: 2, range: 'A1:B1', merge: true }))
+      .rejects.toMatchObject({ code: 'invalid-range', message: 'Merging would hide data. Keep values only in the top-left cell.' });
+    expect(await workbooks.open({ ref })).toMatchObject({ revision: 2 });
+    expect(await workbooks.readRange({ ref, range: 'A1:B1' })).toMatchObject({ values: [['Label', '']] });
+  });
+
   it('exposes the frozen IDs and applies a saved edit to the active selection', async () => {
     const workbooks = fixture();
     await workbooks.create({ ref, title: 'Budget' });
@@ -272,6 +308,93 @@ describe('spreadsheet compatibility', () => {
     expect(await edit.execute({ revision: 1, values: [[18]] }, caller)).toMatchObject({ revision: 2, pending: 0, undoable: true });
     const read = tools.find(tool => tool.id === 'sheet.read_range')!;
     expect(await read.execute({}, caller)).toMatchObject({ sheet: 'Sheet1', range: 'B2', values: [[18]] });
+  });
+});
+
+function formulaAcrossTabs(formula: string): WorkbookContent {
+  return { kind: 'Spreadsheet', charts: [], workbook: { format: 'xlsx', worksheets: [
+    { name: 'Budget', rows: 5, columns: 5, cells: [{ row: 4, column: 4, value: 9 }] },
+    { name: 'Report', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: null, formula }] },
+  ] } };
+}
+
+it.each([
+  { patch: { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:1' } as const, local: 'E4' },
+  { patch: { op: 'sheet.delete_columns', sheet: 'Budget', columns: 'A:A' } as const, local: 'D5' },
+])('keeps external workbook references unchanged during $patch.op', async ({ patch, local }) => {
+  const external = "[Book.xlsx]Budget!E5+'[Other Book.xlsx]Budget'!E5";
+  const content = formulaAcrossTabs(`=${external}+Budget!E5`);
+  const next = await patchWorkbook(content, patch);
+  expect(readRange(next, 'Report', 'A1').values).toEqual([[{ value: null, formula: `=${external}+Budget!${local}` }]]);
+});
+
+it('shrinks a range with the same sheet qualifier on both endpoints', async () => {
+  const content = formulaAcrossTabs('=SUM(Budget!A1:Budget!A5)');
+  const next = await patchWorkbook(content, { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:1' });
+  expect(readRange(next, 'Report', 'A1').values).toEqual([[{ value: null, formula: '=SUM(Budget!A1:Budget!A4)' }]]);
+});
+
+function ownedWorkbook(): WorkbookContent {
+  return { kind: 'Spreadsheet', charts: [], workbook: { format: 'xlsx', worksheets: [
+    { name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 4 }] },
+  ] } };
+}
+
+it('patches a copy by default and edits caller-owned content with inPlace', async () => {
+  const content = ownedWorkbook();
+  const edit = { op: 'sheet.set_range' as const, range: 'A1', values: [[9]] };
+  const copy = await patchWorkbook(content, edit);
+  expect(copy).not.toBe(content);
+  expect(content).toEqual(ownedWorkbook());
+  expect(copy.workbook.worksheets[0]!.cells).toEqual([{ row: 0, column: 0, value: 9 }]);
+  const originalTab = content.workbook.worksheets[0];
+  expect(await patchWorkbook(content, edit, { inPlace: true })).toBe(content);
+  expect(content.workbook.worksheets[0]).toBe(originalTab);
+  expect(content).toEqual(copy);
+});
+
+it('validates every sheet edit before writing to caller-owned content', async () => {
+  const content = ownedWorkbook();
+  await expect(patchWorkbook(content, { op: 'sheet.edit', edits: [
+    { sheet: 'Data', row: 0, column: 0, value: 9 }, { sheet: 'Missing', row: 0, column: 0, value: 8 },
+  ] }, { inPlace: true })).rejects.toMatchObject({ code: 'invalid-range' });
+  expect(content).toEqual(ownedWorkbook());
+});
+
+it('keeps an in-place edit if the calculation adapter later rejects', async () => {
+  const content = ownedWorkbook();
+  const failure = new Error('Calculation failed');
+  await expect(patchWorkbook(content, { op: 'sheet.set_range', range: 'A1', values: [[9]] },
+    { inPlace: true, calculate: async () => { throw failure; } })).rejects.toBe(failure);
+  expect(content.workbook.worksheets[0]!.cells).toEqual([{ row: 0, column: 0, value: 9 }]);
+});
+
+it.each([
+  { patch: { op: 'sheet.delete_rows', sheet: 'Data', rows: '2:2' } as const, removed: '$A$2', partial: 'A1:A3', kept: 'A1:A2' },
+  { patch: { op: 'sheet.delete_columns', sheet: 'Data', columns: 'B:B' } as const, removed: '$B$1', partial: 'A1:C1', kept: 'A1:B1' },
+])('makes $patch.op with broken references an explicit host opt-in', async ({ patch, removed, partial, kept }) => {
+  const create = async (allowBrokenReferences: boolean | undefined) => {
+    const store = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets');
+    const port = createWorkbookPort(store, { allowBrokenReferences });
+    await port.create({ ref, title: 'Budget', workbook: { format: 'xlsx', worksheets: [
+      { name: 'Data', rows: 3, columns: 3, cells: [{ row: 0, column: 0, value: 4 }] },
+      { name: 'Report', rows: 1, columns: 1, cells: [
+        { row: 0, column: 0, value: 17, formula: `=IFERROR(Data!${removed},SUM(Data!${partial}))` },
+      ] },
+    ] } });
+    return port;
+  };
+  const input = { ref, expectedRevision: 1, patch };
+  const defaults = await create(undefined);
+  await expect(defaults.edit(input)).rejects.toMatchObject({ code: 'invalid-range' });
+  expect(await defaults.open({ ref })).toMatchObject({ revision: 1 });
+  expect(await defaults.readRange({ ref, sheet: 'Report', range: 'A1' })).toMatchObject({
+    values: [[{ value: 17, formula: `=IFERROR(Data!${removed},SUM(Data!${partial}))` }]],
+  });
+  const optedIn = await create(true);
+  expect(await optedIn.edit(input)).toMatchObject({ revision: 2 });
+  expect(await optedIn.readRange({ ref, sheet: 'Report', range: 'A1' })).toMatchObject({
+    values: [[{ value: null, formula: `=IFERROR(#REF!,SUM(Data!${kept}))` }]],
   });
 });
 
