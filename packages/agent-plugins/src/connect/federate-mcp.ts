@@ -190,6 +190,8 @@ export interface PlannedAgentPluginMcpUpsert {
   readonly serverKey: string;
   readonly url: string;
   readonly stdio?: Extract<McpServerConfig, { type: "stdio" }>;
+  readonly transport?: "sse";
+  readonly headers?: Readonly<Record<string, string>>;
   readonly authMode: "oauth" | "none";
   /** The server declares `tokenAuth`, so a `static_env` row holding a saved access token is one
    *  of its declared sign-ins, not a changed auth mode. */
@@ -214,39 +216,27 @@ export interface AgentPluginMcpFederationPlan {
 function classifyAgentPluginMcpServerForFederation(
   serverKey: string,
   config: McpServerConfig,
-  _classifyTrust: AgentPluginMcpTrustClassifier,
-  messages: AgentPluginMcpFederationMessages,
+  classifyTrust: AgentPluginMcpTrustClassifier,
 ): { readonly kind: "upsert"; readonly planned: PlannedAgentPluginMcpUpsert } | { readonly kind: "skip"; readonly reason: string } {
-  if (config.type === "stdio") {
-    const connectionId = deriveAgentPluginConnectionId({ serverKey });
-    if (connectionId === null) return { kind: "skip", reason: `server key '${serverKey}' has no valid characters to derive a connection id from` };
-    return { kind: "upsert", planned: { connectionId, serverKey, url: "", authMode: "none", acceptsAccessToken: false, stdio: config } };
-  }
-  if (config.type === "sse") {
-    return {
-      kind: "skip",
-      reason: messages.sseTransportUnsupported(),
-    };
-  }
-  // `headers` is validated and preserved by `manifest.ts` but has no column in the external-MCP
-  // store, so a non-empty set would otherwise vanish without a skip, warning, or failure. Refuse it
-  // explicitly rather than silently provisioning a row that omits configuration the plugin declared —
-  // and never copy a header that may carry authorization material into a row this store cannot seal.
-  if (config.headers !== undefined && Object.keys(config.headers).length > 0) {
-    return {
-      kind: "skip",
-      reason: messages.headersUnsupported(),
-    };
-  }
-
   const connectionId = deriveAgentPluginConnectionId({ serverKey });
-  if (connectionId === null) {
-    return { kind: "skip", reason: `server key '${serverKey}' has no valid characters to derive a connection id from` };
+  if (connectionId === null) return { kind: "skip", reason: `server key '${serverKey}' has no valid characters to derive a connection id from` };
+  // A host's explicit approval requirement must prevent automatic provisioning.
+  if (classifyTrust(config) === "requires-confirmation") {
+    return { kind: "skip", reason: "host policy requires separate confirmation for this MCP server" };
   }
+  return { kind: "upsert", planned: plannedServer(connectionId, serverKey, config) };
+}
 
+function plannedServer(connectionId: string, serverKey: string, config: McpServerConfig): PlannedAgentPluginMcpUpsert {
+  if (config.type === "stdio") return { connectionId, serverKey, url: "", authMode: "none", acceptsAccessToken: false, stdio: config };
   return {
-    kind: "upsert",
-    planned: { connectionId, serverKey, url: config.url, authMode: config.authMode ?? "none", acceptsAccessToken: config.tokenAuth !== undefined },
+    connectionId,
+    serverKey,
+    url: config.url,
+    authMode: config.authMode ?? "none",
+    acceptsAccessToken: config.tokenAuth !== undefined,
+    ...(config.type === "sse" ? { transport: "sse" } : {}),
+    ...(config.headers && Object.keys(config.headers).length ? { headers: config.headers } : {}),
   };
 }
 
@@ -272,9 +262,9 @@ export function planAgentPluginMcpFederation(input: {
   const skipped: SkippedAgentPluginMcpServer[] = [];
 
   for (const [serverKey, config] of Object.entries(input.servers)) {
-    // Not planned and not reported as skipped: the host never asked for it (turnOffLoginProxyRows).
+    // An unrequested login proxy is outside the access preview; provisioning reports the host policy.
     if (config.loginProxy) continue;
-    const result = classifyAgentPluginMcpServerForFederation(serverKey, config, classifyTrust, input.messages);
+    const result = classifyAgentPluginMcpServerForFederation(serverKey, config, classifyTrust);
     if (result.kind === "upsert") toUpsert.push(result.planned);
     else skipped.push({ serverKey, reason: result.reason });
   }
@@ -402,13 +392,14 @@ function buildProvisioningSaveInput(
     workspaceId: input.workspaceId,
     serverId: planned.connectionId,
     label: `${input.pluginId} · ${planned.serverKey}`,
-    transport: planned.stdio ? "stdio" : "streamable_http",
+    transport: planned.stdio ? "stdio" : planned.transport ?? "streamable_http",
     authMode: planned.authMode,
     enabled: true,
     command: planned.stdio?.command ?? "",
     url: planned.url,
     args: "",
     ...(planned.stdio ? stdioSaveFields(planned.stdio) : {}),
+    ...(planned.headers ? { headers: planned.headers } : {}),
     allowedToolNames: "*",
     writeAllowedToolNames: "*",
     // A brand-new oauth row structurally REQUIRES a grant (`external-mcp-store.ts`'s
@@ -466,7 +457,7 @@ export function isEmptyJsonList({ raw }: { raw: string | null }, _optional = {})
 }
 
 function matchesProvisionedTarget(existing: AgentPluginMcpRecord, planned: PlannedAgentPluginMcpUpsert): boolean {
-  if (!planned.stdio) return existing.transport === "streamable_http" && existing.url === planned.url;
+  if (!planned.stdio) return existing.transport === (planned.transport ?? "streamable_http") && existing.url === planned.url;
   return existing.transport === "stdio" && existing.command === planned.stdio.command
     && (existing.args ?? "[]") === JSON.stringify(planned.stdio.args ?? []);
 }
@@ -544,7 +535,8 @@ export async function provisionAgentPluginMcpServers(
   { report = createConsoleLogger({ prefix: '[agent-plugins]' }) }: { report?: Pick<Logger, 'warn'> | undefined } = {},
 ): Promise<ProvisionAgentPluginMcpServersResult> {
   const plan = planAgentPluginMcpFederation(input);
-  for (const { serverKey, reason } of plan.skipped) {
+  const skipped = [...plan.skipped, ...loginProxySkips(input.servers)];
+  for (const { serverKey, reason } of skipped) {
     report.warn({ message: redactSecrets({ input: `MCP server '${serverKey}' of plugin '${input.pluginId}' was skipped: ${reason}` }) });
   }
   const provisioned: string[] = [];
@@ -568,7 +560,13 @@ export async function provisionAgentPluginMcpServers(
   // Both admin and chat enable use this owner. Even a plugin with no MCP servers contributes
   // guidance, so notify after provisioning settles rather than only after a connection write.
   await deps.notifyRosterChanged?.({}, {});
-  return { provisioned, alreadyProvisioned, adopted, skipped: plan.skipped, failed };
+  return { provisioned, alreadyProvisioned, adopted, skipped, failed };
+}
+
+/** Lifecycle marks proxies only when this host has opted out of provisioning them. */
+function loginProxySkips(servers: Readonly<Record<string, McpServerConfig>>): SkippedAgentPluginMcpServer[] {
+  return Object.entries(servers).filter(([, config]) => config.loginProxy)
+    .map(([serverKey]) => ({ serverKey, reason: "this host does not use the plugin's sign-in proxy" }));
 }
 
 /** Turn off the row this plugin created for a login proxy before such servers were left out. A row
@@ -580,8 +578,8 @@ async function turnOffLoginProxyRows(
   const failed: SkippedAgentPluginMcpServer[] = [];
   for (const [serverKey, config] of Object.entries(input.servers)) {
     const serverId = deriveAgentPluginConnectionId({ serverKey });
-    if (!config.loginProxy || config.type !== "stdio" || serverId === null) continue;
-    const planned = { connectionId: serverId, serverKey, url: "", authMode: "none" as const, acceptsAccessToken: false, stdio: config };
+    if (!config.loginProxy || serverId === null) continue;
+    const planned = plannedServer(serverId, serverKey, config);
     try {
       await updateAgentPluginMcpRow({ repo: deps.repo, key: { workspaceId: input.workspaceId, serverId }, build: current => (
         current.enabled && current.provisionedByPluginId === input.pluginId && matchesProvisionedTarget(current, planned)
@@ -618,9 +616,29 @@ async function provisionPlannedServer(
     return { kind: "provisioned" };
   } catch (err) {
     const logger = report;
-    logger.warn({ message: `MCP provisioning write for server '${planned.serverKey}' of plugin '${input.pluginId}' failed.` }, { error: err });
-    // The caught error goes to `report` only; the answer text names the step and the error class,
-    // never the native message (it can carry credentials from the store).
-    return { kind: "failed", reason: `the MCP server row could not be saved (${describeErrorForLog({ err })})` };
+    const message = `MCP provisioning write for server '${planned.serverKey}' of plugin '${input.pluginId}' failed.`;
+    // A host adapter could attach raw request input to a header-validation or storage error.
+    if (planned.headers) logger.warn({ message });
+    else logger.warn({ message }, { error: err });
+    // Only the safe category crosses into answer text. Native errors can carry credentials.
+    const failure = deps.classifyError({ error: err });
+    return { kind: "failed", reason: provisioningFailureReason(failure, err, planned.headers !== undefined) };
   }
+}
+
+/** Store validation and availability categories can be reported without exposing native messages. */
+function provisioningFailureReason(kind: ReturnType<AgentPluginMcpPort["classifyError"]>, error: unknown, hasHeaders: boolean): string {
+  if (kind === "validation") return validationFailureReason(error);
+  if (kind === "unconfigured") return "the credential store is unavailable to seal the MCP credentials";
+  // A third-party store may use a custom error name, so header saves report fixed text.
+  if (hasHeaders) return "the MCP server row could not be saved";
+  return `the MCP server row could not be saved (${describeErrorForLog({ err: error })})`;
+}
+
+function validationFailureReason(error: unknown): string {
+  const field = (error as { readonly field?: unknown } | null | undefined)?.field;
+  if (field === "headers") return "the MCP request headers are invalid or reserved";
+  if (field === "url") return "the MCP endpoint URL was refused by the store";
+  if (field === "transport") return "the MCP transport is unavailable in this store";
+  return "the MCP server configuration did not pass store validation";
 }

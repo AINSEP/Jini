@@ -164,7 +164,9 @@ export async function requireTargetRow(
   if (row === null) {
     throw new ToolInputError({ message: routeDeps.messages.connectionNotSetUp({ pluginId: target.pluginId }) });
   }
-  if (hostOf(row.url) !== hostOf(target.config.url)) {
+  const transport = target.config.type === "sse" ? "sse" : "streamable_http";
+  // Preserve the approved transport instead of converting an SSE row or repointed local command.
+  if (row.transport !== transport || hostOf(row.url) !== hostOf(target.config.url)) {
     throw new ToolInputError({ message: routeDeps.messages.connectionRepointed({ connectionId: target.connectionId, displayName: target.displayName }) });
   }
   return row;
@@ -241,7 +243,7 @@ export async function saveStaticAccessToken(
     workspaceId: routeDeps.workspaceId,
     serverId: row.serverId,
     ...(row.label !== null ? { label: row.label } : {}),
-    transport: "streamable_http",
+    transport: row.transport,
     authMode: "static_env",
     enabled: row.enabled,
     command: "",

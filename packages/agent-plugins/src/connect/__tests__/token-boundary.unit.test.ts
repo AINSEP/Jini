@@ -370,3 +370,11 @@ it('boot ignores local, tokenless, unbundled and empty-token declarations withou
   expect(deps.resolveInstalledPlugin.mock.calls).toEqual([]);
   expect(deps.mcp.saveServer.mock.calls).toEqual([]);
 });
+
+it('saves a pasted key to an SSE row without changing its transport or tool lists', async () => {
+  const { deps, rows } = fixture(row({ ...unsigned(), transport: 'sse', allowedToolNames: '["list"]' }));
+  const sseTarget = { ...target, config: { ...config, type: 'sse' } } as const;
+  await saveStaticAccessToken({ routeDeps: deps, target: sseTarget, principalId: 'owner', token: 'example-private-key' });
+  expect(rows.get('main')).toMatchObject({ transport: 'sse', authMode: 'static_env', sealedOAuth: sealed, allowedToolNames: '["list"]' });
+  expect(JSON.stringify(rows.get('main'))).not.toContain('example-private-key');
+});

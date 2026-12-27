@@ -278,7 +278,9 @@ it('refuses several pending OAuth servers and refused provisioning before starti
   f.readInstalled.mockResolvedValue({ servers: { main: oauth, second: oauth } });
   await expect(f.run({ externalMcpOAuth })).rejects.toThrow('Choose one server: main, second');
   f.readInstalled.mockResolvedValue({ servers: { main: { ...oauth, type: 'sse' } } });
-  await expect(f.run({ externalMcpOAuth })).rejects.toThrow(`Not provisioned: main. ${f.host.federation.messages.sseTransportUnsupported()}`);
+  f.mcp.saveServer.mockRejectedValueOnce(new Error('native details'));
+  const refused = f.run({ externalMcpOAuth, mcp: { ...f.mcp, classifyError: () => 'unconfigured' } });
+  await expect(refused).rejects.toThrow('Not provisioned: main. the credential store is unavailable to seal the MCP credentials');
   expect(externalMcpOAuth.beginConnect.mock.calls).toEqual([]);
   expect(f.host.waitAtSignInCard.mock.calls).toEqual([]);
 });
