@@ -17,7 +17,12 @@ type ThemeFileCopy = {
   copyName: string; cssLabel: string; copyOf: (name: string) => string;
 };
 
-export type ResolvedAppearanceCopy = AppearanceCopy & ThemeFileCopy;
+export type TokenControlsCopy = {
+  tokenOverrides: string; tokenMode: string; tokenName: string; tokenValue: string;
+  saveToken: string; resetToken: string; resetTokens: string;
+};
+
+export type ResolvedAppearanceCopy = AppearanceCopy & ThemeFileCopy & TokenControlsCopy;
 
 /** What a host replaces; anything left out stays in English. */
 export type AppearanceCopyOverrides = Partial<Omit<ResolvedAppearanceCopy, 'modes' | 'refusals'>> & {
@@ -29,6 +34,8 @@ export const defaultAppearanceCopy: ResolvedAppearanceCopy = {
   optionsLabel: 'Theme options', modeLabel: 'Color mode', modes: { system: 'system', light: 'light', dark: 'dark' },
   fontLabel: 'Font', themeFont: 'Theme default', accentLabel: 'Accent colour', resetAccent: 'Reset to default',
   rememberThemeOverrides: 'Remember overrides for each theme', resetThemeOverrides: 'Reset this theme’s overrides',
+  tokenOverrides: 'Theme token overrides', tokenMode: 'Override mode', tokenName: 'Token name', tokenValue: 'CSS value',
+  saveToken: 'Save token', resetToken: 'Reset token', resetTokens: 'Reset all token overrides',
   addTheme: 'Add a theme', uploadFolder: 'Upload folder', uploadZip: 'Upload zip', remove: 'Remove',
   removeTheme: name => `Remove ${name}`,
   editCss: 'Edit theme.css', duplicateTheme: 'Duplicate theme', saveCopy: 'Save theme copy',

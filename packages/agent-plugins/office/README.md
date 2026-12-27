@@ -211,3 +211,18 @@ The Slides request and change channels default to `office:slides:request` and
 `resolveSlideIds({ request, changed, component })`. To override the
 `OfficeSlideDeck` chat component ID, pass the same IDs to
 `registerSlidesTools({ ids, ...ports })` and `createChatDeckSpec(ids)`.
+
+The file row keeps up to 30 open files. Folders opens the available catalogs,
+and Add offers any import adapters configured by the host. Supply
+`importFiles` to `mountOffice`, keyed by piece. Each adapter has an `accept`
+file type filter and an asynchronous `import(files, signal)` that persists the
+selected files and returns their `{ref, title}` records. Imported files open
+in tabs when the picker is used from Add. The Docs and Spreadsheets lists use
+those same adapters and refresh their catalog after import.
+
+To expose file tabs to the assistant, bind the workspace's `fileFrame`
+alongside its catalog tools. Its `openFiles({signal})` reads tab state and its
+`view({piece, ref, signal})` validates the file and opens it in the authenticated
+user's workspace view. The mounted shell exposes `openFiles()` and
+`view({piece, ref, title})` for that host bridge. The bridge is responsible for
+binding the request to the proper view and resolving the file through its catalog.

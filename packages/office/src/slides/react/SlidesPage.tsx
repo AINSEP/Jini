@@ -1,5 +1,5 @@
 import type { DocumentsUi, OfficeBridge } from './ports.js';
-import { useCallback, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
 import type { LibraryBridge } from './ports.js';
 import type { DeckSummary } from '../../slides.js';
 import { libraryFileHref } from './ports.js';
@@ -11,11 +11,19 @@ import { leaveSaveText, useDeckList } from './live-decks.js';
 import { deckIdFromHash, presentationFromHash, slidesHash } from '../../slides.js';
 import { themes } from './slide-design.js';
 
+function followDeck(ui: DocumentsUi, ref: string, title: string, event: MouseEvent<HTMLAnchorElement>) {
+  // Modified clicks still follow the normal link so the user can open a separate browser tab.
+  if (!ui.openDeck || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  event.preventDefault();
+  ui.openDeck(ref, title);
+}
+
 function DeckTile({ ui, deck }: { deck: DeckSummary } & { ui: DocumentsUi }) {
   const { useFormats } = ui;
   const { number, t } = useFormats();
   const theme = themes[deck.theme];
-  return <li><a className="jini-office-slide-tile" href={slidesHash(deck.slug ?? deck.id)}>
+  const ref = deck.slug ?? deck.id;
+  return <li><a className="jini-office-slide-tile" href={slidesHash(ref)} onClick={event => followDeck(ui, ref, deck.title, event)}>
     <div className="jini-office-slide-tile-cover" data-theme={deck.theme}>
       <strong>{deck.title}</strong>
     </div>
@@ -83,7 +91,7 @@ function ImportButton({ ui, disabled, receive }: { ui: DocumentsUi; disabled: bo
       event.currentTarget.value = '';
       if (files.length) receive(files);
     }} />
-    <button type="button" className="jini-office-button" disabled={disabled} onClick={() => input.current?.click()}>{t('Import')}</button>
+    <button type="button" className="jini-office-button" disabled={disabled} onClick={() => input.current?.click()}>{t('Import files')}</button>
   </>;
 }
 
@@ -117,7 +125,8 @@ function DeckList({ ui, useDeckListHook = useDeckList, usePresentationDropHook =
     <DeckListResults ui={ui} decks={decks} error={error} />
     {creating && <DeckTitleDialog ui={ui} onClose={() => setCreating(false)} onSave={async (title) => {
       const { id, slug } = await ui.createDeck(title);
-      location.hash = slidesHash(slug ?? id);
+      if (ui.openDeck) ui.openDeck(slug ?? id, title);
+      else location.hash = slidesHash(slug ?? id);
     }} />}
   </section>;
 }

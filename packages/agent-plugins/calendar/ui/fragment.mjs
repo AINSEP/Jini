@@ -181,7 +181,8 @@ export function calendarSources({ sources = [], text }) {
 }
 
 function sourceToggles({ text, sources, hidden }) {
-  if (!sources?.length) return '';
+  // An explicit empty source list still has the workspace calendar to show or hide.
+  if (!sources) return '';
   const toggle = ({ id, name }) => `<button type="button" data-action="source" data-source="${escape(id)}" aria-pressed="${!hidden.has(id)}">${escape(name)}</button>`;
   return `<div class="jini-calendar__sources" role="group" aria-label="${escape(text.show)}">
       ${calendarSources({ sources, text }).map(toggle).join('')}

@@ -1,6 +1,6 @@
 import { cssSizeError, fontSizeError, resolveThemePackageLimits, totalFontSizeError, type ThemePackageLimits } from './package-limits.js';
 import { convert } from '@asamuzakjp/css-color';
-import { accentInk, isAccent, type AppearanceSettings, type FontChoice } from './appearance.js';
+import { accentInk, isAccent, type AppearanceSettings, type FontChoice, type TokenOverrides } from './appearance.js';
 import { maxThemeCssBytes, normalizeSelector, splitThemeCss, stripCssComments, themeCssText, utf8Bytes, validateThemeCss, type ThemeCssOptions } from './css.js';
 import { requiredTokens } from './contract.js';
 import { backdropSchemes, imageProblem, type ThemeBackdrop, type ThemeLayout } from './images.js';
@@ -20,7 +20,14 @@ export type ThemePackage = { manifest: PackageManifest; css: string };
 export type ThemePackageUpload = { manifest: unknown; css: string; fonts?: Record<string, string>; images?: Record<string, string> };
 export type ExportedTheme = ThemePackage & { fonts: Record<string, string>; images?: Record<string, string> };
 export type LookOptions = ThemeCssOptions & { fontChoices?: readonly FontChoice[] };
-type Look = Pick<AppearanceSettings, 'font' | 'accent'>;
+type Look = Pick<AppearanceSettings, 'font' | 'accent'> & { theme?: string; tokenOverrides?: TokenOverrides };
+
+function modeTokens(look: Look, block: keyof Blocks): [string, string][] {
+  const { theme, tokenOverrides } = look;
+  // Only explicit scheme selectors should apply a mode-specific tweak.
+  if (block === 'root' || theme === undefined || !tokenOverrides || !Object.hasOwn(tokenOverrides, theme)) return [];
+  return Object.entries(tokenOverrides[theme]?.[block] ?? {});
+}
 
 /** The token blocks of a theme.css that passed validateThemeCss. */
 export function readThemeTokens(css: string, options: ThemeCssOptions = {}): Blocks {
@@ -127,7 +134,7 @@ export function composeThemeCss(sheets: readonly string[], look: Look, options: 
   const allImports = new Set([...sheets.flatMap(sheet => splitThemeCss(sheet, options).imports), ...imports]);
   const blocks = sheets.map(sheet => readThemeTokens(sheet, options));
   const rules = Object.entries(blockNames).map(([selector, block]) => {
-    const effective = new Map([...mergeBlocks(blocks, block), ...overrides]);
+    const effective = new Map([...mergeBlocks(blocks, block), ...overrides, ...modeTokens(look, block)]);
     return selector + ' {\n' + Array.from(effective, ([name, value]) => '  ' + name + ': ' + value + ';').join('\n') + '\n}';
   });
   return [...allImports, ...rules].join('\n\n') + '\n';

@@ -438,3 +438,16 @@ React). Pass the grid's `run` and only the actions the host can perform: `export
 
 A host with its own export button shows the `warnings` from `WorkbookPort.export`, or the grid's `exportWarnings()`. `sheet.export` is
 registered only when the tool host supplies `exportFile`. `sheet.remove_feature` and `sheet.trash` ask for delete approval.
+
+
+### Electron upgrade checks
+
+Build the Office package and run `tests/smoke-electron-capture.mjs` with the
+Electron binary pinned by the desktop host. Run it on a display or a virtual
+display in Cloud. The check starts Electron and verifies both an offscreen
+slide image and PDF output. Electron 44 and later require macOS 13 or later.
+
+Before landing an Electron upgrade in a desktop host, build the packaged
+application and smoke-test its launch in Cloud CI. The render check exercises
+the shared capture adapter. The packaged launch checks the host's own
+dependencies and runtime wiring.
