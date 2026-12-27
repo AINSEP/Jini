@@ -30,7 +30,7 @@ import type { CreateExecutionPortOptions, CursorPages, ExecutionCredentialContro
 import type { ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import type { QueryKey } from '@jini-ai/core/fetch';
 
-import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorTarget, Locale, SettingsDialogTab, AdminKitComponents, KitCodeHighlighter } from './kit-components.js';
+import type { KitAttrs, AgentAttrsPort, DialogProps, KitConfirmDialogProps, WidgetSelectOption, TabBarTab, HtmlEditorProps, HtmlEditorTarget, InteractiveHtmlEditorHandle, Locale, SettingsDialogTab, AdminKitComponents, KitCodeHighlighter } from './kit-components.js';
 import { resolveAdminKit, scopeAdminKit, type AdminKitInput } from './kit-validation.js';
 export type * from './kit-components.js';
 
@@ -486,7 +486,7 @@ export function AdminScreenKitProvider({ components, children, useAdminKitHook =
 export function useOptionalAdminKit(): AdminKit | null { return useContext(AdminKitContext); }
 
 /* ---------- same-name facades: moved/repointed code changes only its import line ---------- */
-type RequiredSlot = Exclude<keyof AdminKitComponents, 'LoadFailureNotice'>;
+type RequiredSlot = Exclude<keyof AdminKitComponents, 'LoadFailureNotice' | 'HtmlEditor'>;
 function slot<K extends RequiredSlot>(name: K): AdminKitComponents[K] & ComponentType<ComponentProps<AdminKitComponents[K]> & { useAdminKitHook?: typeof useAdminKit }> {
   const Slot = forwardRef<unknown, ComponentProps<AdminKitComponents[K]> & { useAdminKitHook?: typeof useAdminKit }>(function AdminKitSlot({ useAdminKitHook = useAdminKit, ...props }, ref) {
     const Impl = useAdminKitHook().components[name] as ComponentType<Record<string, unknown>>;
@@ -512,7 +512,15 @@ export const InfoTip = slot('InfoTip');
 export const Lightbox = slot('Lightbox');
 export const WidgetSelect = slot('WidgetSelect');
 export const TabBar = slot('TabBar');
-export const HtmlEditor = slot('HtmlEditor');
+export const HtmlEditor = forwardRef<InteractiveHtmlEditorHandle, Omit<HtmlEditorProps, 'ref'> & { useAdminKitHook?: typeof useAdminKit }>(function AdminKitHtmlEditor({ useAdminKitHook = useAdminKit, ...props }, ref) {
+  const Editor = useAdminKitHook().components.HtmlEditor;
+  // The independently mounted visual editor can be absent while the host still offers HTML source editing.
+  if (!Editor) {
+    const message = "Visual HTML editing is unavailable.";
+    return <p className="notice" role="status">{props.translate?.(message) ?? message}</p>;
+  }
+  return <Editor {...props} ref={ref} />;
+});
 export const ErrorNotice = slot('ErrorNotice');
 export const Icon = slot('Icon');
 export const RemixIcon = slot('RemixIcon');
