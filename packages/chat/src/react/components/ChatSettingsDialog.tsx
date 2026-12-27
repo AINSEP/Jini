@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { agentHandleProps, agentHandleSegment, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { closeLightboxDialog, InfoTip, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
-import { useChatSettingsView, type ChatAlwaysOnPort, type ChatHistoryCompactionPort, type ChatMemoryPort, type ChatMultipleAgentsPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatSettingsHostTab, type ChatSettingsHostSwitch, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
+import { useChatSettingsView, type ChatAlwaysOnPort, type ChatApprovalCardsPort, type ChatHistoryCompactionPort, type ChatMemoryPort, type ChatMultipleAgentsPort, type ChatPermissionsPort, type ChatSettingsSection, type ChatSettingsHostTab, type ChatSettingsHostSwitch, type ChatStopOnExitPort } from './ChatSettingsDialog.hooks.js';
 import { ChatSettingsSegmented } from './ChatSettingsSegmented.js';
 
 /** One switch row, with optional inline description and help beside the control and label.
@@ -44,6 +44,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   permissions: ChatPermissionsPort; t?: (key: string) => string;
   /** Additional tabs backed by the host’s settings store. */
   hostTabs?: readonly ChatSettingsHostTab[];
+  /** User-scoped ledger values. Without a store the tab shows the effective defaults. */
+  approvalCards?: ChatApprovalCardsPort;
   /** Request port for the local daemon preference if the host does not supply a settings port. */
   personalCliToolsFetch?: typeof globalThis.fetch;
   /** The chat's Always on setting; absent hides the switch (hosts without live chats). */
