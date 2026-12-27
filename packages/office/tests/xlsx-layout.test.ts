@@ -121,3 +121,34 @@ it('falls back to sizes and merges before exceeding the styled grid byte budget'
   expect((await save(fallback.grid!, original)).getCell('A1').font.bold).toBe(true);
   await expect(load(original, 1)).rejects.toMatchObject({ code: 'invalid-range' });
 });
+
+it('opens values and exports original layout when even the basic layout is over budget', async () => {
+  const original = await template();
+  const workbook = await load(original, 1);
+  expect(workbook.grid).toBeUndefined();
+  expect(workbook.worksheets[0]?.cells).toContainEqual(expect.objectContaining({ value: 42 }));
+  const { bytes } = await encodeWorkbook(processor)({
+    format: 'xlsx', original, content: { kind: 'Spreadsheet', charts: [], workbook },
+  });
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(new Uint8Array(bytes).buffer);
+  const sheet = book.getWorksheet('Data')!;
+  expect(sheet.getCell('A1')).toMatchObject({ value: 42, font: { color: { argb: 'FF123456' } } });
+  expect(sheet.getCell('B2').master.address).toBe('A2');
+  expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: true });
+});
+
+it.each([
+  ['rgb(18, 52, 86)', 'FF123456'],
+  ['rgba(18, 52, 86, 0.5)', '80123456'],
+  ['rgb(18 52 86 / 50%)', '80123456'],
+  ['123456', 'FF123456'],
+  ['12345680', '80123456'],
+])('exports the grid color %s as %s', async (rgb, argb) => {
+  const original = await template();
+  const grid = workbookGrid((await load(original)).grid);
+  tab(grid).cellData![0]![0]!.s = { cl: { rgb }, bg: { rgb } };
+  const sheet = await save(JSON.stringify(grid), original);
+  expect(sheet.getCell('A1').font.color).toEqual({ argb });
+  expect(sheet.getCell('A1').fill).toMatchObject({ fgColor: { argb } });
+});

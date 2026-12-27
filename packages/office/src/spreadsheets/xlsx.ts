@@ -146,24 +146,29 @@ export async function importXlsx(
   const grid = initialWorkbook({ name, worksheets });
   importSizes(grid, source);
   const plain = JSON.stringify(grid);
+  // The values remain usable even when the template's basic layout is too large for the editor.
+  if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) return document;
   const features = await featureWorkbook({ bytes });
   importFeatures(grid, features.workbook, features.skipValidation ? ['validation'] : []);
   // Add-on data that does not fit, such as large pictures, stays in the original file only.
-  if (Buffer.byteLength(JSON.stringify(grid)) > maxGridBytes) {
+  if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) {
     // Without the marker, export leaves the original file's add-ons alone instead of replacing them with nothing.
     delete grid.custom;
     Object.assign(grid, JSON.parse(plain), { resources: [] });
   }
   // The same grid without cell styles, flagged so that the editor can say they were left out.
-  const minimal = JSON.stringify({ ...grid, custom: { ...grid.custom, xlsxStylesOmitted: true } });
+  const minimal = gridWithoutStyles(grid);
   const remaining = maxGridBytes - Buffer.byteLength(minimal);
-  if (remaining < 0) throw new OfficeError('invalid-range', 'The spreadsheet layout exceeds the grid size limit.');
   if (importStyles(grid, source, remaining)) {
     const styled = JSON.stringify(grid);
     if (Buffer.byteLength(styled) <= maxGridBytes) return { ...document, grid: styled };
   }
-  // Leaving the grid unmarked keeps the template's original layout on export.
+  // Without the layout ownership flag, export keeps the template's original layout.
   return { ...document, grid: minimal };
+}
+
+function gridWithoutStyles(grid: Partial<IWorkbookData>) {
+  return JSON.stringify({ ...grid, custom: { ...grid.custom, xlsxStylesOmitted: true } });
 }
 
 function formulaForCopy({ value, formula }: { value: CellValue; formula: string }) {

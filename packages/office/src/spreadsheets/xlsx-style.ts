@@ -17,9 +17,32 @@ function gridColor(color?: Partial<Color>): IColorStyle | undefined {
 }
 
 function excelColor(color?: IColorStyle | null | void): Partial<Color> | undefined {
-  const rgb = color?.rgb;
-  if (!rgb || !/^#[\da-f]{6}(?:[\da-f]{2})?$/iu.test(rgb)) return undefined;
-  return { argb: ((rgb.slice(7) || 'FF') + rgb.slice(1, 7)).toUpperCase() };
+  const rgb = color?.rgb?.trim() ?? '';
+  const hex = /^#?([\da-f]{6})([\da-f]{2})?$/iu.exec(rgb);
+  // CSS hex writes alpha last, while Excel writes alpha first.
+  if (hex) return { argb: ((hex[2] ?? 'FF') + hex[1]).toUpperCase() };
+  const argb = functionalColor(rgb);
+  return argb === undefined ? undefined : { argb };
+}
+
+function colorByte(value: number) {
+  return Math.round(Math.min(255, Math.max(0, value))).toString(16).padStart(2, '0').toUpperCase();
+}
+
+function colorComponent(component: string, scale: number) {
+  return component.endsWith('%') ? Number(component.slice(0, -1)) * (255 / 100) : Number(component) * scale;
+}
+
+function functionalColor(rgb: string) {
+  const functionBody = /^rgba?\((.*)\)$/iu.exec(rgb)?.[1];
+  // Both the comma and space forms are produced by browser color controls.
+  if (functionBody === undefined) return undefined;
+  const components = functionBody.trim().replace(/\s*[,/]\s*/gu, ' ').split(/\s+/u);
+  if (components.length < 3 || components.length > 4) return undefined;
+  if (!components.every(component => /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)%?$/u.test(component))) return undefined;
+  const [red, green, blue, alpha = '1'] = components as [string, string, string, string?];
+  return colorByte(colorComponent(alpha, 255)) +
+    [red, green, blue].map(component => colorByte(colorComponent(component, 1))).join('');
 }
 
 function solidColor(fill?: Style['fill']) {
