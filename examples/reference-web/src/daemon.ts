@@ -371,9 +371,12 @@ async function main(): Promise<void> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
   };
-  const runtime = createNativeAgentRuntime({ env }, { appDataDir: dataDir });
+  // Only the test launcher can opt in. The runtime separately requires the environment flag
+  // and checks packaging before registration.
+  const allowExternalDriver = process.argv.slice(2).includes('--allow-external-driver');
+  const runtime = createNativeAgentRuntime({ env }, { appDataDir: dataDir, allowExternalDriver });
   const agentRuntime = createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort;
-  const runtimeExecutorOptions = { runtimeState: runtime.state, hostEnv: runtime.hostEnv,
+  const runtimeExecutorOptions = { allowExternalDriver, runtimeState: runtime.state, hostEnv: runtime.hostEnv,
     codexDisablePlugins: runtime.codex.disablePlugins === true, piGracefulShutdownMs: runtime.pi.gracefulShutdownMs ?? 5000 };
   const mediaTaskStore = await createSqliteMediaTaskStore({ dbPath: resolve(dataDir, 'media-tasks.db') });
   const memoryRoutesDeps = {
@@ -443,6 +446,8 @@ async function main(): Promise<void> {
       // The host supplies the SQLite driver; Jini never autoloads it.
       open: (file, options) => new Database(file, options),
       port: PLAYGROUND_PORT,
+      // The test driver runs through the local development daemon.
+      ...(allowExternalDriver ? { host: '127.0.0.1' } : {}),
       packs: [],
       env,
       resolveWorkspaceRoot: ({ request: { resourceRef } }) =>
