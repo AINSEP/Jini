@@ -33,9 +33,7 @@
   --jini-theming-look-app-bg: var(--jini-theming-canvas-image, var(--jini-theming-look-canvas)) center / cover no-repeat fixed var(--jini-theming-bg);
   --jini-theming-look-shell-bg: color-mix(in srgb, var(--jini-theming-shell-tint, var(--jini-theming-bg)) var(--jini-theming-shell-opacity, 100%), transparent);
   --jini-theming-look-panel-bg: color-mix(in srgb, var(--jini-theming-panel-tint, var(--jini-theming-shell-tint, var(--jini-theming-bg))) var(--jini-theming-panel-opacity, var(--jini-theming-shell-opacity, 100%)), transparent);
-  --jini-theme-overlay-shadow: var(--jini-theming-float-shadow, var(--shadow-md, var(--jini-default-overlay-shadow)));
-  --jini-theme-overlay-menu-shadow: var(--jini-theming-float-shadow, var(--shadow-md, 0 12px 32px rgb(0 0 0 / 12%)));
-  --jini-theme-overlay-toast-shadow: var(--jini-theming-float-shadow, var(--shadow-md, 0 8px 24px rgb(0 0 0 / 22%)));
+  --jini-theming-look-float-shadow: var(--jini-theming-float-shadow);
   --jini-theme-app-bg: var(--jini-theming-look-app-bg);
   --jini-theme-shell-bg: var(--jini-theming-look-shell-bg);
   --jini-theme-chat-panel: transparent;

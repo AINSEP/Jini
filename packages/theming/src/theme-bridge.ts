@@ -107,9 +107,9 @@ const bridgeRules = `/* The one mapping from design-system tokens to Jini's them
   --jini-theme-control-thumb-bg: var(--surface);
   --jini-theme-control-solid-ink: var(--primary-ink);
   --jini-theme-overlay-bg: var(--overlay);
-  --jini-theme-overlay-shadow: var(--shadow-md);
-  --jini-theme-overlay-menu-shadow: var(--shadow-md);
-  --jini-theme-overlay-toast-shadow: var(--shadow-md);
+  --jini-theme-overlay-shadow: var(--jini-theming-look-float-shadow, var(--shadow-md));
+  --jini-theme-overlay-menu-shadow: var(--jini-theming-look-float-shadow, var(--shadow-md));
+  --jini-theme-overlay-toast-shadow: var(--jini-theming-look-float-shadow, var(--shadow-md));
   --jini-theme-overlay-tooltip-bg: var(--fg);
   --jini-theme-overlay-tooltip-text: var(--bg);
   --jini-theme-overlay-tooltip-border: transparent;
