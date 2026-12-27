@@ -181,6 +181,48 @@ function sessionRules(keep: typeof STRICT_KEEP): readonly BuiltInRule[] {
 const SESSION_RULES = sessionRules(STRICT_KEEP);
 const PLACEHOLDER_KEEPING_SESSION_RULES = sessionRules(PLACEHOLDER_KEEP);
 
+const COLON_ASSIGNMENT_RULE: BuiltInRule = {
+  kind: "labeled_secret",
+  // Colon form: `api_key: <value>`, `{ api_key: 'value' }`, `\"api_key\":\"value\"` (2026-09-16
+  // security review). The `=` and double-quoted-JSON rules above miss every one of these, and they
+  // are the shapes a real failure arrives in most often — `util.inspect` of a request config, a
+  // YAML/pretty-printed body, or a JSON error body embedded inside ANOTHER JSON string, where the
+  // escaped `\"` defeats the plain JSON rule.
+  //
+  // Prose is kept out by the VALUE's own shape rather than by banning the colon: a quoted value is
+  // always taken, an unquoted one only when it is a single ≥12-character token. That is what keeps
+  // this file's Must NOT change list intact — `password: must be at least 8 characters` stops at
+  // the 4-character `must`, and `token expired at ...` has no colon at all.
+  // Match the whole key; multi-word labels above additionally require an opaque value.
+  pattern: new RegExp(
+    `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)${NOT_A_MAIL_ADDRESS}[^\\s"',;}]{12,}${OPENED_STRING})`,
+    "gi",
+  ),
+  replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
+};
+
+// A standalone label in a sentence is ambiguous. Quoted keys, qualified names and assignments
+// supply credential context of their own and use the existing rules.
+const PROSE_LABEL = String.raw`(?<![\w.'"\\-])(?:session|token|key|secret|password)`;
+const PROSE_SEPARATOR = String.raw`[ \t]*:[ \t]+`;
+const PROSE_VALUE = String.raw`(?:[a-z]{1,24}(?:-[a-z]{1,24}){0,3}|\d{1,3})[.!?,;]?(?=\s|$)`;
+const KEEP_PROSE = String.raw`(?!${PROSE_LABEL}${PROSE_SEPARATOR}${PROSE_VALUE})`;
+const PROSE_FALLBACKS: ReadonlyMap<BuiltInRule, BuiltInRule> = new Map(
+  [COLON_ASSIGNMENT_RULE, SESSION_RULES[0]!, PLACEHOLDER_KEEPING_SESSION_RULES[0]!].map(rule => [rule, {
+    ...rule, pattern: new RegExp(KEEP_PROSE + rule.pattern.source, rule.pattern.flags),
+  }]),
+);
+
+// Covers an opaque value under a generic label or a short mixed value under a password label.
+// Leave address-shaped contact details to the same exception as the other colon rules.
+const COLON_VALUE_CHARACTER = String.raw`[^\s"',;}\])]`;
+const PROSE_CREDENTIAL_RULE: BuiltInRule = {
+  kind: "labeled_secret",
+  pattern: new RegExp(String.raw`(${PROSE_LABEL})(${PROSE_SEPARATOR})(?!\[REDACTED)${NOT_A_MAIL_ADDRESS}` +
+    String.raw`(?=${COLON_VALUE_CHARACTER}*[a-z])(?=${COLON_VALUE_CHARACTER}*\d)${COLON_VALUE_CHARACTER}{8,}${OPENED_STRING}`, "gi"),
+  replacement: "$1$2[REDACTED:labeled_secret]",
+};
+
 // Signed links and a bare `key=<hex>` stay usable in what a person typed, so these are left out when
 // placeholders are kept.
 const STRICT_ONLY_RULES: readonly BuiltInRule[] = [
@@ -316,25 +358,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     ),
     replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
   },
-  {
-    kind: "labeled_secret",
-    // Colon form: `api_key: <value>`, `{ api_key: 'value' }`, `\"api_key\":\"value\"` (2026-09-16
-    // security review). The `=` and double-quoted-JSON rules above miss every one of these, and they
-    // are the shapes a real failure arrives in most often — `util.inspect` of a request config, a
-    // YAML/pretty-printed body, or a JSON error body embedded inside ANOTHER JSON string, where the
-    // escaped `\"` defeats the plain JSON rule.
-    //
-    // Prose is kept out by the VALUE's own shape rather than by banning the colon: a quoted value is
-    // always taken, an unquoted one only when it is a single ≥12-character token. That is what keeps
-    // this file's Must NOT change list intact — `password: must be at least 8 characters` stops at
-    // the 4-character `must`, and `token expired at ...` has no colon at all.
-    // Match the whole key; multi-word labels above additionally require an opaque value.
-    pattern: new RegExp(
-      `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)${NOT_A_MAIL_ADDRESS}[^\\s"',;}]{12,}${OPENED_STRING})`,
-      "gi",
-    ),
-    replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
-  },
+  COLON_ASSIGNMENT_RULE,
   {
     kind: "labeled_secret",
     // Query-string form: `?key=value` / `&token=value`.
@@ -663,6 +687,8 @@ export interface RedactionPolicy {
   /** Opt in only for text a person reads back as they wrote it: a bare `password={pwd}` template,
    *  quoted or not, stays. Logs, saved errors and exports stay strict. Applies to the default scan only. */
   readonly keepPlaceholders?: boolean;
+  /** Use prose-aware labels for conversational text. */
+  readonly preserveProse?: boolean;
 }
 
 const WHOLE_ACCESS_KEY_RULES: ReadonlyMap<RegExp, (typeof VENDOR_KEY_RULES)[number]> = new Map(
@@ -677,8 +703,12 @@ function textRules(policy: RedactionPolicy): readonly BuiltInRule[] {
       .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)]
         ?? PLACEHOLDER_KEEPING_SESSION_RULES[SESSION_RULES.indexOf(rule)] ?? rule)
     : REDACTION_RULES;
-  if (!policy.wholeAccessKeyIds) return builtIn;
-  return builtIn.map(rule => WHOLE_ACCESS_KEY_RULES.get(rule.pattern) ?? rule);
+  // The conversational rule must run before the general colon rule so it owns the complete value.
+  const selected = policy.preserveProse ? builtIn.flatMap(rule => rule === COLON_ASSIGNMENT_RULE
+    ? [PROSE_CREDENTIAL_RULE, PROSE_FALLBACKS.get(rule)!]
+    : [PROSE_FALLBACKS.get(rule) ?? rule]) : builtIn;
+  if (!policy.wholeAccessKeyIds) return selected;
+  return selected.map(rule => WHOLE_ACCESS_KEY_RULES.get(rule.pattern) ?? rule);
 }
 
 // Context rules guess from labels/headers/prose; on public package files they only produce false
