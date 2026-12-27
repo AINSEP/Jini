@@ -66,8 +66,8 @@ function confirmationLogger({ deps }: { deps: NewsletterToolDeps }) {
 }
 
 function logRefusedConfirmation({ deps, refusal }: { deps: NewsletterToolDeps; refusal: ConfirmationRefusal | undefined }): void {
-  const reason = refusal ? ` (${refusal.errorCode}, ${refusal.retryable ? "retryable" : "not retryable"})` : "";
-  confirmationLogger({ deps }).error({ message: `The mail provider refused a newsletter confirmation message${reason}. Check mail configuration.` });
+  const detail = refusal ? ` (${refusal.errorCode}, ${refusal.retryable ? "retryable" : "not retryable"})` : "";
+  confirmationLogger({ deps }).error({ message: `The mail provider refused a newsletter confirmation message${detail}. Check mail configuration.` });
 }
 
 export async function resendPendingSubscriptionConfirmation(

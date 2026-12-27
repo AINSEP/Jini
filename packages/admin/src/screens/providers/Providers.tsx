@@ -213,8 +213,8 @@ function ProvidersI18n({ I18nProvider, locale, dictionaries, children, useOption
   const adminKit = useOptionalAdminKitHook();
   return (
     <I18nProvider
-      // The provider reads `initialLocale` once. `LocaleSync` carries later changes to it; a host
-      // with no admin kit has no way to set it, so only there does a new locale need a new mount.
+      // The provider reads `initialLocale` once, so a new locale needs a new mount.
+      // That is only for a host with no admin kit: `LocaleSync` carries the change otherwise.
       key={adminKit ? "synced" : locale}
       initialLocale={locale}
       dictionaries={dictionaries}
