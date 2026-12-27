@@ -145,6 +145,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Full-text search over app content | `@jini-ai/search` | `createSearchService`, `createSearchIndexer` |
 | Push-to-talk voice input | `@jini-ai/voice/react` | `PushToTalkMicButton`, `usePushToTalk`, `useComposerVoiceInput` |
 | Run untrusted code in a worker | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox` |
+| Make extra worker calls wait for a slot | `@jini-ai/sandbox/node-worker` | `createQueuedWorkerCapacity` |
 | Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
 | Report a [vendor or CLI failure](docs/failure-record.md) in a run or chat notice | `@jini-ai/core/redaction` | `FailureRecord`, `fromHttpResponse`, `fromChildExit`, `fromThrown`, `failureReason` |
 | Import the SQLite trace server entry across plugin releases | `@jini-ai/provider-plugins/observability-sqlite-trace/server` | The exact server module sealed by the installed manifest |
@@ -1314,7 +1315,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/sandbox/node-worker` | Bounded per-call worker execution with entry paths, codecs, clocks and resource budgets. | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory` |
+| `@jini-ai/sandbox/node-worker` | Bounded per-call worker execution with entry paths, codecs, clocks and resource budgets; shared capacity that refuses or queues. | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory`, `createWorkerCapacity`, `createQueuedWorkerCapacity` |
 
 | Prefix | Subpaths |
 |---|---|

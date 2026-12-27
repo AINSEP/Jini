@@ -20,6 +20,7 @@ import {
   createNodeWorkerScheduler,
   resolveDefaultTimeoutMs,
   runInWorkerSandbox,
+  type WorkerCapacity,
   type WorkerFactory,
   type WorkerScheduler,
 } from "../node-worker.js";
@@ -90,6 +91,8 @@ export interface CreatePerCallWorkerRunnerOptional {
   /** Per-call wall-clock budget. Omitted ⇒ {@link resolvePerCallWorkerTimeoutMs} at call time. */
   readonly timeoutMs?: number;
   readonly resourceLimits?: ResourceLimits;
+  /** Limit shared across calls; a queued capacity makes extra calls wait instead of failing. */
+  readonly capacity?: WorkerCapacity;
   /** Test seams over the worker/timer ports. */
   readonly workerFactory?: WorkerFactory;
   readonly scheduler?: WorkerScheduler;
@@ -98,15 +101,15 @@ export interface CreatePerCallWorkerRunnerOptional {
 /**
  * Builds a runner that spawns one fresh bounded worker per request.
  *
- * @returns A runner that rejects on timeout, worker error, exit without reply, or invalid reply.
+ * @returns A runner whose optional per-call signal cancels a queued wait; it rejects on refusal, timeout, worker error, exit without reply, or invalid reply.
  * @complexity O(1) own work per call (a fixed-size env allowlist), excluding worker startup and
  * guest work.
  */
 export function createPerCallWorkerRunner<TRequest, TResult>(
   required: CreatePerCallWorkerRunnerRequired<TRequest, TResult>,
   optional: CreatePerCallWorkerRunnerOptional = {},
-): (request: TRequest) => Promise<TResult> {
-  return (request) => {
+): (request: TRequest, options?: { signal?: AbortSignal }) => Promise<TResult> {
+  return (request, { signal } = {}) => {
     const env = required.env;
     const workerFactory =
       optional.workerFactory ??
@@ -117,6 +120,7 @@ export function createPerCallWorkerRunner<TRequest, TResult>(
           : {}),
       });
     return runInWorkerSandbox({
+      ...(optional.capacity ? { capacity: optional.capacity } : {}),
       workerEntry: path.join(required.entryDirectory, `${required.workerEntryName}${required.moduleExtension}`),
       input: request,
       errorLabel: required.errorLabel({ request }),
@@ -125,6 +129,6 @@ export function createPerCallWorkerRunner<TRequest, TResult>(
       workerFactory,
       scheduler: optional.scheduler ?? createNodeWorkerScheduler({}),
       decodeResult: ({ message }) => required.decodeResult({ message, request }),
-    });
+    }, signal ? { signal } : {});
   };
 }
