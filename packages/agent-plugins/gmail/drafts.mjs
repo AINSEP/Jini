@@ -44,6 +44,7 @@ function listAttachments(payload) {
     .join('; ');
 }
 
+export const maxDraftBodyCharacters = 48_000;
 const shownLimit = 8000;
 const readable = ({ body }) => Boolean(body?.data) || (body?.size === 0 && !body.attachmentId);
 const lines = text => text.replace(/\r\n?/g, '\n');
@@ -79,7 +80,7 @@ function reviewText(payload, forSend) {
   const text = plain.length ? plain.map(partText).join('\n') : htmlText(html.map(partText).join('\n'));
   const body = lines(text);
   // A partial body cannot be used as the approved send text.
-  if (Array.from(body).length > shownLimit) {
+  if (body.length > maxDraftBodyCharacters && Array.from(body).length > maxDraftBodyCharacters) {
     if (forSend) throw new MailError('The message text is too long to show in full for approval. Review and send it in the mailbox.');
     return null;
   }

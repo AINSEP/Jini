@@ -22,6 +22,17 @@ it('shows action facts and keeps the technical id behind a details toggle', asyn
   expect(screen.getByText('archive_draft')).toBeVisible();
 });
 
+it('renders the entire reviewed body in a keyboard-focusable region', () => {
+  const body = 'x'.repeat(47_995) + '\nEnd.';
+  const detail = { label: 'Message body', value: body };
+  const card = readApprovalCardRequest({ value: { ...batch, items: [{ ...batch.items[0], detail }] } });
+  expect(card).toBeDefined();
+  render(<ApprovalCard card={card!} />);
+  const review = screen.getByRole('region', { name: 'Message body' });
+  expect(review).toHaveAttribute('tabindex', '0');
+  expect(review.querySelector('.jini-approval-detail-value')?.textContent).toBe(body);
+});
+
 function ReopenFixture({ onAnswer, check }: {
   onAnswer: NonNullable<ApprovalCardProps['onAnswer']>; check: (required: { cardId: string }) => void;
 }) {

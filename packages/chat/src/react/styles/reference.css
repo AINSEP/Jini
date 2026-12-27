@@ -56,6 +56,15 @@
 .jini-approval-card dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .jini-approval-title { font-weight: 600; }
 
+/* The full review stays focusable and scrollable without pushing the decision buttons down. */
+.jini-approval-detail {
+  max-block-size: 16rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.jini-approval-detail-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 .jini-approval-items {
   list-style: none;
   margin-block: 0.5rem;
