@@ -125,6 +125,13 @@ function forEachAddress({ startRow, endRow, startColumn, endColumn }: FeatureRan
   }
 }
 
+/** ExcelJS has no way to remove a note: its setter always makes one, and the cell caches the old one in its model. */
+function removeNote(cell: Cell) {
+  const internal = cell as unknown as { _comment?: unknown; _value: { model: { comment?: unknown } } };
+  delete internal._comment;
+  delete internal._value.model.comment;
+}
+
 function clearOwned(sheet: Worksheet, owned: ReadonlySet<OwnedKind>) {
   const internal = sheet as unknown as { conditionalFormattings: unknown[]; _media: { type: string }[]; dataValidations: { model: object } };
   if (owned.has('filter')) sheet.autoFilter = null as never;
@@ -135,8 +142,7 @@ function clearOwned(sheet: Worksheet, owned: ReadonlySet<OwnedKind>) {
     sheet.removeTable(table.table?.name ?? table.name!);
   }
   sheet.eachRow(row => row.eachCell(cell => {
-    // ExcelJS's note setter always makes a comment, so assigning nothing would write an empty one.
-    if (owned.has('note') && cell.note) delete (cell as unknown as { _comment?: unknown })._comment;
+    if (owned.has('note') && cell.note) removeNote(cell);
     const value = cell.value;
     if (owned.has('link') && value && typeof value === 'object' && 'hyperlink' in value) cell.value = value.text;
   }));
