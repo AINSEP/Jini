@@ -1,5 +1,11 @@
 # Platform source map
 
+## Process supervision
+
+`src/process/launch.ts` uses the checkout-only `supervisor-source.cjs` sibling
+to resolve the optional `tsx` peer for the default TypeScript supervisor. The published JavaScript supervisor and
+explicit supervisor paths run directly under Node.
+
 ## Mail engine
 
 Public entry: `@jini-ai/platform/mail` (`src/mail/index.ts`). The barrel reuses the

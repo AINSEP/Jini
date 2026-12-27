@@ -5,7 +5,7 @@ export type RuntimeImportSyntax = 'import' | 'export' | 'import-equals' | 'dynam
 type Reference = { literal: ts.Expression | undefined; kind: 'import' | 'require'; syntax: RuntimeImportSyntax; typeOnly?: boolean };
 export interface RuntimeImportRef { specifier: string; kind: 'import' | 'require'; syntax: RuntimeImportSyntax; line: number; deferred: boolean; typeOnly?: boolean }
 
-type Binding = 'require' | 'creator' | 'other';
+type Binding = 'require' | 'resolve' | 'creator' | 'other';
 /** Parser, tree and lexical bindings shared by one `runtimeImportReferences` scan. */
 type Scan = { c: typeof ts; tree: ts.SourceFile; scopes: Map<ts.Node, Map<string, Binding>> };
 
@@ -44,7 +44,7 @@ function variableBinding(scan: Scan, node: ts.Node): void {
   const { c } = scan;
   if (!c.isVariableDeclaration(node) || !c.isIdentifier(node.name)) return;
   const init = node.initializer;
-  const value = init && c.isCallExpression(init) && isCreator(scan, init.expression) ? 'require' : 'other';
+  const value = init ? loaderBinding(scan, init) : 'other';
   bind({ scan, node, name: node.name.text, value });
 }
 /** A declared function or class (e.g. a factory-local `function require(capability)`) shadows the module require in its scope. */
@@ -65,6 +65,21 @@ function isRequire(scan: Scan, node: ts.Expression): boolean {
   if (c.isIdentifier(node)) return lookup(scan, node) === 'require';
   return c.isCallExpression(node) && isCreator(scan, node.expression);
 }
+function isRequireResolve(scan: Scan, node: ts.Expression): boolean {
+  const { c } = scan;
+  if (c.isPropertyAccessExpression(node)) return node.name.text === 'resolve' && isRequire(scan, node.expression);
+  if (!c.isElementAccessExpression(node) || !c.isStringLiteralLike(node.argumentExpression)) return false;
+  return node.argumentExpression.text === 'resolve' && isRequire(scan, node.expression);
+}
+
+/** A saved require.resolve has the same package-resolution edge as the member call. */
+function loaderBinding(scan: Scan, node: ts.Expression): Binding {
+  if (isRequire(scan, node)) return 'require';
+  if (isRequireResolve(scan, node)) return 'resolve';
+  if (scan.c.isIdentifier(node) && lookup(scan, node) === 'resolve') return 'resolve';
+  return 'other';
+}
+
 function inlineTypes({ c }: Scan, clause: ts.NamedImportBindings | ts.NamedExportBindings | undefined): boolean {
   if (!clause) return false;
   if (!c.isNamedImports(clause) && !c.isNamedExports(clause)) return false;
@@ -84,8 +99,8 @@ function callReference(scan: Scan, node: ts.CallExpression): Reference | undefin
   const { c } = scan;
   if (node.expression.kind === c.SyntaxKind.ImportKeyword) return { literal: node.arguments[0], kind: 'import', syntax: 'dynamic' };
   const call = node.expression;
-  if (isRequire(scan, call)) return { literal: node.arguments[0], kind: 'require', syntax: 'require' };
-  if (c.isPropertyAccessExpression(call) && call.name.text === 'resolve' && isRequire(scan, call.expression)) return { literal: node.arguments[0], kind: 'require', syntax: 'require' };
+  const binding = loaderBinding(scan, call);
+  if (binding === 'require' || binding === 'resolve') return { literal: node.arguments[0], kind: 'require', syntax: 'require' };
   return undefined;
 }
 function reference(scan: Scan, node: ts.Node): Reference | undefined {

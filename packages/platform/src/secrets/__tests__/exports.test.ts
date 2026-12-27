@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import * as contracts from "../credential-sets/contracts.js";
 import { suggestCredentialWorksFor } from "../credential-sets/provider-matches.js";
 import { VaultError } from "@jini-ai/core/contracts/vault";
-test("retains published subpaths, installs HTML libraries, and keeps SQL opt-in", () => {
+test("retains published subpaths, installs HTML libraries, and keeps SQL and the source supervisor opt-in", () => {
     const root = new URL("../../../", import.meta.url);
     const manifest = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
     expect(Object.keys(manifest.exports)).toEqual(["./mail/email-template-tool-registrations", "./secrets/root-key/reconcile", ".", "./fetch-with-timeout", "./asset-cache", "./secrets", "./secrets/credential-sets", "./secrets/root-key", "./secrets/credential-sets/contracts", "./secrets/testing", "./http/multipart", "./http/guarded", "./http/public-image", "./mail", "./system", "./mail/senders", "./mail/email-template", "./mail/email-template-operations", "./mail/email-template-agent-tools", "./mail/smtp", "./mail/test-send", "./mail/feedback-setup", "./mail/use-readiness", "./mail/sql", "./fs/guarded-reader", "./fs/durable-json", "./fs", "./object-store", "./net", "./fs/file-lock", "./image/png-encode", "./secrets/credential-token", "./secrets/legacy-owner", "./secrets/legacy-codecs", "./web", "./command", "./installer", "./process", "./open-browser", "./process/supervisor", "./toolchain", "./proxy-env", "./shell", "./child-environment", "./retention", "./object-store/site/setting", "./object-store/site/registry", "./retention/routes", "./web/tool-registrations", "./object-store/site/artifact-provider", "./secrets/root-key/decide", "./secrets/root-key/files", "./secrets/root-key/material", "./secrets/root-key/ordered-keyring", "./secrets/root-key/sources", "./secrets/root-key/ensure", "./secrets/root-key/site-keyring-copy", "./sandbox", "./sandbox/macos", "./sandbox/linux"]);
@@ -31,8 +31,10 @@ test("retains published subpaths, installs HTML libraries, and keeps SQL opt-in"
     expect(manifest.dependencies["@jini-ai/core"]).toBe("workspace:^");
     expect(manifest.dependencies.undici).toMatch(/^\^7\./);
     expect(manifest.devDependencies.undici).toBe(manifest.dependencies.undici);
-    expect(manifest.peerDependencies).toEqual({ kysely: "^0.29.6" });
-    expect(manifest.peerDependenciesMeta).toEqual({ kysely: { optional: true } });
+    expect(manifest.peerDependencies).toEqual({ kysely: "^0.29.6", tsx: "^4.19.0" });
+    expect(manifest.peerDependenciesMeta).toEqual({ kysely: { optional: true }, tsx: { optional: true } });
+    expect(manifest.jini.optionalPeers.tsx).toMatch(/^opt-in: .* — Install tsx/);
+    expect(manifest.devDependencies.tsx).toBe(manifest.peerDependencies.tsx);
     expect(manifest.devDependencies.kysely).toBe("^0.29.6");
 });
 

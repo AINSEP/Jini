@@ -142,6 +142,7 @@
     "catalog.json",
     "dist/charts-recharts/runtime",
     "dist/observability-opentelemetry",
+    "!dist/observability-opentelemetry/exporter.js",
     "dist/observability-sqlite-trace",
     "dist/export-attributes.*",
     "dist/telemetry-reporter.*",

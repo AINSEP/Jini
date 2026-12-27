@@ -27,12 +27,12 @@ const sourceRoot = `${AGENT_PLUGINS_ROOT}/`;
 // (`pluginStatePaths` in agent-plugins/core/persistent-state.js), so such a plugin could never install.
 const reservedNames = new Set(['plugins', 'node_modules', 'src', 'dist', 'core', 'docs', 'coverage', 'staging', 'packages', 'memory', 'data']);
 // Never published: the package's `files` carries `!**/__tests__/**`; the rest mirror npm's own ignores.
-const unpublishedSegments = new Set(['__tests__', 'node_modules', '.git', '.DS_Store', 'coverage', 'dist', '.cache', '.gitignore', '.npmignore']);
+// `screen.json` only feeds the capability table generator; `files` carries `!**/screen.json`.
+const unpublishedSegments = new Set(['__tests__', 'node_modules', '.git', '.DS_Store', 'coverage', 'dist', '.cache', '.gitignore', '.npmignore', 'screen.json']);
 // Keep this in sync with office/slides/.npmignore, which excludes local build inputs and outputs.
 const officeBuildOnly = new Set(['slides/mount.tsx', 'slides/react.bundle.mjs']);
 // Plugins that publish compiled output: their `dist/` ships, their TypeScript sources and compiler
 // config do not. Keep these in sync with the package's `files` exclusions.
-const compiledPlugins = new Set(['agent-memory']);
 const compiledBuildOnly = /^(?:src\/|tsconfig\.json$)|^dist\/(?:.*\/)?(?:test-sqlite\.[^/]*|[^/]*\.map)$/;
 
 /** Import name of a row: `@jini-ai/agent-plugins/<name>`. */
@@ -47,13 +47,20 @@ export function agentPluginExports(row: AgentPluginPackageRow, _optional: Record
   return { [root]: `${root}/plugin.json`, [`${root}/*`]: `${root}/*`, ...aliases };
 }
 
+/** These sources reach consumers through generated bundles. Keep them in release change detection. */
+function isBundledSource({ pluginId, path }: { pluginId: string | undefined; path: string }): boolean {
+  return (pluginId === 'office' && path.startsWith('pdf/src/'))
+    || (pluginId === 'spreadsheets' && path.startsWith('lib/'));
+}
+
 /** Whether a file path relative to a plugin folder is part of the published payload.
  * Tests, dependency trees, build caches and compiled-test artefacts stay in the checkout.
  * @complexity O(d) for d path segments. */
 export function isPublishedAgentPluginFile(required: { path: string; pluginId?: string }, _optional: Record<string, never> = {}): boolean {
   const path = required.path.replaceAll('\\', '/');
+  if (isBundledSource({ pluginId: required.pluginId, path })) return false;
   let segments = path.split('/');
-  if (compiledPlugins.has(required.pluginId ?? '')) {
+  if (required.pluginId === 'agent-memory') {
     if (compiledBuildOnly.test(path)) return false;
     if (segments[0] === 'dist') segments = segments.slice(1);
   }
@@ -68,7 +75,10 @@ export function isPublishedAgentPluginFile(required: { path: string; pluginId?: 
  * @complexity O(d) for d path segments. */
 export function changesAgentPluginPayload(required: { path: string; pluginId: string }, _optional: Record<string, never> = {}): boolean {
   const path = required.path.replaceAll('\\', '/');
-  if (compiledPlugins.has(required.pluginId) && path.startsWith('src/')) return !/\.(?:test|spec)\.[^/]*$|\/test-sqlite\./.test(path);
+  // Screen declarations feed the capability table even when they live beside bundle inputs.
+  if (path.endsWith('/screen.json')) return false;
+  if (isBundledSource({ pluginId: required.pluginId, path })) return !/\.(?:test|spec)\.[^/]*$/.test(path);
+  if (required.pluginId === 'agent-memory' && path.startsWith('src/')) return !/\.(?:test|spec)\.[^/]*$|\/test-sqlite\./.test(path);
   return isPublishedAgentPluginFile(required);
 }
 
