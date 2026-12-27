@@ -347,10 +347,16 @@ function wireInputSchema(tool: McpToolDef): McpToolDef['inputSchema'] {
 }
 
 /** Projects a tool list into the `Tool[]` shape `tools/list` returns. */
-export function toolsToList({ tools }: { tools: readonly McpToolDef[] }): Tool[] {
+export function toolsToList(
+  { tools }: { tools: readonly McpToolDef[] },
+  { hasDeleteApproval = false }: { hasDeleteApproval?: boolean } = {},
+): Tool[] {
   return tools.map((tool) => ({
     name: tool.name,
-    description: tool.description,
+    // The hook classifies calls using their arguments, which aren't available during listing.
+    description: hasDeleteApproval && tool.annotations?.readOnlyHint !== true
+      ? `${tool.description}\nFor a delete tool that accepts multiple paths, pass every path you intend to delete in one call so the approval card can list them together.`
+      : tool.description,
     inputSchema: wireInputSchema(tool),
     ...(tool.annotations !== undefined ? { annotations: tool.annotations } : {}),
   }));
