@@ -166,7 +166,9 @@ export interface RoutinePersistence {
   appendRunEntry?(entry: Omit<RoutineRunEntry, 'sequence'> & { runId: string }): void;
   getRun?(required: { id: string }): RoutineRun | null;
   listPendingDeliveryRuns?(): RoutineRun[];
-  updatePendingDelivery?(required: { id: string; patch: Partial<RoutineRun> }): void;
+  readReportedMatches?(required: { routineId: string }): readonly string[];
+  /** Commit the keys only when clearing the pending checkpoint for a successful delivery. */
+  updatePendingDelivery?(required: { id: string; patch: Partial<RoutineRun>; reportedMatchKeys?: readonly string[] }): void;
   list(): Routine[];
   insertRun(args: { readonly run: RoutineRun }, optionalArgs?: { scheduledSlotAt?: number; holderId?: string; now?: number }): boolean | void;
   updateRun(args: { readonly id: string; readonly patch: Partial<RoutineRun> }): void;

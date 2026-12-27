@@ -21,6 +21,7 @@ const jobSettings = z.object({
   delivery: z.object({
     channels: z.array(text), severity: z.enum(['low', 'normal', 'high', 'critical']),
     meta: z.record(z.string(), z.string()).optional(),
+    notify: z.enum(['always', 'new-match']).optional(),
   }).nullish(),
   spend: z.object({
     autoPay: z.boolean(), capMicros: z.number().int().nonnegative().optional(), currency: text.optional(),

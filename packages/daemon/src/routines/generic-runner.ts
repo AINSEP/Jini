@@ -3,6 +3,7 @@ import type { ToolSpendApproval } from '@jini-ai/core';
 import type { SchedulerPort } from '../scheduler.js';
 import { claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
 import { publicRoutineRefs, type RoutineDelivery } from './delivery.js';
+import { readRunMatches } from './reported-matches.js';
 import { RoutineExecution } from './execution.js';
 import { effectiveRoutineLimits, missingRoutineHandler, RoutineJobError, routineJobKind } from './handlers.js';
 import type { RoutineHandlerSet, RoutineJobContext, RoutineJobHandler, RoutineJobOutcome } from './handlers.js';
@@ -247,15 +248,31 @@ export class GenericRoutineRunner {
     outcome: RoutineRunCompletion | RoutineJobOutcome): Promise<RoutineRunCompletion> {
     // A replaced durable owner reconciles its predecessor's running records.
     if (!admission.wouldOwn() && admission.holderId) return outcome;
+    const { result, matches, notify } = this.deliveryOutcome(input.routine, outcome);
     const usage = execution.usage();
     this.noteCost(input, usage.costMicros);
-    const patch = { ...this.settlement(run, outcome), ...usage };
-    if (isNotification(outcome)) this.input.delivery.enqueue(patch, input.routine, outcome, outcome.notify);
+    const patch = { ...this.settlement(run, result), ...usage };
+    if (notify) this.input.delivery.enqueue(patch, input.routine, result, notify, { matches });
     else {
       this.input.persistence.updateRun({ id: input.runId, patch });
-      if (outcome.status === 'succeeded' && input.trigger === 'scheduled') await this.input.disableOnce(input.routine);
+      if (result.status === 'succeeded' && input.trigger === 'scheduled') await this.input.disableOnce(input.routine);
     }
-    return outcome;
+    return result;
+  }
+
+  private deliveryOutcome(routine: Routine, outcome: RoutineRunCompletion | RoutineJobOutcome) {
+    const notify = isNotification(outcome) ? outcome.notify : undefined;
+    // Existing hosts and failure notices keep the job handler's normal delivery behavior.
+    if (routine.delivery?.notify !== 'new-match' || outcome.status !== 'succeeded') return { result: outcome, notify };
+    try {
+      const matches = readRunMatches(outcome);
+      // Empty results still complete successfully and need no delivery checkpoint.
+      if (!matches.length) return { result: outcome };
+      this.input.delivery.assertMatchStorage();
+      return { result: outcome, matches, notify: { text: notify?.text ?? outcome.summary ?? 'New matches found' } };
+    } catch (error) {
+      return { result: failureOutcome(new RoutineJobError('ROUTINE_MATCHES_INVALID', errorMessageOf({ error }))) };
+    }
   }
 
   private settlement(run: RoutineRun, outcome: RoutineRunCompletion): RoutineRun {
