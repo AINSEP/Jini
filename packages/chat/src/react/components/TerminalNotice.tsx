@@ -1,4 +1,4 @@
-import { terminalFailureParts } from '../../core/durable-projection.js';
+import { savedWorkBeforeTerminal, terminalFailureParts } from '../../core/durable-projection.js';
 import type { ChatMessage } from '../../core/messages.js';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
 import { useT } from '../hooks/context.js';
@@ -18,16 +18,18 @@ export function TerminalNotice({ message, notice, useTHook = useT, useCopyToClip
   const t = useTHook();
   const { copied, copy } = useCopyToClipboardHook();
   const failure = terminalFailureParts({ message });
+  const saved = savedWorkBeforeTerminal({ message })
+    ? <div className="jini-chat-pane__notice">{t('Changes made before this were saved.')}</div> : null;
   if (!failure) {
-    return <div className={message.runStatus === 'failed' ? 'jini-message-error' : 'jini-chat-pane__notice'} role="status">{t(notice) || notice}</div>;
+    return <><div className={message.runStatus === 'failed' ? 'jini-message-error' : 'jini-chat-pane__notice'} role="status">{t(notice) || notice}</div>{saved}</>;
   }
   const key = 'chat.toolCard.copyDetails';
   const label = t(key);
   const copyLabel = label === key || !label ? 'Copy details' : label;
   return (
-    <div className="jini-message-error" role="status">
+    <><div className="jini-message-error" role="status">
       <span>{failureHeading({ failure, notice, t })}</span>{' '}
       <button type="button" className="jini-op-copy-details" onClick={() => void copy(failure.details)}>{copied ? t('Copied') : copyLabel}</button>
-    </div>
+    </div>{saved}</>
   );
 }

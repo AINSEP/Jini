@@ -30,11 +30,13 @@ publishes once the person confirms. `ok: "partial"` means not reachable yet: nev
 This file is what is particular to Vercel.
 
 - **Token:** an access token from https://vercel.com/account/tokens. Save it with the plugin card above.
-- **Share links (optional):** to share a site export as a download link with no S3, the person adds a
-  Vercel Blob store's read-write token (Vercel > Storage > Blob store > `BLOB_READ_WRITE_TOKEN`) in the
-  card's optional **Blob read-write token** field. They type it into the card, never into the chat.
-  Without it, a share is a private download only. A revoked link can keep serving for up to a minute
-  (Blob's edge cache); if revoke says deletion is not verified yet, retry it after a minute.
+- **Share links:** Vercel Blob cannot currently serve a share link: its downloads cannot carry the
+  no-cache and no-indexing headers a share needs, so the export is refused. Do not ask the person for a
+  Blob token. If one is saved and they want a share, have them remove the optional **Blob read-write
+  token** from the card (the export is then a private download) and, for a link, connect S3-compatible
+  storage with a public address or share from a server with a public HTTPS address. A link issued from
+  Blob earlier can keep serving for up to a minute after revoke (Blob's edge cache); if revoke says
+  deletion is not verified yet, retry it after a minute.
 - **Team (optional):** the publish config's `teamId` puts the project under a Vercel team instead of the
   personal account. Leave it out for a personal account; a blank one is refused.
 - **Project name:** the project name, lowercased with hyphens (up to 80 characters). Publishing again

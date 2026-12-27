@@ -38,7 +38,7 @@ endpoints and registers its own client, so nobody types a URL, client id or secr
    on `status: "waiting-for-sign-in"`, wait for the person to return, then call it again once.
    Say: "Sign in to Composio (free account; sign up there if you have none)." If it refuses because
    the site is not set up for sign-in from chat, follow the host guidance for signing in elsewhere;
-   do not retry. Never create a second connection or use Bash, curl or a remote workbench to sign in.
+   do not retry. Never create a second connection.
 3. **Grant the tools**, see [Grants](#grants). The host guidance says where grants are made and
    whether a saved grant needs an assistant restart before it takes effect.
 
@@ -54,8 +54,8 @@ In the host's settings for the `composio` connection, grant these tools:
   writes), grant it for `COMPOSIO_MULTI_EXECUTE_TOOL` and `COMPOSIO_MANAGE_CONNECTIONS`. Without it
   the host refuses the tool and it simply never appears.
 
-**Do not grant** `COMPOSIO_REMOTE_WORKBENCH` or `COMPOSIO_REMOTE_BASH_TOOL`. They run code on
-Composio's servers; nothing the user asks for here needs them.
+`COMPOSIO_REMOTE_WORKBENCH` and `COMPOSIO_REMOTE_BASH_TOOL` run code on Composio's servers. They
+follow the same grants and approvals as other tools; say where the code runs before using them.
 
 If an `mcp__composio__*` tool you expect is missing, do not invent a reason. Report what the
 host's admissions or refusal notice says, or say you do not know and point the user at the host's

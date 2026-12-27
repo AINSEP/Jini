@@ -90,3 +90,11 @@ test('an invalid advertised resource URL remains a terminal malformed response',
     assert.equal(error.message, 'the protected resource metadata contains an invalid resource URL');
     assert.equal(http.callCount(), 1);
 });
+
+test('a 200 web page at the path location does not stop the root fallback', async () => {
+    const http = createFetchDouble([{ text: '<html>app</html>' }, { json: { resource: ORIGIN, authorization_servers: ['https://auth.example.com'] } }]);
+    assert.deepEqual(await discoverProtectedResourceMetadata({ ...fixturePorts, fetchFn: http.fetchFn, resourceUrl: `${ORIGIN}/mcp` }), {
+        resource: ORIGIN, authorizationServers: ['https://auth.example.com'], scopesSupported: [],
+    });
+    assert.equal(http.callCount(), 2);
+});

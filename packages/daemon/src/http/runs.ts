@@ -172,19 +172,17 @@ export interface RunMessageResponse {
 /** Ceiling on one mid-run message, matching what a person can reasonably type or paste into a composer. */
 export const RUN_MESSAGE_MAX_CHARS = 100_000;
 
-/** Most attachment refs one mid-run message may carry. */
-const MAX_ATTACHMENTS_PER_MESSAGE = 10;
-
 /** An opaque upload capability: `attachment:` then 1-128 word characters or dashes, nothing path-shaped. */
 function isAttachmentRef(ref: unknown): ref is string {
   return typeof ref === 'string' && /^attachment:[\w-]{1,128}$/u.test(ref);
 }
 
-/** `attachmentIds` is optional; when present it must be an array of at most ten well-formed refs, or the whole message is refused. */
+/** `attachmentIds` is optional; when present it must be an array of well-formed refs, or the whole message is refused.
+ * The attachment store's `maxAttachments` bounds how many one claim may take. */
 function parseAttachmentIds(value: unknown): Result<readonly string[] | undefined> {
   if (value === undefined) return ok({ value: undefined });
-  if (Array.isArray(value) && value.length <= MAX_ATTACHMENTS_PER_MESSAGE && value.every(isAttachmentRef)) return ok({ value });
-  return err({ error: validationError({ message: 'attachmentIds must contain at most 10 opaque attachment refs' }) });
+  if (Array.isArray(value) && value.every(isAttachmentRef)) return ok({ value });
+  return err({ error: validationError({ message: 'attachmentIds must be a list of opaque attachment refs' }) });
 }
 
 function parseRunMessage(input: RouteInputContext): Result<RunMessageRequest> {

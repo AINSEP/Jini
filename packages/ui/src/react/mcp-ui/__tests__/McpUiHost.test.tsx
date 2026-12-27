@@ -66,6 +66,20 @@ describe('McpUiHost', () => {
     expect(host.getAttribute('data-mcpui-state')).toBe('torn-down');
   });
 
+  it('shows the words of a view that cannot load, in a box that can scroll', async () => {
+    const load = vi.fn(() => Promise.reject(new Error('Unavailable')));
+    const useRenderer = () => useMcpUiRenderer(load);
+    const { container } = render(<McpUiHost title="A view" sandboxProxyUrl={SANDBOX_URL} useMcpUiRendererHook={useRenderer}
+      html="<h1>Pick a theme</h1><ul><li>Light</li><li>Dark</li></ul><p hidden>secret</p><script>run()</script>" maxHeight={300} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Pick a themeLightDark');
+    expect(alert.textContent).not.toMatch(/secret|run\(\)/);
+    const host = container.querySelector<HTMLElement>('[data-mcpui-host]')!;
+    expect(host.style.height).toBe('');
+    expect(host.style.maxHeight).toBe('300px');
+    expect(host.style.overflow).toBe('auto');
+  });
+
   it('lets a failed client import be retried before starting the view handshake', async () => {
     const load = vi.fn(() => import('@mcp-ui/client')).mockRejectedValueOnce(new Error('Unavailable'));
     const useRenderer = () => useMcpUiRenderer(load);
