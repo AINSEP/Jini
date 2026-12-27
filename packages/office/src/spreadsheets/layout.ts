@@ -113,18 +113,26 @@ function sourceStyles(grid: Grid, tab: Tab, { start, end }: CellArea) {
   }));
 }
 
+type SourceStyles = ReturnType<typeof sourceStyles>;
+
+/** The source block repeats across the area. */
+function tiledStyle(styles: SourceStyles | undefined, rowOffset: number, columnOffset: number) {
+  const painted = styles?.[rowOffset % styles.length];
+  return painted?.[columnOffset % painted.length];
+}
+
+function paintCell(data: NonNullable<Tab['cellData']>, row: number, column: number, style: ReturnType<typeof tiledStyle>) {
+  const cell = data[row]?.[column];
+  if (!cell && !style) return;
+  const { s: _style, ...rest } = cell ?? {};
+  (data[row] ??= {})[column] = style ? { ...rest, s: style } : rest;
+}
+
 /** Removes formatting, or repeats a source block's formatting across the area as a format painter does. */
-function paintCells({ tab, area: { start, end }, styles }: { tab: Tab; area: CellArea; styles: ReturnType<typeof sourceStyles> | undefined }) {
+function paintCells({ tab, area: { start, end }, styles }: { tab: Tab; area: CellArea; styles: SourceStyles | undefined }) {
   const data = (tab.cellData ??= {});
   for (let r = start.row; r <= end.row; r++) {
-    for (let c = start.column; c <= end.column; c++) {
-      const painted = styles?.[(r - start.row) % styles.length];
-      const style = painted?.[(c - start.column) % painted.length];
-      const cell = data[r]?.[c];
-      if (!cell && !style) continue;
-      const { s: _style, ...rest } = cell ?? {};
-      (data[r] ??= {})[c] = style ? { ...rest, s: style } : rest;
-    }
+    for (let c = start.column; c <= end.column; c++) paintCell(data, r, c, tiledStyle(styles, r - start.row, c - start.column));
   }
 }
 

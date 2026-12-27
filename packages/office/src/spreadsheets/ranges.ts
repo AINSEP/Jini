@@ -169,19 +169,26 @@ function formatArea(tab: Worksheet, range: string) {
   return area;
 }
 
-function formatCells(content: WorkbookContent, patch: FormatPatch) {
-  const tab = worksheet(content, patch.sheet);
+function numberPattern(format: NonNullable<FormatPatch['format']>, currency: FormatPatch['currency']) {
+  if (format !== 'currency') return formats[format];
+  const symbol = currencies[currency ?? 'USD'];
+  return `"${symbol}"#,##0${currency === 'JPY' ? '' : '.00'}`;
+}
+
+function requestedChanges(patch: FormatPatch) {
   const layout = layoutKeys.some((key) => patch[key] !== undefined);
   const repainting = Boolean(patch.clearFormatting || patch.copyFrom !== undefined);
   if (!patch.format && !layout && !repainting) throw new OfficeError('invalid-range', 'Supply a number format, a style or a layout change.');
+  return { layout, repainting };
+}
+
+function formatCells(content: WorkbookContent, patch: FormatPatch) {
+  const tab = worksheet(content, patch.sheet);
+  const { layout, repainting } = requestedChanges(patch);
   const area = formatArea(tab, patch.range);
   // Removing and copying formatting runs first, so one request can also apply a new format.
   if (repainting) repaint(content, tab.name, area, patch.copyFrom === undefined ? undefined : bounds(patch.copyFrom));
-  if (patch.format) {
-    const symbol = currencies[patch.currency ?? 'USD'];
-    const pattern = patch.format === 'currency' ? `"${symbol}"#,##0${patch.currency === 'JPY' ? '' : '.00'}` : formats[patch.format];
-    content.workbook = applyNumberFormat(content.workbook, tab.name, area, pattern);
-  }
+  if (patch.format) content.workbook = applyNumberFormat(content.workbook, tab.name, area, numberPattern(patch.format, patch.currency));
   return layout ? applyLayout(content, patch, tab.name, area) : content;
 }
 

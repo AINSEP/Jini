@@ -69,30 +69,36 @@ export function updateSheetResource<T>(grid: Grid, kind: keyof typeof resourceNa
   writeResource(grid, kind, bySheet);
 }
 
+function cellLinks(cell: ICellData | undefined) {
+  const body = cell?.p?.body;
+  return (body?.customRanges ?? []).flatMap(range => {
+    const url = (range.properties as { url?: unknown } | undefined)?.url;
+    return typeof url === 'string' ? [{ url, label: body!.dataStream.slice(range.startIndex, range.endIndex + 1) }] : [];
+  });
+}
+
 function tabLinks(tab: Partial<IWorksheetData>) {
   const links: SheetFeatures['links'] = [];
   for (const [row, cells] of Object.entries(tab.cellData ?? {})) {
     for (const [column, cell] of Object.entries(cells as Record<string, ICellData | undefined>)) {
-      const body = cell?.p?.body;
-      for (const range of body?.customRanges ?? []) {
-        const url = (range.properties as { url?: unknown } | undefined)?.url;
-        if (typeof url !== 'string') continue;
-        links.push({ row: Number(row), column: Number(column), url, label: body!.dataStream.slice(range.startIndex, range.endIndex + 1) });
-      }
+      for (const link of cellLinks(cell)) links.push({ row: Number(row), column: Number(column), ...link });
     }
   }
   return links;
 }
 
+function sheetImages(drawings: DrawingSheet | undefined) {
+  if (!drawings) return [];
+  return (drawings.order ?? Object.keys(drawings.data ?? {})).flatMap(id => drawings.data?.[id] ?? []);
+}
+
 export function sheetFeatures(grid: Grid, sheetId: string): SheetFeatures {
   const entry = <T>(kind: keyof typeof resourceNames) => readResource(grid, kind)[sheetId] as T | undefined;
   const notes = Object.values(entry<Record<string, Record<string, NoteData>>>('note') ?? {}).flatMap(row => Object.values(row));
-  const drawings = entry<DrawingSheet>('image');
   return {
     filter: entry<FilterData>('filter'), conditional: entry<ConditionalRule[]>('conditional') ?? [],
     validation: entry<ValidationRule[]>('validation') ?? [], notes, comments: entry<CommentData[]>('comment') ?? [],
-    tables: entry<TableSheet>('table')?.tables ?? [],
-    images: drawings ? (drawings.order ?? Object.keys(drawings.data ?? {})).flatMap(id => drawings.data?.[id] ?? []) : [],
+    tables: entry<TableSheet>('table')?.tables ?? [], images: sheetImages(entry<DrawingSheet>('image')),
     links: tabLinks(grid.sheets?.[sheetId] ?? {}),
   };
 }
@@ -248,20 +254,28 @@ export function canExportImage(image: DrawingData) {
   return typeof image.source === 'string' && exportableImage.test(image.source);
 }
 
+function sharesLinkedCell({ links }: SheetFeatures) {
+  return new Set(links.map(link => `${link.row}:${link.column}`)).size !== links.length;
+}
+
+/** Each warning and the sheet content that causes it. */
+const exportWarnings: readonly (readonly [string, (data: SheetFeatures) => boolean | undefined])[] = [
+  ['The filter is exported without its chosen values, so every row shows.', data => Boolean(data.filter?.filterColumns?.length)],
+  ['Icon-set conditional formats are not included.', data => data.conditional.some(rule => !exportableConditions.has(rule.rule.type))],
+  ['Checkboxes are exported as TRUE/FALSE drop-down lists.', data => data.validation.some(rule => rule.type === 'checkbox')],
+  ['Multiple-choice drop-downs are exported as single-choice lists.', data => data.validation.some(rule => rule.type === 'listMultiple')],
+  ['Comment threads are exported as cell notes.', data => data.comments.length > 0],
+  ['Pictures that are not embedded PNG, JPEG or GIF files are not included.', data => data.images.some(image => !canExportImage(image))],
+  ['A cell with several links keeps only its first link.', sharesLinkedCell],
+];
+
 /** What an XLSX copy of this workbook changes or leaves out, in words for the person exporting it. */
 export function xlsxExportWarnings(grid: string | undefined): string[] {
   const parsed = workbookGrid(grid);
   const found = new Set<string>();
   for (const id of parsed.sheetOrder ?? []) {
     const data = sheetFeatures(parsed, id);
-    if (data.filter?.filterColumns?.length) found.add('The filter is exported without its chosen values, so every row shows.');
-    if (data.conditional.some(rule => !exportableConditions.has(rule.rule.type))) found.add('Icon-set conditional formats are not included.');
-    if (data.validation.some(rule => rule.type === 'checkbox')) found.add('Checkboxes are exported as TRUE/FALSE drop-down lists.');
-    if (data.validation.some(rule => rule.type === 'listMultiple')) found.add('Multiple-choice drop-downs are exported as single-choice lists.');
-    if (data.comments.length) found.add('Comment threads are exported as cell notes.');
-    if (data.images.some(image => !canExportImage(image))) found.add('Pictures that are not embedded PNG, JPEG or GIF files are not included.');
-    const linked = data.links.map(link => `${link.row}:${link.column}`);
-    if (new Set(linked).size !== linked.length) found.add('A cell with several links keeps only its first link.');
+    for (const [warning, applies] of exportWarnings) if (applies(data)) found.add(warning);
   }
   return [...found];
 }

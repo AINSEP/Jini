@@ -225,6 +225,35 @@ const gridCommands = {
 
 export type SheetGridCommand = keyof typeof gridCommands | 'checkbox' | 'dropdown';
 
+type UniverApi = ReturnType<typeof createUniver>['univerAPI'];
+type RunOptions = { values?: string[] };
+
+/** Puts a checkbox or a drop-down on the selected cells. */
+function addChoiceRule(workbook: FWorkbook, univerAPI: UniverApi, command: 'checkbox' | 'dropdown', options: RunOptions) {
+  const range = workbook.getActiveSheet().getSelection()?.getActiveRange();
+  if (!range) throw new OfficeError('invalid-range', 'Select the cells first.');
+  const builder = univerAPI.newDataValidation();
+  const values = options.values?.map(value => value.trim()).filter(Boolean) ?? [];
+  if (command === 'dropdown' && !values.length) throw new OfficeError('invalid-data', 'Enter at least one choice for the drop-down.');
+  range.setDataValidation((command === 'checkbox' ? builder.requireCheckbox() : builder.requireValueInList(values, false, true)).build());
+}
+
+function commandRunner(workbook: FWorkbook, univerAPI: UniverApi) {
+  return async (command: SheetGridCommand, options: RunOptions = {}) => {
+    if (command === 'checkbox' || command === 'dropdown') return addChoiceRule(workbook, univerAPI, command, options);
+    // The grid's menu passes which entry was chosen; 3 opens the panel on a new rule.
+    await univerAPI.executeCommand(gridCommands[command], command === 'conditional-format' ? { value: 3 } : {});
+  };
+}
+
+/** Reports the start of a cell edit, and a change when the edit ends. */
+function bindEditing(univerAPI: UniverApi, onEditing: GridOptions['onEditing'], onChange: GridOptions['onChange']) {
+  if (!onEditing) return undefined;
+  const started = univerAPI.addEvent(univerAPI.Event.SheetEditStarted, onEditing);
+  const ended = univerAPI.addEvent(univerAPI.Event.SheetEditEnded, () => onChange?.());
+  return { dispose: () => { started.dispose(); ended.dispose(); } };
+}
+
 export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
   container.dataset.colorScheme = dark ? 'dark' : 'light';
   const { univer, univerAPI } = createUniver({
@@ -237,8 +266,7 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
     restoreSelection(workbook, initialSelection);
     const capture = full ? gridCapture(workbook) : undefined;
     const changes = bindGridChanges(workbook, univerAPI, onChange, capture);
-    const started = onEditing && univerAPI.addEvent(univerAPI.Event.SheetEditStarted, onEditing);
-    const ended = onEditing && univerAPI.addEvent(univerAPI.Event.SheetEditEnded, () => onChange?.());
+    const editing = bindEditing(univerAPI, onEditing, onChange);
     const selection = () => {
       const active = workbook.getActiveSheet();
       return { sheet: active.getSheetName(), range: active.getSelection()?.getActiveRange()?.getA1Notation() };
@@ -253,19 +281,7 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       setAutoFocus: (enabled) => context.setContextValue(DISABLE_AUTO_FOCUS_KEY, !enabled) });
     return {
       selection,
-      run: async (command: SheetGridCommand, options: { values?: string[] } = {}) => {
-        if (command === 'checkbox' || command === 'dropdown') {
-          const range = workbook.getActiveSheet().getSelection()?.getActiveRange();
-          if (!range) throw new OfficeError('invalid-range', 'Select the cells first.');
-          const builder = univerAPI.newDataValidation();
-          const values = options.values?.map(value => value.trim()).filter(Boolean) ?? [];
-          if (command === 'dropdown' && !values.length) throw new OfficeError('invalid-data', 'Enter at least one choice for the drop-down.');
-          range.setDataValidation((command === 'checkbox' ? builder.requireCheckbox() : builder.requireValueInList(values, false, true)).build());
-          return;
-        }
-        // The grid's menu passes which entry was chosen; 3 opens the panel on a new rule.
-        await univerAPI.executeCommand(gridCommands[command], command === 'conditional-format' ? { value: 3 } : {});
-      },
+      run: commandRunner(workbook, univerAPI),
       /** What an XLSX export of the grid as it stands would change or leave out. */
       exportWarnings: () => xlsxExportWarnings(JSON.stringify(workbook.save())),
       reveal: (next: Selection) => restoreSelection(workbook, next),
@@ -292,7 +308,7 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
         });
       },
       dispose: (_input: Record<string, never>) => {
-        focus.dispose(); renames.dispose(); selected?.dispose(); changes?.dispose(); started?.dispose(); ended?.dispose(); univer.dispose();
+        focus.dispose(); renames.dispose(); selected?.dispose(); changes?.dispose(); editing?.dispose(); univer.dispose();
       },
     };
   } catch (error) {

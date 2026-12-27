@@ -25,6 +25,34 @@ function DetailsButton({ useDeckInternalsHook = useDeckInternals }: { useDeckInt
     aria-pressed={details.shown} disabled={details.locked} onClick={details.toggle} />;
 }
 
+type Internals = ReturnType<typeof useDeckInternals>;
+
+/** Present and rename, then the offered exports, then delete when the host allows it. */
+function fileItems(offered: ReadonlySet<DeckActionId>, deletable: boolean, action: (id: DeckActionId) => ChromeItem): ChromeItem[] {
+  const exports = (['exportPptx', 'exportPdf', 'exportPng'] as const).filter((id) => offered.has(id));
+  const removal = deletable && offered.has('deleteDeck') ? [action('deleteDeck')] : [];
+  return [
+    action('present'), action('rename'),
+    ...(exports.length ? [{ separator: true as const, key: 'export-start' }, ...exports.map(action)] : []),
+    ...(removal.length ? [{ separator: true as const, key: 'delete-start' }, ...removal] : []),
+  ];
+}
+
+/** The extra Edit entries of a designed (HTML) deck. */
+function designItems({ ui, t, openTool, locked }: Pick<Internals, 'ui' | 't' | 'openTool'> & { locked: boolean }): ChromeItem[] {
+  const { Glyph } = ui;
+  return [
+    { separator: true, key: 'design-start' },
+    { key: 'style', label: t('Style guide'), icon: <Glyph name="palette-line" size={16} />, disabled: locked, run: () => openTool('style') },
+    { key: 'markup', label: t('Mark up slide'), icon: <Glyph name="mark-pen-line" size={16} />, disabled: locked || !ui.AnnotationCanvas, run: () => openTool('markup') },
+  ];
+}
+
+function saveStatus(pending: boolean, drafted: boolean) {
+  if (pending) return 'Working…';
+  return drafted ? 'Unsaved changes' : 'Saved';
+}
+
 /** File, Edit and Insert, the save state and the details button. Menus offer only the editor's own actions. */
 export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEditor, useDeckInternalsHook = useDeckInternals }: Props) {
   const { deck, draft, pending, fullscreen, canRun, actions } = useDeckEditorHook();
@@ -34,22 +62,11 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
     key: id, label: t(deckActions[id].label), icon: <Glyph name={deckActions[id].icon} size={16} />,
     disabled: !canRun(id), run: () => void actions[id](),
   });
-  const exports = (['exportPptx', 'exportPdf', 'exportPng'] as const).filter((id) => offered.has(id));
-  const removal = deleteDeck && offered.has('deleteDeck') ? [action('deleteDeck')] : [];
-  const designed = isHtmlDeck(deck);
   const locked = pending || Boolean(draft);
-  const file: ChromeItem[] = [
-    action('present'), action('rename'),
-    ...(exports.length ? [{ separator: true as const, key: 'export-start' }, ...exports.map(action)] : []),
-    ...(removal.length ? [{ separator: true as const, key: 'delete-start' }, ...removal] : []),
-  ];
+  const file = fileItems(offered, Boolean(deleteDeck), action);
   const edit: ChromeItem[] = [
     action('undo'), { separator: true, key: 'slide-start' }, action('moveUp'), action('moveDown'), action('removeSlide'),
-    ...(designed ? [
-      { separator: true as const, key: 'design-start' },
-      { key: 'style', label: t('Style guide'), icon: <Glyph name="palette-line" size={16} />, disabled: locked, run: () => openTool('style') },
-      { key: 'markup', label: t('Mark up slide'), icon: <Glyph name="mark-pen-line" size={16} />, disabled: locked || !ui.AnnotationCanvas, run: () => openTool('markup') },
-    ] : []),
+    ...(isHtmlDeck(deck) ? designItems({ ui, t, openTool, locked }) : []),
   ];
   const insert: ChromeItem[] = [action('addSlide'), action('duplicateSlide')];
   const menus: ChromeMenuSpec[] = [
@@ -57,7 +74,7 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
     { key: 'edit', label: t('Edit'), items: edit },
     { key: 'insert', label: t('Insert'), items: insert },
   ];
-  const status = pending ? t('Working…') : draft ? t('Unsaved changes') : t('Saved');
+  const status = t(saveStatus(pending, Boolean(draft)));
   // Full screen keeps the same rows, so no menu is lost there.
   return <div className="jini-office-slide-menus" data-fullscreen={fullscreen ? 'true' : undefined}>
     <MenuRow label={t('Slide menus')} menus={menus} status={status} backLabel={t('Back')}>

@@ -51,44 +51,62 @@ function excelTextFormula(operator: string, value: string, cell: string) {
   return `RIGHT(${cell},${value.length})=${quoted(value)}`;
 }
 
-function excelConditional(rule: ConditionalRule, priority: number): ConditionalFormattingRule | undefined {
-  const data = rule.rule as Record<string, any>;
-  if (data.type === 'colorScale') {
-    const stops = [...data.config].sort((a: any, b: any) => a.index - b.index);
-    return { type: 'colorScale', priority, cfvo: stops.map((stop: any) => ({ type: stop.value.type, value: stop.value.value })),
-      color: stops.map((stop: any) => argb({ rgb: stop.color }) ?? { argb: 'FFFFFFFF' }) } as ConditionalFormattingRule;
-  }
-  if (data.type === 'dataBar') {
-    return { type: 'dataBar', priority, gradient: data.config.isGradient !== false,
-      cfvo: [{ type: data.config.min.type, value: data.config.min.value }, { type: data.config.max.type, value: data.config.max.value }],
-      color: argb({ rgb: data.config.positiveColor }) } as unknown as ConditionalFormattingRule;
-  }
-  if (data.type !== 'highlightCell') return undefined;
-  const style = excelRuleStyle(data.style);
-  const first = rule.ranges[0]!;
-  const corner = rangeAddress(cellRange(first.startRow, first.startColumn));
-  if (data.subType === 'number' && comparisons.includes(data.operator)) {
-    const formulae = Array.isArray(data.value) ? data.value : [data.value];
-    return { type: 'cellIs', priority, style, operator: data.operator, formulae } as ConditionalFormattingRule;
-  }
-  if (data.subType === 'text' && data.operator in textRules) {
+type RuleFields = Record<string, any>;
+type ExcelStyle = ReturnType<typeof excelRuleStyle>;
+type Highlight = { data: RuleFields; priority: number; style: ExcelStyle; first: FeatureRange; corner: string };
+
+function excelColorScale(data: RuleFields, priority: number) {
+  const stops = [...data.config].sort((a: any, b: any) => a.index - b.index);
+  return { type: 'colorScale', priority, cfvo: stops.map((stop: any) => ({ type: stop.value.type, value: stop.value.value })),
+    color: stops.map((stop: any) => argb({ rgb: stop.color }) ?? { argb: 'FFFFFFFF' }) } as ConditionalFormattingRule;
+}
+
+function excelDataBar(data: RuleFields, priority: number) {
+  return { type: 'dataBar', priority, gradient: data.config.isGradient !== false,
+    cfvo: [{ type: data.config.min.type, value: data.config.min.value }, { type: data.config.max.type, value: data.config.max.value }],
+    color: argb({ rgb: data.config.positiveColor }) } as unknown as ConditionalFormattingRule;
+}
+
+function numberHighlight({ data, priority, style }: Highlight) {
+  if (!comparisons.includes(data.operator)) return undefined;
+  const formulae = Array.isArray(data.value) ? data.value : [data.value];
+  return { type: 'cellIs', priority, style, operator: data.operator, formulae } as ConditionalFormattingRule;
+}
+
+function textHighlight({ data, priority, style, corner }: Highlight) {
+  if (data.operator in textRules) {
     const formulae = [excelTextFormula(data.operator, String(data.value), corner)];
     // Excel's own containsText rule keeps its text; the other text tests are stored as formulas.
     return (data.operator === 'containsText'
       ? { type: 'containsText', priority, style, operator: 'containsText', text: String(data.value), formulae }
       : { type: 'expression', priority, style, formulae }) as ConditionalFormattingRule;
   }
-  if (data.subType === 'text' && (data.operator === 'equal' || data.operator === 'notEqual')) {
-    return { type: 'cellIs', priority, style, operator: data.operator, formulae: [quoted(data.value)] } as ConditionalFormattingRule;
-  }
-  if (data.subType === 'duplicateValues' || data.subType === 'uniqueValues') {
-    const count = `COUNTIF(${first ? rangeAddress(first).replace(/([A-Z]+)(\d+)/gu, '$$$1$$$2') : corner},${corner})`;
-    return { type: 'expression', priority, style, formulae: [`${count}${data.subType === 'duplicateValues' ? '>1' : '=1'}`] } as ConditionalFormattingRule;
-  }
-  if (data.subType === 'formula') {
-    return { type: 'expression', priority, style, formulae: [String(data.value).replace(/^=/u, '')] } as ConditionalFormattingRule;
-  }
-  return undefined;
+  if (data.operator !== 'equal' && data.operator !== 'notEqual') return undefined;
+  return { type: 'cellIs', priority, style, operator: data.operator, formulae: [quoted(data.value)] } as ConditionalFormattingRule;
+}
+
+function countHighlight({ data, priority, style, first, corner }: Highlight) {
+  const count = `COUNTIF(${first ? rangeAddress(first).replace(/([A-Z]+)(\d+)/gu, '$$$1$$$2') : corner},${corner})`;
+  return { type: 'expression', priority, style, formulae: [`${count}${data.subType === 'duplicateValues' ? '>1' : '=1'}`] } as ConditionalFormattingRule;
+}
+
+function formulaHighlight({ data, priority, style }: Highlight) {
+  return { type: 'expression', priority, style, formulae: [String(data.value).replace(/^=/u, '')] } as ConditionalFormattingRule;
+}
+
+const highlights: ReadonlyMap<string, (highlight: Highlight) => ConditionalFormattingRule | undefined> = new Map([
+  ['number', numberHighlight], ['text', textHighlight], ['duplicateValues', countHighlight], ['uniqueValues', countHighlight],
+  ['formula', formulaHighlight],
+]);
+
+function excelConditional(rule: ConditionalRule, priority: number): ConditionalFormattingRule | undefined {
+  const data = rule.rule as RuleFields;
+  if (data.type === 'colorScale') return excelColorScale(data, priority);
+  if (data.type === 'dataBar') return excelDataBar(data, priority);
+  if (data.type !== 'highlightCell') return undefined;
+  const first = rule.ranges[0]!;
+  const corner = rangeAddress(cellRange(first.startRow, first.startColumn));
+  return highlights.get(data.subType)?.({ data, priority, style: excelRuleStyle(data.style), first, corner });
 }
 
 const validationTypes: ReadonlySet<string> = new Set(['list', 'listMultiple', 'whole', 'decimal', 'date', 'textLength', 'custom', 'checkbox']);
@@ -193,23 +211,31 @@ function applyImages(workbook: Workbook, sheet: Worksheet, images: ReturnType<ty
   }
 }
 
-export function applySheetFeatures(workbook: Workbook, sheet: Worksheet, grid: Grid, sheetId: string, hasOriginal: boolean) {
-  const owned = new Set<OwnedKind>(hasOriginal ? (grid.custom?.xlsxFeatures as OwnedKind[] | undefined) ?? [] : []);
-  if (owned.size) clearOwned(sheet, owned);
-  const data = sheetFeatures(grid, sheetId);
-  const tabled = data.tables.some(table => data.filter && rangeAddress(table.range) === rangeAddress(data.filter.ref));
-  if (data.filter && !tabled) sheet.autoFilter = rangeAddress(data.filter.ref);
-  for (const [index, rule] of data.conditional.entries()) {
+type Features = ReturnType<typeof sheetFeatures>;
+
+function applyFilter(sheet: Worksheet, { filter, tables }: Features) {
+  if (!filter) return;
+  const address = rangeAddress(filter.ref);
+  if (!tables.some(table => rangeAddress(table.range) === address)) sheet.autoFilter = address;
+}
+
+function applyConditional(sheet: Worksheet, rules: ConditionalRule[]) {
+  for (const [index, rule] of rules.entries()) {
     const excel = excelConditional(rule, index + 1);
     if (excel) sheet.addConditionalFormatting({ ref: rule.ranges.map(rangeAddress).join(' '), rules: [excel] });
   }
-  for (const rule of data.validation) {
+}
+
+function applyValidation(sheet: Worksheet, rules: ValidationRule[]) {
+  for (const rule of rules) {
     const excel = excelValidation(rule);
     if (excel) for (const range of rule.ranges) forEachAddress(range, (row, column) => { sheet.getCell(row, column).dataValidation = excel; });
   }
-  applyNotes(grid, sheet, data.notes, data.comments);
+}
+
+function applyLinks(grid: Grid, sheet: Worksheet, links: Features['links']) {
   const linked = new Set<string>();
-  for (const link of data.links) {
+  for (const link of links) {
     const cell: Cell = sheet.getCell(link.row + 1, link.column + 1);
     const key = `${link.row}:${link.column}`;
     if (linked.has(key) || cell.formula) continue;
@@ -217,6 +243,17 @@ export function applySheetFeatures(workbook: Workbook, sheet: Worksheet, grid: G
     const value = cell.value;
     cell.value = { text: typeof value === 'string' ? value : link.label, hyperlink: excelLink(grid, link.url) };
   }
+}
+
+export function applySheetFeatures(workbook: Workbook, sheet: Worksheet, grid: Grid, sheetId: string, hasOriginal: boolean) {
+  const owned = new Set<OwnedKind>(hasOriginal ? (grid.custom?.xlsxFeatures as OwnedKind[] | undefined) ?? [] : []);
+  if (owned.size) clearOwned(sheet, owned);
+  const data = sheetFeatures(grid, sheetId);
+  applyFilter(sheet, data);
+  applyConditional(sheet, data.conditional);
+  applyValidation(sheet, data.validation);
+  applyNotes(grid, sheet, data.notes, data.comments);
+  applyLinks(grid, sheet, data.links);
   applyTables(sheet, data.tables);
   applyImages(workbook, sheet, data.images);
 }
@@ -248,20 +285,34 @@ function areaOf(address: string): FeatureRange | undefined {
 
 const placed = (range: FeatureRange, sheetId: string) => ({ ...range, unitId: 'workbook', sheetId, rangeType: 0 });
 
-function importConditional(rule: any): Record<string, unknown> | undefined {
-  const style = rule.style ?? {};
+function importedStyle(style: any) {
   const bg = rgbOf(style.fill?.bgColor) ?? rgbOf(style.fill?.fgColor);
   const cl = rgbOf(style.font?.color);
   const grid = { ...(bg && { bg }), ...(cl && { cl }), ...(style.font?.bold && { bl: 1 }) };
-  if (!Object.keys(grid).length) return undefined;
+  return Object.keys(grid).length ? grid : undefined;
+}
+
+function comparisonValue(rule: any) {
+  const values: number[] = (rule.formulae ?? []).map(Number);
+  if (!values.length || values.some(value => !Number.isFinite(value))) return undefined;
+  return rule.operator === 'between' ? values : values[0];
+}
+
+function importConditional(rule: any): Record<string, unknown> | undefined {
+  const style = importedStyle(rule.style ?? {});
+  if (!style) return undefined;
   if (rule.type === 'containsText' && typeof rule.text === 'string') {
-    return { type: 'highlightCell', subType: 'text', operator: 'containsText', value: rule.text, style: grid };
+    return { type: 'highlightCell', subType: 'text', operator: 'containsText', value: rule.text, style };
   }
   if (rule.type !== 'cellIs' || !comparisons.includes(rule.operator)) return undefined;
-  const values = (rule.formulae ?? []).map(Number);
-  if (!values.length || values.some((value: number) => !Number.isFinite(value))) return undefined;
-  return { type: 'highlightCell', subType: 'number', operator: rule.operator, style: grid,
-    value: rule.operator === 'between' ? values : values[0] };
+  const value = comparisonValue(rule);
+  return value === undefined ? undefined : { type: 'highlightCell', subType: 'number', operator: rule.operator, style, value };
+}
+
+/** A quoted literal list becomes the grid's JSON list; anything else stays a formula. */
+function importedList(type: string, formula: string) {
+  const literal = type === 'list' && /^"(.*)"$/su.exec(formula)?.[1];
+  return typeof literal === 'string' ? JSON.stringify(literal.replaceAll('""', '"').split(',')) : `=${formula}`;
 }
 
 function importValidation(rule: any): Omit<ValidationRule, 'uid' | 'ranges'> | undefined {
@@ -269,10 +320,9 @@ function importValidation(rule: any): Omit<ValidationRule, 'uid' | 'ranges'> | u
   const formulae: unknown[] = rule.formulae ?? [];
   if (!formulae.length || !formulae.every(value => typeof value === 'string' || typeof value === 'number')) return undefined;
   const text = formulae.map(String);
-  const literal = rule.type === 'list' && /^"(.*)"$/su.exec(text[0]!)?.[1];
   return {
     type: rule.type, ...(rule.operator && { operator: rule.operator }),
-    formula1: typeof literal === 'string' ? JSON.stringify(literal.replaceAll('""', '"').split(',')) : `=${text[0]}`,
+    formula1: importedList(rule.type, text[0]!),
     ...(text[1] !== undefined && { formula2: text[1] }),
     ...(rule.type === 'list' && { showDropDown: true }),
     ...(typeof rule.error === 'string' && { error: rule.error }),
@@ -280,16 +330,19 @@ function importValidation(rule: any): Omit<ValidationRule, 'uid' | 'ranges'> | u
 }
 
 type Imported = { kind: OwnedKind; apply: () => void }[];
+/** One sheet being read: what was found, to apply, and which kinds could not be read completely. */
+type Reading = { grid: Grid; sheet: Worksheet; sheetId: string; found: Imported; unreadable: Set<OwnedKind> };
 
-function readSheetFeatures(grid: Grid, workbook: Workbook, sheet: Worksheet, sheetId: string, unreadable: Set<OwnedKind>): Imported {
-  const found: Imported = [];
+function readFilter({ grid, sheet, sheetId, found, unreadable }: Reading) {
   const auto = sheet.autoFilter as unknown;
-  if (auto) {
-    const range = typeof auto === 'string' ? areaOf(auto) : undefined;
-    if (range) found.push({ kind: 'filter', apply: () => updateSheetResource<FilterData>(grid, 'filter', sheetId,
-      () => ({ ref: placed(range, sheetId), filterColumns: [], cachedFilteredOut: [] })) });
-    else unreadable.add('filter');
-  }
+  if (!auto) return;
+  const range = typeof auto === 'string' ? areaOf(auto) : undefined;
+  if (range) found.push({ kind: 'filter', apply: () => updateSheetResource<FilterData>(grid, 'filter', sheetId,
+    () => ({ ref: placed(range, sheetId), filterColumns: [], cachedFilteredOut: [] })) });
+  else unreadable.add('filter');
+}
+
+function readConditional({ grid, sheet, sheetId, found, unreadable }: Reading) {
   const conditional: ConditionalRule[] = [];
   for (const entry of (sheet as ConditionalSheet).conditionalFormattings ?? []) {
     const ranges = entry.ref.split(' ').map(areaOf);
@@ -300,74 +353,120 @@ function readSheetFeatures(grid: Grid, workbook: Workbook, sheet: Worksheet, she
     }
   }
   if (conditional.length) found.push({ kind: 'conditional', apply: () => updateSheetResource(grid, 'conditional', sheetId, () => conditional) });
-  const validations = new Map<string, { rule: Omit<ValidationRule, 'uid' | 'ranges'>; cells: { row: number; column: number }[] }>();
+}
+
+type ImportedValidation = { rule: Omit<ValidationRule, 'uid' | 'ranges'>; cells: { row: number; column: number }[] };
+
+function groupValidation(validations: Map<string, ImportedValidation>, rule: ImportedValidation['rule'], at: FeatureRange) {
+  const key = JSON.stringify(rule);
+  const entry = validations.get(key) ?? { rule, cells: [] };
+  entry.cells.push({ row: at.startRow, column: at.startColumn });
+  validations.set(key, entry);
+}
+
+function readValidations({ grid, sheet, sheetId, found, unreadable }: Reading) {
+  const validations = new Map<string, ImportedValidation>();
   const model = (sheet as unknown as { dataValidations?: { model?: Record<string, unknown> } }).dataValidations?.model ?? {};
   for (const [address, source] of Object.entries(model)) {
     const rule = source ? importValidation(source) : undefined;
     const at = areaOf(address);
-    if (!rule || !at) { unreadable.add('validation'); continue; }
-    const key = JSON.stringify(rule);
-    const entry = validations.get(key) ?? { rule, cells: [] as { row: number; column: number }[] };
-    entry.cells.push({ row: at.startRow, column: at.startColumn });
-    validations.set(key, entry);
+    if (!rule || !at) unreadable.add('validation');
+    else groupValidation(validations, rule, at);
   }
   if (validations.size) found.push({ kind: 'validation', apply: () => updateSheetResource<ValidationRule[]>(grid, 'validation', sheetId,
     () => [...validations.values()].map(({ rule, cells }) =>
       ({ ...rule, uid: newId(), ranges: coalesce(cells).map(range => placed(range, sheetId)) }) as unknown as ValidationRule)) });
-  readCells(grid, sheet, sheetId, found, unreadable);
-  readImages(grid, workbook, sheet, sheetId, found, unreadable);
-  if (sheet.getTables().length) readTables(grid, sheet, sheetId, found, unreadable);
-  return found;
 }
 
-function readCells(grid: Grid, sheet: Worksheet, sheetId: string, found: Imported, unreadable: Set<OwnedKind>) {
+function readSheetFeatures(grid: Grid, workbook: Workbook, sheet: Worksheet, sheetId: string, unreadable: Set<OwnedKind>): Imported {
+  const reading: Reading = { grid, sheet, sheetId, found: [], unreadable };
+  readFilter(reading);
+  readConditional(reading);
+  readValidations(reading);
+  readCells(reading);
+  readImages(reading, workbook);
+  if (sheet.getTables().length) readTables(grid, sheet, sheetId, reading.found, unreadable);
+  return reading.found;
+}
+
+type ImportedLink = { row: number; column: number; url: string; label: string };
+
+function noteText(note: unknown) {
+  return typeof note === 'string' ? note : (note as { texts?: { text: string }[] } | undefined)?.texts?.map(part => part.text).join('');
+}
+
+function readLink(cell: Cell, row: number, column: number, links: ImportedLink[], unreadable: Set<OwnedKind>) {
+  const value = cell.value;
+  if (!value || typeof value !== 'object' || !('hyperlink' in value)) return;
+  const label = typeof value.text === 'string' ? value.text : '';
+  if (label && /^(?:https?:|mailto:)/iu.test(value.hyperlink)) links.push({ row, column, url: value.hyperlink, label });
+  else unreadable.add('link');
+}
+
+function writeLink(grid: Grid, sheetId: string, link: ImportedLink) {
+  const row = ((grid.sheets![sheetId]!.cellData ??= {})[link.row] ??= {});
+  const { v: _value, t: _type, ...style } = row[link.column] ?? {};
+  row[link.column] = { ...style, p: { id: 'd', documentStyle: {}, body: { dataStream: `${link.label}\r\n`,
+    paragraphs: [{ startIndex: link.label.length }], customRanges: [{ rangeType: 0, rangeId: newId(), properties: { url: link.url },
+      startIndex: 0, endIndex: link.label.length - 1 }] } } as never };
+}
+
+function readCells({ grid, sheet, sheetId, found, unreadable }: Reading) {
   const notes: NoteData[] = [];
-  const links: { row: number; column: number; url: string; label: string }[] = [];
+  const links: ImportedLink[] = [];
   sheet.eachRow((line, row) => line.eachCell((cell, column) => {
-    const note = cell.note as unknown;
-    const text = typeof note === 'string' ? note : (note as { texts?: { text: string }[] } | undefined)?.texts?.map(part => part.text).join('');
+    const text = noteText(cell.note);
     if (text) notes.push({ id: newId(), row: row - 1, col: column - 1, width: 160, height: 80, note: text });
-    const value = cell.value;
-    if (value && typeof value === 'object' && 'hyperlink' in value) {
-      const label = typeof value.text === 'string' ? value.text : '';
-      if (label && /^(?:https?:|mailto:)/iu.test(value.hyperlink)) links.push({ row: row - 1, column: column - 1, url: value.hyperlink, label });
-      else unreadable.add('link');
-    }
+    readLink(cell, row - 1, column - 1, links, unreadable);
   }));
   if (notes.length) found.push({ kind: 'note', apply: () => updateSheetResource(grid, 'note', sheetId, () => notesByCell(notes)) });
-  if (links.length) found.push({ kind: 'link', apply: () => {
-    for (const link of links) {
-      const row = ((grid.sheets![sheetId]!.cellData ??= {})[link.row] ??= {});
-      const { v: _value, t: _type, ...style } = row[link.column] ?? {};
-      row[link.column] = { ...style, p: { id: 'd', documentStyle: {}, body: { dataStream: `${link.label}\r\n`,
-        paragraphs: [{ startIndex: link.label.length }], customRanges: [{ rangeType: 0, rangeId: newId(), properties: { url: link.url },
-          startIndex: 0, endIndex: link.label.length - 1 }] } } as never };
-    }
-  } });
+  if (links.length) found.push({ kind: 'link', apply: () => { for (const link of links) writeLink(grid, sheetId, link); } });
 }
 
-function readImages(grid: Grid, workbook: Workbook, sheet: Worksheet, sheetId: string, found: Imported, unreadable: Set<OwnedKind>) {
+type SheetImage = ReturnType<NonNullable<Worksheet['getImages']>>[number];
+type Point = { nativeCol: number; nativeRow: number };
+
+function imageBytes(media: ReturnType<Workbook['getImage']> | undefined) {
+  const extension = media?.extension;
+  const bytes = media?.buffer ? Buffer.from(media.buffer as ArrayBuffer) : undefined;
+  if (!bytes || !extension || !['png', 'jpeg', 'gif'].includes(extension)) return undefined;
+  return { extension, bytes };
+}
+
+/** A picture anchored by two cells takes their span at the default cell size. */
+function imageSize(range: SheetImage['range']) {
+  const tl = range.tl as Point;
+  const br = range.br as Point | undefined;
+  const ext = (range as { ext?: { width: number; height: number } }).ext;
+  return {
+    width: ext?.width ?? Math.max(1, (br?.nativeCol ?? tl.nativeCol + 3) - tl.nativeCol) * 88,
+    height: ext?.height ?? Math.max(1, (br?.nativeRow ?? tl.nativeRow + 6) - tl.nativeRow) * 24,
+  };
+}
+
+/** The grid's drawing for one picture, or undefined when the file's picture cannot be shown. */
+function importedDrawing(workbook: Workbook, image: SheetImage, sheetId: string): DrawingSheet['data'][string] | undefined {
+  const media = imageBytes(workbook.getImage(Number(image.imageId)));
+  if (!media) return undefined;
+  const tl = image.range.tl as unknown as Point;
+  const { width, height } = imageSize(image.range);
+  const from = { row: tl.nativeRow, column: tl.nativeCol, rowOffset: 0, columnOffset: 0 };
+  const to = { row: tl.nativeRow + Math.floor(height / 24), column: tl.nativeCol + Math.floor(width / 88), rowOffset: 0, columnOffset: 0 };
+  return { unitId: 'workbook', subUnitId: sheetId, drawingId: newId(), drawingType: 0, imageSourceType: 'BASE64',
+    source: `data:image/${media.extension};base64,${media.bytes.toString('base64')}`,
+    transform: { left: 46 + from.column * 88, top: 20 + from.row * 24, width, height, angle: 0 },
+    sheetTransform: { from, to }, axisAlignSheetTransform: { from, to } };
+}
+
+function readImages({ grid, sheet, sheetId, found, unreadable }: Reading, workbook: Workbook) {
   const images = sheet.getImages?.() ?? [];
   if (!images.length) return;
   const drawings: DrawingSheet = { data: {}, order: [] };
   for (const image of images) {
-    const media = workbook.getImage(Number(image.imageId));
-    const extension = media?.extension;
-    const bytes = media?.buffer ? Buffer.from(media.buffer as ArrayBuffer) : undefined;
-    const tl = image.range.tl as { nativeCol: number; nativeRow: number };
-    const br = image.range.br as { nativeCol: number; nativeRow: number } | undefined;
-    const ext = (image.range as { ext?: { width: number; height: number } }).ext;
-    if (!bytes || !extension || !['png', 'jpeg', 'gif'].includes(extension)) { unreadable.add('image'); return; }
-    const width = ext?.width ?? Math.max(1, (br?.nativeCol ?? tl.nativeCol + 3) - tl.nativeCol) * 88;
-    const height = ext?.height ?? Math.max(1, (br?.nativeRow ?? tl.nativeRow + 6) - tl.nativeRow) * 24;
-    const from = { row: tl.nativeRow, column: tl.nativeCol, rowOffset: 0, columnOffset: 0 };
-    const to = { row: tl.nativeRow + Math.floor(height / 24), column: tl.nativeCol + Math.floor(width / 88), rowOffset: 0, columnOffset: 0 };
-    const drawingId = newId();
-    drawings.order.push(drawingId);
-    drawings.data[drawingId] = { unitId: 'workbook', subUnitId: sheetId, drawingId, drawingType: 0, imageSourceType: 'BASE64',
-      source: `data:image/${extension};base64,${bytes.toString('base64')}`,
-      transform: { left: 46 + from.column * 88, top: 20 + from.row * 24, width, height, angle: 0 },
-      sheetTransform: { from, to }, axisAlignSheetTransform: { from, to } };
+    const drawing = importedDrawing(workbook, image, sheetId);
+    if (!drawing) { unreadable.add('image'); return; }
+    drawings.order.push(drawing.drawingId);
+    drawings.data[drawing.drawingId] = drawing;
   }
   found.push({ kind: 'image', apply: () => updateSheetResource(grid, 'image', sheetId, () => drawings) });
 }

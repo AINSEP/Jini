@@ -93,6 +93,22 @@ export async function readXlsx(input: Parameters<WorkbookFileProcessor['readXlsx
 /** ExcelJS builds one object per cell a validation rule covers, so a rule over whole columns is not expanded. */
 const validationCellLimit = 100_000;
 
+function rangeCellCount(range: string) {
+  const [first = '', last = first] = range.split(':');
+  const start = parsePoint(first);
+  const end = parsePoint(last);
+  return (Math.abs((end.row ?? 1_048_575) - (start.row ?? 0)) + 1) * (Math.abs((end.column ?? 16_383) - (start.column ?? 0)) + 1);
+}
+
+/** The cells covered by every validation rule in one worksheet's XML. */
+function listedCells(xml: string) {
+  let total = 0;
+  for (const [, list] of xml.matchAll(/<(?:\w+:)?dataValidation\b[^>]*?\bsqref="([^"]*)"/gu)) {
+    for (const range of list!.split(/\s+/u)) total += rangeCellCount(range);
+  }
+  return total;
+}
+
 async function validationCells({ bytes }: { bytes: Uint8Array }) {
   const zip = await fromBufferPromise(Buffer.from(bytes), { lazyEntries: true, autoClose: false });
   let total = 0;
@@ -101,14 +117,7 @@ async function validationCells({ bytes }: { bytes: Uint8Array }) {
       if (!/^xl\/worksheets\/[^/]+\.xml$/u.test(entry.fileName)) continue;
       const chunks: Buffer[] = [];
       for await (const chunk of await zip.openReadStreamPromise(entry)) chunks.push(chunk as Buffer);
-      for (const [, list] of Buffer.concat(chunks).toString('utf8').matchAll(/<(?:\w+:)?dataValidation\b[^>]*?\bsqref="([^"]*)"/gu)) {
-        for (const range of list!.split(/\s+/u)) {
-          const [first = '', last = first] = range.split(':');
-          const start = parsePoint(first);
-          const end = parsePoint(last);
-          total += (Math.abs((end.row ?? 1_048_575) - (start.row ?? 0)) + 1) * (Math.abs((end.column ?? 16_383) - (start.column ?? 0)) + 1);
-        }
-      }
+      total += listedCells(Buffer.concat(chunks).toString('utf8'));
     }
   } finally {
     zip.close();

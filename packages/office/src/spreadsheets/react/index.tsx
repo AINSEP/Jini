@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { ChromeItem } from '../../chrome/menu.js';
 import { IconButton, MenuRow, type ChromeMenuSpec } from '../../chrome/rows.js';
+import { OfficeError } from '../../core/errors.js';
 import type { SheetGridCommand } from '../univer.js';
 import { sheetMenuCopy } from './copy.js';
 
@@ -93,15 +94,19 @@ function Glyph({ path }: { path: string }) {
 
 /** The sheet's menu row: File, Edit and Insert, the save status, then undo, file details and host buttons. */
 export function SheetMenuRow({ chrome, locale, t = message => sheetMenuCopy(locale, message), children }: SheetMenuRowProps) {
+  const [failure, setFailure] = useState<string>();
   const attempt = (work: (() => unknown) | undefined) => {
-    const report = (error: unknown) => chrome.onError ? chrome.onError(error) : console.error(t('The action could not be completed.'), error);
+    // A host without its own error handling gets the reason shown under the row.
+    const report = (error: unknown) => chrome.onError ? chrome.onError(error)
+      : setFailure(error instanceof OfficeError ? error.message : t('The action could not be completed.'));
+    setFailure(undefined);
     try {
       void Promise.resolve(work?.()).catch(report);
     } catch (error) {
       report(error);
     }
   };
-  return <MenuRow menus={menus(chrome, t, attempt)} status={chrome.status} label={t('Spreadsheet menu')} backLabel={t('Back')}>
+  return <><MenuRow menus={menus(chrome, t, attempt)} status={chrome.status} label={t('Spreadsheet menu')} backLabel={t('Back')}>
     {chrome.undoSaved && <IconButton label={t('Undo saved edit')} onClick={() => attempt(chrome.undoSaved)}>
       <Glyph path="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
     </IconButton>}
@@ -109,7 +114,9 @@ export function SheetMenuRow({ chrome, locale, t = message => sheetMenuCopy(loca
       <Glyph path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 8h.01" />
     </IconButton>}
     {children}
-  </MenuRow>;
+  </MenuRow>
+  {failure && <p role="alert">{failure}</p>}
+  </>;
 }
 
 /** For a page that is not built with React: draws the menu row into `element` and redraws it on `update`. */
