@@ -166,7 +166,7 @@ export async function importXlsx(
     const styled = JSON.stringify(grid);
     if (Buffer.byteLength(styled) <= maxGridBytes) return { ...document, grid: styled };
   }
-  // Without the layout ownership flag, export keeps the template's original layout.
+  // Leaving the grid unmarked keeps the template's original layout on export.
   return { ...document, grid: minimal };
 }
 
