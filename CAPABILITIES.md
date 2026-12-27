@@ -1867,8 +1867,8 @@ Notes: `mountNotes` and `NotesPage` take a Markdown editor through their `RichTe
 | `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |
 | `@jini-ai/office/slides` | Slide deck model name. | `Deck` |
-| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history, suggested edits and host-configurable limits. | `WorkbookPort`, `createWorkbookPort`, `patchWorkbook`, `readRange`, `bounds`, `SheetLimits` |
-| `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export with original-workbook fidelity. | `createNodeSheetCodec`, `encodeWorkbook` |
+| `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history, suggested edits and host-configurable limits. Hosts can opt into retaining #REF! references after a row or column deletion. Callers can patch an exclusively owned workbook in place. | `WorkbookPort`, `createWorkbookPort`, `WorkbookAdapters`, `patchWorkbook`, `WorkbookPatchOptions`, `readRange`, `bounds`, `SheetLimits` |
+| `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export that preserves original worksheet styles and protection after tab renames or moves. | `createNodeSheetCodec`, `encodeWorkbook` |
 | `@jini-ai/office/spreadsheets/univer` | Optional browser spreadsheet grid with selection, capture, menu commands, sort, filter, find and replace, links, comments, notes, conditional formats, validation, pictures and tables. | `mountSheetGrid` |
 | `@jini-ai/office/spreadsheets/react` | The spreadsheet page's File, Edit and Insert menu row; host actions appear only when supplied. | `SheetMenuRow`, `mountSheetMenuRow` |
 | `@jini-ai/office/spreadsheets/univer-calc` | Optional headless spreadsheet formula engine. | `calculateWorkbook` |
