@@ -194,3 +194,24 @@ it('copies and clears formatting without touching values, and adds a number rule
   await apply({ op: 'sheet.add_rule', range: 'B2:B4', rule: { type: 'number', operator: 'between', value: 1, maximum: 9 } });
   expect((await features(port)).validation).toMatchObject([{ type: 'decimal', operator: 'between', formula1: '1', formula2: '9' }]);
 });
+
+it('keeps the original add-ons when they do not fit the grid, and removes a deleted note from the export', async () => {
+  const processor = createNodeSheetCodec(fileProcessor);
+  const source = new ExcelJS.Workbook();
+  const tab = source.addWorksheet('Data');
+  tab.getCell('A1').value = 'x';
+  tab.getCell('A1').note = 'long note '.repeat(400);
+  const bytes = new Uint8Array(await source.xlsx.writeBuffer());
+  const small = await processor.importWorkbook!({ bytes, name: 'Data', maxGridBytes: 2_000 });
+  const grid = workbookGrid(small.grid);
+  expect(grid.custom?.xlsxFeatures).toBeUndefined();
+  expect(grid.resources).toEqual([]);
+  const { store } = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>();
+  const port = createWorkbookPort(store('spreadsheets'), { sheets: createSheets({ codec: processor, analysis: {} as never }),
+    encode: encodeWorkbook(fileProcessor) });
+  await port.importFile({ ref, file: { name: 'Data.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes } });
+  await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.remove_feature', feature: 'note', range: 'A1' } });
+  const saved = new ExcelJS.Workbook();
+  await saved.xlsx.load(new Uint8Array((await port.export({ ref, format: 'xlsx' })).bytes).buffer);
+  expect(saved.getWorksheet('Data')!.getCell('A1').note).toBeUndefined();
+});

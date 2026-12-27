@@ -135,7 +135,8 @@ function clearOwned(sheet: Worksheet, owned: ReadonlySet<OwnedKind>) {
     sheet.removeTable(table.table?.name ?? table.name!);
   }
   sheet.eachRow(row => row.eachCell(cell => {
-    if (owned.has('note') && cell.note) cell.note = undefined as never;
+    // ExcelJS's note setter always makes a comment, so assigning nothing would write an empty one.
+    if (owned.has('note') && cell.note) delete (cell as unknown as { _comment?: unknown })._comment;
     const value = cell.value;
     if (owned.has('link') && value && typeof value === 'object' && 'hyperlink' in value) cell.value = value.text;
   }));

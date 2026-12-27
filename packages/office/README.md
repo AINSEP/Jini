@@ -371,3 +371,17 @@ workbooks), `createSheets` (file and query operations), and
 Cell count, text and formula length, query and save result rows, and SQL
 length have no default Office limits.
 Limit errors use `invalid-range` and name the setting and its configured value.
+
+## Spreadsheet page
+
+`@jini-ai/office/spreadsheets/univer` mounts the grid with sort, filter, find and replace, links, comments, notes, conditional formats,
+validation, pictures, tables and row and column highlighting. Import `spreadsheets/univer.css` and `spreadsheets/styles.css`, and supply
+the `--jini-*` theme tokens.
+
+`@jini-ai/office/spreadsheets/react` draws the File, Edit and Insert menu row (`SheetMenuRow`, or `mountSheetMenuRow` for a page without
+React). Pass the grid's `run` and only the actions the host can perform: `exportXlsx`, `exportCsv`, `importFile`, `rename`, `duplicate`,
+`trash`, `addChart`, `undoSaved` and `details`. The packaged agent-plugin page does this when given `loadChrome` and `fileActions`
+(`rename`, `duplicate`, `trash`, `import`).
+
+A host with its own export button shows the `warnings` from `WorkbookPort.export`, or the grid's `exportWarnings()`. `sheet.export` is
+registered only when the tool host supplies `exportFile`. `sheet.remove_feature` and `sheet.trash` ask for delete approval.

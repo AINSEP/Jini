@@ -138,7 +138,11 @@ export async function importXlsx(
   const features = await featureWorkbook({ bytes });
   importFeatures(grid, features.workbook, features.skipValidation ? ['validation'] : []);
   // Add-on data that does not fit, such as large pictures, stays in the original file only.
-  if (Buffer.byteLength(JSON.stringify(grid)) > maxGridBytes) Object.assign(grid, { ...JSON.parse(plain), resources: [] });
+  if (Buffer.byteLength(JSON.stringify(grid)) > maxGridBytes) {
+    // Without the marker, export leaves the original file's add-ons alone instead of replacing them with nothing.
+    delete grid.custom;
+    Object.assign(grid, JSON.parse(plain), { resources: [] });
+  }
   // The same grid without cell styles, flagged so that the editor can say they were left out.
   const minimal = JSON.stringify({ ...grid, custom: { ...grid.custom, xlsxStylesOmitted: true } });
   const remaining = maxGridBytes - Buffer.byteLength(minimal);
