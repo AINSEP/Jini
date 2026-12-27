@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { createAgentRuntimeState, getAgentDef } from '@jini-ai/agent-runtime';
+import { capabilityProbeFailureFor, createAgentRuntimeState, ensureAgentCapabilities, getAgentDef } from '@jini-ai/agent-runtime';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createNodeCredentialCrypto, createRunScopedCredentials } from '../../run-credentials.js';
@@ -17,7 +17,9 @@ import type { WarmClaudeOptions } from '../warm-claude.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 
-function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly string[]; env: NodeJS.ProcessEnv; pid: number; serverErrors?: Record<string, string> }) {
+function processFixture({ args, env, pid, serverErrors = {}, rejects }: { args: readonly string[]; env: NodeJS.ProcessEnv; pid: number; serverErrors?: Record<string, string>;
+  /** A flag this CLI does not know: it prints what Claude Code 2.1.358 prints and exits 1 without answering. */
+  rejects?: string | undefined }) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const child = Object.assign(new EventEmitter(), { pid, stdin, stdout, stderr: new PassThrough(), kill: vi.fn() });
@@ -27,7 +29,7 @@ function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly 
   stdin.on('data', chunk => {
     frames.push(String(chunk));
     const frame = JSON.parse(String(chunk));
-    if (frame.type === 'control_request') {
+    if (frame.type === 'control_request' && !rejects) {
       const replacement = frame.request.subtype === 'mcp_set_servers';
       const refused = refuseReplacement && replacement;
       const errors = replacement && Object.keys(serverErrors).length ? { errors: serverErrors } : {};
@@ -48,6 +50,10 @@ function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly 
   const answer = (text: string) => send({ type: 'assistant', message: { id: 'answer-' + frames.length, stop_reason: 'end_turn', content: [{ type: 'text', text }] } });
   const result = () => send({ type: 'result', stop_reason: 'end_turn', usage: { input_tokens: 5 }, total_cost_usd: 0.01 });
   queueMicrotask(() => child.emit('spawn'));
+  if (rejects) setImmediate(() => {
+    child.stderr.write(`error: unknown option '${rejects}'\n`);
+    setImmediate(() => child.emit('close', 1, null));
+  });
   return { child, send, replay, hook, answer, result, frames, args, refuse: () => { refuseReplacement = true; }, name: args[args.indexOf('--name') + 1],
     configDir: env.CLAUDE_CONFIG_DIR, temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, 
     // Only platforms with private scratch have an owner-turn marker.
@@ -59,11 +65,16 @@ function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions
   return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false }: {
+function fixture({ approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false, probe, unknownFlag }: {
   approvals?: Pick<CreateAgentExecutorOptions, 'nativeDeleteApproval' | 'personalToolApproval'>;
   /** The user's `allowDeleteWithoutApproval` switch. Absent: the host reads no behavior settings. */
   allowUnheldDeletes?: boolean | undefined; noScratch?: boolean;
-  supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user'; stdio?: boolean;
+  supported?: boolean;
+  /** The `--help` check fails this way, so the flags are unknown. */
+  probe?: Error;
+  /** A flag the CLI rejects at launch. */
+  unknownFlag?: string;
+  serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user'; stdio?: boolean;
 } = {}) {
   let failSpawn = spawnError;
   let failLiveSpawn: Error | undefined;
@@ -82,18 +93,29 @@ function fixture({ approvals, allowUnheldDeletes, noScratch = false, supported =
   const runtime = runtimeFixture({ spawn: (_command, args, options) => {
     if (failSpawn) throw failSpawn;
     if (failLiveSpawn && args.includes('--replay-user-messages')) throw failLiveSpawn;
-    const f = processFixture({ args, env: options.env!, pid: children.length + 100, serverErrors });
+    const f = processFixture({ args, env: options.env!, pid: children.length + 100, serverErrors,
+      rejects: unknownFlag && args.includes(unknownFlag) ? unknownFlag : undefined });
     children.push(f);
     return f.child as unknown as ChildProcess;
   } });
   const stop = vi.spyOn(runtime.processes, 'stopProcesses');
   const runtimeState = createAgentRuntimeState({});
-  if (approvals) runtimeState.capabilities.set('claude', { chrome: true });
+  if (approvals && !probe) runtimeState.capabilities.set('claude', { chrome: true });
+  const probed = probe && {
+    ensureAgentCapabilities: (required: Parameters<typeof ensureAgentCapabilities>[0]) =>
+      ensureAgentCapabilities(required, { state: runtimeState, probe: async () => { throw probe; } }),
+    capabilities: () => runtimeState.capabilities.get('claude'),
+    capabilityProbeFailure: () => {
+      const failure = capabilityProbeFailureFor({ state: runtimeState, defId: 'claude' });
+      return failure && { ...failure, timeoutMs: 15_000 };
+    },
+  };
   const agentRuntime = agentRuntimeFixture({ ...(approvals ? { runtimeState } : {}), getAgentDef: () => getAgentDef({ id: 'claude' }), resolveModelForLaunch: fixtureLaunchModel,
       resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
         launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
-      capabilities: () => ({ chrome: !!approvals, sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true });
+      capabilities: () => ({ chrome: !!approvals, sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true,
+      ...probed });
   const withoutScratch = { ...agentRuntime, strategies: { ...agentRuntime.strategies,
     for: (required: Parameters<typeof agentRuntime.strategies.for>[0]) => {
       const strategies = agentRuntime.strategies.for(required);
@@ -203,6 +225,7 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     const events = await reported(f, runId);
     expect(events).toContain('DELETE_APPROVAL_UNAVAILABLE');
     expect(events).toContain('could have deleted without asking');
+    expect(events).toContain('lacks the --name and --replay-user-messages flag');
     expect(events).toContain('Let the AI delete without asking when the delete approval card cannot be shown');
   });
 
@@ -259,6 +282,62 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
       f.children[1]!.child.emit('close', 0, null);
     }
   });
+
+  const timedOut = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGKILL', stderr: '' });
+
+  it('after a timed-out option check, starts a supported CLI with the delete card wired', async () => {
+    const requestApproval = vi.fn(async () => ({ approved: true }));
+    const f = fixture({ probe: timedOut, approvals: { nativeDeleteApproval: { requestApproval } } });
+    const { run } = await f.lifecycle.start({ contextRef: 'slow' });
+    await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'work' }, {
+      filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
+    });
+    const child = f.children[0]!;
+    expect(child.args).toEqual(expect.arrayContaining(['--name', '--replay-user-messages', '--settings']));
+    child.replay();
+    child.send({ type: 'control_request', request_id: 'delete', request: { subtype: 'hook_callback', callback_id: 'owner-turn',
+      input: { tool_name: 'Bash', tool_input: { command: 'rm file' } } } });
+    await vi.waitFor(() => expect(requestApproval).toHaveBeenCalledOnce());
+    child.answer('done');
+    child.result();
+    expect((await f.lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
+  });
+
+  const failedChecks = [
+    ['timed out', timedOut, 'timed out after 15 s'],
+    ['exited', Object.assign(new Error('Command failed'), { code: 3, stderr: 'broken install' }), 'exited with error code 3: broken install'],
+  ] as const;
+
+  it.each(failedChecks.flatMap(([how, probe, said]) => [false, true].flatMap(allow => [false, true].map(kept => ({ how, probe, said, allow, kept })))))(
+    'with the no-card setting at $allow (kept chat: $kept), when the check $how and the CLI rejects a card flag', async ({ probe, said, allow, kept }) => {
+      const requestApproval = vi.fn(async () => ({ approved: true }));
+      const f = fixture({ probe, unknownFlag: '--name', live: kept, allowUnheldDeletes: allow, approvals: { nativeDeleteApproval: { requestApproval } } });
+      let runId = '';
+      const create = f.lifecycle.start.bind(f.lifecycle);
+      vi.spyOn(f.lifecycle, 'start').mockImplementation(async input => {
+        const started = await create(input);
+        runId = started.run.id;
+        return started;
+      });
+      await f.start({ explicit: kept, unidentified: !kept }).catch(() => undefined);
+      const carded = f.children.filter(child => child.args.includes('--replay-user-messages'));
+      const uncarded = f.children.filter(child => !child.args.includes('--replay-user-messages'));
+      expect(carded.length).toBeGreaterThan(0);
+      if (!allow) {
+        expect((await f.lifecycle.waitForTerminal({ runId })).state).toBe('failed');
+        expect(uncarded).toEqual([]);
+        const events = await reported(f, runId);
+        expect(events).toContain('DELETE_APPROVAL_UNAVAILABLE');
+        expect(events).toContain('does not accept the --name flag');
+        expect(events).toContain(said);
+        expect(events).toContain('Let the AI delete without asking when the delete approval card cannot be shown');
+      } else {
+        expect(uncarded).toHaveLength(1);
+        expect(await reported(f, runId)).toContain('native_delete_approval_unsupported');
+        uncarded[0]!.child.emit('close', 0, null);
+      }
+      expect(requestApproval).not.toHaveBeenCalled();
+    });
 
   it('shows the delete card on Windows, with the live session in a private directory', async () => {
     const actual = process.platform;

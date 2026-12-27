@@ -9,6 +9,9 @@ import { chatPeerIdentity, type LiveChatIdentity } from '../identity.js';
 import { policyDigest } from '../policy-digest.js';
 import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts, LiveWirePorts } from '../session.js';
 
+const ONE_SHOT_ONLY = 'this launch needs its own one-time process (a run lock, continuation driver, private configuration folder or command wrapper is in use)';
+const FORMAT_UNSUPPORTED = 'this agent has no live session for this output format';
+
 function canReuseProcess({ scope, staged, needsToolGate }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean }) {
   const { prepared: { resources, admitted: { input }, lock, mcpBridge }, invocation } = staged;
   return !invocation.windowsVerbatimArguments && !resources.preparedConfigDir && !resources.preparedRunHome
@@ -26,15 +29,15 @@ function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: str
 }
 
 /** Run-home sessions rotate staged configuration without the owner-marker directory. */
-function runHomeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): LiveLaunch | undefined {
+function runHomeLiveLaunch({ scope, staged, chat, refuse }: Parameters<LiveChatAdapter['launch']>[0]): LiveLaunch | undefined {
   const { prepared: { admitted: { input, def, overlay, streamFormat, imageDelivery }, resources, lock }, invocation, childEnv } = staged;
   const { liveChatLaunch, liveChatWire } = scope.agentRuntime.strategies.for({ def });
   // Keep launches with a separate lock or continuation driver on their established path.
-  if (lock.hold || scope.options.continuation || invocation.windowsVerbatimArguments) return;
-  if (!liveChatWire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return;
+  if (lock.hold || scope.options.continuation || invocation.windowsVerbatimArguments) return void refuse?.(ONE_SHOT_ONLY);
+  if (!liveChatWire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return void refuse?.(FORMAT_UNSUPPORTED);
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   const warm = liveChatLaunch?.({ command: invocation.command, argv: invocation.args, name,
-    runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined });
+    runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined, ...(refuse ? { refuse } : {}) });
   if (!warm) {
     scope.logger.warn({ message: 'The runtime could not translate the launch arguments for a live session. Using its per-turn command (LIVE_CHAT_ARGUMENTS_UNSUPPORTED).' });
     return;
@@ -49,18 +52,19 @@ function runHomeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; stag
 
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
-async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
+async function streamLiveLaunch({ scope, staged, chat, refuse }: Parameters<LiveChatAdapter['launch']>[0]): Promise<LiveLaunch | undefined> {
   const { prepared: { admitted: { input, def, overlay, streamFormat } }, invocation, childEnv } = staged;
   const strategies = scope.agentRuntime.strategies.for({ def });
   const prepare = strategies.liveChatLaunch ?? strategies[legacyWarmLaunchSlot];
   const wire = strategies.liveChatWire;
   // A definition can use a different resolved format for a particular run; the adapter must accept it.
-  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat }) || !canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only' })) return;
+  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return void refuse?.(FORMAT_UNSUPPORTED);
+  if (!canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only' })) return void refuse?.(ONE_SHOT_ONLY);
   const { bridgeRequired, path } = liveMcpPath(staged);
-  if (bridgeRequired && !path) return;
+  if (bridgeRequired && !path) return void refuse?.('the private tool configuration for this answer is missing');
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   const warm = prepare({ command: invocation.command, argv: invocation.args, name,
-    runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
+    runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path, ...(refuse ? { refuse } : {}) });
   if (!warm) return;
   const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
   // Bind the isolation mode even when a partial adapter has identical argv in both modes.

@@ -5,6 +5,7 @@ import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { streamSessionAdapter } from './adapters/stream-session.js';
 import { cancellation, sessionBinding, type Spawn } from './binding.js';
+import { launchFailureCause, watchLaunch } from './delete-card-cause.js';
 import { legacyLiveChatBusyMessage, LiveChatLaunchError, toWarmChatError } from './errors.js';
 import { effectiveLaunchSelection } from './effective-selection.js';
 import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './identity.js';
@@ -32,7 +33,9 @@ function adapterFor(state: RegistryState, def: RuntimeAgentDef, transport: LiveC
   return state.supportsLiveWire?.(def) ? streamSessionAdapter : undefined;
 }
 
-type Admission = { scope: ExecutorScope; staged: StagedLaunch; spawn: Spawn };
+type Admission = { scope: ExecutorScope; staged: StagedLaunch; spawn: Spawn;
+  /** Told in plain words why a single turn got no live session. */
+  refuse?: (cause: string) => void };
 type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
 
 /** The run's live-chat identity: `liveChat`, or the deprecated `warmChat` with `siteName` as the label. */
@@ -295,10 +298,15 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
     return;
   }
   let bound: BoundLiveTurn | undefined;
+  const watch = watchLaunch(spawn);
   try {
-    bound = await startReserved(state, { entry, spawn, ...sessionBinding({ scope, input, launch, staged }) });
-  } catch (error) {
-    if (!fallsBackOneShot(state, { scope, runId: input.runId, error })) {
+    bound = await startReserved(state, { entry, spawn: watch.spawn, ...sessionBinding({ scope, input, launch, staged }) });
+    watch.release();
+  } catch (cause) {
+    // A CLI that rejects a flag exits during the handshake, which otherwise reads as a refused hook.
+    const rejected = watch.rejectedFlag() !== undefined;
+    const error = rejected ? new LiveChatLaunchError(launchFailureCause({ watch, error: cause }), 'LIVE_CHAT_LAUNCH_FAILED') : cause;
+    if (!rejected && !fallsBackOneShot(state, { scope, runId: input.runId, error })) {
       await scratch.settle();
       throw error;
     }
@@ -375,13 +383,14 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
 }
 
 /** A live session for this run alone, so it can ask before personal tool calls. Undefined: run one-shot. */
-async function singleTurn(state: RegistryState, { scope, staged, spawn }: Admission): Promise<BoundLiveTurn | undefined> {
+async function singleTurn(state: RegistryState, { scope, staged, spawn, refuse }: Admission): Promise<BoundLiveTurn | undefined> {
   const { input, def } = staged.prepared.admitted;
-  if (state.disposed || !takesSingleTurn({ scope, def })) return;
+  if (state.disposed) return void refuse?.('the assistant is shutting down');
+  if (!takesSingleTurn({ scope, def })) return void refuse?.('this agent has no live session that can ask first');
   const adapter = adapterFor(state, def, resolveLiveChatCapability({ def }).transport);
-  if (!adapter) return;
+  if (!adapter) return void refuse?.('no live session adapter is available for this agent');
   const chat = liveChatOf(input) ?? turnChat({ input, multiPrincipal: state.live.multiPrincipal });
-  return startSingleTurn({ live: state.live, adapter, chat, scope, staged, spawn });
+  return startSingleTurn({ live: state.live, adapter, chat, scope, staged, spawn, ...(refuse ? { refuse } : {}) });
 }
 
 /**

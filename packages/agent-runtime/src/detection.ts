@@ -35,7 +35,7 @@ import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
 import { completedDetections, DiscoveryProbeDenied, observeDetection, runDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
 import { inAgentScope, inDetectionTurn, type PreferredAgents } from './agent-turns.js';
-export { ensureAgentCapabilities } from './detection-capabilities.js';
+export { capabilityProbeFailureFor, ensureAgentCapabilities } from './detection-capabilities.js';
 export type { AuthOnlyDiscoveryOptions } from './auth.js';
 export type { DiscoveryProcessEvent, DiscoveryStage, NativeDiscoveryPolicy } from './discovery-policy.js';
 

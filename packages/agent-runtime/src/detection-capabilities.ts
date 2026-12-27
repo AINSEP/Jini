@@ -1,19 +1,14 @@
 import type { RuntimeAgentDef, RuntimeCapabilityMap } from '@jini-ai/core/contracts/agents';
 import {
-  capabilityRetryDelayMs,
+  CAPABILITY_PROBE_TIMEOUT_MS,
   describeProbeError,
   isProbeCancelled,
   type CapabilityProbeFailure,
+  type CapabilityProbeRetry,
 } from './capability-probe-failure.js';
 import { inAgentScope } from './agent-turns.js';
 import { execAgentFile } from './invocation.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
-
-/** Failed probes disable declared flags, including gates whose unknown value allows native delivery.
- * A retry that succeeds replaces them. */
-function deniedCapabilities(flags: Readonly<Record<string, string>>): RuntimeCapabilityMap {
-  return Object.fromEntries(Object.values(flags).map(key => [key, false]));
-}
 
 /** Whether the help text lists this exact flag: `--auto` must not match `--auto-something`. O(n). */
 function listsFlag({ help, flag }: { help: string; flag: string }): boolean {
@@ -26,7 +21,7 @@ async function readCapabilities(
   { helpArgs, capabilityFlags, launchPath, env }: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv },
   _optional: Record<string, never> = {},
 ): Promise<RuntimeCapabilityMap> {
-  const { stdout, stderr } = await execAgentFile({ command: launchPath, args: [...helpArgs] }, { options: { env, timeout: 5000, maxBuffer: 4 * 1024 * 1024 } });
+  const { stdout, stderr } = await execAgentFile({ command: launchPath, args: [...helpArgs] }, { options: { env, timeout: CAPABILITY_PROBE_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 } });
   // Some CLIs print help to stderr. The streams are not joined: beside real help, a stderr warning can name a flag.
   const help = String(stdout).trim() === '' ? String(stderr) : String(stdout);
   const caps: RuntimeCapabilityMap = {};
@@ -36,36 +31,19 @@ async function readCapabilities(
   return caps;
 }
 
-/** True once a probe (or `detectAgents`) read this def's flags; a failed probe's flags-off map is not that. */
-function hasProbedCapabilities({ state, defId }: { state: AgentRuntimeState; defId: string }): boolean {
-  const current = state.capabilities.get(defId);
-  if (current === undefined) return false;
-  return ![...state.capabilityFailures.values()].some(retry => retry.denied === current);
-}
-
-/** The shared probe a caller should await, or `undefined` when one has to be started. */
-function reusableProbe(
-  { state, defId, key }: { state: AgentRuntimeState; defId: string; key: string },
-  { now }: { now: () => number },
-): Promise<void> | undefined {
-  const existing = state.capabilityProbes.get(key);
-  const retry = state.capabilityFailures.get(key);
-  if (!existing || !retry) return existing;
-  if (now() >= retry.retryAt) {
-    // Nothing further is due until this retry settles, so concurrent runs share it.
-    retry.retryAt = Number.POSITIVE_INFINITY;
-    return undefined;
-  }
-  if (!state.capabilities.has(defId)) state.capabilities.set(defId, retry.denied);
-  return existing;
+/** Why this def's flags are still unknown, when its last probe failed. O(failed probes). */
+export function capabilityProbeFailureFor({ state, defId }: { state: AgentRuntimeState; defId: string }): CapabilityProbeRetry | undefined {
+  if (state.capabilities.has(defId)) return undefined;
+  for (const [key, failure] of state.capabilityFailures) if (key.startsWith(`${defId}\u0000`)) return failure;
+  return undefined;
 }
 
 function recordProbedCapabilities(
   { state, defId, key }: { state: AgentRuntimeState; defId: string; key: string },
   caps: RuntimeCapabilityMap,
 ): void {
-  // Checked before the record is dropped: a flags-off map is replaced, a `detectAgents` result is kept.
-  if (!hasProbedCapabilities({ state, defId })) state.capabilities.set(defId, caps);
+  // A `detectAgents` result that arrived in the meantime is kept.
+  if (!state.capabilities.has(defId)) state.capabilities.set(defId, caps);
   state.capabilityFailures.delete(key);
 }
 
@@ -77,20 +55,16 @@ function reportProbeFailure(state: AgentRuntimeState, failure: CapabilityProbeFa
   }
 }
 
-/** Leave this run on flags-off and schedule the next probe. A cancelled probe is due again at once. */
+/** Keep the flags unknown and the cause readable. Nothing is cached, so the next run probes again. */
 function recordFailedProbe(
-  { state, defId, key, flags, env, error }: {
-    state: AgentRuntimeState; defId: string; key: string; flags: Readonly<Record<string, string>>; env: NodeJS.ProcessEnv; error: unknown;
-  },
-  { now }: { now: () => number },
+  { state, defId, key, env, error }: { state: AgentRuntimeState; defId: string; key: string; env: NodeJS.ProcessEnv; error: unknown },
 ): void {
-  const retry = state.capabilityFailures.get(key) ?? { failures: 0, retryAt: 0, denied: deniedCapabilities(flags) };
-  const cancelled = isProbeCancelled({ error });
-  const failures = cancelled ? retry.failures : retry.failures + 1;
-  const retryAfterMs = cancelled ? 0 : capabilityRetryDelayMs({ failures });
-  state.capabilityFailures.set(key, { failures, retryAt: now() + retryAfterMs, denied: retry.denied });
-  if (!state.capabilities.has(defId)) state.capabilities.set(defId, retry.denied);
-  if (!cancelled) reportProbeFailure(state, { agentId: defId, ...describeProbeError({ error, env }), retryAfterMs });
+  state.capabilityProbes.delete(key);
+  // A caller that aborted the probe learned nothing about the CLI.
+  if (isProbeCancelled({ error })) return;
+  const failure = describeProbeError({ error, env });
+  state.capabilityFailures.set(key, failure);
+  reportProbeFailure(state, { agentId: defId, ...failure, retryAfterMs: 0 });
 }
 
 /**
@@ -105,32 +79,32 @@ function recordFailedProbe(
  *
  * A no-op when the def declares no probe or its flags were already read (a `detectAgents` result
  * wins). A successful probe is kept per def id + launch path for the life of the process, including
- * the flags it found missing. A failed probe records declared flags as false so the overlay can fall
- * back; a later run probes again after a delay that doubles from 5 s to 10 minutes, and each failure
- * goes to `state.onCapabilityProbeFailure`. Never rejects.
+ * the flags it found missing. A failed or timed-out probe records nothing: the flags are unknown, not
+ * missing, so the next run probes again. Each failure goes to `state.onCapabilityProbeFailure`.
+ * Never rejects.
  *
  * @param def - The def about to be spawned.
  * @param launchPath - The resolved executable the run will spawn.
  * @param env - The env the run will spawn with.
- * @complexity O(failed probes) once probed; a probe costs one `--help` spawn (5 s cap).
+ * @complexity O(1) once probed; a probe costs one `--help` spawn (15 s cap).
  */
 export function ensureAgentCapabilities(
   { def, launchPath, env }: { def: RuntimeAgentDef; launchPath: string; env: NodeJS.ProcessEnv },
-  { state = defaultRuntimeState, probe = readCapabilities, now = Date.now }: {
+  { state = defaultRuntimeState, probe = readCapabilities }: {
     state?: AgentRuntimeState;
     probe?: (required: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv }, optional: Record<string, never>) => Promise<RuntimeCapabilityMap>;
-    now?: () => number;
   } = {},
 ): Promise<void> {
   const { helpArgs, capabilityFlags } = def;
   const defId = def.id;
-  if (!helpArgs || !capabilityFlags || hasProbedCapabilities({ state, defId })) return Promise.resolve();
+  if (!helpArgs || !capabilityFlags || state.capabilities.has(defId)) return Promise.resolve();
   const key = `${defId}\u0000${launchPath}`;
-  const existing = reusableProbe({ state, defId, key }, { now });
+  const existing = state.capabilityProbes.get(key);
   if (existing) return existing;
-  const pending = inAgentScope({ agentId: defId, work: () => probe({ helpArgs, capabilityFlags, launchPath, env }, {}) }).then(
+  // Registered before the probe can settle, so a failure always removes its own entry.
+  const pending: Promise<void> = inAgentScope({ agentId: defId, work: () => probe({ helpArgs, capabilityFlags, launchPath, env }, {}) }).then(
     (caps) => recordProbedCapabilities({ state, defId, key }, caps),
-    (error: unknown) => recordFailedProbe({ state, defId, key, flags: capabilityFlags, env, error }, { now }),
+    (error: unknown) => recordFailedProbe({ state, defId, key, env, error }),
   );
   state.capabilityProbes.set(key, pending);
   return pending;
@@ -142,7 +116,7 @@ export async function refreshCapabilities(
   { force }: { force: boolean },
 ): Promise<RuntimeCapabilityMap | undefined> {
   const capabilityKey = `${def.id}\u0000${launchPath}`;
-  if (force || !state.capabilityProbes.has(capabilityKey)) {
+  if (force || !(state.capabilityProbes.has(capabilityKey) || state.capabilityFailures.has(capabilityKey))) {
     state.capabilities.delete(def.id);
     if (force) {
       state.capabilityProbes.delete(capabilityKey);
@@ -150,6 +124,5 @@ export async function refreshCapabilities(
     }
   }
   await ensureAgentCapabilities({ def, launchPath, env: probeEnv }, { state });
-  // A failed probe's flags-off map is not evidence, so the caller never stores it again after a retry.
-  return hasProbedCapabilities({ state, defId: def.id }) ? state.capabilities.get(def.id) : undefined;
+  return state.capabilities.get(def.id);
 }

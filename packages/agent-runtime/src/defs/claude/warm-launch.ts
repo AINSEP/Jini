@@ -75,15 +75,21 @@ function withoutSessionSelector(args: readonly string[]): string[] {
 /** Keep an independent deny gate in the launch settings. It is already closed before the
  * SDK hook handshake, and remains closed if an idle hook callback times out. Only the
  * executor's canonical private temp base may enter the shell command. */
-export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, name, mcpPath }: {
+export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, name, mcpPath, refuse }: {
   command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
   runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
+  /** Told in plain words why this launch can not stay up. */
+  refuse?: (cause: string) => void;
 }, { platform = process.platform }: { platform?: NodeJS.Platform } = {}) {
-  if (!capabilities?.sessionName || !capabilities.replayUserMessages || basename(command) === 'openclaude'
-    || !runtimeTemp || !canonicalRuntimeTemp(runtimeTemp, platform)) return;
+  // Unknown capabilities (the probe failed) still try: a CLI without a flag exits before any prompt.
+  const missing = capabilities ? [...(capabilities.sessionName ? [] : ['--name']),
+    ...(capabilities.replayUserMessages ? [] : ['--replay-user-messages'])] : [];
+  if (missing.length) return void refuse?.(`the command line tool lacks the ${missing.join(' and ')} flag`);
+  if (basename(command) === 'openclaude') return void refuse?.('the openclaude command line tool can not hold tool calls for approval');
+  if (!runtimeTemp || !canonicalRuntimeTemp(runtimeTemp, platform)) return void refuse?.('there is no usable private temporary folder for this answer');
   const marker = runtimeTemp + '/owner-turn';
   const args = guardedArgs({ argv, mcpPath, guardHook: ownerGuard(marker, platform) });
-  if (!args) return;
+  if (!args) return void refuse?.('the launch settings can not take the approval hook (hooks are disabled, or the settings are not inline JSON)');
   args.push('--name', name, '--replay-user-messages');
   return { args, comparable: withoutSessionSelector(args), setOwner({ active }: { active: boolean }) {
     if (active) writeFileSync(marker, '', { flag: 'wx', mode: 0o600 });
