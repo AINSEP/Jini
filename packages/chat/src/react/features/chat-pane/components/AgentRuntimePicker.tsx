@@ -111,14 +111,14 @@ function RuntimePopover({ useOverlayContainerHook = useOverlayContainer, popover
   // Keep native-dialog ownership, the overlay's nullable destination and the originating page.
   // Native dialogs need their own portal for focus and top-layer rendering.
   const container = trigger?.closest('dialog') ?? popoverContainer ?? overlay;
-  const page = trigger?.closest('[data-agent-page]')?.getAttribute('data-agent-page') ?? undefined;
+  const page = trigger?.closest('[data-agent-page]')?.getAttribute('data-agent-page');
   if (!props.picker.open || !props.picker.position || !container) return null;
   return createPortal(<RuntimePopoverContent {...props} page={page} />, container);
 }
 
 function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanning, daemonOnline,
   executionMode, apiModeAvailable, onExecutionModeChange, byokRuntime, onByokModelChange, agentIconBasePath, t, page,
-}: Omit<RuntimePopoverProps, 'useOverlayContainerHook' | 'popoverContainer'> & { page: string | undefined }): ReactNode {
+}: Omit<RuntimePopoverProps, 'useOverlayContainerHook' | 'popoverContainer'> & { page: string | null | undefined }): ReactNode {
   const isApi = executionMode === 'api';
   return (
     <div
