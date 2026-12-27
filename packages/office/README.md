@@ -329,6 +329,33 @@ row limit and abort signal. Hosts can set `sheetLimits.queryRows`, `sheetLimits.
 and `sheetLimits.sqlChars` on `createSheets`. Each limit defaults to unlimited.
 A missing peer produces `missing-better-sqlite3` with installation instructions.
 
+### Converting grids saved by an earlier adapter
+
+`convertSavedGrid({ grid, keys }, { original })` turns the JSON of a grid engine `IWorkbookData`
+saved by a host's own earlier adapter into a Jini grid. The host names its own `custom` keys:
+
+```ts
+const grid = convertSavedGrid({ grid: saved, keys: {
+  layout: 'acmeLayout', stylesOmitted: 'acmeStylesOmitted', origin: 'acmeOrigin',
+} });
+```
+
+| Saved input | Jini grid |
+| --- | --- |
+| workbook `custom[layout]: true` | `custom.xlsxLayout: 1`, `custom.xlsxResidual` |
+| workbook `custom[stylesOmitted]: true` | `custom.xlsxStylesOmitted: true` |
+| cell `custom[origin]: [row, column]` (zero-based source position) | `cell.custom.xlsx: [row, column, residualId]` |
+
+Cell styles (`cell.s`, shared id or inline), `styles`, `columnData`, `rowData`, `mergeData`,
+worksheet ids, resources and unknown keys are kept as they are. A grid with none of the host keys is
+returned unchanged, so converting twice is safe. A host key with an unexpected value throws
+`invalid-data` naming the key, tab and cell.
+
+XLSX export from the original file reads borders, theme colors and other properties the grid cannot
+show from that file, by tab name. To keep them when a tab is renamed later, pass the loaded ExcelJS
+workbook of the original file as `original`. Properties the grid can show (font, fill color,
+alignment, wrap and number format) always come from the saved `cell.s`.
+
 The Office plugin's spreadsheet fragment is available at
 `@jini-ai/agent-plugins/office/spreadsheets`. Mount it with the host's authenticated
 editor bridge and supply a lazy grid loader for editing. Library selection, file
