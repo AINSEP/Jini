@@ -1,8 +1,8 @@
 import { EventEmitter, once } from 'node:events';
 import { createConnection, createServer } from 'node:net';
 import { PassThrough } from 'node:stream';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, promises as fsPromises, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -49,7 +49,9 @@ function processFixture({ args, env, pid, serverErrors = {} }: { args: readonly 
   const result = () => send({ type: 'result', stop_reason: 'end_turn', usage: { input_tokens: 5 }, total_cost_usd: 0.01 });
   queueMicrotask(() => child.emit('spawn'));
   return { child, send, replay, hook, answer, result, frames, args, refuse: () => { refuseReplacement = true; }, name: args[args.indexOf('--name') + 1],
-    configDir: env.CLAUDE_CONFIG_DIR, temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, marker: join(env.CLAUDE_CODE_TMPDIR!, 'owner-turn') };
+    configDir: env.CLAUDE_CONFIG_DIR, temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, 
+    // Only platforms with private scratch have an owner-turn marker.
+    marker: join(env.CLAUDE_CODE_TMPDIR ?? '', 'owner-turn') };
 }
 
 /** The 0.7.19 `warmClaude` alias, or the `liveChats` option that queues overlapping owner turns. */
@@ -57,11 +59,14 @@ function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions
   return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ approvals, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false }: {
+function fixture({ approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false }: {
   approvals?: Pick<CreateAgentExecutorOptions, 'nativeDeleteApproval' | 'personalToolApproval'>;
+  /** The user's `allowDeleteWithoutApproval` switch. Absent: the host reads no behavior settings. */
+  allowUnheldDeletes?: boolean | undefined; noScratch?: boolean;
   supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user'; stdio?: boolean;
 } = {}) {
   let failSpawn = spawnError;
+  let failLiveSpawn: Error | undefined;
   const site = realpathSync(mkdtempSync(join(tmpdir(), 'warm-site-')));
   const executable = join(site, 'claude');
   writeFileSync(executable, 'fixture');
@@ -76,6 +81,7 @@ function fixture({ approvals, supported = true, serverErrors = {}, projectServer
   let now = 0;
   const runtime = runtimeFixture({ spawn: (_command, args, options) => {
     if (failSpawn) throw failSpawn;
+    if (failLiveSpawn && args.includes('--replay-user-messages')) throw failLiveSpawn;
     const f = processFixture({ args, env: options.env!, pid: children.length + 100, serverErrors });
     children.push(f);
     return f.child as unknown as ChildProcess;
@@ -83,14 +89,22 @@ function fixture({ approvals, supported = true, serverErrors = {}, projectServer
   const stop = vi.spyOn(runtime.processes, 'stopProcesses');
   const runtimeState = createAgentRuntimeState({});
   if (approvals) runtimeState.capabilities.set('claude', { chrome: true });
-  const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: join(site, 'owner') },
-    agentRuntime: agentRuntimeFixture({ ...(approvals ? { runtimeState } : {}), getAgentDef: () => getAgentDef({ id: 'claude' }), resolveModelForLaunch: fixtureLaunchModel,
+  const agentRuntime = agentRuntimeFixture({ ...(approvals ? { runtimeState } : {}), getAgentDef: () => getAgentDef({ id: 'claude' }), resolveModelForLaunch: fixtureLaunchModel,
       resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
         launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
-      capabilities: () => ({ chrome: !!approvals, sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true }),
+      capabilities: () => ({ chrome: !!approvals, sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true });
+  const withoutScratch = { ...agentRuntime, strategies: { ...agentRuntime.strategies,
+    for: (required: Parameters<typeof agentRuntime.strategies.for>[0]) => {
+      const strategies = agentRuntime.strategies.for(required);
+      return { ...strategies, filesystem: { ...strategies.filesystem!, prepare: () => {} } };
+    } } };
+  const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: join(site, 'owner') },
+    agentRuntime: noScratch ? withoutScratch : agentRuntime,
   }, {
     ...approvals,
+    ...(allowUnheldDeletes === undefined ? {} : { readAgentBehavior: async () => ({ askBeforeBrowserPosting: true,
+      allowBuiltInTools: true, allowDesktopControl: false, allowDeleteWithoutApproval: allowUnheldDeletes, reuseExistingItem: true }) }),
     cliIsolation: cliIsolation ?? (projectServers ? 'inherit-user' : 'app'),
     ...chatOptions({ live, inbox, persist, revoke: ({ runId }) => credentials.revoke({ runId }),
       hold: () => { const id = children.length; holds.add(id); return () => { holds.delete(id); }; },
@@ -125,7 +139,8 @@ function fixture({ approvals, supported = true, serverErrors = {}, projectServer
     process.result();
     expect((await lifecycle.waitForTerminal({ runId })).state).toBe('succeeded');
   }
-  return { site, failSpawn: (error: Error | undefined) => { failSpawn = error; }, start, finish, lifecycle, executor, shutdown, advance, stop, persist, children, holds, timers, credentials, endpoints };
+  return { site, failSpawn: (error: Error | undefined) => { failSpawn = error; },
+    failLiveSpawn: (error: Error | undefined) => { failLiveSpawn = error; }, start, finish, lifecycle, executor, shutdown, advance, stop, persist, children, holds, timers, credentials, endpoints };
 }
 
 const peer = { type: 'user', uuid: 'external', isReplay: true, origin: { kind: 'peer', name: 'terminal', body: 'hello' }, message: { content: 'envelope' } };
@@ -162,16 +177,126 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     await f.lifecycle.waitForTerminal({ runId: run.id });
   });
 
-  it('refuses to launch when a delete approval was asked for and the CLI cannot hold calls for a card', async () => {
-    const requestApproval = vi.fn(async () => ({ approved: true }));
-    const f = fixture({ supported: false, approvals: { nativeDeleteApproval: { requestApproval } } });
+  /** Everything a run reported: its status payloads and, when it failed, its error. */
+  async function reported(f: ReturnType<typeof fixture>, runId: string) {
+    const events: unknown[] = [];
+    const subscription = await f.lifecycle.stream({ runId, onEvent: event => { events.push(event); } });
+    if (subscription.kind === 'ok') subscription.unsubscribe();
+    return JSON.stringify(events);
+  }
+
+  async function runUnheld(f: ReturnType<typeof fixture>) {
     const { run } = await f.lifecycle.start({ contextRef: 'unheld' });
     await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'work' }, {
       filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
     }).catch(() => undefined);
-    expect((await f.lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+    return run.id;
+  }
+
+  it('refuses to launch when a delete approval was asked for and the CLI cannot hold calls for a card', async () => {
+    const requestApproval = vi.fn(async () => ({ approved: true }));
+    const f = fixture({ supported: false, approvals: { nativeDeleteApproval: { requestApproval } } });
+    const runId = await runUnheld(f);
+    expect((await f.lifecycle.waitForTerminal({ runId })).state).toBe('failed');
     expect(f.children).toEqual([]);
     expect(requestApproval).not.toHaveBeenCalled();
+    const events = await reported(f, runId);
+    expect(events).toContain('DELETE_APPROVAL_UNAVAILABLE');
+    expect(events).toContain('could have deleted without asking');
+    expect(events).toContain('Let the AI delete without asking when the delete approval card cannot be shown');
+  });
+
+  const noLiveSession = [
+    ['the CLI lacks the needed flags', { supported: false }, false],
+    ['there is no private temporary directory', { noScratch: true }, false],
+    ['the live process fails to launch', {}, true],
+  ] as const;
+
+  it.each(noLiveSession.flatMap(([why, options, launchFails]) => [false, true].map(allow => ({ why, options, launchFails, allow }))))(
+    'with the no-card setting at $allow, when $why', async ({ options, launchFails, allow }) => {
+      const requestApproval = vi.fn(async () => ({ approved: true }));
+      const f = fixture({ ...options, allowUnheldDeletes: allow, approvals: { nativeDeleteApproval: { requestApproval } } });
+      if (launchFails) f.failLiveSpawn(new Error('spawn EACCES'));
+      const runId = await runUnheld(f);
+      if (!allow) {
+        expect((await f.lifecycle.waitForTerminal({ runId })).state).toBe('failed');
+        expect(f.children).toEqual([]);
+        expect(await reported(f, runId)).toContain('DELETE_APPROVAL_UNAVAILABLE');
+      } else {
+        expect(f.children).toHaveLength(1);
+        expect(f.children[0]!.args).not.toContain('--replay-user-messages');
+        const events = await reported(f, runId);
+        expect(events).toContain('native_delete_approval_unsupported');
+        expect(events).toContain('without asking you first');
+        f.children[0]!.child.emit('close', 0, null);
+      }
+      expect(requestApproval).not.toHaveBeenCalled();
+    });
+
+  it.each([false, true])('with the no-card setting at %s, when a kept chat process can not be replaced', async allow => {
+    const requestApproval = vi.fn(async () => ({ approved: true }));
+    const f = fixture({ live: true, allowUnheldDeletes: allow, approvals: { nativeDeleteApproval: { requestApproval } } });
+    const first = await f.start({ explicit: true });
+    await f.finish({ runId: first, process: f.children[0]! });
+    f.failLiveSpawn(new Error('spawn EACCES'));
+    let second = '';
+    const create = f.lifecycle.start.bind(f.lifecycle);
+    vi.spyOn(f.lifecycle, 'start').mockImplementation(async input => {
+      const started = await create(input);
+      second = started.run.id;
+      return started;
+    });
+    // A refused run also rejects `run()`.
+    await f.start({ explicit: true, resume: true, model: 'model-b' }).catch(() => undefined);
+    if (!allow) {
+      expect((await f.lifecycle.waitForTerminal({ runId: second })).state).toBe('failed');
+      expect(f.children).toHaveLength(1);
+      expect(await reported(f, second)).toContain('DELETE_APPROVAL_UNAVAILABLE');
+    } else {
+      expect(f.children).toHaveLength(2);
+      expect(f.children[1]!.args).not.toContain('--replay-user-messages');
+      expect(await reported(f, second)).toContain('native_delete_approval_unsupported');
+      f.children[1]!.child.emit('close', 0, null);
+    }
+  });
+
+  it('shows the delete card on Windows, with the live session in a private directory', async () => {
+    const actual = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    onTestFinished(() => { Object.defineProperty(process, 'platform', { value: actual }); });
+    const requestApproval = vi.fn(async () => ({ approved: false as const, reason: 'Keep it' }));
+    const f = fixture({ approvals: { nativeDeleteApproval: { requestApproval } } });
+    // The Windows profile, so the directory has a Windows name. Here it is a single folder in the cwd.
+    const scratch = 'C:\\Users\\owner\\AppData\\Local\\Temp\\jini-Abc123';
+    const profile = homedir();
+    const realpath = fsPromises.realpath.bind(fsPromises);
+    const create = fsPromises.mkdtemp.bind(fsPromises);
+    const allocate = vi.spyOn(fsPromises, 'mkdtemp').mockImplementation((async (prefix: string) => {
+      if (!prefix.startsWith('C:')) return create(prefix);
+      mkdirSync(scratch, { mode: 0o700 });
+      return scratch;
+    }) as typeof fsPromises.mkdtemp);
+    const canonical = vi.spyOn(fsPromises, 'realpath').mockImplementation((async (path: string) =>
+      path === profile ? 'C:\\Users\\owner' : String(path).startsWith('C:') ? String(path) : realpath(path)) as typeof fsPromises.realpath);
+    onTestFinished(() => { allocate.mockRestore(); canonical.mockRestore(); rmSync(scratch, { force: true, recursive: true }); });
+    const { run } = await f.lifecycle.start({ contextRef: 'windows' });
+    await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'work' }, {
+      filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
+    });
+    const child = f.children[0]!;
+    expect(child.scratch).toBe(scratch);
+    expect(child.args).toContain('--replay-user-messages');
+    expect(existsSync(child.marker)).toBe(false);
+    child.replay();
+    expect(existsSync(child.marker)).toBe(true);
+    child.send({ type: 'control_request', request_id: 'remove', request: { subtype: 'hook_callback', callback_id: 'owner-turn',
+      input: { tool_name: 'Bash', tool_input: { command: 'rm file' } } } });
+    await vi.waitFor(() => expect(requestApproval).toHaveBeenCalledOnce());
+    child.answer('done');
+    child.result();
+    await f.lifecycle.waitForTerminal({ runId: run.id });
+    await f.shutdown();
+    await vi.waitFor(() => expect(existsSync(scratch)).toBe(false));
   });
 
   it.each(['app', 'inherit-user'] as const)('applies %s CLI isolation to the live child and its SDK MCP set', async cliIsolation => {
