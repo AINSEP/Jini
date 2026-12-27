@@ -231,9 +231,11 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   /** Approved parent plugin IDs and short instructions for native child startup. */
   readonly subagentStartContext?: { ids: readonly string[]; instructions: string };
   /**
-   * Full CLI access. Omitted means on for a bypass run with native tool access; `false` turns it off.
+   * Trusted-host CLI parity; never derived from prompt/context fields.
+   *
+   * Omitted means full CLI access for a bypass run with native tool access; `false` turns it off.
    * Passing `true` also keeps the CLI's own default model and tool loading; omission does not change
-   * those. Never derived from prompt/context fields.
+   * those.
    */
   readonly cliParity?: boolean;
   /**

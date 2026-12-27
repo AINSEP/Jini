@@ -120,7 +120,7 @@ export function createDefaultRunStartHandler(
       ...(context.request.agentId !== undefined ? { agentId: context.request.agentId } : {}),
     });
     // Each optional field is spread only when present, never passed as an explicit `undefined`:
-    // an absent field selects the executor's default.
+    // keep absent optional fields absent on the runtime port, so each selects the executor's default.
     await options.agentExecutor.run({ runId: context.run.id, agentId: resolved.agentId, prompt: resolved.prompt, cwd: resolved.cwd }, {
       ...(resolved.liveChat !== undefined ? { liveChat: resolved.liveChat } : {}),
       ...(resolved.env !== undefined ? { env: resolved.env } : {}), ...(resolved.permissionMode !== undefined ? { permissionMode: resolved.permissionMode } : {}),

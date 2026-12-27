@@ -2,6 +2,78 @@
   "version": 1,
   "allow": [
     {
+      "id": "6f49ff73ab58",
+      "reason": "Reversed by product decision: a run that names no permission mode now gets full access, and the executor still hands each runtime definition an explicit mode, which the replacement comment states."
+    },
+    {
+      "id": "39279b744fdc",
+      "reason": "Rewritten in place for the new default: omission now means bypass. The no-TTY reason is kept; the fail-closed sentence no longer describes the code."
+    },
+    {
+      "id": "9ac5ea6eab24",
+      "reason": "The comment warned that omitting the mode would auto-approve every action. Omission giving all tools is now the intended default, and the field comment says how a host limits a run."
+    },
+    {
+      "id": "94a7eeb5fd13",
+      "reason": "Rewritten in place: absent fields are still left absent on the runtime port; the sentence about a restricted default is no longer true."
+    },
+    {
+      "id": "f2b654709ab9",
+      "reason": "Reversed by product decision: registered page capabilities are allowed by default. The replacement comment names the protections that remain."
+    },
+    {
+      "id": "2026cdf41870",
+      "reason": "The default is no longer the deny policy, so the pointer to why a permissive default was rejected is obsolete."
+    },
+    {
+      "id": "4b405f1967cc",
+      "reason": "The helper now builds either the real default or the host off switch, and its new comment describes both."
+    },
+    {
+      "id": "1cb10fa9eea8",
+      "reason": "The helper now passes a policy only when a test supplies one; its doc comment states that the default applies with no policy field."
+    },
+    {
+      "id": "25cbc28bd93e",
+      "reason": "The default no longer denies. The call-path proof now sits on the switched-off test, with a new comment."
+    },
+    {
+      "id": "b6c1db105c16",
+      "reason": "The assertion no longer shows deny by default; it shows that a run with no bound tab has nothing to act on."
+    },
+    {
+      "id": "ab07675533b0",
+      "reason": "Reversed by product decision: the database tools are allowed by default. What each one discloses or rewrites is recorded on the new default policy."
+    },
+    {
+      "id": "fcf7f50a3fdc",
+      "reason": "The default is now to allow, so the reason for rejecting a permissive default is obsolete. The off switch is named in the new comment."
+    },
+    {
+      "id": "2786aef5bf3a",
+      "reason": "The option now hides the tools only when false, so the opt-in wording is obsolete; the new comment keeps that authorization still applies."
+    },
+    {
+      "id": "ed5b42e76841",
+      "reason": "Page actions are now allowed by default, so a host no longer grants access explicitly."
+    },
+    {
+      "id": "2954e2f91a2a",
+      "reason": "Rewritten in place: terminal creation still denies by default for the same reason. The database and deploy tools it compared itself with no longer deny."
+    },
+    {
+      "id": "587ca41db2b6",
+      "reason": "Reversed by product decision: publishing is allowed by default and asks a person first. The effects of a publish are recorded on the new default policy."
+    },
+    {
+      "id": "6f6b584cede4",
+      "reason": "The default is now to allow with a confirmation, so the pointer to the rejected permissive default is obsolete."
+    },
+    {
+      "id": "4f4024009975",
+      "reason": "Rewritten in place: confirmation now defaults on when no host policy is given, because the registration no longer denies by default."
+    },
+    {
       "id": "4ab1d78722c0",
       "reason": "The route no longer caps attachment refs per message; the constant this sentence described was removed and the attachment store's maxAttachments decides."
     },

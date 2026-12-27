@@ -42,6 +42,11 @@ export const denyAllDeployPublishPolicy: ToolPolicy = {
   authorize: () => 'deny',
 };
 
+/**
+ * The default, always paired with a confirmation: a successful publish spends the operator's
+ * hosting-provider quota, puts content at a public internet URL and, for a target that manages
+ * custom domains, can create real DNS records. None of that is cheaply reversible.
+ */
 const allowDeployPublishPolicy: ToolPolicy = {
   authorize: () => 'allow',
 };

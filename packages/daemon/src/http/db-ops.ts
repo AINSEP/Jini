@@ -106,6 +106,10 @@ export const denyAllDaemonDbPolicy: ToolPolicy = {
   authorize: () => 'deny',
 };
 
+/**
+ * The default. `inspect`/`verify` disclose internal schema names and row counts but no stored
+ * values; `vacuum` rewrites the database file in place without changing its contents.
+ */
 const allowDaemonDbPolicy: ToolPolicy = {
   authorize: () => 'allow',
 };
