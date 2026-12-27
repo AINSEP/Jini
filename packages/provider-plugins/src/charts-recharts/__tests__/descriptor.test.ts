@@ -44,3 +44,7 @@ it('draws a null cell as a gap, and names the row and column of a cell it refuse
     expect(rechartsCellProblem({ spec: withMiddle(bad) })).toBe('data row 2, column "total" must be a finite number or null');
   }
 });
+
+it.each(['funnel', 'heatmap', 'combo'])('declines %s, so the host shows the data table', (kind) => {
+  expect(supportsRechartsSpec({ spec: { ...twoSeries, kind } })).toBe(false);
+});

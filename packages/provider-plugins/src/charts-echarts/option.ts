@@ -1,7 +1,7 @@
 import { chartColumnValue, chartPlotSpec, chartValueAxisKey, formatChartColumn } from '@jini-ai/core/contracts/charts';
 /** Pure ChartSpec → ECharts option mapping. No DOM and no ECharts runtime, so every kind is unit-testable. */
 import type { EChartsCoreOption } from 'echarts/core';
-import type { BarSeriesOption, LineSeriesOption, PieSeriesOption, ScatterSeriesOption } from 'echarts/charts';
+import type { BarSeriesOption, FunnelSeriesOption, HeatmapSeriesOption, LineSeriesOption, PieSeriesOption, ScatterSeriesOption } from 'echarts/charts';
 import type { ChartSpec, ChartValue } from '@jini-ai/core/contracts/charts';
 import { isFiniteNumber, isPartToWhole } from './descriptor.js';
 
@@ -144,10 +144,10 @@ function categoryAxis({ spec }: { spec: ChartSpec }): Record<string, unknown> {
 
 /**
  * The names that each take a palette color, in ECharts' assignment order: series on the axes, categories
- * on pie and donut rings. A repeated name shares one color and legend entry.
+ * on pie and donut rings and funnel slices. A repeated name shares one color and legend entry.
  */
 function paletteNames({ spec }: { spec: ChartSpec }): string[] {
-  const names = isPartToWhole({ kind: spec.kind })
+  const names = isPartToWhole({ kind: spec.kind }) || spec.kind === 'funnel'
     ? spec.data.map((row) => chartCategory(spec, row))
     : spec.series.map((series) => series.label ?? series.key);
   return [...new Set(names)];
@@ -188,8 +188,123 @@ function axisSeriesPresentation(spec: ChartSpec, series: ChartSpec['series'][num
     name: series.label ?? series.key,
     emphasis: NO_EMPHASIS,
     ...seriesTooltip(spec, series.key, spec.axes?.y?.format ?? spec.format),
+    ...(spec.kind === 'combo' ? comboSeriesAxis(spec, series.key) : {}),
     ...(series.color !== undefined ? { itemStyle: { color: series.color } } : {}),
   };
+}
+
+/** The series a combo draws on each value axis: the first as bars on the left, the rest as lines on the right. */
+function comboAxisSpec(spec: ChartSpec, axis: 0 | 1): ChartSpec {
+  return { ...spec, series: axis === 0 ? spec.series.slice(0, 1) : spec.series.slice(1) };
+}
+
+function comboAxisFormat(spec: ChartSpec, axis: 0 | 1): NumberFormatter | undefined {
+  const format = (axis === 0 ? spec.axes?.y : spec.axes?.y2)?.format ?? spec.format;
+  return columnNumberFormatter(spec, chartValueAxisKey({ spec: comboAxisSpec(spec, axis) }), numberFormatter(format));
+}
+
+/** Each combo series names its axis and formats its own tooltip value, since the two axes can differ in unit. */
+function comboSeriesAxis(spec: ChartSpec, key: string) {
+  const axis = spec.series.findIndex((series) => series.key === key) > 0 ? 1 : 0;
+  const format = (axis === 0 ? spec.axes?.y : spec.axes?.y2)?.format ?? spec.format;
+  const y = columnNumberFormatter(spec, key, numberFormatter(format));
+  return { yAxisIndex: axis, tooltip: tooltipValueFormatter({ y }) };
+}
+
+function comboValueAxis(spec: ChartSpec, axis: 0 | 1): Record<string, unknown> {
+  const { series } = comboAxisSpec(spec, axis);
+  const values = spec.data.flatMap((row) => series.map(({ key }) => row[key]));
+  const name = (axis === 0 ? spec.axes?.y : spec.axes?.y2)?.label;
+  const built = valueAxis({ name, format: comboAxisFormat(spec, axis), integers: wholeNumbers(values) });
+  // One set of grid lines: the right axis aligns its ticks to the left one's.
+  return axis === 0 ? built : { ...built, alignTicks: true, splitLine: { show: false } };
+}
+
+function comboOption(spec: ChartSpec): EChartsCoreOption {
+  return {
+    grid: GRID, xAxis: categoryAxis({ spec }), yAxis: [comboValueAxis(spec, 0), comboValueAxis(spec, 1)],
+    tooltip: { ...TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: CURSOR_COLOR } } },
+    series: axisSeriesList(spec),
+  };
+}
+
+function axisSeriesList(spec: ChartSpec) {
+  const names = paletteNames({ spec });
+  return spec.series.map((series, index) => withAxisCue({ mapped: axisSeries({ spec, index }), slot: names.indexOf(series.label ?? series.key) }));
+}
+
+/** The equal-width value bands that shade a heatmap, faintest first: how much of the series color each holds. */
+const HEAT_PERCENTS = [15, 35, 55, 75, 100] as const;
+
+/** Mixed with the surface, so a band is opaque and its legend swatch matches its cells. */
+function heatShade(color: string, percent: number): string {
+  return percent === 100 ? color : `color-mix(in srgb, ${color} ${percent}%, ${SURFACE_COLOR})`;
+}
+
+function heatValueFormatter(spec: ChartSpec): NumberFormatter {
+  const format = axisFormats(spec).y;
+  if (format) return format;
+  const plain = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  return (value) => plain.format(value);
+}
+
+/**
+ * The bands are pieces with explicit colors: ECharts cannot interpolate between `var(...)` colors, so a
+ * continuous scale would lose the theme. The piecewise list is also the chart's legend.
+ */
+function heatBands(spec: ChartSpec, values: readonly number[], format: NumberFormatter): Record<string, unknown>[] {
+  const color = spec.series[0]!.color ?? CHART_SERIES_COLORS[0];
+  let min = Infinity; let max = -Infinity;
+  for (const value of values) { min = Math.min(min, value); max = Math.max(max, value); }
+  if (min === max) return [{ gte: min, lte: max, color, label: format(min) }];
+  const step = (max - min) / HEAT_PERCENTS.length;
+  return HEAT_PERCENTS.map((percent, index) => {
+    const low = min + step * index;
+    const last = index === HEAT_PERCENTS.length - 1;
+    const high = last ? max : min + step * (index + 1);
+    return { gte: low, ...(last ? { lte: high } : { lt: high }), color: heatShade(color, percent), label: `${format(low)} – ${format(high)}` };
+  });
+}
+
+/** Categories across, series down (first on top), one cell per value; a null cell is left empty. */
+function heatmapOption(spec: ChartSpec): EChartsCoreOption {
+  const format = heatValueFormatter(spec);
+  const categories = spec.data.map((row) => chartCategory(spec, row));
+  const cells = spec.series.flatMap((series, y) => spec.data.flatMap((row, x) => {
+    const value = plotNumber(spec, series.key, row);
+    return value === null ? [] : [{ name: `${series.label ?? series.key} · ${categories[x]}`, value: [x, y, value] }];
+  }));
+  const bandAxis = categoryAxis({ spec });
+  const series: HeatmapSeriesOption = {
+    type: 'heatmap', data: cells, emphasis: NO_EMPHASIS, itemStyle: { borderColor: SURFACE_COLOR, borderWidth: 2 },
+    tooltip: { valueFormatter: (value) => format(Number(Array.isArray(value) ? value[2] : value)) },
+  };
+  return {
+    grid: { ...GRID, bottom: 56 }, xAxis: bandAxis,
+    yAxis: {
+      type: 'category', inverse: true, ...axisName({ name: spec.axes?.y?.label }),
+      data: spec.series.map((item) => item.label ?? item.key),
+      axisTick: { show: false }, axisLine: { lineStyle: { color: GRID_COLOR } }, axisLabel: { color: AXIS_COLOR },
+    },
+    legend: { show: false },
+    visualMap: {
+      type: 'piecewise', dimension: 2, orient: 'horizontal', left: 'center', bottom: 0, itemWidth: 10, itemHeight: 10,
+      textStyle: { color: TEXT_COLOR }, pieces: heatBands(spec, cells.map((cell) => cell.value[2]!), format),
+    },
+    tooltip: { ...TOOLTIP, trigger: 'item' },
+    series: [series],
+  };
+}
+
+/** One slice per category from the first series only, in row order; names and values are the pie's. */
+function funnelOption(spec: ChartSpec): EChartsCoreOption {
+  const { key, label } = spec.series[0]!;
+  const series: FunnelSeriesOption = {
+    ...seriesTooltip(spec, key, spec.format), type: 'funnel', name: label ?? key, sort: 'none', min: 0,
+    top: 16, bottom: 40, left: '10%', width: '80%', label: { show: false }, labelLine: { show: false },
+    emphasis: NO_EMPHASIS, itemStyle: { borderColor: SURFACE_COLOR, borderWidth: 2 }, data: sliceData(spec, key),
+  };
+  return { tooltip: { ...TOOLTIP, trigger: 'item', ...tooltipValueFormatter({ y: numberFormatter(spec.format) }) }, series: [series] };
 }
 
 /** One series on the axes. Missing or non-numeric cells are gaps (supports() admitted only numbers or null). */
@@ -201,7 +316,7 @@ function axisSeries({ spec, index }: { spec: ChartSpec; index: number }): BarSer
     return { ...shared, type: 'scatter', symbolSize: 10, data: points };
   }
   const values = spec.data.map(row => plotNumber(spec, series.key, row));
-  if (spec.kind === 'line' || spec.kind === 'area') {
+  if (spec.kind === 'line' || spec.kind === 'area' || (spec.kind === 'combo' && index > 0)) {
     return { ...shared, type: 'line', symbol: 'circle', symbolSize: 6, data: values, ...(spec.kind === 'area' ? { areaStyle: { opacity: 0.2 } } : {}) };
   }
   return { ...shared, type: 'bar', barMaxWidth: 48, data: values, ...(spec.kind === 'stacked-bar' ? { stack: 'total' } : {}) };
@@ -228,7 +343,7 @@ function axisOption(spec: ChartSpec): EChartsCoreOption {
   return {
     grid: GRID, xAxis, yAxis: valueAxis({ name: spec.axes?.y?.label, format: y, integers: wholeNumbers(values) }),
     tooltip: { ...TOOLTIP, trigger: scatter ? 'item' : 'axis', ...(bars ? { axisPointer: { type: 'shadow', shadowStyle: { color: CURSOR_COLOR } } } : {}), ...tooltipValueFormatter({ x, y }) },
-    series: spec.series.map((series, index) => withAxisCue({ mapped: axisSeries({ spec, index }), slot: paletteNames({ spec }).indexOf(series.label ?? series.key) })),
+    series: axisSeriesList(spec),
   };
 }
 
@@ -249,18 +364,22 @@ function partToWholeRadius({ spec, index }: { spec: ChartSpec; index: number }, 
  */
 function partToWholeSeries({ spec, index }: { spec: ChartSpec; index: number }, _options: Record<string, never> = {}): PieSeriesOption {
   const series = spec.series[index]!;
+  return {
+    ...seriesTooltip(spec, series.key, spec.format), type: 'pie', name: series.label ?? series.key, radius: partToWholeRadius({ spec, index }), center: ['50%', '45%'],
+    label: { show: false }, labelLine: { show: false }, emphasis: NO_EMPHASIS, itemStyle: { borderColor: SURFACE_COLOR, borderWidth: 2 }, data: sliceData(spec, series.key),
+  };
+}
+
+/** A slice per category row, shared by pie, donut and funnel; a declared gap leaves the row out. */
+function sliceData(spec: ChartSpec, key: string) {
   const names = paletteNames({ spec });
-  const data = spec.data.flatMap((row) => {
-    const candidate = { value: chartColumnValue({ spec, key: series.key, value: row[series.key] }) };
-    if (candidate.value === null && spec.columns?.[series.key]?.missing === 'gap') return [];
+  return spec.data.flatMap((row) => {
+    const candidate = { value: chartColumnValue({ spec, key, value: row[key] }) };
+    if (candidate.value === null && spec.columns?.[key]?.missing === 'gap') return [];
     const name = chartCategory(spec, row);
     const cue = seriesCue({ slot: names.indexOf(name) });
     return [{ name, value: isFiniteNumber(candidate) ? candidate.value : 0, ...(cue ? { itemStyle: cueOutline({ cue }) } : {}) }];
   });
-  return {
-    ...seriesTooltip(spec, series.key, spec.format), type: 'pie', name: series.label ?? series.key, radius: partToWholeRadius({ spec, index }), center: ['50%', '45%'],
-    label: { show: false }, labelLine: { show: false }, emphasis: NO_EMPHASIS, itemStyle: { borderColor: SURFACE_COLOR, borderWidth: 2 }, data,
-  };
 }
 
 /** Pie and donut rings have no outside labels, which truncate at dock width. ECharts' native legend
@@ -273,6 +392,14 @@ function partToWholeOption({ spec }: { spec: ChartSpec }, _options: Record<strin
     tooltip: { ...TOOLTIP, trigger: 'item', ...tooltipValueFormatter({ y: numberFormatter(spec.format) }) },
     series: spec.series.map((_series, index) => partToWholeSeries({ spec, index })),
   };
+}
+
+function kindOption(spec: ChartSpec): EChartsCoreOption {
+  if (isPartToWhole({ kind: spec.kind })) return partToWholeOption({ spec });
+  const plot = chartPlotSpec({ spec });
+  if (spec.kind === 'funnel') return funnelOption(plot);
+  if (spec.kind === 'heatmap') return heatmapOption(plot);
+  return spec.kind === 'combo' ? comboOption(plot) : axisOption(plot);
 }
 
 /**
@@ -292,6 +419,6 @@ export function buildEChartsOption({ spec }: { spec: ChartSpec }, _options: Reco
     title: { show: false, text: chartTitle({ spec }) },
     textStyle: { color: TEXT_COLOR },
     legend: legendOption({ names: paletteNames({ spec }) }),
-    ...(isPartToWhole({ kind: spec.kind }) ? partToWholeOption({ spec }) : axisOption(chartPlotSpec({ spec }))),
+    ...kindOption(spec),
   };
 }

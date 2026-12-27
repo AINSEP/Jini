@@ -1,7 +1,7 @@
 /** ECharts owns one SVG chart inside the vanilla provider's assigned element; no host framework is shared. */
 import { init, use, type EChartsType } from 'echarts/core';
-import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
-import { AriaComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent } from 'echarts/components';
+import { BarChart, FunnelChart, HeatmapChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
+import { AriaComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent, VisualMapPiecewiseComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 import type {
   ChartInstance,
@@ -10,20 +10,28 @@ import type {
   ChartSpec,
   ChartThemeApplier,
 } from '@jini-ai/core/contracts/charts';
-import { ECHARTS_PROVIDER_ID, supportsEChartsSpec } from './descriptor.js';
+import { ECHARTS_PROVIDER_ID, echartsSpecProblem, supportsEChartsSpec } from './descriptor.js';
 import { buildEChartsOption, chartTitle } from './option.js';
 
-// Only what the seven kinds draw is registered, so the bundle carries ECharts' modular core, not the
+// Only what the ten kinds draw is registered, so the bundle carries ECharts' modular core, not the
 // whole library. Title is registered (never shown) because the aria description reads its text.
-use([BarChart, LineChart, PieChart, ScatterChart, AriaComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent, SVGRenderer]);
+use([BarChart, FunnelChart, HeatmapChart, LineChart, PieChart, ScatterChart, VisualMapPiecewiseComponent, AriaComponent, GridComponent, LegendComponent, TitleComponent, TooltipComponent, SVGRenderer]);
 
 /** Every update replaces these whole, so a kind change (bar → pie) or a dropped series leaves nothing behind. */
-const REPLACED_COMPONENTS = ['series', 'xAxis', 'yAxis', 'grid', 'tooltip'];
+const REPLACED_COMPONENTS = ['series', 'xAxis', 'yAxis', 'grid', 'tooltip', 'visualMap'];
 /** The same plot height as the Recharts provider; width follows the host frame. */
 const CHART_HEIGHT_PX = 300;
 
 export class UnsupportedChartSpecError extends Error {
-  constructor() { super('Unsupported ECharts chart specification.'); this.name = 'UnsupportedChartSpecError'; }
+  readonly code = 'UNSUPPORTED_CHART_SPEC';
+  constructor(reason?: string) {
+    super(reason ? `Unsupported ECharts chart specification. Refused: ${reason}.` : 'Unsupported ECharts chart specification.');
+    this.name = 'UnsupportedChartSpecError';
+  }
+}
+
+function assertSupported(spec: ChartSpec): void {
+  if (!supportsEChartsSpec({ spec })) throw new UnsupportedChartSpecError(echartsSpecProblem({ spec }));
 }
 
 interface ChartFrame { readonly figure: HTMLElement; readonly caption: HTMLElement; readonly surface: HTMLElement }
@@ -70,7 +78,7 @@ export function mount(
   { element, applyTheme, ...input }: ChartRenderInput & { element: HTMLElement; applyTheme: ChartThemeApplier<HTMLElement> },
   _options: ChartMountOptions = {},
 ): ChartInstance {
-  if (!supportsEChartsSpec({ spec: input.spec })) throw new UnsupportedChartSpecError();
+  assertSupported(input.spec);
   const frame = createFrame({ element });
   const chart = init(frame.surface, undefined, { renderer: 'svg' });
   // ECharts' own instance id is unique per page, so the description id needs no module counter.
@@ -78,7 +86,7 @@ export function mount(
   let destroyed = false;
   function render(next: ChartRenderInput): void {
     if (destroyed) return;
-    if (!supportsEChartsSpec({ spec: next.spec })) throw new UnsupportedChartSpecError();
+    assertSupported(next.spec);
     applyTheme({ element, theme: next.theme });
     describeFrame({ ...frame, spec: next.spec, descriptionId });
     chart.setOption(buildEChartsOption({ spec: next.spec }), { replaceMerge: REPLACED_COMPONENTS });
