@@ -232,8 +232,12 @@ function createOutboundScope() {
     traceparent(): string | undefined {
       if (active === undefined) return undefined;
       // Only calls that propagate an ID need to send one in their completed telemetry.
-      const hex = () => globalThis.crypto.randomUUID().replaceAll('-', '');
-      return active.spanContext ??= `00-${hex()}-${hex().slice(8, 24)}-01`;
+      if (active.spanContext !== undefined) return active.spanContext;
+      // getRandomValues also works on HTTP origins where randomUUID is unavailable.
+      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(24));
+      const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      active.spanContext = `00-${hex.slice(0, 32)}-${hex.slice(32)}-01`;
+      return active.spanContext;
     },
   };
 }
