@@ -1632,6 +1632,7 @@
    "AdminKitProvider": "function:94b9894e57",
    "AdminKitValues": "interface:8de268b538",
    "AdminQueryKit": "interface:fe542cee9a",
+   "AdminScreenKit": "type:06bceaa6c6",
    "AdminSurfaceActionRequest": "interface:5f1492c9b5",
    "AdminSurfaceActionResponse": "interface:7252c60e9b",
    "AdminSurfaceEnvelope": "interface:1a1f314a62",
@@ -1939,7 +1940,8 @@
    "useSerialWrites": "function:4d907d5fa8",
    "useSettlementGeneration": "variable:0f33290eb3",
    "useT": "function:f1bed169bd",
-   "useTabBarKeyboard": "variable:7e4087b3b6"
+   "useTabBarKeyboard": "variable:7e4087b3b6",
+   "validateAdminScreenKit": "function:69c3aa445d"
   }
  },
  "./react/overlays": {

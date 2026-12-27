@@ -562,3 +562,16 @@ Import `loadPluginsDictionary` from the `screens/plugins/plugins-i18n-load` entr
 when loading the plugin screen. Pass the active locale, host product name and common
 dictionary. The returned translator loads one locale chunk and falls back to common
 translations and English source keys. Reload it when the active locale changes.
+
+
+### Screen kit requirements
+
+Dashboard, Database, Import/Export, Library, Sites, Skills, Trash, and Workspace
+declare the kit bindings their screens, controllers, and dialogs require. Use `AdminScreenKit<'Trash'>`
+from `@jini-ai/admin/react/kit` to type those bindings and
+`validateAdminScreenKit('Trash', bindings)` to list missing or invalid
+bindings before mounting the screen. Pass the full kit to `AdminKitProvider`.
+This check reads the declared bindings, so
+lazy host getters should be ready when it runs. Release preparation compares
+the declaration with the previous release and prints host setup instructions
+for newly declared bindings.
