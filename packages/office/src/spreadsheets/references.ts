@@ -35,11 +35,13 @@ export function offsetFormula(formula: string, rows: number, columns: number): s
   return outside ? null : moved;
 }
 
-/** Rewrite each A1 reference in a formula. `map` returns undefined to leave a reference as it is. */
-export function mapCellReferences(formula: string, map: (sheet: string | undefined, points: RefPoint[]) => RefPoint[] | undefined) {
+/** Rewrite each A1 reference in a formula. `map` returns undefined to keep a reference, or #REF! to replace it. */
+export function mapCellReferences(formula: string, map: (sheet: string | undefined, points: RefPoint[]) => RefPoint[] | '#REF!' | undefined) {
   return formula.replace(token, (match, _quoted: string | undefined, prefix: string | undefined, reference: string | undefined) => {
     if (!reference) return match;
     const points = map(sheetOf(prefix), reference.split(':').map(parsePoint));
+    // A deleted reference replaces the entire token, including any worksheet qualifier.
+    if (points === '#REF!') return points;
     return points ? `${prefix ?? ''}${formatPoints(points)}` : match;
   });
 }

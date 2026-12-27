@@ -311,6 +311,35 @@ describe('spreadsheet compatibility', () => {
   });
 });
 
+it.each([
+  { patch: { op: 'sheet.delete_rows', sheet: 'Data', rows: '2:2' } as const, removed: '$A$2', partial: 'A1:A3', kept: 'A1:A2' },
+  { patch: { op: 'sheet.delete_columns', sheet: 'Data', columns: 'B:B' } as const, removed: '$B$1', partial: 'A1:C1', kept: 'A1:B1' },
+])('makes $patch.op with broken references an explicit host opt-in', async ({ patch, removed, partial, kept }) => {
+  const create = async (allowBrokenReferences: boolean | undefined) => {
+    const store = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets');
+    const port = createWorkbookPort(store, { allowBrokenReferences });
+    await port.create({ ref, title: 'Budget', workbook: { format: 'xlsx', worksheets: [
+      { name: 'Data', rows: 3, columns: 3, cells: [{ row: 0, column: 0, value: 4 }] },
+      { name: 'Report', rows: 1, columns: 1, cells: [
+        { row: 0, column: 0, value: 17, formula: `=IFERROR(Data!${removed},SUM(Data!${partial}))` },
+      ] },
+    ] } });
+    return port;
+  };
+  const input = { ref, expectedRevision: 1, patch };
+  const defaults = await create(undefined);
+  await expect(defaults.edit(input)).rejects.toMatchObject({ code: 'invalid-range' });
+  expect(await defaults.open({ ref })).toMatchObject({ revision: 1 });
+  expect(await defaults.readRange({ ref, sheet: 'Report', range: 'A1' })).toMatchObject({
+    values: [[{ value: 17, formula: `=IFERROR(Data!${removed},SUM(Data!${partial}))` }]],
+  });
+  const optedIn = await create(true);
+  expect(await optedIn.edit(input)).toMatchObject({ revision: 2 });
+  expect(await optedIn.readRange({ ref, sheet: 'Report', range: 'A1' })).toMatchObject({
+    values: [[{ value: null, formula: `=IFERROR(#REF!,SUM(Data!${kept}))` }]],
+  });
+});
+
 it('appends only rows whose key columns are new, and adds nothing when the batch is sent again', async () => {
   const workbooks = fixture();
   await workbooks.create({ ref, title: 'Budget' });

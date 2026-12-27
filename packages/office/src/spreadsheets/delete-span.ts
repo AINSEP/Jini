@@ -14,6 +14,7 @@ type Axis = 'row' | 'column';
 type Grid = Partial<IWorkbookData>;
 type Tab = Partial<IWorksheetData>;
 interface Span { axis: Axis; from: number; to: number }
+type DeleteOptions = { allowBrokenReferences?: boolean | undefined };
 
 const shapes = { row: /^[1-9][0-9]*:[1-9][0-9]*$/u, column: /^[A-Z]{1,3}:[A-Z]{1,3}$/iu };
 
@@ -49,14 +50,21 @@ function shiftPoints(points: RefPoint[], span: Span): RefPoint[] | null {
   return points.map((point, index) => ({ ...point, [span.axis]: values[index] }));
 }
 
-function shiftFormulas(grid: Grid, target: string, span: Span) {
-  eachFormula(grid, (formula, sheetId) => {
+function shiftFormulas(
+  { grid, target, span }: { grid: Grid; target: string; span: Span },
+  { allowBrokenReferences }: DeleteOptions = {},
+) {
+  eachFormula(grid, (formula, sheetId, cell) => {
     const own = grid.sheets![sheetId]!.name!;
     return mapCellReferences(formula, (sheet, points) => {
       if (!sameName(sheet ?? own, target)) return undefined;
       const kept = shiftPoints(points, span);
-      if (!kept) invalid(`Formulas on "${own}" use only ${span.axis}s being deleted. Change them before deleting.`);
-      return kept;
+      if (kept) return kept;
+      if (!allowBrokenReferences) invalid(`Formulas on "${own}" use only ${span.axis}s being deleted. Change them before deleting.`);
+      // The previous cached value is invalid, and the surrounding formula may handle the error itself.
+      cell.v = null;
+      delete cell.t;
+      return '#REF!';
     });
   });
 }
@@ -141,24 +149,26 @@ function shiftChart(chart: SheetChart, span: Span): SheetChart[] {
   return [{ ...chart, range: formatPoints(kept) }];
 }
 
-export function deleteSpan(content: WorkbookContent, patch: DeletePatch) {
+export function deleteSpan({ content, patch }: { content: WorkbookContent; patch: DeletePatch }, options: DeleteOptions = {}) {
   const span = deletedSpan(patch);
   const first = content.workbook.worksheets[0]!.name;
   const target = patch.sheet ?? first;
   const grid = restoreWorkbook(content.workbook, 'Workbook');
-  deleteGridSpan(grid, workbookGrid(content.workbook.grid), { ...span, sheet: target });
+  deleteGridSpan(grid, workbookGrid(content.workbook.grid), { ...span, sheet: target }, options);
   shiftFeatures(grid, gridTab(grid, target).id, { ...span, action: 'delete' });
   content.charts = deleteGridCharts(content.charts, first, { ...span, sheet: target });
   content.workbook = captureWorkbook(JSON.stringify(grid), content.workbook.format);
 }
 
-export function deleteGridSpan(grid: Grid, saved: Grid, span: Pick<SheetGridSpan, 'axis' | 'from' | 'to' | 'sheet'>) {
+export function deleteGridSpan(grid: Grid, saved: Grid, span: Pick<SheetGridSpan, 'axis' | 'from' | 'to' | 'sheet'>,
+  options: DeleteOptions = {},
+) {
   const { tab } = gridTab(grid, span.sheet);
   expandSharedFormulas(grid, saved);
   shiftCells(tab, span);
   shiftMerges(tab, span);
   shiftFreeze(tab, span);
-  shiftFormulas(grid, span.sheet, span);
+  shiftFormulas({ grid, target: span.sheet, span }, options);
 }
 
 export function deleteGridCharts(charts: SheetChart[], first: string, span: Pick<SheetGridSpan, 'axis' | 'from' | 'to' | 'sheet'>) {

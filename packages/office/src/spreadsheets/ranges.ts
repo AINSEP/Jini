@@ -235,21 +235,32 @@ async function arrange(content: WorkbookContent, patch: Extract<SheetPatch, { op
   return next;
 }
 
-export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
+type Calculate = (document: SheetDocument) => Promise<SheetDocument>;
+
+export interface WorkbookPatchOptions {
+  calculate?: Calculate | undefined;
+  /** Keep the edit and replace deleted references with #REF! in surviving formulas. */
+  allowBrokenReferences?: boolean | undefined;
+}
+
+export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, optional: WorkbookPatchOptions | Calculate = {}) {
+  // Existing callers can still pass their calculation adapter directly.
+  const options = typeof optional === 'function' ? { calculate: optional } : optional;
   const next = structuredClone(content);
   switch (patch.op) {
     case 'sheet.grid': return applyGridChanges(next, patch);
     case 'sheet.capture': return captureNative(next, patch);
     case 'sheet.format': return formatCells(next, patch);
     case 'sheet.copy_range':
-    case 'sheet.fill': return arrange(next, patch, calculate);
+    case 'sheet.fill': return arrange(next, patch, options.calculate);
     case 'sheet.manage_sheet': return manageSheet(next, patch);
-    default: return editCells(next, patch, calculate);
+    default: return editCells(next, patch, options);
   }
 }
 
-async function editCells(next: WorkbookContent, patch: CellPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
-  applyPatch(next, patch);
+async function editCells(next: WorkbookContent, patch: CellPatch, options: WorkbookPatchOptions) {
+  const { calculate } = options;
+  applyPatch(next, patch, options);
   // A chart changes presentation only. Avoid touching cached cell results.
   if (!presentationOnly(patch) && calculate) next.workbook = await calculate(next.workbook);
   if (patch.op === 'sheet.recalc' && !calculate) throw new OfficeError('missing-capability', 'No spreadsheet calculation adapter is configured.');
@@ -259,7 +270,7 @@ async function editCells(next: WorkbookContent, patch: CellPatch, calculate?: (d
 type CellPatch = Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' | 'sheet.grid' | 'sheet.copy_range'
   | 'sheet.fill' }>;
 
-function applyPatch(next: WorkbookContent, patch: CellPatch) {
+function applyPatch(next: WorkbookContent, patch: CellPatch, options: WorkbookPatchOptions) {
   switch (patch.op) {
     case 'sheet.edit':
     case 'sheet.set_range':
@@ -268,7 +279,7 @@ function applyPatch(next: WorkbookContent, patch: CellPatch) {
     case 'sheet.add_chart': addChart(next, patch); break;
     case 'sheet.update_chart': updateChart(next, patch); break;
     case 'sheet.delete_rows':
-    case 'sheet.delete_columns': deleteSpan(next, patch); break;
+    case 'sheet.delete_columns': deleteSpan({ content: next, patch }, options); break;
     case 'sheet.recalc': break;
     default: applyFeaturePatch(next, patch); break;
   }
