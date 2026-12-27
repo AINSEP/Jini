@@ -3648,6 +3648,42 @@
     {
       "id": "765fdb348adb",
       "reason": "An older caller can now omit both lists and still receive a write grant on create. The deleted explanation assumed lack of a principal could only occur on a save that granted no writes."
+    },
+    {
+      "id": "5aff558094ed",
+      "reason": "The picker now permits individual changes to grants for destructive tools. The previous header described a lock based on automatic refusal; call-time confirmation now governs these actions."
+    },
+    {
+      "id": "d9e2eb17654d",
+      "reason": "Destructive calls can be approved, so the annotation no longer describes unconditional refusal."
+    },
+    {
+      "id": "ce4f17dc7913",
+      "reason": "The lock predicate now excludes destructive rows from bulk selection only. The removed explanation said that individual editing was impossible."
+    },
+    {
+      "id": "40d452f50d6f",
+      "reason": "A changed declaration no longer locks the row or restores saved grants over the person's draft. The helper for that behavior was removed."
+    },
+    {
+      "id": "9489691d7e53",
+      "reason": "Re-probing still refreshes annotations without reseeding. Under the new policy a destructive hint adds a warning and preserves all pending choices, so the lock exception is obsolete."
+    },
+    {
+      "id": "026c283c3f4b",
+      "reason": "The remaining documentation retains the grant subset rationale. The removed paragraph described a destructive-row lock that no longer applies to individual controls."
+    },
+    {
+      "id": "9057eeb888f9",
+      "reason": "The row text now explains call-time approval. It no longer explains a disabled checkbox."
+    },
+    {
+      "id": "117ff6fe6278",
+      "reason": "The write checkbox still sits beside its own row, including for destructive tools that advertise writes. The removed explanation described hiding it for destructive tools."
+    },
+    {
+      "id": "c9c454e6716d",
+      "reason": "The test still verifies that refresh preserves draft grants and now checks that updated destructive annotations remain editable. The old expected lock was removed by the tool access policy."
     }
   ]
 }
