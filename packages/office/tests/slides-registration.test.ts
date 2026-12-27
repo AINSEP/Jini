@@ -129,3 +129,30 @@ it('keeps the twenty latest versions of a deck for undo', () => {
   expect(undone).toBe(20);
   expect(deck.title).toBe('Version 10');
 });
+
+it('saves an imported deck and emits its chat preview', async () => {
+  const { store, ports, registry, register } = fixture();
+  const emitSurface = vi.fn();
+  const deckImport = {
+    open: vi.fn(async () => ({ name: 'Imported outline.pptx', bytes: new Uint8Array() })),
+    read: vi.fn(async () => ({ size: { width: 960, height: 540 }, slides: [{ shapes: [], notes: [] }], themes: [], images: [] })),
+    savePictures: vi.fn(),
+  };
+  registerSlidesTools({
+    ...ports, deckImport, registry: { ...registry, register },
+    policy: { authorize: () => 'allow' }, caller: () => ({ actor: 'agent' }),
+  });
+  const tool = register.mock.calls.find(([entry]) => entry.descriptor.id === 'deck.import')![0];
+  const input: ToolExecutionContext = {
+    executionId: 'import', run: { id: 'run' }, principal: { id: 'user' }, signal: new AbortController().signal,
+    input: { source: 'shared-presentation' },
+  };
+  const result = await tool.handler(input, { emitSurface });
+  const deck = store.list()[0]!;
+  expect(result).toMatchObject({ id: deck.id, title: 'Imported outline', surfaceId: expect.any(String) });
+  expect(emitSurface).toHaveBeenCalledTimes(2);
+  expect(emitSurface.mock.calls[1]?.[0]).toMatchObject({
+    channel: 'a2ui',
+    payload: { message: { updateComponents: { components: [{ deckId: deck.id, title: 'Imported outline' }] } } },
+  });
+});
