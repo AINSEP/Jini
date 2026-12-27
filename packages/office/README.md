@@ -451,3 +451,25 @@ Before landing an Electron upgrade in a desktop host, build the packaged
 application and smoke-test its launch in Cloud CI. The render check exercises
 the shared capture adapter. The packaged launch checks the host's own
 dependencies and runtime wiring.
+
+
+### Saved history retention preview
+
+`previewHistoryRetention` from the storage entry point reports candidates without modifying history.
+The suggested policy keeps every save for one day, then the last save per UTC day for 90 days.
+It also protects the newest 20 entries, named entries, and revisions explicitly protected by the
+host. Supply a policy to preview other retention windows. An entry without a reliable save time
+remains protected. New spreadsheet history entries record their save time.
+
+A host can use this preview when asking the owner to choose retention. The storage adapter does
+not apply the policy automatically.
+
+Hosts can register `historyRetentionDefinitions` under `historyRetentionNamespace`
+to record the owner's choice and expose it through their existing settings tools and
+revision log. Bind `historyRetentionConfirmation` to the agent settings write gate
+so changes require visible owner approval. The suggested policy starts disabled.
+
+The SQLite adapter exposes `pruneSqliteOfficeHistory` for a host to apply the selected
+policy to a document. Bind its approval callback to the owner's visible confirmation
+card and pass any live undo revisions as protected. A declined card leaves history
+intact. A document edit or changed history during review requires new approval.

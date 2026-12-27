@@ -29,7 +29,11 @@ export interface RoutineJobOutcome {
   error?: string;
   errorCode?: string;
   notify?: RoutineNotification;
+  /** Stable keys identify matches across runs of the same routine. */
+  matches?: readonly RoutineMatch[];
 }
+
+export interface RoutineMatch { key: string; title: string; url?: string }
 
 export interface RoutineNotification {
   text: string;

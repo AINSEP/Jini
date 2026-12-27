@@ -11,6 +11,7 @@ import { runEnqueue, type FencedSqlKernel, type RunOwnedTransaction, type SqlFen
 export { createSqlFencedOutboxMigration, createSqlFencedOutboxUncertaintyMigration } from './migration.js';
 export { createSyncSqliteFencedEnqueue, type SyncFencedEnqueueSqlite } from './sqlite-enqueue.js';
 export { withSqlFencedOutboxTransaction, type SqlFencedOutboxTransaction } from './session.js';
+export { createSqlFencedOutboxRetention } from './retention.js';
 
 type StoredRow = {
   id: string; scope: string; idempotency_key: string; request_digest: string; event_json: string;

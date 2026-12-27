@@ -555,3 +555,10 @@ The runtime popover itself is still styled by ChatPane. Electron uses the same r
 
 AssistantDock uses the fork action from the shared assistant chat client by
 default. Hosts may override it with `onForkFromMessage`.
+
+### Loading plugin translations
+
+Import `loadPluginsDictionary` from the `screens/plugins/plugins-i18n-load` entry point
+when loading the plugin screen. Pass the active locale, host product name and common
+dictionary. The returned translator loads one locale chunk and falls back to common
+translations and English source keys. Reload it when the active locale changes.

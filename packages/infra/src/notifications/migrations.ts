@@ -31,5 +31,6 @@ export function createNotificationMigrations<K extends FencedSqlKernel>({ execut
     createSqlFencedOutboxMigration(ports, { id: '0002_fenced_outbox' }),
     createSqlFencedOutboxUncertaintyMigration(ports, { id: '0003_fenced_uncertainty' }),
     step('0004_retry_attempts', retryDdl),
+    step('0005_delivery_event_index', `CREATE INDEX notifications_delivery_event ON ${notificationOutboxTable}(idempotency_key);`),
   ];
 }

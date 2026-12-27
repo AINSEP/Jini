@@ -17,6 +17,8 @@ export interface RoutineDelivery {
   channels: string[];
   severity: 'low' | 'normal' | 'high' | 'critical';
   meta?: Record<string, string>;
+  /** Defaults to the job’s normal notification behavior. */
+  notify?: 'always' | 'new-match';
 }
 /** An approved tool call and its reference input. Exact grants default to one call per run. */
 export interface RoutineApprovedAction {

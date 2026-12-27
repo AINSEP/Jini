@@ -12,9 +12,11 @@ import { createSqliteRoutineSpendLedger } from './spend-ledger.js';
 import { decodeJobFields, decodeRoutineContext, encodeJobFields, encodeRoutineContext, mergeJobFields, type StoredJobFields } from './job-columns.js';
 import { prepareListDeletedRoutines, prepareRoutineErase } from './erase.js';
 import { prepareHistoryRetention, type RoutineHistoryRetention } from './history-retention.js';
+import { mergeReportedMatches } from '../reported-matches.js';
 import { nextRunAtForSchedule } from '../schedule.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
 export { createSqliteRoutineAheadLedger } from './ahead-ledger.js';
+export { SQLITE_ROUTINE_REPORTED_MATCHES_SCHEMA } from './migrations/0005_jini_routine_reported_matches.js';
 export { SQLITE_ROUTINE_AHEAD_SCHEMA } from './migrations/0004_jini_routine_ahead.js';
 export { SQLITE_ROUTINES_SCHEMA } from './migrations/0001_jini_routines_v1.js';
 export { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from './migrations/0002_jini_routine_creator_kind.js';
@@ -300,7 +302,7 @@ const RUN_PATCH_COLUMNS: Record<string, string> = {
 
 function updateRecordedRun({ db, scope, prune, required, pending = false }: {
   db: SqliteDb; scope: string; prune: RunStatements['prune']; pending?: boolean;
-  required: Parameters<RoutineDurablePersistence['updateRun']>[0];
+  required: Parameters<NonNullable<RoutineDurablePersistence['updatePendingDelivery']>>[0];
 }): void {
   const { id, patch } = required;
   const entries = Object.entries(patch).filter(([key, value]) => RUN_PATCH_COLUMNS[key] !== undefined && value !== undefined);
@@ -316,13 +318,31 @@ function updateRecordedRun({ db, scope, prune, required, pending = false }: {
     if (patch.status && !['queued', 'running'].includes(patch.status)) {
       db.prepare("UPDATE jini_routine_runs SET approval_state='expired' WHERE scope=? AND id=? AND approval_state='waiting'").run(scope, id);
       const row = db.prepare<[string, string], { routine_id: string }>('SELECT routine_id FROM jini_routine_runs WHERE scope=? AND id=?').get(scope, id);
-      if (row) prune(row.routine_id);
+      if (row) finishRoutineHistory({ db, scope, routineId: row.routine_id, prune, keys: required.reportedMatchKeys });
     }
   }).immediate();
 }
 
+function finishRoutineHistory({ db, scope, routineId, prune, keys }: {
+  db: SqliteDb; scope: string; routineId: string; prune: RunStatements['prune']; keys?: readonly string[] | undefined;
+}): void {
+  // The delivery checkpoint and its reported keys change in the same transaction.
+  if (keys?.length) {
+    const read = readReportedMatches(db, scope, routineId);
+    db.prepare('UPDATE jini_routines SET reported_match_keys=? WHERE scope=? AND id=?')
+      .run(JSON.stringify(mergeReportedMatches(read, keys)), scope, routineId);
+  }
+  prune(routineId);
+}
+
+function readReportedMatches(db: SqliteDb, scope: string, routineId: string): readonly string[] {
+  const row = db.prepare<[string, string], { keys: string | null }>(
+    'SELECT reported_match_keys AS keys FROM jini_routines WHERE scope=? AND id=?').get(scope, routineId);
+  return JSON.parse(row?.keys ?? '[]');
+}
+
 function prepareRunDetails({ db, scope, prune }: { db: SqliteDb; scope: string; prune: RunStatements['prune'] }):
-  Pick<RoutineDurablePersistence, 'appendRunEntry' | 'getRun' | 'listPendingDeliveryRuns' | 'updatePendingDelivery'> {
+  Pick<RoutineDurablePersistence, 'appendRunEntry' | 'getRun' | 'listPendingDeliveryRuns' | 'updatePendingDelivery' | 'readReportedMatches'> {
   const runById = db.prepare<[string, string], StoredRun>(`SELECT ${RUN_COLUMNS} FROM jini_routine_runs WHERE scope=? AND id=?`);
   const pending = db.prepare<[string], StoredRun>(`SELECT ${RUN_COLUMNS} FROM jini_routine_runs WHERE scope=? AND ${PENDING_DELIVERY}`);
   const entry = db.prepare(`INSERT INTO jini_routine_run_entries(scope,run_id,sequence,level,text,created_at)
@@ -333,6 +353,7 @@ function prepareRunDetails({ db, scope, prune }: { db: SqliteDb; scope: string; 
       const found = runById.get(scope, id);
       return found ? storedRunToRun(found) : null;
     },
+    readReportedMatches({ routineId }) { return readReportedMatches(db, scope, routineId); },
     listPendingDeliveryRuns() { return pending.all(scope).map(storedRunToRun); },
     updatePendingDelivery(required) { updateRecordedRun({ db, scope, prune, required, pending: true }); },
     appendRunEntry({ runId, level, text, createdAt }) {
