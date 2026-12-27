@@ -128,6 +128,11 @@ function validateActivationConfig(
   return byId;
 }
 
+function isSelectedByDefault(feature: JiniFeature, profile: JiniProfile): boolean {
+  return profile.activation === 'all-permitted' || feature.defaultOn === true ||
+    feature.provides.every((capability) => CORE_CAPABILITIES.includes(capability));
+}
+
 function selectFeature(
   { feature, missing, explicit, profile }: {
     feature: JiniFeature;
@@ -164,11 +169,7 @@ function selectFeature(
   }
 
   // Rule 3 — a configured default only applies after explicit settings and capability denials.
-  const defaultOn =
-    profile.activation === 'all-permitted' || feature.defaultOn === true ||
-    feature.provides.every((capability) => CORE_CAPABILITIES.includes(capability));
-
-  if (defaultOn) return { id: feature.id, provides: feature.provides, reason: 'default' };
+  if (isSelectedByDefault(feature, profile)) return { id: feature.id, provides: feature.provides, reason: 'default' };
   return { id: feature.id, provides: feature.provides, reason: 'not-default', deniedCapabilities: [] };
 }
 
