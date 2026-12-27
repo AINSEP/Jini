@@ -128,7 +128,7 @@
    "NotificationStore": "interface:f7d8b5dc22",
    "QuietHours": "interface:0e03c2634e",
    "createDesktopNotifications": "function:91829ab5ac",
-   "createNotificationMigrations": "function:e273798d7a",
+   "createNotificationMigrations": "function:888189866b",
    "createSqliteNotificationStore": "function:224707eaf2",
    "notificationOutboxTable": "variable:5c11a6c3fe",
    "notificationSeverities": "variable:dd37aff692"
