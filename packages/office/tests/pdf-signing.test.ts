@@ -17,7 +17,7 @@ import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
 const id = '00000000-0000-4000-8000-000000000001';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-async function fixture() {
+async function fixture(ports: { maxFindTextChars?: number; maxFields?: number } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE library_items (id TEXT PRIMARY KEY)');
   db.prepare('INSERT INTO library_items VALUES (?)').run(id);
@@ -56,7 +56,7 @@ async function fixture() {
   const library = createPdfLibrary({ library: host });
   const store = signingStore(db);
   const api = createNodePdf();
-  const signing = createPdfSigning({ store, library, api, changed: () => {} });
+  const signing = createPdfSigning({ store, library, api, changed: () => {}, maxFields: ports.maxFields });
   const kernel = createToolRegistry({});
   const adapter = bindPdfToolCommands({ register: kernel.register, policy: { authorize: () => 'allow' } });
   const definitions = new Map<string, PdfCommandDefinition>();
@@ -69,7 +69,7 @@ async function fixture() {
   registerPdfCommands({
     registry, api, library, signing, canAccess: () => true, changed() {},
     importPdfs: async () => [], exportPdf: async () => false, loadAsset: async () => new Uint8Array(),
-    readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {},
+    readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {}, maxFindTextChars: ports.maxFindTextChars,
   });
   registerPdfAgentCommands({ registry, api, library, allowed: () => true });
   const review = vi.fn<NonNullable<Parameters<typeof runPdfCommand>[3]>>(async () => true);
@@ -300,4 +300,53 @@ test('PDF search clips text and reports the truncation', async () => {
       expect.objectContaining({ page: 1, source: 'text-truncated' }),
     ]);
   } finally { db.close(); }
+});
+
+test('host limits for image bytes and fields are off until set', () => {
+  const png = Buffer.alloc(100);
+  png.write('89504e470d0a1a0a', 0, 'hex');
+  png.write('IHDR', 12, 'ascii');
+  png.writeUInt32BE(1, 16);
+  png.writeUInt32BE(1, 20);
+  const image = { kind: 'image' as const, png: png.toString('base64') };
+  const drawn = { kind: 'draw', name: 'Sam Rivera', signature: image, initials: image } as const;
+  expect(() => checkAppearance(drawn)).not.toThrow();
+  expect(() => checkAppearance(drawn, { bytes: 100 })).not.toThrow();
+  expect(() => checkAppearance(drawn, { bytes: 99 })).toThrow('The signing image is 100 bytes. Use one no larger than 99 bytes.');
+
+  const field = { ...position, kind: 'text' } as const;
+  const current = { revision: 1, fields: [{ ...field, id: 'one' }], appearances: {} };
+  const add = { action: 'add' as const, fields: [field] };
+  expect(updatedDraft({ current, change: add, saved: null }).fields).toHaveLength(2);
+  expect(() => updatedDraft({ current, change: add, saved: null, maxFields: 1 })).toThrow('up to 1 fields');
+  expect(() => planSigningBatch(current, null, { placements: [field] }, new Date().toISOString(), undefined, undefined, 1)).toThrow('up to 1 fields');
+  // A host value cannot raise the built-in maximum.
+  const full = { ...current, fields: Array.from({ length: 200 }, (_, i) => ({ ...field, id: String(i) })) };
+  expect(() => updatedDraft({ current: full, change: add, saved: null, maxFields: 500 })).toThrow('up to 200 fields');
+});
+
+test('a host field limit reaches the signing service', async () => {
+  const { db, signing } = await fixture({ maxFields: 1 });
+  try {
+    const field = { ...position, kind: 'text' } as const;
+    await expect(async () => signing.update({ id, revision: 0, change: { action: 'add', fields: [field, field] } }))
+      .rejects.toThrow('up to 1 fields');
+  } finally { db.close(); }
+});
+
+test('a host find_text limit cuts for agents and people and says how much', async () => {
+  const { db, signing, run } = await fixture({ maxFindTextChars: 10 });
+  try {
+    const bounds = { x: 0, y: 0, width: 1, height: 1 };
+    vi.spyOn(signing, 'layout').mockResolvedValue([{ page: 1, text: [{ text: 'x'.repeat(25), ...bounds }], lines: [] }]);
+    const { output } = await run('pdf.find_text', { id });
+    expect(output).toEqual([
+      { page: 1, text: 'x'.repeat(10), bounds, source: 'text' },
+      expect.objectContaining({ source: 'text-truncated', reason: expect.stringContaining('15 characters were left out') }),
+    ]);
+  } finally { db.close(); }
+});
+
+test('an unusable find_text limit is refused when commands are registered', async () => {
+  await expect(fixture({ maxFindTextChars: 0 })).rejects.toThrow('maxFindTextChars must be a positive whole number');
 });

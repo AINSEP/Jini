@@ -21,20 +21,25 @@ export function appearanceKey(appearance: PdfSignatureAppearance | null) {
   return createHash('sha256').update(JSON.stringify(appearance)).digest('hex');
 }
 
-const defaultImageLimits = { width: 4096, height: 4096 };
-const imageDimension = z.number().int().min(1).max(4096);
-const signingImageLimits = z.strictObject({ width: imageDimension, height: imageDimension });
+const imageDimension = z.number().int().min(1).max(4096).default(4096);
+const signingImageLimits = z.strictObject({ width: imageDimension, height: imageDimension, bytes: z.number().int().positive().optional() });
+const fieldLimit = z.number().int().positive();
 
-function checkFieldCapacity(current: PdfSigningDraft, added: number) {
-  if (added > 0 && current.fields.length + added > maxSigningFields) {
-    throw new CommandRefusal('INPUT', `A signing draft can contain up to ${maxSigningFields} fields.`);
+/** A host can lower the number of fields one document holds, never raise it past the built-in maximum. */
+function checkFieldCapacity(current: PdfSigningDraft, added: number, maxFields?: number) {
+  const limit = Math.min(maxSigningFields, maxFields === undefined ? maxSigningFields : fieldLimit.parse(maxFields));
+  if (added > 0 && current.fields.length + added > limit) {
+    throw new CommandRefusal('INPUT', `A signing draft can contain up to ${limit} fields. This one has ${current.fields.length}; remove some or add fewer.`);
   }
 }
 
-function checkPng(png: string, limits: PdfSigningImageLimits) {
+function checkPng(png: string, limits: z.output<typeof signingImageLimits>) {
   const bytes = Buffer.from(png, 'base64');
   if (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
     || bytes.subarray(12, 16).toString('ascii') !== 'IHDR') throw new CommandRefusal('INPUT', 'Use a valid PNG signing image.');
+  if (limits.bytes !== undefined && bytes.length > limits.bytes) {
+    throw new CommandRefusal('INPUT', `The signing image is ${bytes.length} bytes. Use one no larger than ${limits.bytes} bytes.`);
+  }
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
   if (!width || !height) throw new CommandRefusal('INPUT', 'The signing image has invalid dimensions.');
@@ -44,7 +49,7 @@ function checkPng(png: string, limits: PdfSigningImageLimits) {
   }
 }
 
-export function checkAppearance(appearance: PdfSignatureAppearance | null, limits = defaultImageLimits) {
+export function checkAppearance(appearance: PdfSignatureAppearance | null, limits: PdfSigningImageLimits = {}) {
   if (!appearance || appearance.kind === 'type') return;
   const validated = signingImageLimits.parse(limits);
   checkPng(appearance.signature.png, validated);
@@ -133,11 +138,11 @@ function changeField({ draft, change, saved, locale, imageLimits }: {
   }
 }
 
-export function updatedDraft({ current, change, saved, locale, imageLimits }: { current: PdfSigningDraft; change: PdfSigningChange; saved: PdfSignatureAppearance | null; locale?: string | undefined; imageLimits?: PdfSigningImageLimits | undefined }) {
+export function updatedDraft({ current, change, saved, locale, imageLimits, maxFields }: { current: PdfSigningDraft; change: PdfSigningChange; saved: PdfSignatureAppearance | null; locale?: string | undefined; imageLimits?: PdfSigningImageLimits | undefined; maxFields?: number | undefined }) {
   if (current.signedCopy) throw new CommandRefusal('INPUT', 'This signing draft has been finished.');
   const draft = { ...current, revision: current.revision + 1, appearances: { ...current.appearances } };
   if (change.action === 'add') {
-    checkFieldCapacity(current, change.fields.length);
+    checkFieldCapacity(current, change.fields.length, maxFields);
     draft.fields = [...current.fields, ...change.fields.map((field) => ({ ...field, id: randomUUID() }))];
   } else if (change.action === 'signer') draft.signer = change.signer;
   else changeField({ draft, change, saved, locale, imageLimits });
@@ -291,12 +296,12 @@ function planSigningDates({ fields, owned, finishing, updates, at, locale }: {
 }
 
 /** Build a single draft revision, without persisting a partial batch if any field fails validation. */
-export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAppearance | null, batch: SigningBatch, at: string, locale?: string, imageLimits?: PdfSigningImageLimits): SigningBatchPlan {
+export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAppearance | null, batch: SigningBatch, at: string, locale?: string, imageLimits?: PdfSigningImageLimits, maxFields?: number): SigningBatchPlan {
   if (current.signedCopy) throw new CommandRefusal('INPUT', 'This signing draft has been finished.');
   const draft = { ...current, revision: current.revision + 1, appearances: { ...current.appearances } };
   const ownership = (fields: PdfSigningField[]): Ownership =>
     ({ automatic: ownerFields(fields, saved), explicit: explicitOwnerFields(fields, current.signer, saved) });
-  checkFieldCapacity(current, batch.placements?.length ?? 0);
+  checkFieldCapacity(current, batch.placements?.length ?? 0, maxFields);
   draft.fields = [...current.fields, ...placedFields({ current, batch, ownership, at, locale })];
   const updates = planValues({ fields: current.fields, values: batch.values, owned: ownership(draft.fields).explicit, at, locale });
   planMarks({ draft, saved, marks: batch.marks, at, updates, imageLimits });

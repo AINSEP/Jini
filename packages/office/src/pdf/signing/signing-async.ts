@@ -13,8 +13,8 @@ import { createInspectionLookup, editablePageCount, fieldPlacer, requireExpected
 type Shared = { access: AsyncAccess; changed: () => void };
 type DateLocale = (() => string) | undefined;
 
-function draftUpdater({ access, changed, inspect, dateLocale, imageLimits }: Shared & {
-  inspect: ReturnType<typeof createInspectionLookup>; dateLocale: DateLocale; imageLimits?: PdfSigningImageLimits | undefined;
+function draftUpdater({ access, changed, inspect, dateLocale, imageLimits, maxFields }: Shared & {
+  inspect: ReturnType<typeof createInspectionLookup>; dateLocale: DateLocale; imageLimits?: PdfSigningImageLimits | undefined; maxFields?: number | undefined;
 }): PdfSigningBridge['update'] {
   return async ({ id, revision, change }) => {
     await access.sourcePdf(id);
@@ -23,17 +23,17 @@ function draftUpdater({ access, changed, inspect, dateLocale, imageLimits }: Sha
     await access.sourcePdf(id);
     const saved = await access.saved();
     const current = await access.requireRevision(id, revision);
-    const result = await access.write(id, revision, updatedDraft({ current, change, saved, locale: dateLocale?.(), imageLimits }));
+    const result = await access.write(id, revision, updatedDraft({ current, change, saved, locale: dateLocale?.(), imageLimits, maxFields }));
     changed();
     return result;
   };
 }
 
-function batchPlanner(access: AsyncAccess, dateLocale: DateLocale, imageLimits?: PdfSigningImageLimits): AsyncPdfSigningService['planBatch'] {
+function batchPlanner(access: AsyncAccess, dateLocale: DateLocale, imageLimits?: PdfSigningImageLimits, maxFields?: number): AsyncPdfSigningService['planBatch'] {
   return async ({ id, revision, batch, expectedAppearance }) => {
     await access.sourcePdf(id);
     const saved = requireExpectedSignature(await access.saved(), expectedAppearance);
-    return planSigningBatch(await access.requireRevision(id, revision), saved, batch, new Date().toISOString(), dateLocale?.(), imageLimits);
+    return planSigningBatch(await access.requireRevision(id, revision), saved, batch, new Date().toISOString(), dateLocale?.(), imageLimits, maxFields);
   };
 }
 
@@ -102,15 +102,15 @@ function draftRestarter({ access, changed, forgetRemoved }: Shared & { forgetRem
   };
 }
 
-export function createAsyncPdfSigning({ scope, store, source, api, changed, dateLocale, imageLimits }: {
-  scope: PdfSigningScope; store: AsyncPdfSigningStore; source: PdfSigningSource; api: PdfApi; changed: () => void; dateLocale?: DateLocale; imageLimits?: PdfSigningImageLimits | undefined;
+export function createAsyncPdfSigning({ scope, store, source, api, changed, dateLocale, imageLimits, maxFields }: {
+  scope: PdfSigningScope; store: AsyncPdfSigningStore; source: PdfSigningSource; api: PdfApi; changed: () => void; dateLocale?: DateLocale; imageLimits?: PdfSigningImageLimits | undefined; maxFields?: number | undefined;
 }): AsyncPdfSigningService {
   const access = createAsyncAccess({ scope, store, source });
   const read = access.file;
   const inspect = createInspectionLookup(api, read);
   const blanks = createBlankCache();
   const finish = asyncFinisher({ scope, store, access, api, changed });
-  const plan = batchPlanner(access, dateLocale, imageLimits);
+  const plan = batchPlanner(access, dateLocale, imageLimits, maxFields);
   const { forgetRemoved, ...removal } = removableFields({ access, changed });
   return {
     inspect,
@@ -130,7 +130,7 @@ export function createAsyncPdfSigning({ scope, store, source, api, changed, date
     blank: blanks.read, placeFields: fieldPlacer(api, read), ...removal,
     newDraft: draftRestarter({ access, changed, forgetRemoved }),
     planBatch: plan,
-    update: draftUpdater({ access, changed, inspect, dateLocale, imageLimits }),
+    update: draftUpdater({ access, changed, inspect, dateLocale, imageLimits, maxFields }),
     applyBatch: batchApplier({ access, changed, plan }),
     finishBatch: (input, actor, authorize, signal) => finish(input, actor, signal, {
       batch: input.batch, authorize, plan: async () => (await plan(input)).draft,
