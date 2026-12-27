@@ -34,6 +34,16 @@ function fixture() {
 }
 
 describe("media generation execution", () => {
+  it("marks billable generation for approval and denies it when the host switches it off", async () => {
+    const { deps, registration, catalogInput, ctx } = fixture();
+    const request = { ...ctx({ prompt: "A landscape" }), tool: registration.descriptor };
+    expect(registration.descriptor).toMatchObject({ requiresConfirmation: true, sideEffects: "spends-money" });
+    expect(await registration.policy.authorize(request)).toBe("allow");
+    const [disabled] = buildMediaGenerationRegistrations({ catalogInput, deps: { ...deps, mediaGenerationEnabled: false } });
+    expect(await disabled!.policy.authorize(request)).toBe("deny");
+    expect(deps.providers.generateImage).not.toHaveBeenCalled();
+  });
+
   it.each([
     { state: "absent", description: undefined, expected: {} },
     { state: "cleared", description: "", expected: { description: "" } },

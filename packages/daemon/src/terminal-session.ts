@@ -353,7 +353,8 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
       scopeContext: { workspaceId: settings.workspaceId, principalId: principal.id } });
     return behavior.allowTerminalTool;
   };
-  const policy = optionalArgs.policy ?? { authorize: async ({ principal }) => await enabled({ principal }) ? 'allow' : 'deny' } satisfies ToolPolicy;
+  const userPolicy: ToolPolicy = { authorize: async ({ principal }) => await enabled({ principal }) ? 'allow' : 'deny' };
+  const policy = optionalArgs.policy ?? (settings ? userPolicy : denyAllTerminalCreatePolicy);
   const descriptorExtras = withoutUndefined({ source: { requiresConfirmation, timeoutMs } });
 
   return {

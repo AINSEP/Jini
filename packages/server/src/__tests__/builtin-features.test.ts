@@ -293,10 +293,11 @@ describe('toolCatalog', () => {
         await expectStockDecision({ delegated, id, requireReadOnly });
       }
     }
-    for (const [query, expected] of [['database', 'daemon.db.inspect'], ['terminal', 'terminal.create']]) {
-      const searched = await (await fetch(`${url}/api/tools/search?q=${query}`)).json() as { hits: Array<{ id: string }> };
-      expect(searched.hits.map(({ id }) => id)).toContain(expected);
-    }
+    const database = await (await fetch(`${url}/api/tools/search?q=database`)).json() as { hits: Array<{ id: string }> };
+    expect(database.hits.map(({ id }) => id)).toContain('daemon.db.inspect');
+    const terminal = await (await fetch(`${url}/api/tools/search?q=terminal`)).json() as { hits: Array<{ id: string }> };
+    expect(terminal.hits.map(({ id }) => id)).not.toContain('terminal.create');
+    expect((await fetch(`${url}/api/tools/terminal.create`)).status).toBe(404);
   });
 
   it('publishes validated examples for the stock daemon commands, without granting the shell', async () => {

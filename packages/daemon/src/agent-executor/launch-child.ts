@@ -238,7 +238,7 @@ function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn
 async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
   if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported' || asksOverAcp(staged, turn)) return;
   // Staging found personal servers but no hook to enforce their approval requirements.
-  if (staged.prepared.admitted.input.approvals === 'unattended' && staged.personalServers?.size) {
+  if (staged.prepared.admitted.input.approvals === 'unattended' && staged.personalServers?.length) {
     throw new Error('The agent could not start with an approval hook for personal tools in this unattended run.');
   }
   const { input: { runId }, def } = staged.prepared.admitted;
