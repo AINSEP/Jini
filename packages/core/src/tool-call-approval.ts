@@ -98,7 +98,7 @@ function sendsMoneyAt(parts: readonly string[], index: number): boolean {
 }
 
 function spendsAt(parts: readonly string[], index: number): boolean {
-  // Sending funds moves money even when the text uses a delivery verb.
+  // Sending money is a payment; sending a message only uses the delivery rule.
   if (sendsMoneyAt(parts, index)) return true;
   // An order can also be the object of a lookup or edit.
   const preceding = parts[index - 1]!;
@@ -113,14 +113,14 @@ function spendsAt(parts: readonly string[], index: number): boolean {
 }
 
 function generatesMediaAt(parts: readonly string[], index: number): boolean {
-  // Media generation uses the monetary rule by name. Report generation does not.
+  // Only media generation is a paid action by name; report generation is an ordinary call.
   return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 
 function postsAt(parts: readonly string[], index: number): boolean {
   const part = parts[index];
   if (part === "publish") return true;
-  // In a draft or an edit, "post" describes the object being edited.
+  // In update_post, post names the object being edited. A compound action can still send.
   return part === "post" && !parts.includes("draft") && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 

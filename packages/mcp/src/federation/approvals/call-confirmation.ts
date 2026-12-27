@@ -54,7 +54,7 @@ function confirmationAlternatives({ request, messages, offers }: {
 }): NonNullable<FederatedConfirmationSpec["alternatives"]> {
   const alternatives: NonNullable<FederatedConfirmationSpec["alternatives"]>[number][] = [];
   // Permanent deletion always needs this call's explicit answer, even if a host asks for scopes.
-  // Fresh approval requests also disallow remembered scopes.
+  // Payments and unreadable actions also need a fresh answer.
   if (!request.destructive && !request.requiresFreshApproval && request.writeShapedInputs.length === 0) {
     if (offers.offerChat) alternatives.push({ id: "allow-chat", label: messages.allowChatLabel, choice: "chat" });
     if (offers.offerAlways) alternatives.push({ id: "allow-always", label: messages.allowAlwaysLabel, choice: "always" });

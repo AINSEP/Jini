@@ -144,6 +144,14 @@ test.each([
   assert.equal(result.session.calls.length, asks ? 0 : 1);
 });
 
+test("an outside executor still asks when its nested action cannot be read", async () => {
+  let deep: Record<string, unknown> = { action: "get_record" };
+  for (let depth = 0; depth < 8; depth++) deep = { next: deep };
+  const result = await run("execute_tool", deep, { readOnlyHint: true }, true, undefined, false);
+  assert.deepEqual(result.cards, ["execute_tool"]);
+  assert.deepEqual(result.session.calls, []);
+});
+
 test("a noun-only outside tool keeps its existing direct behavior", async () => {
   const result = await run("repayment_schedule", {}, undefined, true, undefined, false);
   assert.deepEqual(result.cards, []);

@@ -264,7 +264,7 @@ function configuredPayment(spends: FederatedMcpConnectionConfig["spends"], remot
 function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
   spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
 }): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
-  // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
+  // Payment metadata is operator-owned and applies even if the server calls the tool read-only.
   if (configuredPayment(spends, remoteName)) return { sideEffects: 'spends-money' };
   if (readOnly) return { readOnly: true };
   // Unverified writes stay visible and require a payment approval when invoked unattended.
@@ -499,6 +499,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
+    // A previous answer cannot authorize another payment or an unreadable nested action.
     ...(freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
