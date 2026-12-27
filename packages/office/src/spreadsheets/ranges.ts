@@ -7,7 +7,7 @@ import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, repaint, type FormatPatch } from './layout.js';
 import { applyGridChanges, capturedCharts } from './grid-changes.js';
 import { applyFeaturePatch } from './feature-patches.js';
-import { deleteSpan } from './delete-span.js';
+import { captureNamedRangeDeletions, deleteSpan } from './delete-span.js';
 import { applyBorders, copyRange, fillRange } from './arrange-patches.js';
 import { chartAt } from './feature-patches.js';
 
@@ -305,7 +305,8 @@ function applyPatch(next: WorkbookContent, patch: CellPatch, options: WorkbookPa
 
 function captureNative(next: WorkbookContent, { grid, spans }: Extract<SheetPatch, { op: 'sheet.capture' }>) {
   const previous = next.workbook;
-  const workbook = captureWorkbook(grid, previous.format);
+  const savedGrid = previous.format === 'xlsx' ? captureNamedRangeDeletions(grid, previous.grid, spans) : grid;
+  const workbook = captureWorkbook(savedGrid, previous.format);
   next.charts = capturedCharts(next.charts, spans ?? [], previous, workbook);
   next.workbook = workbook;
   return next;

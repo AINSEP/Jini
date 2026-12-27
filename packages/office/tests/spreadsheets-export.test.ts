@@ -36,6 +36,22 @@ async function exported(patches: SheetPatch[]) {
   return { bytes, workbook, port };
 }
 
+async function editImportedWorkbook(source: ExcelJS.Workbook, patches: SheetPatch[]) {
+  const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
+    encode: encodeWorkbook(processor), sheets: createSheets({ codec: createNodeSheetCodec(processor), analysis: {} as never }),
+  });
+  let { revision } = await port.importFile({ ref, file: {
+    name: 'Budget.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    bytes: new Uint8Array(await source.xlsx.writeBuffer()),
+  } });
+  for (const patch of patches) ({ revision } = await port.edit({ ref, expectedRevision: revision, patch }));
+  const saved = await port.open({ ref });
+  const workbook = new ExcelJS.Workbook();
+  const { bytes } = await port.export({ ref, format: 'xlsx', expectedRevision: revision });
+  await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+  return { port, saved, workbook };
+}
+
 /** Every XML part must parse, or a spreadsheet program refuses the whole file. */
 async function xmlParts(bytes: Uint8Array) {
   const zip = await JSZip.loadAsync(bytes);
@@ -99,6 +115,30 @@ describe('XLSX export of the new formatting', () => {
     const archive = workbook.getWorksheet('Archive')!;
     expect(archive.getCell('A1').value).toBe(5);
     expect(archive.model).toMatchObject({ sheetProtection: undefined });
+  });
+
+  it('moves imported defined names with deleted rows and columns', async () => {
+    const source = new ExcelJS.Workbook();
+    source.addWorksheet('Budget').getCell('B5').value = 'named data';
+    source.addWorksheet('Other').getCell('C5').value = 'untouched data';
+    source.definedNames.add('Budget!$B$5', 'BudgetCell');
+    source.definedNames.add('Budget!$B$1:$B$5', 'BudgetRange');
+    source.definedNames.add('Other!$C$5', 'OtherCell');
+    const { port, saved, workbook } = await editImportedWorkbook(source, [
+      { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:2' },
+      { op: 'sheet.delete_columns', sheet: 'Budget', columns: 'A:A' },
+    ]);
+    expect(workbook.getWorksheet('Budget')!.getCell('A3').value).toBe('named data');
+    expect(workbook.definedNames.getRanges('BudgetCell').ranges).toEqual(['Budget!$A$3']);
+    expect(workbook.definedNames.getRanges('BudgetRange').ranges).toEqual(['Budget!$A$1:$A$3']);
+    expect(workbook.definedNames.getRanges('OtherCell').ranges).toEqual(['Other!$C$5']);
+    // A full editor capture may omit template-specific metadata.
+    const { custom: _custom, ...grid } = JSON.parse(saved.workbook.grid!);
+    const captured = await port.edit({ ref, expectedRevision: saved.revision, patch: { op: 'sheet.capture', grid: JSON.stringify(grid) } });
+    const { bytes } = await port.export({ ref, format: 'xlsx', expectedRevision: captured.revision });
+    const reopened = new ExcelJS.Workbook();
+    await reopened.xlsx.load(new Uint8Array(bytes).buffer);
+    expect(reopened.definedNames.getRanges('BudgetCell').ranges).toEqual(['Budget!$A$3']);
   });
 
   it('writes borders, text angle, tab color and hidden tabs, and reads them back', async () => {

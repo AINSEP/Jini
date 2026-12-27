@@ -1,4 +1,5 @@
 import { OfficeError } from '../core/errors.js';
+import { namedRangeDeletions } from './delete-span.js';
 import ExcelJS from 'exceljs';
 import type { CellValue, Worksheet as ExcelSheet } from 'exceljs';
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
@@ -7,6 +8,7 @@ import { fitTabName, idFor, initialWorkbook, type NumberFormat } from './workboo
 import { sheetLimits } from './limits.js';
 import { applySheetFeatures, importFeatures } from './xlsx-features.js';
 import { parsePoint } from './references.js';
+import { applyNamedRangeDeletions } from './xlsx-names.js';
 import { importSizes, importStyles, prepareLayout } from './xlsx-layout.js';
 import type { SheetCell, SheetDocument, SheetEdit, SheetValue } from './ports.js';
 
@@ -235,6 +237,7 @@ function exportTargets(workbook: ExcelJS.Workbook, sheets: ExportSheets, grid: E
   const stable = sheets.map(({ name }) => byId.get(ids.get(name) ?? ''));
   const claimed = new Set(stable);
   const targets = sheets.map(({ name }, index) => stable[index] ?? originalByName(workbook, name, ids.get(name), claimed));
+  applyNamedRangeDeletions({ workbook, targets, sheets, ids }, namedRangeDeletions(grid));
   for (const sheet of originals) {
     if (!targets.includes(sheet)) workbook.removeWorksheet(sheet.id);
   }
