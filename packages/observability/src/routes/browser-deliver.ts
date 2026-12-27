@@ -121,9 +121,11 @@ function deliverTimed(ports: BrowserDeliveryPorts, event: TimedBrowserEvent & { 
 async function deliverError({ observability, errorOrigin, testRun }: BrowserDeliveryPorts, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
   const { operation, attributes, level, incidentId } = event.context;
   const errorId = incidentId ?? newErrorId();
-  const activity = Object.fromEntries((event.activity ?? []).map(({ kind, label, ageMs }, index) => [
-    `activity.${index + 1}`, `${kind} ${label} (${ageMs} ms before)`,
-  ]));
+  // Keep catalog labels and measurements separate so each passes attribute admission.
+  const activity = Object.fromEntries((event.activity ?? []).flatMap(({ kind, label, ageMs }, index) => {
+    const key = `activity.${index + 1}`;
+    return [[`${key}.kind`, kind], [`${key}.label`, label], [`${key}.age_ms`, ageMs]];
+  }));
   const saved = { ...attributes, ...activity, ...(event.error.causesCut ? { 'error.causes_cut': 'true' } : {}) };
   // A page can send any ID, so its report never replaces what is already saved under one.
   const admitted = await observability.reportError({
