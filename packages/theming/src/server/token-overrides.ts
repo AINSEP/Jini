@@ -2,7 +2,8 @@ import type { ThemeTokenOverrides, TokenOverrides } from '../appearance.js';
 import { utf8Bytes, validThemeToken, validThemeTokenName, type ThemeCssOptions } from '../css.js';
 import { asRecord, type Scheme } from '../manifest.js';
 import { resolveThemePackageLimits } from '../package-limits.js';
-import { refuse, themeExists, type Stored, type StoreContext } from './storage.js';
+import type { Stored, StoreContext } from './storage.js';
+import { refuse, themeExists } from './storage-rules.js';
 
 const schemes = ['light', 'dark'] as const;
 
