@@ -1,8 +1,8 @@
 import { EventEmitter, once } from 'node:events';
 import { createConnection, createServer } from 'node:net';
 import { PassThrough } from 'node:stream';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, promises as fsPromises, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -258,6 +258,45 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
       expect(await reported(f, second)).toContain('native_delete_approval_unsupported');
       f.children[1]!.child.emit('close', 0, null);
     }
+  });
+
+  it('shows the delete card on Windows, with the live session in a private directory', async () => {
+    const actual = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    onTestFinished(() => { Object.defineProperty(process, 'platform', { value: actual }); });
+    const requestApproval = vi.fn(async () => ({ approved: false as const, reason: 'Keep it' }));
+    const f = fixture({ approvals: { nativeDeleteApproval: { requestApproval } } });
+    // The Windows profile, so the directory has a Windows name. Here it is a single folder in the cwd.
+    const scratch = 'C:\\Users\\owner\\AppData\\Local\\Temp\\jini-Abc123';
+    const profile = homedir();
+    const realpath = fsPromises.realpath.bind(fsPromises);
+    const create = fsPromises.mkdtemp.bind(fsPromises);
+    const allocate = vi.spyOn(fsPromises, 'mkdtemp').mockImplementation((async (prefix: string) => {
+      if (!prefix.startsWith('C:')) return create(prefix);
+      mkdirSync(scratch, { mode: 0o700 });
+      return scratch;
+    }) as typeof fsPromises.mkdtemp);
+    const canonical = vi.spyOn(fsPromises, 'realpath').mockImplementation((async (path: string) =>
+      path === profile ? 'C:\\Users\\owner' : String(path).startsWith('C:') ? String(path) : realpath(path)) as typeof fsPromises.realpath);
+    onTestFinished(() => { allocate.mockRestore(); canonical.mockRestore(); rmSync(scratch, { force: true, recursive: true }); });
+    const { run } = await f.lifecycle.start({ contextRef: 'windows' });
+    await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'work' }, {
+      filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false },
+    });
+    const child = f.children[0]!;
+    expect(child.scratch).toBe(scratch);
+    expect(child.args).toContain('--replay-user-messages');
+    expect(existsSync(child.marker)).toBe(false);
+    child.replay();
+    expect(existsSync(child.marker)).toBe(true);
+    child.send({ type: 'control_request', request_id: 'remove', request: { subtype: 'hook_callback', callback_id: 'owner-turn',
+      input: { tool_name: 'Bash', tool_input: { command: 'rm file' } } } });
+    await vi.waitFor(() => expect(requestApproval).toHaveBeenCalledOnce());
+    child.answer('done');
+    child.result();
+    await f.lifecycle.waitForTerminal({ runId: run.id });
+    await f.shutdown();
+    await vi.waitFor(() => expect(existsSync(scratch)).toBe(false));
   });
 
   it.each(['app', 'inherit-user'] as const)('applies %s CLI isolation to the live child and its SDK MCP set', async cliIsolation => {
