@@ -10,6 +10,7 @@ import { assetImage, type EditorImageSource } from './images.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { SimpleMenus, SimpleToolbar } from './simple-controls.js';
 import { ToolMenu } from './tool-primitives.js';
+import { EndCaret, documentContent, documentHTML } from './end-caret.js';
 
 import { Columns, Comment, Contents, defaultPage, Footnote, Highlight, PageBreak, PageProperties, PageRegion, ParagraphOptions, Subscript, Superscript } from './word-extensions.js';
 import { PageTools } from './word-tools.js';
@@ -145,8 +146,8 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
   const revision = useRef<number | undefined>(undefined);
   const editor = hooks.useEditor({
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) || allowLocalLink?.(href) === true } }),
-      Typeface, ParagraphOptions, Subscript, Superscript, Highlight, PageBreak, Columns, PageProperties, PageRegion, Footnote, Contents, Comment, TableKit, TaskList, TaskItem.configure({ nested: true }),
+      StarterKit.configure({ trailingNode: false, link: { openOnClick: false, isAllowedUri: (href) => safeLink({ href }) || allowLocalLink?.(href) === true } }),
+      EndCaret, Typeface, ParagraphOptions, Subscript, Superscript, Highlight, PageBreak, Columns, PageProperties, PageRegion, Footnote, Contents, Comment, TableKit, TaskList, TaskItem.configure({ nested: true }),
       assetImage({ resolve: async (input) => source.current?.resolve(input), embedded: true }),
     ],
     content: html, immediatelyRender: false, editable: !readOnly,
@@ -160,14 +161,19 @@ export function WordProcessor({ html, label, readOnly, imageSource, Glyph, handl
     },
     onTransaction: ({ transaction }) => { // Only document transactions change the write precondition.
       if (transaction.docChanged) revision.current = nextRevision(); },
-    onUpdate: ({ editor: live }) => onChange(live.getHTML()),
+    onUpdate: ({ editor: live, transaction }) => {
+      // Focus and selection can initialize the caret.
+      if (!transaction.docChanged) return;
+      const next = documentHTML(live.state.doc);
+      if (next !== documentHTML(transaction.before)) onChange(next);
+    },
     onSelectionUpdate: ({ editor: live }) => {
       if (live.view.hasFocus()) onSelection(selectedText(live));
     },
   });
   useEffect(() => {
     // A host echo of the current edit must not create a second transaction.
-    if (!editor || editor.getHTML() === html) return;
+    if (!editor || documentHTML(editor.state.doc) === html) return;
     editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false).setMeta('preventUpdate', true)
       .replaceWith(0, editor.state.doc.content.size, createDocument(html, editor.schema).content));
   }, [editor, html]);
@@ -215,12 +221,13 @@ function useDocumentHandle(handle: Ref<WordProcessorHandle | null> | undefined, 
   useImperativeHandle<WordProcessorHandle | null, WordProcessorHandle | null>(handle, () => !editor ? null : ({
     read: () => {
       revision.current ??= nextRevision();
-      return { html: editor.getHTML(), revision: revision.current, selection: selectedText(editor) };
+      return { html: documentHTML(editor.state.doc), revision: revision.current, selection: selectedText(editor) };
     },
     update: (expected, html) => {
       // Refuse updates addressed to a replaced, closed, or read-only editor.
       if (!editor.isEditable || editor.isDestroyed || revision.current !== expected) return false;
-      const { doc, tr } = editor.state;
+      const { tr } = editor.state;
+      const doc = tr.doc.copy(documentContent(tr.doc));
       const next = createDocument(html, editor.schema);
       if (doc.eq(next)) return true;
       const { start, tail } = unchangedDocumentBlocks(doc, next);

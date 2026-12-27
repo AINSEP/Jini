@@ -1,4 +1,5 @@
 import { createRef } from 'react';
+import type { Editor } from '@tiptap/react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RichTextEditor, WordProcessor, type WordProcessorHandle } from './index.js';
@@ -187,4 +188,65 @@ describe('document editor', () => {
     expect(handle.current!.update(handle.current!.read().revision, '<p>Blocked</p>')).toBe(false);
     expect(handle.current!.read().html).toBe('<p>Second</p>');
   });
+});
+
+
+function liveEditor(label: string) {
+  return (screen.getByRole('textbox', { name: label }) as HTMLElement & { editor: Editor }).editor;
+}
+
+it('keeps a final block stable when HTML is opened, focused, or replaced', async () => {
+  stubResizeObserver();
+  const handle = createRef<WordProcessorHandle>();
+  const onChange = vi.fn();
+  const props = { label: 'Draft', handle, Glyph: () => null, onChange, onSelection: vi.fn() };
+  const block = '<pre><code>sample</code></pre>';
+  const view = render(<WordProcessor {...props} html={block} />);
+  await waitFor(() => expect(liveEditor('Draft').isInitialized).toBe(true));
+  expect(handle.current!.read().html).toBe(block);
+  expect(onChange).not.toHaveBeenCalled();
+
+  const editor = liveEditor('Draft');
+  await act(async () => {
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(3);
+    editor.view.dom.blur();
+  });
+  expect(onChange).not.toHaveBeenCalled();
+
+  const updated = `<p>Replacement</p>${block}`;
+  view.rerender(<WordProcessor {...props} html={updated} />);
+  expect(handle.current!.read().html).toBe(updated);
+  expect(onChange).not.toHaveBeenCalled();
+
+  await act(async () => editor.view.dispatch(editor.state.tr.insertText('!', 12)));
+  expect(onChange.mock.calls).toEqual([[`<p>Replacement!</p>${block}`]]);
+  await act(async () => {
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+    editor.view.dispatch(editor.state.tr.insertText('After'));
+  });
+  expect(onChange.mock.lastCall).toEqual([`<p>Replacement!</p>${block}<p>After</p>`]);
+  expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a final Markdown heading silent through focus and selection and reports typing below it', async () => {
+  const onChange = vi.fn();
+  render(<RichTextEditor initialMarkdown="# Heading" onChange={onChange} />);
+  const heading = await screen.findByRole('heading', { name: 'Heading' });
+  expect(heading).toBeVisible();
+  const editor = liveEditor('Document content');
+  await act(async () => {
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(3);
+    editor.view.dom.blur();
+  });
+  expect(onChange).not.toHaveBeenCalled();
+
+  await act(async () => {
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+    editor.view.dispatch(editor.state.tr.insertText('After'));
+  });
+  expect(onChange.mock.calls).toEqual([[{ markdown: '# Heading\n\nAfter' }]]);
 });
