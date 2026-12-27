@@ -195,7 +195,7 @@ export function createDocCommands(host: DocCommandHost) {
   return { read, edit, undo, save, export: exportDocument, ...(host.readImage && { insertImage }) };
 }
 
-/** Prepend a granted HTTPS image through the host's authorized byte reader. */
+/** Install the optional image command without adding it to hosts that cannot open picture references. */
 export function registerDocImageCommand({ host, registry, policy }: { host: DocCommandHost; registry: ToolRegistry; policy: ToolPolicy }) {
   const { insertImage } = createDocCommands(host);
   if (!insertImage) return;
