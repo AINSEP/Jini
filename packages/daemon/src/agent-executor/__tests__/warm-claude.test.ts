@@ -14,6 +14,7 @@ import { createAgentExecutor } from '../index.js';
 import type { CreateAgentExecutorOptions } from '../contracts.js';
 import type { PeerInboxPort } from '../live-chat/ports.js';
 import type { WarmClaudeOptions } from '../warm-claude.js';
+import { shimArgv } from './shim-argv.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 
@@ -59,16 +60,18 @@ function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions
   return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false }: {
+function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false }: {
   approvals?: Pick<CreateAgentExecutorOptions, 'nativeDeleteApproval' | 'personalToolApproval'>;
   /** The user's `allowDeleteWithoutApproval` switch. Absent: the host reads no behavior settings. */
   allowUnheldDeletes?: boolean | undefined; noScratch?: boolean;
   supported?: boolean; serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user'; stdio?: boolean;
+  /** `claude.cmd` is an npm install on Windows: the host plans `cmd.exe` around it. */
+  launcher?: 'claude' | 'claude.cmd';
 } = {}) {
   let failSpawn = spawnError;
   let failLiveSpawn: Error | undefined;
   const site = realpathSync(mkdtempSync(join(tmpdir(), 'warm-site-')));
-  const executable = join(site, 'claude');
+  const executable = join(site, launcher);
   writeFileSync(executable, 'fixture');
   if (projectServers) writeFileSync(join(site, '.mcp.json'), JSON.stringify({ mcpServers: projectServers }));
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
@@ -79,7 +82,11 @@ function fixture({ approvals, allowUnheldDeletes, noScratch = false, supported =
   const holds = new Set<number>();
   const timers = new Map<() => void, number>();
   let now = 0;
-  const runtime = runtimeFixture({ spawn: (_command, args, options) => {
+  const shim = launcher === 'claude.cmd';
+  const runtime = runtimeFixture({ ...(shim ? { platform: 'win32' as const } : {}), spawn: (command, spawned, options) => {
+    // Behind a shim the CLI sees what cmd.exe and the shim forward, not what was spawned.
+    const args = shim ? shimArgv(spawned).slice(1) : spawned;
+    if (shim) expect([command, options.windowsVerbatimArguments, shimArgv(spawned)[0]]).toEqual(['cmd.exe', true, executable]);
     if (failSpawn) throw failSpawn;
     if (failLiveSpawn && args.includes('--replay-user-messages')) throw failLiveSpawn;
     const f = processFixture({ args, env: options.env!, pid: children.length + 100, serverErrors });
@@ -146,10 +153,10 @@ function fixture({ approvals, allowUnheldDeletes, noScratch = false, supported =
 const peer = { type: 'user', uuid: 'external', isReplay: true, origin: { kind: 'peer', name: 'terminal', body: 'hello' }, message: { content: 'envelope' } };
 
 describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions', () => {
-  it('holds delegated browser and shell requests even without a conversation', async () => {
+  it.each(['claude', 'claude.cmd'] as const)('holds delegated browser and shell requests even without a conversation (%s)', async launcher => {
     const approve = vi.fn(async () => ({ approved: false as const, reason: 'Stop here' }));
     const requestApproval = vi.fn(async () => ({ approved: true }));
-    const f = fixture({ cliIsolation: 'inherit-user', approvals: {
+    const f = fixture({ launcher, cliIsolation: 'inherit-user', approvals: {
       personalToolApproval: { approve }, nativeDeleteApproval: { requestApproval },
     } });
     const { run } = await f.lifecycle.start({ contextRef: 'single' });
@@ -206,6 +213,18 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     expect(events).toContain('Let the AI delete without asking when the delete approval card cannot be shown');
   });
 
+  it('refuses a browser run behind a .cmd shim that cannot hold actions for approval', async () => {
+    const approve = vi.fn(async () => ({ approved: true as const }));
+    const f = fixture({ launcher: 'claude.cmd', cliIsolation: 'inherit-user', supported: false, approvals: { personalToolApproval: { approve } } });
+    const { run } = await f.lifecycle.start({ contextRef: 'browser' });
+    await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'work' }, {
+      filesystemRoot: f.site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: false }, chromeIntegration: true,
+    }).catch(() => undefined);
+    expect((await f.lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+    expect(f.children).toEqual([]);
+    expect(await reported(f, run.id)).toContain('Native approval requires a working tool hook.');
+  });
+
   const noLiveSession = [
     ['the CLI lacks the needed flags', { supported: false }, false],
     ['there is no private temporary directory', { noScratch: true }, false],
@@ -260,12 +279,12 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     }
   });
 
-  it('shows the delete card on Windows, with the live session in a private directory', async () => {
+  it.each(['claude', 'claude.cmd'] as const)('shows the delete card on Windows, with the live session in a private directory (%s)', async launcher => {
     const actual = process.platform;
     Object.defineProperty(process, 'platform', { value: 'win32' });
     onTestFinished(() => { Object.defineProperty(process, 'platform', { value: actual }); });
     const requestApproval = vi.fn(async () => ({ approved: false as const, reason: 'Keep it' }));
-    const f = fixture({ approvals: { nativeDeleteApproval: { requestApproval } } });
+    const f = fixture({ launcher, approvals: { nativeDeleteApproval: { requestApproval } } });
     // The Windows profile, so the directory has a Windows name. Here it is a single folder in the cwd.
     const scratch = 'C:\\Users\\owner\\AppData\\Local\\Temp\\jini-Abc123';
     const profile = homedir();
@@ -286,6 +305,9 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     const child = f.children[0]!;
     expect(child.scratch).toBe(scratch);
     expect(child.args).toContain('--replay-user-messages');
+    const settings = JSON.parse(child.args[child.args.indexOf('--settings') + 1]!);
+    expect(settings.hooks.PreToolUse[0].hooks[0]).toMatchObject({ shell: 'powershell', onFailure: 'block',
+      command: expect.stringContaining("Test-Path -LiteralPath '" + scratch + "/owner-turn'") });
     expect(existsSync(child.marker)).toBe(false);
     child.replay();
     expect(existsSync(child.marker)).toBe(true);
