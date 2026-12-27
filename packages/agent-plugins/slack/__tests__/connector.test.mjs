@@ -158,3 +158,20 @@ test('reports the class of a send failure without its text', async () => {
   assert.deepEqual(await connector.deliver({ peer: { userId: 'U222', chatId: 'C100' }, text: 'hello', context: parent }),
     { kind: 'uncertain', errorClass: 'TypeError' });
 });
+
+test('reports permanent failure before sending with a malformed stored credential', async () => {
+  let requests = 0;
+  const [inspect, , deliver] = slackTools({
+    approvedTool: 'channel_deliver',
+    getConnector: () => createSlackConnector({
+      credential: '{',
+      fetch() { requests++; },
+    }),
+  });
+  const ctx = {};
+  const args = { peer: { userId: 'U222', chatId: 'C100' }, text: 'hello' };
+  await assert.rejects(inspect.handler({ args: {}, ctx }), /Enter /);
+  assert.deepEqual((await deliver.handler({ args, ctx })).structuredContent, { kind: 'permanent-failure' });
+  await assert.rejects(deliver.handler({ args, ctx }), /host approval/);
+  assert.equal(requests, 0);
+});
