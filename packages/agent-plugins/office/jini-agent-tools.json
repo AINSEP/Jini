@@ -855,10 +855,11 @@
       "metadata": {
         "title": "Page setup",
         "search": {
-          "keywords": "office document page setup header footer margins orientation paper",
+          "keywords": "office document doc page setup header footer margins orientation paper word text editor",
           "queries": [
-            "Make the page landscape",
-            "Add a footer that says Confidential"
+            "Make the document page landscape on A4",
+            "Add a footer that says Confidential to the document",
+            "Set narrow margins and a page header"
           ]
         }
       }
@@ -929,10 +930,11 @@
       "metadata": {
         "title": "Insert document element",
         "search": {
-          "keywords": "office document comment footnote table of contents page break",
+          "keywords": "office document doc comment footnote table of contents page break word text editor",
           "queries": [
-            "Comment on the second paragraph",
-            "Add a table of contents"
+            "Comment on a phrase in the document",
+            "Add a table of contents to the document",
+            "Insert a footnote and a page break"
           ]
         }
       }
@@ -1003,10 +1005,11 @@
       "metadata": {
         "title": "Remove document element",
         "search": {
-          "keywords": "office document delete comment resolve footnote remove table row column",
+          "keywords": "office document doc delete comment resolve footnote remove table row column word text editor",
           "queries": [
-            "Delete the second row of the table",
-            "Resolve the first comment"
+            "Delete the second row of the document table",
+            "Resolve the first document comment",
+            "Remove a footnote from the document"
           ]
         }
       }
@@ -1079,9 +1082,11 @@
       "metadata": {
         "title": "Edit document table",
         "search": {
-          "keywords": "office document table add row column merge split cells",
+          "keywords": "office document doc table add row column merge split cells word text editor",
           "queries": [
-            "Add a row to the first table"
+            "Add a row to the first table in the document",
+            "Merge these table cells in the document",
+            "Insert a column into the document table"
           ]
         }
       }
@@ -1133,9 +1138,11 @@
       "metadata": {
         "title": "Move document section",
         "search": {
-          "keywords": "office document reorder move section heading",
+          "keywords": "office document doc reorder move section heading word text editor",
           "queries": [
-            "Move the conclusion before section 2"
+            "Move the conclusion section before section 2",
+            "Reorder the document sections",
+            "Move this heading and its text to the end"
           ]
         }
       }
@@ -2268,9 +2275,11 @@
       "metadata": {
         "title": "Create (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet create",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet create",
           "queries": [
-            "create an Office spreadsheet."
+            "Create a new spreadsheet called Budget",
+            "Make an empty workbook for expenses",
+            "Start a blank spreadsheet"
           ]
         }
       }
@@ -2301,9 +2310,11 @@
       "metadata": {
         "title": "Open (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet open",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet open",
           "queries": [
-            "open an Office spreadsheet."
+            "Open the Budget spreadsheet in the editor",
+            "Show me the expenses workbook",
+            "Open that spreadsheet"
           ]
         }
       }
@@ -2348,9 +2359,11 @@
       "metadata": {
         "title": "Rename (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet rename",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet rename",
           "queries": [
-            "rename an Office spreadsheet."
+            "Rename the whole spreadsheet to 2027 Budget",
+            "Retitle this workbook",
+            "Change the spreadsheet file name"
           ]
         }
       }
@@ -2389,9 +2402,11 @@
       "metadata": {
         "title": "Duplicate (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet duplicate",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet duplicate",
           "queries": [
-            "duplicate an Office spreadsheet."
+            "Duplicate the whole spreadsheet file",
+            "Make a copy of the Budget workbook",
+            "Copy this entire spreadsheet"
           ]
         }
       }
@@ -2434,9 +2449,11 @@
       "metadata": {
         "title": "Trash (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet trash",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet trash",
           "queries": [
-            "trash an Office spreadsheet."
+            "Move the whole spreadsheet to the trash",
+            "Delete the old Budget workbook",
+            "Restore the spreadsheet from trash"
           ]
         }
       }
@@ -2485,9 +2502,11 @@
       "metadata": {
         "title": "Read range (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet read range",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet read range",
           "queries": [
-            "Read a workbook revision and its cells in an A1 range."
+            "Read cells A1 to D10 in the spreadsheet",
+            "What formatting and borders do these spreadsheet cells have",
+            "List the charts in this workbook"
           ]
         }
       }
@@ -2530,9 +2549,11 @@
       "metadata": {
         "title": "Undo (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet undo",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet undo",
           "queries": [
-            "Undo the latest spreadsheet edit."
+            "Undo the last spreadsheet edit",
+            "Revert my latest spreadsheet change",
+            "Undo that in the spreadsheet"
           ]
         }
       }
@@ -2621,9 +2642,11 @@
       "metadata": {
         "title": "Set range (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet set range",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet set range",
           "queries": [
-            "Write values and formulas to a range."
+            "Write these values into cells B2 to B5 of the spreadsheet",
+            "Put a SUM formula in cell C10",
+            "Update the spreadsheet cell values"
           ]
         }
       }
@@ -2717,9 +2740,11 @@
       "metadata": {
         "title": "Add rows (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet add rows",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet add rows",
           "queries": [
-            "Append rows to a worksheet."
+            "Append rows to the worksheet",
+            "Add these new records at the bottom of the sheet",
+            "Log another row in the spreadsheet"
           ]
         }
       }
@@ -2769,9 +2794,11 @@
       "metadata": {
         "title": "Add sheet (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet add sheet",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet add sheet",
           "queries": [
-            "Add a named worksheet tab."
+            "Add a new worksheet tab",
+            "Create a tab named Summary",
+            "Add another tab to the workbook"
           ]
         }
       }
@@ -2843,9 +2870,11 @@
       "metadata": {
         "title": "Add chart (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet add chart",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet add chart",
           "queries": [
-            "Plot adjacent columns as a chart: labels first, then one column per series."
+            "Make a bar chart from A1:C8",
+            "Add a pie chart to the spreadsheet",
+            "Plot these columns as a donut chart"
           ]
         }
       }
@@ -2922,9 +2951,11 @@
       "metadata": {
         "title": "Update chart (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet update chart",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet update chart",
           "queries": [
-            "Change the type, title or data range of a chart."
+            "Turn chart 1 into a line chart",
+            "Rename the chart title",
+            "Change which range the chart plots"
           ]
         }
       }
@@ -2993,9 +3024,11 @@
       "metadata": {
         "title": "Copy range (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet copy range",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet copy range",
           "queries": [
-            "Copy or move a range of cells with their formulas and formatting."
+            "Copy cells A1:C5 to E1",
+            "Move this block of cells to the Summary tab",
+            "Cut and paste the cell range elsewhere"
           ]
         }
       }
@@ -3054,9 +3087,11 @@
       "metadata": {
         "title": "Fill (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet fill",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet fill",
           "queries": [
-            "Extend a series or repeat cells, as dragging the fill handle does."
+            "Fill the formula down to B20",
+            "Continue the number series down the column",
+            "Autofill these cells to the right"
           ]
         }
       }
@@ -3315,9 +3350,11 @@
       "metadata": {
         "title": "Format (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet format",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet format",
           "queries": [
-            "Format, style, border, merge, size, hide or freeze cells, rows and columns."
+            "Put a border around cells A1:D4",
+            "Format column B as US dollars with two decimals",
+            "Rotate the header text and make it bold"
           ]
         }
       }
@@ -3394,9 +3431,11 @@
       "metadata": {
         "title": "Manage sheet (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet manage sheet",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet manage sheet",
           "queries": [
-            "Rename, reorder, copy, hide, show or color a worksheet tab."
+            "Hide the Notes tab",
+            "Color the Budget tab red",
+            "Duplicate the Sheet1 tab and rename it"
           ]
         }
       }
@@ -3446,9 +3485,11 @@
       "metadata": {
         "title": "Delete sheet (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet delete sheet",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet delete sheet",
           "queries": [
-            "Delete a worksheet tab."
+            "Delete the old worksheet tab",
+            "Remove the Draft tab",
+            "Delete Sheet2 from the workbook"
           ]
         }
       }
@@ -3504,9 +3545,11 @@
       "metadata": {
         "title": "Delete rows (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet delete rows",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet delete rows",
           "queries": [
-            "Delete whole rows from a worksheet."
+            "Delete rows 2 to 5 of the spreadsheet",
+            "Remove these whole rows from the sheet",
+            "Delete the empty rows"
           ]
         }
       }
@@ -3562,9 +3605,11 @@
       "metadata": {
         "title": "Delete columns (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet delete columns",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet delete columns",
           "queries": [
-            "Delete whole columns from a worksheet."
+            "Delete columns B to D of the spreadsheet",
+            "Remove the whole column C",
+            "Delete the extra columns"
           ]
         }
       }
@@ -3607,9 +3652,11 @@
       "metadata": {
         "title": "Recalc (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet recalc",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet recalc",
           "queries": [
-            "Recalculate workbook formulas."
+            "Recalculate the spreadsheet formulas",
+            "Refresh all formula results",
+            "Compute the workbook again"
           ]
         }
       }
@@ -3678,9 +3725,11 @@
       "metadata": {
         "title": "Insert rows (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet insert rows",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet insert rows",
           "queries": [
-            "Insert empty rows above or below a row."
+            "Insert two empty rows above row 3",
+            "Add a blank row in the middle of the sheet",
+            "Make room for rows below row 10"
           ]
         }
       }
@@ -3748,9 +3797,11 @@
       "metadata": {
         "title": "Insert columns (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet insert columns",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet insert columns",
           "queries": [
-            "Insert empty columns left or right of a column."
+            "Insert an empty column left of B",
+            "Add a blank column in the middle of the sheet",
+            "Insert two columns right of D"
           ]
         }
       }
@@ -3836,9 +3887,11 @@
       "metadata": {
         "title": "Sort range (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet sort range",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet sort range",
           "queries": [
-            "Sort the rows of a range by one or more columns."
+            "Sort A1:C20 by column B largest first",
+            "Sort the rows by region then by total",
+            "Order this data A to Z"
           ]
         }
       }
@@ -3905,9 +3958,11 @@
       "metadata": {
         "title": "Replace (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet replace",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet replace",
           "queries": [
-            "Find and replace typed cell values."
+            "Find and replace Acme with Apex in the spreadsheet",
+            "Change every 2026 cell value to 2027",
+            "Replace text across all worksheet tabs"
           ]
         }
       }
@@ -4138,9 +4193,11 @@
       "metadata": {
         "title": "Add rule (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet add rule",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet add rule",
           "queries": [
-            "Add a filter, conditional format, checkbox, drop-down or table to a range."
+            "Filter column B to show only Paid",
+            "Highlight cells over 100 in red with conditional formatting",
+            "Add a drop-down list to these cells"
           ]
         }
       }
@@ -4214,9 +4271,11 @@
       "metadata": {
         "title": "Annotate (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet annotate",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet annotate",
           "queries": [
-            "Add a link, note or comment to a cell."
+            "Leave a note on cell B2",
+            "Comment on the total cell",
+            "Add a hyperlink to a spreadsheet cell"
           ]
         }
       }
@@ -4287,9 +4346,11 @@
       "metadata": {
         "title": "Add image (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet add image",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet add image",
           "queries": [
-            "Place a picture on a worksheet."
+            "Place a picture on the worksheet",
+            "Insert my logo at cell E1",
+            "Add an image to the spreadsheet"
           ]
         }
       }
@@ -4363,9 +4424,11 @@
       "metadata": {
         "title": "Remove feature (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet remove feature",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet remove feature",
           "queries": [
-            "Remove a chart, filter, conditional format, validation rule, table, link, note, comment or picture."
+            "Remove the chart from the spreadsheet",
+            "Delete the note on cell B2",
+            "Turn off the filter in the sheet"
           ]
         }
       }
@@ -4417,9 +4480,11 @@
       "metadata": {
         "title": "Find (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet find",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet find",
           "queries": [
-            "Find cells whose value or formula contains some text."
+            "Which cells contain Acme",
+            "Search the spreadsheet for a value",
+            "Find the formula that uses VLOOKUP"
           ]
         }
       }
@@ -4462,9 +4527,11 @@
       "metadata": {
         "title": "Redo (spreadsheet)",
         "search": {
-          "keywords": "office spreadsheet workbook sheet redo",
+          "keywords": "office spreadsheet workbook worksheet cells rows columns sheet redo",
           "queries": [
-            "Redo the latest undone spreadsheet edit."
+            "Redo the spreadsheet edit I undid",
+            "Bring back the undone cell change",
+            "Redo that in the spreadsheet"
           ]
         }
       }
