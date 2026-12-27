@@ -4,7 +4,7 @@ import type { WorkbookSqlEngine } from './sql.js';
 import type { SheetCodec, SheetFormat, SheetValue, Worksheet } from './ports.js';
 import { sheetTable } from './table.js';
 
-type Source = { format: SheetFormat; bytes: Uint8Array };
+type Source = { format: SheetFormat; bytes: Uint8Array; limits?: SheetLimits | undefined };
 type Selection = Source & { sheet?: string | undefined };
 
 function chosenSheet({ sheets, name }: { sheets: Worksheet[]; name?: string | undefined }) {

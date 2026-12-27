@@ -177,16 +177,19 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
     }),
     undo: input => mutate(input, (tx, current) => undoRow(tx, current, limits)),
     redo: input => mutate(input, (tx, current) => redoRow(tx, current, limits)),
-    inspect: input => required(adapters.sheets, 'inspection').inspect(input),
-    query: input => required(adapters.sheets, 'analysis').query(input),
+    inspect: input => required(adapters.sheets, 'inspection').inspect({ ...input, limits: adapters.sheetLimits }),
+    query: input => required(adapters.sheets, 'analysis').query({ ...input, limits: adapters.sheetLimits }),
     importFile: async ({ ref, file }) => {
       const format = sheetFormat({ name: file.name, mime: file.mimeType });
       if (!format) throw new OfficeError('bad-format', 'Choose a CSV or XLSX spreadsheet.');
       const sheets = required(adapters.sheets, 'file');
       const bytes = file.bytes;
       checkLimit(limits, 'fileBytes', bytes.byteLength);
+      const gridBytes = adapters.sheetLimits?.gridBytes;
       const workbook = format === 'xlsx' && sheets.importWorkbook
-        ? await sheets.importWorkbook({ bytes, name: file.name, limits: adapters.sheetLimits })
+        ? await sheets.importWorkbook({ bytes, name: file.name, limits: adapters.sheetLimits,
+          // Earlier codecs take the grid budget through this dedicated option.
+          ...(gridBytes === undefined ? {} : { maxGridBytes: gridBytes }) })
         : { format, worksheets: await sheets.open({ format, bytes, limits: adapters.sheetLimits }) };
       return create({ ref, title: file.name, workbook }, file);
     },
