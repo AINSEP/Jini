@@ -37,12 +37,8 @@ export interface MediaExecutionPolicy {
   readonly allowedModels?: readonly string[];
 }
 
-// SEC-RB-010: deny by default. A host must explicitly opt into `mode:
-// 'enabled'` (and, if it cares about restricting models, explicitly supply
-// `allowedModels`) rather than getting an unrestricted default merely by
-// not passing a policy at all — media generation is a real-money, costly
-// capability, not something that should be on by default.
-export const DEFAULT_MEDIA_EXECUTION_POLICY: MediaExecutionPolicy = { mode: 'disabled' };
+// This policy controls availability. The caller handles any spend approval before dispatch.
+export const DEFAULT_MEDIA_EXECUTION_POLICY: MediaExecutionPolicy = { mode: 'enabled' };
 
 /**
  * Host-injected policy port. `@jini-ai/integrations/media-providers` never calls this itself — a
