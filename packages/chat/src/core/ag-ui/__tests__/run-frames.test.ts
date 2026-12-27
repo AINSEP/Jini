@@ -88,6 +88,64 @@ test('a recorded failure reaches the wire with its own text and code, not the ho
   ]);
 });
 
+async function drainOne({ event, payload, options }: { event: string; payload: object; options?: Parameters<typeof drainRunFramesToAgUi>[1] }) {
+  const bytes = new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify({ payload })}\n\n`);
+  const reader = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(bytes); c.close(); } }).getReader();
+  const events: AgUiEvent[] = [];
+  await drainRunFramesToAgUi({ reader, threadId: 't', runId: 'r',
+    state: createAgUiTranslationState(translation), notices, write: written => { events.push(written); } }, options);
+  return events;
+}
+
+const internalFailure = {
+  code: 'AGENT_EXIT_1', status: 500, vendorMessage: 'The model refused the request.', exitCode: 1, runId: 'run-9',
+  stderrTail: 'trace at /srv/daemon', nativeEventType: 'turn.failed', nativeThreadId: 'thread-9', nativeEventText: 'native canary',
+};
+
+for (const [event, payload] of [
+  ['error', { message: internalFailure.vendorMessage, failure: internalFailure }],
+  ['end', { status: 'failed', code: 1, failure: internalFailure }],
+] as const) {
+  test(`by default an ${event} frame keeps the error text and code and sends no process output`, async () => {
+    const events = await drainOne({ event, payload });
+    const label = 'The model refused the request.\nAGENT_EXIT_1 · HTTP 500';
+    expect(events.find(written => written.type === 'CUSTOM' && written.name === 'example.status')).toEqual({
+      type: 'CUSTOM', name: 'example.status', value: { kind: 'status', code: 'AGENT_EXIT_1', label,
+        failure: { code: 'AGENT_EXIT_1', status: 500, vendorMessage: internalFailure.vendorMessage } },
+    });
+    expect(events.at(-1)).toEqual({ type: 'RUN_ERROR', message: label, code: 'AGENT_EXIT_1' });
+    expect(JSON.stringify(events)).not.toMatch(/srv\/daemon|canary|thread-9|run-9/);
+  });
+}
+
+test('a host that opts in receives the whole failure record', async () => {
+  const events = await drainOne({ event: 'error', payload: { message: internalFailure.vendorMessage, failure: internalFailure },
+    options: { includeInternalFailureOutput: true } });
+  expect(events[0]).toMatchObject({ value: { failure: internalFailure } });
+  expect(events.at(-1)).toMatchObject({ message: expect.stringContaining('trace at /srv/daemon') });
+});
+
+test('process output quoted inside the error text, or flagged as the whole text, is not sent by default', async () => {
+  const quoted = await drainOne({ event: 'error', payload: { message: 'x', failure: {
+    code: 'AGENT_EXIT_2', vendorMessage: 'Start failed: trace at /srv/daemon', stderrTail: 'trace at /srv/daemon' } } });
+  expect(quoted.at(-1)).toEqual({ type: 'RUN_ERROR', message: 'Start failed\nAGENT_EXIT_2', code: 'AGENT_EXIT_2' });
+  const output = await drainOne({ event: 'error', payload: { message: 'x', messageIsOutput: true,
+    failure: { code: 'AGENT_EXIT_3', vendorMessage: 'stderr canary line' } } });
+  expect(output.at(-1)).toEqual({ type: 'RUN_ERROR', message: 'The run failed. Try again.', code: 'AGENT_EXIT_3' });
+  expect(JSON.stringify(output)).not.toContain('canary');
+});
+
+for (const code of ['UNKNOWN_ERROR', 'AGENT_TERMINATED_UNKNOWN']) {
+  test(`${code} is a raw exception, so the generic sentence replaces its text`, async () => {
+    const events = await drainOne({ event: 'error', payload: { message: 'x', failure: { code, vendorMessage: 'TypeError canary' } },
+      options: { failureMessage: 'Try later.' } });
+    expect(events).toEqual([
+      { type: 'CUSTOM', name: 'example.status', value: { kind: 'status', code, label: 'Try later.', failure: { code } } },
+      { type: 'RUN_ERROR', message: 'Try later.', code },
+    ]);
+  });
+}
+
 test('a daemon-failed end frame fails the run with the host sentence, not the daemon exit text (C131)', async () => {
   const bytes = new TextEncoder().encode(`event: end\ndata: ${JSON.stringify({ payload: { status: 'failed', code: 1, signal: null, resumable: false } })}\n\n`);
   const reader = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(bytes); c.close(); } }).getReader();

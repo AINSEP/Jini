@@ -8,6 +8,7 @@
  * The host emits RUN_STARTED and terminal RUN_FINISHED/RUN_ERROR outside this pure projection. */
 import { EventType, type AGUIEvent, type Interrupt } from '@ag-ui/core';
 import { InterruptSchema } from '@ag-ui/core/schemas';
+import { failureReason } from '@jini-ai/core/redaction';
 import { readSseFrames, readTerminalReason, translateRunFrame, type RunFrameCarry, type RunFrameOutcome, type RunNotices } from '../run-events/entry.js';
 import { confirmationInterrupt } from './resume.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -197,10 +198,44 @@ type PauseOn = (required: { event: AgUiEvent; cursor: string | undefined }, opti
 type Frame = { event: string; data: string; cursor?: string | undefined };
 type DrainStatus = "succeeded" | "failed" | "canceled";
 
+/** These codes say only that nobody classified the error, so its text is a raw exception. */
+const UNCLASSIFIED_CODES: ReadonlySet<string> = new Set(["UNKNOWN", "UNKNOWN_ERROR", "AGENT_TERMINATED_UNKNOWN"]);
+
+type FailureStatus = Extract<AgentEvent, { kind: "status" }> & { failure: NonNullable<Extract<AgentEvent, { kind: "status" }>["failure"]> };
+
+/** The part of a recorded failure any reader of the wire may see: an AG-UI client can be an
+ * anonymous visitor. Allow-listed, so a field added to the record later stays private. */
+function publicFailure(
+  { event, failureMessage, messageIsOutput }: { event: FailureStatus; failureMessage: string; messageIsOutput: boolean },
+  _optional = {},
+): AgentEvent {
+  const { code, status, vendorMessage, stderrTail, nativeEventText } = event.failure;
+  const unclassified = UNCLASSIFIED_CODES.has(code);
+  // Process output can also be quoted inside the message, or be the whole message.
+  const text = unclassified || messageIsOutput ? undefined
+    : [stderrTail, nativeEventText].reduce<string | undefined>(
+      (kept, internal) => internal && kept ? kept.replaceAll(internal, "").replace(/[\s:]+$/, "") : kept, vendorMessage);
+  const failure = { code, ...(status === undefined ? {} : { status }), ...(text ? { vendorMessage: text } : {}) };
+  const label = unclassified || (messageIsOutput && vendorMessage) ? failureMessage : failureReason({ failure });
+  return { kind: "status", code, label, failure };
+}
+
+function isFailureStatus(event: AgentEvent): event is FailureStatus {
+  return event.kind === "status" && event.failure !== undefined;
+}
+
+function readMessageIsOutput({ raw }: { raw: string }, _optional = {}): boolean {
+  try {
+    return (JSON.parse(raw) as { payload?: { messageIsOutput?: unknown } } | null)?.payload?.messageIsOutput === true;
+  } catch {
+    return false;
+  }
+}
+
 function frameEvent({ event, daemonError, failureMessage }: {
   event: AgentEvent; daemonError: boolean; failureMessage: string;
 }): AgentEvent {
-  // A failure record is redacted, coded evidence: show it. Bare daemon text stays off the wire.
+  // A failure record is coded evidence, already narrowed to its public part. Bare daemon text stays off the wire.
   if (!daemonError || event.kind !== "status" || event.failure) return event;
   return { kind: "status", label: failureMessage, ...(event.code ? { code: event.code } : {}) };
 }
@@ -252,12 +287,13 @@ function writeFrameTerminal(
 }
 
 function handleFrame(
-  { frame, ctx, carry, failureMessage, pauseOn }: {
+  { frame, ctx, carry, failureMessage, pauseOn, includeInternalFailureOutput }: {
     frame: Frame; ctx: AgUiFrameContext; carry: RunFrameCarry; failureMessage: string; pauseOn: PauseOn | undefined;
+    includeInternalFailureOutput: boolean;
   },
 ): DrainStatus | null {
   let marked: Interrupt | undefined;
-  const outcome = translateRunFrame({ kind: frame.event, raw: frame.data, notices: ctx.notices }, {
+  const translated = translateRunFrame({ kind: frame.event, raw: frame.data, notices: ctx.notices }, {
     carry,
     onAgentPayload: ({ pendingApproval }) => {
       const marker = InterruptSchema.safeParse(pendingApproval);
@@ -265,6 +301,12 @@ function handleFrame(
       if (marker.success) marked = marker.data as Interrupt;
     },
   });
+  // Narrowed once, so the status notice and RUN_ERROR cannot disagree.
+  const outcome = includeInternalFailureOutput ? translated : {
+    ...translated,
+    events: translated.events.map(event => isFailureStatus(event)
+      ? publicFailure({ event, failureMessage, messageIsOutput: readMessageIsOutput({ raw: frame.data }) }) : event),
+  };
   // The existing daemon marker is control-only. New host parks deliver the ordinary card first.
   const interrupt = marked ?? writeFrameEvents({ frame, outcome, ctx, failureMessage, pauseOn });
   if (!interrupt) return writeFrameTerminal({ frame, outcome, ctx, failureMessage });
@@ -278,16 +320,19 @@ function writeInterrupted({ ctx, message }: { ctx: AgUiFrameContext; message: st
   ctx.write({ type: EventType.RUN_ERROR, message });
 }
 
-/** Project daemon frames until a verdict, accepted pause, or interruption. Owns reader cleanup. */
+/** Project daemon frames until a verdict, accepted pause, or interruption. Owns reader cleanup.
+ * A recorded failure sends its code, HTTP status and error text. `includeInternalFailureOutput`
+ * (default off) sends the whole record, including process output; enable it only where every
+ * reader of the stream is trusted. */
 export async function drainRunFramesToAgUi(
   ctx: AgUiFrameContext,
-  { interruptionMessage = "The response was interrupted. Try again.", failureMessage = "The run failed. Try again.", pauseOn }:
-    { interruptionMessage?: string; failureMessage?: string; pauseOn?: PauseOn } = {},
+  { interruptionMessage = "The response was interrupted. Try again.", failureMessage = "The run failed. Try again.", pauseOn, includeInternalFailureOutput = false }:
+    { interruptionMessage?: string; failureMessage?: string; pauseOn?: PauseOn; includeInternalFailureOutput?: boolean } = {},
 ): Promise<{ status: DrainStatus; error?: unknown }> {
   const carry: RunFrameCarry = {};
   try {
     for await (const frame of readSseFrames({ reader: ctx.reader }, { includeCursor: true })) {
-      const status = handleFrame({ frame, ctx, carry, failureMessage, pauseOn });
+      const status = handleFrame({ frame, ctx, carry, failureMessage, pauseOn, includeInternalFailureOutput });
       if (status) return { status };
     }
   } catch (error) {
