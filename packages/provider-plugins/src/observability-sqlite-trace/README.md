@@ -187,7 +187,7 @@ last recording provider marks that launch as stopped.
 `openAppFailureRecord({ appName, dataDir })` is the errors-only default for hosts running on the
 user's machine. It saves reported errors and failed assistant runs in a separate SQLite file under
 the application's private data directory. The store masks credential shapes and accepts
-`exactSecrets` for known values without recognizable shapes. It drops records after 60 days or
+`exactSecrets` for known values without recognizable shapes. It drops records after 30 days or
 when the 250 MiB limit is reached, whichever comes first.
 
 Call it once with a user-local `dataDir`. Supply either the optional SQLite dependency or the
@@ -221,8 +221,7 @@ screen does not show "nothing measured" as "nothing slow".
   timings can be compared between builds. On a computer where Windows is not in `C:\Windows`, pass
   `windowsRoot: process.env.SystemRoot` so the computer model can be read.
   `openDefaultLocalTrace` records a launch only when given `appVersion`.
-- **Limits** are 60 days and 250 MiB, oldest dropped first (`openDefaultLocalTrace` keeps
-  seven days and 50 MiB). `retention` changes them and cannot remove them.
+- **Limits** are 30 days and 250 MiB for both local openers, oldest dropped first. `retention` changes them and cannot remove them.
 - **Slow queries**: only database queries over 50 ms, and failed ones, get their own span.
   Every query a request ran is still counted on its span, as `db.query_count` and
   `db.query_time_ms`. The recorder reports repeated SQLite statement shapes even when it skips
@@ -554,7 +553,7 @@ uses the writer's latest failure. Use an independent host observability sink
 that can report when this SQLite file is unavailable.
 
 Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
-age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
+age limit defaults to 30 days and an omitted byte limit to 250 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.
 Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
 Both limits cover the whole file, whichever app, scenario or commit wrote a row:

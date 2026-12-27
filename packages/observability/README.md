@@ -57,12 +57,17 @@ when it could not; the app runs on. The server's `role` option lets the "ended u
 notice tell processes apart.
 An app that exits without `close()`, including one restarted by killing it, gets a crash record.
 
+For a host that mounts routes as part of setup, use
+`await setupObservability({ appName, dataDir, openStore, host, authorize }, options)` from
+`@jini-ai/observability/server`. It persists retention settings through `settings.change`.
+`settings.captureTemporarily()` allows local prompt and result capture for 15 minutes. The deadline
+is retained across restarts and `settings.stopCapture()` ends the session early.
+
 ### How long data is kept
 
 | How the store was opened | Kept |
 | --- | --- |
-| `openAppTrace` | 60 days and up to 250 MiB |
-| `openDefaultLocalTrace`, as above | 7 days and up to 50 MiB |
+| `openAppTrace`, `openDefaultLocalTrace`, or `setupObservability` | 30 days and up to 250 MiB |
 | the provider's settings (`path`, `maxAgeMs`, `maxBytes`) | everything, until one of the two limits is set |
 
 The oldest rows are dropped first. Pass `retention` to change either number.
@@ -145,8 +150,8 @@ process.on('uncaughtExceptionMonitor', (error) => {
 
 ### Routes
 
-The handlers check no sign-in. `host.mount` must run the app's own check for `route.access` (`read`,
-`write` or `ingest`) before `route.handler`, and needs a test that it does.
+The host supplies `authorize({ request, access })`. Each route requires an explicit allow for its
+`read`, `write`, or `ingest` access before handling the request.
 
 ```ts
 import { mountObservabilityRoutes } from '@jini-ai/observability/routes';
@@ -158,6 +163,7 @@ mountObservabilityRoutes(
         ...route, path: `/api/observability${route.path}`, handler: requireAccess(route.access, route.handler),
       }),
     },
+    authorize: authorizeObservability,
     reader: observability.reader,
   },
   {

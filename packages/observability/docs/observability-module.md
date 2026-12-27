@@ -270,7 +270,7 @@ const host: ObservabilityRouteHost = {
     handler: requireAccess(route.access, route.handler), // the app's own sign-in check
   }),
 };
-mountObservabilityRoutes({ host, reader: observability.reader });
+mountObservabilityRoutes({ host, authorize: authorizeObservability, reader: observability.reader });
 
 // On every normal way out. A process that exits without this is recorded as a crash.
 await observability.close();
