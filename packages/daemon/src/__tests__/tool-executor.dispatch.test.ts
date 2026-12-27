@@ -572,3 +572,20 @@ it('classifies a domain permission marker before inherited input validation', as
     error: 'You are not allowed to do this. Required permission: admin.collections.manage.' });
   expect(entries).toHaveLength(0);
 });
+
+it.each([false, true])('keeps cancellation terminal and records an independent rejection (%s)', async independent => {
+  const errorId = 'ERR-0020-0000-0000-0000';
+  const { reporter, reports } = createRecordingReporter({ ids: [errorId], iso: '2026-12-01T00:00:00Z' });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { registry, toolExecutor } = createDaemonRunServices({ lifecycle }, { toolFailureReporter: reporter });
+  const failure = new TypeError('Failure while unwinding the tool');
+  registry.register(tool('interrupted', async ({ executionId, signal }) => {
+    toolExecutor.cancel({ executionId });
+    if (independent) throw failure;
+    signal.throwIfAborted();
+  }));
+  const result = await toolExecutor.execute({ principal, run, toolId: 'interrupted', input: {} });
+  expect(result).toEqual({ executionId: result.executionId, status: 'cancelled' });
+  expect(reports.map(report => report.error)).toEqual(independent ? [failure] : []);
+  expect(phases(toolExecutor, result.executionId)).toEqual(['requested', 'authorized', 'started', 'cancelled']);
+});
