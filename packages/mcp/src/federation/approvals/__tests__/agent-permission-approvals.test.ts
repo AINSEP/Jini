@@ -34,3 +34,13 @@ it('shows each path on the delete card and keeps the refusal text', async () => 
     danger: true, details: [{ label: 'File', value: '/work/notes.txt', format: 'code' }],
   }) }));
 });
+
+it('masks credentials in every free-text row of a command delete card', async () => {
+  const { ask, nativeDeleteApproval } = setup(false);
+  const secret = 'password=fixture-secret-value';
+  await nativeDeleteApproval.requestApproval({ mode: 'raw-command', command: `rm x # ${secret}`, cwd: `/work/${secret}`,
+    reason: `unreadable: ${secret}` }, { turnId: 'run-1', signal });
+  const [[{ spec }]] = ask.mock.calls as unknown as [[{ spec: { details: { value: string }[] } }]];
+  expect(spec.details).toHaveLength(3);
+  expect(JSON.stringify(spec.details)).not.toContain('fixture-secret-value');
+});
