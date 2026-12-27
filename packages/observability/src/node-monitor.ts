@@ -1,3 +1,6 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+
 /** Poll from a separate process so that an app that exits or stalls can still raise an alert. */
 export type HealthAlert =
   | { readonly kind: 'app_down' }
@@ -50,8 +53,10 @@ async function deadline<T>(timeoutMs: number, work: (input: WithSignal) => T | P
 }
 
 export async function checkHealthProbe(probe: HealthProbe, timeoutMs = 5_000): Promise<boolean> {
-  try { return await deadline(timeoutMs, probe) === true; }
-  catch { return false; }
+  return orFallback({
+    work: async () => await deadline(timeoutMs, probe) === true,
+    fallback: false, step: 'Probe application health',
+  }, { observe: ({ error, step }) => createConsoleLogger({ prefix: '' }).warn({ message: step }, { error }) });
 }
 
 /** The existing liveness endpoint. Do not follow redirects to login pages or other services. */

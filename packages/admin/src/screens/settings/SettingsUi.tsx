@@ -17,6 +17,7 @@ type NotificationsPreferences = { soundEnabled: boolean; successSoundId: string;
 
 export interface SettingsUiProps {
   tabId?: string | null;
+  useSettingsChromeDictionaryHook?: typeof useSettingsChromeDictionary;
   hooks: {
     useAdminThemeBoundaryHook: (required: Record<string, never>, optional: Record<string, never>) => { "data-theme"?: string; style?: CSSProperties };
     useSettingsUiHook: () => {
@@ -122,7 +123,7 @@ function SettingsLocaleSync({
   return null;
 }
 
-export function SettingsUi({ hooks, kit, deps, ...props }: SettingsUiProps, _optional = {}) {
+export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook = useSettingsChromeDictionary, ...props }: SettingsUiProps, _optional = {}) {
   const { useAdminThemeBoundaryHook, useSettingsUiHook, useSettingsActiveTabScrollHook, useSettingsExecutionHook, useAiAgentPresentationHook, useAdminExecutionCredentialHook } = hooks;
   const themeBoundary = useAdminThemeBoundaryHook({}, {});
   const tabId = props.tabId ?? null;
@@ -134,7 +135,7 @@ export function SettingsUi({ hooks, kit, deps, ...props }: SettingsUiProps, _opt
   const settingsRootRef = useSettingsActiveTabScrollHook({ ready: !s.loading, tabId });
 
   const settingsLocale = s.language.value as string;
-  const chromeDictionary = useSettingsChromeDictionary(settingsLocale);
+  const chromeDictionary = useSettingsChromeDictionaryHook(settingsLocale);
   const { t, tCap, tExecution } = bindSettingsUiTranslators({
     chromeDictionary,
     settingsLocale, dialogDictionaries: deps.SETTINGS_DIALOG_DICTIONARIES, translateApp: deps.tApp, translateCapability: deps.tCapability,

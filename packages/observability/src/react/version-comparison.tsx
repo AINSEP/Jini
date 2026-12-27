@@ -62,9 +62,11 @@ function Changes({ result, translate }: { result: VersionComparison; translate: 
 
 type ReleaseSelection = Pick<VersionComparisonQuery, 'releaseKind' | 'baseline' | 'candidate' | 'minCount'>;
 
-function Result({ context, selection }: { context: Context; selection: ReleaseSelection }) {
+function Result({ context, selection, useReadHook = useRead }: {
+  context: Context; selection: ReleaseSelection; useReadHook?: typeof useRead;
+}) {
   const { scope, data, slots: { translate } } = context;
-  const state = useRead(() => data.readVersionComparison!({
+  const state = useReadHook(() => data.readVersionComparison!({
     ...selection, since: scope.since, ...(scope.until === undefined ? {} : { until: scope.until }),
   }), scope);
   if (state.error !== undefined) return <Failure failure={state.error} retry={state.retry} translate={translate} />;

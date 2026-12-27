@@ -180,6 +180,25 @@ function productPort(store: { productAnalytics: ProductAnalyticsPort }, enabled:
   return enabled === true ? { productAnalytics: store.productAnalytics } : {};
 }
 
+function localTraceTimings({ settings, options, driver, store }: {
+  settings: SqliteTraceSettings; options: DefaultSqliteTraceOptions; driver: TraceDriver;
+  store: ReturnType<typeof createSqliteTraceStore>;
+}) {
+  const source: TraceObservabilitySource = {
+    stuck: options.jobStuckLimits,
+    productApp: settings.app,
+    showAiCost: options.recordAiCost === true,
+    productRecording: options.localProductAnalytics === true,
+    path: settings.path,
+    open: driver.openReader,
+    beforeRead: () => store.flush({}),
+  };
+  return {
+    ...createTraceObservabilityReader(source),
+    saveVersionBaseline: (request: VersionBaselineRequest) => store.saveVersionBaseline(source, request),
+  };
+}
+
 function openLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
   options: DefaultSqliteTraceOptions,
@@ -229,24 +248,11 @@ function openLocalTrace(
       warn(message);
       report(error);
     }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
-    const source: TraceObservabilitySource = {
-      stuck: options.jobStuckLimits,
-      productApp: settings.app,
-      showAiCost: options.recordAiCost === true,
-      productRecording: options.localProductAnalytics === true,
-      path: settings.path,
-      open: driver.openReader,
-      beforeRead: () => store.flush({}),
-    };
-    const timings = {
-      ...createTraceObservabilityReader(source),
-      saveVersionBaseline: (request: VersionBaselineRequest) => store.saveVersionBaseline(source, request),
-    };
     return {
       errorText: store.errorText,
       // For a crash handler; see `FatalCrashReporter`.
       ...fatalOf(store),
-      timings,
+      timings: localTraceTimings({ settings, options, driver, store }),
       ...productPort(store, options.localProductAnalytics),
       signals: store.signals,
       droppedWrites: () => store.droppedWrites({}),

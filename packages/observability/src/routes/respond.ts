@@ -23,8 +23,8 @@ export class RouteRefusal extends Error {
   /** What the caller is told: the code and text this refusal's author wrote. */
   readonly answer: ServerApiError;
 
-  constructor({ status, code, message }: { status: number; code: string; message: string }) {
-    super(message);
+  constructor({ status, code, message }: { status: number; code: string; message: string }, options?: ErrorOptions) {
+    super(message, options);
     this.status = status;
     this.answer = { code, message };
   }

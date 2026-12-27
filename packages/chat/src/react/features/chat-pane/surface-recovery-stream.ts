@@ -1,4 +1,6 @@
 import type { SurfaceEmission } from '@jini-ai/core';
+import { bestEffort } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 
 /** Read bounded NDJSON frames as they arrive; waiting for response.text() would hide a held card.
  * @complexity O(response bytes) time; O(largest frame) space, capped at 5 MiB per frame.
@@ -32,7 +34,10 @@ export async function readSurfaceFrames({ response, onFrame }: {
     accept(buffer);
   } finally {
     // Cancellation must not delay release or hide the framing failure.
-    void reader.cancel().catch(() => undefined);
+    void bestEffort({
+      work: () => reader.cancel(), step: 'Cancel the interactive response stream',
+      logger: createConsoleLogger({ prefix: '' }),
+    });
     reader.releaseLock();
   }
 }

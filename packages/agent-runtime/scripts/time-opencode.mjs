@@ -43,7 +43,8 @@ function timeRun({ label, model, prompt }) {
     const output = observeOutput({ stdout: child.stdout, elapsed });
     child.once('error', reject);
     child.once('close', (code, signal) => {
-      // OpenCode can exit zero after a provider error. Require a successful inference frame.
+      // Failed invocations provide no comparable inference sample.
+      // The CLI can exit zero after a provider error, so require a successful inference frame.
       const { failed, firstStdoutMs, firstProviderOutputMs } = output;
       if (code !== 0 || failed || firstProviderOutputMs === undefined) {
         reject(new Error(`${label}: OpenCode produced no successful sample (exit ${code}, signal ${signal})`));
@@ -57,7 +58,7 @@ function timeRun({ label, model, prompt }) {
 try {
   const { values, positionals } = parseArgs({ options: { model: { type: 'string' } }, allowPositionals: true });
   const prompt = positionals.join(' ') || 'Reply with exactly: OK';
-  // Each sample starts a subprocess. The second run can reuse caches filled by the first.
+  // A fresh subprocess for each sample. The second run can reuse caches filled by the first.
   for (const label of ['cold', 'warm']) {
     console.log(JSON.stringify(await timeRun({ label, model: values.model, prompt })));
   }

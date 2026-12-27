@@ -15,7 +15,7 @@ function parseBaseline(body: unknown): VersionBaselineRequest {
     return baselineRequest(input, 'body');
   } catch (error) {
     if (!(error instanceof InvalidValue)) throw error;
-    throw new RouteRefusal({ status: 400, code: 'observability_invalid_query', message: error.message });
+    throw new RouteRefusal({ status: 400, code: 'observability_invalid_query', message: error.message }, { cause: error });
   }
 }
 

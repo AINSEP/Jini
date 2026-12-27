@@ -1,4 +1,6 @@
 import { createDictionaryTranslator, type DictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
+import { orFallback } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { bindDictionaryNames } from '../../core/bind-dictionary-names.js';
 
 const loaders: Readonly<Partial<Record<string, () => Promise<LocaleDictionary>>>> = {
@@ -31,7 +33,9 @@ export async function loadPluginsDictionary({ locale, commonDictionary, productN
 }): Promise<{ t: DictionaryTranslator }> {
   const load = Object.hasOwn(loaders, locale) ? loaders[locale] : undefined;
   // English uses source keys. Keep the common dictionary when an optional locale chunk fails.
-  const dictionary = await load?.().catch(() => ({})) ?? {};
+  const dictionary = load === undefined ? {} : await orFallback({
+    work: load, fallback: {}, step: 'Load the plugin locale',
+  }, { observe: ({ error, step }) => createConsoleLogger({ prefix: '' }).warn({ message: step }, { error }) });
   const featureDictionary = bindDictionaryNames({ dictionary, names: { productName } });
   return { t: createDictionaryTranslator({ featureDictionary }, { commonDictionary }) };
 }
