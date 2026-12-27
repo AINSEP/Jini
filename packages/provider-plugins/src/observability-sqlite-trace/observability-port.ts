@@ -1,3 +1,4 @@
+import { DEFAULT_REPEATED_QUERY_THRESHOLD } from './query-threshold.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
@@ -22,6 +23,8 @@ export interface SqliteTraceObservabilityOptions {
   /** 'all' keeps every parented query, plus standalone failures and slow queries. `'failed'` records only failed database queries; a number also records those slower than that many
    * milliseconds. The rest are never written. @default 'all' */
   readonly recordDbQueries?: 'all' | 'failed' | number | undefined;
+  /** Number of executions of a shape in one request before it is reported. @default 10 */
+  readonly repeatedQueryThreshold?: number | undefined;
   /** Keep redacted outbound exception messages when the store's error text policy allows them. */
   readonly recordOutboundFailureText?: boolean;
 }
@@ -42,7 +45,7 @@ type SpanOutcome = Omit<SpanEnd, 'spanId' | 'endedAt'>;
 /** Every query a request ran, kept ones and dropped ones alike. */
 type QueryTotals = { count: number; ms: number; shapes: Map<string, number> };
 const MAX_QUERY_SHAPES = 128;
-const REPEATED_QUERY_COUNT = 10;
+
 
 function countShape(shapes: Map<string, number>, shape: string | undefined): void {
   // Only accept fingerprints and cap cardinality per request even when the caller supplies them.
@@ -52,8 +55,8 @@ function countShape(shapes: Map<string, number>, shape: string | undefined): voi
   shapes.set(shape, (previous ?? 0) + 1);
 }
 
-function repeatedQueries(shapes: Map<string, number>): OperationAttributes {
-  const repeated = [...shapes.values()].filter(count => count >= REPEATED_QUERY_COUNT);
+function repeatedQueries(shapes: Map<string, number>, threshold: number): OperationAttributes {
+  const repeated = [...shapes.values()].filter(count => count >= threshold);
   return repeated.length === 0 ? {} : {
     'db.repeated_query_shapes': repeated.length,
     'db.max_queries_per_shape': Math.max(...repeated),
@@ -178,7 +181,9 @@ function measuredByHost(attributes: RequestSpanAttributes | undefined): Operatio
   };
 }
 
-function requestTracking({ span, totals, spans }: { span: StartSpan; totals: RequestScope; spans: FoldingWriter }): ObservabilityPort['trackRequest'] {
+function requestTracking({ span, totals, spans, threshold }: {
+  span: StartSpan; totals: RequestScope; spans: FoldingWriter; threshold: number;
+}): ObservabilityPort['trackRequest'] {
   return ({ method }, { requestId, traceparent } = {}) => {
     const tracked = span({ kind: 'http.request', traceparent, name: method, attributes: definedAttributes({ entries: {
       'http.method': method, 'http.request_id': requestId,
@@ -189,11 +194,12 @@ function requestTracking({ span, totals, spans }: { span: StartSpan; totals: Req
       // A second scope, so a query inside a nested operation still counts towards its request.
       run: work => tracked.run(() => totals.run(queries, work)),
       end: request => {
-        const repeats = repeatedQueries(queries.shapes);
+        const repeats = repeatedQueries(queries.shapes, threshold);
+        const hasRepeats = Object.keys(repeats).length > 0;
         // Repeated fast queries are actionable even on a request that would otherwise be quiet.
-        if (Object.keys(repeats).length === 0 && tracked.discardIfQuiet(request)) return;
+        if (!hasRepeats && tracked.discardIfQuiet(request)) return;
         // The folding writer must keep the affected request even during a burst of quick successes.
-        if (Object.keys(repeats).length > 0) spans.keep(tracked.ids);
+        if (hasRepeats) spans.keep(tracked.ids);
         const { statusCode, routePattern, attributes } = request;
         const route = exportSafeRoute(routePattern.split(/[?#]/, 1)[0]);
         tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
@@ -442,7 +448,7 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},
-    trackRequest: safeTracker(requestTracking({ span, totals, spans }), noop.trackRequest, store),
+    trackRequest: safeTracker(requestTracking({ span, totals, spans, threshold: options.repeatedQueryThreshold ?? DEFAULT_REPEATED_QUERY_THRESHOLD }), noop.trackRequest, store),
     trackDbQuery: safeTracker(databaseTracking({ span: dbSpan, totals, now }), noop.trackDbQuery, store),
     trackOutboundCall: safeTracker(outboundTracking({
       span, keepText: options.recordOutboundFailureText === true && store.errorText === 'redacted',

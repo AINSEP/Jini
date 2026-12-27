@@ -28,6 +28,7 @@ export interface OpenSqliteTraceSettings {
   errorText?: 'type' | 'redacted';
   /** Database queries to record: all (default), failed, or failed and slower than this many ms. */
   recordDbQueries?: 'all' | 'failed' | number;
+  repeatedQueryThreshold?: number;
   maxAgeMs?: number;
   maxBytes?: number;
 }

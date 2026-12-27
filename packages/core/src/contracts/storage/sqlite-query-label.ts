@@ -94,11 +94,11 @@ export function sqliteQueryLabel({ source, tables }: { source: string; tables: r
 // Keep token boundaries so differently structured statements do not merge when spaces are removed.
 const SHAPE_TOKEN = /\s+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|[xX]?'(?:[^']|'')*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|\?\d*|[:@$][\w$]+|0[xX][\da-fA-F_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?|[a-zA-Z_\u0080-\uffff][\w$\u0080-\uffff]*|[^\s]/g;
 const SKIP_SHAPE = /^(?:\s|--|\/\*|;$)/;
-const VALUE_TOKEN = /^(?:[xX]?'|\?|[:@$]\w|\d|\.\d|NULL$|TRUE$|FALSE$)/i;
+const VALUE_TOKEN = /^(?:[xX]?'|\?|[:@$][\w$]|\d|\.\d|NULL$|TRUE$|FALSE$)/i;
 
 function shapeToken(token: string): string {
-  // Double-quoted strings can be accepted as values by SQLite. Treat quoted text conservatively.
-  if (VALUE_TOKEN.test(token) || token.startsWith('"')) return '?';
+  // Quoted identifiers matter to the shape. Their spelling stays inside the in-memory fingerprint.
+  if (VALUE_TOKEN.test(token)) return '?';
   return token.toLowerCase();
 }
 
