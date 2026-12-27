@@ -1,23 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 
-export interface ElectronProcessExit {
+interface ElectronProcessExit {
   readonly reason: string;
   readonly exitCode: number;
 }
 
+type RendererListener = (event: unknown, contents: unknown, details: ElectronProcessExit) => void;
+type HelperListener = (event: unknown, details: ElectronProcessExit) => void;
+
 export interface ElectronProcessCrashOptions {
+  /** The Electron app's two process-exit events. */
+  readonly app: {
+    on(event: 'render-process-gone', listener: RendererListener): unknown;
+    on(event: 'child-process-gone', listener: HelperListener): unknown;
+    removeListener(event: 'render-process-gone', listener: RendererListener): unknown;
+    removeListener(event: 'child-process-gone', listener: HelperListener): unknown;
+  };
   readonly signals: ObservabilitySignalSink;
   readonly appVersion: string;
-  /** Bind Electron app events and return their unsubscriber. */
-  bind(listeners: {
-    renderer(details: ElectronProcessExit): void;
-    helper(details: ElectronProcessExit): void;
-  }): () => void;
 }
 
 /** Keep live Electron process exits in the same local trace as other process crashes. */
-export function recordElectronProcessCrashes({ signals, appVersion, bind }: ElectronProcessCrashOptions): () => void {
+export function recordElectronProcessCrashes({ app, signals, appVersion }: ElectronProcessCrashOptions): () => void {
   const record = (role: 'renderer' | 'electron-helper', { reason, exitCode }: ElectronProcessExit): void => {
     // A clean exit is emitted during normal window and helper teardown.
     if (reason === 'clean-exit') return;
@@ -26,8 +31,12 @@ export function recordElectronProcessCrashes({ signals, appVersion, bind }: Elec
       appVersion, launchId: null, reason, exitCode,
     });
   };
-  return bind({
-    renderer: details => record('renderer', details),
-    helper: details => record('electron-helper', details),
-  });
+  const renderer: RendererListener = (_event, _contents, details) => record('renderer', details);
+  const helper: HelperListener = (_event, details) => record('electron-helper', details);
+  app.on('render-process-gone', renderer);
+  app.on('child-process-gone', helper);
+  return () => {
+    app.removeListener('render-process-gone', renderer);
+    app.removeListener('child-process-gone', helper);
+  };
 }

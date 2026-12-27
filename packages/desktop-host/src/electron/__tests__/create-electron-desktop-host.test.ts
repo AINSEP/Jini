@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { createElectronDesktopHost } from '../create-electron-desktop-host.js';
 import { createElectronUrlCapturePool } from '../electron-url-capture.js';
@@ -90,8 +91,7 @@ describe('createElectronDesktopHost', () => {
 
   it('records renderer and helper exits and detaches the process observers on quit', () => {
     const surfaces = fakeSurfaces();
-    const exits = { renderer: vi.fn(), helper: vi.fn() };
-    const unbind = vi.fn();
+    const app = new EventEmitter();
     const record = vi.fn();
     let willQuit: (() => void) | undefined;
 
@@ -99,19 +99,11 @@ describe('createElectronDesktopHost', () => {
       ...surfaces,
       app: { ...surfaces.app, onWillQuit: ({ listener }) => { willQuit = listener; } },
     }, {
-      processCrashes: {
-        appVersion: '1.2.3',
-        signals: { record },
-        bind: listeners => {
-          exits.renderer.mockImplementation(listeners.renderer);
-          exits.helper.mockImplementation(listeners.helper);
-          return unbind;
-        },
-      },
+      processCrashes: { app, appVersion: '1.2.3', signals: { record } },
     });
-    exits.renderer({ reason: 'crashed', exitCode: 1 });
-    exits.helper({ reason: 'oom', exitCode: 2 });
-    exits.helper({ reason: 'clean-exit', exitCode: 0 });
+    app.emit('render-process-gone', {}, {}, { reason: 'crashed', exitCode: 1 });
+    app.emit('child-process-gone', {}, { reason: 'oom', exitCode: 2 });
+    app.emit('child-process-gone', {}, { reason: 'clean-exit', exitCode: 0 });
     expect(record).toHaveBeenCalledTimes(2);
     expect(record).toHaveBeenNthCalledWith(1, expect.objectContaining({
       kind: 'process_crash', role: 'renderer', reason: 'crashed', exitCode: 1, appVersion: '1.2.3',
@@ -120,7 +112,8 @@ describe('createElectronDesktopHost', () => {
       kind: 'process_crash', role: 'electron-helper', reason: 'oom', exitCode: 2, appVersion: '1.2.3',
     }));
     willQuit?.();
-    expect(unbind).toHaveBeenCalledOnce();
+    expect(app.listenerCount('render-process-gone')).toBe(0);
+    expect(app.listenerCount('child-process-gone')).toBe(0);
   });
 
   it('accepts port overrides', () => {
