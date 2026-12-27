@@ -67,7 +67,8 @@ export function createBlankCache() {
       files.set(id, found);
       for (const page of layout) for (const line of page.lines) {
         // Keep the same window as the search command so unlisted IDs never evict listed ones.
-        if (remaining-- <= 0) return layout;
+        if (remaining <= 0) return layout;
+        remaining--;
         rememberBlank(found, id, page, line);
       }
       return layout;

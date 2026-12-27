@@ -95,7 +95,8 @@ function underscoreLines(runs: readonly TextRun[]): PdfLayoutLine[] {
       const start = advanceByIndex(run, match.index ?? 0);
       const end = advanceByIndex(run, (match.index ?? 0) + match[0].length);
       lines.push({ source: 'underscore', x: round(run.x + start), y: round(run.y + run.height),
-        width: round(end - start), blank: match[0], blankIndex: blankIndex++, near: run.text.slice(0, 80) });
+        width: round(end - start), blank: match[0], blankIndex, near: run.text.slice(0, 80) });
+      blankIndex++;
     }
   }
   return lines;

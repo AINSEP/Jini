@@ -37,15 +37,19 @@ function readDraft({ signing, requireAccess }: Pick<Ports, 'signing' | 'requireA
   };
 }
 
+function questionField({ draft, saved }: Awaited<ReturnType<ReturnType<typeof readDraft>>>, fieldId: string) {
+  const field = draft.fields.find(({ id }) => id === fieldId);
+  if (!field || field.value || isMark(field.kind)) throw new CommandRefusal('INPUT', 'Choose an empty non-signature field.');
+  // The signing batch will supply today's date, so asking for it here would duplicate that work.
+  if (ownSigningDates(draft, saved)(field)) throw new CommandRefusal('INPUT', 'This signing date will be filled automatically by pdf.fill_and_sign.');
+  return field;
+}
+
 function registerFieldQuestion({ registry, library }: Ports, current: ReturnType<typeof readDraft>) {
   registry.register(command({ output: jsonOutput, id: 'pdf.ask_field_value', input: updateFieldTarget, risk: 'read',
     description: 'Prompt the user with an inline chat card to supply an unknown value for one empty non-signature PDF signing field.\nUse when: Filling a PDF signing draft and a required text or checkbox field value cannot be inferred from the chat, PDF, memory, or today’s date. Signing dates that pdf.fill_and_sign will fill automatically do not require a prompt.\nDon\'t use when: Writing the answered value into the draft — use pdf.fill_fields or pdf.fill_and_sign instead; creating a signature or initials mark — use pdf.create_signature instead; reading current field values and IDs — use pdf.signing_state instead.\nArguments: id (required PDF file UUID from pdf.list/pdf.signing_state), revision (required latest signing draft revision from pdf.signing_state), fieldId (required UUID of an empty non-signature field from pdf.signing_state).\nReturns: Object { status: "answered", fieldId, value } (string for text fields, boolean for checkboxes) or { status: "cancelled" }.\nSide effects: Displays an inline prompt card in chat and waits for the user’s reply. Does not edit the signing draft.\nFails when: Throws CommandRefusal with code INPUT if the draft revision changed, the PDF is already signed, or fieldId is missing, already filled, a signature/initials mark, or a signing date filled automatically by pdf.fill_and_sign; HUMAN_REQUIRED if inline chat choice is unavailable; or UNAVAILABLE if disabled.\nKeywords: ask pdf field value, prompt signing answer, fill unknown pdf field. Examples: "Ask me what to put in the company name field on this PDF"; "Prompt me whether to check the box on page 2".',
     apply: async (input, caller) => {
-      const { draft, saved } = await current(input, caller);
-      const field = draft.fields.find(({ id }) => id === input.fieldId);
-      if (!field || field.value || isMark(field.kind)) throw new CommandRefusal('INPUT', 'Choose an empty non-signature field.');
-      // The signing batch will supply today's date, so asking for it here would duplicate that work.
-      if (ownSigningDates(draft, saved)(field)) throw new CommandRefusal('INPUT', 'This signing date will be filled automatically by pdf.fill_and_sign.');
+      const field = questionField(await current(input, caller), input.fieldId);
       const { choose, signal } = choiceContext(caller);
       const options = field.kind === 'checkbox' ? [{ label: 'Checked', value: 'yes' }, { label: 'Unchecked', value: 'no' }] : undefined;
       const { name } = await requirePdfEntry(library, input.id);
@@ -69,17 +73,16 @@ async function confirmSignature({ choose, signal, name }: {
   choose: ReturnType<typeof choiceContext>['choose']; signal: AbortSignal; name: string;
 }) {
   if (signal.aborted) return false;
-  const stopped = Promise.withResolvers<undefined>();
-  const stop = () => stopped.resolve(undefined);
-  signal.addEventListener('abort', stop, { once: true });
-  try {
+  type Answer = Awaited<ReturnType<typeof choose>>;
+  const answer = await new Promise<Answer>((resolve, reject) => {
     // A host may still be waiting for a chat response after the request's lifetime ends.
-    const answer = await Promise.race([stopped.promise, choose({ title: 'No saved signature', prompt: name,
-      signal, options: [{ label: 'Create your signature once', value: 'create' }, { label: 'Stop signing', value: 'stop' }] })]);
-    return !signal.aborted && answer && 'choice' in answer && answer.choice === 'create';
-  } finally {
-    signal.removeEventListener('abort', stop);
-  }
+    const stop = () => resolve(undefined);
+    signal.addEventListener('abort', stop, { once: true });
+    void Promise.resolve().then(() => choose({ title: 'No saved signature', prompt: name,
+      signal, options: [{ label: 'Create your signature once', value: 'create' }, { label: 'Stop signing', value: 'stop' }] }))
+      .then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+  return !signal.aborted && answer && 'choice' in answer && answer.choice === 'create';
 }
 
 function createSignatureAction(ports: Ports, current: ReturnType<typeof readDraft>, pending: PendingRequests) {

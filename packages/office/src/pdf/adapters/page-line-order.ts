@@ -11,7 +11,8 @@ async function uniqueLines(sources: readonly (readonly PdfLayoutLine[])[]) {
     for (const line of source) {
       lines.set(`${line.source} ${line.x} ${line.y} ${line.width}`, line);
       // Paint and outline may describe the same box, even in different batches.
-      if (++processed % lineWorkBatch === 0) await yieldLineWork();
+      processed++;
+      if (processed % lineWorkBatch === 0) await yieldLineWork();
     }
   }
   return lines;
@@ -43,7 +44,13 @@ async function mergeLines(left: PdfLayoutLine[], right: PdfLayoutLine[]) {
   let b = 0;
   while (a < left.length || b < right.length) {
     // Take the left line first on a tie to preserve the previous reading order.
-    merged.push(takeLeft(left[a], right[b]) ? left[a++]! : right[b++]!);
+    if (takeLeft(left[a], right[b])) {
+      merged.push(left[a]!);
+      a++;
+    } else {
+      merged.push(right[b]!);
+      b++;
+    }
     if (merged.length % lineWorkBatch === 0) await yieldLineWork();
   }
   return merged;

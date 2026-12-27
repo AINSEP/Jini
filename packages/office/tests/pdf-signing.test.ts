@@ -18,6 +18,12 @@ import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
 const id = '00000000-0000-4000-8000-000000000001';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 async function fixture(ports: { maxFindTextChars?: number; maxFields?: number; signaturePromptTimeoutMs?: number; pdfBytes?: Uint8Array } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE library_items (id TEXT PRIMARY KEY)');
@@ -318,7 +324,7 @@ test('the owner can finalize with one explicitly claimed signing date in a multi
 
 test('a host deadline cancels the viewer signature prompt and clears its request', async () => {
   const { db, signing, run } = await fixture({ signaturePromptTimeoutMs: 1000 });
-  const opened = Promise.withResolvers<void>();
+  const opened = deferred<void>();
   const caller: CommandCaller = { actor: 'agent', signal: new AbortController().signal, chatScope: {
     chooseInChat: async () => ({ choice: 'create' }), openPage: () => opened.resolve(),
   } };
@@ -340,7 +346,7 @@ test('a host deadline cancels the viewer signature prompt and clears its request
 
 test('the signature prompt has no default timer and can still be cancelled', async () => {
   const { db, run } = await fixture();
-  const opened = Promise.withResolvers<void>();
+  const opened = deferred<void>();
   const controller = new AbortController();
   const caller: CommandCaller = { actor: 'agent', signal: controller.signal, chatScope: {
     chooseInChat: async () => ({ choice: 'create' }), openPage: () => opened.resolve(),
@@ -359,7 +365,7 @@ test('the signature prompt has no default timer and can still be cancelled', asy
 
 test('the signature deadline covers the initial chat choice even if it never resolves', async () => {
   const { db, run } = await fixture({ signaturePromptTimeoutMs: 1000 });
-  const prompted = Promise.withResolvers<AbortSignal>();
+  const prompted = deferred<AbortSignal>();
   const openPage = vi.fn();
   const caller: CommandCaller = { actor: 'agent', signal: new AbortController().signal, chatScope: {
     chooseInChat: ({ signal }) => { prompted.resolve(signal); return new Promise(() => {}); }, openPage,
