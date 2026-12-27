@@ -137,9 +137,9 @@ it('opens granted image bytes, inserts after a named section and records the nor
   expect(edit).toHaveBeenCalledOnce();
 });
 
-it('registers an HTTPS-only image command that inserts before the first block', async () => {
+function registeredImageCommand(html = '<p>Report</p>') {
   const target = { ref: 'document' as DocRef };
-  const stored: DocSnapshot = { kind: 'Document', target, html: '<p>Report</p>', title: 'Report',
+  const stored: DocSnapshot = { kind: 'Document', target, html, title: 'Report',
     revision: 1, acceptedRevision: 1, pending: 0, canUndo: false };
   const edit = vi.fn<DocPort['edit']>(async ({ patch }) => ({ ...stored, ...patchDocument(stored, patch), revision: 2 }));
   const readImage = vi.fn(async () => Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
@@ -151,13 +151,50 @@ it('registers an HTTPS-only image command that inserts before the first block', 
   const tool = register.mock.calls[0]![0];
   const signal = new AbortController().signal;
   const invoke = async (input: object) => tool.handler({ input, signal } as ToolExecutionContext);
+  return { edit, invoke, readImage, signal, target, schema: tool.invocationSchema };
+}
+
+const image = '<img alt="" src="data:image/png;base64,iVBORw0KGgo=" />';
+const imageUrl = 'https://example.test/a.png';
+
+it('registers an HTTPS-only image command that defaults to the top and accepts a 2048-character URL', async () => {
+  const { edit, invoke, readImage, signal, target, schema } = registeredImageCommand();
+  expect(schema).toMatchObject({ required: ['source', 'revision'],
+    properties: { source: { maxLength: 2048 }, placement: { default: 'top' } } });
   for (const source of ['picture', 'https:example.test/a.png', 'http://example.test/a.png']) {
     await expect(invoke({ source, revision: 1 })).rejects.toThrow();
   }
-  const source = 'https://example.test/a.png';
+  const prefix = `${imageUrl.replace('https', 'HTTPS')}?signature=`;
+  const source = prefix.padEnd(2048, 'x');
+  await expect(invoke({ source: `${source}x`, revision: 1 })).rejects.toThrow();
   await expect(invoke({ source, revision: 1, afterSection: 1 })).rejects.toThrow();
   expect(readImage).not.toHaveBeenCalled();
   await expect(invoke({ source, revision: 1 })).resolves.toMatchObject({ revision: 2 });
   expect(readImage).toHaveBeenCalledExactlyOnceWith({ source, target, signal });
-  expect((await edit.mock.results[0]!.value).html).toBe('<img alt="" src="data:image/png;base64,iVBORw0KGgo=" /><p>Report</p>');
+  expect((await edit.mock.results[0]!.value).html).toBe(`${image}<p>Report</p>`);
+});
+
+const summary = '<h1>Summary</h1><p>First</p>';
+const details = '<h1>Details</h1><p>Last</p>';
+
+it.each([
+  [{ placement: 'top' }, `${image}${summary}${details}`],
+  [{ placement: 'after_section', afterSection: 1 }, `${summary}${image}${details}`],
+  [{ placement: 'append' }, `${summary}${details}${image}`],
+])('places a registered image with %j', async (placement, expectedHtml) => {
+  const { edit, invoke } = registeredImageCommand(summary + details);
+  await expect(invoke({ source: imageUrl, revision: 1, ...placement })).resolves.toMatchObject({ revision: 2 });
+  expect((await edit.mock.results[0]!.value).html).toBe(expectedHtml);
+});
+
+it('rejects missing or contradictory placement arguments before reading the image', async () => {
+  const { invoke, readImage, edit } = registeredImageCommand();
+  for (const placement of [
+    { placement: 'after_section' }, { placement: 'after_section', afterSection: 0 },
+    { placement: 'after_section', afterSection: 'Summary' }, { placement: 'append', afterSection: 1 },
+  ]) {
+    await expect(invoke({ source: imageUrl, revision: 1, ...placement })).rejects.toThrow();
+  }
+  expect(readImage).not.toHaveBeenCalled();
+  expect(edit).not.toHaveBeenCalled();
 });

@@ -258,9 +258,11 @@ to use the supplied formatting. Section rewrites retain omitted tables. `patchDo
 fourth `report` callback for hosts that apply patches themselves.
 
 `registerDocImageCommand` adds `doc.insert_image` when the host provides `readImage`.
-The command takes an absolute HTTPS image URL in `source` and the current document
-`revision`. It inserts the image before the first block. The host checks access and
-returns the image bytes. The command accepts PNG, JPEG, GIF and WebP up to 10 MiB.
+The command takes an absolute HTTPS image URL up to 2048 characters in `source` and the
+current document `revision`. Set `placement` to `top` (the default), `after_section`,
+or `append`. With `after_section`, set `afterSection` to a section number from
+`doc.read`. The host checks access and returns the image bytes. The command accepts
+PNG, JPEG, GIF and WebP up to 10 MiB.
 
 ## PDF
 
