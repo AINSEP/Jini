@@ -19,7 +19,8 @@ describe('which elements accept which operations', () => {
     ['a list item', fakeElement('e', 'ListItem', 'East'), ['click']],
     ['a scroll area', fakeElement('e', 'AXScrollArea', 'Shifts'), ['scroll']],
     ['a data grid', fakeElement('e', 'DataGrid', 'Shifts'), ['scroll']],
-    ['a button', fakeElement('e', 'AXButton', 'Bold'), []],
+    ['a button', fakeElement('e', 'AXButton', 'Bold'), ['click']],
+    ['an image', fakeElement('e', 'AXImage', 'Bold'), []],
     ['a disabled text field', { ...textField, enabled: false }, []],
     ['a text field with unknown enablement', { id: 'e', role: 'AXTextField', label: 'Draft', depth: 0, textEntry: true }, []],
   ] as [string, ComputerElement, string[]][])('%s accepts only its own operations', (_name, element, allowed) => {
@@ -41,8 +42,8 @@ describe('screens and apps that are never operated', () => {
   });
 
   it.each([
-    ['a protected label', fakeElement('other', 'AXButton', 'Send')],
-    ['a protected description', fakeElement('other', 'AXButton', 'OK', { description: 'Delete the file' })],
+    ['a protected label', fakeElement('other', 'AXGroup', 'Send')],
+    ['a protected description', fakeElement('other', 'AXGroup', 'OK', { description: 'Delete the file' })],
     ['a secure field', fakeElement('other', 'AXGroup', '', { protected: true })],
   ])('hands off when the window holds %s', (_name, other) => {
     expect(requiresComputerHandoff(snapshot([field, other]))).toBe(true);
