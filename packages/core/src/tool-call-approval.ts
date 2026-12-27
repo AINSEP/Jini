@@ -77,7 +77,7 @@ const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|syste
 const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
 const READ_ACTION = /^(?:get|list|read|search|describe)_/;
 const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
-const ACCESS_VERBS = words("grant allow authorize give revoke set update edit change modify add remove assign reset rotate connect disconnect link unlink transfer share");
+const ACCESS_VERBS = words("grant allow authorize give revoke set update edit change add remove assign reset rotate connect disconnect link unlink transfer share");
 const ACCESS_OBJECTS = words("access permission permissions role roles credentials password account ownership");
 const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
@@ -170,6 +170,8 @@ function accessAt(parts: readonly string[], index: number): boolean {
   if (SIGN_IN.has(verb) || verb === "unshare") return true;
   // Sign in and log out have both one-word and two-word spellings.
   if (verb === "sign" || verb === "log") return ["in", "out"].includes(parts[index + 1]!);
+  // "Modify" only signals an access change when it directly names the access being edited.
+  if (verb === "modify") return ["access", "permission", "permissions", "role", "roles"].includes(parts[index + 1]!);
   if (!ACCESS_VERBS.has(verb)) return false;
   const target = parts.slice(index + 1);
   return target.some(part => ACCESS_OBJECTS.has(part)) || /(?:^|_)(?:api_key|protected_settings)(?:_|$)/.test(target.join("_"));

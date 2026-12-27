@@ -20,6 +20,7 @@ async function run(name: string, input: Record<string, unknown>, annotations?: R
 
 for (const [name, args, hints] of [
   ["create_project", {}, {readOnlyHint: false}],
+  ["modify_account_preferences", {}, {readOnlyHint: false}],
   ["generate_report", {}, undefined],
   ["get_subscription", {}, undefined],
   ["list_emails", {}, undefined],
