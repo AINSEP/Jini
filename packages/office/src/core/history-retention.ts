@@ -62,17 +62,16 @@ export function previewHistoryRetention({
   for (let offset = history.length - 1; offset >= 0; offset--) {
     const entry = history[offset]!;
     const newest = offset >= history.length - policy.newest;
-    if (keepUnconditionally(entry, newest, protectedRevisions)) continue;
-    const age = now - entry.savedAt!;
+    const age = now - (entry.savedAt ?? now);
     // Keep future-dated records as well, since a host clock can move backwards.
-    if (age <= policy.fullDays * day) continue;
+    if (keepUnconditionally(entry, newest, protectedRevisions) || age <= policy.fullDays * day) continue;
     const utcDay = Math.floor(entry.savedAt! / day);
     // The last save of the day is encountered first. Named and protected saves are kept separately.
     if (age <= policy.dailyDays * day && !keptDays.has(utcDay)) {
       keptDays.add(utcDay);
-      continue;
+    } else {
+      candidates.push(offset);
     }
-    candidates.push(offset);
   }
   return candidates.reverse();
 }
