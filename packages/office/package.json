@@ -612,14 +612,15 @@
     "styles/stickies.css",
     "styles/export.css",
     "assets",
-    "styles.css"
+    "styles.css",
+    "styles/chrome.css"
   ],
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && cp src/slides/styles.css dist/slides/styles.css",
+    "build": "tsc -p tsconfig.build.json && cat styles/chrome.css src/slides/styles.css > dist/slides/styles.css",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:pdf": "corepack pnpm run build && node --test fixtures/pdf/pdf.test.mjs"

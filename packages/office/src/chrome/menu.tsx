@@ -1,0 +1,119 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { menuShift, visibleBox, watchVisibleBox } from '../core/menu-fit.js';
+
+export type ChromeItem =
+  | { separator: true; key: string }
+  | { caption: string; key: string }
+  | {
+    key: string; label: string; icon?: ReactNode; shortcut?: string | undefined; disabled?: boolean | undefined;
+    /** Draws the item as a checkable one. */
+    checked?: boolean | undefined;
+    run?: (() => void) | undefined;
+    /** Replaces the menu with a small form instead of running at once. */
+    panel?: ((close: () => void) => ReactNode) | undefined;
+  };
+
+/** Keeps a popup inside the area that can be seen. */
+function useOnScreen(open: boolean, watched: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const view = element?.ownerDocument.defaultView;
+    if (!open || !element || !view) return;
+    const place = () => {
+      element.style.translate = '';
+      const { left, right } = element.getBoundingClientRect();
+      const shift = menuShift({ left, right, ...visibleBox(element) });
+      if (shift) element.style.translate = `${shift}px`;
+    };
+    place();
+    view.addEventListener('resize', place);
+    const unwatch = watchVisibleBox(element, place);
+    return () => { view.removeEventListener('resize', place); unwatch(); };
+  }, [open, watched]);
+  return ref;
+}
+
+const focusable = '[role^="menuitem"]:not(:disabled)';
+
+function move(panel: HTMLElement, key: string) {
+  const items = Array.from(panel.querySelectorAll<HTMLElement>(focusable));
+  if (!items.length) return;
+  const at = items.indexOf(panel.ownerDocument.activeElement as HTMLElement);
+  const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1
+    : key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length : at) - 1;
+  items[next]!.focus();
+}
+
+export type ChromeMenuProps = {
+  label: string;
+  /** The trigger's content. A text trigger repeats its label; an icon trigger is named by it. */
+  trigger: ReactNode;
+  items?: readonly ChromeItem[];
+  children?: ReactNode;
+  className?: string;
+  disabled?: boolean | undefined;
+  backLabel?: string;
+};
+
+/** A button that opens a keyboard accessible popup menu. */
+export function ChromeMenu({ label, trigger, items, children, className = 'jini-office-chrome-icon', disabled, backLabel = 'Back' }: ChromeMenuProps) {
+  const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<string>();
+  const panel = useOnScreen(open, form);
+  const close = () => { setOpen(false); setForm(undefined); };
+  const dismiss = () => { close(); button.current?.focus(); };
+  const show = () => { setForm(undefined); setOpen(true); };
+  useEffect(() => {
+    const owner = root.current?.ownerDocument;
+    if (!open || !owner) return;
+    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) close(); };
+    owner.addEventListener('pointerdown', outside);
+    return () => owner.removeEventListener('pointerdown', outside);
+  }, [open]);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); dismiss(); return; }
+    if (event.key === 'Tab') { close(); return; }
+    if (!open || !panel.current || !panel.current.contains(event.target as Node) || form) return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    move(panel.current, event.key);
+  };
+  const active = items?.find(item => item.key === form);
+  const formItem = active && 'panel' in active ? active : undefined;
+  return <div ref={root} className="jini-office-chrome-menu" onKeyDown={onKeyDown}>
+    <button ref={button} type="button" className={className} title={label} aria-label={label} disabled={disabled}
+      aria-haspopup={items ? 'menu' : 'dialog'} aria-expanded={open} aria-controls={open ? id : undefined}
+      onMouseDown={event => event.preventDefault()} onClick={() => open ? close() : show()}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        show();
+        const view = event.currentTarget.ownerDocument.defaultView!;
+        view.requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`${focusable}, button, input, select`)?.focus());
+      }}>{trigger}</button>
+    {open && <div ref={panel} id={id} data-menu-panel className="jini-office-chrome-panel" role={items && !formItem ? 'menu' : 'group'} aria-label={label}
+      onClick={event => { if (event.target instanceof Element && event.target.closest('[data-close-menu]')) close(); }}>
+      {formItem ? <>
+        <button type="button" className="jini-office-chrome-item" onClick={() => setForm(undefined)}>‹ {backLabel}</button>
+        <div className="jini-office-chrome-caption">{formItem.label}</div>
+        {formItem.panel!(dismiss)}
+      </> : items?.map(item => {
+        if ('separator' in item) return <hr key={item.key} />;
+        if ('caption' in item) return <div key={item.key} className="jini-office-chrome-caption" role="presentation">{item.caption}</div>;
+        return <button key={item.key} type="button" className="jini-office-chrome-item" tabIndex={-1} disabled={item.disabled}
+          role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => { if (item.panel) { setForm(item.key); return; } close(); item.run?.(); }}>
+          <span className="jini-office-chrome-item-icon" aria-hidden="true">{item.checked ? '✓' : item.icon}</span>
+          <span className="jini-office-chrome-item-label">{item.label}</span>
+          {item.shortcut && <span className="jini-office-chrome-shortcut" aria-hidden="true">{item.shortcut}</span>}
+        </button>;
+      })}
+      {!formItem && children}
+    </div>}
+  </div>;
+}
