@@ -40,6 +40,11 @@ export interface ArtifactStorePort {
   delete(required: { key: string }, optional?: { signal?: AbortSignal }): Promise<void>;
   /** Anonymous read, or confirmed 404/410 when present=false. Errors are not absence. */
   verify(required: { key: string; url: string; present: boolean; bytes?: number }, optional?: { signal?: AbortSignal }): Promise<boolean>;
+  /**
+   * Plain words for why `verify` refuses this store's downloads and what to use instead, for a store
+   * whose provider cannot send the required headers. Shown to the person in place of the generic refusal.
+   */
+  readonly unverifiedMessage?: string;
 }
 
 /**

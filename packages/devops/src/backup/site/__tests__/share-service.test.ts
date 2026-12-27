@@ -178,6 +178,19 @@ it("preserves the remote locator for retry when a failed upload cannot be purged
   expect(await reg.findToken({ token: row.token, file: row.file })).toBeNull();
 });
 
+it("refuses with the store's own reason, and keeps it when cleanup also fails", async () => {
+  const unverifiedMessage = "This storage cannot send the download headers. Use another storage.";
+  for (const purged of [true, false]) {
+    const reg = registry();
+    const fake = store({ verify: async ({ present }) => !present && purged });
+    const error = await service().createSiteShare({ registry: reg, site: "ws", name: "Site", archive: ARCHIVE }, { delivery: delivery({ ...fake.store, unverifiedMessage }) }).catch((reason: unknown) => reason);
+    const row = (await reg.list({ site: "ws" }))[0]!;
+    expect(error).toMatchObject(purged ? { code: "DELIVERY_FAILED", message: unverifiedMessage }
+      : { code: "DELIVERY_CLEANUP_FAILED", message: `Share ${row.shareId} delivery failed and remote deletion/purge could not be verified. Retry site_share_revoke. ${unverifiedMessage}` });
+    expect(row).toMatchObject({ status: "failed", url: null });
+  }
+});
+
 it("disables the token before surfacing a local ZIP delete failure", async () => {
   const reg = registry();
   const row = await service().createSiteShare({ registry: reg, site: "ws", name: "Site", archive: ARCHIVE });

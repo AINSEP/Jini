@@ -1,7 +1,10 @@
 /**
  * @file Vercel Blob share-link store: the Vercel plugin's `ObjectStoreProvider` (provider id `vercel`,
  * so the share path resolves the saved `vercel` connection), contributing only `createArtifactStore`.
- * A site owner whose only host is Vercel gets a share download link without setting up S3.
+ *
+ * A public Blob download cannot meet the share header policy: `put()` takes a content type and a cache
+ * lifetime only, so neither `Cache-Control: no-store` nor `X-Robots-Tag: noindex` can be sent and
+ * `verify` refuses the link. The check stays, and {@link UNVERIFIED_MESSAGE} says what to use instead.
  *
  * Wire format mirrors `@vercel/blob`'s `put()` and `del()` (an installed plugin has no npm
  * dependencies): `PUT {BLOB_API}/?pathname=<key>` and `POST {BLOB_API}/delete { urls }`, both with the
@@ -22,10 +25,13 @@
  *   upload(required: { readonly key: string, readonly bytes: Uint8Array, readonly headers: Readonly<Record<string, string>> }, optional?: { signal?: AbortSignal }): Promise<{ url: string }>,
  *   delete(required: { key: string }, optional?: { signal?: AbortSignal }): Promise<void>,
  *   verify(required: { key: string, url: string, present: boolean, bytes?: number }, optional?: { signal?: AbortSignal }): Promise<boolean>,
+ *   readonly unverifiedMessage?: string,
  * }} ArtifactStorePort
  */
 
 const BLOB_API = "https://vercel.com/api/blob";
+/** What the host shows when `verify` refuses a Blob link. */
+const UNVERIFIED_MESSAGE = "Vercel Blob share links are refused: a Blob download cannot be given the `Cache-Control: no-store` and `X-Robots-Tag: noindex` headers a share link needs. Remove the Blob read-write token from the Vercel connection to keep a private ZIP download, then connect S3-compatible storage with a public address, or share from a server with a public HTTPS address, to get a link.";
 /** Matches `@vercel/blob` 2.8.2 (`BLOB_API_VERSION = 13`, sent on every API call). */
 const BLOB_API_VERSION = "13";
 /** The smallest edge cache Blob allows, so a revoked link stops serving within about a minute. */
@@ -110,6 +116,7 @@ function createBlobArtifactStore(required) {
   return {
     /** Core records this so revoke only deletes through the same Blob store the share was put in. */
     binding: origin,
+    unverifiedMessage: UNVERIFIED_MESSAGE,
     async upload({ key, bytes }, options = {}) {
       requireKey({ key, kit });
       options.signal?.throwIfAborted();

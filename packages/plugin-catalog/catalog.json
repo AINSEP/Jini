@@ -19,7 +19,7 @@
       "dist/access.js": "sha256-511a52c8b5d2beb2acb1d47705bc708a0d7c9923ae17d4a25d7174d2687020d5",
       "dist/chats.d.ts": "sha256-7e7dced141db0d98e8cc93e09a525f73706d9873573fabb9a9decb1c9502aca4",
       "dist/chats.js": "sha256-d80de617b0642c64f39f349c191d02d429d627de03e9821f82972b5e5aa0d775",
-      "dist/dispatch.bundle.mjs": "sha256-41e787ef0e41b86784e370f280e724e10c4252a6b43ce640b15b4370e4c02a30",
+      "dist/dispatch.bundle.mjs": "sha256-edf1478ad354175f5db1078646795a52c58916d94ad8ac15880a4bdfef0f54e2",
       "dist/dispatch.d.ts": "sha256-64305f3809612f8383f4755879006c413db5ef334b66d5b7aadf5daefb2ee5c4",
       "dist/dispatch.js": "sha256-700b1ea7dde3ef7fddddc6ff14e682cdffa85d6f67b50e7432649ac043479278",
       "dist/field-query.d.ts": "sha256-5f8c9f576cce9e5b93dbdd168b5119bc63d6f7c97251cda2200ecee2c2ec88da",
@@ -150,7 +150,7 @@
       "licenses/langfuse-core/package-license.json": "sha256-ddcfec5e1d2d66f0fa8747045c7318fadec83d68721520abfd8c9f45f3a545f5",
       "licenses/mustache/LICENSE": "sha256-e60b280838180a70cbb4b934f825c8119cdcf8912259ff4c6da20b284231c832",
       "licenses/mustache/package-license.json": "sha256-288d7af593a0809e08ead527831b7bd2dff0bd84fef7a5bbb61b0b9c812720ab",
-      "server/index.mjs": "sha256-88cb22b32cc73221ed0243e6490ecc29521ff01bcddd58aae06280c313547444"
+      "server/index.mjs": "sha256-c8f8cab4042bd49d3cc7e7d337a41def527a8c7f3bf3f96f3d6a8da469f78e97"
     }
   },
   {
@@ -484,9 +484,9 @@
       "NOTES.md": "sha256-94890a71a6e82a45295d796c12ccd38113dab1bd32cf4077e9572b5f370cf016",
       "form-destinations/cloudflare-d1.mjs": "sha256-bf2cf556fbf39048a5e6bc59092f214e671c2adf91f50a4c5ac6db0d6c3bfeb4",
       "jini-consent.json": "sha256-293658ce9c99d9d42708454b3cd57101c0e8de5d78fe308dc16dec43a5906a50",
-      "jini-deploy-targets.json": "sha256-23e6073a9c453628f0ba2e59c51bbc72364bd6b50ff187b8e32f6cf5860d933f",
+      "jini-deploy-targets.json": "sha256-fc4d27bb08a19db61c1b1684b6da6a09d075e42ec154f60385214415f326ce9c",
       "jini-form-destinations.json": "sha256-f0ce2bb4ffe864b09185ab95b6ec910f32da2db909e485691bc4527afd484c1e",
-      "lib/api.mjs": "sha256-3789ceb1b57b14650bf888a86a8af19ade92fc52b291944c8605c2e2ed44d56f",
+      "lib/api.mjs": "sha256-9daf1704c087faaf13bcee798f27f60c98beaf9456c409c18de2d01c972beda7",
       "lib/assets.mjs": "sha256-0209b47afed096b36266d114a9a0987b14b99b74f8790f22b93db150e8607a4b",
       "lib/cms-forms.mjs": "sha256-89ed3f40b6d04eb79b1cb6a2116b13de805905c7b88f93bfe5c3effd8f7d4e0c",
       "lib/dns.mjs": "sha256-eeb2a5d079834c3285a5842d5255f45daf7666d831f35187e1f8acf5d96b6bb1",
@@ -496,16 +496,16 @@
       "lib/forms.mjs": "sha256-dd60ce00e9a7fe0071e8d1eb93e1a566f16d0574593f30b8d172624ac94b12a5",
       "lib/pages-upload.mjs": "sha256-7712c6fd855a2edc4d92e9fbdbbdb47368d2f45b965d481c3d499f36088dc1f2",
       "lib/public-address.mjs": "sha256-8777cf18ec2fd35c869313e685fad24b9df9552f39afaf608381cf95deb5d79a",
-      "lib/target.mjs": "sha256-00654734d4d8da7999d83a34bad2352d3a1eb583f794d63ba7ac8a6be00a0e86",
+      "lib/target.mjs": "sha256-a143c5c23875cf451af2cf606fc0f9d65b2646b4021aa2aa66a2a0b1fdfa30f8",
       "lib/workers-upload.mjs": "sha256-544ad8b3398c74a1374411635f7bc3d126b9081cc1d71aef09ee25c9256ab468",
       "lib/zones.mjs": "sha256-a6793f91c1e0e6040322b00491d2622bcd51e68d9a3b903889b1b2bbd2f20d38",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
       "plugin.json": "sha256-7d6b74ef848bad7944c9f4568e7704cfa489c99004c0a1fb85640b55432cfc8d",
       "skills/cloudflare/SKILL.md": "sha256-4961f706662267c5caa375e30b2397a3ea9dc986836aee8222b755d0eabace7e",
       "skills/cloudflare/references/domains.md": "sha256-33392b046b67b83e3b5d0008b4cb589399f0b2a4bca513e387ed0776e2200b80",
-      "skills/cloudflare/references/pages.md": "sha256-bb46352b5f5209ca030abd4ce3768101ef08bab8d23df7a951fea3421d65eb74",
+      "skills/cloudflare/references/pages.md": "sha256-f47935e4b5976d7ae366bc1a633bb651242fd957a0407c7085125733c6d122cd",
       "skills/cloudflare/references/permissions.md": "sha256-3ed6868f424bed11d280f5c06f71251f26a05011a4a35e126b8b903663d76bbe",
-      "skills/cloudflare/references/troubleshooting.md": "sha256-aab87aba9c7ad7997708496fe629235a6a67546c779299242f3c97e4476f6081",
+      "skills/cloudflare/references/troubleshooting.md": "sha256-22b1b717a8a9c94dd2348de8a870b2e23448d18f4ab521c0a17f13e2b766427d",
       "skills/cloudflare/references/workers.md": "sha256-9e96b2d95128644dce90d35354872c08e316d2e183db6ca91be038ad2dd9a587",
       "targets/cloudflare-pages.mjs": "sha256-bae9ff1e9842391fade3f1cab1f25d146ea4f693f23fc64c7c8a16894fcd09b4",
       "targets/cloudflare-workers.mjs": "sha256-c7f2a2d403487bcf26d3095c023e70166537d3e87d169d0a81749d56f8360e87",
@@ -1629,7 +1629,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-4130d5a0704dea2b4d69872e927b6ca63514529afa81fc9d4e3092a1c29e433a"
+      "server/index.mjs": "sha256-fe18a44554e70bf59e5b266cc7c228a609e0e6f847a8303d1e44fb5591ae2963"
     }
   },
   {
@@ -1669,7 +1669,7 @@
       "licenses/_sentry_server-runtime-injection/package-license.json": "sha256-d852acc4b363d34a0127cc6cfe36ec17058f3991d7a6a6dc61f16af156b64f5d",
       "licenses/_sentry_server-utils/LICENSE": "sha256-b6d1586282dc00c1c830bd4c6c4a122e8e8c4b898fd42a5f4ee99870374f2d3d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-f20edcc9654fe79fd7bbcf78e795244eae25e5df8cf9c05989f24774811b4db0",
-      "server/index.mjs": "sha256-6d20373d9e078d2f92bcc1e00dac8601408c44357e5d7101825ce6dbf7eed556"
+      "server/index.mjs": "sha256-b5ecd5535c654dda3c1caed88f2fba42a060bda653723491b991593b69567a38"
     }
   },
   {
@@ -1692,8 +1692,8 @@
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6da0d216dfe64062dcff300971c30615d155d006fb873cc445606edf6b25d56a",
-      "server/index.mjs": "sha256-c861599a8eb8dac1e752a687017a8add7bbb914cb0263479e195d612482cdd1f",
-      "trace-run.mjs": "sha256-d355daee86ab07d6de5a2b1fe7fd5aac5703b1034431b670b0cd50ca33bd3a1e"
+      "server/index.mjs": "sha256-b1a48c9506588a5bd82003d338c9fd306b25a34c3a6578297fbff5d4a3649a24",
+      "trace-run.mjs": "sha256-3248c9f04f40412d3d8f90f0f339c9faf4cae8484537613fda952716704fa020"
     }
   },
   {
@@ -2781,7 +2781,7 @@
   {
     "kind": "agent",
     "path": "vercel",
-    "pluginVersion": "0.1.4",
+    "pluginVersion": "0.1.5",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2792,14 +2792,14 @@
     "version": "0.7.56",
     "description": "Publishes the site's static export to Vercel with the workspace's own saved token. Ships the host code itself (a host loads it only because that host chose to ship this plugin) and the know-how an agent needs: where to get a token, the optional team, Deployment Protection, and what each failure means in plain words.",
     "expectedDigests": {
-      "NOTES.md": "sha256-5d955552e7bb74d6cac519238d4997cf1ce8430097eed6bc64d7bbffbbe0795b",
+      "NOTES.md": "sha256-7cb9204a62809b352c2f724e82345e018c08f0e7b6afc4e97b6e5f6e8fe031cf",
       "jini-consent.json": "sha256-38f0554d42c8339403e228250b22894c462d398d35ad80c42d974d22abfa9f8d",
-      "jini-deploy-targets.json": "sha256-96bd6f2daa322095abc7a1e37887a845dca243c32983dd2343df4ed05daf5e7d",
+      "jini-deploy-targets.json": "sha256-e8c80f829136906cb8fbfebc9c51bcd6fd7c21fd747f19463d0c10006a622ea0",
       "jini-object-stores.json": "sha256-aeced733674d924fef5d7415879cbeefa765f8abe6969b80482706232de7197b",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "object-stores/vercel-blob.mjs": "sha256-7fdb8278b93cf6f9ba36b34f1e41ff040fb35bfaa12a5af8e4071ae0940e0e07",
-      "plugin.json": "sha256-ab52b4ae29a7e7058a3e25adcd22ad24a35fff38e431da89d3b6d9a230e5c072",
-      "skills/vercel/SKILL.md": "sha256-18216af90ca8595d254237226546a507522e91d2bc38733cfe433a08079798e2",
+      "object-stores/vercel-blob.mjs": "sha256-97b7f90679c02dde7104dd6214db0350e118705aca2110162a9446e5eb4b97b7",
+      "plugin.json": "sha256-b934ebdcb7bd253e4ed0ce68444f466817911c309d2066b99d96bb8b1309f2a4",
+      "skills/vercel/SKILL.md": "sha256-eb3739c7eac1d6a2426d12610fc2254246f20b0cb9689df94e44abc7b6ac248a",
       "targets/vercel.mjs": "sha256-61a3542a6167f063788d79e5760a5ad65c71a41108002c23335da872d738ee4d"
     }
   },
@@ -2921,7 +2921,7 @@
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6da0d216dfe64062dcff300971c30615d155d006fb873cc445606edf6b25d56a",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-653e2c1010db28c41d85841373050705a0b3cfd3d9258516461603c93b381b75"
+      "server/index.mjs": "sha256-f2c1b846627d04dedd26cf6afb0631e0af7703fc0aa2b08ee504767df44c1c91"
     }
   }
 ]
