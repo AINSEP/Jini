@@ -1,0 +1,1 @@
+{"name": "Forms", "summary": "Mounts the forms list and the form editor in the admin.", "viewsFrom": {"file": "../../forms/rules.ts", "export": "FORM_TABS"}}

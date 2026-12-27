@@ -7510,14 +7510,19 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     expect(totalOverlayDeliveries(probe)).toBe(1);
   });
 
-  it.each([
-    { resumeSessionId: undefined, probeFailure: false }, { resumeSessionId: 'prior-session', probeFailure: false },
-    { resumeSessionId: undefined, probeFailure: true }, { resumeSessionId: 'prior-session', probeFailure: true },
-  ])('a failed Claude probe falls back once and warns once (%j)', async ({ resumeSessionId, probeFailure }) => {
+  it.each([{ resumeSessionId: undefined }, { resumeSessionId: 'prior-session' }])('a failed Claude probe leaves the flag unknown and keeps the native channel (%j)', async ({ resumeSessionId }) => {
+    const probe = await probeOverlayDelivery(registryDef('claude'), {
+      systemPromptOverlay: OVERLAY_TEXT, probeFailure: true, ...(resumeSessionId ? { resumeSessionId } : {}),
+    });
+    expect(probe.argv).toContain('--append-system-prompt');
+    expect(totalOverlayDeliveries(probe)).toBe(1);
+  });
+
+  it.each([{ resumeSessionId: undefined }, { resumeSessionId: 'prior-session' }])('a Claude CLI that lacks the flag falls back once and warns once (%j)', async ({ resumeSessionId }) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const probe = await probeOverlayDelivery(registryDef('claude'), {
-        systemPromptOverlay: OVERLAY_TEXT, capabilities: { appendSystemPrompt: false }, probeFailure, ...(resumeSessionId ? { resumeSessionId } : {}),
+        systemPromptOverlay: OVERLAY_TEXT, capabilities: { appendSystemPrompt: false }, ...(resumeSessionId ? { resumeSessionId } : {}),
       });
       expect(probe.argv).not.toContain('--append-system-prompt');
       const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };

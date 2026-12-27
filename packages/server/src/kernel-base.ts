@@ -180,11 +180,11 @@ async function closeFailedAcquisition(
 
 /** Say why a CLI's optional flags are off, through the logger the agent executor also uses. */
 function capabilityProbeWarning({ logger = createConsoleLogger({ prefix: '[agent-executor]' }) }: { logger?: Pick<Logger, 'warn'> | undefined }) {
-  return ({ agentId, reason, exitCode, detail, retryAfterMs }: CapabilityProbeFailure): void => {
+  return ({ agentId, reason, exitCode, detail }: CapabilityProbeFailure): void => {
     const why = exitCode === undefined ? reason : `${reason} ${exitCode}`;
     logger.warn({
       message: redactSecrets({
-        input: `${agentId}: the --help capability probe failed (${why}: ${detail}). Optional CLI flags stay off; a run after ${retryAfterMs / 1000}s probes again.`,
+        input: `${agentId}: the --help capability probe failed (${why}: ${detail}). Its optional flags are unknown; the next run probes again.`,
       }),
     });
   };

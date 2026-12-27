@@ -29,7 +29,7 @@ export const chartSpecSchema = z.object({
   series: z.array(z.object({ key: z.string(), label: z.string().optional(), color: z.string().optional() }).strict()),
   title: z.string().optional(),
   description: z.string().optional(),
-  axes: z.object({ x: axisSchema.optional(), y: axisSchema.optional() }).strict().optional(),
+  axes: z.object({ x: axisSchema.optional(), y: axisSchema.optional(), y2: axisSchema.optional() }).strict().optional(),
   format: formatSchema.optional(),
   totals: z.record(chartValueSchema).optional(),
   provider: z.string().min(1).optional(),

@@ -89,7 +89,7 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
     standaloneOptions: `{ open() { throw new Error('trace file must be opened lazily'); } }`,
     factoryOptions: { open() { throw new Error('trace file must be opened lazily'); } } },
   'charts-recharts': { browser: { id: 'plugin.recharts', kinds: ['bar', 'line', 'pie'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
-  'charts-echarts': { browser: { id: 'plugin.echarts', kinds: ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
+  'charts-echarts': { browser: { id: 'plugin.echarts', kinds: ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar', 'funnel', 'heatmap', 'combo'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
   'diagram-dagre': { browser: { kind: 'diagram', id: 'plugin.dagre', kinds: ['graph', 'er', 'flowchart', 'journey'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
 };
 const SERVER_IDS = Object.keys(SPECS).filter(id => !isBrowserSpec(SPECS[id]!));
