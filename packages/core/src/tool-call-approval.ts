@@ -149,7 +149,7 @@ function storageDecision(name: string, parts: readonly string[], args: unknown, 
   return undefined;
 }
 
-function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration = false): Decision[] {
+function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
   const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
   if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, generatesMediaAt))) decisions.push(card("spending"));
