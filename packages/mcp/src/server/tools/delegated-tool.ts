@@ -211,7 +211,7 @@ function delegatedGatewayDescription({ variant, options, example }: { variant: D
     variant.purpose,
     `Use when: ${variant.useWhen}`,
     `Don't use when: ${variant.dontUseWhen}`,
-    `Arguments: ${JSON.stringify(example)}. toolId comes from search_tools or an advertised local command; the tool's own fields go inside input ({} if none).`,
+    `Arguments: ${JSON.stringify(example)}. toolId comes from search_tools or an advertised local command; the tool's own fields go inside input ({} if none). assistantApproval {title, explanation} words the approval card.`,
     `Returns: The tool’s status and result.${operationGuidance(options)}`,
     `Side effects: ${variant.effects} ${APPROVAL_GUIDANCE}`,
     `Fails when: BAD_REQUEST means invalid arguments: check describe_tool, fix input and retry. ${variant.extraRefusal} A missing toolId raises ToolInputError; other daemon errors carry their own code.`,
@@ -246,17 +246,11 @@ function delegatedGatewayInputSchema({ example }: { example: DelegatedGatewayExa
         // arguments are objects, and widening it later (a union type, say) is additive.
         type: 'object',
         additionalProperties: true,
-        description: 'Tool fields.',
       },
-      assistantApproval: {
-        type: 'object', additionalProperties: false,
-        description: 'Optional plain text for the human approval card. The host shows the actual tool and its arguments separately.',
-        properties: {
-          title: { type: 'string', maxLength: 300 },
-          explanation: { type: 'string', maxLength: 512 },
-        },
-      },
-      operationId: { type: 'string', pattern: '\\S', description: 'Optional host operation id.' },
+      // The tool description names the two fields and `readAssistantApprovalCopy` picks and bounds
+      // them; spelling them out here would break the gateway's per-request size budget.
+      assistantApproval: { type: 'object' },
+      operationId: { type: 'string', pattern: '\\S' },
     },
     required: ['toolId'],
     additionalProperties: false,
