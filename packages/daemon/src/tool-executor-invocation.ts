@@ -153,7 +153,8 @@ async function settleCommand(args: Parameters<typeof confirmCommand>[0], cleanup
       args.appendEvent(executionId, 'failed', error.code);
       throw error;
     }
-    // Retain the failure class without transaction data from the driver's message or stack.
+    // Storage errors can contain private transaction data. Keep it out of tool audit and reporting.
+    // Capture only the failure class from the driver.
     const err = new Error('Command journal operation failed.', { cause: journalFailureClass(error) });
     return failureResult({ executionId, err, timedOut: false, aborted: false });
   } finally {

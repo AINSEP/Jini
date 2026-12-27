@@ -1,3 +1,4 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { isAbortError } from '@jini-ai/core/text';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { CORE_ERROR_SENTENCES, interpolateSentence } from '@jini-ai/core/errors/sentences';
@@ -97,7 +98,10 @@ function recordInterruptedFailure(
   { reporter, ownershipOf }: IncidentReporting = {},
 ): void {
   // An abort acknowledgement and an already-recorded nested failure need no new incident.
-  if (err === abortReason || isAbortError({ error: err }) || err instanceof ReportedToolError) return;
+  const acknowledged = readTrackerValue({
+    read: () => isAbortError({ error: err }) || err instanceof ReportedToolError || (abortReason !== undefined && err instanceof Error && err.cause === abortReason),
+  });
+  if (err === abortReason || acknowledged) return;
   recordToolIncident({ executionId, error: err, step: 'Run interrupted tool', ownership: ownershipOf?.(executionId) }, { reporter });
 }
 
