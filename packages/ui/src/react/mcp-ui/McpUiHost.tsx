@@ -20,7 +20,7 @@ import { isJsonRpcMessage, MCP_UI_VIEW_NOTIFICATIONS } from '@jini-ai/protocol/m
 import { useT } from '../../features/i18n/context.js';
 import { useMcpUiRenderer } from './useMcpUiRenderer.js';
 import { useHostSurfaceTokens } from './useHostSurfaceTokens.js';
-import { isFrameHeightCapped, readViewText, resolveFrameHeight, resolveThemedViewSession } from './mcp-ui-host-frame.js';
+import { isFrameHeightCapped, readViewText, resolveFrameHeight, resolveWrapperStyle, resolveThemedViewSession } from './mcp-ui-host-frame.js';
 import { useMcpUiHost, type McpUiHostOptions } from './useMcpUiHost.js';
 
 export interface McpUiHostProps extends McpUiHostOptions {
@@ -77,14 +77,7 @@ export function McpUiHost({
       data-mcpui-state={failed ? 'errored' : host.state}
       data-mcpui-capped={capped ? '' : undefined}
       aria-label={title}
-      // `colorScheme: 'normal'` (inherited by the iframe) keeps the frame see-through on a dark
-      // host. Chrome paints an iframe's canvas OPAQUE (white) whenever the frame element's used
-      // color-scheme differs from its document's, and a surface declares none -- so under a host's
-      // `:root { color-scheme: dark }` every card sat in a white 16px frame (owner, 2026-10-21).
-      // The frame takes the View's full reported height, so a capped wrapper must scroll it. The
-      // failure notice is ordinary text: it takes its own height, up to the same cap.
-      style={{ display: 'block', width: '100%', colorScheme: 'normal',
-        ...(failed ? { maxHeight: props.maxHeight ?? height, overflow: 'auto' } : { height, ...(capped && { overflow: 'auto' }) }) }}
+      style={resolveWrapperStyle({ height, capped, failed }, { maxHeight: props.maxHeight })}
     >
       <McpUiRendererContent renderer={renderer} retry={retry} t={t} host={host} html={props.html}
         sessionKey={sessionKey} showFrame={hostTokens !== undefined} />
