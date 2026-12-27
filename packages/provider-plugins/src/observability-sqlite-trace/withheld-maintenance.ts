@@ -30,7 +30,7 @@ async function blankWindow(db: SqliteTraceDatabase, { table, fields, json }: Evi
   const tags = [String(marker.app), String(marker.scenario), String(marker.commit)];
   const after = marker.sweep_rowid as SqlValue;
   const rows = await db.query({
-    sql: `SELECT rowid${table === 'errors' ? ', error_id' : ''} FROM ${table}
+    sql: `SELECT rowid AS rowid${table === 'errors' ? ', error_id' : ''} FROM ${table}
       WHERE ${SAME_TAGS} AND trace_id = ? ${after === null ? '' : 'AND rowid > ?'} ORDER BY rowid LIMIT ?`,
     params: [...tags, String(marker.trace_id), ...(after === null ? [] : [after]), SLICE_ROWS],
   });

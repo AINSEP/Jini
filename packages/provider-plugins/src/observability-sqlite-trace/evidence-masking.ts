@@ -29,7 +29,7 @@ export type EvidenceRule = readonly string[] | null | undefined;
 export function blankEvidence(column: string): string | null {
   if (column === 'tags' || column === 'locations') return '[]';
   if (column === 'attributes') return '{}';
-  if (TOOL_LINKS.has(column) || column === 'test_run_name') return null;
+  if (TOOL_LINKS.has(column) || column === 'test_run_name' || column === 'latest_id') return null;
   return '';
 }
 

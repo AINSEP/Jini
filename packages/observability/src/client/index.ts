@@ -129,7 +129,8 @@ export function createObservabilityClient(
     losses?: boolean | undefined;
   } = {},
 ): ObservabilityPageData {
-  const offered = READS.filter(({ method }) => reads === undefined || reads.includes(method));
+  // Custom record routes exist only when offered by the host. Preserve the default page layout.
+  const offered = READS.filter(({ method }) => reads?.includes(method) ?? (method !== 'readRecords' && method !== 'readRecordKinds'));
   const root = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const reading = Object.fromEntries(offered.map(definition => [definition.method, read({ fetch, baseUrl: root, definition })]));
   return {

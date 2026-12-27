@@ -83,7 +83,7 @@ async function removeSlice(db: SqliteTraceDatabase, target: Fence, after: SqlVal
   // then releases its write lock without scanning the entire retained table.
   const older = after === undefined ? '' : ' AND rowid > ?';
   const params = after === undefined ? [target.last] : [target.last, after];
-  const rows = await db.query({ sql: `SELECT rowid FROM ${target.table} WHERE rowid <= ?${older} ORDER BY rowid LIMIT ?`,
+  const rows = await db.query({ sql: `SELECT rowid AS rowid FROM ${target.table} WHERE rowid <= ?${older} ORDER BY rowid LIMIT ?`,
     params: [...params, SLICE_ROWS] });
   const ids = rows.map(row => row.rowid as number | bigint);
   if (ids.length === 0) return { removed: 0, next: undefined };

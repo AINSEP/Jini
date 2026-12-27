@@ -1,3 +1,8 @@
+import { setImmediate } from 'node:timers/promises';
+import type { RecordKind } from '@jini-ai/core/contracts/observability-module';
+import { defaultTraceRetention } from './configuration.js';
+import { applyRecordBudget, installRecords } from './record-storage.js';
+import { prepareRecordKinds, recordWriter } from './record-writer.js';
 /**
  * @file The trace file: schema, `PRAGMA user_version` migrations, one serialized write queue and
  * the row mappers both ports share. The plugin owns this file; it is never the application database.
@@ -153,9 +158,10 @@ async function noticeEnds(db: SqliteTraceDatabase, { tags, report, imported }: {
   }
 }
 
-async function openDatabase({ options, report, launch, imported, countLost }: {
+async function openDatabase({ options, report, launch, imported, countLost, kinds }: {
   options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined; imported: CrashImported | undefined;
   countLost: () => void;
+  kinds: readonly RecordKind[];
 }): Promise<SqliteTraceDatabase> {
   const db = await connectDatabase(options);
   try {
@@ -165,6 +171,11 @@ async function openDatabase({ options, report, launch, imported, countLost }: {
       // SQLite can enable incremental page reclamation before the first table is written.
       if (options.retention !== undefined) await db.exec({ sql: 'PRAGMA auto_vacuum = INCREMENTAL' });
       await migrate({ db, retentionAge: options.retention?.maxAgeMs });
+      if (kinds.length > 0) {
+        const maxBytes = recordBudget(options);
+        await installRecords(db, kinds, maxBytes);
+        await applyRecordBudget(db, maxBytes, setImmediate);
+      }
       if (launch !== undefined) await attachLaunch(db, launch, report);
       // Before the first batch, so a crash is visible as soon as anything else is.
       await importWaiting(db, { path: options.path, report, imported, countLost });
@@ -174,6 +185,8 @@ async function openDatabase({ options, report, launch, imported, countLost }: {
     return db;
   } catch (error) {
     await closeDatabase({ db, report });
+    // The declaration error names the exact incompatible field for startup callers.
+    if (error instanceof TypeError && error.message.startsWith('Record kind ')) throw error;
     throw new SqliteTraceFailure('migration', error, true);
   }
 }
@@ -383,6 +396,7 @@ type StoreExtras = {
 };
 
 type LocalTraceStore = SqliteTraceStore & {
+  readonly records?: ReturnType<typeof recordWriter>;
   /** Saves just the error and its grouping evidence, without a trace row. */
   recordAiFailure(event: Extract<AiTraceEvent, { kind: 'run_finished' }>): void;
   readonly signals: ObservabilitySignalSink; readonly samplesResources?: true;
@@ -407,8 +421,8 @@ function lostRecord(queue: ReturnType<typeof createWriteQueue>, report: FailureR
 
 /** The store's clear and close. Both first write what a port still holds in memory, so a clear treats
  * those rows like any other and a close does not lose them. */
-function endingPorts({ queue, sampler, launch, path, report }: Pick<AiRecording, 'queue' | 'sampler'> & {
-  launch: LaunchRecorder | undefined; path: string; report: FailureReporter;
+function endingPorts({ queue, sampler, launch, path, report, recordDrops }: Pick<AiRecording, 'queue' | 'sampler'> & {
+  launch: LaunchRecorder | undefined; path: string; report: FailureReporter; recordDrops: ReturnType<typeof recordWriter>['drops'] | undefined;
 }): Pick<SqliteTraceStore, 'clear' | 'close'> {
   let closing = false;
   const close = (): Promise<void> => {
@@ -422,7 +436,12 @@ function endingPorts({ queue, sampler, launch, path, report }: Pick<AiRecording,
   return {
     clear: request => {
       writeHeldSpans({ close });
-      return queue.use(db => clearEverything(db, { request, path, report, keepGoing: () => !closing }), request.before === undefined);
+      return queue.use(async db => {
+        const result = await clearEverything(db, { request, path, report, keepGoing: () => !closing });
+        // Only a full clear resets diagnostics, as with the built-in drop counter.
+        if (request.before === undefined) recordDrops?.clear();
+        return result;
+      }, request.before === undefined);
     },
     close,
   };
@@ -431,9 +450,14 @@ function endingPorts({ queue, sampler, launch, path, report }: Pick<AiRecording,
 /** Opens on first use, writes in order through one queue, and closes once. A failed write is reported
  * through `onFailure` and never rejects into a run.
  */
+function recordBudget(options: DatabaseOptions): number {
+  return options.recordingSettings?.().maxBytes ?? options.retention?.maxBytes ?? defaultTraceRetention.maxBytes;
+}
+
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
   recordAiCost?: boolean | undefined;
+  recordKinds?: readonly RecordKind[] | undefined;
   /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
    * stack. `'type'` keeps the type, code and location only. */
   errorText?: TraceErrorText | undefined;
@@ -445,6 +469,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   /** Errors from these origins arrive with no usable code locations, so they group by operation. */
   minifiedOrigins?: readonly ErrorOrigin[] | undefined;
 }, optional: StoreExtras = {}): LocalTraceStore {
+  const kinds = prepareRecordKinds(required.recordKinds ?? []);
   const capture = () => {
     // A configured window wins over a static setting and expires on wall time without a timer.
     if (required.recordingSettings) return required.recordingSettings().captureUntil > Date.now() ? 'full' : 'metadata';
@@ -464,7 +489,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   });
   const queue = createWriteQueue({
     connect: (): Promise<SqliteTraceDatabase> => schedule(required.open, () => openDatabase({
-      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost,
+      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost, kinds,
     })),
     serialize: work => schedule(required.open, work),
     afterCommit: db => maintenance?.start(db),
@@ -493,7 +518,10 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     queue, settings: signalSettings, normalize: ids.signal, evidence, report, imported: optional.onCrashImported,
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
+  const records = kinds.length ? recordWriter({ queue, evidence, tags: settings.tags, secrets, launchId,
+    version: optional.launch?.appVersion ?? null, kinds, maxBytes: () => recordBudget(required) }) : undefined;
   const local: LocalTraceStore = {
+    ...(records === undefined ? {} : { records }),
     ...(fatal === undefined ? {} : { fatal }),
     signals,
     productAnalytics: createLocalProductAnalytics({ queue, tags: settings.tags, launchId }),
@@ -517,7 +545,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     },
     opened: queue.opened,
     saveVersionBaseline: (source, request) => saveReleaseBaseline(source, request, queue.use),
-    ...endingPorts({ queue, sampler, launch, path: required.path, report }),
+    ...endingPorts({ queue, sampler, launch, path: required.path, report, recordDrops: records?.drops }),
   };
   return linkingHeldTraces({ store: local, open: required.open });
 }

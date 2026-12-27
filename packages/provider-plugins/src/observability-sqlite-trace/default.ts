@@ -1,3 +1,6 @@
+import { createDeclaredRecordReader } from './record-reads.js';
+import { prepareRecordKinds } from './record-writer.js';
+import type { RecordKind } from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityBaselineWriter, VersionBaselineRequest } from '@jini-ai/core/contracts/observability-module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -50,6 +53,7 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   scenario?: string;
   commit?: string;
   capture?: 'full' | 'metadata';
+  recordKinds?: readonly RecordKind[];
   recordingSettings?: () => { maxAgeMs: number; maxBytes: number; captureUntil: number };
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
@@ -196,6 +200,7 @@ function localTraceTimings({ settings, options, driver, store }: {
   };
   return {
     ...createTraceObservabilityReader(source),
+    ...(store.records ? createDeclaredRecordReader(source, store.records.drops) : {}),
     saveVersionBaseline: (request: VersionBaselineRequest) => store.saveVersionBaseline(source, request),
   };
 }
@@ -218,6 +223,7 @@ function openLocalTrace(
     try { createConsoleLogger({ prefix: '' }).warn({ message: `OBSERVABILITY_SQLITE_UNAVAILABLE: ${detail}` }); }
     catch { /* Logging must never fail application startup. */ }
   };
+  const recordKinds = prepareRecordKinds(options.recordKinds ?? []);
   const driver = loadDriver(options, { warn, report });
   if (driver === undefined) return;
   try {
@@ -233,6 +239,7 @@ function openLocalTrace(
       capture: settings.capture,
       recordAiCost: options.recordAiCost,
       recordingSettings: options.recordingSettings,
+      recordKinds,
       ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
@@ -257,6 +264,7 @@ function openLocalTrace(
       timings: localTraceTimings({ settings, options, driver, store }),
       ...productPort(store, options.localProductAnalytics),
       signals: store.signals,
+      ...(store.records ? { record: store.records.record } : {}),
       droppedWrites: () => store.droppedWrites({}),
       storedLosses: () => store.storedLosses({}),
       open: store.open,
@@ -304,7 +312,7 @@ export interface AppTrace extends ObservabilityAdapter {
 }
 
 /** A trace that is off holds nothing. */
-function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparison' | 'readTestRun'>> {
+function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparison' | 'readTestRun' | 'readRecordKinds' | 'readRecords'>> {
   const none = async () => ({ rows: [], truncated: false, recording: false });
   return {
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,

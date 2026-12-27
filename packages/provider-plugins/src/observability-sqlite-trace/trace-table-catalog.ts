@@ -81,7 +81,7 @@ export async function trimExtraTable(db: SqliteTraceDatabase, { table, time, max
   if ((await db.query({ sql: `SELECT 1 FROM ${table} LIMIT 1` })).length === 0) return 0;
   if (await tableBytes(db, table) <= maxBytes) return 0;
   return db.transaction({ work: async () => {
-    const rows = await db.query({ sql: `SELECT rowid FROM ${table} ORDER BY "${time}", rowid LIMIT ?`, params: [LIMIT] });
+    const rows = await db.query({ sql: `SELECT rowid AS rowid FROM ${table} ORDER BY "${time}", rowid LIMIT ?`, params: [LIMIT] });
     // Read and delete the same rows under one lock so a concurrent clear cannot reuse a chosen rowid.
     if (rows.length === 0) return 0;
     return db.run({

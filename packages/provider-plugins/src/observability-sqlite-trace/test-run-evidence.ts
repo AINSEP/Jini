@@ -4,6 +4,11 @@ import type { SqliteTraceRow } from './contract.js';
 import { limitOf, numberOf, textOf, type ReadContext } from './observability-read-context.js';
 import { TIMING_SPAN_NAME, TraceTimingError } from './timings.js';
 
+import { RECORDS } from './record-storage.js';
+
+const DECLARED = `SELECT 'record' AS kind, CAST(id AS TEXT) AS id, coalesce(trace_id, test_run_id) AS trace_id,
+  kind AS name, at, duration_ms AS duration, failed FROM ${RECORDS} WHERE test_run_id = ?`;
+
 const TRACE_LIMIT = 500;
 
 interface Source {
@@ -72,10 +77,12 @@ export function readTestRun(context: ReadContext, { testRunId, limit }: TestRunQ
   const [testName] = names;
   // A nameless or ambiguous root cannot establish ownership of the requested trace.
   if (testName === undefined || names.length > 1) return { testRunId, testName: null, records: [], truncated: names.length > 1 };
-  const sources = SOURCES.filter(({ table }) => context.tables.has(table)).map(sourceSql).join(' UNION ALL ');
-  const rows = context.query(`${lineageSql()}, evidence AS (${sources})
+  const sources = SOURCES.filter(({ table }) => context.tables.has(table)).map(sourceSql);
+  const declared = context.tables.has(RECORDS);
+  if (declared) sources.push(DECLARED);
+  const rows = context.query(`${lineageSql()}, evidence AS (${sources.join(' UNION ALL ')})
     SELECT *, (SELECT count(*) FROM lineage) AS trace_count FROM evidence
-    ORDER BY at, trace_id, kind, id LIMIT ?`, [testRunId, testName, bounded + 1]);
+    ORDER BY at, trace_id, kind, id LIMIT ?`, [testRunId, testName, ...(declared ? [testRunId] : []), bounded + 1]);
   return {
     testRunId, testName, records: rows.slice(0, bounded).map(record),
     truncated: rows.length > bounded || Number(rows[0]?.trace_count) > TRACE_LIMIT,

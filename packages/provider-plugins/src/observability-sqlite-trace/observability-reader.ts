@@ -18,7 +18,7 @@ import { createTraceTimingsReader } from './timings.js';
 
 export type { TraceObservabilitySource } from './observability-read-context.js';
 
-export function createTraceObservabilityReader(source: TraceObservabilitySource): Required<ObservabilityReader> {
+export function createTraceObservabilityReader(source: TraceObservabilitySource): Required<Omit<ObservabilityReader, 'readRecordKinds' | 'readRecords'>> {
   const reading = <Query extends object, Result>(work: (context: ReadContext, query: Query) => Result) => (
     (query: Query = {} as Query) => read(source, context => work(context, query)));
   const limits = source.stuck ?? {};

@@ -208,6 +208,8 @@ async function retentionCandidates(input: Batch): Promise<Candidate[]> {
 function includeCurrentErrors(input: Batch, rows: Candidate[]): Candidate[] | Promise<Candidate[]> {
   // A bounded scan may have more ordinary records farther along its cursor.
   if (!input.includeStandalone || !input.pressure || rows.length > 0 || input.scan.more) return rows;
+  // A declared-record file reserves incident space even when fixed SQLite pages alone exceed the limit.
+  if (input.extra.length > 0) return rows;
   return oldestOf(input, 'errors', scanEnd(input));
 }
 

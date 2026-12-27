@@ -7,6 +7,7 @@ import type {
 } from '../observability.js';
 import type { ObservabilityBaselineWriter, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
 import type { TestRunEvidence, TestRunQuery } from './test-run-evidence.js';
+import type { DeclaredRecord, DeclaredRecordQuery, RecordInput, RecordKind, RecordKindSummary } from './record-kinds.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
@@ -101,6 +102,9 @@ export type ObservabilityRead<Query, Row> = (query?: Query) => Promise<Observabi
  * A read that refuses the caller's query throws an error with the code `observability_invalid_query`,
  * which the routes answer as a bad request. */
 export interface ObservabilityReader extends TraceTimingsReader {
+  readonly readRecordKinds?: () => Promise<{ kinds: readonly RecordKindSummary[]; droppedUnknown?: Readonly<Record<string, number>> }>;
+  readonly readRecords?: (query: DeclaredRecordQuery) => Promise<ObservabilityRows<DeclaredRecord>>;
+
   readonly readTestRun?: (query: TestRunQuery) => Promise<TestRunEvidence>;
   readonly readVersionComparison?: (query: VersionComparisonQuery) => Promise<VersionComparison>;
   readonly readAiRuns?: ObservabilityRead<AiRunsQuery, AiRunRow>;
@@ -132,6 +136,7 @@ export interface ObservabilityReader extends TraceTimingsReader {
 
 /** An open store. A `LocalTraceOpener` result is one already. */
 export interface ObservabilityStore {
+  readonly record?: (kind: string, input: RecordInput) => Promise<void>;
   readonly observability: ObservabilityPort;
   readonly aiTraceSink: AiTraceSink;
   /** Optional local storage of anonymous product events. */
@@ -189,6 +194,7 @@ export interface JobStuckLimits {
 }
 
 export interface ObservabilityStoreOptions extends LocalTraceOpenOptions {
+  readonly recordKinds?: readonly RecordKind[];
   /** The module's server part always passes this: `'metadata'`, unless the host asks for `'full'`,
    * which also keeps prompts and results. Openers called directly keep their own default. */
   readonly capture?: 'full' | 'metadata';

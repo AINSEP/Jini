@@ -4,6 +4,7 @@
  * @agent-note The store is passed in; this entry imports `@jini-ai/core` and this package only.
  * Crash handlers belong to the app: it calls `fatal` from its own. Export is off unless the app passes
  * an exporter and settings that turn it on. */
+import type { RecordInput } from '@jini-ai/core/contracts/observability-module';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { noopAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
@@ -83,6 +84,10 @@ export interface ObservabilityServer {
   readonly recording: boolean;
   readonly recorder: ObservabilityRecorder;
   readonly reader: NonNullable<ObservabilityStore['timings']>;
+  /** Opens a configured store and validates its retained declarations. */
+  ready(): Promise<void>;
+  /** Saves a row of a declared kind. Absent when this store has no declarations. */
+  readonly record?: (kind: string, input: RecordInput) => Promise<void>;
   /** Absent when the store cannot save a crash before returning. */
   readonly fatal?: FatalCrashReporter;
   /** Saves a made-up error, reads it back and checks it was masked. It sends nothing outside. Absent
@@ -286,12 +291,13 @@ function storeOptions(options: ObservabilityServerOptions, sending: ServerExport
   };
 }
 
-function storeAccess(store: ObservabilityStore | undefined): Pick<ObservabilityServer, 'reader' | 'fatal' | 'clear'> {
+function storeAccess(store: ObservabilityStore | undefined): Pick<ObservabilityServer, 'reader' | 'fatal' | 'clear' | 'record'> {
   const timings = store?.timings;
   const fatal = store?.fatal;
   const clear = store?.clear;
   return {
     reader: timings ?? createOffReader({}),
+    ...(store?.record === undefined ? {} : { record: store.record.bind(store) }),
     ...(fatal === undefined ? {} : { fatal }),
     ...(clear === undefined ? {} : { clear }),
   };
@@ -366,6 +372,7 @@ function liveServer(parts: ServerParts, onFailure: ObservabilityStoreOptions['on
   return {
     get recording() { return closing === undefined && store !== undefined && (store.opened?.() ?? true); },
     recorder: recorderOver(parts, losses, onFailure),
+    ready: async () => { await store?.open?.(); },
     readLosses: losses.readLosses,
     ...storeAccess(store),
     ...exportAccess(sending, () => closing !== undefined),

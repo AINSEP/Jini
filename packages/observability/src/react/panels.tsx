@@ -1,3 +1,4 @@
+import { DeclaredRecordsPanel } from './record-panel.js';
 /** @file The module's tabs, and the AI and errors panels. Each panel has the shape a host's panel
  * has, and shows only what the reader returns. */
 import { useState, type ReactNode } from 'react';
@@ -137,6 +138,9 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
     { id: 'startup', label: translate('Start-up'), description: 'See which start-up steps took time or failed.', panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
     { id: 'product-usage', label: translate('Product usage'), description: 'See recorded product event counts.', panels: [
       panel('events', 'Events', 'readProductUsage', ProductUsage),
+    ] },
+    { id: 'records', label: translate('Records'), description: 'Browse declared records.', needs: ['readRecords'], panels: [
+      panel('records', 'Records', 'readRecordKinds', DeclaredRecordsPanel),
     ] },
     { id: 'export', label: translate('Export'), description: 'Review how recorded data is sent to other services.', panels: [
       ...(settings ? [{ id: 'settings', title: translate('Settings'), Panel: ExportSettingsPanel }] : []),

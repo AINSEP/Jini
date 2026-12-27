@@ -139,7 +139,7 @@ async function rewriteWindow(db: SqliteTraceDatabase, window: Window, secrets: r
   const { table, ids, fields } = window;
   const keys = table === 'errors' ? 'app, scenario, "commit", error_id, ' : '';
   const rows = await db.query({
-    sql: `SELECT rowid, ${keys}${fields.map(field => '"' + field + '"').join(', ')} FROM ${table} WHERE rowid IN (${marks(ids)})`,
+    sql: `SELECT rowid AS rowid, ${keys}${fields.map(field => '"' + field + '"').join(', ')} FROM ${table} WHERE rowid IN (${marks(ids)})`,
     params: ids,
   });
   for (const row of rows) {

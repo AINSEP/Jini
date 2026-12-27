@@ -19,6 +19,8 @@ const AI = [...RANGE, 'agentId', 'model', 'outcome'] as const;
 const PROCESS = [...RANGE, 'roles'] as const;
 
 export const READS: readonly ReadDefinition[] = [
+  { id: 'record_kinds', path: '/record-kinds', method: 'readRecordKinds', keys: [] },
+  { id: 'records', path: '/records', method: 'readRecords', keys: [...RANGE, 'kind', 'recordId', 'latest', 'outcome'], required: ['kind'] },
   { id: 'test_run', path: '/test-runs/evidence', method: 'readTestRun', keys: ['testRunId', 'limit'], required: ['testRunId'] },
   { id: 'version_comparison', path: '/versions/comparison', method: 'readVersionComparison',
     keys: ['releaseKind', 'baseline', 'candidate', 'since', 'until', 'minCount'], required: ['releaseKind', 'baseline', 'candidate'] },

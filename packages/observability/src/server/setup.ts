@@ -60,7 +60,7 @@ function recordingSettings(path: string, defaults: Settings) {
 }
 
 /** Opens the store, loads its recording settings, and mounts authorized observability routes. */
-export function setupObservability(
+export async function setupObservability(
   required: ObservabilityServerDependencies & Pick<ObservabilityRoutesDependencies, 'host' | 'authorize'>,
   optional: ObservabilityServerOptions & { routes?: ObservabilityRoutesOptions } = {},
 ) {
@@ -73,6 +73,11 @@ export function setupObservability(
     ...optional, store: { ...optional.store, retention: settings.read(), capture: 'metadata', recordingSettings: settings.read },
   });
   try {
+    // Validate against the file before mounting the screen or letting the host admit events.
+    if (optional.store?.recordKinds?.length) {
+      if (!server.record) throw new Error('The trace store does not support declared record kinds.');
+      await server.ready();
+    }
     mountObservabilityRoutes({ host, authorize, reader: server.reader }, {
       ...optional.routes, clear: server.clear, exportStatus: server.exportStatus, losses: server.readLosses,
     });
