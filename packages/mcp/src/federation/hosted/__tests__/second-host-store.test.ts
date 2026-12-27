@@ -599,8 +599,17 @@ test.each(["env", "accessToken"] as const)("a failing seal of %s reports safe st
   expect(await deps.repo.findByServerId(input)).toBeNull();
 });
 
-test("an overflowing roster still allows edits and frees a slot after deletion", async () => {
+test("a workspace holds any number of servers unless the host sets a limit", async () => {
   const deps = setupStore();
+  const input = { ...stdioInput, authMode: "none" };
+  for (let i = 0; i < 33; i++) {
+    await entry.saveExternalMcpServer(deps, { ...input, serverId: `docs-${i}` });
+  }
+  expect(await deps.repo.listByWorkspaceId(input.workspaceId)).toHaveLength(33);
+});
+
+test("an overflowing roster still allows edits and frees a slot after deletion", async () => {
+  const deps = { ...setupStore(), maxServersPerWorkspace: 32 };
   const input = { ...stdioInput, authMode: "none" };
   for (let i = 0; i < 32; i++) {
     await entry.saveExternalMcpServer(deps, { ...input, serverId: `docs-${i}` });

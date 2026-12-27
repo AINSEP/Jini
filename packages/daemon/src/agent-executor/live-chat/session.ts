@@ -44,6 +44,7 @@ export interface LiveSessionPorts {
 
 /** One live-chat transport: resolves a reusable launch and creates its session object. */
 export interface LiveChatAdapter {
-  launch(input: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined>;
+  /** `refuse` is told in plain words why there is no live launch. */
+  launch(input: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity; refuse?: (cause: string) => void }): Promise<LiveLaunch | undefined>;
   createSession(ports: LiveSessionPorts): LiveSession;
 }

@@ -35,7 +35,10 @@ function quoteWindowsCommandArg({ value }: { value: string }, _options = {}): st
   if (/[\r\n]/.test(value)) throw new Error("Windows command shim arguments cannot contain line breaks");
   if (value !== "" && !/[\s"&<>|^%=,;()]/.test(value)) return value;
   // Backslashes before the closing quote must survive the child's argv parser.
-  const quoted = value.replace(/"/g, '""').replace(/%/g, '"^%"');
+  // It halves any run that reaches a quote, so the same applies before an embedded quote
+  // and before a percent, which gets a quote of its own.
+  const quoted = value.replace(/(\\*)(["%])/g, (_match, slashes: string, mark: string) =>
+    slashes + slashes + (mark === '"' ? '""' : '"^%"'));
   const trailingBackslashes = quoted.slice(trimCharsEnd({ text: quoted, chars: '\\' }).length);
   const escaped = quoted + trailingBackslashes;
   return `"${escaped}"`;

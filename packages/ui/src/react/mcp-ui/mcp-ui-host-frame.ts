@@ -65,3 +65,43 @@ export function isFrameHeightCapped(
   const { reported } = input;
   return autoResize && reported !== undefined && reported > maxHeight;
 }
+
+/**
+ * The words a View document shows, one text run per line, for when the View itself cannot be
+ * mounted: the person can still read the question and its choices and answer in words. The document
+ * is parsed inertly (no script runs, nothing is fetched), and markup it does not show is left out.
+ *
+ * @complexity O(n) in the document's length.
+ */
+export function readViewText({ html }: { readonly html: string }): readonly string[] {
+  if (typeof DOMParser === 'undefined') return [];
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  body.querySelectorAll('script, style, template, noscript, [hidden], [aria-hidden="true"]').forEach((node) => node.remove());
+  const walker = body.ownerDocument.createTreeWalker(body, 4 /* NodeFilter.SHOW_TEXT */);
+  const lines: string[] = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node.textContent?.replace(/\s+/g, ' ').trim();
+    if (text) lines.push(text);
+  }
+  return lines;
+}
+
+/**
+ * The wrapper's inline style.
+ *
+ * `colorScheme: 'normal'` (inherited by the iframe) keeps the frame see-through on a dark
+ * host. Chrome paints an iframe's canvas OPAQUE (white) whenever the frame element's used
+ * color-scheme differs from its document's, and a surface declares none -- so under a host's
+ * `:root { color-scheme: dark }` every card sat in a white 16px frame (owner, 2026-10-21).
+ *
+ * The frame takes the View's full reported height, so a capped wrapper must scroll it. The
+ * failure notice is ordinary text: it takes its own height, up to the same cap.
+ */
+export function resolveWrapperStyle(
+  { height, capped, failed }: { readonly height: number; readonly capped: boolean; readonly failed: boolean },
+  { maxHeight }: { readonly maxHeight?: number | undefined } = {},
+) {
+  const base = { display: 'block', width: '100%', colorScheme: 'normal' } as const;
+  if (failed) return { ...base, maxHeight: maxHeight ?? height, overflow: 'auto' };
+  return capped ? { ...base, height, overflow: 'auto' } : { ...base, height };
+}

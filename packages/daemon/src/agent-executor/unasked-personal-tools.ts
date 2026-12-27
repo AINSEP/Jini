@@ -17,10 +17,11 @@ export function unaskedPersonalToolsStatus({ agentName, servers }: { agentName: 
       detail: 'This answer can not ask before your own tools spend, post, send or delete. They run under the agent\'s usual permissions.' };
 }
 
-/** Why a run was refused for want of the delete approval card, and how the user can allow it anyway. */
-export function deleteCardRefusalMessage({ agentName }: { agentName: string }) {
+/** Why a run was refused for want of the delete approval card, and how the user can allow it anyway.
+ * `cause` is a plain sentence fragment without a final period. */
+export function deleteCardRefusalMessage({ agentName, cause }: { agentName: string; cause: string }) {
   return `This message was not run. ${agentName} could not be started in a way that asks you before it deletes files, so it could have deleted without asking. `
-    + `Update the ${agentName} command line tool and send your message again. To run without the approval card instead, turn on `
+    + `Cause: ${cause}. To run without the approval card instead, turn on `
     + '"Let the AI delete without asking when the delete approval card cannot be shown" in the assistant\'s Agent behavior settings.';
 }
 

@@ -946,5 +946,5 @@ it('every CLI bootstrap advertises a working wait and paged reads instead of she
   expect(seen?.resultPaging).toBe(true);
   expect(seen?.instructions).toContain('wait_for({seconds:');
   expect(seen?.instructions).toContain('read_tool_result');
-  expect(seen?.instructions).toContain('Never use Bash');
+  expect(seen?.instructions).not.toContain('Never use Bash');
 });

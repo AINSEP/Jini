@@ -10,6 +10,7 @@ import { resolveLiveChatCapability, type RuntimeAgentDef } from '@jini-ai/core/c
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { cancellation, sessionBinding, type Spawn } from './binding.js';
+import { launchFailureCause, watchLaunch } from './delete-card-cause.js';
 import type { LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
 import { holdScratchCleanup } from './scratch-hold.js';
@@ -36,7 +37,8 @@ export function turnChat({ input, multiPrincipal }: {
     chatId: input.resumeSessionId || input.newSessionId || input.runId };
 }
 
-type SingleTurn = { live: ResolvedLiveChats; adapter: LiveChatAdapter; chat: LiveChatIdentity; scope: ExecutorScope; staged: StagedLaunch; spawn: Spawn };
+type SingleTurn = { live: ResolvedLiveChats; adapter: LiveChatAdapter; chat: LiveChatIdentity; scope: ExecutorScope; staged: StagedLaunch; spawn: Spawn;
+  refuse?: (cause: string) => void };
 
 async function bindTurn(session: LiveSession, launch: LiveLaunch, { live, scope, staged, spawn }: SingleTurn) {
   const { input } = staged.prepared.admitted;
@@ -58,24 +60,27 @@ function stopAfterTurn(scope: ExecutorScope, session: LiveSession) {
  * still go one-shot; it then reports that it can not ask. Only a cancel fails the run.
  */
 export async function startSingleTurn(turn: SingleTurn): Promise<BoundLiveTurn | undefined> {
-  const { live, adapter, chat, scope, staged } = turn;
+  const { live, adapter, chat, scope, staged, refuse } = turn;
   const { input } = staged.prepared.admitted;
   // A name of its own, so peer mail addressed to the chat never reaches this passing process.
-  const launch = await adapter.launch({ scope, staged, chat: { ...chat, chatId: `${chat.chatId}:${input.runId}` } });
+  const launch = await adapter.launch({ scope, staged, chat: { ...chat, chatId: `${chat.chatId}:${input.runId}` }, ...(refuse ? { refuse } : {}) });
   if (!launch) return;
   const scratch = holdScratchCleanup(scope, input.runId);
   const { startupTrace: _trace, ...sessionScope } = scratch.scope;
   const session = adapter.createSession({ scope: sessionScope, chat, address: launch.name, config: launch.config,
     setOwner: launch.setOwner, createSession: launch.createSession, live, forget: () => {} });
+  const watch = watchLaunch(turn.spawn);
   try {
-    const bound = await bindTurn(session, launch, turn);
+    const bound = await bindTurn(session, launch, { ...turn, spawn: watch.spawn });
     if (bound) {
+      watch.release();
       await scratch.settle();
       stopAfterTurn(scope, session);
       return bound;
     }
     await session.stop();
     scratch.handBack();
+    refuse?.('the live session did not accept this answer');
   } catch (error) {
     await session.stop();
     const cancel = cancellation(scope, input.runId);
@@ -85,6 +90,7 @@ export async function startSingleTurn(turn: SingleTurn): Promise<BoundLiveTurn |
       throw error;
     }
     scratch.handBack();
+    refuse?.(launchFailureCause({ watch, error }));
     scope.logger.warn({ message: `PERSONAL_TOOL_APPROVAL_LAUNCH_FAILED: The agent could not start in a way that can ask first (${describeErrorForLog({ err: error })}).` });
   }
 }

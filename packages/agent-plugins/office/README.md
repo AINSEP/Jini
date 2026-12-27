@@ -136,6 +136,10 @@ binding accepts the authenticated invocation context and a dotted command ID.
 The plugin projection uses its standard snake-case names. Use the stored
 revision for persisted changes and the editor revision for active drafts.
 
+`doc_read` returns formatting and pictures by block with `formatting: true`.
+`doc_replace_section` and `doc_rewrite_selection` keep styles the new Markdown does
+not set, report the rest in `formattingLost`, and accept `keepFormatting: false`.
+
 `createDocCommands` from `@jini-ai/office/docs` supplies read, edit, save, undo
 and export over the injected document port. Use `bindDocumentTools` from
 `@jini-ai/agent-plugins/office/tools/document.mjs` with those commands and a host

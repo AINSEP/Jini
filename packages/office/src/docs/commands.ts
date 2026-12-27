@@ -4,7 +4,7 @@ import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import { updateLiveDocument, type LiveDocRequest, type LiveDocSnapshot } from './live.js';
 import { checkDocumentImage } from './asset-ref.js';
-import { readDocument } from './patches.js';
+import { patchDocument, readDocument, readFormatting } from './patches.js';
 import type { DocExport, DocPort, DocSelection, DocSnapshot, DocumentPatch, EditorTarget } from './types.js';
 
 type WireTarget = { id?: string | undefined; officeId?: string | undefined; node?: string | undefined; revision?: number };
@@ -80,6 +80,22 @@ function editResult(snapshot: DocSnapshot) {
   return { ...replyTarget(snapshot.target), revision: snapshot.revision, ...suggestionStatus(snapshot.pending), undoable: snapshot.canUndo };
 }
 
+function formattingOf(html: string, { formatting, section }: { formatting?: boolean; section?: number }) {
+  return formatting ? readFormatting({ kind: 'Document', html }, section) : {};
+}
+
+/** Name what the applied rewrite could not keep, so the caller can restore it or tell the user. */
+function lostFormatting(html: string, patch: DocumentPatch, selection?: DocSelection) {
+  if (patch.op !== 'doc.replace_section' && patch.op !== 'doc.rewrite_selection') return {};
+  // Without the selection a rewrite cannot be replayed to see what it removed.
+  if (patch.op === 'doc.rewrite_selection' && !selection) return {};
+  const lost: string[] = [];
+  patchDocument({ kind: 'Document', html }, patch, selection, item => lost.push(item));
+  const listed = [...new Set(lost)];
+  if (!listed.length) return {};
+  return { formattingLost: listed.slice(0, 30), ...(listed.length > 30 && { formattingLostMore: listed.length - 30 }) };
+}
+
 export function createDocCommands(host: DocCommandHost) {
   async function open(input: WireTarget) {
     if (input.officeId && input.node) throw new OfficeError('invalid-data', 'Choose either an Office ID or an embedded editor node.');
@@ -87,16 +103,16 @@ export function createDocCommands(host: DocCommandHost) {
     return host.docs.open(await host.resolve(input));
   }
 
-  async function read(input: WireTarget, signal: AbortSignal) {
+  async function read(input: WireTarget & { formatting?: boolean; section?: number }, signal: AbortSignal) {
     const snapshot = await open(input);
     const active = await liveSnapshot(host, snapshot, signal);
     const target = replyTarget(snapshot.target);
     const draft = active?.draft;
     if (draft) return { ...target, revision: draft.revision, savedRevision: draft.storedRevision, unsaved: draft.dirty, pending: 0,
-      ...readDocument({ kind: 'Document', html: draft.html }, draft.selection) };
+      ...readDocument({ kind: 'Document', html: draft.html }, draft.selection), ...formattingOf(draft.html, input) };
     const selection = host.selection?.(snapshot.target, snapshot.revision);
     return { ...target, revision: snapshot.revision, savedRevision: snapshot.revision,
-      ...suggestionStatus(snapshot.pending), ...readDocument(snapshot, selection) };
+      ...suggestionStatus(snapshot.pending), ...readDocument(snapshot, selection), ...formattingOf(snapshot.html, input) };
   }
 
   async function applyPatch(snapshot: DocSnapshot, revision: number, patch: DocumentPatch, signal: AbortSignal) {
@@ -106,12 +122,13 @@ export function createDocCommands(host: DocCommandHost) {
     if (active) {
       const next = await updateLiveDocument({ request: active.live, address: target, revision, storedRevision: snapshot.revision, patch, signal });
       host.recordDraft?.(target, active.draft, next);
-      return { ...replyTarget(target), revision: next.revision, savedRevision: next.storedRevision, pending: 0, undoable: true, unsaved: next.dirty };
+      return { ...replyTarget(target), revision: next.revision, savedRevision: next.storedRevision, pending: 0, undoable: true, unsaved: next.dirty,
+        ...lostFormatting(active.draft.html, patch, active.draft.selection) };
     }
     const next = await host.docs.edit({ ...target, expectedRevision: revision, patch, suggestion: host.suggestAgentEdits === true });
     // The command registry inverse is separate from the editor's undo control.
     if (next.revision !== revision) host.recordInverse?.(() => host.docs.undo({ ...target, expectedRevision: next.revision }));
-    return editResult(next);
+    return { ...editResult(next), ...lostFormatting(snapshot.html, patch, host.selection?.(target, snapshot.revision)) };
   }
 
   async function edit(id: EditId, input: WireTarget & Record<string, unknown> & { revision: number }, signal: AbortSignal) {

@@ -55,6 +55,18 @@ export function createApi({ credential, kit }, _options = {}) {
   return { request, list, accountPath, accountId: credential.accountId, zoneId: credential.zoneId, kit };
 }
 
+/** Fill in a saved connection's missing Account ID when its token reaches exactly one account.
+ * One bounded read; with none or several, `createApi` could only guess, so the person is asked. */
+export async function withAccount({ credential, kit }, _options = {}) {
+  if (credential.accountId || !credential.token) return credential;
+  let resp;
+  try { resp = await kit.fetch(`${API_ROOT}/accounts?page=1&per_page=5`, requestInit({ method: 'GET', token: credential.token }), { timeoutMs: kit.timeouts.QUICK }); }
+  catch { throw refusal({ kit, code: 'CLOUDFLARE_UNREACHABLE', message: 'GET /accounts could not reach Cloudflare. Check your connection and retry.', status: 502 }); }
+  const { result } = await decodeResponse({ resp, method: 'GET', path: '/accounts', kit });
+  if (Array.isArray(result) && result.length === 1 && typeof result[0]?.id === 'string' && result[0].id) return { ...credential, accountId: result[0].id };
+  throw refusal({ kit, code: 'CLOUDFLARE_CREDENTIAL_REQUIRED', message: 'This token does not identify one Cloudflare account. Save the Account ID in the secure connection form.' });
+}
+
 function paginationState({ previous, info }, _options = {}) {
   return { count: Math.max(previous.count, Number(info?.total_count) || 0), pages: Math.max(previous.pages, Number(info?.total_pages) || 0) };
 }
