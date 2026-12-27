@@ -112,11 +112,17 @@ function outlet({ root, tabs, available, loaders, context, slidesContext, saves,
     // Only the Slides adapter receives the host's deck deletion ports.
     const pageContext = piece === 'slides' ? { ...context, ...slidesContext } : context;
     const mountedPage = await openPage({ panel, load: loaders[piece], route: { piece, view: mode, params }, context: { ...pageContext, open: select, openFile: target => select(target.piece, target.view, { ref: target.ref }, target.title), onLeaveSave, guardClose }, saves, signal: controller.signal });
+    finishMount(mounted, mountedPage);
+  }
+
+  function finishMount(mounted, page) {
     // A late adapter only owns its detached panel and must release its resources.
-    if (!controller.signal.aborted) {
-      mounted.dispose = mountedPage?.close;
-      mounted.loaded = Boolean(mountedPage);
-    } else if (mountedPage?.close) void dispose(mounted, mountedPage.close);
+    if (mounted.controller.signal.aborted) {
+      if (page?.close) void dispose(mounted, page.close);
+      return;
+    }
+    mounted.dispose = page?.close;
+    mounted.loaded = Boolean(page);
   }
 
   async function select(piece, view, params, title) {

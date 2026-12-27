@@ -92,19 +92,21 @@ export function createFileFrame({ root, t, available, folders, open, importFiles
   const { controls, close } = menus(root, t, folders, add);
   nav.append(...controls);
 
+  const stillHere = at => generation === at && !signal.aborted;
+
   async function onImport(piece, files, adapter) {
     const at = generation;
     notice.hidden = true;
     try {
       const imported = await adapter.import(files, signal);
       // The user may have moved on while the host was saving files.
-      if (generation !== at || signal.aborted) return;
+      if (!stillHere(at)) return;
       const routes = (imported ?? []).map(({ ref, title }) => ({ piece, view: fileViews[piece], params: { ref }, title }));
       for (const route of routes) remember(route);
       const target = routes.at(-1);
       if (target) await open(target);
     } catch (error) {
-      if (signal.aborted || generation !== at) return;
+      if (!stillHere(at)) return;
       notice.textContent = error?.message || t('Files could not be imported.');
       notice.hidden = false;
     }
