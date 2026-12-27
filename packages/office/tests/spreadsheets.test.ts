@@ -4,7 +4,7 @@ import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
 import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import ExcelJS from 'exceljs';
 import { describe, expect, it, vi } from 'vitest';
-import { bounds, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
+import { bounds, patchWorkbook, createSheets, createSpreadsheetLibrary, createWorkbookPort, type WorkbookContent, type WorkbookRef, type WorkbookRow } from '../src/spreadsheets.js';
 import type { ArtifactRef } from '../src/export.js';
 import type { SourceRef } from '../src/storage.js';
 import { createMemoryOffice, createMemoryUnitOfWork } from '../src/testing.js';
@@ -309,6 +309,41 @@ describe('spreadsheet compatibility', () => {
     const read = tools.find(tool => tool.id === 'sheet.read_range')!;
     expect(await read.execute({}, caller)).toMatchObject({ sheet: 'Sheet1', range: 'B2', values: [[18]] });
   });
+});
+
+function ownedWorkbook(): WorkbookContent {
+  return { kind: 'Spreadsheet', charts: [], workbook: { format: 'xlsx', worksheets: [
+    { name: 'Data', rows: 1, columns: 1, cells: [{ row: 0, column: 0, value: 4 }] },
+  ] } };
+}
+
+it('patches a copy by default and edits caller-owned content with inPlace', async () => {
+  const content = ownedWorkbook();
+  const edit = { op: 'sheet.set_range' as const, range: 'A1', values: [[9]] };
+  const copy = await patchWorkbook(content, edit);
+  expect(copy).not.toBe(content);
+  expect(content).toEqual(ownedWorkbook());
+  expect(copy.workbook.worksheets[0]!.cells).toEqual([{ row: 0, column: 0, value: 9 }]);
+  const originalTab = content.workbook.worksheets[0];
+  expect(await patchWorkbook(content, edit, { inPlace: true })).toBe(content);
+  expect(content.workbook.worksheets[0]).toBe(originalTab);
+  expect(content).toEqual(copy);
+});
+
+it('validates every sheet edit before writing to caller-owned content', async () => {
+  const content = ownedWorkbook();
+  await expect(patchWorkbook(content, { op: 'sheet.edit', edits: [
+    { sheet: 'Data', row: 0, column: 0, value: 9 }, { sheet: 'Missing', row: 0, column: 0, value: 8 },
+  ] }, { inPlace: true })).rejects.toMatchObject({ code: 'invalid-range' });
+  expect(content).toEqual(ownedWorkbook());
+});
+
+it('keeps an in-place edit if the calculation adapter later rejects', async () => {
+  const content = ownedWorkbook();
+  const failure = new Error('Calculation failed');
+  await expect(patchWorkbook(content, { op: 'sheet.set_range', range: 'A1', values: [[9]] },
+    { inPlace: true, calculate: async () => { throw failure; } })).rejects.toBe(failure);
+  expect(content.workbook.worksheets[0]!.cells).toEqual([{ row: 0, column: 0, value: 9 }]);
 });
 
 it.each([

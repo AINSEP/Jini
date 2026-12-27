@@ -82,17 +82,18 @@ export function unseenRows(content: WorkbookContent, name: string | undefined, r
   return { values, skippedRows };
 }
 
-function overwrite(tab: Worksheet, edits: SheetCell[]) {
+function preparedOverwrite(tab: Worksheet, edits: SheetCell[]) {
+  let { rows, columns } = tab;
   const cells = new Map(tab.cells.map((cell) => [cellKey(cell), cell]));
   for (const cell of edits) {
     checkCoordinates(cell.row, cell.column);
     if (cell.value === null && !cell.formula) cells.delete(cellKey(cell));
     else cells.set(cellKey(cell), cell);
-    tab.rows = Math.max(tab.rows, cell.row + 1);
-    tab.columns = Math.max(tab.columns, cell.column + 1);
+    rows = Math.max(rows, cell.row + 1);
+    columns = Math.max(columns, cell.column + 1);
   }
-  checkSheetSize(tab);
-  tab.cells = [...cells.values()];
+  checkSheetSize({ rows, columns });
+  return { rows, columns, cells: [...cells.values()] };
 }
 
 type Place = { row: number; column: number; merges: ReturnType<typeof mergedRanges> };
@@ -103,7 +104,7 @@ function writeMatrix(tab: Worksheet, matrix: Matrix, start: Place) {
     ...(entry !== null && typeof entry === 'object' ? { value: null, formula: entry.formula } : { value: entry }),
   })));
   assertVisible(start.merges, cells);
-  overwrite(tab, cells);
+  Object.assign(tab, preparedOverwrite(tab, cells));
 }
 
 function applyGridEdits(content: WorkbookContent, edits: SheetEdit[]) {
@@ -113,11 +114,13 @@ function applyGridEdits(content: WorkbookContent, edits: SheetEdit[]) {
     cells.push(cell);
     grouped.set(sheet, cells);
   }
-  for (const [sheet, cells] of grouped) {
+  // Validate every destination before a bad later tab can leave an in-place edit partly written.
+  const updates = [...grouped].map(([sheet, cells]) => {
     const tab = worksheet(content, sheet);
     assertVisible(mergedRanges(content.workbook.grid, tab.name), cells);
-    overwrite(tab, cells);
-  }
+    return { tab, changes: preparedOverwrite(tab, cells) };
+  });
+  for (const { tab, changes } of updates) Object.assign(tab, changes);
 }
 
 function applyCells(content: WorkbookContent, patch: Extract<SheetPatch, { op: 'sheet.edit' | 'sheet.set_range' | 'sheet.add_rows' }>) {
@@ -216,13 +219,16 @@ async function formatCells(content: WorkbookContent, patch: FormatPatch) {
   const tab = worksheet(content, patch.sheet);
   const { layout, repainting, numbering } = requestedChanges(patch);
   const area = formatArea(tab, patch.range);
+  // Stage the grid string so a merge refusal leaves the original formatting intact.
+  const staged = { ...content };
   // Removing and copying formatting runs first, so one request can also apply a new format.
-  if (repainting) repaint(content, tab.name, area, patch.copyFrom === undefined ? undefined : bounds(patch.copyFrom));
-  if (numbering) content.workbook = applyNumberFormat(content.workbook, tab.name, area, numberPattern(patch));
-  const laid = layout ? applyLayout(content, patch, tab.name, area) : content;
-  if (!patch.borders) return laid;
-  return applyBorders(laid, tab.name, { startRow: area.start.row, startColumn: area.start.column, endRow: area.end.row,
-    endColumn: area.end.column }, patch.borders);
+  if (repainting) repaint(staged, tab.name, area, patch.copyFrom === undefined ? undefined : bounds(patch.copyFrom));
+  if (numbering) staged.workbook = applyNumberFormat(staged.workbook, tab.name, area, numberPattern(patch));
+  if (layout) applyLayout(staged, patch, tab.name, area);
+  if (patch.borders) applyBorders(staged, tab.name, { startRow: area.start.row, startColumn: area.start.column,
+    endRow: area.end.row, endColumn: area.end.column }, patch.borders);
+  content.workbook = staged.workbook;
+  return content;
 }
 
 const presentationOnly = (patch: SheetPatch) => patch.op === 'sheet.add_chart' || patch.op === 'sheet.update_chart'
@@ -241,12 +247,24 @@ export interface WorkbookPatchOptions {
   calculate?: Calculate | undefined;
   /** Keep the edit and replace deleted references with #REF! in surviving formulas. */
   allowBrokenReferences?: boolean | undefined;
+  /** Apply changes directly to a caller-owned workbook. */
+  inPlace?: boolean | undefined;
 }
 
+/**
+ * Apply a patch to a copy by default. With inPlace, return the same content object and
+ * let the caller retain exclusive ownership until the promise settles. Validation
+ * happens before writes where possible. If an in-place patch fails after writing
+ * changes (for example, during calculation), those changes remain applied.
+ */
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, optional: WorkbookPatchOptions | Calculate = {}) {
   // Existing callers can still pass their calculation adapter directly.
   const options = typeof optional === 'function' ? { calculate: optional } : optional;
-  const next = structuredClone(content);
+  const next = options.inPlace ? content : structuredClone(content);
+  return applyWorkbookPatch(next, patch, options);
+}
+
+function applyWorkbookPatch(next: WorkbookContent, patch: SheetPatch, options: WorkbookPatchOptions) {
   switch (patch.op) {
     case 'sheet.grid': return applyGridChanges(next, patch);
     case 'sheet.capture': return captureNative(next, patch);
@@ -287,7 +305,8 @@ function applyPatch(next: WorkbookContent, patch: CellPatch, options: WorkbookPa
 
 function captureNative(next: WorkbookContent, { grid, spans }: Extract<SheetPatch, { op: 'sheet.capture' }>) {
   const previous = next.workbook;
-  next.workbook = captureWorkbook(grid, previous.format);
-  next.charts = capturedCharts(next.charts, spans ?? [], previous, next.workbook);
+  const workbook = captureWorkbook(grid, previous.format);
+  next.charts = capturedCharts(next.charts, spans ?? [], previous, workbook);
+  next.workbook = workbook;
   return next;
 }
