@@ -45,13 +45,7 @@ function listAttachments(payload) {
 
 const shownLimit = 8000;
 const unfetched = part => Boolean(part.body?.attachmentId) && !part.body.data;
-const lines = text => text.replace(/\r\n?/g, '\n').trimEnd();
-
-function shownBody(text) {
-  const characters = Array.from(text);
-  if (characters.length <= shownLimit) return text;
-  return `${characters.slice(0, shownLimit).join('')}\n[cut, ${characters.length - shownLimit} more characters]`;
-}
+const lines = text => text.replace(/\r\n?/g, '\n');
 
 function htmlNote(plain, html) {
   if (!html.length) return '';
@@ -63,23 +57,29 @@ function htmlNote(plain, html) {
 }
 
 // Every unnamed text part is sent as message text, so all of them are shown.
-function reviewText(payload) {
+function reviewText(payload, forSend) {
   const parts = leafParts(payload).filter(part => part && !part.filename);
   const plain = parts.filter(part => part.mimeType === 'text/plain');
   const html = parts.filter(part => part.mimeType === 'text/html');
   // Text the mailbox holds back cannot be shown, so it cannot be approved.
   if ([...plain, ...html].some(unfetched)) return null;
   const text = plain.length ? plain.map(partText).join('\n') : htmlText(html.map(partText).join('\n'));
-  return { body: shownBody(lines(text)), htmlVersion: htmlNote(plain, html) };
+  const body = lines(text);
+  // A partial body cannot be used as the approved send text.
+  if (Array.from(body).length > shownLimit) {
+    if (forSend) throw new MailError('The message text is too long to show in full for approval. Review and send it in the mailbox.');
+    return null;
+  }
+  return { body, htmlVersion: htmlNote(plain, html) };
 }
 
-export function reviewDraft(payload) {
+export function reviewDraft(payload, { forSend = false } = {}) {
   const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
   fields.push(['attachments', listAttachments(payload)]);
   // A confirmation must show every recipient and the complete subject.
   // Attachments are held to the same rule.
   if (fields.some(([, value]) => excerpt(value, 480).truncated)) return null;
-  const text = reviewText(payload);
+  const text = reviewText(payload, forSend);
   return text && { ...Object.fromEntries(fields), ...text };
 }
 
@@ -183,7 +183,7 @@ function checkReviewedContent(review, input) {
 
 export async function sendDraft(request, input) {
   const current = await readVersion(request, input, 'full');
-  checkReview(reviewDraft(current.payload), input);
+  checkReview(reviewDraft(current.payload, { forSend: true }), input);
   const { raw, threadId } = await readVersion(request, input, 'raw');
   // Without the reviewed MIME, the provider could send a newer revision by draft ID alone.
   if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the reviewed draft contents.');

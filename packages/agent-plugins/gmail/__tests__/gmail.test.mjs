@@ -215,15 +215,14 @@ test('too many attachments to show leaves no send review', async () => {
   assert.equal(result.structuredContent.sendReview, null);
 });
 
-test('the send review shows the text, marks a cut and compares the HTML version', async () => {
+test('the send review compares the whole text within the display limit and the HTML version', async () => {
   const data = value => ({ data: Buffer.from(value).toString('base64url') });
-  const long = 'é'.repeat(8100);
+  const body = 'é'.repeat(8000);
   const mixed = { ...reviewed, message: { ...reviewed.message, payload: { mimeType: 'multipart/alternative',
     headers: headers(review), parts: [
-      { mimeType: 'text/plain', body: data(long) },
+      { mimeType: 'text/plain', body: data(body) },
       { mimeType: 'text/html', body: data('<p>Something <b>else</b></p>') },
     ] } } };
-  const body = 'é'.repeat(8000) + '\n[cut, 100 more characters]';
   const htmlVersion = 'An HTML version is included. Its text differs from the plain text, so check the draft in the mailbox before sending.';
   const service = harness([mixed, mixed, mixed, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
     { id: 'sent1', threadId: 't1' }], { approve: true });
@@ -234,6 +233,20 @@ test('the send review shows the text, marks a cut and compares the HTML version'
   assert.match(noNote.content[0].text, /^The HTML note differs/);
   const sent = await service.call('mail.send_draft', { ...version, ...review, body, htmlVersion });
   assert.equal(sent.structuredContent.sent, true);
+});
+
+test('refuses a send when the message changed after the first 8,000 characters', async () => {
+  const prefix = 'x'.repeat(8000);
+  const withBody = text => ({ ...reviewed, message: { ...reviewed.message, payload: {
+    headers: headers(review), mimeType: 'text/plain', body: { data: Buffer.from(text).toString('base64url') },
+  } } });
+  const service = harness([withBody(prefix + 'before'), withBody(prefix + 'after!')], { approve: true });
+  const saved = await service.call('mail.read_draft', { draftId: version.draftId });
+  assert.equal(saved.structuredContent.sendReview, null);
+  // A previously displayed excerpt cannot approve a revision with a different suffix.
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: prefix + '\n[cut, 6 more characters]' });
+  assert.equal(result.content[0].text, 'The message text is too long to show in full for approval. Review and send it in the mailbox.');
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
 });
 
 test('every part that is not the shown text is named in the attachments', async () => {
