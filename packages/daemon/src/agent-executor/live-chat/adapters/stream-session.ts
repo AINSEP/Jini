@@ -55,7 +55,7 @@ function runHomeLiveLaunch({ scope, staged, chat, refuse }: Parameters<LiveChatA
   const { prepared: { admitted: { input, def, overlay, imageDelivery }, resources }, invocation, childEnv } = staged;
   const { liveChatLaunch, liveChatWire } = scope.agentRuntime.strategies.for({ def });
   const unusable = runHomeRefusal({ scope, staged });
-  if (unusable) return void refuse?.(unusable);
+  if (!liveChatWire || unusable) return void refuse?.(unusable ?? FORMAT_UNSUPPORTED);
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   const warm = liveChatLaunch?.({ command: invocation.command, argv: invocation.args, name,
     runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined, refuse });
