@@ -45,6 +45,8 @@ export type PersonalToolDecision =
 
 export interface PersonalToolApprovalPort {
   approve(call: PersonalToolCall, context: PersonalToolContext): Promise<PersonalToolDecision>;
+  /** Classify one call and refuse any action needing a human without opening a card. */
+  approveUnattended?(call: PersonalToolCall): Promise<PersonalToolDecision>;
 }
 
 /** What one owner turn hands a live CLI session. */

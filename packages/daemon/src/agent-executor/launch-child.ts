@@ -208,7 +208,10 @@ function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
 
 /** Without the card nothing stops a delete, so only the user's own setting lets such a run start. */
 function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch, cause = 'the agent did not open a live session') {
-  if (!holdsDeletes(scope, staged) || staged.prepared.admitted.input.agentBehavior?.allowDeleteWithoutApproval === true) return;
+  if (!holdsDeletes(scope, staged)) return;
+  const { input } = staged.prepared.admitted;
+  // An unattended run never uses the setting that lets an interactive user waive a missing card.
+  if (input.approvals !== 'unattended' && input.agentBehavior?.allowDeleteWithoutApproval === true) return;
   const { id: defId, name: agentName } = staged.prepared.admitted.def;
   throw new LiveChatLaunchError(deleteCardRefusalMessage({ agentName, cause: withProbeCause({ scope, defId, cause }) }), 'DELETE_APPROVAL_UNAVAILABLE');
 }
@@ -234,6 +237,10 @@ function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn
 /** A host that asked for approval cards is told when this launch can not show them. */
 async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
   if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported' || asksOverAcp(staged, turn)) return;
+  // Staging found personal servers but no hook to enforce their approval requirements.
+  if (staged.prepared.admitted.input.approvals === 'unattended' && staged.personalServers?.size) {
+    throw new Error('The agent could not start with an approval hook for personal tools in this unattended run.');
+  }
   const { input: { runId }, def } = staged.prepared.admitted;
   await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
 }

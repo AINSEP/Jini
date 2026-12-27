@@ -54,6 +54,14 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
   const { approvals: _omitted, ...withoutMemory } = options;
   const everyTime = createFederatedCallConfirmer(required, withoutMemory);
   return {
+    async approveUnattended(call) {
+      const risk = classifyPersonalToolCall({ toolName: call.toolName, args: call.input, annotations: call.annotations });
+      // The browser adapter only sends calls to this port when a card is needed.
+      if (call.browserOrigin !== undefined || risk.confirmation !== "none") {
+        return { approved: false, reason: "Nobody is watching this run. Use this tool from a chat where someone can approve the action." };
+      }
+      return { approved: true };
+    },
     async approve(call, context) {
       const risk = classifyPersonalToolCall({ toolName: call.toolName, args: call.input, annotations: call.annotations });
       const browser = call.browserOrigin !== undefined;
