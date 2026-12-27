@@ -277,13 +277,17 @@ describe('toolCatalog', () => {
     const { url, kernel } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
       profile: 'local-daemon-v1', featureOptions: { ...shutdownOption, delegatedToolCalls: { resolvePrincipal: () => ({ id: 'model' }) } } });
-    const ids = kernel.base.registry.list({}).map(({ id }) => id).sort();
+    const registered = kernel.base.registry.list({});
+    const ids = registered.map(({ id }) => id).sort();
     expect(ids).toEqual(['daemon.db.inspect', 'daemon.db.vacuum', 'daemon.db.verify', 'terminal.create']);
     const { run } = await kernel.base.lifecycle.start({ contextRef: 'stock-command-private' });
     for (const id of ids) {
       const description = await fetch(`${url}/api/tools/${id}`);
-      expect(description.status, id).toBe(200);
-      const descriptor = await description.json() as ToolDescriptor;
+      expect(description.status, id).toBe(id === 'terminal.create' ? 404 : 200);
+      // Test guessed-id execution too, even while the shell is absent from discovery.
+      const descriptor = id === 'terminal.create'
+        ? registered.find(tool => tool.id === id)!
+        : await description.json() as ToolDescriptor;
       for (const requireReadOnly of [false, true]) {
         const delegated = await fetch(`${url}/api/delegated-tool-calls`, {
           method: 'POST', headers: { 'content-type': 'application/json', origin: url },
@@ -297,7 +301,6 @@ describe('toolCatalog', () => {
     expect(database.hits.map(({ id }) => id)).toContain('daemon.db.inspect');
     const terminal = await (await fetch(`${url}/api/tools/search?q=terminal`)).json() as { hits: Array<{ id: string }> };
     expect(terminal.hits.map(({ id }) => id)).not.toContain('terminal.create');
-    expect((await fetch(`${url}/api/tools/terminal.create`)).status).toBe(404);
   });
 
   it('publishes validated examples for the stock daemon commands, without granting the shell', async () => {
