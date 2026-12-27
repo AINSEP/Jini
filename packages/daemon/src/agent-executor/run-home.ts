@@ -94,7 +94,7 @@ async function stageRunHome({ input, stage, mcpHome, mcpJsonInjection, deps }: {
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a ${mcpHome.envVar} for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not stage a ${mcpHome.envVar} for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
   if (staged.kind === 'staged') return staged.home;

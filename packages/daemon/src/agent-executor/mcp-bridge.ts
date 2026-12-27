@@ -272,7 +272,7 @@ export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: 
     // failure is fatal for the same reason: the agent would start without its tools.
     await deps.cleanupStagedFiles();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not resolve the MCP bridge credential or permissions for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not resolve the MCP bridge credential or permissions for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -294,7 +294,7 @@ export async function writeMcpJsonIfNeeded({ input, deps }: { readonly input: { 
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not write .mcp.json for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not write .mcp.json for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

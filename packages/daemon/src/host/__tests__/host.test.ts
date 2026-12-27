@@ -306,7 +306,7 @@ it('reuses the incident a failed launch already recorded', async () => {
   const host = await boot(f.required, { makeAgentExecutor: stubExecutor(async ({ runId }, _, lifecycle) => {
     const error = new AgentExecutorError({ code: 'AGENT_SPAWN_FAILED', message: 'Settings unavailable.' });
     error.requestId = requestId;
-    await lifecycle.emit({ runId, input: { event: 'error', data: { error: { code: error.code, message: error.message, requestId } } } });
+    await lifecycle.emit({ runId, input: { event: 'error', data: { message: error.message, error: { code: error.code, message: error.message, requestId } } } });
     await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
     throw error;
   }) });
