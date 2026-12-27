@@ -2,15 +2,16 @@ import { OfficeError } from '../core/errors.js';
 import type { z } from 'zod';
 import {
   blankSlide, defaultDeckStyle, deckStyle, slideContent, type deckCreate, type DeckDraft, type DeckEditRequest, type DeckSlide,
-  type DeckStyle, type DeckSummary, type DeckTarget, type SlideDeck, type SlidePatch, type deckStylePatch,
+  type DeckStyle, type DeckSummary, type DeckTarget, type SlideDeck, type SlidePatch, type deckStylePatch, type deckReplaceText,
 } from './schema.js';
+import { replaceText } from './text-search.js';
 
 
 /** Earlier versions kept per deck; every one is a full copy inside the stored row. */
 const undoSteps = 20;
 
 export type DeckRecord = { id?: string; slug?: string; draft: DeckDraft; history: DeckDraft[]; revision: number };
-type DeckEdit = DeckEditRequest;
+type DeckEdit = DeckEditRequest | (z.infer<typeof deckReplaceText> & { type: 'replace_text' });
 export type DeckDeleteRequest = { deckId: string; workspaceId: string; expectedRevision: number };
 /** Move a deck out of active storage using a compare-and-swap on its revision. */
 export type DeckTrashPort = (target: DeckDeleteRequest) => boolean;
@@ -99,10 +100,17 @@ function addSlide(newId: () => string, sanitizeSlide: DeckSanitizer['sanitizeSli
   slides.splice(index, 0, newSlide(newId, sanitizeSlide, slide));
 }
 
+function replacedDraft(sanitizeSlide: DeckSanitizer['sanitizeSlide'], draft: DeckDraft, edit: Extract<DeckEdit, { type: 'replace_text' }>): DeckDraft {
+  const { slides, replaced } = replaceText(draft, edit);
+  if (!replaced) throw new OfficeError('invalid-data', `No slide text matches "${edit.find}". Check the spelling, or use deck.find.`);
+  return { ...draft, slides: slides.map(slide => ({ ...slide, content: sanitizeSlide(slide.content) })) };
+}
+
 function nextDraft(newId: () => string, { sanitizeSlide, sanitizeStyle }: DeckSanitizer, draft: DeckDraft, edit: Exclude<DeckEdit, { type: 'undo' }>): DeckDraft {
   if (edit.type === 'rename') return { ...draft, title: edit.title };
   if (edit.type === 'apply_theme') return { ...draft, theme: edit.theme };
   if (edit.type === 'set_style') return { ...draft, style: applyStyle(sanitizeStyle, edit.style, draft.style) };
+  if (edit.type === 'replace_text') return replacedDraft(sanitizeSlide, draft, edit);
   const slides = [...draft.slides];
   if (edit.type === 'add_slide') addSlide(newId, sanitizeSlide, slides, edit);
   else editSlides(newId, sanitizeSlide, slides, edit);
