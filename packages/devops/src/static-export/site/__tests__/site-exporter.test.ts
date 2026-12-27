@@ -64,6 +64,7 @@ it("continues a static export when consent readiness and asset reads fail", asyn
   const routeDeps = fixture();
   const failure = new Error("private consent adapter failure");
   const cookieConsent = {
+    regionResolvers: async () => [],
     exportWarning: async () => { throw failure; },
     exportAssets: async () => { throw failure; },
   };
