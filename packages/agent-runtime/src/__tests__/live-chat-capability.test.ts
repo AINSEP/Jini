@@ -100,6 +100,12 @@ describe('warm launch on Windows', () => {
     expect(launch(path)).toBeUndefined();
   });
 
+  it.each(['C:\\npm\\openclaude.cmd', 'C:\\bin\\OpenClaude.exe'])('keeps the fork at %s one-shot', command => {
+    expect(warmClaudeLaunch({ argv: ['--print'], command, runtimeTemp: base('owner'),
+      capabilities: { sessionName: true, replayUserMessages: true }, name: 'chat', mcpPath: undefined },
+      { platform: 'win32' })).toBeUndefined();
+  });
+
   it('does not accept a Windows directory on another platform', () => {
     expect(launch(base('owner'), 'linux')).toBeUndefined();
   });
