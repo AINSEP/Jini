@@ -1,6 +1,7 @@
-import { addDraftFiles, replaceMixedBody } from './attach.mjs';
+import { addDraftFiles } from './attach.mjs';
 import { MailError } from './client.mjs';
 import { displayHeader, encodeMessage, excerpt, header, htmlText, messageIds, partText, replyThread } from './message.mjs';
+import { preserveDraft } from './preserve.mjs';
 
 export const draftPath = id => 'drafts/' + encodeURIComponent(id);
 const reviewFields = ['from', 'to', 'cc', 'bcc', 'subject'];
@@ -121,19 +122,12 @@ function canReplaceAsPlainText(payload) {
   return payload?.mimeType === 'text/plain' && !payload.filename && !payload.body?.attachmentId;
 }
 
-function canKeepAttachments(payload) {
-  if (payload?.mimeType !== 'multipart/mixed' || payload.filename) return false;
-  const [body, ...attachments] = payload.parts ?? [];
-  return canReplaceAsPlainText(body) && attachments.length > 0 &&
-    attachments.every(part => Boolean(part.filename) || /^attachment(?:\s*;|$)/i.test(header(part, 'Content-Disposition')));
-}
-
 function editableContext(current, input) {
   const { payload, threadId } = current;
-  const keepAttachments = canKeepAttachments(payload);
-  // Reconstructing rich or attached MIME as text would silently drop content.
-  if (!canReplaceAsPlainText(payload) && !keepAttachments) {
-    throw new MailError('Edit this draft in the mailbox to preserve attachments or rich formatting.');
+  // Rich or attached MIME is edited in place so nothing is silently dropped.
+  const preserve = !canReplaceAsPlainText(payload);
+  if (preserve && !payload?.parts?.length && payload?.mimeType !== 'text/html') {
+    throw new MailError('The mailbox did not return the parts of this draft. Edit this draft in the mailbox to preserve attachments or rich formatting.');
   }
   const [parent] = messageIds(header(payload, 'In-Reply-To'));
   const original = displayHeader(header(payload, 'Subject'));
@@ -143,7 +137,7 @@ function editableContext(current, input) {
   }
   const thread = parent && threadId
     ? replyThread({ id: threadId, parent, references: header(payload, 'References') }) : undefined;
-  return { from: header(payload, 'From'), subject: input.subject ?? original, thread, keepAttachments };
+  return { from: header(payload, 'From'), subject: input.subject ?? original, thread, preserve };
 }
 
 export async function updateDraft(request, input, options = {}) {
@@ -151,10 +145,11 @@ export async function updateDraft(request, input, options = {}) {
   const context = editableContext(current, input);
   const from = context.from || await sender(request);
   const encoded = encodeMessage({ ...input, ...context, from });
-  if (context.keepAttachments) {
+  if (context.preserve) {
     const { raw } = await readVersion(request, input, 'raw');
     if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the draft contents.');
-    encoded.raw = replaceMixedBody(raw, encoded.raw);
+    // A long text is shown cut, so the cut form also means "leave the text alone".
+    encoded.raw = preserveDraft(raw, encoded.raw, { body: input.body, shown: text => [text, lines(shownBody(text))] });
   }
   const message = await addDraftFiles(encoded, input.files ?? [], options);
   const draft = await request({ path: draftPath(input.draftId), method: 'PUT', body: { message } });
