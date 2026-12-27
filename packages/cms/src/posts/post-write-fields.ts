@@ -151,7 +151,7 @@ export function savedPostContent(post: PostRecord) {
     templateChoice: post.templateChoice ?? null,
     author: post.author ?? null,
     showAuthor: post.showAuthor ?? false,
-    featured: post.featured ?? false,
+    featured: post.featured === true,
     publishAt: post.publishAt ?? null,
     featuredMediaId: post.featuredMediaId ?? null,
     overridesThemePage: post.overridesThemePage ?? null,

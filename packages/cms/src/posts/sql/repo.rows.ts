@@ -72,10 +72,7 @@ export type PostRevisionRow = Selectable<PostTables["post_revisions"]>;
 
 /** SQL nullable metadata and boolean representations normalized at the row boundary. */
 function readPostMetadata({ row }: { row: PostRow }, _options: Record<string, never> = {}) {
-  const featured = toBool({ value: row.featured });
   return {
-    // An absent column stays absent on read so an ordinary save can still use an older schema.
-    ...(featured === null ? {} : { featured }),
     seoExtJson: row.seo_ext_json ?? null,
     deletedAt: row.deleted_at ?? null,
     templateChoice: row.template_choice ?? null,
@@ -108,7 +105,10 @@ export function toRecord({ row }: { row: PostRow }, _optional: Record<string, ne
   // `{}` (the column default) reads back as no `ext` at all — AC-14.
   const parsedExt = JSON.parse(row.ext) as JsonObject;
   const ext = Object.keys(parsedExt).length > 0 ? parsedExt : undefined;
+  const featured = toBool({ value: row.featured });
   return {
+    // An absent column stays absent on read so an ordinary save can still use an older schema.
+    ...(featured === null ? {} : { featured }),
     id: row.id,
     workspaceId: row.workspace_id,
     title: row.title,

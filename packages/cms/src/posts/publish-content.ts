@@ -176,6 +176,14 @@ const PACKED_POST_FIELDS = Object.freeze(
  *  that can drift apart. */
 export type PublishablePostState = Pick<PostRecord, (typeof PACKED_POST_FIELDS)[number]>;
 
+/** Keep hashes stable for posts that still use the presentation defaults. */
+function omitDefaultPostField(post: PostRecord, field: keyof PostRecord): boolean {
+  const absent = OMIT_WHEN_ABSENT.has(field) && post[field] === undefined;
+  const defaultValue = (field === "author" && post.author === null)
+    || ((field === "showAuthor" || field === "featured") && post[field] === false);
+  return absent || defaultValue;
+}
+
 /**
  * Projects a `PostRecord` onto {@link PublishablePostState} — the ONE row projection behind the
  * packed state and the content hash (plus the row's `termIds`).
@@ -196,9 +204,7 @@ export type PublishablePostState = Pick<PostRecord, (typeof PACKED_POST_FIELDS)[
 export function toPublishableState(post: PostRecord, _optional: Record<string, never> = {}): Record<string, unknown> {
   const state: Record<string, unknown> = {};
   for (const field of PACKED_POST_FIELDS) {
-    const absent = OMIT_WHEN_ABSENT.has(field) && post[field] === undefined;
-    const defaultValue = (field === "author" && post.author === null) || ((field === "showAuthor" || field === "featured") && post[field] === false);
-    if (absent || defaultValue) continue;
+    if (omitDefaultPostField(post, field)) continue;
     state[field] = post[field] ?? null;
   }
   return state;
