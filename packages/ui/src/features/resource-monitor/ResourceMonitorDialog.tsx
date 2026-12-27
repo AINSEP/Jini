@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, type MouseEvent } from 'react';
 import { closeNativeDialog, openNativeDialog } from '../../utils/native-dialog.js';
 import { useT } from '../i18n/context.js';
 import { resourceMonitorMessages as copy } from '../i18n/dictionaries/shared-ui.js';
@@ -26,7 +26,8 @@ export function ResourceMonitorDialog<M extends ResourceReading, P extends Resou
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
+  // Restore focus after React commits the close, since a commit can restore the element that was focused inside.
+  useEffect(() => {
     const dialog = dialogRef.current;
     // Save the original opener once per open transition, even if readings update while open.
     if (!open || !dialog) return;

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
 import { closeNativeDialog as closeLightboxDialog, openNativeDialog as openLightboxDialog } from "../../../../utils/native-dialog.js";
 
-export { closeLightboxDialog, openLightboxDialog };
+export { openLightboxDialog };
+
+/** The close-side mirror of {@link openLightboxDialog} — same fallback and already-closed guard. */
+export { closeLightboxDialog };
 
 /**
  * Lifecycle for the shared `Lightbox`: native `<dialog>` open/close, focus capture and return,
