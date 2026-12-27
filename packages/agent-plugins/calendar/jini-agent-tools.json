@@ -589,6 +589,49 @@
           "queries": ["Delete my calendar appointment for tomorrow.", "Cancel just this Friday's occurrence of the weekly meeting.", "Remove the entire repeating standup series from my calendar."]
         }
       }
+    },
+    {
+      "name": "calendar_get_source_visibility",
+      "description": "Read calendar source display preferences.\nUse when: You need to know which calendar sources are visible or find the ID to show or hide.\nDon't use when: You need details of events. Use List calendar events.\nArguments: None.\nReturns: Source IDs, names, optional colours and visibility, including the workspace calendar.\nSide effects: Reads saved display preferences.\nFails when: The workspace host does not supply calendar display preferences (SOURCE_PREFERENCES_UNAVAILABLE).",
+      "effect": "read",
+      "module": "tools/get-source-visibility.mjs",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "examples": [{}]
+      },
+      "purpose": "Read which sources are visible on the calendar.",
+      "metadata": {
+        "title": "Get calendar source visibility",
+        "search": {
+          "keywords": "calendar filter source visibility hidden visible preferences",
+          "queries": ["Which sources are shown on my calendar?"]
+        }
+      }
+    },
+    {
+      "name": "calendar_set_source_visibility",
+      "description": "Show or hide one source on the calendar.\nUse when: The user asks to show or hide calendar items from a particular source.\nDon't use when: You want to edit events, disconnect a source or change access to it.\nArguments: Use a sourceId from Get calendar source visibility and set visible to true or false. The workspace calendar uses the ID workspace.\nReturns: Saved source display preferences after the change.\nSide effects: Saves one display preference through the host.\nFails when: The source does not exist (NOT_FOUND) or the workspace host has no calendar display preferences (SOURCE_PREFERENCES_UNAVAILABLE).",
+      "effect": "write",
+      "module": "tools/set-source-visibility.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "visible": { "type": "boolean" }
+        },
+        "required": ["sourceId", "visible"],
+        "additionalProperties": false,
+        "examples": [{ "sourceId": "workspace", "visible": false }]
+      },
+      "purpose": "Save whether one source appears on the calendar.",
+      "metadata": {
+        "title": "Set calendar source visibility",
+        "search": {
+          "keywords": "calendar filter source show hide display",
+          "queries": ["Hide workspace events on my calendar."]
+        }
+      }
     }
   ]
 }

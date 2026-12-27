@@ -29,12 +29,12 @@ function bind(context = workspace()) {
       .invoke({ input });
 }
 
-test('the real parser, schema validator and executable loader accept all five declarations', async (t) => {
+test('the real parser, schema validator and executable loader accept all seven declarations', async (t) => {
   const parsed = parseAgentPluginToolsFile({ raw: JSON.stringify(declaration) });
   assert.equal(parsed.ok, true);
   assert.deepEqual(
     parsed.descriptors.map((d) => d.effect),
-    ['read', 'read', 'write', 'write', 'destructive']
+    ['read', 'read', 'write', 'write', 'destructive', 'read', 'write']
   );
   for (const { inputSchema: schema } of parsed.descriptors) {
     assert.equal(schema.examples.length, 1);
@@ -44,7 +44,7 @@ test('the real parser, schema validator and executable loader accept all five de
   const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
   const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
   assert.deepEqual(refusals, []);
-  assert.equal(items.length, 5);
+  assert.equal(items.length, 7);
   const context = workspace();
   for (const { module, descriptor } of items) {
     const input = descriptor.inputSchema.examples[0];
@@ -157,7 +157,7 @@ test('each projected calendar command preserves its validated example separately
     isEnabled: async () => true,
     resolveAuth: async () => null,
   });
-  assert.equal(registrations.length, 5);
+  assert.equal(registrations.length, 7);
   const { compileCommandValidator } = createCommandValidation(
     (schema) => new Validator(schema, '2020-12', false)
   );
@@ -286,3 +286,32 @@ for (const timeZone of ['America/Los_Angeles', 'Asia/Tokyo']) {
     assert.deepEqual(await titles(2), ['Evening', 'All day']);
   });
 }
+
+
+test('reads and patches host-owned calendar visibility within the bound workspace', async () => {
+  const sources = [
+    { id: 'workspace', name: 'Workspace', visible: true },
+    { id: 'jobs', name: 'Jobs', color: 'teal', visible: true },
+  ];
+  const sourcePreferences = {
+    async get() { return structuredClone(sources); },
+    async setVisible({ sourceId, visible }) {
+      const source = sources.find(({ id }) => id === sourceId);
+      if (!source) return undefined;
+      source.visible = visible;
+      return this.get();
+    },
+  };
+  const context = { ...workspace(), sourcePreferences };
+  assert.deepEqual(await bind(context)('get_source_visibility'), { sources });
+  assert.deepEqual(await bind(context)('set_source_visibility', { sourceId: 'unknown', visible: false }),
+    { error: 'NOT_FOUND' });
+  assert.deepEqual(await bind(context)('set_source_visibility', { sourceId: 'workspace', visible: false }), {
+    sources: [
+      { id: 'workspace', name: 'Workspace', visible: false },
+      { id: 'jobs', name: 'Jobs', color: 'teal', visible: true },
+    ],
+  });
+  assert.equal((await bind(context)('get_source_visibility')).sources[0].visible, false);
+  assert.deepEqual(await bind()('get_source_visibility'), { error: 'SOURCE_PREFERENCES_UNAVAILABLE' });
+});
