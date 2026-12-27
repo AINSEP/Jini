@@ -3600,6 +3600,30 @@
     {
       "id": "b113af78df4a",
       "reason": "The workflow guard now recognizes deployment subcommands directly. The package data and the comment explaining where it was stored are obsolete."
+    },
+    {
+      "id": "f2c0160661d1",
+      "reason": "The introductory comment described warning mode and staged adoption. The gate now enforces the recorded baseline and its introduction describes the active rules."
+    },
+    {
+      "id": "0ee0e79a756f",
+      "reason": "Transient collector refusals now retry. The revised batch failure path explains why an old destination cannot change the new status."
+    },
+    {
+      "id": "5b4e2a3914f2",
+      "reason": "The group query now counts retained occurrences in SQLite before applying its result limit. The file comment documents this change."
+    },
+    {
+      "id": "953a950b6335",
+      "reason": "The SQL rank now picks each group representative. The former insertion-order accumulator was removed."
+    },
+    {
+      "id": "745c0aa079aa",
+      "reason": "SQL explicitly orders groups by their newest error. The former JavaScript insertion-order rule is obsolete."
+    },
+    {
+      "id": "1b82fd76a19f",
+      "reason": "Occurrence reads now filter by group before limiting. The legacy key comment explains why the reader still handles historical rows separately."
     }
   ]
 }

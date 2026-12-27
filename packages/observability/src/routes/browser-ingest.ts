@@ -4,6 +4,7 @@ import {
   browserObservabilityBatchBytes, type ErrorOrigin, type ObservabilityPort,
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
+import type { BrowserActivityLabels } from '../browser-activity.js';
 import { batchCheck } from './browser-events.js';
 import { deliverBatch } from './browser-deliver.js';
 import { InvalidValue } from './check.js';
@@ -19,6 +20,8 @@ export interface BrowserIngestOptions {
   readonly errorOrigin?: ErrorOrigin | undefined;
   /** Matches the browser port's alias scope when explicitly configured. Otherwise the ingress origin is used. */
   readonly appName?: string | undefined;
+  /** Code-owned vocabulary shared with the page. The ingress discards all other activity labels. */
+  readonly activityLabels?: BrowserActivityLabels | undefined;
   readonly now?: (() => number) | undefined;
 }
 
@@ -26,7 +29,7 @@ export function browserIngestRoute(options: BrowserIngestOptions): RouteDefiniti
   const { observability, signals, errorOrigin = 'page', now = Date.now } = options;
   const accept = (body: unknown, appName: string) => {
     try {
-      return batchCheck(now, appName)(body, 'events');
+      return batchCheck(now, appName, options.activityLabels)(body, 'events');
     } catch (error) {
       if (!(error instanceof InvalidValue)) throw error;
       // Refuse a malformed batch before recording any of its events.

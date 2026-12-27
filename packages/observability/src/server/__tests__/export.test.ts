@@ -556,3 +556,41 @@ it('keeps only the AI run fields used to build export records', async () => {
   expect(sent).toEqual([expect.objectContaining({ ai: expect.objectContaining({ provider: 'provider' }) })]);
   expect(JSON.stringify(sent)).not.toContain(started.sessionId);
 });
+
+it('retries a transient failure with backoff without counting recovered records as lost', async () => {
+  vi.useFakeTimers();
+  try {
+    const exportBatch = vi.fn<(batch: readonly ExportedRecord[]) => Promise<void>>()
+      .mockRejectedValueOnce(Object.assign(new Error('down'), { status: 503 }))
+      .mockResolvedValue(undefined);
+    const { server } = setup(exportBatch);
+    void server.recorder.observability.metric({ name: 'jobs', value: 1 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(exportBatch).toHaveBeenCalledTimes(1);
+    await expect(server.exportStatus()).resolves.toMatchObject([{ dropped: 0, lastExport: { outcome: 'failed', statusCode: 503 } }]);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(exportBatch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(exportBatch).toHaveBeenCalledTimes(2);
+    expect(exportBatch.mock.calls[1]).toEqual(exportBatch.mock.calls[0]);
+    await expect(server.exportStatus()).resolves.toMatchObject([{ dropped: 0, lastExport: { outcome: 'ok' } }]);
+    await server.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([401, 503])('bounds retries and counts the final loss once for HTTP %s', async status => {
+  vi.useFakeTimers();
+  try {
+    const exportBatch = vi.fn(async () => { throw Object.assign(new Error('Collector refused'), { status }); });
+    const { server } = setup(exportBatch);
+    void server.recorder.observability.metric({ name: 'jobs', value: 1 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(exportBatch).toHaveBeenCalledTimes(status === 401 ? 1 : 3);
+    await expect(server.exportStatus()).resolves.toMatchObject([{ dropped: 1, lastExport: { outcome: 'failed', statusCode: status } }]);
+    await server.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});

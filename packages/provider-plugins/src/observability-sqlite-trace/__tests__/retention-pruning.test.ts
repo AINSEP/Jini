@@ -282,3 +282,17 @@ test('the facts of an error leave with it, even when they are newer than the age
   expect(await count('errors')).toBe(0);
   expect(await db.query({ sql: 'SELECT error_id FROM error_facts' })).toEqual([{ error_id: 'other' }]);
 });
+
+test('retains recent errors when their parent run is removed under byte pressure', async () => {
+  await db.exec({ sql: `INSERT INTO runs (app, scenario, "commit", trace_id, ended_at)
+    VALUES ('test', 'pruning', 'one', 'run', 61)` });
+  await errors(1, { occurredAt: 59 });
+  await db.exec({ sql: "UPDATE errors SET trace_id = 'run'" });
+  let measured = 0;
+  const result = await pruneCompletedTraces({ ...retention(), usedBytes: async () => measured++ === 0 ? 2_000_000 : 0 });
+  expect(result).toEqual({ removed: 1, overBudget: false });
+  expect(await count('runs')).toBe(0);
+  expect(await count('errors')).toBe(1);
+  await pruneCompletedTraces({ ...retention(), nowMs: 120 });
+  expect(await count('errors')).toBe(0);
+});

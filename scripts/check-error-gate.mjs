@@ -1,20 +1,15 @@
 /**
- * Error gate, WARN mode (error-system step E0). Runs the error rules over production source and
- * compares the result with a checked-in debt list that may only shrink. In WARN mode a new or
- * worsened entry is printed and the exit code stays 0; step E11 turns a package to ERROR when its
- * debt rows reach 0 (`--strict` already does that for a local run).
+ * Error gate. Runs production rules and rejects new or worsened findings against the debt list.
  *
- * Rules: `catch-reads-error` (rule 1), `no-generic-failure-text` (rule 2) and
- * `failure-text-from-catalog` (rule 3). One precedence order: a sanctioned module is skipped by all
- * three; a pure-parse refusal satisfies rule 1 and rule 3's cause clause while rule 2 still reads its
- * words; everything else gets all three.
+ * Rules: catch-reads-error, no-generic-failure-text, failure-text-from-catalog and
+ * fallback-observes-error. A pure-parse refusal satisfies the catch and cause requirements.
  *
  * Skipped by every rule: the sanctioned reporting modules (they are where a caught value ends up, and
  * guard their own failures), and standalone skill scripts, which run in a user's project with no
  * reporter and no core import (owner decision D9).
  *
  * Debt identity is file + rule; the value is a count, so moving lines never churns the list.
- * Usage: `node scripts/check-error-gate.mjs` (warn), `--strict` (exit 1 on a new or worsened entry),
+ * Usage: `node scripts/check-error-gate.mjs` (exit 1 on new or worsened entries),
  * `--list` (every entry with its lines), `--update` (rewrite the debt list; only for a shrink or the
  * first baseline), `--list --files a.ts,b.ts` (a job's own files, no ratchet).
  */
@@ -24,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import catchReadsError from './eslint-rules/errors/catch-reads-error.mjs';
+import fallbackObservesError from './eslint-rules/errors/fallback-observes-error.mjs';
 import failureTextFromCatalog from './eslint-rules/errors/failure-text-from-catalog.mjs';
 import noGenericFailureText from './eslint-rules/errors/no-generic-failure-text.mjs';
 
@@ -51,7 +47,7 @@ export const pureHelpers = [
   { name: 'parseRequestUrl', module: 'packages/integrations/src/credentialed-http/credentialed-request' },
   { name: 'redactJsonResponseBody', module: 'packages/integrations/src/credentialed-http/response-redaction' },
 ];
-const rules = { 'catch-reads-error': catchReadsError, 'no-generic-failure-text': noGenericFailureText, 'failure-text-from-catalog': failureTextFromCatalog };
+const rules = { 'catch-reads-error': catchReadsError, 'no-generic-failure-text': noGenericFailureText, 'failure-text-from-catalog': failureTextFromCatalog, 'fallback-observes-error': fallbackObservesError };
 const ruleNames = Object.keys(rules);
 
 /** The ESLint flat config of the gate: only these rules, inline directives ignored. */
@@ -61,15 +57,20 @@ export function errorGateConfig(_required = {}, optional = {}) {
     files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],
     languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
     plugins: { errors: { rules } },
-    rules: { 'errors/catch-reads-error': ['error', helpers], 'errors/no-generic-failure-text': 'error', 'errors/failure-text-from-catalog': ['error', helpers] },
+    rules: { 'errors/catch-reads-error': ['error', helpers], 'errors/no-generic-failure-text': 'error', 'errors/failure-text-from-catalog': ['error', helpers], 'errors/fallback-observes-error': 'error' },
   }];
+}
+
+function isProductionFile(file) {
+  return path.posix.normalize(file) === file && path.matchesGlob(file, sourceGlob)
+    && !excludedFiles.some(pattern => path.matchesGlob(file, pattern)) && existsSync(path.join(root, file));
 }
 
 /** Every finding in production code, grouped by file + rule with a count and the lines. */
 export async function findErrorGateViolations(_required = {}, { files: only } = {}) {
-  const production = globSync(sourceGlob, { cwd: root, exclude: excludedFiles }).map(file => file.split(path.sep).join('/'))
-    .filter(file => !sanctionedModules.includes(file));
-  const files = only === undefined ? production : production.filter(file => only.includes(file));
+  const candidates = only ?? globSync(sourceGlob, { cwd: root, exclude: excludedFiles }).map(file => file.split(path.sep).join('/'));
+  const files = candidates.filter(file => !sanctionedModules.includes(file)
+    && (only === undefined || isProductionFile(file)));
   if (!files.length) throw new Error(only === undefined ? 'No production source files found for the error gate.' : `None of these is a production source file the gate covers: ${only.join(', ')}`);
   const eslint = new ESLint({ cwd: root, overrideConfigFile: true, allowInlineConfig: false, errorOnUnmatchedPattern: false, overrideConfig: errorGateConfig() });
   const grouped = new Map();
@@ -121,7 +122,7 @@ export function updateErrorGateDebt({ debtPath, current, scoped }, _optional = {
   return 0;
 }
 
-function reportErrorGateDebt({ argv, stored }, _optional = {}) {
+function reportErrorGateDebt({ stored }, _optional = {}) {
   const { added, worsened, improved, stale } = compareErrorGateDebt({ debt: JSON.parse(readFileSync(path.join(root, debtFile), 'utf8')), current: stored });
   for (const entry of added) console.log(`New: [${entry.rule}] ${entry.file} (${entry.value})`);
   for (const { prior, violation } of worsened) console.log(`Worse: [${violation.rule}] ${violation.file} (${prior.value} -> ${violation.value})`);
@@ -129,9 +130,9 @@ function reportErrorGateDebt({ argv, stored }, _optional = {}) {
   if (shrink) console.log(`${shrink} entries improved or are gone: run with --update to lower the debt list.`);
   const total = stored.reduce((sum, entry) => sum + entry.value, 0);
   const failing = added.length + worsened.length;
-  console.log(failing ? `Error gate (WARN mode): ${failing} new or worse entries. Not failing the build yet; fix them or use a named idiom.`
+  console.log(failing ? `Error gate failed: ${failing} new or worsened entries.`
     : `Error gate passed: ${total} findings in ${stored.length} file/rule entries.`);
-  return failing && argv.includes('--strict') ? 1 : 0;
+  return failing ? 1 : 0;
 }
 
 async function main(argv) {
@@ -143,7 +144,7 @@ async function main(argv) {
   }
   const stored = current.map(({ file, rule, value }) => ({ file, rule, value }));
   if (argv.includes('--update')) return updateErrorGateDebt({ debtPath: path.join(root, debtFile), current: stored, scoped: argv.includes('--files') });
-  return reportErrorGateDebt({ argv, stored });
+  return reportErrorGateDebt({ stored });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exitCode = await main(process.argv.slice(2));
