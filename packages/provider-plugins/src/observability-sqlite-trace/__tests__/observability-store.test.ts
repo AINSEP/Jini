@@ -522,7 +522,7 @@ it('drops invalid identity attributes while keeping the rest of a span', async (
 
 it('gives a rare error its own group and occurrences even behind a storm', async () => {
   const { store } = open();
-  const reader = createTraceObservabilityReader({ path, maxSamples: 2, now: () => NOW });
+  const reader = createTraceObservabilityReader({ path, beforeRead: () => store.flush({}), maxSamples: 2, now: () => NOW });
   store.recordError({ errorId: 'rare', operation: 'restore', occurredAt: 100, thrown: new TypeError('rare'), origin: 'server' });
   for (let i = 0; i < 12; i++) {
     store.recordError({ errorId: `storm-${i}`, operation: 'save', occurredAt: 200 + i, thrown: new Error('repeat'), origin: 'server' });

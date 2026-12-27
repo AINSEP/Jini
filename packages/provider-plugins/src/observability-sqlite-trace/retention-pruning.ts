@@ -280,8 +280,8 @@ const ownerTags = (row: SqliteTraceRow): string[] => [row.app, row.scenario, row
 const ownerKey = (row: SqliteTraceRow): string => JSON.stringify(ownerTags(row));
 
 async function deleteOwnedBatch(input: Batch, table: string, { tags, traces }: { tags: string[]; traces: string[] }, limit: number) {
-  // Provider retention gives errors their own age and pressure policy, independent of the run.
-  const separate = table === 'errors' && input.includeStandalone;
+  // Under size pressure, keep recent errors even when their run is selected.
+  const separate = table === 'errors' && input.includeStandalone && input.pressure;
   const age = separate ? 'AND occurred_at < ?' : '';
   const rows = await input.db.query({
     sql: `SELECT rowid AS id FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)}) ${age} LIMIT ?`,
@@ -403,7 +403,7 @@ async function pruneBatch(pass: Pass, progress: Progress): Promise<boolean> {
   const { selected, pressure } = await planBatch(batch);
   if (!selected.length && !batch.counted) return !batch.scan.more;
   const expiredIndex = batch.counted && await prepareExpiredTrim(pass.db, BATCH_SIZE);
-  const deleted = await pass.db.transaction({ work: () => deleteSelected(batch, selected, expiredIndex) });
+  const deleted = await pass.db.transaction({ work: () => deleteSelected({ ...batch, pressure }, selected, expiredIndex) });
   if (selected.length === 0) return !deleted.pending && !batch.scan.more;
   const removed = deleted.removed + deleted.childrenRemoved;
   progress.removed += removed;
