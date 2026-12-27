@@ -343,3 +343,14 @@ workbooks), `createSheets` (file and query operations), and
 Cell count, text and formula length, query and save result rows, and SQL
 length have no default Office limits.
 Limit errors use `invalid-range` and name the setting and its configured value.
+
+### Saved history retention preview
+
+`previewHistoryRetention` from the storage entry point reports candidates without modifying history.
+The suggested policy keeps every save for one day, then the last save per UTC day for 90 days.
+It also protects the newest 20 entries, named entries, and revisions explicitly protected by the
+host. Supply a policy to preview other retention windows. An entry without a reliable save time
+remains protected. New spreadsheet history entries record their save time.
+
+A host can use this preview when asking the owner to choose retention. The storage adapter does
+not apply the policy automatically.
