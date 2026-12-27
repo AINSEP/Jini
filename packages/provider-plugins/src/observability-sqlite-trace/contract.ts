@@ -49,6 +49,8 @@ export interface SqliteTraceTags {
 
 /** One span, opened and later finished, from any observability signal. */
 export interface SpanStart {
+  /** Local test evidence, outside the exported attribute set. */
+  readonly testRunName?: string | undefined;
   readonly spanId: string;
   readonly traceId: string | null;
   readonly parentSpanId: string | null;

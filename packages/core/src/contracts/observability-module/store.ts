@@ -6,6 +6,7 @@ import type {
   LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from '../observability.js';
 import type { ObservabilityBaselineWriter, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
+import type { TestRunEvidence, TestRunQuery } from './test-run-evidence.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
@@ -100,6 +101,7 @@ export type ObservabilityRead<Query, Row> = (query?: Query) => Promise<Observabi
  * A read that refuses the caller's query throws an error with the code `observability_invalid_query`,
  * which the routes answer as a bad request. */
 export interface ObservabilityReader extends TraceTimingsReader {
+  readonly readTestRun?: (query: TestRunQuery) => Promise<TestRunEvidence>;
   readonly readVersionComparison?: (query: VersionComparisonQuery) => Promise<VersionComparison>;
   readonly readAiRuns?: ObservabilityRead<AiRunsQuery, AiRunRow>;
   readonly readAiTotals?: ObservabilityRead<AiRunsQuery, AiTotalsRow>;

@@ -105,9 +105,9 @@ function isQuickSuccess(start: SpanStart, end: SpanEnd): boolean {
     && end.endedAt - start.startedAt <= SLOW_WORK_MS;
 }
 
-function isFoldable({ kind, name }: SpanStart): boolean {
-  // Tool calls are part of an AI run's record.
-  return FOLDED_KINDS.has(kind) && !(kind === 'operation' && name === 'tool.call');
+function isFoldable({ kind, name, testRunName }: SpanStart): boolean {
+  // Per-test assertions and AI tool records need individual calls even in a burst of identical work.
+  return testRunName === undefined && FOLDED_KINDS.has(kind) && !(kind === 'operation' && name === 'tool.call');
 }
 
 function forgetOldest(entries: { readonly size: number; keys(): IterableIterator<string>; delete(key: string): boolean }): void {

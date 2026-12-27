@@ -288,6 +288,7 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   await ensureDiagnosticColumns(db);
   await ensureChildThreadColumn(db);
   await ensureMachineLoadColumns(db);
+  await ensureTestRunColumn(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
   await db.exec({ sql: `CREATE INDEX IF NOT EXISTS runs_by_session
@@ -295,9 +296,18 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   for (const sql of RETENTION_INDEXES) await db.exec({ sql });
   // A drill-down has a trace id and no tags, which spans_by_trace cannot search.
   await ensureLookupIndex(db, 'spans_by_trace_id', 'spans', 'trace_id');
+  await ensureLookupIndex(db, 'runs_by_parent_trace', 'runs', 'app, scenario, "commit", parent_trace_id');
   // Evidence picks at most one error within the owner's time range, directly from the index.
   await ensureLookupIndex(db, 'errors_by_owned_trace', 'errors', 'app, scenario, "commit", trace_id, occurred_at');
   await ensureWithheldSchema(db, retentionAge);
   await ensureWithheldIndexes(db, ensureLookupIndex);
   await ensureActiveIndexes(db);
+}
+
+async function ensureTestRunColumn(db: SqliteTraceDatabase): Promise<void> {
+  await db.transaction({ work: async () => {
+    const found = await db.query({ sql: "SELECT 1 FROM pragma_table_info('spans') WHERE name = 'test_run_name'" });
+    // Recheck under the writer lock because several test hosts may open one file.
+    if (found.length === 0) await db.exec({ sql: 'ALTER TABLE spans ADD COLUMN test_run_name TEXT' });
+  } });
 }

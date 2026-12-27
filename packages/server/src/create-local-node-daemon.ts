@@ -205,6 +205,8 @@ export interface CreateLocalNodeDaemonConfig<
    * tracker report and one `http.route` operation per typed route. Omit to use the local reporter.
    */
   errors?: RouteErrorPorts;
+  /** Enable test-run labels on incoming requests in a test host. */
+  testRunCorrelation?: boolean;
   /**
    * Host-contributed `{descriptor, handler, policy}` triples, registered into the same internal
    * registry this preset's own gated tools (`jini.terminal.create`, `daemon.db.*`) use — and so
@@ -343,12 +345,12 @@ function localOriginPolicy(
   });
 }
 
-function createLocalDaemonApp({ observability }: RouteErrorPorts): Express {
+function createLocalDaemonApp({ observability }: RouteErrorPorts, testRunCorrelation: boolean | undefined): Express {
   const app: Express = express();
   app.disable('x-powered-by');
   installRouteRegistrationGuard({ app });
   const trackRequest = observability.trackRequest?.bind(observability);
-  if (trackRequest) applyRequestTracking({ app, observability: { trackRequest } });
+  if (trackRequest) applyRequestTracking({ app, observability: { trackRequest } }, { testRunCorrelation });
   return app;
 }
 
@@ -565,7 +567,7 @@ export async function createLocalNodeDaemon(
   let stopPromise: Promise<void> | null = null;
   let server: Server;
 
-  const app = createLocalDaemonApp(errors);
+  const app = createLocalDaemonApp(errors, config.testRunCorrelation);
 
   const kernel = await composeLocalDaemonKernel(config, {
     app, adapter, host, env, resolvedPortRef,

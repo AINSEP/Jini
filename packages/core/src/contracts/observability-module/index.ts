@@ -8,6 +8,7 @@ export type * from './fatal.js';
 export type * from './rows.js';
 export type * from './store.js';
 export type * from './version-comparison.js';
+export type * from './test-run-evidence.js';
 export type * from './exporter.js';
 export type * from './routes.js';
 export type * from './slots.js';

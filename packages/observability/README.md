@@ -468,3 +468,37 @@ vocabulary (payload kind, IPC channel, bridge) and swallows bridge failures. Opt
 `maxMessageLength`/`maxStackLength`/`rejectionFallback` override the 1000/8000/"Unhandled rejection"
 defaults. The host's renderer boot module calls it once before the UI mounts and keeps the teardown
 for tests.
+
+### Comparing releases
+
+Open **Compare releases** or use the `observability_compare_versions` tool. Compare
+version labels recorded at startup or the exact commit tags supplied to the trace
+store. A slowdown needs at least 20 observations per operation in each release by
+default, with P95 increasing by both 20% and at least 5 ms. A new error group needs
+at least two occurrences and enough timing observations in each release. The
+minimum observation count can be changed in the comparison form or tool. Shorten
+the range when a report says its data was truncated.
+
+**Save or replace baseline** snapshots the selected range's aggregate counts and
+percentiles. The local reader offers the write through a write-authorized route.
+For HTTP page data, enable `saveBaseline` in `createObservabilityClient` only
+where the host offers the write. A saved baseline keeps its original time range
+and survives automatic age and size pruning. An explicit clear can remove it.
+
+### Checking observability in a browser test
+
+In the test server, enable `testRunCorrelation` on the daemon configuration or
+request tracking middleware and, if used, the browser observability ingress.
+Enable database query recording in the test store if the test checks successful
+queries. Keep the test name a fixed identifier without test data.
+
+For each test, call `createObservabilityTestRun({ testName })`. Use its
+`wrapFetch(fetch)` for same-origin app and telemetry requests, or use its
+`headers()` in the browser runner to attach fresh request headers. When using
+runner headers for navigation, apply them to the app's origin only. Wait for the
+work to finish and flush browser telemetry before reading
+`data.readTestRun({ testRunId })` through the authorized observability client.
+`assertObservabilityTestRun(report, { testRunId, testName, records })` rejects
+unexpected failures, missing expected records, and results over a specified
+duration budget. Set each expected record's kind, name, count and optional
+`maxDurationMs` from the path under test. Give parallel tests separate run IDs.

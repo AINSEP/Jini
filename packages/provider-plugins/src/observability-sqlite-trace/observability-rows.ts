@@ -22,6 +22,7 @@ export function spanStartStatement({ input, settings }: { input: SpanStart; sett
   return upsert({ table: 'spans', conflictOn: SPAN_KEY, row: {
     ...settings.tags, span_id: input.spanId, trace_id: input.traceId, parent_span_id: input.parentSpanId,
     kind: mask({ text: input.kind, secrets: settings.secrets }), name: mask({ text: input.name, secrets: settings.secrets }), started_at: input.startedAt,
+    ...(input.testRunName === undefined ? {} : { test_run_name: mask({ text: input.testRunName, secrets: settings.secrets }) }),
     attributes: attributeJson({ value: input.attributes, masked: text => mask({ text, secrets: settings.secrets }) }),
   } });
 }

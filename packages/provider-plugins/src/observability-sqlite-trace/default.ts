@@ -282,7 +282,7 @@ export interface AppTrace extends ObservabilityAdapter {
 }
 
 /** A trace that is off holds nothing. */
-function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparison'>> {
+function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparison' | 'readTestRun'>> {
   const none = async () => ({ rows: [], truncated: false, recording: false });
   return {
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,
