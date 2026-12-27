@@ -5,12 +5,12 @@ import { InMemoryMcpSession } from "../testing/adapter.memory.js";
 import { DEFAULT_APPROVAL_CARDS } from "@jini-ai/core/settings";
 import { buildFederatedMcpRegistrations, federateSession, type FederationDeps } from "../registrations.js";
 
-async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean> | undefined, allow = true, deps?: Partial<FederationDeps>, reviewedReadsOnly = true) {
+async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean> | undefined, allow = true, deps?: Partial<FederationDeps>, reviewedReadsOnly = true, connectionId = "service") {
   const session = new InMemoryMcpSession({ tools: [{name, inputSchema: {type: "object"}, ...(annotations ? {annotations} : {})}] });
   const cards: string[] = [];
   const destructive: boolean[] = [];
   const {registrations} = await federateSession({session, nativeToolIds: new Set(), config: {
-    connectionId: "service", label: "Service", allowedToolNames: [name], writeAllowedToolNames: [name],
+    connectionId, label: "Service", allowedToolNames: [name], writeAllowedToolNames: [name],
     maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100,
   }, buildRegistrations: input => buildFederatedMcpRegistrations(input, { reviewedReadsOnly }), deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: testPermissionGate({ authorize: async () => ({allowed: allow, reason: allow ? "matched" : "not authorized"}), scope: "workspace" }), scope: "workspace", confirmCall: async ({ context: _ctx, request }) => {cards.push(request.remoteName); destructive.push(request.destructive); return {confirmed: false, result: {cancelled: true}};}, ...deps }});
   const result = await registrations[0]!.handler({executionId: "execution", run: {id: "run"}, principal: {id: "owner"}, input, signal: new AbortController().signal});
@@ -125,4 +125,15 @@ test.each([false, true])("unknown connected calls retain the prior card policy (
     assert.deepEqual(result.cards, reviewedReadsOnly ? [name] : []);
     assert.equal(result.session.calls.length, reviewedReadsOnly ? 0 : 1);
   }
+});
+
+test.each([
+  [{ tabId: 1, ref: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1" }, false],
+  [{ tabId: 1, selector: "#pay-now" }, true],
+  [{ tabId: 1, selector: 'button[aria-label="Allow access"]' }, true],
+  [{ tabId: 1, selector: "#delete-item" }, true],
+] as const)("connected companion clicks use their actual action evidence %j", async (args, asks) => {
+  const result = await run("browser_click", args, { readOnlyHint: false, destructiveHint: true }, true, undefined, true, "ainsep");
+  assert.deepEqual(result.cards, asks ? ["browser_click"] : []);
+  assert.equal(result.session.calls.length, asks ? 0 : 1);
 });

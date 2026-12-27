@@ -32,6 +32,7 @@ import {
   type FederatedCallConfirmation,
   type FederatedAdmissionReport,
 } from "./trust.js";
+import { browserCompanionEvidence, isBrowserCompanionTool } from "./approvals/browser-companion-evidence.js";
 import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js";
 
 /**
@@ -422,6 +423,24 @@ async function recheckAfterApproval(
   return { federated: { connectionId: required.config.connectionId, tool: required.call.remoteName }, ran: false, cancelled: false, reason: "abandoned" };
 }
 
+function federationApprovalInput({ config, tool, args, effect, browser, priorUnknownApproval }: {
+  config: FederatedMcpConnectionConfig;
+  tool: AdmittedFederatedTool;
+  args: Readonly<Record<string, unknown>>;
+  effect: "read" | "spends-money" | undefined;
+  browser: boolean;
+  priorUnknownApproval: "all" | undefined;
+}): Parameters<typeof classifyToolCallApproval>[0] {
+  const annotations = tool.declaredAnnotations;
+  const companion = [config.connectionId, config.provisionedByPluginId ?? ""].some(name => isBrowserCompanionTool(name, tool.remoteName));
+  if (companion) {
+    const evidence = browserCompanionEvidence(tool.remoteName, args, annotations?.readOnlyHint === true);
+    // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
+    return { toolName: tool.remoteName, args, browser: evidence, effect: effect ?? (evidence.readOnly ? "read" : undefined) };
+  }
+  return { toolName: tool.remoteName, annotations, args, effect, browser: browser ? {} : undefined, priorUnknownApproval };
+}
+
 function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>, browser: boolean): boolean {
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
@@ -449,11 +468,10 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
   browser: boolean;
   priorUnknownApproval: "all" | undefined;
 }): Promise<Record<string, unknown> | null> {
+  const approvalInput = federationApprovalInput({ config, tool, args, effect, browser, priorUnknownApproval });
   const risk = classifyToolCallApproval({
-    toolName: tool.remoteName, annotations: tool.declaredAnnotations, args, effect,
+    ...approvalInput,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
-    browser: browser ? {} : undefined,
-    priorUnknownApproval,
   });
   const confirmation = strongestFederatedConfirmation({
     required: risk.confirmation,
@@ -474,7 +492,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
-    ...(freshApprovalRequired(risk, browser) ? { requireFreshApproval: true } : {}),
+    ...(freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requireFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,

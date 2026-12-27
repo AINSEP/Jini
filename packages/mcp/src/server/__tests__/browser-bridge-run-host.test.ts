@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { Readable } from 'node:stream';
 import { createToolRegistry, type ToolRegistry } from '@jini-ai/core';
+import { DEFAULT_APPROVAL_CARDS } from '@jini-ai/core/settings';
 import { createInMemoryServer, createTestRouteHost, fakeTimingSafeEqual } from '@jini-ai/core/contracts/server/testing';
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor, type RunLifecycle } from '@jini-ai/daemon';
 import { createRunToolViews, type RunToolViews } from '@jini-ai/daemon/host';
@@ -71,12 +72,13 @@ async function connectHost({ runId, credential, fetchImpl }: { runId: string; cr
   return { ...capture, close: async () => { await transport.close({}); await running; } };
 }
 
-async function fixture() {
+async function fixture(browserActions = false) {
   const listTools = vi.fn<() => Promise<RemoteToolDescriptor[]>>().mockResolvedValue([inspect, focus]);
   const callTool = vi.fn(async () => ({ content: [{ type: 'text', text: 'bridge output' }] }));
   const confirmCall = vi.fn(async () => ({ confirmed: true as const }));
   const binding = bindBrowserBridgeTools({ bridge: { listTools, callTool, close: async () => {} }, config,
-    deps: { permissionGate: vi.fn(), confirmCall, messages: defaultFederationMessages, errorCode: 'BROWSER_BRIDGE' },
+    deps: { permissionGate: vi.fn(), confirmCall, messages: defaultFederationMessages, errorCode: 'BROWSER_BRIDGE',
+      readApprovalCards: () => ({ ...DEFAULT_APPROVAL_CARDS, browserActions }) },
     nativeToolIds: new Set(), createExecutor: createToolExecutor });
   const localRegistry = createToolRegistry({});
   const views = createRunToolViews<Scope>({ localRegistry, localExecutor: createToolExecutor({ registry: localRegistry }), catalog,
@@ -92,8 +94,8 @@ async function fixture() {
   return { binding, views, run, otherRunId: hiddenRun.run.id, client, callTool, listTools, confirmCall };
 }
 
-test('stock search, describe and delegated execution share the authenticated run view', async () => {
-  const f = await fixture();
+test.each([false, true])('stock search, describe and delegated execution share the authenticated run view (browser cards: %s)', async browserActions => {
+  const f = await fixture(browserActions);
   const host = await f.client(f.run.runId);
   const hidden = await f.client(f.otherRunId);
   try {
@@ -108,8 +110,9 @@ test('stock search, describe and delegated execution share the authenticated run
     expect(JSON.stringify(await host.call('execute_readonly_delegated_tool', { toolId: inspectId, input: {} }))).toContain('bridge output');
     expect(f.confirmCall).not.toHaveBeenCalled();
     expect((await host.call('execute_delegated_tool', { toolId: focusId, input: {} })).isError).toBeUndefined();
-    expect(f.confirmCall).toHaveBeenCalledTimes(1);
-    expect(f.confirmCall.mock.invocationCallOrder[0]).toBeLessThan(f.callTool.mock.invocationCallOrder[1]!);
+    expect(f.callTool).toHaveBeenCalledTimes(2);
+    expect(f.confirmCall).toHaveBeenCalledTimes(browserActions ? 1 : 0);
+    if (browserActions) expect(f.confirmCall.mock.invocationCallOrder[0]).toBeLessThan(f.callTool.mock.invocationCallOrder[1]!);
   } finally { await Promise.all([host.close(), hidden.close()]); await f.views.close({}); }
 });
 

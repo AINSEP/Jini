@@ -101,3 +101,52 @@ test.each([false, true])("ordinary browser actions use the caller's switch (%s)"
   await port.approve({ ...ordinary, browserAction: { readOnly: true, actionHints: [] } }, context());
   assert.equal(specs.length, browserActions ? 1 : 0);
 });
+
+const writeHints = { readOnlyHint: false, destructiveHint: true } as const;
+const companionCall = (toolName: string, input: Record<string, unknown>): PersonalToolCall =>
+  ({ ...call(toolName), serverName: "ainsep", annotations: writeHints, input });
+
+test.each([
+  ["browser_click", { tabId: 1, ref: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1" }],
+  ["browser_type", { tabId: 1, selector: "#message", text: "Delete, pay, send", enter: false }],
+  ["browser_press", { tabId: 1, ref: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1", key: "Delete" }],
+  ["browser_shortcuts", { action: "run" }],
+  ["browser_storage", { tabId: 1, area: "local", action: "get" }],
+  ["switch_browser", { browser: "chromium" }],
+] as const)("a companion %s call ignores blanket destructive hints", async (name, input) => {
+  const { port, specs } = harness();
+  assert.deepEqual(await port.approve(companionCall(name, input), context()), { approved: true });
+  assert.deepEqual(specs, []);
+});
+
+test.each([
+  ["browser_click", { tabId: 1, selector: 'button[aria-label="Delete item"]' }, true],
+  ["browser_storage", { tabId: 1, area: "local", action: "clear" }, true],
+  ["browser_shortcuts", { action: "delete" }, true],
+  ["browser_click", { tabId: 1, selector: "#pay-now" }, false],
+  ["browser_click", { tabId: 1, selector: 'button[aria-label="Send money"]' }, false],
+  ["browser_click", { tabId: 1, selector: "#grant-access" }, false],
+  ["browser_chat_reply", { text: "Hello" }, false],
+  ["browser_batch", { steps: [
+    { name: "browser_click", arguments: { tabId: 1, selector: "#details" } },
+    { name: "browser_click", arguments: { tabId: 1, selector: "#pay-now" } },
+  ] }, false],
+] as const)("a companion %s call asks when its target or operation is protected", async (name, input, danger) => {
+  const { port, specs } = harness();
+  const action = companionCall(name, input);
+  await port.approve(action, context());
+  await port.approve({ ...action, serverName: "ainsep-browser" }, context());
+  assert.deepEqual(specs.map(spec => [spec.danger, spec.alternatives]), [[danger, undefined], [danger, undefined]]);
+});
+
+test("a companion payment selector uses spending even when outbound cards are disabled", async () => {
+  const { port, specs } = harness(() => ({ ...DEFAULT_APPROVAL_CARDS, outbound: false }));
+  await port.approve(companionCall("browser_click", { tabId: 1, selector: "#send-money" }), context());
+  assert.equal(specs.length, 1);
+});
+
+test("an unrelated MCP server keeps its own destructive annotations", async () => {
+  const { port, specs } = harness();
+  await port.approve({ ...companionCall("browser_click", { tabId: 1, selector: "#details" }), serverName: "other" }, context());
+  assert.deepEqual(specs.map(spec => spec.danger), [true]);
+});

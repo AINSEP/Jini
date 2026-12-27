@@ -8,6 +8,7 @@ import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
 import type { PersonalToolRisk } from "../personal-tool-risk.js";
 import { writeShapedInputNames } from "../trust.js";
+import { browserCompanionEvidence, isBrowserCompanionTool } from "./browser-companion-evidence.js";
 import { createFederatedCallConfirmer } from "./call-confirmation.js";
 import type { FederatedCallConfirmerOptions, FederatedCallConfirmerRequired, FederatedConfirmationContext } from "./ports.js";
 
@@ -49,13 +50,27 @@ function requiresFreshApproval(browser: boolean, risk: ReturnType<typeof classif
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
+function browserPolicy(call: PersonalToolCall) {
+  const companion = isBrowserCompanionTool(call.serverName, call.toolName);
+  const evidence = companion
+    ? browserCompanionEvidence(call.toolName, call.input, call.annotations?.readOnlyHint === true)
+    : call.browserAction;
+  const browser = companion || call.browserOrigin !== undefined || evidence !== undefined;
+  return {
+    browser,
+    evidence,
+    // This protocol applies the destructive hint to every write, including typing and clicks.
+    annotations: companion ? undefined : call.annotations,
+  };
+}
+
 async function approvalRisk(call: PersonalToolCall, context: PersonalToolContext, readApprovalCards: ReadApprovalCards | undefined) {
-  const browser = call.browserOrigin !== undefined || call.browserAction !== undefined;
+  const { browser, evidence, annotations } = browserPolicy(call);
   const risk = classifyToolCallApproval({
-    toolName: call.toolName, args: call.input, annotations: call.annotations,
+    toolName: call.toolName, args: call.input, annotations,
     settings: await readApprovalCards?.({ principalId: context.principalId }),
-    effect: call.browserAction?.readOnly ? "read" : undefined,
-    browser: browser ? { actionHints: call.browserAction?.actionHints } : undefined,
+    effect: evidence?.readOnly ? "read" : undefined,
+    browser: browser ? { actionHints: evidence?.actionHints } : undefined,
     priorUnknownApproval: browser ? undefined : "executor-depth",
   });
   return { risk, fresh: requiresFreshApproval(browser, risk) };

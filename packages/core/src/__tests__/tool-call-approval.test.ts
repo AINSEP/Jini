@@ -22,6 +22,12 @@ test.each(Object.keys(calls) as ApprovalCardCategory[])("%s independently contro
   expect(classifyToolCallApproval(call).reason).toBe(DEFAULT_APPROVAL_CARDS[category] ? category : null);
 });
 
+test("sending funds is monetary even when the outbound switch is off", () => {
+  const call = { toolName: "computer", args: {}, browser: { actionHints: ["Send money"] } };
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, outbound: false } }).reason).toBe("spending");
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, spending: false } }).reason).toBeNull();
+});
+
 test("one disabled category does not waive another in the same call", () => {
   const risk = classifyToolCallApproval({
     toolName: "execute_tool", args: { actions: [{ action: "delete_record" }, { action: "send_email" }] },

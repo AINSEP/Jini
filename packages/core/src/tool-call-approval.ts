@@ -54,6 +54,7 @@ const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
   checkout: words("branch commit repo repository ref"),
   transfer: words("asset assets file files ownership"),
 };
+const MONEY_TARGETS = words("money funds cash payment");
 const SEND = words("tweet retweet send deliver reply forward broadcast invite");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
 const ORDERING = words("place submit create confirm make");
@@ -77,7 +78,7 @@ const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|syste
 const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
 const READ_ACTION = /^(?:get|list|read|search|describe)_/;
 const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
-const ACCESS_VERBS = words("grant revoke set update edit change add remove assign reset rotate connect disconnect link unlink transfer");
+const ACCESS_VERBS = words("grant allow authorize give revoke set update edit change add remove assign reset rotate connect disconnect link unlink transfer");
 const ACCESS_OBJECTS = words("access permission permissions role roles credentials password account ownership");
 const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
@@ -93,7 +94,13 @@ function nameParts(name: string): string[] {
     .filter(Boolean);
 }
 
+function sendsMoneyAt(parts: readonly string[], index: number): boolean {
+  return parts[index] === "send" && MONEY_TARGETS.has(parts[index + 1]!);
+}
+
 function spendsAt(parts: readonly string[], index: number): boolean {
+  // Sending funds moves money even when the text uses a delivery verb.
+  if (sendsMoneyAt(parts, index)) return true;
   // An order can also be the object of a lookup or edit.
   const preceding = parts[index - 1]!;
   // Browser summaries may use a determiner in "place an order".
@@ -168,7 +175,7 @@ function outwardAt(parts: readonly string[], index: number): boolean {
   const part = parts[index]!;
   // A broadcast can be a draft or a stored resource until a delivery action is named.
   if (part === "broadcast" && (parts[index - 1] === "create" || NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!))) return false;
-  return SEND.has(part) || postsAt(parts, index);
+  return (SEND.has(part) && !sendsMoneyAt(parts, index)) || postsAt(parts, index);
 }
 
 function namesAction(key: string, value: unknown): value is string {
