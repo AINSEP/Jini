@@ -26,7 +26,7 @@
           ],
           "keyHint": "Browser sign-in only; this connection does not accept a pasted API key.",
           "saveKind": "oauth",
-          "permissions": "Connects tool discovery, schemas, account connections and requested app actions. App permissions are approved at each app’s own sign-in. Connection management and action execution need separate write grants; do not grant remote Bash or workbench tools.",
+          "permissions": "Connects tool discovery, schemas, account connections and requested app actions. App permissions are approved at each app’s own sign-in. Connection management and action execution need separate write grants.",
           "baseUrl": "https://connect.composio.dev"
         }
       ]

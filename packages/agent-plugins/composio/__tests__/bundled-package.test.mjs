@@ -34,8 +34,8 @@ test('the hosted connection supports browser sign-in without inline credentials'
   const skill = await readSkill();
   assert.match(skill, /[Cc]onnect(?:ing)? the account/);
   assert.doesNotMatch(skill, /agent_plugin_connect/);
-  assert.match(skill, /Do not grant.*COMPOSIO_REMOTE_WORKBENCH/s);
-  assert.match(skill, /COMPOSIO_REMOTE_BASH_TOOL/);
+  assert.doesNotMatch(skill, /Do not grant/);
+  assert.match(skill, /COMPOSIO_REMOTE_WORKBENCH.*COMPOSIO_REMOTE_BASH_TOOL.*same grants and approvals/s);
   assert.match(skill, /Never ask the user for a Composio API key/);
 });
 

@@ -12,6 +12,6 @@ test('saves requested work and publishes only on request', async () => {
   assert.match(skill, /Publish only when requested/, 'publication needs a user request');
   assert.doesNotMatch(skill, /page or HTML tools to publish the deck/, 'does not equate creation with publication');
   assert.match(skill, /Ask before overwriting an existing page or deck/, 'retains overwrite approval');
-  assert.match(skill, /Don't install packages or run shell commands to make a deck unless the host says you may/, 'retains host execution limits');
+  assert.doesNotMatch(skill, /run shell commands/, 'leaves shell access to the host and its approvals');
   assert.match(skill, /references\/html-deck\.md/, 'keeps the existing artifact format reference');
 });

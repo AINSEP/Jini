@@ -61,6 +61,7 @@ export interface AgentRuntimeScript {
   readonly getAgentDef?: (required: { id: string }) => RuntimeAgentDef | null | undefined;
   readonly resolveAgentLaunch?: AgentRuntimePort['launch']['resolve'];
   readonly ensureAgentCapabilities?: AgentRuntimePort['defs']['ensureCapabilities'];
+  readonly capabilityProbeFailure?: AgentRuntimePort['defs']['capabilityProbeFailure'];
   readonly applyAgentLaunchEnv?: AgentRuntimePort['launch']['applyEnv'];
   readonly resolveModelForLaunch?: AgentRuntimePort['models']['resolveForLaunch'];
   readonly assertClaudeFilesystemSupport?: AgentRuntimePort['filesystem']['assertSupport'];
@@ -97,6 +98,7 @@ export function agentRuntimeFixture(script: AgentRuntimeScript = {}, optional: {
       ...(lookup ? { get: (required: { id: string }) => { const def = lookup(required); return def && bindScripted ? real.defs.bind({ def }) : (def ?? null); } } : {}),
       ...(script.capabilities ? { capabilities: script.capabilities } : {}),
       ...(script.ensureAgentCapabilities ? { ensureCapabilities: script.ensureAgentCapabilities } : {}),
+      ...(script.capabilityProbeFailure ? { capabilityProbeFailure: script.capabilityProbeFailure } : {}),
     },
     launch: {
       ...real.launch,

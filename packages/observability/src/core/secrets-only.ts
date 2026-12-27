@@ -1,7 +1,7 @@
 import { PRIVATE_KEY_RULE, VENDOR_KEY_RULES, DOTTED_VENDOR_KEY_RULES, SIGNED_QUERY_RE, VALUE_OPENERS } from "@jini-ai/core/redaction";
 import jsTokens, { type JSXToken, type Token } from "js-tokens";
 import {
-  AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BARE_SESSION_START, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
+  AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
   LABELED_SECRET_LABELS, LISTED_STARTS, LISTED_STRING, OBJECT_START, SESSION_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
 } from "./secrets-only-names.js";
 
@@ -84,7 +84,7 @@ const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
 
 /** Assignment form only — never a bare prose colon (`password: must be...` is untouched). `keep`
  *  adds a lookahead for values to leave alone. A value behind `\"` belongs to the quoted rules.
- *  An explicit session label may also use a colon. */
+ *  A session label may also use a colon. */
 function assignmentRule(keep: string, { start, flags }: NamedStart): BuiltInRule {
   return {
     kind: "labeled_secret",
@@ -148,21 +148,13 @@ function camelBareRules(keep: string): readonly BuiltInRule[] {
   ];
 }
 
-// A bare session label can introduce prose. Require a token with letters and digits,
-// keeping the same shape as the self-contained page message redactor.
-const SESSION_TOKEN_AHEAD = /(?=[a-z\d._+/~-]*[a-z])(?=[a-z\d._+/~-]*\d)(?=[a-z\d._+/~-]{16,}={0,2}(?:[\s"'\\&,;}\])\x60]|$))/.source;
-
 // `password={pwd}` is a template naming its variable: a bare name in braces, with no digits and
 // nothing but punctuation after it (or nothing but the braces inside quotes), stays. `{hunter2}` is masked.
 const assignmentRules = (keep: { readonly bare: string; readonly quoted: string }): readonly BuiltInRule[] =>
   [
     // Lists first: an unquoted first item (`[1, "x"]`) is masked with its bracket by the next rules.
     ...LISTED_STARTS.flatMap(start => quotedAssignmentRules(keep.quoted, start)),
-    ...[WHOLE_NAME, SESSION_START].flatMap(start => [
-      assignmentRule(keep.bare, start), ...quotedAssignmentRules(keep.quoted, start),
-    ]),
-    assignmentRule(SESSION_TOKEN_AHEAD + keep.bare, BARE_SESSION_START),
-    ...quotedAssignmentRules(SESSION_TOKEN_AHEAD + keep.quoted, BARE_SESSION_START),
+    assignmentRule(keep.bare, WHOLE_NAME), ...quotedAssignmentRules(keep.quoted, WHOLE_NAME),
     ...camelBareRules(keep.bare), ...quotedAssignmentRules(keep.quoted, { start: CAMEL_CLOSED, flags: "g" }),
     ...[...WRAPPED_STARTS, COOKIE_KEY_START, OBJECT_START, ...BRACKET_STARTS, ...AUTH_QUOTED_STARTS]
       .flatMap(start => quotedAssignmentRules(keep.quoted, start)),
@@ -171,11 +163,23 @@ const assignmentRules = (keep: { readonly bare: string; readonly quoted: string 
 // a declared variable is set from (`const token = getToken(x)`).
 const PLAIN_CODE = String.raw`(?!(?:true|false|null|undefined)[)\].,;}]*(?![^\s"'&])|={1,2}\s)` +
   String.raw`(?!(?<=\b(?:const|let|var)\s{1,4}[\w$]{0,64}\s{0,4}=\s{0,4})(?:await\s{1,4})?[A-Za-z_$]{1,64}(?:\.[A-Za-z_$]{1,64}){0,8}\([\w$ .,]{0,64}\)(?![^\s;,)\]}]))`;
-const ASSIGNMENT_RULES = assignmentRules({ bare: PLAIN_CODE, quoted: "" });
-const PLACEHOLDER_KEEPING_RULES = assignmentRules({
+const STRICT_KEEP = { bare: PLAIN_CODE, quoted: "" };
+const PLACEHOLDER_KEEP = {
   bare: PLAIN_CODE + String.raw`(?!\{[A-Za-z_]+\}[.,;!)\]}"']*(?:[\s&]|$))`,
   quoted: String.raw`(?!\{[A-Za-z_]+\}\3)`,
-});
+};
+const ASSIGNMENT_RULES = assignmentRules(STRICT_KEEP);
+const PLACEHOLDER_KEEPING_RULES = assignmentRules(PLACEHOLDER_KEEP);
+
+// A session name takes any value, so it runs after every other assignment rule: taking a following
+// label (`session: api_key: x`) first would leave that label's value in view. For the same reason
+// a value that is only the next session label is left for that label's own match.
+function sessionRules(keep: typeof STRICT_KEEP): readonly BuiltInRule[] {
+  const notNextLabel = String.raw`(?![\w.-]{0,64}session\s{0,8}[:=](?=[\s"']))`;
+  return [assignmentRule(keep.bare + notNextLabel, SESSION_START), ...quotedAssignmentRules(keep.quoted, SESSION_START)];
+}
+const SESSION_RULES = sessionRules(STRICT_KEEP);
+const PLACEHOLDER_KEEPING_SESSION_RULES = sessionRules(PLACEHOLDER_KEEP);
 
 // Signed links and a bare `key=<hex>` stay usable in what a person typed, so these are left out when
 // placeholders are kept.
@@ -340,6 +344,7 @@ const REDACTION_RULES: readonly BuiltInRule[] = [
     ),
     replacement: `$1[REDACTED:labeled_secret]`,
   },
+  ...SESSION_RULES,
   ...STRICT_ONLY_RULES,
 ];
 
@@ -669,7 +674,8 @@ const WHOLE_ACCESS_KEY_RULES: ReadonlyMap<RegExp, (typeof VENDOR_KEY_RULES)[numb
 function textRules(policy: RedactionPolicy): readonly BuiltInRule[] {
   const builtIn = policy.keepPlaceholders
     ? REDACTION_RULES.filter(rule => !STRICT_ONLY_RULES.includes(rule))
-      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)] ?? rule)
+      .map(rule => PLACEHOLDER_KEEPING_RULES[ASSIGNMENT_RULES.indexOf(rule)]
+        ?? PLACEHOLDER_KEEPING_SESSION_RULES[SESSION_RULES.indexOf(rule)] ?? rule)
     : REDACTION_RULES;
   if (!policy.wholeAccessKeyIds) return builtIn;
   return builtIn.map(rule => WHOLE_ACCESS_KEY_RULES.get(rule.pattern) ?? rule);

@@ -133,6 +133,8 @@ export function createLocalAccessUpgradeGuard({ accept, ...options }: LocalAcces
       return;
     }
     const body = JSON.stringify(result);
+    // The refused socket is ours alone: without a listener, a client reset would be an uncaught error.
+    socket.on('error', () => socket.destroy());
     socket.end([
       'HTTP/1.1 ' + result.status + ' Local access refused',
       'Connection: close', 'Content-Type: application/json',

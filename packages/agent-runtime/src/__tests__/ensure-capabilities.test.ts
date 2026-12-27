@@ -22,7 +22,7 @@ vi.mock('node:child_process', () => ({
   },
 }));
 
-import { ensureAgentCapabilities } from '../detection.js';
+import { capabilityProbeFailureFor, ensureAgentCapabilities } from '../detection.js';
 import { agentCapabilities, createAgentRuntimeState } from '../runtime-state.js';
 import type { CapabilityProbeFailure } from '../capability-probe-failure.js';
 import type { RuntimeCapabilityMap } from '@jini-ai/core/contracts/agents';
@@ -75,14 +75,14 @@ describe('ensureAgentCapabilities — fills the capability gate on the run path,
     expect(agentCapabilities.get('claude')).toEqual({ partialMessages: false });
   });
 
-  it('records denied flags when the probe fails so overlay delivery can fall back, without re-probing', async () => {
+  it('records nothing when the probe fails, and probes again on the next run', async () => {
     const def = getAgentDef({ id: 'claude' })!;
     mockState.responses.set('/fake/bin/claude-c', { error: new Error('boom') });
     await ensureAgentCapabilities({ def: def, launchPath: '/fake/bin/claude-c', env: {} });
+    expect(agentCapabilities.get('claude')).toBeUndefined();
     await ensureAgentCapabilities({ def: def, launchPath: '/fake/bin/claude-c', env: {} });
-    expect(mockState.calls).toHaveLength(1);
-    expect(agentCapabilities.get('claude')).toEqual({ partialMessages: false, addDir: false, effort: false, appendSystemPrompt: false, settingSources: false, chrome: false,
-      sessionName: false, replayUserMessages: false });
+    expect(mockState.calls).toHaveLength(2);
+    expect(agentCapabilities.get('claude')).toBeUndefined();
     expect(def.buildArgs({ prompt: '', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} })).not.toContain('--include-partial-messages');
   });
 
@@ -139,7 +139,7 @@ describe('help printed to stderr', () => {
   it('is not read from a failed probe that names the flag', async () => {
     const error = Object.assign(new Error('Command failed'), { code: 2, stderr: "error: unknown option '--auto'\n" });
     const caps = await probed('/fake/bin/opencode-unknown-option', { error });
-    expect(caps).toEqual({ skipPermissions: false, autoApprove: false });
+    expect(caps).toBeUndefined();
   });
 
   it('adds no approval flag to a restricted OpenCode run', async () => {
@@ -180,48 +180,42 @@ describe('a failed help probe', () => {
   const flags = { partialMessages: true, addDir: false };
 
   function setup() {
-    const clock = { now: 0 };
     const failures: CapabilityProbeFailure[] = [];
     const state = createAgentRuntimeState({});
     state.onCapabilityProbeFailure = failure => failures.push(failure);
     const probe = vi.fn<() => Promise<RuntimeCapabilityMap>>();
     const run = () => ensureAgentCapabilities(
       { def, launchPath: '/fake/bin/claude', env: { EXAMPLE_API_KEY: 'made-up-credential-value' } },
-      { state, probe, now: () => clock.now },
+      { state, probe },
     );
-    return { clock, failures, state, probe, run };
+    const lastFailure = () => capabilityProbeFailureFor({ state, defId: 'claude' });
+    return { failures, state, probe, run, lastFailure };
   }
 
-  it('is probed again by a later run, after a delay that doubles, and reported once per probe', async () => {
-    const { clock, failures, state, probe, run } = setup();
+  it('leaves the flags unknown, is probed again by the next run, and is reported once per probe', async () => {
+    const { failures, state, probe, run, lastFailure } = setup();
     probe.mockRejectedValueOnce(timedOut).mockRejectedValueOnce(exited).mockResolvedValue(flags);
 
     await Promise.all([run(), run()]);
-    expect(state.capabilities.get('claude')?.partialMessages).toBe(false);
-    clock.now = 4_999;
-    await run();
     expect(probe).toHaveBeenCalledTimes(1);
-    clock.now = 5_000;
-    await Promise.all([run(), run()]);
-    expect(probe).toHaveBeenCalledTimes(2);
-    clock.now = 14_999;
+    expect(state.capabilities.has('claude')).toBe(false);
+    expect(lastFailure()).toEqual({ reason: 'timeout', detail: 'signal SIGKILL' });
     await run();
-    expect(probe).toHaveBeenCalledTimes(2);
-    clock.now = 15_000;
+    expect(lastFailure()).toMatchObject({ reason: 'exit', exitCode: 2 });
     await run();
     expect(state.capabilities.get('claude')).toEqual(flags);
+    expect(lastFailure()).toBeUndefined();
     // A flag the CLI does not list is a read, not a failure, so it stays cached.
-    clock.now = 3_600_000;
     await run();
     expect(probe).toHaveBeenCalledTimes(3);
     expect(failures).toEqual([
-      { agentId: 'claude', reason: 'timeout', detail: 'signal SIGKILL', retryAfterMs: 5_000 },
-      { agentId: 'claude', reason: 'exit', exitCode: 2, detail: expect.not.stringContaining('made-up-credential-value'), retryAfterMs: 10_000 },
+      { agentId: 'claude', reason: 'timeout', detail: 'signal SIGKILL', retryAfterMs: 0 },
+      { agentId: 'claude', reason: 'exit', exitCode: 2, detail: expect.not.stringContaining('made-up-credential-value'), retryAfterMs: 0 },
     ]);
   });
 
   it('does not replace flags that detection read in the meantime', async () => {
-    const { state, probe, run } = setup();
+    const { state, probe, run, lastFailure } = setup();
     let fail: (error: Error) => void = () => {};
     probe.mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
     const pending = run();
@@ -230,13 +224,15 @@ describe('a failed help probe', () => {
     await pending;
     await run();
     expect(state.capabilities.get('claude')).toEqual(flags);
+    expect(lastFailure()).toBeUndefined();
     expect(probe).toHaveBeenCalledTimes(1);
   });
 
   it('is retried at once, unreported, when a caller cancelled it', async () => {
-    const { failures, state, probe, run } = setup();
+    const { failures, state, probe, run, lastFailure } = setup();
     probe.mockRejectedValueOnce(Object.assign(new Error('aborted'), { name: 'AbortError' })).mockResolvedValue(flags);
     await run();
+    expect(lastFailure()).toBeUndefined();
     await run();
     expect(state.capabilities.get('claude')).toEqual(flags);
     expect(failures).toEqual([]);

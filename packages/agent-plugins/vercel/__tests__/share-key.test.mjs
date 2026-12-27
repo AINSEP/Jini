@@ -80,6 +80,16 @@ test("a ZIP without either privacy directive does not pass anonymous verificatio
   }
 });
 
+test("a public Blob download is refused, and the store says why and what to use instead", async () => {
+  // Blob takes only a content type and a cache lifetime on upload: there is no way to send either directive.
+  const headers = { "content-length": "1", "content-type": "application/zip", "cache-control": "public, max-age=60" };
+  const s = store(async () => new Response(null, { status: 200, headers }));
+  assert.equal(await s.verify({ key, url: `${origin}/${key}?download=1`, present: true, bytes: 1 }), false);
+  for (const part of [/Vercel Blob/, /no-store/, /noindex/, /S3-compatible/, /private ZIP/, /Remove the Blob read-write token/]) {
+    assert.match(s.unverifiedMessage ?? "", part);
+  }
+});
+
 test("only a separate Vercel read-write blob credential is accepted for share artifacts", () => {
   assert.equal(module.acceptsArtifactCredential({ credential: { token: "deploy-only", blobToken } }), true);
   for (const credential of [undefined, { token: "deploy-only" }, { blobToken: 42 }, { blobToken: "vercel_blob_ro_store123_secret" }]) {

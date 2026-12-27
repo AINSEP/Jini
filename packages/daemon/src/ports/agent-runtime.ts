@@ -83,6 +83,8 @@ export type EnvContentBridgeEntry =
 export type LiveChatLaunchStrategy = (required: {
   command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
   runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
+  /** Told in plain words why this launch can not stay up. */
+  refuse?: (cause: string) => void;
 }) => { args: string[]; comparable: string[]; setOwner(input: { active: boolean }): void } | undefined;
 
 /** Vendor behaviour for one definition. Every slot is optional: a definition that needs none gets `{}`, and the launcher
@@ -214,6 +216,8 @@ export interface AgentRuntimePort {
     /** Probed capabilities, read when the run launches. `undefined` means not probed: a gate must treat only an explicit `false` as withheld. */
     capabilities(required: { defId: string }): RuntimeCapabilityMap | undefined;
     ensureCapabilities(required: { def: RuntimeAgentDef; launchPath: string; env: RuntimeEnv }): Promise<void>;
+    /** Why the capabilities are still unknown, when the last probe failed. */
+    capabilityProbeFailure?(required: { defId: string }): { reason: 'timeout' | 'exit' | 'spawn-error'; exitCode?: number; detail: string; timeoutMs: number } | undefined;
   };
   readonly launch: {
     resolve(required: { def: RuntimeAgentDef }, optional?: { configuredEnv?: Record<string, string>; env?: RuntimeEnv }): AgentLaunchResolution;

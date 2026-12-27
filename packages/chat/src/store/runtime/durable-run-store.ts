@@ -35,7 +35,7 @@ function isAcceptedUserShape({ message }: { message: ChatMessage }, _optional = 
 
 /** Directory existence is host policy; the neutral store validates only its message contract. */
 function validAcceptedFolders({ folders }: { folders: unknown }, _options = {}): boolean {
-  return Array.isArray(folders) && folders.length <= 10 && folders.every(path => typeof path === 'string' && path.length > 0);
+  return Array.isArray(folders) && folders.every(path => typeof path === 'string' && path.length > 0);
 }
 
 function areAcceptedAttachments({ attachments }: { attachments: unknown }, _optional = {}): boolean {

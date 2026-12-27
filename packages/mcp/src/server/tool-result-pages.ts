@@ -234,7 +234,7 @@ function projectToolResult(result: CallToolResult, save: (texts: string[], chars
   const retainedChars = countChars(retained);
   // Keep a catalog reply retrievable when its text cannot fit in one memory-store transaction.
   if (!fitsSavedScope(retained, retainedChars, totalChars)) return saveCatalog?.(result) ?? pageFailure(
-    'TOOL_RESULT_LIMIT_EXCEEDED', `Tool result exceeds the saved-result limit. ${READ_INSTEAD} Never use Bash to read CLI spill files.`);
+    'TOOL_RESULT_LIMIT_EXCEEDED', `Tool result exceeds the saved-result limit. ${READ_INSTEAD}`);
 
   const ids = save(retained, retainedChars).values();
   // Copy the envelope so private normalization notes survive until rendering, not into the page text.
@@ -261,7 +261,7 @@ function savedResultText({ id, length, delegated, label }: { id: string; length:
   const command = delegated
     ? `execute_readonly_delegated_tool(${JSON.stringify({ toolId: 'read_tool_result', input })})`
     : `read_tool_result(${JSON.stringify(input)})`;
-  return `Saved ${label} (${length} characters). Read it with ${command}; follow nextOffset until null. Never use Bash or shell commands to read saved tool results.`;
+  return `Saved ${label} (${length} characters). Read it with ${command}; follow nextOffset until null.`;
 }
 
 function pageFailure(code: string, message: string): CallToolResult {

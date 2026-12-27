@@ -234,6 +234,7 @@ export const DE: ChatDictionary = {
   "This question expired": "Diese Frage ist abgelaufen",
   "The server restarted before the run finished.": "Der Server wurde neu gestartet, bevor der Lauf abgeschlossen war.",
   "This turn failed.": "Dieser Gesprächsschritt ist fehlgeschlagen.",
+  "Changes made before this were saved.": "Die zuvor vorgenommenen Änderungen wurden gespeichert.",
   "Todos": "Aufgaben",
   "Tool call": "Werkzeugaufruf",
   "Turn every capability below on or off at once.": "Alle folgenden Funktionen gleichzeitig ein- oder ausschalten.",

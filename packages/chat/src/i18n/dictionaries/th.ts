@@ -234,6 +234,7 @@ export const TH: ChatDictionary = {
   "This question expired": "คำถามนี้หมดเวลาแล้ว",
   "The server restarted before the run finished.": "เซิร์ฟเวอร์เริ่มทำงานใหม่ก่อนที่การดำเนินการจะเสร็จสิ้น",
   "This turn failed.": "รอบสนทนานี้ล้มเหลว",
+  "Changes made before this were saved.": "การเปลี่ยนแปลงที่ทำก่อนหน้านี้ได้รับการบันทึกแล้ว",
   "Todos": "สิ่งที่ต้องทำ",
   "Tool call": "การเรียกเครื่องมือ",
   "Turn every capability below on or off at once.": "เปิดหรือปิดความสามารถด้านล่างทั้งหมดพร้อมกัน",

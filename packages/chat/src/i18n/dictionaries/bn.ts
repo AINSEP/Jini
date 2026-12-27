@@ -234,6 +234,7 @@ export const BN: ChatDictionary = {
   "This question expired": "এই প্রশ্নের মেয়াদ শেষ হয়েছে",
   "The server restarted before the run finished.": "কাজটি শেষ হওয়ার আগে সার্ভারটি পুনরায় চালু হয়েছে।",
   "This turn failed.": "এই পালা ব্যর্থ হয়েছে।",
+  "Changes made before this were saved.": "এর আগে করা পরিবর্তনগুলো সংরক্ষিত হয়েছে।",
   "Todos": "কাজের তালিকা",
   "Tool call": "টুল কল",
   "Turn every capability below on or off at once.": "নিচের সব সক্ষমতা একসঙ্গে চালু বা বন্ধ করুন।",
