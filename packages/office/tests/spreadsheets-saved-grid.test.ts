@@ -134,6 +134,31 @@ describe('saved grid conversion', () => {
     expect(convertSavedGrid({ grid, keys }, { original })).toBe(grid);
   });
 
+  it.each([
+    ['veryHidden', undefined, 'veryHidden'],
+    ['hidden', undefined, 'hidden'],
+    ['veryHidden', 0, 'visible'],
+    ['veryHidden', 1, 'hidden'],
+  ] as const)('exports a %s source tab when the converted grid visibility is %s', async (state, hidden, expected) => {
+    const source = new ExcelJS.Workbook();
+    source.addWorksheet('Budget', { state }).getCell('A1').value = 'Rent';
+    source.addWorksheet('Summary');
+    const original = new Uint8Array(await source.xlsx.writeBuffer());
+    const input = saved();
+    input.sheetOrder.push('sheet-1');
+    Object.assign(input.sheets, { 'sheet-1': { id: 'sheet-1', name: 'Summary', rowCount: 1, columnCount: 1 } });
+
+    // An already converted legacy capture may have been saved without a template or visibility field.
+    const converted = JSON.parse(convert(input));
+    expect(converted.sheets['sheet-0']).not.toHaveProperty('hidden');
+    if (hidden !== undefined) converted.sheets['sheet-0'].hidden = hidden;
+    const sheet = await exported(JSON.stringify(converted), original, 'Costs');
+    expect(sheet.name).toBe('Costs');
+    expect(sheet.state).toBe(expected);
+    expect(sheet.getCell('A1').value).toBe('Rent');
+    expect(sheet.workbook.getWorksheet('Summary')?.state).toBe('visible');
+  });
+
   it('keeps an explicit Hide on a grid that has already been converted', () => {
     const original = new ExcelJS.Workbook();
     original.addWorksheet('Budget', { state: 'veryHidden' });

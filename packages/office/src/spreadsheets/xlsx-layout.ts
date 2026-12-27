@@ -62,7 +62,8 @@ function tabState(tab: Tab, sheet: Worksheet) {
 }
 
 function applyTabState(tab: Tab, sheet: Worksheet) {
-  sheet.state = xlsxVisibility[tab.hidden ?? 0] ?? 'visible';
+  // Older captures can omit visibility. Keep the template state unless the grid supplies a flag.
+  if (tab.hidden != null) sheet.state = xlsxVisibility[tab.hidden] ?? 'visible';
   if (tab.tabColor) sheet.properties.tabColor = { argb: `FF${tab.tabColor.slice(1).toUpperCase()}` };
   else delete (sheet.properties as Partial<Worksheet['properties']>).tabColor;
 }
