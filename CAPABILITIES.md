@@ -363,7 +363,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |---|---|
 |`.`|`admin-runtime` `agent-handles` `approval-batch-chain` `composition` `config/env-schema` `contribution-registry` `env/describe-env-for-diagnostics` `env/format-env-issue` `env/parse-env` `extension-capability-vocabulary`|
 |`.`|`fetch` `filesystem` `gated-mutations` `goals` `host-read-vocabulary` `keyset-cursor` `list-page` `model-facing-tool-errors` `naming` `native-approval-memory` `net` `net/public-dns-vocabulary` `operator-locale`|
-|`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-entry` `provider-entry/testkit` `provider-registry` `records` `redaction` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
+|`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-entry` `provider-entry/testkit` `provider-registry` `records` `redaction` `registration-kit` `scheduled-publish` `settings` `settings/dictionaries` `text` `tool-access-change`|
 |`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions` `routine-schedule`|
 |`.`|`tool-call-text` `tool-catalog-memory` `tool-command-validation` `tool-exposure` `tool-input-errors` `tool-input-repairs` `tool-permissions` `tool-search-ranker`|
 |`.`|`optimistic-concurrency` `optional-peer` `origin-validation` `plugin-directory` `primitives/trim-chars` `provider-registry` `records` `registration-kit` `scheduled-publish` `settings` `text` `tool-access-change`|
@@ -871,7 +871,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/plugins`|`AddAgentPluginPanel` `AddPluginPanel` `AgentPluginDisableConfirmDialog` `AgentPluginLinkedLock` `AgentPluginManageButton` `AgentPluginMaturity` `AgentPluginMemoryPanel` `AgentPluginRow` `AgentPluginSurfaceFrame`|
 |`screens/plugins`|`AgentPluginUpdateControl` `AgentPlugins` `AgentPlugins.hooks` `PackageFilesModal` `PluginPackageFilesModal` `PluginProviderSettingField` `PluginProviderSettingField.hooks` `PluginRemoveConfirmDialog` `PluginRow`|
 |`screens/plugins`|`Plugins` `add-plugin-tab-soon` `admin-surface-theme` `agent-plugins-binding` `agent-plugins-visuals` `api/plugins-api` `api/plugins-api.types` `composer-capabilities` `composer-skills.hooks` `plugins-binding`|
-|`screens/plugins`|`plugins-i18n` `plugins-memory-i18n` `plugins-visuals` `provider-settings-dialog.css` `resolve-composer-discovery-outcome` `rules` `rules-context` `selected-skills`|
+|`screens/plugins`|`plugins-i18n` `plugins-i18n-load` `plugins-memory-i18n` `plugins-visuals` `provider-settings-dialog.css` `resolve-composer-discovery-outcome` `rules` `rules-context` `selected-skills`|
 |`screens/plugins/hooks`|`agent-plugin-memory-port.hooks` `agent-plugin-surfaces-port.hooks` `plugin-install-port.hooks` `plugins-port.hooks` `use-admin-surface-frame.hooks` `use-agent-plugin-details-modal.hooks`|
 |`screens/plugins/hooks`|`use-agent-plugin-disable-confirm.hooks` `use-agent-plugin-install.hooks` `use-agent-plugin-memory.hooks` `use-agent-plugin-surfaces.hooks` `use-agent-plugin-tab.hooks` `use-agent-plugin-update.hooks`|
 |`screens/plugins/hooks`|`use-linked-lock-tip.hooks` `use-plugin-install.hooks` `use-plugin-package-files.hooks` `use-plugin-provider-settings.hooks` `use-plugin-remove-confirm.hooks` `use-plugin-row-focus.hooks` `use-plugins.hooks`|
