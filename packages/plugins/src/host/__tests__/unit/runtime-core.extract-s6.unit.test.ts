@@ -82,7 +82,7 @@ function secondHost(setup: (sdk: Record<string, unknown>) => void) {
   return { repo, importModule, createModuleImporter, tier2CallRunner, policy, capture, getPlugin, lookup, required };
 }
 
-async function unpublishedInstallHost({ onAdmission }: { onAdmission: PluginRuntimeLookup['withInstallIdentity'] }) {
+async function unpublishedInstallHost({ onAdmission, enableInstalledPlugins = true }: { onAdmission: PluginRuntimeLookup['withInstallIdentity']; enableInstalledPlugins?: boolean }) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'acme-unpublished-'));
   dirs.push(root);
   const sourceDir = path.join(root, 'source');
@@ -94,22 +94,25 @@ async function unpublishedInstallHost({ onAdmission }: { onAdmission: PluginRunt
   const host = secondHost(() => {});
   const runtime = createPluginRuntimeCore(host.required, {
     installDir: path.join(root, 'plugins'),
+    enableInstalledPlugins,
     lookup: () => ({ ...host.lookup, withInstallIdentity: onAdmission }),
   });
-  return { runtime, sourceDir };
+  return { runtime, sourceDir, required: host.required };
 }
 
 describe('createPluginRuntimeCore (second host via @jini-ai/plugins/host/node)', () => {
-  it('publishes a package without publisher metadata under its unknown/local-id admission identity', async () => {
+  it.each([true, false])('publishes under its admission identity with default activation %s', async (enabled) => {
     const candidates: unknown[] = [];
-    const { runtime, sourceDir } = await unpublishedInstallHost({ onAdmission: async ({ candidate, run }) => {
+    const { runtime, sourceDir, required } = await unpublishedInstallHost({ enableInstalledPlugins: enabled, onAdmission: async ({ candidate, run }) => {
       candidates.push(candidate);
       return run();
     } });
     try {
       const installer = runtime.pluginInstaller!;
       const preview = await installer.preview({ sourceDir });
-      expect(await installer.install({ sourceDir, expectedDigest: preview.digest })).toEqual(preview);
+      expect(await installer.install({ sourceDir, expectedDigest: preview.digest })).toEqual({ ...preview, enabled });
+      const activation = await required.activationRepo.getActivation({ workspaceId: required.workspaceId, pluginId: 'declarative' });
+      expect(activation).toEqual(enabled ? expect.objectContaining({ enabled: true, version: '1.0.0' }) : null);
       expect(candidates).toEqual([{ id: 'unknown/declarative', localId: 'declarative', family: 'site-runtime' }]);
       expect((await runtime.discoverPlugins()).find(record => record.id === 'declarative')).toMatchObject({
         id: 'declarative', version: '1.0.0', source: 'site', status: 'valid', errors: [],
@@ -122,7 +125,7 @@ describe('createPluginRuntimeCore (second host via @jini-ai/plugins/host/node)',
 
   it('preserves the caller consent digest when the runtime takes a fresh install preview', async () => {
     const candidates: unknown[] = [];
-    const { runtime, sourceDir } = await unpublishedInstallHost({ onAdmission: async ({ candidate, run }) => {
+    const { runtime, sourceDir, required } = await unpublishedInstallHost({ enableInstalledPlugins: enabled, onAdmission: async ({ candidate, run }) => {
       candidates.push(candidate);
       return run();
     } });

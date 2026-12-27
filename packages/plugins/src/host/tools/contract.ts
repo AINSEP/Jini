@@ -345,7 +345,8 @@ export interface PluginInstallToolsRequired<Request> {
   readonly localInstallDisabledNote: string;
   installedNote(required: {
   name: string;
-  version: string }): string;
+  version: string;
+  enabled: boolean }): string;
   readonly retryInstallHint: string };
 
   readonly telemetry?: OptionalValue<{
