@@ -123,7 +123,8 @@ export function isIncidentId(value: unknown): value is string {
 
 /** Attach a known incident reference to boundary-owned copy. */
 export function formatIncidentCopy({ message, reference }: { message: string; reference: string | undefined }): string {
-  return reference === undefined ? message : `${message} (error ${reference})`;
+  // The placeholder means no incident was recorded, so there is nothing to quote.
+  return reference === undefined || reference === UNAVAILABLE_ERROR_ID ? message : `${message} (error ${reference})`;
 }
 
 /**
@@ -575,7 +576,7 @@ export async function runTracedOperation<T>(
 
 /** Keep the ID in the words too, so consumers that retain only a message still receive it. */
 function incidentResponse({ fallback, errorId = UNAVAILABLE_ERROR_ID, failure }: { fallback: { readonly message: string; readonly action: string }; errorId?: string; failure?: UserFacingError }): DescribedFailure {
-  return { kind: 'incident', status: 500, error: { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${errorId})`, requestId: errorId }, ...(failure === undefined ? {} : { failure }) };
+  return { kind: 'incident', status: 500, error: { code: 'INTERNAL_ERROR', message: formatIncidentCopy({ message: `${fallback.message} ${fallback.action}`, reference: errorId }), requestId: errorId }, ...(failure === undefined ? {} : { failure }) };
 }
 
 interface RunOperationRequired<T> {

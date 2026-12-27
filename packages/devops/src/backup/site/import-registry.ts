@@ -1,5 +1,5 @@
 import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { formatIncidentCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
@@ -80,7 +80,7 @@ export class SiteImportRegistry {
       ? this.reporter?.record(record)
       : this.reporter?.record(record, { attributes: { "import.id": importId } }),
     step: "Report import expiry failure", fallback: undefined });
-    const copy = `${message} (error ${incident?.errorId ?? UNAVAILABLE_ERROR_ID})`;
+    const copy = formatIncidentCopy({ message, reference: incident?.errorId });
     // A broken log sink must not stop expiry of the next import.
     void orFallback({ work: () => this.log(copy, failure instanceof Error ? "Error" : typeof failure),
       step: "Log import expiry failure", fallback: undefined });

@@ -9,7 +9,7 @@ import type { Express, Request, Response } from 'express';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
 import { httpFallbackCopy, jsonErrorResponse, recordUnreportedRouteIncident, routeErrorOutcome, routeHandlerReporter, routePolicyVerdict, type RouteErrorPorts, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import type { DescribedFailure, ErrorReporter, OperationVerdict } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '@jini-ai/core/errors/reporter';
 import { allowRouteOrigin, routeAuthorize, sendRouteException } from './adapter.js';
 import { applyAdmittedResponseHeaders, applyResponseHeaders, assertRequestFactsPort, bindRequestDeps, routeBodyRefusal, routeRequestInput, withResponseSignal, writeBodyRefusal } from './adapter-request.js';
 import { deferredBodyReader } from './deferred-body.js';
@@ -243,7 +243,7 @@ async function writeTracedResponse<Deps, Context>(call: RawCall<Deps, Context>, 
     const errorId = recordHttpFailure({ reporter, error, step: 'Write response' }, { attributes });
     const fallback = httpFallbackCopy({ method: call.spec.method });
     if (res.headersSent) res.destroy();
-    else sendApiError({ res, status: 500, error: { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${errorId})`, requestId: errorId } });
+    else sendApiError({ res, status: 500, error: { code: 'INTERNAL_ERROR', message: formatIncidentCopy({ message: `${fallback.message} ${fallback.action}`, reference: errorId }), requestId: errorId } });
   }
 }
 

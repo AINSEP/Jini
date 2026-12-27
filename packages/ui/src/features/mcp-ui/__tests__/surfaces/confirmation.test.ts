@@ -896,20 +896,20 @@ describe('renderConfirmationDocument exact output', () => {
     text: { working: 'W' }, app: { appName: 'a', appVersion: '2' }, lang: 'fr', tokens: { '--jini-mcpui-bg': '#000' },
   } as const;
   const cases: ReadonlyArray<readonly [string, Parameters<typeof renderConfirmationDocument>[0], string]> = [
-    ['tool-routed cancel', DELETE_POST, 'ff463de22ca18e4e1b9a722cc31edecc074c6eee1a3a3d19f6ed9de023a8b41b'],
-    ['minimal with no cancel', { title: 'T', confirm: { label: 'Yes', toolName: 't', params: {} } }, 'a9521d080e5867c639a3f43ff13c86623e949beb40e6ca44947983450602971c'],
-    ['local-only cancel', { title: 'T', confirm: { label: 'Yes', toolName: 't', params: {} }, cancel: { label: 'No' } }, '0d4f5a97cd099bb819b1d75fa15ad282e76f4845ae22ad2d326f5734c1e2fe0e'],
-    ['choices, alternatives and every option', FULL, '75a064e000a746ff8bd290a46cac1c4766154a2d50168e8ca2ed4b723b1547dd'],
+    ['tool-routed cancel', DELETE_POST, 'c9ca789d8fc154cf88b3fb9f5b6f8adb76b63444e0fd0e34542cda5c9a21a129'],
+    ['minimal with no cancel', { title: 'T', confirm: { label: 'Yes', toolName: 't', params: {} } }, '53ed0576aca7739302bdee511fe3834496e18fab7187ba24c864e9556dbcd5b8'],
+    ['local-only cancel', { title: 'T', confirm: { label: 'Yes', toolName: 't', params: {} }, cancel: { label: 'No' } }, '66b17f1f11ef810634f78c7cde1c4c67fd7e7a963b7aa91794b985b551f84348'],
+    ['choices, alternatives and every option', FULL, '57adbc45c6f61754ccef9e3a7b6bd1dbfb79669bc9607eb269675fa67427fa4e'],
   ];
   it.each(cases)('%s', (_name, spec, expected) => {
     expect(digest(renderConfirmationDocument(spec))).toBe(expected);
   });
 
   it('pins the framed, expiring resource wrapper and its action plan', () => {
-    expect(digest(buildConfirmationSurface({ ...FULL, uri: 'ui://h/c/1', preferredFrameSize: ['1px', '2px'], expiresAtMs: 123 }))).toBe('aff1a68f1db691a56bd2d3ea5a7c238ed6614b031fbe7156c7d1e9590a45a9ea');
+    expect(digest(buildConfirmationSurface({ ...FULL, uri: 'ui://h/c/1', preferredFrameSize: ['1px', '2px'], expiresAtMs: 123 }))).toBe('2531dd1f9b715addf291b9c74250957f35c9a224c8bd92b03eccdf21c6e41977');
   });
 
   it('pins the bare resource wrapper', () => {
-    expect(digest(buildConfirmationSurface({ title: 'T', confirm: { label: 'Yes', toolName: 't', params: {} }, uri: 'ui://h/c/2' }))).toBe('89ea5484b7e94ade6389b853ec102e632283f07a061f9ebdc1cebf60bb690862');
+    expect(digest(buildConfirmationSurface({ title: 'T', confirm: { label: 'Yes', toolName: 't', params: {} }, uri: 'ui://h/c/2' }))).toBe('286fa00473aca776dd52682d01b4bdf192330d4c30122601d9b3c49e204f2a6f');
   });
 });

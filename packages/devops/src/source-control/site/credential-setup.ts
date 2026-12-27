@@ -236,7 +236,7 @@ function sourceControlSaveVault({ vault, signal }: { vault: NonNullable<SourceCo
     find: (input, options) => vault.find(input, options),
     list: (input, options) => vault.list(input, options),
     put: (input, options) => { signal.throwIfAborted(); return vault.put(input, options); },
-    patchMeta: (input, options) => vault.patchMeta(input, options),
+    patchMeta: (input, options) => { signal.throwIfAborted(); return vault.patchMeta(input, options); },
     delete: (input, options) => vault.delete(input, options),
     ...(findDefault ? { findDefault } : {}),
     ...(findOne ? { findOne } : {}),

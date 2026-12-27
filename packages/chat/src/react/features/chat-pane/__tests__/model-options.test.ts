@@ -173,3 +173,18 @@ describe('model picker before the live list arrives', () => {
     expect(pickerCatalogNote({ ...pending, discoveryPending: false })).toBe('Suggested models');
   });
 });
+
+describe('a saved model the pane did not list', () => {
+  const claude: ChatPaneAgent = { ...agent, id: 'claude', supportsCustomModel: true, models: [
+    { id: 'sonnet', label: 'Sonnet', identityKind: 'alias', resolvedId: 'claude-sonnet-5' },
+    { id: 'claude-opus-5', label: 'Opus', identityKind: 'concrete' },
+  ] };
+  it('opens on a saved alias as its resolved model and on a saved typed id as itself', () => {
+    expect(resolveChatPaneSelection({ agents: [claude], requested: { agentId: 'claude', model: 'sonnet' } }).model).toBe('claude-sonnet-5');
+    expect(resolveChatPaneSelection({ agents: [claude], requested: { agentId: 'claude', model: 'claude-opus-4-8' } }).model).toBe('claude-opus-4-8');
+  });
+  it('tells apart two models published under one name', () => {
+    const twins: ChatPaneAgent = { id: 'pi', name: 'Pi', available: true, models: [{ id: 'a/model-1', label: 'Model 1' }, { id: 'b/model-1', label: 'Model 1' }] };
+    expect(concreteModelOptions(twins).map(row => row.label)).toEqual(['Model 1 (a/model-1)', 'Model 1 (b/model-1)']);
+  });
+});

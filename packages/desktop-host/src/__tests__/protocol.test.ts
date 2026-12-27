@@ -63,7 +63,7 @@ describe('handleProtocolProxyRequest', () => {
     } });
     expect(response.status).toBe(502);
     const body = (await response.json()) as ProtocolProxyErrorBody;
-    expect(body.message).toContain('ERR-0000-0000-0000-0000');
+    expect(body.message).toBe('The desktop app could not load this page from the local service. Reopen the page.');
     expect(body.code).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain('private');
     expect(JSON.stringify(body)).not.toContain('raw string failure');

@@ -53,7 +53,7 @@ export function createKeyAttachments({ sql: kernel, tables, nowIso, policy, cred
     async keysFor({ siteId }) {
       if (!siteId) return [];
       const rows = await kernel.query<{ key_id: string }>(sql`SELECT key_id FROM ${sql.table(tables.attachments)} WHERE site_id=${siteId} ORDER BY key_id LIMIT ${policy.maxGrants + 1}`);
-      if (rows.length > policy.maxGrants) throw new Error(policy.tooManyKeys);
+      if (rows.length > policy.maxGrants) throw new ToolInputError({ message: policy.tooManyKeys });
       return rows.map(row => row.key_id);
     },
     async attach({ siteId, keyId, siteName }) {

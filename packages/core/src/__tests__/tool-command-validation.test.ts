@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createCommandValidation } from '../tool-command-validation.js';
+import { Validator } from '@cfworker/json-schema';
+import { buildCommandRecovery, createCommandValidation } from '../tool-command-validation.js';
 import type { ToolDescriptor } from '../tool-registry.js';
 import { commandIssueSummary } from '../tool-command-contract.js';
 
@@ -161,4 +162,15 @@ describe('host-injected command validation', () => {
 it('names the first three bad fields and counts the rest, without received values', () => {
   const issues = ['/a', '/b', '/c', '/d', '/e'].map(path => ({ path, kind: 'missing' as const, schema: {}, receivedType: 'undefined' }));
   expect(commandIssueSummary({ issues })).toBe('Missing required field "/a". Missing required field "/b". Missing required field "/c". And 2 more.');
+});
+
+it('states the failed rule from the schema, without the rejected value', () => {
+  const inputSchema = { type: 'object', properties: { limit: { type: 'integer', maximum: 100 }, name: { type: 'string', minLength: 3 } } };
+  const validation = createCommandValidation(schema => new Validator(schema as object, '2020-12', false));
+  const command = validation.compileCommandValidator({ id: 'list', inputSchema });
+  const input = { limit: 987654, name: 'q' };
+  const { issues } = buildCommandRecovery({ command, issues: command.validate(input), input });
+  expect(commandIssueSummary({ issues })).toBe('Field "/limit" does not meet the input requirements: it must be at most 100. '
+    + 'Field "/name" does not meet the input requirements: it needs a length of at least 3.');
+  expect(JSON.stringify(issues)).not.toContain('987654');
 });

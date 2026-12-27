@@ -8,8 +8,19 @@ function withPlatform(platform: NodeJS.Platform): () => void {
   return () => { Object.defineProperty(process, 'platform', original); };
 }
 
-it.each(['linux', 'win32'] as const)('registers and canonicalizes scratch only on supported platforms (%s)', async platform => {
-  const restore = withPlatform(platform);
+/** Stand-ins for the two filesystem calls, as a Windows host with this profile would answer them. */
+function windowsHost({ redirected = false } = {}) {
+  const restore = withPlatform('win32');
+  vi.stubEnv('HOME', 'C:\\Users\\owner');
+  vi.stubEnv('USERPROFILE', 'C:\\Users\\owner');
+  const allocate = vi.spyOn(fs, 'mkdtemp').mockImplementation(async prefix => `${String(prefix)}Abc123`);
+  const canonical = vi.spyOn(fs, 'realpath').mockImplementation(async path =>
+    redirected && String(path).endsWith('Abc123') ? 'D:\\shared\\jini-Abc123' : String(path));
+  return { allocate, restore: () => { allocate.mockRestore(); canonical.mockRestore(); vi.unstubAllEnvs(); restore(); } };
+}
+
+it('registers and canonicalizes scratch on Unix', async () => {
+  const restore = withPlatform('linux');
   const allocate = vi.spyOn(fs, 'mkdtemp').mockResolvedValue('/var/tmp/jini-unit');
   const canonical = vi.spyOn(fs, 'realpath').mockResolvedValue('/canonical/jini-unit');
   try {
@@ -17,24 +28,43 @@ it.each(['linux', 'win32'] as const)('registers and canonicalizes scratch only o
     const spawnEnv: NodeJS.ProcessEnv = { CLAUDE_CODE_TMPDIR: '/old' };
     const runtimeTemps: string[] = [];
     await claudeFilesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
-    if (platform === 'linux') {
-      expect(allocate.mock.calls).toEqual([['/var/tmp/jini-']]);
-      expect(canonical.mock.calls).toEqual([['/var/tmp/jini-unit']]);
-      expect(runtimeTemps).toEqual(['/var/tmp/jini-unit']);
-      expect(input.filesystemRuntimeTempBase).toBe('/canonical/jini-unit');
-      expect(spawnEnv.CLAUDE_CODE_TMPDIR).toBe('/canonical/jini-unit');
-    } else {
-      expect(allocate.mock.calls).toEqual([]);
-      expect(canonical.mock.calls).toEqual([]);
-      expect(runtimeTemps).toEqual([]);
-      expect(input).toEqual({});
-      expect(spawnEnv.CLAUDE_CODE_TMPDIR).toBe('/old');
-    }
+    expect(allocate.mock.calls).toEqual([['/var/tmp/jini-']]);
+    expect(canonical.mock.calls).toEqual([['/var/tmp/jini-unit']]);
+    expect(runtimeTemps).toEqual(['/var/tmp/jini-unit']);
+    expect(input.filesystemRuntimeTempBase).toBe('/canonical/jini-unit');
+    expect(spawnEnv.CLAUDE_CODE_TMPDIR).toBe('/canonical/jini-unit');
   } finally {
     allocate.mockRestore();
     canonical.mockRestore();
     restore();
   }
+});
+
+it('creates Windows scratch inside the user profile and registers it for cleanup', async () => {
+  const host = windowsHost();
+  try {
+    const input: ClaudeFilesystemRunInput = {};
+    const spawnEnv: NodeJS.ProcessEnv = { TEMP: 'C:\\Windows\\Temp', CLAUDE_CODE_TMPDIR: 'old' };
+    const runtimeTemps: string[] = [];
+    await claudeFilesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
+    const expected = 'C:\\Users\\owner\\AppData\\Local\\Temp\\jini-Abc123';
+    expect(runtimeTemps).toEqual([expected]);
+    expect(input.filesystemRuntimeTempBase).toBe(expected);
+    expect(spawnEnv.CLAUDE_CODE_TMPDIR).toBe(expected);
+  } finally { host.restore(); }
+});
+
+it('refuses Windows scratch that a junction moved out of the profile', async () => {
+  const host = windowsHost({ redirected: true });
+  try {
+    const input: ClaudeFilesystemRunInput = {};
+    const spawnEnv: NodeJS.ProcessEnv = {};
+    const runtimeTemps: string[] = [];
+    await expect(claudeFilesystemAdapter.prepare({ input, spawnEnv, runtimeTemps })).rejects.toThrow('inside the user profile');
+    expect(runtimeTemps).toHaveLength(1);
+    expect(input).toEqual({});
+    expect(spawnEnv).toEqual({});
+  } finally { host.restore(); }
 });
 
 it('keeps a just-allocated scratch directory registered for cleanup when canonicalization fails', async () => {

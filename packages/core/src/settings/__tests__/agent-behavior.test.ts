@@ -3,9 +3,10 @@ import { AGENT_BEHAVIOR_NAMESPACE, readAgentBehaviorSettings, type AgentBehavior
 import { ensureSettingsUiTabDefinitions } from "../ui-tab-definitions.js";
 import { fixture } from "./write-tool-fixture.js";
 
-async function boot() {
-  const confirmWrite = vi.fn(async () => true);
-  const f = fixture([], { confirmWrite });
+/** `answer`: what the human card returns, or "no card" for a host without one. */
+async function boot({ answer = true, replacedList = false }: { answer?: boolean | "no card"; replacedList?: boolean } = {}) {
+  const confirmWrite = vi.fn(async () => answer === true);
+  const f = fixture([], { ...(answer === "no card" ? {} : { confirmWrite }), ...(replacedList ? { confirmationSettings: [] } : {}) });
   let next = 0;
   await ensureSettingsUiTabDefinitions({
     settingsRepo: f.settingsRepo, clock: f.deps.clock, ids: { newId: () => `setting-${++next}` },
@@ -18,6 +19,7 @@ const cases: [AgentBehaviorKey, boolean, boolean][] = [
   ["askBeforeBrowserPosting", true, true],
   ["allowBuiltInTools", true, true],
   ["allowDesktopControl", false, true],
+  ["allowDeleteWithoutApproval", false, true],
   ["reuseExistingItem", true, false],
 ];
 
@@ -34,4 +36,26 @@ test.each(cases)("%s defaults to %s and persists a caller-only tool write", asyn
   expect(f.confirmWrite).toHaveBeenCalledTimes(needsApproval ? 1 : 0);
   expect((await read("caller"))[key]).toBe(!defaultValue);
   expect((await read("other"))[key]).toBe(defaultValue);
+});
+
+const noCard = { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "allowDeleteWithoutApproval" } as const;
+
+test.each([
+  ["the host replaces the confirmation list", { answer: false, replacedList: true }, 1],
+  ["the user declines the card", { answer: false }, 1],
+  ["the host has no confirmation card", { answer: "no card" as const, replacedList: true }, 0],
+])("the assistant can not allow deleting without a card when %s", async (_why, host, asked) => {
+  const f = await boot(host);
+  await f.call("settings_set_value", { ...noCard, scope: "user", value: true }).catch(() => undefined);
+  expect(f.confirmWrite).toHaveBeenCalledTimes(asked);
+  expect((await readAgentBehaviorSettings({ repo: f.settingsRepo,
+    scopeContext: { workspaceId: f.deps.workspaceId, principalId: "caller" },
+  })).allowDeleteWithoutApproval).toBe(false);
+});
+
+test.each([[true, true], [false, false]])("lists the no-card switch as protected with a card available: %s", async (canConfirm, writable) => {
+  const f = await boot({ replacedList: true, answer: canConfirm || "no card" });
+  expect(await f.call("settings_list_definitions", {})).toMatchObject({
+    data: expect.arrayContaining([expect.objectContaining({ ...noCard, confirmationRequired: true, agentWritable: writable })]),
+  });
 });

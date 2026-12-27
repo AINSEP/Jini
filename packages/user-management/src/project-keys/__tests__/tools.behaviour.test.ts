@@ -121,3 +121,13 @@ test("site_restart run re-checks abort before restarting", async () => {
   await expect(run({ ctx: { ...ctx, signal: controller.signal }, prepared: { restart: { requestRestart } }, executionOptions: {} })).rejects.toThrow("cancelled");
   expect(requestRestart).not.toHaveBeenCalled();
 });
+
+test("site_restart does not restart a run cancelled during the permission re-check", async () => {
+  const { approval, authorize } = build({ keys: port() });
+  const [{ run }] = approval();
+  const requestRestart = vi.fn();
+  const controller = new AbortController();
+  authorize.mockImplementationOnce(async () => { controller.abort(new Error("cancelled")); });
+  await expect(run({ ctx: { ...ctx, signal: controller.signal }, prepared: { restart: { requestRestart } }, executionOptions: {} })).rejects.toThrow("cancelled");
+  expect(requestRestart).not.toHaveBeenCalled();
+});
