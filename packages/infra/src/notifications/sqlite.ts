@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { createSyncSqliteFencedEnqueue } from '../events/outbox/sql/index.js';
+import { createSyncSqliteFencedEnqueue } from '../events/outbox/sql/sqlite-enqueue.js';
 import type { FencedOutboxPort, FencedOutboxStatus } from '../events/outbox/index.js';
 import { notificationOutboxTable as table } from './migrations.js';
 

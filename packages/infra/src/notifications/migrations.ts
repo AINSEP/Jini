@@ -1,5 +1,5 @@
 import type { FencedSqlKernel } from '../events/outbox/sql/session.js';
-import { createSqlFencedOutboxMigration, createSqlFencedOutboxUncertaintyMigration } from '../events/outbox/sql/index.js';
+import { createSqlFencedOutboxMigration, createSqlFencedOutboxUncertaintyMigration } from '../events/outbox/sql/migration.js';
 
 export const notificationOutboxTable = 'notifications_fenced_outbox';
 
