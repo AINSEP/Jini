@@ -40,7 +40,7 @@ const READER_TOOLS: readonly (readonly [keyof ObservabilityReader, ToolText])[] 
     description: `Compare a baseline and a candidate by version or commit.
 Use when: You need to know what slowed down or which errors appeared after an update.
 Don't use when: You want to save a new baseline or examine an individual occurrence.
-Arguments: Required: releaseKind, baseline, candidate. Optional: sinceIso, untilIso and minCount. Times are ISO-8601; without sinceIso, comparison uses all retained history. A saved baseline keeps its original range.
+Arguments: Required: releaseKind, baseline, candidate. Optional: sinceIso, untilIso, minCount. Times are ISO-8601; without sinceIso, comparison uses all retained history. A saved baseline keeps its original range.
 Returns: Counts and summaries for both sides, any saved baseline timestamp, slowdowns and new error groups. Truncated summaries suppress flags.
 Side effects: None; read-only.
 Fails when: The input is invalid, the trace cannot be read, or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
