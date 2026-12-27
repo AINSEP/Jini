@@ -6,7 +6,15 @@ import { createWorkbookPort, type WorkbookPort, type WorkbookRow } from '../src/
 import { buildSpreadsheetTools, registerSpreadsheetTools, sheetPatchSchema, type SpreadsheetToolHost } from '../src/spreadsheets/tools.js';
 import { captureWorkbook, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
 import type { SheetPatch } from '../src/spreadsheets/model.js';
+import ExcelJS from 'exceljs';
+import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
+import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
+import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
+import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
+import { createSheets } from '../src/spreadsheets/service.js';
 
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const fileProcessor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
 const ref = 'features' as Parameters<WorkbookPort['open']>[0]['ref'];
 
 async function seeded() {
@@ -126,4 +134,47 @@ describe('spreadsheet add-on data', () => {
       .execute({ revision: revision(), format: 'xlsx' }, { runId: 'r', signal: new AbortController().signal });
     expect(result).toEqual({ reference: 'LIB:1', name: 'Budget.xlsx', warnings: ['kept out'] });
   });
+});
+
+it('carries add-on data through an XLSX export and import, without doubling it on a second export', async () => {
+  const processor = createNodeSheetCodec(fileProcessor);
+  const { store } = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>();
+  const port = createWorkbookPort(store('spreadsheets'), { sheets: createSheets({ codec: processor, analysis: {} as never }),
+    encode: encodeWorkbook(fileProcessor) });
+  const source = new ExcelJS.Workbook();
+  const tab = source.addWorksheet('Data');
+  tab.addRow(['Name', 'Total']);
+  tab.addRow(['Ada', 10]);
+  tab.getCell('A2').note = 'first';
+  tab.getCell('C2').dataValidation = { type: 'list', allowBlank: true, formulae: ['"Yes,No"'] };
+  tab.getCell('D2').value = { text: 'site', hyperlink: 'https://example.com/' };
+  tab.addConditionalFormatting({ ref: 'B2:B3', rules: [{ type: 'cellIs', operator: 'greaterThan', formulae: [5], priority: 1,
+    style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFF0000' } } } }] });
+  tab.autoFilter = 'A1:B2';
+  const bytes = new Uint8Array(await source.xlsx.writeBuffer());
+  await port.importFile({ ref, file: { name: 'Data.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes } });
+  const data = await features(port);
+  expect(data.notes).toMatchObject([{ row: 1, col: 0, note: 'first' }]);
+  expect(data.validation).toMatchObject([{ type: 'list', formula1: '["Yes","No"]' }]);
+  expect(data.links).toMatchObject([{ url: 'https://example.com/', label: 'site' }]);
+  expect(data.conditional).toHaveLength(1);
+  expect(data.filter).toBeDefined();
+  await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.add_rule', range: 'E2', rule: { type: 'checkbox' } } });
+  await port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.annotate', cell: 'B2', kind: 'comment', text: 'why' } });
+  await port.edit({ ref, expectedRevision: 3, patch: { op: 'sheet.add_rule', range: 'F1:G2', rule: { type: 'table' } } });
+  await port.edit({ ref, expectedRevision: 4, patch: { op: 'sheet.add_image', cell: 'H1', data: png } });
+  const file = await port.export({ ref, format: 'xlsx' });
+  expect(file.warnings).toEqual(['Checkboxes are exported as TRUE/FALSE drop-down lists.', 'Comment threads are exported as cell notes.']);
+  const saved = new ExcelJS.Workbook();
+  await saved.xlsx.load(new Uint8Array(file.bytes).buffer);
+  const out = saved.getWorksheet('Data')!;
+  expect(out.getCell('A2').note).toBeDefined();
+  expect(JSON.stringify(out.getCell('B2').note)).toContain('Comment: why');
+  expect(out.getCell('C2').dataValidation).toMatchObject({ type: 'list', formulae: ['"Yes,No"'] });
+  expect(out.getCell('E2').dataValidation).toMatchObject({ formulae: ['"TRUE,FALSE"'] });
+  expect(out.getCell('D2').value).toMatchObject({ text: 'site', hyperlink: 'https://example.com/' });
+  expect((out as unknown as { conditionalFormattings: unknown[] }).conditionalFormattings).toHaveLength(1);
+  expect(out.autoFilter).toBe('A1:B2');
+  expect(out.getTables()).toHaveLength(1);
+  expect(out.getImages()).toHaveLength(1);
 });

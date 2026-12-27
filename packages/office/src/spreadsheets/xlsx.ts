@@ -5,6 +5,8 @@ import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
 import type { IWorkbookData } from '@univerjs/core';
 import { initialWorkbook, type NumberFormat } from './workbook.js';
 import { sheetLimits } from './limits.js';
+import { applySheetFeatures, importFeatures } from './xlsx-features.js';
+import { parsePoint } from './references.js';
 import { importSizes, importStyles, prepareLayout } from './xlsx-layout.js';
 import type { SheetCell, SheetDocument, SheetEdit, SheetValue } from './ports.js';
 
@@ -88,6 +90,40 @@ export async function readXlsx(input: Parameters<WorkbookFileProcessor['readXlsx
   })) }));
 }
 
+/** ExcelJS builds one object per cell a validation rule covers, so a rule over whole columns is not expanded. */
+const validationCellLimit = 100_000;
+
+async function validationCells({ bytes }: { bytes: Uint8Array }) {
+  const zip = await fromBufferPromise(Buffer.from(bytes), { lazyEntries: true, autoClose: false });
+  let total = 0;
+  try {
+    for await (const entry of zip.eachEntry()) {
+      if (!/^xl\/worksheets\/[^/]+\.xml$/u.test(entry.fileName)) continue;
+      const chunks: Buffer[] = [];
+      for await (const chunk of await zip.openReadStreamPromise(entry)) chunks.push(chunk as Buffer);
+      for (const [, list] of Buffer.concat(chunks).toString('utf8').matchAll(/<(?:\w+:)?dataValidation\b[^>]*?\bsqref="([^"]*)"/gu)) {
+        for (const range of list!.split(/\s+/u)) {
+          const [first = '', last = first] = range.split(':');
+          const start = parsePoint(first);
+          const end = parsePoint(last);
+          total += (Math.abs((end.row ?? 1_048_575) - (start.row ?? 0)) + 1) * (Math.abs((end.column ?? 16_383) - (start.column ?? 0)) + 1);
+        }
+      }
+    }
+  } finally {
+    zip.close();
+  }
+  return total;
+}
+
+/** The typed reader skips links, rules, tables and pictures, so they are read in a second pass over the checked file. */
+async function featureWorkbook({ bytes }: { bytes: Uint8Array }) {
+  const skipValidation = await validationCells({ bytes }) > validationCellLimit;
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(new Uint8Array(bytes).buffer, { ignoreNodes: ['extLst', ...(skipValidation ? ['dataValidations'] : [])] });
+  return { workbook, skipValidation };
+}
+
 export async function importXlsx(
   { bytes, name, maxGridBytes = sheetLimits.gridBytes }: { bytes: Uint8Array; name: string; maxGridBytes?: number },
   readTypedXlsx: WorkbookFileProcessor['readXlsx'],
@@ -98,6 +134,11 @@ export async function importXlsx(
   if (!source) return document;
   const grid = initialWorkbook({ name, worksheets });
   importSizes(grid, source);
+  const plain = JSON.stringify(grid);
+  const features = await featureWorkbook({ bytes });
+  importFeatures(grid, features.workbook, features.skipValidation ? ['validation'] : []);
+  // Add-on data that does not fit, such as large pictures, stays in the original file only.
+  if (Buffer.byteLength(JSON.stringify(grid)) > maxGridBytes) Object.assign(grid, { ...JSON.parse(plain), resources: [] });
   // The same grid without cell styles, flagged so that the editor can say they were left out.
   const minimal = JSON.stringify({ ...grid, custom: { ...grid.custom, xlsxStylesOmitted: true } });
   const remaining = maxGridBytes - Buffer.byteLength(minimal);
@@ -174,6 +215,8 @@ function writeSheetLayout(workbook: ExcelJS.Workbook, { sheet, grid, hasOriginal
   const finish = prepareLayout(grid, target, sheet, hasOriginal);
   putWorksheet(target, sheet, finish ? [] : formats?.get(sheet.name) ?? []);
   finish?.();
+  const id = grid.sheetOrder?.find(value => grid.sheets?.[value]?.name === sheet.name);
+  if (id !== undefined) applySheetFeatures(workbook, target, grid, id, hasOriginal);
 }
 
 async function writeNewWorkbook(sheets: ReturnType<typeof readSheets>, writeXlsx: WorkbookFileProcessor['writeXlsx'], formats?: Map<string, NumberFormat[]>) {
