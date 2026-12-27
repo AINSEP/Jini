@@ -18,7 +18,7 @@ export interface AgentPluginPageRequest {
   readonly workspaceId: string;
   readonly pluginId: string;
   readonly assetPath?: string | undefined;
-  /** The digest from a versioned asset address, when present. */
+  /** The digest from a `/versions/<digest>/assets/` address. */
   readonly assetDigest?: string | undefined;
 }
 
