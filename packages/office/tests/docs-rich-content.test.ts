@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allowedEmbed } from '../src/docs/embeds.js';
 import { fallbackHtml } from '../src/docs/fallbacks.js';
 import { patchDocument, readDocument } from '../src/docs/patches.js';
-import { cleanDocument, toMarkdown } from '../src/docs/transforms.js';
+import { cleanDocument, fromMarkdown, toMarkdown } from '../src/docs/transforms.js';
 
 const video = '<div data-youtube-video><iframe src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" onload="x()"></iframe></div>';
 const rich = '<details open><summary>More</summary><div data-type="detailsContent"><p>Hidden</p></div></details>'
@@ -68,4 +68,21 @@ describe('new content through save and export', () => {
       expect(html).toContain(part);
     }
   });
+});
+
+it('keeps every element the insert tool describes when it arrives inside Markdown', () => {
+  const described = [
+    '<details><summary>Title</summary><div data-type="detailsContent"><p>Text</p></div></details>',
+    '<div data-type="block-math" data-latex="x^2"></div>',
+    '<div data-youtube-video><iframe src="https://www.youtube.com/watch?v=dQw4w9WgXcQ"></iframe></div>',
+    '<div data-page-break="true"></div>',
+    '<section data-columns="2"><p>Text</p></section>',
+    '<nav data-document-contents="true"><p>Heading</p></nav>',
+    '<div data-page-size="a4" data-page-margin="normal" data-orientation="portrait" hidden></div>',
+  ];
+  const html = fromMarkdown(['# Title', ...described, 'A <sup data-footnote="Note">†</sup> and <span data-document-comment="Why">words</span>.'].join('\n\n'));
+  for (const part of ['<details', 'data-latex="x^2"', 'youtube-nocookie.com/embed/', 'data-page-break', 'data-columns="2"',
+    'data-document-contents', 'data-page-size="a4"', 'data-footnote="Note"', 'data-document-comment="Why"']) {
+    expect(html).toContain(part);
+  }
 });
