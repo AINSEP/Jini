@@ -1,7 +1,7 @@
 # Memory
 
 Memory keeps private notes, preferences, locations, entities, procedures and chat summaries. The
-plugin is enabled by default when the host installs it. It borrows the host's existing synchronous
+plugin is enabled by default when the host installs it. It borrows a host-owned synchronous
 SQLite connection with FTS5. Keep that database and its sidecars in private runtime data outside
 app exports, publishing and project sync. Memory migrations use `mem_migrations` and keep the
 host's SQLite schema version intact.
@@ -10,7 +10,8 @@ host's SQLite schema version intact.
 
 Bind the enabled plugin's `createMemoryPlugin` from
 `@jini-ai/agent-plugins/agent-memory/dist/recall.js` in application composition. Supply the host's
-better-sqlite3 connection, its IANA time zone and the authenticated owner. Omit the binding when
+SQLite connection, its IANA time zone and the authenticated owner. The shared `openNodeSqlite`
+from `@jini-ai/db/sqlite` and a `better-sqlite3` connection both satisfy the storage contract. Omit the binding when
 the plugin is absent or disabled. Disabling it removes the runtime contributions and leaves the
 data available if the plugin is re-enabled.
 
@@ -53,6 +54,20 @@ execution context, card details and execution options. An explicit owner click r
 `{ confirmed: true, respondedBy: 'human' }`. The ordinary settings tool updates recall preferences.
 Retention, pruning, caps and external sharing have a separate protected tool. Permanent deletion
 uses its own approval card.
+
+## Roll out a per-host database
+
+Open a dedicated `memory.db` in each host's private app data and pass the connection to the existing
+plugin. Close it after the host has drained memory requests and maintenance. A file-backed test
+checks that notes and procedures survive reopening the database and stay out of another host's file.
+
+Start with one host. Before rolling out to more hosts, confirm that a real note and procedure
+survive an app restart, that both can be recalled through chat, and that an old note is available
+after a repeatable import. Import first and compare counts and sampled records before routing
+writes and recall to the new store. Check each host's tools, routes, background jobs and exports for
+legacy readers. The legacy index and individual Markdown entries are still inputs to the shared
+note store and importer. Inventory exact retirement candidates after the last reader is removed,
+and request explicit owner approval before deleting any originals.
 
 ## Mount the page and schedule maintenance
 

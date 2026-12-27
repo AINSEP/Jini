@@ -1,34 +1,65 @@
 // Run on a machine with OpenCode installed and configured for inference.
 import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
+import { createInterface } from 'node:readline';
+import { parseArgs } from 'node:util';
 
-function timeRun({ label, prompt }, _optional = {}) {
+function classifyFrame(line) {
+  let frame;
+  try {
+    frame = JSON.parse(line);
+  } catch {
+    // CLI diagnostics can share stdout with the JSON event stream.
+    return undefined;
+  }
+  if (frame?.type === 'error') return 'error';
+  if (frame?.type === 'text' && frame.part?.text?.trim()) return 'provider';
+  if (frame?.type === 'tool_use' && frame.part?.tool) return 'provider';
+  return undefined;
+}
+
+function observeOutput({ stdout, elapsed }) {
+  const output = { firstStdoutMs: undefined, firstProviderOutputMs: undefined, failed: false };
+  stdout.once('data', () => { output.firstStdoutMs = elapsed(); });
+  const lines = createInterface({ input: stdout, crlfDelay: Infinity });
+  lines.on('line', line => {
+    const frame = classifyFrame(line);
+    if (frame === 'error') output.failed = true;
+    if (frame === 'provider') output.firstProviderOutputMs ??= elapsed();
+  });
+  return output;
+}
+
+function timeRun({ label, model, prompt }) {
+  const args = ['run', '--format', 'json'];
+  if (model) args.push('--model', model);
+  args.push('--', prompt);
   return new Promise((resolve, reject) => {
     const start = performance.now();
-    const child = spawn('opencode', ['run', prompt], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const elapsed = () => performance.now() - start;
+    const child = spawn('opencode', args, { stdio: ['ignore', 'pipe', 'inherit'], timeout: 120_000 });
     let spawnMs;
-    let firstStdoutMs;
-    child.once('spawn', () => { spawnMs = performance.now() - start; });
-    child.stdout.resume();
-    child.stdout.once('data', () => { firstStdoutMs = performance.now() - start; });
+    child.once('spawn', () => { spawnMs = elapsed(); });
+    const output = observeOutput({ stdout: child.stdout, elapsed });
     child.once('error', reject);
     child.once('close', (code, signal) => {
-      // Failed invocations provide no comparable inference sample.
-      if (code !== 0 || firstStdoutMs === undefined) {
+      // OpenCode can exit zero after a provider error. Require a successful inference frame.
+      const { failed, firstStdoutMs, firstProviderOutputMs } = output;
+      if (code !== 0 || failed || firstProviderOutputMs === undefined) {
         reject(new Error(`${label}: OpenCode produced no successful sample (exit ${code}, signal ${signal})`));
         return;
       }
-      resolve({ label, spawnMs, firstStdoutMs, totalMs: performance.now() - start });
+      resolve({ label, model, spawnMs, firstStdoutMs, firstProviderOutputMs, totalMs: elapsed() });
     });
   });
 }
 
-const prompt = process.argv.slice(2).join(' ') || 'Reply with exactly: OK';
 try {
-  // A fresh subprocess for each sample. The second run can reuse caches filled by the first.
+  const { values, positionals } = parseArgs({ options: { model: { type: 'string' } }, allowPositionals: true });
+  const prompt = positionals.join(' ') || 'Reply with exactly: OK';
+  // Each sample starts a subprocess. The second run can reuse caches filled by the first.
   for (const label of ['cold', 'warm']) {
-    const sample = await timeRun({ label, prompt });
-    console.log(JSON.stringify(sample));
+    console.log(JSON.stringify(await timeRun({ label, model: values.model, prompt })));
   }
 } catch (error) {
   console.error(error.message);

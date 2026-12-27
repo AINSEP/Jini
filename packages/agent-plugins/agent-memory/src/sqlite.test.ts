@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { openTestSqlite, type TestSqlite } from './test-sqlite.js';
 import type { MemoryType, SaveMemory } from './index.js';
 import { createSqliteMemoryStore, migrateMemory, type SqliteMemoryStore } from './sqlite.js';
@@ -18,6 +21,40 @@ function record(type: MemoryType, title: string): SaveMemory {
     ? { type, title, body: 'stir before serving', kind: 'preference' }
     : { type, title, whenToUse: 'before serving', steps: 'stir thoroughly', watchFor: 'lumps' };
 }
+
+it('reopens both memory types from a private database per host', () => {
+  const root = mkdtempSync(join(tmpdir(), 'memory-store-'));
+  const connections: TestSqlite[] = [];
+  onTestFinished(() => {
+    for (const connection of connections) connection.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const firstHost = join(root, 'first');
+  const secondHost = join(root, 'second');
+  mkdirSync(firstHost);
+  mkdirSync(secondHost);
+
+  const initial = openTestSqlite(join(firstHost, 'memory.db'));
+  let noteId: string;
+  let procedureId: string;
+  try {
+    const memory = createSqliteMemoryStore({ db: initial });
+    noteId = memory.save(record('note', 'Serving preference'), author).id;
+    procedureId = memory.save(record('procedure', 'Serving instructions'), author).id;
+  } finally {
+    initial.close();
+  }
+
+  const reopened = openTestSqlite(join(firstHost, 'memory.db'));
+  connections.push(reopened);
+  const other = openTestSqlite(join(secondHost, 'memory.db'));
+  connections.push(other);
+
+  const memory = createSqliteMemoryStore({ db: reopened });
+  expect(memory.read({ type: 'note', id: noteId })).toMatchObject({ body: 'stir before serving' });
+  expect(memory.read({ type: 'procedure', id: procedureId })).toMatchObject({ steps: 'stir thoroughly' });
+  expect(createSqliteMemoryStore({ db: other }).list()).toEqual([]);
+});
 
 describe.each(['note', 'procedure'] as const)('%s index', type => {
   it('tracks SQL inserts, edits and physical removal and survives remounts', () => {
