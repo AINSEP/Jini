@@ -1,6 +1,10 @@
 import { OfficeError } from '../core/errors.js';
 
-export type CaptureStep = 'load' | 'screenshot' | 'print' | 'read-text';
+// A load already allows 5 s each for fonts and images, then for zoom. The default leaves room beyond
+// those, and for printing or capturing a slide with large images at double scale.
+export const defaultStepTimeoutMs = 30_000;
+
+export type CaptureStep = 'open' | 'load' | 'screenshot' | 'print' | 'read-text';
 
 export class SlideCaptureTimeout extends OfficeError {
   constructor(readonly step: CaptureStep, readonly timeoutMs: number, readonly slide?: number) {
@@ -22,12 +26,14 @@ export async function onSlide<T>(slide: number, work: () => Promise<T>): Promise
 export function stepLimit(timeoutMs: number, close: () => Promise<void>) {
   let expired: SlideCaptureTimeout | undefined;
   return <T>(step: CaptureStep, work: () => Promise<T>) => new Promise<T>((resolve, reject) => {
+    // A timed-out capture has already started closing and cannot accept more work.
     if (expired) { reject(expired); return; }
     const timer = setTimeout(() => {
       expired = new SlideCaptureTimeout(step, timeoutMs);
+      // Cleanup failures must not replace the deadline error or escape as unhandled rejections.
+      void Promise.resolve().then(close).catch(() => {});
       reject(expired);
-      void close();
     }, timeoutMs);
-    work().then(resolve, reject).finally(() => clearTimeout(timer));
+    Promise.resolve().then(work).then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }
