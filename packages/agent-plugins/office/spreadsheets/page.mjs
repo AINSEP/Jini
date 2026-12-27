@@ -18,10 +18,13 @@ function localeOverride(locale) {
   return locale ? { locale } : {};
 }
 
-function actions({ root, state, bindings, target, change, save, loadLatest, report, signal }) {
+function actions({ root, state, bindings, target, change, save, loadLatest, report, signal, t }) {
   const update = patch => change(() => bindings.patch({ ...target, revision: state.snapshot.revision, patch }, signal));
-  const format = type => bindings.download({ ...target, revision: state.snapshot.revision, format: type,
-    ...(type === 'csv' && { sheet: state.grid?.activeSheet() ?? state.selection.current?.sheet }) }, signal);
+  const format = type => {
+    if (type === 'xlsx') showExportNotice(root, state.grid?.exportWarnings?.(), t);
+    return bindings.download({ ...target, revision: state.snapshot.revision, format: type,
+      ...(type === 'csv' && { sheet: state.grid?.activeSheet() ?? state.selection.current?.sheet }) }, signal);
+  };
   const handlers = {
     accept: () => update({ op: 'accept' }),
     undo: () => update({ op: 'undo' }),
@@ -38,6 +41,53 @@ function actions({ root, state, bindings, target, change, save, loadLatest, repo
     if (!button || button.disabled) return;
     Promise.resolve().then(() => handlers[button.dataset.action]?.()).catch(report);
   }, { signal });
+  return { handlers, update };
+}
+
+/** Says, at the moment of export, what the XLSX file cannot keep. */
+function showExportNotice(root, warnings, t) {
+  const notice = root.querySelector('[data-export-notice]');
+  if (!notice) return;
+  notice.hidden = !warnings?.length;
+  notice.textContent = (warnings ?? []).map(t).join(' ');
+}
+
+/** The menu row's actions: only what can run now, and host actions only when the host supplies them. */
+function menuActions({ root, state, bindings, target, options, controls, save, change, signal, report }) {
+  const enabled = enabledActions(state, bindings);
+  const { snapshot, grid } = state;
+  const own = options.fileActions ?? {};
+  const file = (name, work) => work && snapshot ? { [name]: () => work(target, state.snapshot, signal) } : {};
+  return {
+    status: root.querySelector('[role="status"]').textContent,
+    onError: report,
+    ...(grid && !snapshot.pending && { run: (command, input) => grid.run(command, input) }),
+    ...(enabled.undo && { undoSaved: controls.handlers.undo }),
+    ...(enabled.xlsx && { exportXlsx: controls.handlers.xlsx, exportCsv: controls.handlers.csv }),
+    ...(grid && !snapshot.pending && { addChart: async chart => {
+      const range = state.selection.current?.range;
+      if (state.dirty) await save();
+      await change(() => bindings.patch({ ...target, revision: state.snapshot.revision,
+        patch: { op: 'sheet.add_chart', sheet: grid.activeSheet(), range, ...chart } }, signal), true);
+    } }),
+    ...file('rename', own.rename), ...file('duplicate', own.duplicate), ...file('trash', own.trash), ...file('importFile', own.import),
+    ...(options.details && { details: () => options.details(target, state.snapshot) }),
+  };
+}
+
+/** Draws the menu row from the host's view module. Without one the header buttons stay as they are. */
+function menuRow({ root, options, locale, signal, chrome, report }) {
+  let row;
+  let pending;
+  if (options.loadChrome) {
+    pending = Promise.resolve(options.loadChrome()).then(({ mountSheetMenuRow }) => {
+      if (signal.aborted) return;
+      row = mountSheetMenuRow(root.querySelector('[data-menu]'), { chrome: chrome(), locale });
+      const exports = root.querySelector('.jini-office-spreadsheets__menu');
+      if (exports) exports.hidden = true;
+    }).catch(report);
+  }
+  return { ready: pending, update: () => row?.update(chrome()), destroy: () => row?.destroy() };
 }
 
 const staleCodes = new Set(['stale-revision', 'revision-conflict']);
@@ -90,6 +140,7 @@ function renderChrome(root, state, t, bindings) {
   root.querySelector('[data-action="retry"]').hidden = !(failed && dirty) || offersLatest(state);
   const enabled = enabledActions(state, bindings);
   for (const button of root.querySelectorAll('[data-action]')) button.disabled = !enabled[button.dataset.action];
+  state.drawMenu?.();
 }
 
 function enabledActions(state, bindings) {
@@ -140,6 +191,7 @@ function gridRendering({ root, state, bindings, loadGrid, appearance, readOnly, 
         const selected = grid.selection();
         state.selection.publish(selected);
         status.textContent = '';
+        state.drawMenu?.();
       }, report });
   }
 
@@ -379,14 +431,20 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   const editor = sheetEditor({ root, state, bindings, target, loadGrid: options.loadGrid,
     appearance: options.appearance ?? (() => ({ ...systemAppearance(root), ...localeOverride(options.locale) })), readOnly: options.readOnly, full: root.dataset.office === 'true',
     t, mountChart: options.mountChart, report, signal, onLeaveSave: options.onLeaveSave, guardClose: options.guardClose });
-  actions({ root, state, bindings, target, change: editor.change, save: editor.save, loadLatest: editor.loadLatest, report, signal });
+  const controls = actions({ root, state, bindings, target, change: editor.change, save: editor.save, loadLatest: editor.loadLatest, report, signal, t });
+  const menu = menuRow({ root, options, signal, report,
+    locale: options.locale ?? root.ownerDocument.documentElement.lang ?? 'en',
+    chrome: () => menuActions({ root, state, bindings, target, options, controls, save: editor.save, change: editor.change, signal, report }) });
+  state.drawMenu = menu.update;
   renderChrome(root, state, t, bindings);
-  const ready = refresh();
+  const ready = Promise.all([refresh(), menu.ready]);
   const unfollow = followChanges({ state, target, subscribe: options.subscribe, refresh: () => load(true), view: root.ownerDocument.defaultView });
   return { ready, refresh, destroy() {
     if (signal.aborted) return;
     listeners.abort();
     unfollow();
+    state.drawMenu = undefined;
+    menu.destroy();
     editor.destroy();
   } };
 }
