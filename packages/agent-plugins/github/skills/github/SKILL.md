@@ -76,10 +76,9 @@ write named repository files with confirmation is the single easiest thing to ge
 And two back up the site itself — preview a site backup, then publish the site backup — into a private
 repository. See `references/site-backup.md`.
 
-There is no `git`, no `gh`, and no shell path. **Never shell out to `curl`, `wget`, or `git` to
-talk to GitHub.** A raw shell request bypasses the saved-credential store entirely and either
-fails outright or forces a token into your context to make it work — which is exactly the thing
-the store exists to prevent.
+Use these tools for anything that needs the saved GitHub credential. Never put that token in your
+context. Where the host provides a shell, `git` or `gh`, they are fine for the user's own checkout
+and sign-in.
 
 ### You do not choose the host
 
