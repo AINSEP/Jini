@@ -17,10 +17,17 @@ function lastCallInput(last: Frame, reply: CodexReplyUsage | undefined): Pick<Co
   return reply?.lastCallInputTokens === undefined ? {} : { lastCallInputTokens: reply.lastCallInputTokens };
 }
 
-function currentCount(field: string, total: Frame, last: Frame, seen: Readonly<Record<string, number>>): unknown {
-  // A thread-wide total without a first-call count cannot be attributed to this reply.
-  if (field === 'totalTokens' && seen[field] === undefined && typeof last[field] !== 'number') return undefined;
-  return total[field];
+function isTokenCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function currentCount(field: typeof FIELDS[number], total: Frame, last: Frame, reply: CodexReplyUsage | undefined): unknown {
+  const now = total[field];
+  if (field !== 'totalTokens') return now;
+  // Thread totals can only be attributed to a reply when its first report established a baseline.
+  if (!isTokenCount(now)) return undefined;
+  if (reply) return reply.seen.totalTokens === undefined ? undefined : now;
+  return isTokenCount(last.totalTokens) && last.totalTokens <= now ? now : undefined;
 }
 
 /**
@@ -36,7 +43,7 @@ export function addCodexUsage(reply: CodexReplyUsage | undefined, tokenUsage: Fr
   const seen: Record<string, number> = { ...reply?.seen };
   const sum: Record<string, number> = { ...reply?.sum };
   for (const field of FIELDS) {
-    const now = currentCount(field, total, last, seen);
+    const now = currentCount(field, total, last, reply);
     if (typeof now !== 'number') continue;
     const before = seen[field] ?? now - count(last[field]);
     sum[field] = count(sum[field]) + Math.max(0, now - before);

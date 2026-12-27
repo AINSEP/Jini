@@ -52,9 +52,9 @@ it('counts every model call of a live reply and nothing earlier, across a counte
   // A second reply starts again; compaction then lowers the total before the next call.
   await expect(reply('second', [[tokens(250, 25, 310), tokens(30, 3, 40)], [tokens(40, 4, 48), tokens(40, 4, 48)], [tokens(90, 9, 110), tokens(50, 5, 62)]]))
     .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 80, output_tokens: 8, total_tokens: 102 }, last_call_input_tokens: 50 });
-  // A thread-wide count without the last call's total gives no usable starting point.
-  await expect(reply('third', [[tokens(100, 10, 125), tokens(10, 1)]]))
-    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 1 }, last_call_input_tokens: 10 });
+  // A later report cannot establish the first call's missing thread baseline.
+  await expect(reply('third', [[tokens(100, 10, 125), tokens(10, 1)], [tokens(120, 12, 150), tokens(20, 2, 25)]]))
+    .resolves.toEqual({ type: 'turn.completed', usage: { input_tokens: 30, output_tokens: 3 }, last_call_input_tokens: 20 });
   await session.stop();
 });
 
