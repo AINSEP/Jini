@@ -8,6 +8,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Open a process monitor dialog | `@jini-ai/ui/resource-monitor` | Use `ResourceMonitorDialog` with `@jini-ai/ui/resource-monitor.css` and pass host-owned readings and Stop actions. |
 | Show tool audit activity and resolve person and tool names | `@jini-ai/ui` | Use `ActivityTable` and `createToolGapActivityReader` with the existing scoped audit reader and `@jini-ai/ui/styles/activity-table.css`. |
 | Show folders and file types in a grid | `@jini-ai/ui` | Use `FolderTile`, `FileTile`, or `FileTileIcon` for an AssetGrid thumbnail, with `@jini-ai/ui/styles/file-tiles.css`. |
 | Recover a browser tab after a deployment removes a lazy chunk | `@jini-ai/core/stale-chunk`, `@jini-ai/ui` | Classify dynamic-import errors with `isStaleChunkError` and call `reloadCurrentTab` when the person confirms; nothing reloads the tab by itself. `KitErrorBoundary` shows the Reload action for these errors. Admin page and tab bindings opt in automatically. For standalone React loaders, use `recoverableLazy` from `@jini-ai/ui-kit/react`. |
@@ -1002,6 +1003,8 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
 | `@jini-ai/ui/sortable/react` | Reorder host-rendered groups and items with mouse, touch, or keyboard. Pointer releases outside every drop target restore the original order silently. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
+| `@jini-ai/ui/resource-monitor` | Show memory and CPU readings and host-owned Stop actions in a controlled process dialog. | `ResourceMonitorDialog`, `ResourceMonitorDialogProps`, `ResourceTable` |
+| `@jini-ai/ui/resource-monitor.css` | Style the process dialog and its resource table. | stylesheet |
 | `@jini-ai/ui` | Trace render failures with an incident reference, host-rendered or hidden recovery, and route retry. | `TracedErrorBoundary` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, caller-supplied ARIA associations, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
 | `@jini-ai/ui/diagrams/browser` | Load diagram providers with coded module diagnostics and render accessible fallback lists that preserve edge direction and row references. | `loadDiagramProvider`, `mountDiagram`, `renderDiagramList` |

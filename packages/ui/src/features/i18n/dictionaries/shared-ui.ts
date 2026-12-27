@@ -30,3 +30,9 @@ export const activityMessages = {
     tool_gap: 'Tool gap',
   },
 } as const;
+
+export const resourceMonitorMessages = {
+  title: 'Process monitor',
+  close: 'Close',
+  empty: 'No processes to display.',
+} as const;
