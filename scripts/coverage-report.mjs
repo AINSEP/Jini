@@ -68,26 +68,51 @@ export function mergeCoverage({ inputs }) {
   return merged;
 }
 
+function readShardStatus({ statusFile, id, warnings }) {
+  try {
+    const status = JSON.parse(readFileSync(statusFile, 'utf8'));
+    // A status file from the wrong shard cannot certify this artifact.
+    if (status?.id === id) return status;
+    warnings.push(`${id}: mismatched shard status`);
+  } catch (error) {
+    warnings.push(`${id}: ${error.code === 'ENOENT' ? 'missing' : 'unreadable'} shard status`);
+  }
+  return { id, testOutcome: 'unknown', buildOutcome: 'unknown' };
+}
+
+function readPackageCoverage({ coverageFile, packageDir, id, warnings }) {
+  try {
+    const coverage = JSON.parse(readFileSync(coverageFile, 'utf8'));
+    // A crashed suite can leave an empty JSON file even when the artifact uploaded.
+    if (coverage && typeof coverage === 'object' && !Array.isArray(coverage) && Object.keys(coverage).length) {
+      return { packageDir, coverage };
+    }
+    warnings.push(`${id}: empty or invalid coverage for ${packageDir}`);
+  } catch (error) {
+    warnings.push(`${id}: ${error.code === 'ENOENT' ? 'no' : 'unreadable'} coverage for ${packageDir}`);
+  }
+  return undefined;
+}
+
+function shardSucceeded({ testOutcome, buildOutcome }) {
+  return testOutcome === 'success' && buildOutcome === 'success';
+}
+
+function completeReport({ statuses, warnings }) {
+  return warnings.length === 0 && statuses.every(shardSucceeded);
+}
+
 /** Missing artifacts remain explicit: zero observed files must never read as a complete green run. */
 export function readShardInputs({ input, expected }) {
   const inputs = []; const statuses = []; const warnings = [];
   for (const shard of expected) {
     const artifact = join(input, `coverage-shard-${shard.id}`);
     const statusFile = join(artifact, 'coverage-shard-status.json');
-    let status = { id: shard.id, testOutcome: 'unknown', buildOutcome: 'unknown' };
-    if (existsSync(statusFile)) {
-      try { status = JSON.parse(readFileSync(statusFile, 'utf8')); }
-      catch { warnings.push(`${shard.id}: unreadable shard status`); }
-    }
-    statuses.push(status);
+    statuses.push(readShardStatus({ statusFile, id: shard.id, warnings }));
     for (const packageDir of shard.packages) {
       const coverageFile = join(artifact, packageDir, 'coverage/coverage-final.json');
-      if (!existsSync(coverageFile)) {
-        warnings.push(`${shard.id}: no coverage for ${packageDir}`);
-        continue;
-      }
-      try { inputs.push({ packageDir, coverage: JSON.parse(readFileSync(coverageFile, 'utf8')) }); }
-      catch { warnings.push(`${shard.id}: unreadable coverage for ${packageDir}`); }
+      const result = readPackageCoverage({ coverageFile, packageDir, id: shard.id, warnings });
+      if (result) inputs.push(result);
     }
   }
   return { inputs, statuses, warnings };
@@ -148,7 +173,7 @@ function reportHeader({ rows, statuses, warnings, revision }) {
   return ['# Jini full per-file coverage', '', `Revision: ${revision}`, '',
     `**${failed} shards had failing tests** (nonzero test commands, including coverage threshold failures or timeouts).`,
     `Shards with tests not completed: **${unfinished}/${statuses.length}**.`, '',
-    warnings.length || unfinished ? '**PARTIAL REPORT: coverage or shard outcomes are missing; see details below.**' : 'All expected coverage maps and shard outcomes received.', '',
+    completeReport({ statuses, warnings }) ? 'All expected coverage maps and successful shard outcomes received.' : '**PARTIAL REPORT: coverage or successful shard outcomes are missing; see details below.**', '',
     `Files at 100/100/100: **${rows.filter(row => row.complete).length}/${rows.length}**`,
     `Files below 99% on any axis: **${rows.filter(row => row.below99).length}**`, '',
     "Measured with `vitest run --coverage --coverage.all --coverage.include='src/**'`; package configurations and thresholds unchanged.",
@@ -156,7 +181,7 @@ function reportHeader({ rows, statuses, warnings, revision }) {
     'All-source coverage includes never-loaded files subject to each package’s existing exclusions.',
     'Only files present in coverage maps enter the totals; missing coverage is listed below.', '',
     ...warnings.map(warning => `- ${warning}`),
-    ...statuses.filter(status => status.testOutcome !== 'success')
+    ...statuses.filter(status => !shardSucceeded(status))
       .map(status => `- ${status.id}: tests ${status.testOutcome}; build ${status.buildOutcome}`), '',
   ].join('\n');
 }
@@ -173,7 +198,7 @@ export function renderReports({ merged, statuses, warnings, revision }) {
     summary: `${header}\nWorst 40 files (lowest L/B/F first, then lowest sum, then path):\n\n${table({ rows: worst })}\n` };
 }
 
-/** Report generation is independent of the test exit codes and never reruns or adjusts a coverage gate. */
+/** Write diagnostic artifacts even when missing or failed shards make the report incomplete. */
 export function writeReport({ root, input, output, revision }, { summaryFile } = {}) {
   const expected = coverageMatrix({ root }).include;
   const { inputs, statuses, warnings } = readShardInputs({ input, expected });
@@ -184,19 +209,23 @@ export function writeReport({ root, input, output, revision }, { summaryFile } =
   writeFileSync(join(output, 'coverage-report.md'), rendered.full);
   writeFileSync(join(output, 'coverage-report-summary.md'), rendered.summary);
   if (summaryFile) appendFileSync(summaryFile, rendered.summary);
+  return completeReport({ statuses, warnings });
 }
 
 export function main({ argv, root }) {
   if (argv[0] === 'matrix') {
     process.stdout.write(`matrix=${JSON.stringify(coverageMatrix({ root }))}\n`);
-    return;
+    return 0;
   }
   if (argv[0] !== 'report') throw new Error('Usage: coverage-report.mjs matrix | report [input] [output]');
-  writeReport({ root, input: resolve(argv[1] ?? 'coverage-shards'), output: resolve(argv[2] ?? 'coverage-output'),
+  const complete = writeReport({ root, input: resolve(argv[1] ?? 'coverage-shards'), output: resolve(argv[2] ?? 'coverage-output'),
     revision: `${process.env.GITHUB_SHA ?? 'local'} (${process.env.GITHUB_REF_NAME ?? 'local'})` },
   { summaryFile: process.env.GITHUB_STEP_SUMMARY });
+  // The workflow still uploads the diagnostic report after this step fails.
+  if (!complete) console.error('Coverage is incomplete. See the report for missing or failed shards.');
+  return complete ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main({ argv: process.argv.slice(2), root: resolve(dirname(fileURLToPath(import.meta.url)), '..') });
+  process.exitCode = main({ argv: process.argv.slice(2), root: resolve(dirname(fileURLToPath(import.meta.url)), '..') });
 }

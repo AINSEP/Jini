@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { coverageMatrix, lineRanges, mergeCoverage, readShardInputs, renderReports, writeReport } from '../coverage-report.mjs';
+import { coverageMatrix, lineRanges, main, mergeCoverage, readShardInputs, renderReports, writeReport } from '../coverage-report.mjs';
 
 const scratch: string[] = [];
 afterEach(() => { for (const root of scratch.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -114,7 +114,12 @@ it('retains red-run coverage and reports missing artifacts and unreadable covera
     { id: 'bad', packages: ['packages/other'] },
   ] });
   expect(result.inputs).toHaveLength(1);
-  expect(result.warnings).toEqual(['missing: no coverage for packages/memory', 'bad: unreadable coverage for packages/other']);
+  expect(result.warnings).toEqual([
+    'missing: missing shard status',
+    'missing: no coverage for packages/memory',
+    'bad: missing shard status',
+    'bad: unreadable coverage for packages/other',
+  ]);
   const rendered = renderReports({ ...result, merged: mergeCoverage(result), revision: 'red-run' });
   expect(rendered.full).toContain('**1 shards had failing tests**');
   expect(rendered.full).toContain('Shards with tests not completed: **2/3**');
@@ -126,7 +131,7 @@ it('writes both artifacts and appends the same summary even when every shard is 
   writeJson({ root, file: 'packages/future/package.json', value: { scripts: { test: 'vitest run' } } });
   const output = join(root, 'output'); const summaryFile = join(root, 'step-summary.md');
   writeFileSync(summaryFile, 'Earlier step\n');
-  writeReport({ root, input: join(root, 'missing'), output, revision: 'test' }, { summaryFile });
+  expect(writeReport({ root, input: join(root, 'missing'), output, revision: 'test' }, { summaryFile })).toBe(false);
   const full = readFileSync(join(output, 'coverage-report.md'), 'utf8');
   const summary = readFileSync(join(output, 'coverage-report-summary.md'), 'utf8');
   expect(full).toContain('NO COVERAGE DATA');
@@ -134,4 +139,24 @@ it('writes both artifacts and appends the same summary even when every shard is 
   expect(full).toContain('Files at 100/100/100: **0/0**');
   expect(full).toContain('no coverage for packages/future');
   expect(readFileSync(summaryFile, 'utf8')).toBe(`Earlier step\n${summary}`);
+});
+
+
+it('fails the report command when a shard crashes after producing coverage', () => {
+  const root = temporaryRoot({ prefix: 'coverage-completeness-' });
+  const input = join(root, 'input');
+  const output = join(root, 'output');
+  writeJson({ root, file: 'packages/core/package.json', value: { scripts: { test: 'vitest run' } } });
+  const artifact = 'coverage-shard-group-1';
+  writeJson({ root: input, file: `${artifact}/packages/core/coverage/coverage-final.json`,
+    value: { file: fixture({ path: 'src/example.ts', hits: [1, 1] }) } });
+  const statusFile = `${artifact}/coverage-shard-status.json`;
+  const argv = ['report', input, output];
+  writeJson({ root: input, file: statusFile, value: { id: 'group-1', buildOutcome: 'success', testOutcome: 'failure' } });
+
+  expect(main({ argv, root })).toBe(1);
+  expect(readFileSync(join(output, 'coverage-report.md'), 'utf8')).toContain('**PARTIAL REPORT:');
+
+  writeJson({ root: input, file: statusFile, value: { id: 'group-1', buildOutcome: 'success', testOutcome: 'success' } });
+  expect(main({ argv, root })).toBe(0);
 });
