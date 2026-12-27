@@ -5,6 +5,7 @@ import type { McpClientInfo, McpHttpLaunchSpec, McpSessionPort, McpStdioChannel 
 import { connectMcpStdioSession } from "./adapter.channel.js";
 
 const MAX_FRAME_CHARS = 4 * 1024 * 1024;
+const MAX_PENDING_POSTS = 64;
 
 interface SseConnection {
   readonly spec: McpHttpLaunchSpec;
@@ -110,6 +111,7 @@ function createSseChannel(
   let onMessage: Parameters<McpStdioChannel["onMessage"]>[0]["listener"] = () => {};
   let onClose: Parameters<McpStdioChannel["onClose"]>[0]["listener"] = () => {};
   let writes = Promise.resolve();
+  let pendingPosts = 0;
   let closedReason: string | undefined;
   const close = (reason: string) => {
     if (closedReason !== undefined) return;
@@ -121,13 +123,21 @@ function createSseChannel(
 
   const channel: McpStdioChannel = {
     send({ message }, { signal } = {}) {
+      if (controller.signal.aborted) return;
+      // Remote requests can elicit a refusal. Bound the queue even if this server floods those requests.
+      if (pendingPosts >= MAX_PENDING_POSTS) {
+        close("the MCP SSE server exceeded the pending message limit");
+        return;
+      }
+      pendingPosts += 1;
       // Launch the initialized notification before the first tools/list request.
       const deadline = AbortSignal.any([controller.signal, AbortSignal.timeout(deps.requestTimeoutMs), ...(signal ? [signal] : [])]);
       writes = writes.then(() => postMessage({ deps, headers, bearer, endpoint, message, signal: deadline }))
         .catch(() => {
           // A cancelled call need not close the receive stream for other calls.
           if (!signal?.aborted) close("the MCP SSE message request failed");
-        });
+        })
+        .finally(() => { pendingPosts -= 1; });
     },
     onMessage({ listener }) { onMessage = listener; },
     onClose({ listener }) {
