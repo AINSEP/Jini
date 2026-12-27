@@ -186,7 +186,8 @@ export interface SaveExternalMcpServerInput {
   args: string;
   /** Already-tokenized arguments from the trusted plugin provisioner. */
   argsList?: readonly string[];
-  /** Comma-separated remote tool names. Omit both lists on creation to allow all tools. */
+  /** Raw operator input, comma-separated remote tool names.
+   *  Omit both lists on creation to allow all tools. */
   allowedToolNames?: string;
   /** Write grants must be a subset of allowed tools. On updates, an omitted list keeps its saved
    * value and an explicit empty string clears it. A scoped create omitting this list grants no writes. */

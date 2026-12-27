@@ -3624,6 +3624,26 @@
     {
       "id": "1b82fd76a19f",
       "reason": "Occurrence reads now filter by group before limiting. The legacy key comment explains why the reader still handles historical rows separately."
+    },
+    {
+      "id": "4f890252a0ff",
+      "reason": "The PUT reader now distinguishes omitted tool lists from explicit clears. The full replacement convention this comment explained is gone."
+    },
+    {
+      "id": "c8ee21e9dcf8",
+      "reason": "The save contract now supports omission, replacement and clearing for tool lists. The updated fields document the new behavior and retain the write subset rule."
+    },
+    {
+      "id": "725a81d35105",
+      "reason": "The admin wire contract now carries omitted lists through to the persistence layer. The updated comment retains the subset rule."
+    },
+    {
+      "id": "2885d8b926cc",
+      "reason": "An omitted write list now participates in the checked create or update decision, so treating it as an empty string before reading the stored row is obsolete."
+    },
+    {
+      "id": "de1697cfe7a1",
+      "reason": "The add form leaves both grant fields omitted and explicit clear values still travel through edits. The comment about always sending both lists describes the old behavior."
     }
   ]
 }

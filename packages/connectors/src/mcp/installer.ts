@@ -61,7 +61,8 @@ interface McpFederationInstallerOptions {
   readonly localLaunch?: (input: { listing: ConnectorListing }) => LocalConnectorLaunch | undefined;
   /** Token for a header-authenticated remote, stored as the row's static credential. */
   readonly headerToken?: (input: { listing: ConnectorListing }) => string | undefined;
-  /** Optional tool selection for a newly saved connection. Omit to enable every tool. */
+  /** Remote tool names admitted for a newly saved connection. Empty keeps the default deny.
+   *  Omitting this option enables every tool. */
   readonly allowedToolNames?: readonly string[];
 }
 

@@ -110,7 +110,7 @@ const EXPLICIT_EMPTY_ALLOWLIST = "[ ]";
 
 export function serializeExternalMcpGrants({ allowedToolNames, writeAllowedToolNames }: {
   allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[];
-}): Pick<ExternalMcpAccessSnapshot, "allowedToolNames" | "writeAllowedToolNames"> {
+}): { allowedToolNames: string; writeAllowedToolNames: string } {
   return {
     allowedToolNames: allowedToolNames.length === 0 ? EXPLICIT_EMPTY_ALLOWLIST : JSON.stringify(allowedToolNames),
     writeAllowedToolNames: JSON.stringify(writeAllowedToolNames),
@@ -258,11 +258,8 @@ function toolNameSetsEqual(a: readonly string[], b: readonly string[]): boolean 
  *
  * Written ONLY when {@link writeAllowedToolNames}'s contents actually change — compared as a set
  * against whatever the row already has — so a save that merely renames a connection or flips
- * `enabled` does not stamp a new "authorized by / on" over an untouched grant. `input.principalId`
- * is read only on the changed branch, which is what lets it stay a required TYPE without becoming a
- * runtime hazard: a caller written before this field existed can only reach `undefined` here if it
- * also never sets a non-empty {@link SaveExternalMcpServerInput.writeAllowedToolNames}, in which case
- * the list never changes and this branch never runs.
+ * `enabled` does not stamp a new "authorized by / on" over an untouched grant. An older caller
+ * without a principal still gets the correct grant, with no actor attributed to the decision.
  *
  * @complexity O(n) in the length of the longer list (via {@link toolNameSetsEqual}).
  */
@@ -275,5 +272,5 @@ export function resolveWriteGrantAttribution({ input, writeAllowedToolNames, exi
       writeGrantsUpdatedAt: existing?.writeGrantsUpdatedAt ?? null,
     };
   }
-  return { writeGrantsUpdatedByPrincipalId: input.principalId, writeGrantsUpdatedAt: nowIso };
+  return { writeGrantsUpdatedByPrincipalId: input.principalId ?? null, writeGrantsUpdatedAt: nowIso };
 }

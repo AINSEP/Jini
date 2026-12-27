@@ -252,15 +252,15 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
   };
 }
 
-function configuredPayment(config: Pick<FederatedMcpConnectionConfig, "spends">, remoteName: string): boolean {
-  return typeof config.spends !== "string" && config.spends?.includes(remoteName) === true;
+function configuredPayment(spends: FederatedMcpConnectionConfig["spends"], remoteName: string): boolean {
+  return typeof spends !== "string" && spends?.includes(remoteName) === true;
 }
 
 function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
   spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
 }): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
   // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
-  if (configuredPayment({ spends }, remoteName)) return { sideEffects: 'spends-money' };
+  if (configuredPayment(spends, remoteName)) return { sideEffects: 'spends-money' };
   if (readOnly) return { readOnly: true };
   // Unverified writes stay visible and require a payment approval when invoked unattended.
   if (spends === undefined || spends === 'unknown') return { scheduledSpendApproval: true };
@@ -478,7 +478,7 @@ function callApprovalPolicy({ config, tool, deps, args, confirmWrite }: {
   confirmWrite: boolean;
 }): { confirmation: FederatedCallConfirmation; requiresFreshApproval: boolean } {
   const risk = classifyPersonalToolCall({ toolName: tool.remoteName, args, annotations: tool.declaredAnnotations });
-  const spends = risk.spends || configuredPayment(config, tool.remoteName);
+  const spends = risk.spends || configuredPayment(config.spends, tool.remoteName);
   // Payment metadata is operator-owned and applies even if the server calls the tool read-only.
   const required = strongestFederatedConfirmation({
     required: confirmWrite || spends ? "confirm" : "none",

@@ -12,8 +12,8 @@ import type { ToolFailureDiagnostic } from '@jini-ai/core/contracts/site/daemon-
 import type { ExternalMcpAccessSnapshot, ExternalMcpStoreDeps, ExternalMcpServerView, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
 import type { externalMcpAccessSnapshot, ExternalMcpValidationError, applyExternalMcpAccess, parseArgs, parseAllowedToolNames, parseWriteAllowedToolNames, readExternalMcpToolGrants } from '../federation/hosted/index.js';
 import type { HostedMcpTokenHint } from '../federation/hosted/store-ports.js';
-import { buildExternalMcpSaveForm, mergeExternalMcpSavePrefill, EXTERNAL_MCP_SAVE_TOOL_ID, type ExternalMcpSaveInput } from './save-form.js';
-import { buildModelSaveInput, buildSaveExternalMcpServerInputFromFormParams, defaultNewToolLists } from './save-input.js';
+import { buildExternalMcpSaveForm, EXTERNAL_MCP_SAVE_TOOL_ID, type ExternalMcpSaveInput } from './save-form.js';
+import { buildModelSaveInput, buildSaveExternalMcpServerInputFromFormParams, defaultNewToolLists, fillSavedToolLists } from './save-input.js';
 import { refreshExternalMcpRoster, isExternalMcpAccessInput, externalMcpAccessHandler, authorizeMcpAccess, requireMcpSaveApprover, requireKnownMcpSave, currentMcpSaveRecord, ExternalMcpSaveBasisChangedError } from './access-review.js';
 
 export interface ExternalMcpToolDeps extends BaseExternalMcpToolDeps {
@@ -194,7 +194,9 @@ function externalMcpSaveHandler({ routeDeps, surfaces }: { routeDeps: ExternalMc
         const views = await routeDeps.listExternalMcpServerViews({ deps: { repo: routeDeps.externalMcpServerRepo, sealer: routeDeps.siteAssistantSecretSealer }, workspaceId: routeDeps.workspaceId });
         const existing = views.find(view => view.serverId === modelInput.id);
         // Base defaults on the authoritative record, since a view can be missing or out of date.
-        const prefill = record === null ? defaultNewToolLists(modelInput) : mergeExternalMcpSavePrefill({ input: modelInput, existing });
+        const prefill = record === null ? defaultNewToolLists(modelInput) : fillSavedToolLists({
+          input: modelInput, existing, grants: routeDeps.readExternalMcpToolGrants(record, { strict: true }),
+        });
         const save = defaultNewStdioOff({ save: prefill, isNew: record === null });
         requireKnownMcpSave({ routeDeps, record, input: buildSaveExternalMcpServerInputFromFormParams({ params: { ...save, enabled: save.enabled ?? true }, workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id }) });
         return { save, expected: record ? routeDeps.externalMcpAccessSnapshot({ record }) : null, isUpdate: existing !== undefined, locale, principalId: ctx.principal.id };

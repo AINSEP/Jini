@@ -49,8 +49,8 @@ function remoteEndpointOrigin({ url }: { url: string | null }, _optional = {}): 
 }
 
 function addedGrantNames(proposed: readonly string[], previous: readonly string[], enabling: boolean): readonly string[] {
-  // On enablement named grants need discovery. A previously approved "*" selects the whole
-  // surface, so there is no remote tool literally named "*" to verify.
+  // On enablement all grants become active. For an active connection only additions need discovery.
+  // A previously approved "*" selects the whole surface, so no literal "*" tool needs verification.
   if (enabling) return proposed.filter(name => name !== "*" || !previous.includes(name));
   const existing = new Set(previous);
   return proposed.filter(name => !existing.has(name));

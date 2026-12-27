@@ -54,7 +54,8 @@ export function buildFederatedCallConfirmSpec(
 ): FederatedConfirmationSpec {
   const { rows: argumentRows, disclosure } = argumentDetails(request.arguments, messages);
   const alternatives: NonNullable<FederatedConfirmationSpec["alternatives"]>[number][] = [];
-  // Permanent deletion and payments always need this call's explicit answer, even if a host asks for scopes.
+  // Permanent deletion always needs this call's explicit answer, even if a host asks for scopes.
+  // Payments and unreadable actions also need a fresh answer.
   if (!request.destructive && !request.requiresFreshApproval && request.writeShapedInputs.length === 0) {
     if (offers.offerChat) alternatives.push({ id: "allow-chat", label: messages.allowChatLabel, choice: "chat" });
     if (offers.offerAlways) alternatives.push({ id: "allow-always", label: messages.allowAlwaysLabel, choice: "always" });

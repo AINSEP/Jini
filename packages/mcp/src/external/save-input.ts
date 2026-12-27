@@ -1,7 +1,7 @@
 import { requireString, ToolInputError } from '@jini-ai/core';
 import type { UUID } from '@jini-ai/core/primitives';
 import { readExternalMcpOAuthFields, type SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
-import type { ExternalMcpSaveInput } from './save-form.js';
+import { mergeExternalMcpSavePrefill, type ExternalMcpSaveInput } from './save-form.js';
 import { SAVE_MODEL_OPTIONAL_FIELDS } from './save-schema.js';
 import type { ExternalMcpToolDeps } from './tool-registrations.js';
 
@@ -51,6 +51,19 @@ export function defaultNewToolLists(save: ExternalMcpSaveInput): ExternalMcpSave
   // Explicit choices must still reach validation; only omission selects the full default.
   if (save.allowedToolNames !== undefined || save.writeAllowedToolNames !== undefined) return save;
   return { ...save, allowedToolNames: "*", writeAllowedToolNames: "*" };
+}
+
+/** Read grants from the same stored row the approval is bound to, even when its view is missing. */
+export function fillSavedToolLists({ input, existing, grants }: {
+  input: ExternalMcpSaveInput;
+  existing: Parameters<typeof mergeExternalMcpSavePrefill>[0]["existing"];
+  grants: { allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[] };
+}): ExternalMcpSaveInput {
+  return {
+    ...mergeExternalMcpSavePrefill({ input, existing }),
+    allowedToolNames: input.allowedToolNames ?? grants.allowedToolNames.join(", "),
+    writeAllowedToolNames: input.writeAllowedToolNames ?? grants.writeAllowedToolNames.join(", "),
+  };
 }
 
 /**
