@@ -33,7 +33,7 @@ export function blankEvidence(column: string): string | null {
   return '';
 }
 
-function maskJson(input: string, secrets: readonly string[]): string {
+export function maskJson(input: string, secrets: readonly string[]): string {
   try {
     // Mask fields before re-encoding so a quote or control character cannot escape the mask.
     return JSON.stringify(redactValue({ value: JSON.parse(input) }, { exactSecrets: secrets, policy: 'exact-only' }));

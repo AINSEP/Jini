@@ -14,6 +14,8 @@ import { noLinkedRows } from './stored-evidence.js';
 import { WITHHELD, WITHHELD_AGE } from './withheld-schema.js';
 import { SIGNAL_TIMES, tableNames } from './signal-tables.js';
 
+import { extraTraceTables } from './trace-table-catalog.js';
+
 const SLICE_ROWS = 100;
 
 /** When a row is from, for a partial clear. A row with no time at all counts as old. */
@@ -48,8 +50,8 @@ function launchTarget(before: number | undefined): Target {
     params: [currentLaunchId(), Date.now() - RUNNING_WITHIN_MS, ...(before === undefined ? [] : [before])] };
 }
 
-function targets(before: number | undefined): Target[] {
-  const data = Object.entries(ROW_TIMES).map(([table, time]) => ({
+function targets(before: number | undefined, extra: readonly (readonly [string, string])[]): Target[] {
+  const data = [...Object.entries(ROW_TIMES), ...extra].map(([table, time]) => ({
     table, where: before === undefined ? '1' : `${time} < ?`, params: before === undefined ? [] : [before], counted: true,
   }));
   // The dropped-write counter belongs to the history as a whole, so only a full clear resets it.
@@ -65,7 +67,8 @@ async function snapshot(db: SqliteTraceDatabase, before: number | undefined): Pr
     const present = await tableNames(db);
     // The fence includes writes from other processes that committed while this store drained its queue.
     const withheld = { table: WITHHELD, where: '1', params: [], counted: false };
-    for (const target of [...targets(before), withheld]) {
+    const extra = (await extraTraceTables(db, present)).map(({ table, time }) => [table, `"${time}"`] as const);
+    for (const target of [...targets(before, extra), withheld]) {
       if (!present.has(target.table)) continue;
       await installClearGeneration(db, target.table);
       const [row] = await db.query({ sql: `SELECT max(rowid) AS last FROM ${target.table}` });
