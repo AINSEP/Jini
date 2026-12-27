@@ -1,6 +1,17 @@
 // One projected tool per sheet command. The workspace port receives the original command id.
 const failed = (code, message) => ({ error: { code, message } });
 
+function spreadsheetFailure(error) {
+  const fallback = 'The spreadsheet command failed.';
+  // A dependency can attach a code to an error. Only Office's domain errors carry public copy.
+  if (error?.name !== 'OfficeError' || typeof error.code !== 'string' || typeof error.message !== 'string') {
+    return failed('OFFICE_SHEET_COMMAND_FAILED', fallback);
+  }
+  // Office preserves the underlying message on these failures for diagnostics.
+  if (error.code === 'io-failed' || error.code === 'transaction-failed') return failed(error.code, fallback);
+  return failed(error.code, error.message);
+}
+
 export function spreadsheetTool(id) {
   function withWorkspace({ spreadsheets } = {}) {
     return {
@@ -17,9 +28,7 @@ export function spreadsheetTool(id) {
         try {
           return await spreadsheets.invoke({ ...context, id });
         } catch (error) {
-          // Preserve host domain errors without disclosing uncoded I/O details.
-          if (typeof error?.code === 'string' && typeof error.message === 'string') return failed(error.code, error.message);
-          return failed('OFFICE_SHEET_COMMAND_FAILED', 'The spreadsheet command failed.');
+          return spreadsheetFailure(error);
         }
       },
     };
@@ -32,7 +41,8 @@ export function bindSpreadsheetTools(tools) {
   const byId = new Map(tools.map(tool => [tool.id, tool]));
   const find = id => {
     const tool = byId.get(id);
-    if (!tool) throw Object.assign(new Error(`This host does not offer ${id}.`), { code: 'missing-capability' });
+    // A missing host command is an actionable Office refusal from this adapter.
+    if (!tool) throw Object.assign(new Error(`This host does not offer ${id}.`), { name: 'OfficeError', code: 'missing-capability' });
     return tool;
   };
   return {

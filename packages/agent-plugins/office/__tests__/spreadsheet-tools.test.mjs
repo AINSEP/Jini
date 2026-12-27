@@ -59,3 +59,19 @@ test('says what to do when the host has not connected spreadsheets or lacks a co
   const missing = await format.withWorkspace({ spreadsheets: bindSpreadsheetTools([]) }).invoke({ input: {} });
   assert.equal(missing.error.message, 'This host does not offer sheet.format.');
 });
+
+test('returns safe spreadsheet command errors when host details are private', async () => {
+  const { default: format } = await import('../tools/sheet-format.mjs');
+  const invoke = async error => format.withWorkspace({
+    spreadsheets: { invoke: () => { throw error; } },
+  }).invoke({ input: {} });
+  const privateMessage = 'Could not open the private workspace path.';
+  assert.deepEqual(await invoke(Object.assign(new Error(privateMessage), { code: 'ENOENT' })), {
+    error: { code: 'OFFICE_SHEET_COMMAND_FAILED', message: 'The spreadsheet command failed.' },
+  });
+  for (const code of ['io-failed', 'transaction-failed']) {
+    assert.deepEqual(await invoke(Object.assign(new Error(privateMessage), { name: 'OfficeError', code })), {
+      error: { code, message: 'The spreadsheet command failed.' },
+    });
+  }
+});
