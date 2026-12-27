@@ -23,9 +23,17 @@ export function createSqliteDurabilitySetting(
   apply(get().synchronous);
   return {
     get,
+    // All or nothing: a refused pragma or write leaves every connection on the stored level.
     async set({ synchronous }) {
-      apply(synchronous);
-      storage.set({ ...key, value: synchronous });
+      const previous = get().synchronous;
+      try {
+        apply(synchronous);
+        storage.set({ ...key, value: synchronous });
+      } catch (error) {
+        // The first failure is the one to report; the next open re-applies the stored level anyway.
+        try { apply(previous); } catch { /* The connection that refused the change refuses this too. */ }
+        throw error;
+      }
       return { synchronous };
     },
   };
