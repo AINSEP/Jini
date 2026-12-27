@@ -308,7 +308,7 @@ export const DOC_NODE_HANDLERS: Record<string, DocNodeHandler> = {
   widgetEmbed: renderDocWidgetEmbed,
 };
 
-const SNIPPET_BLOCKS = new Set([
+const SNIPPET_BLOCKS: ReadonlySet<string> = new Set([
   "paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote",
   "codeBlock", "horizontalRule", "table", "image", "media", "youtube", "widgetEmbed",
 ]);
