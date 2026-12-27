@@ -2,20 +2,20 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { check } from './check.js';
+import { checkAll } from './check-all.js';
+import type { Finding } from './findings.js';
 import { hook } from './hook.js';
 import type { LabelEvent } from './review-policy.js';
 import { createCapabilityMatcher, loadCapabilities, type CapabilityMatcher } from './index.js';
 
-const USAGE = 'Usage: jini-first check [--base <ref>] [--label-events <file>] [--json] | hook [--warn] | search "<words>"';
+const USAGE = 'Usage: jini-first check [--base <ref>] [--label-events <file>] [--json] | check --all [--json] | hook [--warn] | search "<words>"';
 
 /** This command's stdout and stderr are its output, read by CI and editor hooks. */
 function print(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
-function reportCheck(base: string, json: boolean | undefined, matcher: CapabilityMatcher, eventFile?: string): number {
-  const events: LabelEvent[] = eventFile ? JSON.parse(readFileSync(eventFile, 'utf8')) as LabelEvent[] : [];
-  const findings = check(process.cwd(), base, matcher, events);
+function reportFindings(findings: Finding[], json: boolean | undefined): number {
   if (json) print(JSON.stringify(findings));
   // A finding is this checker's own report row, not a caught error.
   else for (const { message } of findings) {
@@ -23,6 +23,24 @@ function reportCheck(base: string, json: boolean | undefined, matcher: Capabilit
     process.stderr.write(`${message}\n`);
   }
   return Number(findings.length > 0);
+}
+
+function reportCheck(base: string, json: boolean | undefined, matcher: CapabilityMatcher, eventFile?: string): number {
+  const events: LabelEvent[] = eventFile ? JSON.parse(readFileSync(eventFile, 'utf8')) as LabelEvent[] : [];
+  return reportFindings(check(process.cwd(), base, matcher, events), json);
+}
+
+function reportAll(matcher: CapabilityMatcher, json: boolean | undefined, conflicting: boolean): number {
+  if (conflicting) throw new Error('check --all scans the whole tree and takes no base ref or label events. Run it without them, or drop --all.');
+  return reportFindings(checkAll(process.cwd(), matcher), json);
+}
+
+interface CheckOptions { all?: boolean | undefined; base?: string | undefined; json?: boolean | undefined; 'label-events'?: string | undefined }
+
+function runCheck(values: CheckOptions, ref: string | undefined, matcher: CapabilityMatcher): number {
+  const base = values.base ?? ref;
+  if (values.all) return reportAll(matcher, values.json, Boolean(base ?? values['label-events']));
+  return reportCheck(base ?? 'origin/main', values.json, matcher, values['label-events']);
 }
 
 function reportHook(matcher: CapabilityMatcher, warn = false): number {
@@ -38,7 +56,7 @@ function reportHook(matcher: CapabilityMatcher, warn = false): number {
 
 function main(): number {
   const { positionals, values } = parseArgs({
-    allowPositionals: true, options: { base: { type: 'string' }, 'label-events': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' }, warn: { type: 'boolean' } },
+    allowPositionals: true, options: { all: { type: 'boolean' }, base: { type: 'string' }, 'label-events': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' }, warn: { type: 'boolean' } },
   });
   const [command, ...args] = positionals;
   if (values.help) {
@@ -48,7 +66,7 @@ function main(): number {
   const matcher = createCapabilityMatcher(loadCapabilities());
   switch (command) {
     case 'check':
-      return reportCheck(values.base ?? args[0] ?? 'origin/main', values.json, matcher, values['label-events']);
+      return runCheck(values, args[0], matcher);
     case 'search': {
       for (const result of matcher.search(args.join(' '))) {
         print(`${result.entryPoint} — ${result.capability}\n  ${result.importLine}`);

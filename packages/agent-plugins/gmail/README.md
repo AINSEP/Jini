@@ -14,6 +14,13 @@ or **JINI_GMAIL_FILES_MODULE**, a file URL of a module exporting `files`. The po
 `files.read(fileId, { maxBytes, signal })` returning `{ name, mimeType, bytes }`. The
 host decides which files an ID may reach; the model never supplies a path.
 
+**mail.update_draft** keeps a draft's attachments and inline parts exactly. Passing the current
+text unchanged changes only the recipients or subject and leaves the body, including formatted
+HTML, byte for byte. New text replaces a plain-text body or an HTML body without formatting; it
+is refused, with the reason, where it would lose formatting, part of a split text, or a signed
+or encrypted body. With a files port, **mail.create_draft** and **mail.update_draft** also take
+`files` (`fileId` and `fileName`).
+
 For **mail.create_draft**, **mail.update_draft**, **mail.send_draft**, **mail.delete_draft**,
 and **mail.attach_file**, require
 host approval for the exact tool and arguments before issuing a one-call credential

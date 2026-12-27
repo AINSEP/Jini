@@ -79,8 +79,12 @@ import type {
 
 export const maxSigningFields = 200;
 
-/** Width and height limits (1 to 4096 pixels) for drawn and uploaded signing images. */
-export type PdfSigningImageLimits = Readonly<{ width: number; height: number }>;
+/**
+ * Width and height limits (1 to 4096 pixels) for drawn and uploaded signing images.
+ * Each defaults to 4096.
+ * `bytes` caps each decoded PNG and is off unless the host sets it.
+ */
+export type PdfSigningImageLimits = Readonly<{ width?: number; height?: number; bytes?: number }>;
 export const maxSignatureImageLength = 360_000;
 
 export interface PdfSigningDraft {

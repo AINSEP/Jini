@@ -45,15 +45,15 @@ function finishSigning({ store, library, api, changed }: { store: PdfSigningRepo
   };
 }
 
-function draftUpdater({ store, library, inspect, changed, dateLocale, imageLimits }: {
-  store: PdfSigningRepository; library: PdfLibrary; inspect: ReturnType<typeof createInspectionLookup>; changed: () => void; dateLocale?: (() => string) | undefined; imageLimits?: PdfSigningImageLimits | undefined;
+function draftUpdater({ store, library, inspect, changed, dateLocale, imageLimits, maxFields }: {
+  store: PdfSigningRepository; library: PdfLibrary; inspect: ReturnType<typeof createInspectionLookup>; changed: () => void; dateLocale?: (() => string) | undefined; imageLimits?: PdfSigningImageLimits | undefined; maxFields?: number | undefined;
 }): PdfSigningBridge['update'] {
   return async ({ id, revision, change }) => {
     sourcePdf(library, id);
     store.requireRevision({ id, revision });
     if (change.action === 'add' || change.action === 'edit') validateNewPages(change, editablePageCount(await inspect(id)));
     sourcePdf(library, id);
-    const result = store.write(id, updatedDraft({ current: store.requireRevision({ id, revision }), change, saved: store.saved(), locale: dateLocale?.(), imageLimits }));
+    const result = store.write(id, updatedDraft({ current: store.requireRevision({ id, revision }), change, saved: store.saved(), locale: dateLocale?.(), imageLimits, maxFields }));
     changed();
     return result;
   };
@@ -128,7 +128,7 @@ function draftRestarter(store: PdfSigningRepository, library: PdfLibrary, change
   };
 }
 
-export function createPdfSigning({ store, library, api, changed, dateLocale, imageLimits }: { store: PdfSigningRepository; library: PdfLibrary; api: PdfApi; changed: () => void; dateLocale?: (() => string) | undefined; imageLimits?: PdfSigningImageLimits | undefined }): PdfSigningService {
+export function createPdfSigning({ store, library, api, changed, dateLocale, imageLimits, maxFields }: { store: PdfSigningRepository; library: PdfLibrary; api: PdfApi; changed: () => void; dateLocale?: (() => string) | undefined; imageLimits?: PdfSigningImageLimits | undefined; maxFields?: number | undefined }): PdfSigningService {
   const read = (id: string) => library.read({ id });
   const inspect = createInspectionLookup(api, read);
   const blanks = createBlankCache();
@@ -137,7 +137,7 @@ export function createPdfSigning({ store, library, api, changed, dateLocale, ima
   const checkSaved = (expectedAppearance?: string) => requireExpectedSignature(store.saved(), expectedAppearance);
   const plan = ({ id, revision, batch, expectedAppearance }: SigningBatchTarget) => {
     sourcePdf(library, id);
-    return planSigningBatch(store.requireRevision({ id, revision }), checkSaved(expectedAppearance), batch, new Date().toISOString(), dateLocale?.(), imageLimits);
+    return planSigningBatch(store.requireRevision({ id, revision }), checkSaved(expectedAppearance), batch, new Date().toISOString(), dateLocale?.(), imageLimits, maxFields);
   };
   return {
     inspect,
@@ -155,7 +155,7 @@ export function createPdfSigning({ store, library, api, changed, dateLocale, ima
     blank: blanks.read, placeFields: fieldPlacer(api, read), ...removal,
     newDraft: draftRestarter(store, library, changed, forgetRemoved),
     planBatch: plan,
-    update: draftUpdater({ store, library, inspect, changed, dateLocale, imageLimits }),
+    update: draftUpdater({ store, library, inspect, changed, dateLocale, imageLimits, maxFields }),
     applyBatch: batchApplier({ store, library, plan, changed }),
     finishBatch: (input, actor, authorize, signal) => finish(input, actor, signal, { draft: plan(input).draft,
       recheck: () => { requireImmediateCheck(authorize()); checkSaved(input.expectedAppearance); } }),
