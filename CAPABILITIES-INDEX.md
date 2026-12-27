@@ -3373,6 +3373,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
 | `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet`, `XlsxExportDocument`, `XlsxWriteOptions` | node | — |
 | `@jini-ai/file-processor/metadata/image` | `stripImageMetadata`, `stripImageMetadataLosslessly` | node | unscanned |
+| `@jini-ai/file-processor/metadata/image` | `LosslessImageMetadataOptions` | node | — |
 | `@jini-ai/file-processor/metadata/pdf` | `stripPdfMetadata` | node | unscanned |
 | `@jini-ai/file-processor/write/pdf/html` | `pdfHtmlExporter`, `RichPageSetup`, `PdfHtmlDocument` | node | unscanned |
 | `@jini-ai/file-processor/write/pdf/browser` | `pdfExporter`, `PdfExportDocument`, `PdfGraphic`, `PdfPage`, `PdfText` | browser | unscanned |
