@@ -506,6 +506,10 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/db/package.json` | Package metadata | JSON asset |
 | `@jini-ai/db/core` | Driver-free DB operations, restore-point contracts, row parsing and SQL constants. | `DbOpsPort`, `restorePointFilename`, `parseInt8`, `pgTypesFor` |
 | `@jini-ai/db/sqlite` | Open a full synchronous SQLite driver using Node, with transactions, backups and exclusive locks. | `openNodeSqlite`, `acquireSqliteLock` |
+| `@jini-ai/db/sql-query` | Run bounded read-only queries against a host database using the host’s allowed tables. | `createSqliteReadQuery` |
+| `@jini-ai/db/tools/sql-query` | Mount the bounded read-only query tool with host-defined access. | `createSqliteReadQueryTools` |
+| `@jini-ai/db/sql-write` | Preview, approve and apply a bounded database change, or restore a saved snapshot. | `createSqliteWriteCommands` |
+| `@jini-ai/db/tools/sql-write` | Mount the host’s database write and restore tools with human approval. | `createSqliteWriteTools` |
 | `@jini-ai/db/kernel` | Kysely kernel and turn locks | `buildKernel`, `withIdleTurn` |
 | `@jini-ai/db/kernel` | Independent transaction that refuses an ambient one (owned-transaction) | `withOwnedKernelTransaction` |
 | `@jini-ai/db/secrets-vault` | Install the vault schema, migrate legacy SQLite provider checks, attach host-owned foreign keys on fresh installs, and store credentials through the vault repository. | `secretsVaultMigrations`, `createSecretsVaultMigrations`, `SqlSecretsVaultRepo`, `VAULT_PROVIDER_ID_PATTERN` |
