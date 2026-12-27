@@ -426,6 +426,7 @@ function endingPorts({ queue, sampler, launch, path, report }: Pick<AiRecording,
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
+  recordAiCost?: boolean | undefined;
   /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
    * stack. `'type'` keeps the type, code and location only. */
   errorText?: TraceErrorText | undefined;
@@ -440,7 +441,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
   const errorText = appliedErrorText({ errorText: required.errorText });
-  const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir };
+  const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir, recordAiCost: required.recordAiCost === true };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
   const evidence = createEvidenceMasking(settings.tags);

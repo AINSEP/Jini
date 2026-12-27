@@ -3,7 +3,7 @@
 import type { AiTotalsRow, ErrorGroupRow, ErrorLocation, ProcessCrashRow } from '@jini-ai/core/contracts/observability-module';
 import type { TraceTimingRow } from '@jini-ai/core/contracts/observability';
 import type { Translate } from '@jini-ai/core/text';
-import { ENOUGH_SAMPLES, formatShortTime, formatTime, type ColumnSpec } from './model.js';
+import { ENOUGH_SAMPLES, costInUsd, formatShortTime, formatTime, type ColumnSpec } from './model.js';
 
 export interface ColumnContext {
   readonly translate: Translate;
@@ -32,13 +32,14 @@ export function moment<Row>(at: (row: Row) => number, locale: string | undefined
   };
 }
 
-export function aiModelColumns({ translate }: ColumnContext): readonly ColumnSpec<AiTotalsRow>[] {
+export function aiModelColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<AiTotalsRow>[] {
   const runs = (row: AiTotalsRow) => row.runs;
   return [
     { label: 'Model', primary: true, value: modelName },
     { label: 'Agent', underName: true, dropOrder: 2, value: row => row.agentId },
     { label: 'Runs', unit: 'count', value: runs },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failedRuns },
+    { label: 'Known cost', dropOrder: 5, value: row => costInUsd(row.costUsd, locale), order: row => row.costUsd ?? Number.NEGATIVE_INFINITY },
     { label: 'First text, typical', unit: 'ms', hint: 'P50', measure: 'first-reply', value: row => row.firstReplyP50Ms },
     { label: 'First text, slow', unit: 'ms', hint: 'P95', measure: 'first-reply', emphasis: 'slow', primary: true, sortFirst: true,
       ...slowEnd({ samples: (row: AiTotalsRow) => row.firstReplySamples ?? 0, figure: row => row.firstReplyP95Ms }, translate) },

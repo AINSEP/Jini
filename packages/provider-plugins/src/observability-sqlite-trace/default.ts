@@ -203,6 +203,7 @@ function openLocalTrace(
     const store = createSqliteTraceStore({
       path: settings.path,
       capture: settings.capture,
+      recordAiCost: options.recordAiCost,
       ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
@@ -223,6 +224,7 @@ function openLocalTrace(
     const timings = createTraceObservabilityReader({
       stuck: options.jobStuckLimits,
       productApp: settings.app,
+      showAiCost: options.recordAiCost === true,
       productRecording: options.localProductAnalytics === true,
       path: settings.path,
       open: driver.openReader,

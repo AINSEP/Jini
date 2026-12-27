@@ -857,3 +857,9 @@ traits, and properties are discarded. Recording defaults to off.
 The Observability page's Product usage tab reads counts by label for the
 selected time range and release. The trace's retention and clear operations
 also cover product events. Remote analytics uses its existing consent settings.
+
+## Local AI costs
+
+Set `recordAiCost: true` to store and read known US-dollar costs from model
+turns and completed runs. The default leaves these fields out of local writes
+and reads. The setting does not change remote export.

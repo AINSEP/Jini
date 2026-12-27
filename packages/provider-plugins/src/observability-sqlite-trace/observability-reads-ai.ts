@@ -50,6 +50,8 @@ const RUN_SAMPLE_ORDER = 'r.started_at DESC, r.rowid DESC';
 
 function runSql(context: ReadContext, where: string, active: boolean): string {
   const timing = timingSql(context);
+  // Active-failure queries skip reconstructed metrics, including turn costs.
+  const cost = context.showAiCost ? `coalesce(r.cost_usd, ${ofTurns('sum(t.cost_usd)')}) AS cost_usd,` : '';
   const retries = context.tables.has('run_retries') ? childRows('run_retries', 'x', 'count(*)') : '0';
   // The overview only opens identities and failures. Use stored counters here and leave expensive
   // per-run detail reconstruction to normal reads.
@@ -61,7 +63,7 @@ function runSql(context: ReadContext, where: string, active: boolean): string {
     NULL AS cache_read_tokens, NULL AS cache_write_tokens, NULL AS reasoning_tokens, 0 AS child_cut
     FROM runs r ${timing.join} WHERE ${where} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?`;
   return `SELECT r.rowid AS run_rowid, r.trace_id, r.run_id, r.agent_id, r.provider, r.model, ${context.hasLaunches ? 'r.launch_id' : 'NULL AS launch_id'},
-      r.started_at, r.ended_at, r.outcome, r.error_code,
+      r.started_at, r.ended_at, r.outcome, r.error_code, ${cost}
       coalesce(r.turns, ${ofTurns('count(*)')}) AS turns,
       coalesce(r.tool_calls, ${ofTools('count(*)')}) AS tool_calls,
       coalesce(r.tool_errors, ${ofTools('coalesce(sum(c.is_error), 0)')}) AS tool_errors,
@@ -94,6 +96,10 @@ function retriesOf(row: SqliteTraceRow): number | null {
   return row.timed === null ? null : 0;
 }
 
+function canShowCost(row: SqliteTraceRow): Pick<AiRunRow, 'costUsd'> {
+  return Object.hasOwn(row, 'cost_usd') ? { costUsd: numberOf(row.cost_usd) } : {};
+}
+
 function runRow(row: SqliteTraceRow): AiRunRow {
   return {
     agentId: textOf(row.agent_id) ?? 'unknown', provider: textOf(row.provider), model: textOf(row.model),
@@ -101,6 +107,7 @@ function runRow(row: SqliteTraceRow): AiRunRow {
     startedAt: Number(row.started_at), endedAt: numberOf(row.ended_at),
     outcome: OUTCOMES.find(outcome => outcome === row.outcome) ?? null,
     usage: usageOf(row),
+    ...canShowCost(row),
     waitedMs: numberOf(row.waited_ms),
     // What the host measured wins; without it the recorded turns say when text first arrived.
     firstReplyMs: numberOf(row.first_reply_ms) ?? numberOf(row.first_text_ms),
@@ -193,6 +200,12 @@ function totalUsage(runs: readonly AiRunRow[]): AiTokenUsage {
   };
 }
 
+function totalCost(runs: readonly AiRunRow[]): Pick<AiTotalsRow, 'costUsd'> {
+  // Older readers and traces with cost disabled omit the field entirely.
+  if (!runs.some(run => run.costUsd !== undefined)) return {};
+  return { costUsd: sumOf(runs.map(run => run.costUsd ?? null)) };
+}
+
 function totalsRow(identity: AiIdentity, runs: readonly AiRunRow[]): AiTotalsRow {
   const firstReplies = runs.map(run => run.firstReplyMs);
   const waits = runs.map(run => run.waitedMs);
@@ -201,6 +214,7 @@ function totalsRow(identity: AiIdentity, runs: readonly AiRunRow[]): AiTotalsRow
     runs: runs.length,
     failedRuns: runs.filter(run => run.outcome === 'failed').length,
     usage: totalUsage(runs),
+    ...totalCost(runs),
     retries: sumOf(runs.map(run => run.retries)),
     firstReplySamples: firstReplies.filter(value => value !== null).length,
     waitedSamples: waits.filter(value => value !== null).length,

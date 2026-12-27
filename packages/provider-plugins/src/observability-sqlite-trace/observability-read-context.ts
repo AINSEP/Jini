@@ -10,6 +10,7 @@ export interface TraceObservabilitySource extends TraceTimingSource {
   stuck?: JobStuckLimits | undefined;
   productApp?: string;
   productRecording?: boolean;
+  showAiCost?: boolean;
 }
 
 export interface ReadContext {
@@ -20,13 +21,14 @@ export interface ReadContext {
   readonly now: number;
   /** The most rows a read that adds up or groups will look at. */
   readonly scanLimit: number;
+  readonly showAiCost?: boolean;
 }
 
 const DEFAULT_SCAN_LIMIT = 50_000;
 
 export function read<T>(source: TraceObservabilitySource, work: (context: ReadContext) => T): Promise<T> {
   return withTraceFile(source, (query, { hasLaunches }) => work({
-    query, hasLaunches,
+    query, hasLaunches, showAiCost: source.showAiCost === true,
     tables: new Set(query("SELECT name FROM sqlite_master WHERE type = 'table'").map(row => String(row.name))),
     now: (source.now ?? Date.now)(),
     scanLimit: source.maxSamples ?? DEFAULT_SCAN_LIMIT,

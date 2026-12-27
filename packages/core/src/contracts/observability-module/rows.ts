@@ -37,6 +37,8 @@ export interface AiRunRow extends AiIdentity {
   readonly endedAt: number | null;
   readonly outcome: AiRunOutcome | null;
   readonly usage: AiTokenUsage | null;
+  /** Known US-dollar cost. Omitted when the host kept cost recording off. */
+  readonly costUsd?: number | null;
   readonly waitedMs: number | null;
   readonly firstReplyMs: number | null;
   /** From the run's start to its first thinking, text or tool event. Absent or `null` when unknown. */
@@ -63,6 +65,8 @@ export interface AiTotalsRow extends AiIdentity {
   /** Counts, percentiles and reasons are from the newest sample when this is true. */
   readonly sampled?: true;
   readonly usage: AiTokenUsage;
+  /** Sum of the available costs across these runs. */
+  readonly costUsd?: number | null;
   readonly retries: number | null;
   /** Runs with a first-text measurement. Absent on older readers. */
   readonly firstReplySamples?: number;

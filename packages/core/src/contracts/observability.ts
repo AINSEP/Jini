@@ -464,6 +464,8 @@ export const browserObservabilityBatchBytes = 64 * 1024;
 export interface LocalTraceOpenOptions {
  /** Opt in to local anonymous event counts. Remote analytics has its own consent. */
  localProductAnalytics?: boolean;
+ /** Opt in to provider-reported or host-estimated model costs in local trace reads. */
+ recordAiCost?: boolean;
  path?: string;
  /** `false` keeps every record: no age or size pruning. */
  retention?: { maxAgeMs?: number; maxBytes?: number } | false;

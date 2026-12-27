@@ -55,6 +55,35 @@ it('writes, reads, clears and saves a crash with node:sqlite and no better-sqlit
   expect(loaded).toEqual([]);
 });
 
+it('shows known model costs only when the local trace opts in', async () => {
+  const app = { appName: 'test', dataDir };
+  const driver = { open: openSqliteTraceDatabase, openReader };
+  const trace = openDefaultLocalTrace(app, { ...driver, recordAiCost: true })!;
+  const now = Date.now();
+  try {
+    trace.aiTraceSink.record({ kind: 'run_started', traceId: 'costed', runId: 'costed', at: now - 2_000, agentId: 'agent',
+      provider: null, model: 'model', sessionId: null, input: null });
+    trace.aiTraceSink.record({ kind: 'model_turn', traceId: 'costed', turnId: 'turn', index: 0, startedAt: now - 2_000, endedAt: now - 1_000,
+      model: 'model', input: null, output: null, reasoning: null, usage: null, costUsd: 0.0123, costSource: 'estimated',
+      ttftMs: 100, stopReason: null, error: null });
+    expect((await trace.timings.readAiRuns({ since: 0 })).rows).toMatchObject([{ costUsd: 0.0123, firstReplyMs: 100 }]);
+    trace.aiTraceSink.record({ kind: 'run_finished', traceId: 'costed', at: now, outcome: 'succeeded', error: null,
+      totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: 0.0223 } });
+    expect((await trace.timings.readAiTotals({ since: 0 })).rows).toMatchObject([{ costUsd: 0.0223, firstReplyP50Ms: 100 }]);
+  } finally {
+    await trace.close();
+  }
+
+  const defaultTrace = openDefaultLocalTrace(app, driver)!;
+  try {
+    const { rows } = await defaultTrace.timings.readAiRuns({ since: 0 });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).not.toHaveProperty('costUsd');
+  } finally {
+    await defaultTrace.close();
+  }
+});
+
 it.each([
   [{ open: openSqliteTraceDatabase }, 'openReader'],
   [{ openReader }, 'open'],

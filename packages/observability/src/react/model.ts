@@ -113,6 +113,11 @@ export function duration(value: number | null | undefined, locale: string | unde
   return `${formatCell({ value, scale, locale })} ${scale.suffix}`;
 }
 
+export function costInUsd(value: number | null | undefined, locale: string | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 6 }).format(value);
+}
+
 export function counted(value: number | null | undefined, locale: string | undefined): string | null {
   return value === null || value === undefined ? null : new Intl.NumberFormat(locale).format(value);
 }
