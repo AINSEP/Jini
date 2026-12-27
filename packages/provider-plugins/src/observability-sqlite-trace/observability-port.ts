@@ -109,7 +109,7 @@ function definedAttributes({ entries }: { readonly entries: Readonly<Record<stri
 }
 
 /** The label stays local. Nested spans inherit it to preserve each measurement for the test. */
-type LocalTraceIds = TraceIds & { testRunName?: string | undefined };
+type LocalTraceIds = TraceIds & { testRunName?: string | undefined; propagated?: boolean };
 
 function localSpanOwner(active: LocalTraceIds | undefined, options: {
   detached?: boolean | undefined; traceparent?: string | undefined; testRunName?: string | undefined;
@@ -127,17 +127,20 @@ function createSpanStarter({ store, now, mint, context }: {
 }): StartSpan {
   return ({ kind, name, attributes, testRunName, detached, traceparent }) => {
     const { parent, testName } = localSpanOwner(context.getStore(), { detached, traceparent, testRunName });
-    const ids: LocalTraceIds = {
+    const ids: TraceIds = {
       traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
       spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),
     };
+    const scope: LocalTraceIds = { ...ids, testRunName: testName };
     const startedAt = now();
     store.recordSpan({ spanId: ids.spanId, traceId: ids.traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt, attributes, testRunName: testName });
     let ended = false;
     return {
       ids,
-      run: work => context.run({ ...ids, testRunName: testName }, work),
+      run: work => context.run(scope, work),
       discardIfQuiet(outcome): boolean {
+        // Once propagated, the remote span needs this parent even if the request was quiet.
+        if (scope.propagated) return false;
         // The flag is checked first so that other requests do not read the clock again.
         if (ended || outcome.quietWhenFast !== true || !leavesNoRecord({ outcome, durationMs: now() - startedAt })) return false;
         ended = true;
@@ -328,18 +331,22 @@ function slowQueryThreshold({ recordDbQueries, parented }: { recordDbQueries: 'a
 
 /** Work measured elsewhere keeps its own times. It joins only the trace its `traceparent` names:
  * the caller's async context is that of the delivery, not of the work. */
-function finishedRecording({ store, mint, keepDbQuery }: {
-  store: SpanWriter; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'> & { parented: boolean }) => boolean;
+function finishedRecording({ store, external, mint, keepDbQuery }: {
+  store: SpanWriter; external: SqliteTraceStore['recordSpan']; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'> & { parented: boolean }) => boolean;
 }): NonNullable<ObservabilityPort['recordFinished']> {
-  return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent, traceId: ownTraceId }) => {
+  return ({ kind, name, startedAt, durationMs, outcome, failed, attributes, traceparent, traceId: ownTraceId, spanContext }) => {
     const parent = traceIdsFromTraceparent({ traceparent });
     if (kind === 'db.query' && !keepDbQuery({ failed, durationMs, parented: parent !== undefined })) return;
-    const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
-    const traceId = parent?.traceId ?? ownTraceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
+    const spanId = spanContext?.spanId ?? mintHex({ bytes: SPAN_ID_BYTES, mint });
+    const traceId = spanContext?.traceId ?? parent?.traceId ?? ownTraceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
     // The time columns are strict integers; a monotonic clock reports fractions of a millisecond.
     const start = Math.round(startedAt);
-    store.recordSpan({ spanId, traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: start, attributes });
-    store.finishSpan({ spanId, endedAt: start + Math.max(0, Math.round(durationMs)), outcome, failed, attributes });
+    const endedAt = start + Math.max(0, Math.round(durationMs));
+    const row = { spanId, traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt: start, attributes };
+    // A remote request already names this span, so it must bypass repeat folding.
+    if (spanContext !== undefined) return external({ ...row, completion: { endedAt, outcome, failed } });
+    store.recordSpan(row);
+    store.finishSpan({ spanId, endedAt, outcome, failed, attributes });
   };
 }
 
@@ -455,12 +462,20 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const dbSpan: StartDbSpan = input => recordDbQueries === 'all' && context.getStore() ? span(input) : filteredDbSpan(input);
   const totals = new AsyncLocalStorage<QueryTotals>();
   const noop = createNoopObservabilityPort({});
-  const finished = finishedRecording({ store: spans, mint, keepDbQuery: ({ failed, durationMs, parented }) => failed || durationMs > slowQueryThreshold({ recordDbQueries, parented }) });
+  const finished = finishedRecording({ store: spans, external: store.recordSpan, mint, keepDbQuery: ({ failed, durationMs, parented }) => failed || durationMs > slowQueryThreshold({ recordDbQueries, parented }) });
   return {
     activeTraceIds: () => {
       const active = context.getStore();
       // The public trace context can fan out to external exporters.
       return active === undefined ? undefined : { traceId: active.traceId, spanId: active.spanId };
+    },
+    activeTraceparent: () => {
+      const active = context.getStore();
+      if (!active) return undefined;
+      // A remote child can arrive before this span ends, including during a burst of quick repeats.
+      spans.keep(active);
+      active.propagated = true;
+      return `00-${active.traceId}-${active.spanId}-01`;
     },
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.

@@ -60,12 +60,13 @@ function database({ input, outcome }: TimedOf<'db'>): Work {
       'error.type': queryLabel(outcome.error) }) };
 }
 
-function outbound({ input, outcome }: TimedOf<'outbound'>): Work {
+function outbound({ input, outcome, spanContext }: TimedOf<'outbound'>): Work {
   const { statusCode, error } = outcome;
   const address = target(input.url);
   return { kind: 'http.outbound', name: `${input.method} ${address['server.address'] ?? 'unknown'}`,
     outcome: String(statusCode ?? (error === undefined ? 'completed' : 'failed')),
     failed: error !== undefined || (statusCode ?? 0) >= 400,
+    ...(spanContext === undefined ? {} : { spanContext }),
     attributes: defined({ 'http.request.method': input.method, ...address, 'http.response.status_code': statusCode, 'error.type': error }) };
 }
 
@@ -113,9 +114,11 @@ function deliverUntimed({ observability: port }: BrowserDeliveryPorts, event: Ti
 function deliverTimed(ports: BrowserDeliveryPorts, event: TimedBrowserEvent & { timing?: BrowserTiming }): void {
   // Calling a tracker's start and end here would time the delivery, not the work the page measured.
   if (!event.timing) return deliverUntimed(ports, event);
-  // The per-test transport supplies the owner for every measured browser operation.
-  const testParent = traceparentOf(ports.testRun?.traceparent);
-  recordFinishedOperation({ port: ports.observability, operation: { ...work(event), ...event.timing, ...testParent } });
+  const operation = work(event);
+  // Per-test transport supplies the owner unless the page already propagated different trace IDs.
+  const testParent = operation.spanContext === undefined || operation.spanContext.traceId === ports.testRun?.trace.traceId
+    ? traceparentOf(ports.testRun?.traceparent) : {};
+  recordFinishedOperation({ port: ports.observability, operation: { ...operation, ...event.timing, ...testParent } });
 }
 
 async function deliverError({ observability, errorOrigin, testRun }: BrowserDeliveryPorts, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
