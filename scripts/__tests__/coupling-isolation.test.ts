@@ -71,13 +71,20 @@ describe('platform OS helper import isolation', () => {
     const files = owners[name] ?? [platform(name)];
     expect(entry?.files).toEqual([...new Set(files)].sort());
     // Core reuse is intentional (d62cf2a9f); Undici, drivers and renderer SDKs remain excluded.
-    // process also names tsx (96a4f578a3): launch.ts resolves it only when the default supervisor runs
-    // as .ts from a source checkout. Published builds run supervisor.js and never reach it.
-    const dependencies = name === 'process' ? ['@jini-ai/core', 'tsx']
-      : ['command', 'proxy-env'].includes(name) ? ['@jini-ai/core'] : [];
+    // process no longer lists tsx: launch.ts (96a4f578a3) used to resolve it itself. The lookup now lives
+    // in process/supervisor-source.cjs, a checkout-only sibling that launch.ts loads by path only when the
+    // default supervisor runs as .ts. dist ships neither that file nor any tsx reference, so the audit's
+    // static closure of the public entry does not reach it. The test below pins where the lookup lives.
+    const dependencies = ['command', 'process', 'proxy-env'].includes(name) ? ['@jini-ai/core'] : [];
     expect(entry?.dependencies).toEqual(dependencies);
     expect(audit.findings.filter(finding => finding.package === '@jini-ai/platform'
       && finding.subpath === `./${name}` && (finding.kind === 'a' || finding.kind === 'resolution'))).toEqual([]);
+  });
+  it('keeps the tsx lookup in the checkout-only sibling of the process launcher', () => {
+    const specifiers = (file: string) => extractImports({ absFilePath: `${repoRoot}packages/platform/src/process/${file}` })
+      .map(ref => ref.specifier);
+    expect(specifiers('supervisor-source.cjs')).toEqual(['tsx']);
+    expect(specifiers('launch.ts')).not.toContain('tsx');
   });
 });
 
