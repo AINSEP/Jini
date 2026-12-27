@@ -22,7 +22,7 @@ export interface ShareZipPlan {
   readonly bufferedFiles?: readonly { readonly path: string; readonly content: Buffer }[];
   readonly totalBytes: number;
   readonly schema: ArchiveSchemaIdentity;
-  readonly site: { readonly name: string };
+  readonly site: ArchiveManifest["site"];
   readonly include: Record<string, boolean>;
   readonly media?: readonly ArchiveMedia[];
   readonly plugins?: readonly ArchivePlugin[];
@@ -110,12 +110,17 @@ async function addDiskFiles(required: { files: readonly PlannedDiskFile[]; colle
   }
 }
 
+/** Copy only portable site metadata from the richer local plan. */
+function archiveSiteMetadata({ name, copyId }: ShareZipPlan["site"]): ArchiveManifest["site"] {
+  return copyId === undefined ? { name } : { name, copyId };
+}
+
 /** The manifest File over the final inventory; refused when it exceeds 2 MiB or, counted in, the archive caps. */
 function buildManifestFile(required: { plan: ShareZipPlan; inventory: CollectedShareEntries["inventory"]; host: ShareZipHost }): File {
   // Count the manifest as an entry first: the manifest validator would otherwise refuse a full
   // share as INVALID_ARCHIVE instead of telling the owner it is over the file cap.
   required.host.checkShareLimits({ files: [...required.inventory, { path: SITE_BACKUP_MANIFEST_PATH, bytes: 0 }] });
-  const manifest = Buffer.from(required.host.buildArchiveManifest({ schema: required.plan.schema, site: { name: required.plan.site.name }, scopes: required.plan.include, media: required.plan.media ?? [], plugins: retainedPlugins({ plan: required.plan, inventory: required.inventory }), files: required.inventory,
+  const manifest = Buffer.from(required.host.buildArchiveManifest({ schema: required.plan.schema, site: archiveSiteMetadata(required.plan.site), scopes: required.plan.include, media: required.plan.media ?? [], plugins: retainedPlugins({ plan: required.plan, inventory: required.inventory }), files: required.inventory,
     ...(required.plan.encryptedKeys ? { encryptedKeys: required.plan.encryptedKeys } : {}),
     ...(required.plan.staticSiteOmitted ? { staticSiteOmitted: required.plan.staticSiteOmitted } : {}) }));
   if (manifest.length > required.host.limits.maxManifestBytes) throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: required.host.manifestTooLargeMessage });

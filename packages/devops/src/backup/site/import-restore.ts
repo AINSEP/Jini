@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { ensureSiteCopyId } from "./site-copy-id.js";
 import path from "node:path";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import type { ImportedExtensionState } from "./import-plugin-state.js";
@@ -91,7 +92,7 @@ function createImportStager<K>(host: Pick<ImportRestoreHost<K>, "archivePaths" |
     for (const [relative, bytes] of required.verified.files) host.writeExclusive({ root: required.root, relative, bytes });
     if (required.verified.encryptedKeys) host.writeExclusive({ root: required.root, relative: ".saved-keys.json", bytes: required.verified.encryptedKeys });
     const keptOff = keptOffUnits({ root: required.root, verified: required.verified });
-    fs.writeFileSync(path.join(required.root, ".archive-state.json"), JSON.stringify({ plugins: required.verified.plugins, trustedPlugins: required.verified.trustedPlugins, modified: [...required.verified.modified], keptOff, warnings: required.verified.warnings }), { flag: "wx", mode: 0o600 });
+    fs.writeFileSync(path.join(required.root, ".archive-state.json"), JSON.stringify({ copyId: required.verified.copyId, plugins: required.verified.plugins, trustedPlugins: required.verified.trustedPlugins, modified: [...required.verified.modified], keptOff, warnings: required.verified.warnings }), { flag: "wx", mode: 0o600 });
     fs.writeFileSync(path.join(required.root, ".inventory.json"), JSON.stringify([...required.verified.files.keys()]), { flag: "wx", mode: 0o600 });
   }
 
@@ -151,6 +152,7 @@ export function createImportRestore<K>({ host }: { host: ImportRestoreHost<K> },
     const placedMemory = await host.restoreImportedPluginState({ root: required.root, dir: required.dir, layout: required.pluginLayout, state, files }, { sourceRoot: optional.pluginSourceRoot });
     placeFiles({ required, files, placedMemory, liveThemes, compiledSources: findings.compiledSources });
     addStagedWarnings({ root: required.root, notices: await host.keepImportedCodeOff({ dbPath: required.dbPath, fallback, liveThemes, unrecognised, setAside, openContent: required.openContent }) });
+    await ensureSiteCopyId({ directory: required.dir }, { importedId: state.copyId });
     await restoreOptionalSavedKeys(required, optional);
   }
 

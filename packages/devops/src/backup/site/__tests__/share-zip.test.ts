@@ -31,6 +31,12 @@ describe("buildShareZip", () => {
     expect(await decode(out)).toEqual(["share/media/b.png", "share/content.db", "share/media/a.png", "manifest.json"]);
     expect(zip).toHaveBeenCalledWith({ files: expect.any(Array), maxBytes: 5000 });
   });
+  it("writes the portable copy ID into the manifest", async () => {
+    const build = vi.fn(host().buildArchiveManifest);
+    const site = { name: "Demo", copyId: "15fa9c81-3ad2-42ad-8911-b6395c473d3e", folderName: "local-name" };
+    await buildShareZip({ plan: plan({ site }), zip: zipNames, host: host({ buildArchiveManifest: build }) });
+    expect(build.mock.calls[0]![0].site).toEqual({ name: site.name, copyId: site.copyId });
+  });
   it("lists every entry in the manifest inventory with its sha256 (mutation: drop-inventory-row)", async () => {
     const build = vi.fn(host().buildArchiveManifest);
     await buildShareZip({ plan: plan(), zip: zipNames, host: host({ buildArchiveManifest: build }) });

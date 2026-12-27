@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { createShareSteps, type ShareLedger, type SharePlannedFile, type ShareStepsDeps } from "../share-preparation-steps.js";
 import { prepareShareContent } from "../share-preparation.js";
@@ -9,6 +12,19 @@ interface File extends SharePlannedFile { scope: string }
 interface Collected { files: File[]; skipped: { path: string; reason: string }[]; notices?: string[]; scopeNotes: Record<string, string> }
 type Include = { database: boolean; media: boolean; zone: boolean };
 type Sources = { siteDir: string };
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function siteDirectory(name: string): string {
+  const root = mkdtempSync(join(tmpdir(), "copy-id-"));
+  roots.push(root);
+  const directory = join(root, name);
+  mkdirSync(directory);
+  return directory;
+}
 
 const dbOps = {} as DbOpsPort;
 const MAX = { maxExpandedBytes: 1000, maxManifestBytes: 20, maxDocumentBytes: 10 };
@@ -124,7 +140,7 @@ describe("prepareShareContent", () => {
       bufferArchiveMedia: async () => [{ id: "m", slug: "s", path: "media/m", sha256: "h", workspaceId: "w", storageKey: "k", contentType: "x/y" }],
       runtimeSchema: () => ({ index: 1, tag: "one" }),
     };
-    const ports = { dbOps, snapshotRoot: "/p", sources: { siteDir: "/x/site" }, blobStore: {}, imageTransformer: {}, rewriteMedia: async () => Buffer.from("rewritten-bytes"),
+    const ports = { dbOps, snapshotRoot: "/p", sources: { siteDir: siteDirectory("site") }, blobStore: {}, imageTransformer: {}, rewriteMedia: async () => Buffer.from("rewritten-bytes"),
       sanitize: async () => ({ bytes: Buffer.from("projected"), media: [{ storageKey: "k" }], archiveMedia: [{ id: "m" }], notices: ["proj"], ...over.projection }) };
     return { deps, ports };
   };
@@ -139,6 +155,18 @@ describe("prepareShareContent", () => {
     expect(plan.database.bytes.toString()).toBe("rewritten-bytes");
     expect(plan.bufferedFiles.map(f => f.path)).toEqual(["settings.json"]);
     expect(Object.keys(plan).sort()).toEqual(["bufferedFiles", "createdAt", "credentialWarnings", "database", "files", "include", "media", "notices", "plugins", "profile", "schema", "scopeNotes", "site", "skipped", "target", "totalBytes"]);
+  });
+
+  it("reuses a copy ID under concurrent and repeated exports", async () => {
+    const { deps, ports } = harness();
+    const anotherSite = harness();
+    const prepare = () => prepareShareContent({ ...ports, deps });
+    const [first, simultaneous] = await Promise.all([prepare(), prepare()]);
+    expect(first.site.copyId).toMatch(/^[a-f0-9-]{36}$/);
+    expect(simultaneous.site.copyId).toBe(first.site.copyId);
+    expect((await prepare()).site.copyId).toBe(first.site.copyId);
+    expect((await prepareShareContent({ ...anotherSite.ports, deps: anotherSite.deps })).site.copyId)
+      .not.toBe(first.site.copyId);
   });
 
   it("sizes the database by the rewritten bytes in the total (mutation skip-rewrite-size)", async () => {
@@ -177,7 +205,7 @@ it("prepares a content-only site without inventing media, keys or notices", asyn
   const steps = createShareSteps(stepDeps());
   const observed: Array<readonly unknown[]> = [];
   const plan = await prepareShareContent({
-    dbOps, snapshotRoot: "/snapshot", sources: { siteDir: "/sites/no-media" }, blobStore: {}, imageTransformer: {},
+    dbOps, snapshotRoot: "/snapshot", sources: { siteDir: siteDirectory("no-media") }, blobStore: {}, imageTransformer: {},
     sanitize: async () => ({ bytes: Buffer.from("projected"), media: [] }),
     rewriteMedia: async ({ copies, bytes }) => {
       if (copies.length !== 0) throw new Error("No media should be rewritten");
