@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createElectronSlideCapture } from '../src/slides/capture-electron.js';
+import { createElectronSlideCapture, createElectronSlidePdfCapture } from '../src/slides/capture-electron.js';
 import type { OpenSlideCapture } from '../src/slides/slide-ports.js';
 import { createSlideRenderer } from '../src/slides/pptx.js';
 import { blankSlide } from '../src/slides.js';
@@ -36,6 +36,9 @@ it('fails a step that never finishes, closes its window and leaves later exports
   expect(windows[0]!.destroyed).toBe(true);
   hang = false;
   await expect(render()).resolves.toEqual(new Uint8Array([1]));
+  const native = createElectronSlidePdfCapture({ BrowserWindow: FakeWindow as never }, { timeoutMs: 20 });
+  await expect(native({ html: '<p>Hi</p>' })).resolves.toEqual(Buffer.from('pdf'));
+  expect(windows.at(-1)?.destroyed).toBe(true);
 });
 
 it('prints through the optional native capture without opening the browser', async () => {

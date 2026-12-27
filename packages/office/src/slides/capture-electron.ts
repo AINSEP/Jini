@@ -104,7 +104,10 @@ export function createElectronSlidePdfCapture(
   const open = createElectronSlideCapture(BrowserWindow, options);
   return async ({ html }, { signal } = {}) => {
     const page = await open({ scale: 1, signal });
-    const abort = () => { void page.close(); };
+    let closing: Promise<void> | undefined;
+    const close = () => closing ??= page.close();
+    // Start closing on cancellation. The final await still reports any native cleanup failure.
+    const abort = () => { void close().catch(() => {}); };
     signal?.addEventListener('abort', abort, { once: true });
     try {
       // Opening the capture and registering the close listener are separated by an await.
@@ -116,7 +119,7 @@ export function createElectronSlidePdfCapture(
       return pdf;
     } finally {
       signal?.removeEventListener('abort', abort);
-      await page.close();
+      await close();
     }
   };
 }
