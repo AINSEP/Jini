@@ -27,12 +27,14 @@ export function createObservabilityTestRun({ testName, testRunId = randomHex(16)
 export interface TestEvidenceExpectation {
   readonly kind: TestEvidenceKind;
   readonly name: string;
+  /** A known record id detects a missing record even when other calls share its name. */
+  readonly id?: string;
   readonly count?: number;
   readonly maxDurationMs?: number;
 }
 
-function checkRecord(report: TestRunEvidence, { kind, name, count = 1, maxDurationMs }: TestEvidenceExpectation): string[] {
-  const records = report.records.filter(record => record.kind === kind && record.name === name);
+function checkRecord(report: TestRunEvidence, { kind, name, id, count = 1, maxDurationMs }: TestEvidenceExpectation): string[] {
+  const records = report.records.filter(record => record.kind === kind && record.name === name && (id === undefined || id === record.id));
   const messages: string[] = [];
   if (records.length < count) messages.push(`${kind} ${name}: expected at least ${count} records, found ${records.length}`);
   // A record that never finished cannot prove a timing budget passed.

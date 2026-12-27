@@ -465,3 +465,25 @@ it('uses the public page hooks even if extra props are passed', () => {
   render(<ObservabilityPage data={{}} {...extras} />);
   expect(injected).not.toHaveBeenCalled();
 });
+
+it('compares releases on the page and can save the selected baseline', async () => {
+  const timing = { kind: 'operation', name: 'load', count: 30, failed: 0, p95Ms: 20 };
+  const baseline = { since: 100, until: 200, timingCount: 30, errorCount: 0, timings: [timing], errors: [], truncated: false };
+  const after = { ...timing, p95Ms: 40 };
+  const readVersionComparison = vi.fn(async () => ({
+    baseline, candidate: { ...baseline, timings: [after] }, baselineSavedAt: null,
+    minCount: 20, slowdowns: [{ baseline: timing, candidate: after }], newErrors: [],
+  }));
+  const saveVersionBaseline = vi.fn(async () => ({ savedAt: 200 }));
+  render(<ObservabilityPage data={{ readVersionComparison, saveVersionBaseline }} defaultTab="comparison" />);
+  fireEvent.change(screen.getByLabelText('Baseline'), { target: { value: '1.0' } });
+  fireEvent.change(screen.getByLabelText('Candidate'), { target: { value: '1.1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Compare', exact: true }));
+  expect(await screen.findByText('operation · load · P95 20 → 40 ms (30 → 30)')).toBeDefined();
+  expect(readVersionComparison).toHaveBeenCalledWith(expect.objectContaining({
+    releaseKind: 'version', baseline: '1.0', candidate: '1.1', minCount: 20,
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save or replace baseline' }));
+  expect(await screen.findByText('Baseline saved')).toBeDefined();
+  expect(saveVersionBaseline).toHaveBeenCalledWith(expect.objectContaining({ releaseKind: 'version', baseline: '1.0' }));
+});
