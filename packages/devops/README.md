@@ -160,7 +160,15 @@ files listed in the base branch's baseline or copy list. The reviewed names
 `parseCron` and `mergePdfs` are also checked when newly exported from any source
 file, including CommonJS export objects, or used as the whole stem of a new
 source filename. For example, `parse-cron.ts` matches. The check leaves
-unexported object keys and partial name matches alone. A `Jini-Check:
+unexported object keys and partial name matches alone.
+
+Set `freezeCopies: true` in the base
+policy to also reject net growth in each listed source file or directory.
+The freeze counts nonblank lines in each production JavaScript or TypeScript
+file, including newly added files. It applies even when a gap waiver is active.
+Disabling the freeze or removing a frozen scope requires the owner-applied label.
+
+A `Jini-Check:
 @jini-ai/<package>` commit trailer requires an added import of the named
 package in the PR's source diff. A trailer naming a specific subpath requires
 that exact import. A trailer never suppresses a finding.

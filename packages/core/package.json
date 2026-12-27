@@ -56,6 +56,7 @@
       "./agent-handles": "universal",
       "./sortable": "universal",
       "./settings": "universal",
+      "./settings/dictionaries": "universal",
       "./settings/browser-settings": "universal",
       "./settings/sqlite": "node",
       "./package.json": "universal",
@@ -667,6 +668,11 @@
       "types": "./dist/settings/sqlite.d.ts",
       "import": "./dist/settings/sqlite.js",
       "default": "./dist/settings/sqlite.js"
+    },
+    "./settings/dictionaries": {
+      "types": "./dist/settings/dictionaries/load.d.ts",
+      "import": "./dist/settings/dictionaries/load.js",
+      "default": "./dist/settings/dictionaries/load.js"
     },
     "./settings": {
       "types": "./dist/settings/index.d.ts",

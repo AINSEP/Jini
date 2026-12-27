@@ -161,3 +161,13 @@ it('masks the detail of a typed timing error for both HTTP and tools', async () 
     body: { error: { code: failure.code, message: expect.stringMatching(/^Cannot read timing data for \[REDACTED/) } } });
   await expect(readRefusalsAsInput(readTimings)).rejects.toThrow(/^Cannot read timing data for \[REDACTED/);
 });
+
+it('serves one test run behind the read gate and passes its exact id to the store', async () => {
+  const testRunId = 'ab'.repeat(16);
+  const readTestRun = vi.fn(async () => ({ testRunId, testName: 'save', records: [], truncated: false }));
+  const route = mount({}, { ...reader, readTestRun }).get('test_run')!;
+  expect(route.access).toBe('read');
+  expect((await call(route, route.path)).status).toBe(400);
+  await expect(call(route, `${route.path}?testRunId=${testRunId}`)).resolves.toMatchObject({ body: { testRunId, testName: 'save' } });
+  expect(readTestRun).toHaveBeenCalledExactlyOnceWith({ testRunId });
+});

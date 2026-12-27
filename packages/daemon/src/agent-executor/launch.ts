@@ -1,3 +1,4 @@
+import { tryRecordFailureReference } from '@jini-ai/core/errors/reporter';
 import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import { createAcpServerNotices } from './acp-server-notices.js';
 import { applyCliIsolationEnv, applyCliIsolationPolicy, createCliIsolationRoot, prepareCliWorkspace, reportCliIsolationCapabilities } from './cli-isolation.js';
@@ -205,7 +206,7 @@ export async function stagePromptFile({ input, deps }: { readonly input: { reado
     return await deps.preparePromptFileForAgent({ def: input.def, prompt: input.prompt, label: input.runId });
   } catch (err) {
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a prompt file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not stage a prompt file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -218,7 +219,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   } catch (err) {
     await (input.preparedPromptFile ? input.preparedPromptFile.cleanup() : Promise.resolve());
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a log file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not stage a log file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -245,8 +246,8 @@ async function loadAgentBehavior({ scope, input }: { scope: ExecutorScope; input
   if (!scope.options.readAgentBehavior) return;
   try {
     input.agentBehavior = await scope.options.readAgentBehavior({ runId: input.runId });
-  } catch {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+  } catch (cause) {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause,
       message: 'The agent behavior preferences could not be read.' });
   }
 }
@@ -307,8 +308,8 @@ async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorSc
     });
     if (input.readOnlyExtraDirs) input.readOnlyExtraDirs = scope.agentRuntime.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: input.filesystemRoot, dirs: input.readOnlyExtraDirs });
     input.cwd = input.filesystemRoot;
-  } catch {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
+  } catch (cause) {
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', cause, message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
   }
 }
 
@@ -361,9 +362,9 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
     });
     // A stricter host-managed configuration already provides the private launch environment.
     return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, input, def, spawnEnv) };
-  } catch {
+  } catch (cause) {
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_ENV_FAILED: Could not prepare the agent launch environment.' });
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause, message: 'CLI_ISOLATION_ENV_FAILED: Could not prepare the agent launch environment.' });
   }
 }
 
@@ -373,8 +374,8 @@ async function stageRunConfigHome({ scope, input, def }: { scope: ExecutorScope;
     const staged = await scope.agentRuntime.launch.stageConfigHome!({ policy: input, hostEnv: scope.options.hostEnv });
     scope.filesystemTemps.set(input.runId, [...(scope.filesystemTemps.get(input.runId) ?? []), staged.home]);
     return staged;
-  } catch {
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+  } catch (cause) {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause,
       message: `Could not isolate the ${def.name} configuration for this run.` });
   }
 }
@@ -383,9 +384,9 @@ async function resolveCliIsolation(scope: ExecutorScope, input: MutableRunInput)
   const setting = scope.options.cliIsolation;
   try {
     input.cliIsolation = typeof setting === 'function' ? await setting() : setting ?? 'inherit-user';
-  } catch {
+  } catch (cause) {
     // A failed read must not start a CLI with a different policy than the stored setting.
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_SETTING_READ_FAILED: Could not read personal CLI settings.' });
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause, message: 'CLI_ISOLATION_SETTING_READ_FAILED: Could not read personal CLI settings.' });
   }
 }
 
@@ -395,8 +396,8 @@ async function prepareLaunchWorkspace(scope: ExecutorScope, input: MutableRunInp
   if (def.externalMcpInjection === 'external-driver') return;
   try {
     await prepareCliWorkspace(scope, input);
-  } catch {
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_WORKSPACE_FAILED: Could not prepare the app workspace.' });
+  } catch (cause) {
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause, message: 'CLI_ISOLATION_WORKSPACE_FAILED: Could not prepare the app workspace.' });
   }
 }
 
@@ -571,7 +572,7 @@ function validateStdoutJournalOptions(options: Pick<CreateAgentExecutorOptions, 
   }
 }
 
-function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<ExecutorScope, 'lifecycle' | 'cleanupFilesystemTemp'>, _optional = {}): FailBeforeSpawn {
+function createLaunchFailure({ lifecycle, cleanupFilesystemTemp, options }: Pick<ExecutorScope, 'lifecycle' | 'cleanupFilesystemTemp' | 'options'>, _optional = {}): FailBeforeSpawn {
   /**
    * Transitions `runId` to `'failed'` (idempotent, never resumable — no
    * classifier exists, see index.ts module doc) then rejects with a typed
@@ -584,17 +585,23 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<Executor
    * @complexity O(1) plus `lifecycle.finish()`'s own cost.
    * @overallScore 100/100
    */
-  return async function failBeforeSpawn({ runId, code, message, details }: Parameters<FailBeforeSpawn>[0]): Promise<never> {
+  return async function failBeforeSpawn({ runId, code, message, details, cause }: Parameters<FailBeforeSpawn>[0]): Promise<never> {
+    const rejection = new AgentExecutorError({ code, message }, { details, cause });
+    // The reporter sees the original cause. The event carries caller-safe copy and the reference.
+    rejection.requestId = tryRecordFailureReference(
+      { error: cause ?? rejection, step: 'Start agent process', operation: 'agent-executor.start' },
+      { reporter: options.reporter },
+    );
     // The reason goes on the run's own stream before `end`, not only into the thrown error: the
     // thrown error reaches the server log, while a chat client sees only this stream. Without it
     // the user got a bare "Run failed". Best-effort: a stream that will not take the event must not
     // stop the run from finishing.
     await lifecycle
-      .emit({ runId: runId, input: { event: 'error', data: { error: { code, message, ...(details ? { details } : {}) }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
+      .emit({ runId: runId, input: { event: 'error', data: { error: { code, message, ...(details ? { details } : {}), ...(rejection.requestId ? { requestId: rejection.requestId } : {}) }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
       .catch(() => undefined);
     await cleanupFilesystemTemp({ runId }, {});
     await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
-    throw new AgentExecutorError({ code: code, message: message }, { details });
+    throw rejection;
   };
 }
 
@@ -623,7 +630,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
   const logger = options.logger ?? createConsoleLogger({ prefix: '[agent-executor]' });
   const liveChats = resolveLiveChatsOptions({ liveChats: options.liveChats, [legacyWarmOption]: options[legacyWarmOption] });
   const cleanupFilesystemTemp = createFilesystemCleanup({ filesystemTemps, logger, reporter: options.reporter });
-  const failBeforeSpawn = createLaunchFailure({ lifecycle, cleanupFilesystemTemp });
+  const failBeforeSpawn = createLaunchFailure({ lifecycle, cleanupFilesystemTemp, options });
   /**
    * Every run with a live child, keyed by run id, mapped to how a mid-run message reaches it — the
    * stdin handle's `sendUserMessage` for a stdin-driven run, a constant `'unsupported'` for an

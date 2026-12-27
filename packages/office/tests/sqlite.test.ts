@@ -5,9 +5,9 @@ import { openNodeSqlite } from '@jini-ai/db/sqlite';
 import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { createLocalFsObjectStore } from '@jini-ai/platform/object-store';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ArtifactRef } from '../src/export.js';
-import { createSqliteOffice, createSqliteUnitOfWork } from '../src/storage/sqlite.js';
+import { createSqliteOffice, createSqliteUnitOfWork, pruneSqliteOfficeHistory } from '../src/storage/sqlite.js';
 import type { OfficeRef } from '../src/storage.js';
 import {
   testOfficeArtifactsConformance, testOfficeBlobStoreConformance, testRevisionedStoreConformance,
@@ -144,4 +144,38 @@ it('checks the CAS update count even for simultaneous writes enlisted in one tra
     ]);
   });
   await expect(docs.read(doc)).resolves.toMatchObject({ revision: 2, row: 'first' });
+});
+
+
+it('prunes only reviewed versions and refuses to use an approval for a changed document', async () => {
+  const { kernel } = connection();
+  const { store } = await createSqliteUnitOfWork<{ doc: { title: string } }>(kernel);
+  const docs = store('doc');
+  const ref = 'history-doc' as OfficeRef<'doc'>;
+  const snapshot = { title: 'Saved' };
+  await docs.transact(async tx => {
+    await tx.create(ref, snapshot);
+    await tx.appendHistory(ref, { revision: 1, snapshot, savedAt: 1 });
+    await tx.compareAndSwap(ref, 1, snapshot);
+    await tx.appendHistory(ref, { revision: 2, snapshot, savedAt: 2, name: 'Keep' });
+    await tx.compareAndSwap(ref, 2, snapshot);
+    await tx.appendHistory(ref, { revision: 3, snapshot, savedAt: 3 });
+  });
+  const selection = { entity: 'doc', ref, expectedRevision: 3, now: 1000,
+    policy: { fullDays: 0, dailyDays: 0, newest: 1 }, protectedRevisions: new Set<number>() };
+  const list = () => docs.transact(tx => tx.readHistory(ref));
+  const decline = vi.fn(async () => false);
+  await expect(pruneSqliteOfficeHistory({ kernel, selection, approve: decline })).resolves.toEqual({ removed: 0 });
+  expect(decline).toHaveBeenCalledWith({ entity: 'doc', ref, revisions: [1] });
+  expect(await list()).toHaveLength(3);
+  await expect(pruneSqliteOfficeHistory({ kernel, selection, approve: async () => {
+    await docs.transact(tx => tx.compareAndSwap(ref, 3, { title: 'Updated' }));
+    return true;
+  } })).rejects.toMatchObject({ code: 'stale-revision' });
+  expect(await list()).toHaveLength(3);
+  await expect(pruneSqliteOfficeHistory({
+    kernel, selection: { ...selection, expectedRevision: 4 }, approve: async () => true,
+  })).resolves.toEqual({ removed: 1 });
+  expect((await list()).map(row => row.revision)).toEqual([2, 3]);
+  expect(await docs.read(ref)).toMatchObject({ revision: 4, row: { title: 'Updated' } });
 });

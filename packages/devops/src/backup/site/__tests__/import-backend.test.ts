@@ -1,3 +1,4 @@
+import { ensureSiteCopyId } from "../site-copy-id.js";
 import { afterEach, describe, it, expect, expectTypeOf, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -45,7 +46,7 @@ function memoryRegistry(directory: string): SiteImportRegistry {
   } as unknown as SiteImportRegistry;
 }
 
-function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"]; tracker?: SiteImportBackendRequired<SiteImportWorkspace>["tracker"] } = {}) {
+function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"]; tracker?: SiteImportBackendRequired<SiteImportWorkspace>["tracker"]; copyUpdates?: SiteImportBackendOptional<SiteImportWorkspace>["copyUpdates"] } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "import-backend-"));
   roots.push(directory);
   const registry = overrides.registry ?? memoryRegistry(directory);
@@ -70,7 +71,7 @@ function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpC
       return { siteId: "site-1", name: required.name } as never;
     }),
     restoreStagedImport: async () => undefined,
-  });
+  }, overrides.copyUpdates ? { copyUpdates: overrides.copyUpdates } : {});
   return { backend, registry, created, directory };
 }
 
@@ -121,6 +122,40 @@ describe("createSiteImportBackend", () => {
     const ready = await backend.completeOwner({ principalId: "p1", importId: pending.importId, adminPassword: "pw-1" });
     expect(created).toEqual([{ name: "verified-name", displayName: "Verified Name", adminPassword: "resolved:pw-1" }]);
     expect(ready).toMatchObject({ status: "ready", newSiteId: "site-1", adminUrl: "http://site.example/admin" });
+  });
+
+  it("stages updates for a matching verified archive without creating a site", async () => {
+    const copyId = "15fa9c81-3ad2-42ad-8911-b6395c473d3e";
+    const staged = { bundleId: "bundle", expiresAt: "2026-01-01T00:00:00Z" };
+    const stageContent = vi.fn(async () => staged);
+    const resolveDestination = vi.fn();
+    const { backend, created, directory, registry } = fixture({
+      copyUpdates: { stageContent, resolveDestination },
+      host: {
+        verifySiteImport: async () => ({ ...VERIFIED, copyId }),
+        stageVerifiedImport: ({ root, verified }) => {
+          fs.mkdirSync(root);
+          fs.writeFileSync(path.join(root, ".archive-state.json"), JSON.stringify({ copyId: verified.copyId }));
+        },
+      },
+    });
+    const pending = await backend.importBackup({ principalId: "owner", source: { url: "https://share.example/a.zip" } });
+    const request = { principalId: "owner", importId: pending.importId, workspaceId: "existing" };
+    await expect(backend.stageCopyUpdate!({ ...request, principalId: "other" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(resolveDestination).not.toHaveBeenCalled();
+    resolveDestination.mockResolvedValue({ directory });
+    await ensureSiteCopyId({ directory });
+    await expect(backend.stageCopyUpdate!(request)).rejects.toMatchObject({ code: "COPY_MISMATCH" });
+    expect(stageContent).not.toHaveBeenCalled();
+    const matching = path.join(directory, "matching");
+    fs.mkdirSync(matching);
+    await ensureSiteCopyId({ directory: matching }, { importedId: copyId });
+    resolveDestination.mockResolvedValue({ directory: matching });
+    await expect(backend.stageCopyUpdate!(request)).resolves.toEqual(staged);
+    expect(stageContent).toHaveBeenCalledExactlyOnceWith({
+      principalId: "owner", workspaceId: "existing", stageRoot: registry.stagePath({ importId: pending.importId }), signal: expect.any(AbortSignal),
+    });
+    expect(created).toEqual([]);
   });
 
   it("replays the same requestId for the same source and refuses it for another source", async () => {

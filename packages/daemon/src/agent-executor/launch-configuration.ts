@@ -164,12 +164,13 @@ export async function enforceFilesystemRuntime({ scope, input, def, launch, spaw
   }
   if (filesystemRoot === undefined) return prepareOwnerScratch({ scope, input, def, spawnEnv });
   // Any staging error fails closed with a fixed message because host errors can include private paths.
+  let cause: unknown;
   const prepared = await orFallback<LocalFullRefusal | null>({
     step: 'Prepare folder-limited runtime', fallback: 'STAGING_FAILED',
     work: () => stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, filesystemRoot, localFull }),
-  });
+  }, { observe: ({ error }) => { cause = error; } });
   if (prepared !== null) {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: localFull
+    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', cause, message: localFull
       ? localFullRefusalMessage({ refusal: prepared, displayName: def.name })
       : 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
   }
@@ -297,7 +298,7 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not build launch arguments for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not build launch arguments for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -326,7 +327,7 @@ export async function prepareSystemPromptOverlayFileIfNeeded({ input, deps }: { 
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a system-prompt overlay file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not stage a system-prompt overlay file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

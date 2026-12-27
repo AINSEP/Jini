@@ -1,3 +1,5 @@
+import { readSiteCopyId } from "./site-copy-id.js";
+import { readStagedSiteCopyId } from "./import-restore.js";
 import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import type { ImportHistoryUnavailable } from "./import-index/errors.js";
 import type { SiteImportRecord, SiteImportSource, SiteImportView, SiteImportPage, SiteImportPageInput } from "@jini-ai/core/contracts/site/site-import-history";
@@ -19,9 +21,25 @@ import {
   type ImportHttpClient, type ParsedSiteImportInput, type SiteImportStepsHost,
 } from "./import-backend-steps.js";
 
+export interface SiteCopyUpdateRequest {
+  principalId: string;
+  importId: string;
+  workspaceId: string;
+}
+
+export interface SiteCopyUpdatePorts {
+  /** Resolve an existing workspace after checking this principal's publish-content permissions there. */
+  resolveDestination(required: { principalId: string; workspaceId: string }): Promise<{ directory: string }>;
+  /** Pack the verified snapshot and media into a publish-content bundle and stage it as this principal.
+   * Returns a bundle for the usual plan, confirm and execute flow. This port never applies content.
+   */
+  stageContent(required: { principalId: string; workspaceId: string; stageRoot: string; signal: AbortSignal }): Promise<{ bundleId: string; expiresAt: string }>;
+}
+
 export interface SiteImportBackend {
   upload(required: { principalId: string; archive: Buffer }, optional?: Record<string, never>): Promise<{ uploadId: string }>;
   importBackup(required: { principalId: string; source: SiteImportSource; displayName?: string; requestId?: string }, optional?: { signal?: AbortSignal }): Promise<SiteImportView>;
+  stageCopyUpdate?(required: SiteCopyUpdateRequest, optional?: { signal?: AbortSignal }): Promise<{ bundleId: string; expiresAt: string }>;
   completeOwner(required: { principalId: string; importId: string; adminPassword: unknown; savedKeysPassword?: unknown }, optional?: { signal?: AbortSignal }): Promise<SiteImportView>;
   list(required: { principalId: string }, optional?: Record<string, never>): Promise<SiteImportView[]>;
   listPage(required: SiteImportPageInput, optional?: Record<string, never>): Promise<SiteImportPage>;
@@ -90,6 +108,7 @@ export type SiteImportBackendRequired<W extends SiteImportWorkspace> = {
 /** Optional overrides and observers for `createSiteImportBackend`. */
 export type SiteImportBackendOptional<W extends SiteImportWorkspace> = {
   createSite?: SiteImportCreateSite<W>;
+  copyUpdates?: SiteCopyUpdatePorts;
   report?: (required: { importId: string; status: string }) => void;
 };
 
@@ -284,6 +303,35 @@ async function completeImportOwner<W extends SiteImportWorkspace>({ ctx, input, 
   } });
 }
 
+/** A verified archive can feed the existing publish ceremony for an explicitly selected copy. */
+function bindCopyUpdate<W extends SiteImportWorkspace>({ ctx, available, ports }: {
+  ctx: ImportBackendContext<W>; available: () => void; ports: SiteCopyUpdatePorts;
+}): NonNullable<SiteImportBackend["stageCopyUpdate"]> {
+  return async ({ principalId, importId, workspaceId }, optional = {}) => {
+    available();
+    const signal = deadlineSignal({ timeoutMs: VERIFY_TIMEOUT_MS }, optional);
+    return ctx.exclusive({ run: async () => {
+      ctx.registry.expire({});
+      // Ownership and expiry are checked before reading the private stage or exposing a destination.
+      const row = ctx.registry.get({ principalId, importId });
+      if (row.status !== "needs-owner") refusal({ code: "INVALID_STATE", message: "Choose a pending verified archive to update this copy." });
+      const { directory } = await ports.resolveDestination({ principalId, workspaceId });
+      const stageRoot = ctx.registry.stagePath(row);
+      await requireMatchingCopy({ directory, stageRoot });
+      signal.throwIfAborted();
+      return ports.stageContent({ principalId, workspaceId, stageRoot, signal });
+    } });
+  };
+}
+
+async function requireMatchingCopy({ directory, stageRoot }: { directory: string; stageRoot: string }): Promise<void> {
+  const sourceId = readStagedSiteCopyId({ root: stageRoot });
+  // Legacy archives cannot establish lineage. A name or installation ID cannot identify a copy.
+  if (sourceId === undefined || sourceId !== await readSiteCopyId({ directory })) {
+    refusal({ code: "COPY_MISMATCH", message: "This archive does not identify this site as a copy of the same site." });
+  }
+}
+
 function precedesImportCursor({ row, cursor }: { row: SiteImportRecord; cursor: ReturnType<typeof decodeCursor> | undefined }): boolean {
   return !cursor || Date.parse(row.createdAt) < cursor.createdMs || Date.parse(row.createdAt) === cursor.createdMs && row.importId < cursor.importId;
 }
@@ -352,6 +400,8 @@ export function createSiteImportBackend<W extends SiteImportWorkspace>(required:
   return {
     upload: async (input) => { available(); return uploadImportArchive({ ctx, input }); },
     importBackup: async (input, options = {}) => { available(); return startImportFromSource({ ctx, input, options }); },
+    // The existing hosts continue to use the new-site flow until they bind portable content staging.
+    ...(optional.copyUpdates ? { stageCopyUpdate: bindCopyUpdate({ ctx, available, ports: optional.copyUpdates }) } : {}),
     completeOwner: async (input, options = {}) => { available(); return completeImportOwner({ ctx, input, options }); },
     ...createImportHistoryReads({ ctx, available }),
     async tidy() {

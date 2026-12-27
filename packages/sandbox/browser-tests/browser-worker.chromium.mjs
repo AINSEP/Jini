@@ -106,10 +106,34 @@ test('forged global messages cannot take over concurrent private replies or revi
   assert.deepEqual(result, ['AbortError', '/fast', '/slow', '/last']);
 });
 
+test('worker responses preserve a BOM and split UTF-8 at the exact byte limit', { timeout: 30000 }, async t => {
+  const { page } = await fixture(t);
+  const source = `
+    var app = { default: { fetch() {
+      const bytes = new TextEncoder().encode('\\uFEFF' + 'a'.repeat(65531) + 'é');
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 1));
+          controller.enqueue(bytes.subarray(1, -1));
+          controller.enqueue(bytes.subarray(-1));
+          controller.close();
+        }
+      }), { headers: { 'content-type': 'text/plain' } });
+    } } };
+  `;
+  const reply = await page.eval(`(async () => {
+    const worker = await start(${JSON.stringify(source)});
+    try { return await call(worker, '/text'); }
+    finally { worker.dispose(); }
+  })()`);
+  assert.deepEqual(reply, { status: 200, contentType: 'text/plain', body: '\uFEFF' + 'a'.repeat(65531) + 'é' });
+});
+
 test('stream overflow, invalid responses, worker faults and hangs tear down all calls', { timeout: 30000 }, async t => {
   const { page } = await fixture(t);
   for (const behavior of [
     "return new Response(new ReadableStream({start(c){ c.enqueue(new Uint8Array(65536)); c.enqueue(Uint8Array.of(65)); }}),{headers:{'content-type':'text/plain'}})",
+    "return new Response(Uint8Array.of(255), {headers:{'content-type':'text/plain'}})",
     "return new Response('unsafe', {headers:{'content-type':'text/html'}})",
     "setTimeout(() => { throw Error('private'); }); return new Promise(() => {})",
     'return new Promise(() => {})',

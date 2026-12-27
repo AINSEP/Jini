@@ -63,7 +63,8 @@ async function sites() {
   await bestEffort({ work: async () => { const handle = await open(dir, "r"); try { await handle.sync(); } finally { await handle.close(); } }, step: "Flush the plugin directory", logger });
   const installed = await absentWhen({ work: () => required.readFile({ pluginId: required.pluginId, relativePath: required.relativePath }), codes: ["ENOENT"] });
 }`;
-  expect(findings(rewritten)).toEqual([]);
+  // The original idioms make intent clear but the fallback rule now requires visible failure handling.
+  expect(findings(rewritten)).toEqual(['5:errors/fallback-observes-error', '6:errors/fallback-observes-error']);
 });
 
 test('a pure parse refusal passes as written (payments-stripe/http.ts:52, the inner try)', () => {
@@ -246,4 +247,15 @@ test('the first full update creates an absent ledger', ({ onTestFinished }) => {
   const current = [{ file: 'a.ts', rule: 'catch-reads-error', value: 1 }];
   expect(updateErrorGateDebt({ debtPath, current, scoped: false }), 'The first full update must create the baseline').toBe(0);
   expect(readFileSync(debtPath, 'utf8'), 'The initial ledger must store the full scan with the existing serialization').toBe(`${JSON.stringify(current, null, 2)}\n`);
+});
+
+test('fallback idioms require an explicit failure observer, including imported aliases', () => {
+  const imports = 'import { orFallback as fallback, orFallbackSync } from "@jini-ai/core/errors/idioms";\n'
+    + 'import * as errors from "../errors/idioms.js";\n';
+  expect(findings(imports + 'fallback(work); orFallbackSync(work, {}); errors.orFallback(work, { observe: undefined });'))
+    .toEqual(Array(3).fill('3:errors/fallback-observes-error'));
+  expect(findings(imports + 'fallback(work, { observe }); errors["orFallbackSync"](work, { observe: x => tracker.record(x) });'))
+    .toEqual([]);
+  expect(findings(imports + 'fallback(work, { observe, ...options });')).toEqual(['3:errors/fallback-observes-error']);
+  expect(findings('import { orFallbackSync } from "./other.js"; orFallbackSync(work);')).toEqual([]);
 });

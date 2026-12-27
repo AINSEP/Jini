@@ -25,3 +25,5 @@ export type TranslationVars = Record<string, string | number>;
 export interface TranslationDict {
   [key: string]: string;
 }
+
+export type LocaleDictionaryLoaders<D> = Readonly<Partial<Record<Locale, () => Promise<D>>>>;

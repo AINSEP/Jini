@@ -45,7 +45,7 @@ function createJsonReader(id) {
 
 async function readResult(response, id) {
   const stream = response.body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
   const isSse = response.headers.get('content-type')?.startsWith('text/event-stream');
   const parse = isSse ? createSseReader(id) : createJsonReader(id);
   let bytes = 0;
@@ -61,7 +61,9 @@ async function readResult(response, id) {
       if (done || result !== undefined) return result;
     }
   } finally {
+    // A peer can keep cancellation pending after sending the reply.
     void stream.cancel().catch(() => {});
+    stream.releaseLock();
   }
 }
 

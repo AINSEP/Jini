@@ -1,4 +1,7 @@
 import path from "node:path";
+import { ensureSiteCopyId } from "./site-copy-id.js";
+
+export { readSiteCopyId } from "./site-copy-id.js";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 import type { ArchiveMedia } from "./archive-manifest.js";
@@ -50,7 +53,7 @@ export interface SharePreparedContent<TInclude, TFile, TCollected extends { scop
   readonly skipped: [];
   readonly scopeNotes: TCollected["scopeNotes"];
   readonly totalBytes: number;
-  readonly site: { readonly name: string; readonly folderName: string };
+  readonly site: { readonly name: string; readonly folderName: string; readonly copyId: string };
   readonly schema: TSchema;
   readonly createdAt: string;
 }
@@ -81,7 +84,8 @@ export async function prepareShareContent<TSources extends { siteDir: string }, 
   deps.checkShareLimits({ files: ledger.sizes });
   if (savedKeys) deps.steps.addBuffered({ ledger, file: { path: SAVED_KEYS_PATH, content: savedKeys.encryptedKeys } });
   const name = await deps.steps.addPortableSettings({ files: collected.files, siteDir: required.sources.siteDir, ledger });
-  return { target: { kind: "zip" }, profile: "share", include: deps.include, notices, credentialWarnings: projected.credentialWarnings ?? [], ...(savedKeys ? { encryptedKeys: ENCRYPTED_KEYS_DESCRIPTOR, sealedPassword: savedKeys.sealedPassword } : {}), media: copies.map(({ id, slug, path, sha256 }) => ({ id, slug, path, sha256 })), plugins: extensions.plugins, database: { bytes, watermarkAtCapture }, files, bufferedFiles: ledger.buffered, skipped: [], scopeNotes: collected.scopeNotes, totalBytes: ledger.sizes.reduce((sum, file) => sum + file.bytes, 0), site: { name, folderName: path.basename(required.sources.siteDir) }, schema: deps.runtimeSchema(), createdAt: new Date().toISOString() };
+  const copyId = await ensureSiteCopyId({ directory: required.sources.siteDir });
+  return { target: { kind: "zip" }, profile: "share", include: deps.include, notices, credentialWarnings: projected.credentialWarnings ?? [], ...(savedKeys ? { encryptedKeys: ENCRYPTED_KEYS_DESCRIPTOR, sealedPassword: savedKeys.sealedPassword } : {}), media: copies.map(({ id, slug, path, sha256 }) => ({ id, slug, path, sha256 })), plugins: extensions.plugins, database: { bytes, watermarkAtCapture }, files, bufferedFiles: ledger.buffered, skipped: [], scopeNotes: collected.scopeNotes, totalBytes: ledger.sizes.reduce((sum, file) => sum + file.bytes, 0), site: { name, copyId, folderName: path.basename(required.sources.siteDir) }, schema: deps.runtimeSchema(), createdAt: new Date().toISOString() };
 }
 
 function requireArchiveMediaSources<TMedia>(projected: ShareDatabaseProjection<TMedia>): readonly TMedia[] {

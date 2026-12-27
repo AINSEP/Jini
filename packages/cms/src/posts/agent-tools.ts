@@ -345,6 +345,7 @@ Fails when: An explicit slug is invalid, reserved, or already taken, the input i
         publishAt: PUBLISH_AT_SCHEMA,
         featuredImage: featuredImageSchema,
         author: { type: ["string", "null"], description: "Display credit, editable to any name. Omit to default to the signed-in account username; null or an empty string clears it. This does not change ownership or permissions." },
+        featured: { type: "boolean", description: "Give this post priority in published lists that use featured-first ordering. Defaults to false." },
         showAuthor: { type: "boolean", description: "Show the author in the post byline. Defaults to false; author is still stored when hidden." },
       },
     },
@@ -407,6 +408,7 @@ function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSch
       publishAt: { ...PUBLISH_AT_SCHEMA, description: `Optional — omit to leave the schedule unchanged; null clears it. ${PUBLISH_AT_SCHEMA.description}` },
       featuredImage: { ...featuredImageSchema, description: `Optional — omit to leave the featured image unchanged. ${featuredImageSchema.description}` },
       author: { type: ["string", "null"], description: "Optional display credit — omit to keep the stored name; null or an empty string clears it. Does not change ownership or permissions." },
+      featured: { type: "boolean", description: "Give this post priority in featured-first lists. Send false to remove priority or omit to keep the current setting." },
       showAuthor: { type: "boolean", description: "Optional — omit to keep the byline setting; true shows the stored author, false hides it." },
       template: { type: ["string", "null"], description: "Optional — omit to keep the saved template. Use a filename from " + copy.postPreview + ".availableTemplates for this post/page; invalid choices return the valid list. A landing page for a different brand or product takes a template without the site header and footer (pages-blank.html in the bundled themes) when the list offers one. Empty string selects no template; null resets the choice to the renderer's default behavior." },
       // OPTIONAL, and it must stay optional: making it required would break every caller that

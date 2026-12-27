@@ -31,3 +31,4 @@ export {
   type NonCriticalRetentionSettings,
   type NonCriticalRetentionStore,
 } from './non-critical.js';
+export { createTerminalQueueRetentionPolicies, type TerminalQueueStore, type TerminalQueueStores } from './terminal-queues.js';

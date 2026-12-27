@@ -85,14 +85,17 @@ async function isStored(db: SqliteTraceDatabase, { tags, crashId }: CrashRecord)
   return rows.length > 0;
 }
 
-/** Whether a launch already has a crash, of one process role or, with `null`, of any. */
+/** Whether a launch already has a crash, of one process role or, with `null`, of any.
+ * An exit observed in an Electron child is excluded from that any-role lookup.
+ */
 export async function hasLaunchCrash(
   db: SqliteTraceDatabase, { launchId, role }: { launchId: string; role: string | null },
 ): Promise<boolean> {
   const table = await db.query({ sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'crashes'" });
   if (table.length === 0) return false;
   const rows = await db.query(role === null
-    ? { sql: 'SELECT 1 FROM crashes WHERE launch_id = ?', params: [launchId] }
+    // Older launches may lack a role. Exits observed by their Electron parent still belong to children.
+    ? { sql: "SELECT 1 FROM crashes WHERE launch_id = ? AND role NOT IN ('electron-renderer', 'electron-helper')", params: [launchId] }
     : { sql: "SELECT 1 FROM crashes WHERE launch_id = ? AND (role = ? OR role = '')", params: [launchId, role] });
   return rows.length > 0;
 }

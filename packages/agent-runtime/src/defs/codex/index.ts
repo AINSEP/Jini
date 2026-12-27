@@ -333,6 +333,14 @@ function codexCapabilityArgs({ nativeCapabilities, cliVersion }: RuntimeBuildOpt
   });
 }
 
+function codexMultiAgentV2Denied({ nativeToolAccess, nativeCapabilities, cliVersion }: RuntimeBuildOptions): string[] {
+  const minor = /^(?:codex-cli\s+)?v?0\.(\d+)\.\d+(?:[-+\s]|$)/.exec(cliVersion?.trim() ?? '')?.[1];
+  // This feature has its own gate on recent releases, independent of the older multi_agent switch.
+  // Keep its override off older builds, whose feature validation can reject unfamiliar keys.
+  if (minor === undefined || Number(minor) < 117) return [];
+  return nativeToolAccess === false || nativeCapabilities?.subagents === false ? ['-c', 'features.multi_agent_v2=false'] : [];
+}
+
 /** Approval, native-tool lock, per-capability overrides and plugin policy, in that order. */
 function codexPolicyArgs(options: RuntimeBuildOptions, { codex }: { codex: CodexDefOptions }): string[] {
   const nativeToolsLocked = options.nativeToolAccess === false;
@@ -340,6 +348,7 @@ function codexPolicyArgs(options: RuntimeBuildOptions, { codex }: { codex: Codex
     ...(options.cliParity && options.permissionMode === 'bypass' && !nativeToolsLocked ? ['-c', 'approval_policy="never"'] : []),
     ...(nativeToolsLocked ? CODEX_NATIVE_TOOLS_LOCKED_ARGS : []),
     ...codexCapabilityArgs(options),
+    ...codexMultiAgentV2Denied(options),
     ...(codex.disablePlugins === true ? ['--disable', 'plugins'] : []),
   ];
 }

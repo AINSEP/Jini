@@ -308,6 +308,19 @@ export const DOC_NODE_HANDLERS: Record<string, DocNodeHandler> = {
   widgetEmbed: renderDocWidgetEmbed,
 };
 
+const SNIPPET_BLOCKS: ReadonlySet<string> = new Set([
+  "paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote",
+  "codeBlock", "horizontalRule", "table", "image", "media", "youtube", "widgetEmbed",
+]);
+
+function renderWithSnippetSetting(node: JsonObject, html: string): string {
+  // Wrap block nodes only so the attribute lands on a supported element without
+  // breaking inline formatting, list children, or the HTML table structure.
+  const suppress = typeof node.type === "string" && SNIPPET_BLOCKS.has(node.type)
+    && isObject(node.attrs) && node.attrs.noSnippet === true;
+  return suppress ? `<div data-nosnippet>${html}</div>` : html;
+}
+
 /**
  * Renders a TipTap/ProseMirror-style doc node to HTML. Unknown nodes render children.
  *
@@ -345,5 +358,6 @@ export function renderDocNodeWith(
   const content = docNodeContent(node);
   const deps: DocNodeRenderDeps = { inlineResolved, mediaTransformVersions, mediaAssetMetadata, depth, renderWidget, host };
   const handler = resolveDocNodeHandler(node);
-  return handler ? handler({ node, content, deps }) : renderChildNodes({ content, deps });
+  const html = handler ? handler({ node, content, deps }) : renderChildNodes({ content, deps });
+  return renderWithSnippetSetting(node, html);
 }

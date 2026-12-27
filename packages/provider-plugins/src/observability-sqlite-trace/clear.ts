@@ -27,6 +27,7 @@ const ROW_TIMES: Readonly<Record<string, string>> = {
   errors: 'occurred_at',
   resource_samples: 'ts',
   crashes: 'occurred_at',
+  release_baselines: 'saved_at',
   ...SIGNAL_TIMES,
 };
 

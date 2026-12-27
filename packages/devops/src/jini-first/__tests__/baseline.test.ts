@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -43,6 +43,34 @@ it('rejects a new generic export in a copied file while allowing old exports and
     + '\nexport const localValue = 2, usePushToTalk = () => {};');
   commit('grow copied source');
   expect(check(root, base, matcher).map(item => [item.rule, item.entryPoint])).toEqual([['baseline', entryPoint]]);
+});
+
+it('freezes production source per file in copied directories using the base policy', () => {
+  mkdirSync(join(root, 'copied'));
+  write('copied/stable.ts', 'export const value = 1;');
+  write('copied/long.ts', 'export const a = 1;\nexport const b = 2;');
+  write('jini-first.guard.json', JSON.stringify({ copies: ['copied/'], freezeCopies: true }));
+  const base = commit('freeze copy directory');
+
+  write('copied/stable.ts', 'export const value = 2;\n');
+  write('copied/stable.test.ts', 'console.log(1);');
+  commit('change existing source without growth');
+  expect(check(root, base, matcher)).toEqual([]);
+
+  write('copied/long.ts', 'export const a = 1;');
+  write('copied/stable.ts', 'export const value = 2;\nexport const value2 = 3;');
+  write('copied/extra.ts', 'export const extra = 4;');
+  write('jini-first.guard.json', JSON.stringify({ copies: [], freezeCopies: false }));
+  commit('grow copied source and remove the head policy');
+  expect(check(root, base, matcher)).toEqual([
+    {
+      path: 'jini-first.guard.json', rule: 'allowlist',
+      message: 'jini-first.guard.json: new exceptions need the owner-applied jini-gap-approved PR label',
+    },
+    ...['copied/extra.ts', 'copied/stable.ts'].map(path => ({
+      path, rule: 'baseline', message: `${path}: copied source grew. Use the shared implementation before adding more source here.`,
+    })),
+  ]);
 });
 
 it('checks new source names and exports while grandfathering existing names', () => {

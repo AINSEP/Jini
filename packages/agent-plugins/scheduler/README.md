@@ -11,3 +11,18 @@ See [notification delivery](notify/README.md) for per-platform setup. Use `creat
 `showRunLimits: false` leaves out the "Run limits and spending" section and its auto-pay box (default: shown). The page then sends no limits or spending settings, so saved ones stay as they are.
 
 Page text is English, with Spanish built in. `locale` (default: the nearest `lang` attribute) picks it and formats dates. `translate(key, locale)` replaces any text, keyed by the English wording; return `undefined` to keep the built-in text.
+
+### Notify only for new matches
+
+For a registered job that reports matches, save `delivery.notify: "new-match"` with its
+delivery settings. The default `"always"` uses the handler's normal notice. A successful
+handler can return `matches: [{ key, title, url? }]`, using a stable source ID for each key,
+and an optional `notify.text` for the notice. When there are no new keys the run completes
+without a notice. Failed runs keep their normal failure notice and leave the ledger alone.
+
+The SQLite routine store retains the latest 2,000 reported keys per schedule. Older keys
+can be reported again once they fall out of that window. Each result can return at most
+200 matches with keys up to 512 characters. Delivery and channel selection remain host-owned.
+
+The provided agent-run handler asks for a final JSON match report when this mode is selected.
+It validates the report and hashes model-supplied keys before passing them to the ledger.

@@ -94,6 +94,16 @@ it("selects nested package files by full path, resets wrap per file, and explain
   expect(close).toHaveBeenCalledExactlyOnceWith();
 });
 
+it("describes a zero-byte file after it loads", () => {
+  const file = { relativePath: "empty.txt", content: "" } satisfies PackageFileView;
+  render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file" files={[file]} selectedFile={file}
+    onClose={vi.fn()} onSelectFile={vi.fn()} status={null} />, { wrapper });
+  const view = within(screen.getByRole("dialog", { name: "Agent package" }));
+  expect(view.getByRole("heading", { name: "empty.txt" })).toBeVisible();
+  expect(view.getByRole("status")).toHaveTextContent("This file is empty.");
+  expect(view.queryByRole("button", { name: "Wrap lines" })).toBeNull();
+});
+
 it("shows a load failure in an empty file viewer and retains extra content", () => {
   render(<PackageFilesModal title="Agent package" t={t} handlePrefix="agent-plugin-file" files={[]} selectedFile={null}
     onClose={vi.fn()} onSelectFile={vi.fn()} status={{ role: "alert", text: "Package no longer exists" }}

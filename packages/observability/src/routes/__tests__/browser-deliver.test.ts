@@ -77,3 +77,37 @@ it('ignores the conversation field from older browser events', () => {
   expect(event).toMatchObject({ options: { agentName: 'writer' } });
   expect(JSON.stringify(event)).not.toContain('conversation-1');
 });
+
+it('accepts only bounded, catalogued browser activity and attaches it to the error', async () => {
+  const { calls, port } = fakePort();
+  const body = [{
+    type: 'error', error: { message: 'operation failed' }, context: { operation: 'window.error' },
+    activity: [
+      { kind: 'click', label: 'save', ageMs: 20, field: 'private text' },
+      { kind: 'request', label: '/items/432?token=private', ageMs: 16 },
+      { kind: 'request', label: '/items/:id', ageMs: 15 },
+      { kind: 'tool', label: 'save', ageMs: 1 },
+    ],
+  }];
+  await deliver(port, batchCheck(() => 0, 'browser', { click: ['save'], request: ['/items/:id'] })(body, 'events'));
+  expect(calls.reportError).toHaveBeenCalledWith(expect.objectContaining({
+    context: expect.objectContaining({
+      attributes: { 'activity.1': 'click save (20 ms before)', 'activity.2': 'request /items/:id (15 ms before)' },
+    }),
+  }));
+});
+
+it('links timed browser work and browser errors to the opted-in test trace', async () => {
+  const { calls, port } = fakePort();
+  const trace = { traceId: 'ab'.repeat(16), spanId: 'cd'.repeat(8) };
+  const traceparent = `00-${trace.traceId}-${trace.spanId}-01`;
+  await deliverBatch({
+    observability: port, errorOrigin: 'page', now: () => 10,
+    testRun: { name: 'browser-save', trace, traceparent },
+  }, [
+    { type: 'finished', input: { kind: 'ui.load', name: 'load', attributes: {} }, outcome: { outcome: 'ok', failed: false }, timing: { startedAt: 1, durationMs: 2 } },
+    { type: 'error', error: { message: 'save failed' }, context: { operation: 'save', attributes: {} } },
+  ]);
+  expect(calls.finished).toHaveBeenCalledWith(expect.objectContaining({ traceparent, startedAt: 1, durationMs: 2 }));
+  expect(calls.reportError).toHaveBeenCalledWith(expect.objectContaining({ context: expect.objectContaining({ trace }) }));
+});

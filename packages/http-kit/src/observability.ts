@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Express, Request, RequestHandler } from 'express';
 // Structural port satisfied by diagnostics/observability, with host-owned logging and tracing.
-import { QUIET_REQUEST_HEADER, type ObservabilityPort, type RequestSpanAttributes, type TrackerScope } from '@jini-ai/core/contracts/observability';
+import { QUIET_REQUEST_HEADER, TEST_RUN_NAME_HEADER, readTestRunHeaders, type ObservabilityPort, type RequestSpanAttributes, type RequestTrackingOptions, type TrackerScope } from '@jini-ai/core/contracts/observability';
 import { runInTracker, settleTracker, startTrackedLifecycle } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 
@@ -53,6 +53,14 @@ function expressRoute(req: Request): string {
   return typeof local === 'string' ? local : UNMATCHED;
 }
 
+function requestTrackingOptions(headers: IncomingMessage['headers'] | undefined, enabled: boolean): RequestTrackingOptions | undefined {
+  const traceparent = headers?.traceparent;
+  if (typeof traceparent !== 'string') return undefined;
+  // Ordinary requests keep distributed tracing even when the host does not admit test labels.
+  const test = enabled ? readTestRunHeaders(traceparent, headers?.[TEST_RUN_NAME_HEADER]) : undefined;
+  return test === undefined ? { traceparent } : { traceparent, testRunName: test.name };
+}
+
 /** Starts raw Node request telemetry; call the dispatcher in the returned scope. An incoming
  * `traceparent` header is handed to the port, which decides whether it is valid. */
 export function trackNodeRequest(
@@ -60,12 +68,12 @@ export function trackNodeRequest(
     incoming: Pick<IncomingMessage, 'method'> & Partial<Pick<IncomingMessage, 'headers'>>; out: ServerResponse;
     observability: Pick<ObservabilityPort, 'trackRequest'>;
   },
-  { fallbackRoute = () => UNMATCHED }: { fallbackRoute?: () => string } = {},
+  { fallbackRoute = () => UNMATCHED, testRunCorrelation = false }: { fallbackRoute?: () => string; testRunCorrelation?: boolean | undefined } = {},
 ): TrackerScope {
-  const traceparent = incoming.headers?.['traceparent'];
   const request = { method: incoming.method ?? 'UNKNOWN', path: UNMATCHED };
-  const tracker = startTrackedLifecycle({ start: () => typeof traceparent === 'string'
-    ? observability.trackRequest(request, { traceparent }) : observability.trackRequest(request) });
+  const options = requestTrackingOptions(incoming.headers, testRunCorrelation);
+  const tracker = startTrackedLifecycle({ start: () => options === undefined
+    ? observability.trackRequest(request) : observability.trackRequest(request, options) });
   if (tracker) attachTracking({ out, tracker, fallbackRoute });
   return { run: (work) => runInTracker({ tracker, work }) };
 }
@@ -90,17 +98,17 @@ function attachTracking({ out, tracker, fallbackRoute }: {
 /** Track the response once, including premature disconnects, and scope downstream work. */
 export function createRequestTrackingMiddleware(
   { observability }: { observability: Pick<ObservabilityPort, 'trackRequest'> },
-  _optional: Record<string, never> = {},
+  options: { testRunCorrelation?: boolean | undefined } = {},
 ): RequestHandler {
   return (req, res, next) => {
-    trackNodeRequest({ incoming: req, out: res, observability }, { fallbackRoute: () => expressRoute(req) }).run(next);
+    trackNodeRequest({ incoming: req, out: res, observability }, { ...options, fallbackRoute: () => expressRoute(req) }).run(next);
   };
 }
 
 /** Mount first, before serving gates and routes, so refusals and unmatched requests are measured. */
 export function applyRequestTracking(
   { app, observability }: { app: Express; observability: Pick<ObservabilityPort, 'trackRequest'> },
-  _optional: Record<string, never> = {},
+  options: { testRunCorrelation?: boolean | undefined } = {},
 ): void {
-  app.use(createRequestTrackingMiddleware({ observability }));
+  app.use(createRequestTrackingMiddleware({ observability }, options));
 }

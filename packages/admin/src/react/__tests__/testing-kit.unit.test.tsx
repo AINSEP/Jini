@@ -257,6 +257,8 @@ it("the fixture status components retain copy, tone, progress label and lightbox
 
 it("the fixture model select includes extra choices and the HTML editor delivers exact input", async () => {
   const { SearchableModelSelect, HtmlEditor, IconButton } = fakeAdminKit().components;
+  // This fixture exercises the editor binding even though hosts can omit it.
+  if (!HtmlEditor) throw new Error("The testing kit must supply an HTML editor");
   const onModel = vi.fn();
   const onHtml = vi.fn();
   const onPress = vi.fn();

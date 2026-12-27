@@ -230,3 +230,21 @@ test("a parent swapped for a symlink after realpath can supply outside bytes (re
     assert.deepEqual(await zipLocalFolder({ path: selected, maxBytes: 1024 }), new Uint8Array(await expected.arrayBuffer()));
   } finally { await actual.rm(temporary, { recursive: true, force: true }); }
 });
+
+test("a host can zip 10,000 local files", async () => {
+  entries = Array.from({ length: 10_000 }, (_, i) => entry({ name: `f${i}.txt` }));
+  const bytes = await zipLocalFolder({ path: root, maxBytes: 10_000_000 }, { maxFiles: 10_000 });
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const end = bytes.byteLength - 22;
+  assert.equal(view.getUint32(end, true), 0x06054b50);
+  assert.equal(view.getUint16(end + 8, true), 10_000);
+  assert.equal(view.getUint16(end + 10, true), 10_000);
+});
+
+test("a raised local traversal cap stops at 65,535 entries", async () => {
+  entries = Array.from({ length: 65_536 }, (_, i) => entry({ name: String(i), kind: "directory" }));
+  await assert.rejects(() => zipLocalFolder({ path: root, maxBytes: 1024 }, { maxFiles: 100_000 }),
+    new FolderZipError("too-many", "More than 65535 entries."));
+  assert.equal(filesystem.opendir.mock.calls.length, 1);
+  assert.equal(filesystem.open.mock.calls.length, 0);
+});

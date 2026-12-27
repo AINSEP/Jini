@@ -6,7 +6,7 @@ import { aiRunColumns, runName, runResult, runTook } from './columns-lists.js';
 import { DetailView, Drill } from './drill.js';
 import { FailureWhy } from './failure-why.js';
 import { NOTHING_MATCHES } from './filters.js';
-import { counted, duration, formatTime } from './model.js';
+import { costInUsd, counted, duration, formatTime } from './model.js';
 import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { TraceSteps } from './trace-steps.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -40,6 +40,7 @@ function factsOf(run: AiRunRow, { slots: { translate }, locale }: Context): read
     ['Agent', run.agentId], ['Provider', run.provider], ['Model', run.model],
     ['Took', time(runTook(run))], ['First activity', time(run.firstActivityMs)], ['First text', time(run.firstReplyMs)], ['Wait', time(run.waitedMs)],
     ['Waiting for approval', time(run.approvalWaitMs)],
+    ...(run.costUsd === undefined ? [] : [['Known cost', costInUsd(run.costUsd, locale)] as const]),
     ['Turns', count(run.turns)], ['Retries', count(run.retries)],
     ['Tool calls', count(run.toolCalls)], ['Failed tool calls', count(run.toolErrors)],
     ['Input', count(run.usage?.inputTokens)], ['Output', count(run.usage?.outputTokens)],

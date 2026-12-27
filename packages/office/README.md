@@ -260,6 +260,13 @@ none of it. `patchDocument` takes a fourth `report` callback for hosts that appl
 
 Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.
 
+For scanned PDF review, supply the page reader with the host's local OCR implementation. Call
+`pdf.find_text` with `includeOcr: true` and omit `query` to extract words from image-only pages.
+Each OCR word includes its one-based page, normalized top-left bounds, and confidence when
+the reader provides it. Pass `includeLines: false` when the review needs only text. Inspect
+`ocr-skipped` results to find pages that could not be read, including when no OCR reader
+is connected.
+
 The signing adapter accepts an injected draft repository and file library. The compatibility SQLite adapter reads the existing draft, appearance and audit tables. Use the same transaction for signed-copy metadata, chat links, the draft revision and its audit record. Use `bindPdfToolCommands` to publish agent-visible definitions through the existing Jini executor. The host transports user approvals and native renderer results. Theme the PDF page through `--jini-office-pdf-*` variables or provide your own stylesheet. The bundled defaults are available as the separate `@jini-ai/office/pdf/styles.css` import.
 
 ### Host limits
@@ -439,3 +446,38 @@ React). Pass the grid's `run` and only the actions the host can perform: `export
 
 A host with its own export button shows the `warnings` from `WorkbookPort.export`, or the grid's `exportWarnings()`. `sheet.export` is
 registered only when the tool host supplies `exportFile`. `sheet.remove_feature` and `sheet.trash` ask for delete approval.
+
+
+### Electron upgrade checks
+
+Build the Office package and run `tests/smoke-electron-capture.mjs` with the
+Electron binary pinned by the desktop host. Run it on a display or a virtual
+display in Cloud. The check starts Electron and verifies both an offscreen
+slide image and PDF output. Electron 44 and later require macOS 13 or later.
+
+Before landing an Electron upgrade in a desktop host, build the packaged
+application and smoke-test its launch in Cloud CI. The render check exercises
+the shared capture adapter. The packaged launch checks the host's own
+dependencies and runtime wiring.
+
+
+### Saved history retention preview
+
+`previewHistoryRetention` from the storage entry point reports candidates without modifying history.
+The suggested policy keeps every save for one day, then the last save per UTC day for 90 days.
+It also protects the newest 20 entries, named entries, and revisions explicitly protected by the
+host. Supply a policy to preview other retention windows. An entry without a reliable save time
+remains protected. New spreadsheet history entries record their save time.
+
+A host can use this preview when asking the owner to choose retention. The storage adapter does
+not apply the policy automatically.
+
+Hosts can register `historyRetentionDefinitions` under `historyRetentionNamespace`
+to record the owner's choice and expose it through their existing settings tools and
+revision log. Bind `historyRetentionConfirmation` to the agent settings write gate
+so changes require visible owner approval. The suggested policy starts disabled.
+
+The SQLite adapter exposes `pruneSqliteOfficeHistory` for a host to apply the selected
+policy to a document. Bind its approval callback to the owner's visible confirmation
+card and pass any live undo revisions as protected. A declined card leaves history
+intact. A document edit or changed history during review requires new approval.

@@ -402,7 +402,7 @@ interface HarnessOptions {
   reporter?: Pick<ErrorReporter, 'record'>;
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
   hostEnv?: NodeJS.ProcessEnv;
-  cliIsolation?: 'app' | 'inherit-user';
+  cliIsolation?: NonNullable<Parameters<typeof createAgentExecutor>[1]>['cliIsolation'];
   runtimeState?: AgentRuntimeScript['runtimeState'];
   delegatedResultCorrelation?: DelegatedResultCorrelation;
   stdoutJournalBlobs?: StdoutJournalBlobPort;
@@ -873,6 +873,28 @@ describe('AgentExecutor — pre-spawn failure paths never bare-throw', () => {
       failure: { code: 'AGENT_NOT_FOUND', vendorMessage: 'AgentExecutor: unknown agentId "nope"', runId: run.id },
       error: { code: 'AGENT_NOT_FOUND', message: 'AgentExecutor: unknown agentId "nope"' },
     });
+  });
+
+  it('records the original settings failure once and puts its reference on the error event', async () => {
+    const cause = new Error('settings store unavailable');
+    const requestId = 'ERR-AAAA-BBBB-CCCC-0001';
+    const record = vi.fn(() => ({ errorId: requestId }));
+    const { lifecycle, executor, spawnCalls } = createHarness({
+      reporter: { record },
+      cliIsolation: async () => { throw cause; },
+    });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
+
+    await expect(executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' }))
+      .rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED', cause, requestId });
+    expect(record).toHaveBeenCalledExactlyOnceWith({ error: cause, step: 'Start agent process', operation: 'agent-executor.start' });
+    expect(spawnCalls).toHaveLength(0);
+    const events = await collectEvents(lifecycle, run.id);
+    expect(events.map(event => event.kind).slice(-2)).toEqual(['error', 'end']);
+    expect(events.find(event => event.kind === 'error')?.payload).toMatchObject({
+      error: { requestId, code: 'AGENT_SPAWN_FAILED', message: 'CLI_ISOLATION_SETTING_READ_FAILED: Could not read personal CLI settings.' },
+    });
+    expect(JSON.stringify(events)).not.toContain(cause.message);
   });
 
   it('rejects with AGENT_RUNTIME_UNSUPPORTED for a def whose streamFormat has no implemented driver', async () => {

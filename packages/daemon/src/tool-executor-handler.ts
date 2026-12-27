@@ -216,7 +216,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       return settleOutput({ executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes });
     } catch (err) {
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
-      return failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { normalizationNotes, guidance });
+      return failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance });
     } finally {
       settled = true;
       timeout.stop();

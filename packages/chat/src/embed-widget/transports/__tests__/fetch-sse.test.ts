@@ -735,13 +735,17 @@ describe('mapping and setup failures', () => {
     let signal!: AbortSignal;
     let cancellations = 0;
     const controller = new AbortController();
+    const body = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(new TextEncoder().encode(sseFrame('end', {}))); },
+      cancel() {
+        cancellations += 1;
+        return new Promise<void>(() => {});
+      },
+    });
     const transport = createFetchSseTransport({ ...args(), frameMapper: ({ frame }) => mapJsonChatSseFrame({ frame, directiveEventName: 'page', streamError: 'stream failure' }),
       fetch: async (_url, init) => {
         signal = init.signal as AbortSignal;
-        return new Response(new ReadableStream<Uint8Array>({
-          start(c) { c.enqueue(new TextEncoder().encode(sseFrame('end', {}))); },
-          cancel() { cancellations += 1; },
-        }));
+        return new Response(body);
       } });
     const result = makeHandlers();
     await transport.startRun(baseInput([userMessage('hi')], controller.signal), result.handlers);
@@ -750,6 +754,7 @@ describe('mapping and setup failures', () => {
     controller.abort();
     assert.equal(signal.aborted, false, 'settled input subscriptions must be removed');
     assert.equal(cancellations, 1);
+    assert.equal(body.locked, false);
     assert.equal(result.doneCount(), 1);
   });
   it('telemetry failures cannot break a successful run', async () => {

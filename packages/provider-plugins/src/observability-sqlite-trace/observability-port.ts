@@ -1,3 +1,4 @@
+import { DEFAULT_REPEATED_QUERY_THRESHOLD } from './query-threshold.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
@@ -22,6 +23,8 @@ export interface SqliteTraceObservabilityOptions {
   /** 'all' keeps every parented query, plus standalone failures and slow queries. `'failed'` records only failed database queries; a number also records those slower than that many
    * milliseconds. The rest are never written. @default 'all' */
   readonly recordDbQueries?: 'all' | 'failed' | number | undefined;
+  /** Number of executions of a shape in one request before it is reported. @default 10 */
+  readonly repeatedQueryThreshold?: number | undefined;
   /** Keep redacted outbound exception messages when the store's error text policy allows them. */
   readonly recordOutboundFailureText?: boolean;
 }
@@ -36,11 +39,30 @@ export interface SqliteTraceObservabilityPort extends ObservabilityPort {
 
 type MintId = NonNullable<SqliteTraceObservabilityOptions['mintId']>;
 type SpanAttributes = {
-  kind: string; name: string; attributes?: OperationAttributes | undefined; detached?: boolean; traceparent?: string | undefined;
+  kind: string; name: string; attributes?: OperationAttributes | undefined; testRunName?: string | undefined; detached?: boolean; traceparent?: string | undefined;
 };
 type SpanOutcome = Omit<SpanEnd, 'spanId' | 'endedAt'>;
 /** Every query a request ran, kept ones and dropped ones alike. */
-type QueryTotals = { count: number; ms: number };
+type QueryTotals = { count: number; ms: number; shapes: Map<string, number> };
+const MAX_QUERY_SHAPES = 128;
+
+
+function countShape(shapes: Map<string, number>, shape: string | undefined): void {
+  // Only accept fingerprints and cap cardinality per request even when the caller supplies them.
+  if (shape === undefined || !/^[0-9a-f]{16}$/.test(shape)) return;
+  const previous = shapes.get(shape);
+  if (previous === undefined && shapes.size >= MAX_QUERY_SHAPES) return;
+  shapes.set(shape, (previous ?? 0) + 1);
+}
+
+function repeatedQueries(shapes: Map<string, number>, threshold: number): OperationAttributes {
+  const repeated = [...shapes.values()].filter(count => count >= threshold);
+  // The admission rules allow query measurements with a count suffix and reject text under those keys.
+  return repeated.length === 0 ? {} : {
+    'db.repeated_query_shape_count': repeated.length,
+    'db.max_query_shape_count': Math.max(...repeated),
+  };
+}
 type RequestScope = AsyncLocalStorage<QueryTotals>;
 type StartSpan = (required: SpanAttributes) => {
   ids: TraceIds;
@@ -86,23 +108,35 @@ function definedAttributes({ entries }: { readonly entries: Readonly<Record<stri
   return Object.fromEntries(Object.entries(entries).filter((entry): entry is [string, string | number] => entry[1] !== undefined));
 }
 
+/** The label stays local. Nested spans inherit it to preserve each measurement for the test. */
+type LocalTraceIds = TraceIds & { testRunName?: string | undefined };
+
+function localSpanOwner(active: LocalTraceIds | undefined, options: {
+  detached?: boolean | undefined; traceparent?: string | undefined; testRunName?: string | undefined;
+}) {
+  // An explicit owner or a whole-log cut must bypass ambient run attribution.
+  // A parent the caller named wins over the ambient one.
+  const parent = options.detached ? undefined : traceIdsFromTraceparent({ traceparent: options.traceparent }) ?? active;
+  // An explicit parent can name another trace. Only its own test label may follow it there.
+  const inherited = parent?.traceId === active?.traceId ? active?.testRunName : undefined;
+  return { parent, testName: options.testRunName ?? inherited };
+}
+
 function createSpanStarter({ store, now, mint, context }: {
-  store: SpanWriter; now: () => number; mint: MintId; context: AsyncLocalStorage<TraceIds>;
+  store: SpanWriter; now: () => number; mint: MintId; context: AsyncLocalStorage<LocalTraceIds>;
 }): StartSpan {
-  return ({ kind, name, attributes, detached, traceparent }) => {
-    // An explicit owner or a whole-log cut must bypass ambient run attribution.
-    // A parent the caller named wins over the ambient one.
-    const parent = detached ? undefined : traceIdsFromTraceparent({ traceparent }) ?? context.getStore();
-    const ids: TraceIds = {
+  return ({ kind, name, attributes, testRunName, detached, traceparent }) => {
+    const { parent, testName } = localSpanOwner(context.getStore(), { detached, traceparent, testRunName });
+    const ids: LocalTraceIds = {
       traceId: parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint }),
       spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }),
     };
     const startedAt = now();
-    store.recordSpan({ spanId: ids.spanId, traceId: ids.traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt, attributes });
+    store.recordSpan({ spanId: ids.spanId, traceId: ids.traceId, parentSpanId: parent?.spanId ?? null, kind, name, startedAt, attributes, testRunName: testName });
     let ended = false;
     return {
       ids,
-      run: work => context.run(ids, work),
+      run: work => context.run({ ...ids, testRunName: testName }, work),
       discardIfQuiet(outcome): boolean {
         // The flag is checked first so that other requests do not read the clock again.
         if (ended || outcome.quietWhenFast !== true || !leavesNoRecord({ outcome, durationMs: now() - startedAt })) return false;
@@ -160,25 +194,32 @@ function measuredByHost(attributes: RequestSpanAttributes | undefined): Operatio
   };
 }
 
-function requestTracking({ span, totals }: { span: StartSpan; totals: RequestScope }): ObservabilityPort['trackRequest'] {
-  return ({ method }, { requestId, traceparent } = {}) => {
-    const tracked = span({ kind: 'http.request', traceparent, name: method, attributes: definedAttributes({ entries: {
+function requestTracking({ span, totals, spans, threshold = DEFAULT_REPEATED_QUERY_THRESHOLD }: {
+  span: StartSpan; totals: RequestScope; spans: FoldingWriter; threshold?: number | undefined;
+}): ObservabilityPort['trackRequest'] {
+  return ({ method }, { requestId, traceparent, testRunName } = {}) => {
+    const tracked = span({ kind: 'http.request', traceparent, testRunName, name: method, attributes: definedAttributes({ entries: {
       'http.method': method, 'http.request_id': requestId,
     } }) });
-    const queries: QueryTotals = { count: 0, ms: 0 };
+    const queries: QueryTotals = { count: 0, ms: 0, shapes: new Map() };
     return {
       ...(requestId === undefined ? {} : { requestId }),
       // A second scope, so a query inside a nested operation still counts towards its request.
       run: work => tracked.run(() => totals.run(queries, work)),
       end: request => {
-        if (tracked.discardIfQuiet(request)) return;
+        const repeats = repeatedQueries(queries.shapes, threshold);
+        const hasRepeats = Object.keys(repeats).length > 0;
+        // Repeated fast queries are actionable even on a request that would otherwise be quiet.
+        if (testRunName === undefined && !hasRepeats && tracked.discardIfQuiet(request)) return;
+        // The folding writer must keep the affected request even during a burst of quick successes.
+        if (hasRepeats) spans.keep(tracked.ids);
         const { statusCode, routePattern, attributes } = request;
         const route = exportSafeRoute(routePattern.split(/[?#]/, 1)[0]);
         tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
           ...(route === undefined ? {} : { name: `${method} ${route}` }),
           attributes: { 'http.status_code': statusCode,
             ...(route === undefined ? {} : { 'http.route': route }),
-            'db.query_count': queries.count, 'db.query_time_ms': queries.ms, ...measuredByHost(attributes) } });
+            'db.query_count': queries.count, 'db.query_time_ms': queries.ms, ...measuredByHost(attributes), ...repeats } });
       },
     };
   };
@@ -200,16 +241,17 @@ function queryLabel(value: string | undefined): string | undefined {
 }
 
 /** Adds one query to the request it started in; the returned function counts it once. */
-function countQuery({ totals, now }: { totals: RequestScope; now: () => number }): () => void {
+function countQuery({ totals, now }: { totals: RequestScope; now: () => number }): (shape?: string) => void {
   const request = totals.getStore();
   if (!request) return () => {};
   const startedAt = now();
   let counted = false;
-  return () => {
+  return shape => {
     if (counted) return;
     counted = true;
     request.count += 1;
     request.ms += now() - startedAt;
+    countShape(request.shapes, shape);
   };
 }
 
@@ -221,8 +263,8 @@ function databaseTracking({ span, totals, now }: {
     const tracked = span({ kind: 'db.query', name: 'db', attributes: definedAttributes({ entries: { 'db.system': queryLabel(system) } }) });
     return {
       run: tracked.run,
-      end: ({ operation, table, error }) => {
-        count();
+      end: ({ operation, table, error, shape }) => {
+        count(shape);
         tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed: error !== undefined,
           // The query outcome may carry SQL, binds, or an error message that echoes SQL.
           attributes: { ...definedAttributes({ entries: { 'db.operation': queryLabel(operation), 'db.table': queryLabel(table) } }),
@@ -403,7 +445,7 @@ function safeTracker<Args extends unknown[], Tracker extends { end(outcome: neve
 export function createSqliteTraceObservabilityPort({ store }: { readonly store: SqliteTraceStore }, options: SqliteTraceObservabilityOptions = {}): SqliteTraceObservabilityPort {
   const now = options.now ?? Date.now;
   const mint = options.mintId ?? platformMint;
-  const context = new AsyncLocalStorage<TraceIds>();
+  const context = new AsyncLocalStorage<LocalTraceIds>();
   const spans = foldRepeatedSpans({ store,
     mintIds: () => ({ traceId: mintHex({ bytes: TRACE_ID_BYTES, mint }), spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }) }) });
   const span = createSpanStarter({ store: spans, now, mint, context });
@@ -415,11 +457,15 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const noop = createNoopObservabilityPort({});
   const finished = finishedRecording({ store: spans, mint, keepDbQuery: ({ failed, durationMs, parented }) => failed || durationMs > slowQueryThreshold({ recordDbQueries, parented }) });
   return {
-    activeTraceIds: () => context.getStore(),
+    activeTraceIds: () => {
+      const active = context.getStore();
+      // The public trace context can fan out to external exporters.
+      return active === undefined ? undefined : { traceId: active.traceId, spanId: active.spanId };
+    },
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},
-    trackRequest: safeTracker(requestTracking({ span, totals }), noop.trackRequest, store),
+    trackRequest: safeTracker(requestTracking({ span, totals, spans, threshold: options.repeatedQueryThreshold }), noop.trackRequest, store),
     trackDbQuery: safeTracker(databaseTracking({ span: dbSpan, totals, now }), noop.trackDbQuery, store),
     trackOutboundCall: safeTracker(outboundTracking({
       span, keepText: options.recordOutboundFailureText === true && store.errorText === 'redacted',

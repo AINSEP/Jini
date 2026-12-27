@@ -14,10 +14,10 @@ const rows = [
 ] satisfies Array<{ input: number; output: number | undefined; pricing: ModelPricing; cost: string | null }>;
 
 it.each(rows)('rounds total once or keeps unknown counts/rates unknown (%#)', async ({ input, output, pricing, cost }) => {
-  const trace = chatFinish + event({ choices: [], usage: { prompt_tokens: input, completion_tokens: output } }) + chatDone;
+  const trace = chatFinish + event({ choices: [], usage: { prompt_tokens: input, completion_tokens: output, total_tokens: 17 } }) + chatDone;
   const f = fixture({ binding: { pricing }, upstream: async () => nativeResponse(splitBytes(trace)) });
   await (await createModelBroker(f.ports, f.limits).handle(call())).text();
-  expect(f.rows[1]).toMatchObject({ kind: 'completion', costUsdMicros: cost });
+  expect(f.rows[1]).toMatchObject({ kind: 'completion', costUsdMicros: cost, usage: { totalTokens: 17 } });
 });
 
 it('keeps the intent rate snapshot despite a later host pricing refresh', async () => {

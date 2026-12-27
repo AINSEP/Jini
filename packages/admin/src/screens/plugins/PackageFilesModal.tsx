@@ -232,7 +232,7 @@ function PackageFileContent({
   hooks?: { useCodeWrap: typeof useCodeWrap };
 }) {
   const { wrap, toggleWrap } = hooks.useCodeWrap();
-  const hasContent = file.content !== null;
+  const hasContent = Boolean(file.content);
 
   return (
     <section className="jini-agent-plugin-source-content" aria-labelledby={headingId}>
@@ -244,13 +244,13 @@ function PackageFileContent({
           <CodeWrapToggle wrap={wrap} onToggle={toggleWrap} t={t} agentHandleId={`${agentHandleBase}-wrap-toggle`} />
         ) : null}
       </div>
-      <PackageFileBody file={file} wrap={wrap} />
+      <PackageFileBody file={file} wrap={wrap} t={t} />
     </section>
   );
 }
 
-function PackageFileBody({ file, wrap, useAdminKitHook = useAdminKit }: {
-  file: PackageFileView; wrap: boolean; useAdminKitHook?: typeof useAdminKit;
+function PackageFileBody({ file, wrap, t, useAdminKitHook = useAdminKit }: {
+  file: PackageFileView; wrap: boolean; t: Translate; useAdminKitHook?: typeof useAdminKit;
 }) {
   const highlighter = useAdminKitHook().codeHighlighter;
   if (file.content === null) {
@@ -260,6 +260,8 @@ function PackageFileBody({ file, wrap, useAdminKitHook = useAdminKit }: {
       </p>
     );
   }
+  // An empty string is a successfully loaded file with no lines to display.
+  if (file.content === "") return <p className="notice" role="status">{t("This file is empty.")}</p>;
   return <CodeWithLines text={file.content} wrap={wrap} language={packageFileLanguage({ path: file.relativePath })} highlighter={highlighter} />;
 }
 

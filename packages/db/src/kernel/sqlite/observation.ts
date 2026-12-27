@@ -2,7 +2,7 @@
  * reaches everyone already holding that kernel. */
 import { isNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import {
-  isObservedSqlite, sqliteQueryLabel, sqliteQueryObserver, observeSqliteRows,
+  isObservedSqlite, sqliteObservedQueryLabel, sqliteQueryObserver, observeSqliteRows,
   type NativeSqliteObservability, type SqliteClient, type SqliteQueryObserver,
 } from "@jini-ai/core/contracts/storage";
 import type { SqliteStatement } from "kysely";
@@ -50,7 +50,7 @@ export function timedSqliteStatement(
 ): SqliteStatement {
   const { observe, tables, port } = observation;
   if (!observe || !port || isObservedSqlite({ db: client })) return statement;
-  const label = sqliteQueryLabel({ source, tables });
+  const label = sqliteObservedQueryLabel({ source, tables });
   return {
     reader: statement.reader,
     all: parameters => observe({ label, work: () => statement.all(parameters) }),

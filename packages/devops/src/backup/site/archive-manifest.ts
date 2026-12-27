@@ -1,3 +1,4 @@
+import { isSiteCopyId } from "./site-copy-id.js";
 import { SiteShareRefusal, archiveRefusalName } from "./share-refusal.js";
 import { SHARED_PLUGIN_MEMORY } from "./share-file-policy.js";
 import { isStaticSitePath, type StaticSiteMetadata } from "./static-copy.js";
@@ -33,7 +34,7 @@ export interface ArchiveManifest<TScopes extends object = Record<string, boolean
   readonly formatVersion: 2;
   readonly profile: "share";
   readonly schema: ArchiveSchemaIdentity;
-  readonly site: { readonly name: string };
+  readonly site: { readonly name: string; readonly copyId?: string | undefined };
   readonly scopes: TScopes;
   readonly media: readonly ArchiveMedia[];
   readonly plugins: readonly ArchivePlugin[];
@@ -80,7 +81,7 @@ export function createArchiveManifestCodec<TScopes extends object = Record<strin
 // The manifest is untrusted JSON of any shape; each predicate reads it exactly as the archive gave it.
 function validateManifest({ manifest: m, schema, deps }: { manifest: any; schema: ArchiveSchemaIdentity; deps: ArchiveManifestDeps }): void {
   validateIdentity({ manifest: m });
-  validateSiteName({ name: m.site?.name });
+  validateSite({ name: m.site?.name, copyId: m.site?.copyId });
   if (!["database", "media", "themes", "plugins", "settings"].every(scope => m.scopes?.[scope] === true)) invalid();
   if (!Array.isArray(m.files) || m.files.length + 1 > deps.limits.maxFiles) invalid();
   const files = validateFiles({ files: m.files, deps });
@@ -145,8 +146,10 @@ function validatePluginPackage({ row, files }: { row: any; files: Map<string, Ar
   if (![...files.keys()].some(path => path.startsWith(root))) invalid();
 }
 
-function validateSiteName(required: { name: unknown }): void {
+function validateSite(required: { name: unknown; copyId: unknown }): void {
   if (typeof required.name !== "string" || !required.name.trim() || required.name.length > 200) invalid();
+  // Older archives predate copy identity. A declared value must have canonical UUID form.
+  if (required.copyId !== undefined && !isSiteCopyId(required.copyId)) invalid();
 }
 function validMediaIdentity({ row, ids }: { row: any; ids: ReadonlySet<string> }): boolean {
   return typeof row?.id === "string" && Boolean(row.id) && !ids.has(row.id) && typeof row.slug === "string";

@@ -1,3 +1,4 @@
+import { SQLITE_ROUTINE_REPORTED_MATCHES_SCHEMA } from '../sql/migrations/0005_jini_routine_reported_matches.js';
 import { SQLITE_ROUTINE_AHEAD_SCHEMA } from '../sql/migrations/0004_jini_routine_ahead.js';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +29,7 @@ function fixture() {
   db.exec(SQLITE_ROUTINE_CREATOR_KIND_SCHEMA);
   db.exec(SQLITE_ROUTINE_JOBS_SCHEMA);
   db.exec(SQLITE_ROUTINE_AHEAD_SCHEMA);
+  db.exec(SQLITE_ROUTINE_REPORTED_MATCHES_SCHEMA);
   db.exec(`CREATE TABLE ${JINI_ROUTINES_LEDGER_TABLE} (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`);
   for (const step of JINI_ROUTINES_MIGRATIONS) db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run(step.id, step.checksum);
   const { store, persistence } = createSqliteRoutineStore({ db, scope: 'test' });
@@ -324,4 +326,37 @@ it('hands the lease to a newer build before a due slot without duplicate deliver
   expect(upgraded.leaseState()).toBe('owner');
   expect(deliver).toHaveBeenCalledTimes(1);
   expect((await f.store.listRuns({ routineId: routine.id })).items).toHaveLength(1);
+});
+
+it('notifies only for new match keys across scheduler restarts and keeps failure notices', async () => {
+  const f = fixture();
+  const job = await f.create('match');
+  await f.store.update({ id: job.id, patch: {
+    schedule: { kind: 'hourly', minute: 1 },
+    delivery: { channels: ['desktop'], severity: 'normal', notify: 'new-match' },
+  } });
+  const a = { key: 'a', title: 'First result' };
+  const b = { key: 'b', title: 'Second result' };
+  const outcomes: import('../handlers.js').RoutineJobOutcome[] = [
+    { status: 'succeeded', matches: [a, a] },
+    { status: 'succeeded', matches: [a] },
+    { status: 'failed', matches: [b], notify: { text: 'Run failed' } },
+    { status: 'succeeded', matches: [b, a] },
+  ];
+  const deliver = vi.fn<RoutineDeliveryPort['deliver']>(() => ({ ref: 'notice' }));
+  const handlers = [handler('match', () => ({ completion: Promise.resolve(outcomes.shift()!) }))];
+  const first = await f.start(handlers, { deliver });
+  await vi.advanceTimersByTimeAsync(at - boot);
+  expect(deliver.mock.calls.map(([notice]) => notice.items)).toEqual([[{ title: 'First result' }]]);
+  first.stop({});
+  await f.start(handlers, { deliver });
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  expect(deliver).toHaveBeenCalledTimes(1);
+  expect(await f.store.getLatestRun({ routineId: job.id })).toMatchObject({ status: 'succeeded' });
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  expect(deliver.mock.calls[1]?.[0].text).toBe('Run failed');
+  expect(f.persistence.readReportedMatches?.({ routineId: job.id })).toEqual(['a']);
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  expect(deliver.mock.calls[2]?.[0].items).toEqual([{ title: 'Second result' }]);
+  expect(f.persistence.readReportedMatches?.({ routineId: job.id })).toEqual(['a', 'b']);
 });

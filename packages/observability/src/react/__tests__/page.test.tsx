@@ -28,6 +28,17 @@ describe('ObservabilityPage', () => {
     expect(await screen.findByText('No browser errors in this time range.')).toBeDefined();
   });
 
+  it('shows local product counts through the observability client', async () => {
+    const rows = [{ name: 'panel_opened', count: 7, firstSeenAt: 1_000, lastSeenAt: 2_000, sampled: false }];
+    const fetch = vi.fn(async () => Response.json({ rows, truncated: false, recording: true }));
+    const data = createObservabilityClient({ fetch, baseUrl: '/observability' }, { reads: ['readProductUsage'] });
+    render(<ObservabilityPage data={data} defaultRange="all" />);
+    expect(tab('Product usage')).not.toBeNull();
+    expect(await screen.findByText('panel_opened')).toBeDefined();
+    expect(screen.getByText('7')).toBeDefined();
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/observability\/product-usage\?since=/), expect.any(Object));
+  });
+
   it('describes a built-in tab without changing its label', async () => {
     const description = 'Investigate recorded errors and crashes.';
     const translate = (key: string) => key === description ? 'Inspect saved failures.' : key;
@@ -60,6 +71,16 @@ describe('ObservabilityPage', () => {
     expect(names(container)).toEqual(['many', 'few']);
     fireEvent.click(heading);
     expect(names(container)).toEqual(['few', 'many']);
+  });
+
+  it('shows known AI costs only when the reader supplies them', async () => {
+    const { rerender } = render(<ObservabilityPage locale="en-US" data={{ readAiTotals: answer([totals('model', 30)]) }} />);
+    await screen.findByText('model');
+    expect(screen.queryByRole('button', { name: 'Known cost' })).toBeNull();
+    rerender(<ObservabilityPage key="costs" locale="en-US"
+      data={{ readAiTotals: answer([{ ...totals('model', 30), costUsd: 0.0123 }]) }} />);
+    expect(await screen.findByRole('button', { name: 'Known cost' })).toBeDefined();
+    expect(screen.getByText('$0.0123')).toBeDefined();
   });
 
   it('gives no slow-end figure for fewer than 20 runs', async () => {
@@ -473,4 +494,26 @@ it('uses the public page hooks even if extra props are passed', () => {
   const extras = { useAddressHook: injected, useScopeHook: injected };
   render(<ObservabilityPage data={{}} {...extras} />);
   expect(injected).not.toHaveBeenCalled();
+});
+
+it('compares releases on the page and can save the selected baseline', async () => {
+  const timing = { kind: 'operation', name: 'load', count: 30, failed: 0, p95Ms: 20 };
+  const baseline = { since: 100, until: 200, timingCount: 30, errorCount: 0, timings: [timing], errors: [], truncated: false };
+  const after = { ...timing, p95Ms: 40 };
+  const readVersionComparison = vi.fn(async () => ({
+    baseline, candidate: { ...baseline, timings: [after] }, baselineSavedAt: null,
+    minCount: 20, slowdowns: [{ baseline: timing, candidate: after }], newErrors: [],
+  }));
+  const saveVersionBaseline = vi.fn(async () => ({ savedAt: 200 }));
+  render(<ObservabilityPage data={{ readVersionComparison, saveVersionBaseline }} defaultTab="comparison" />);
+  fireEvent.change(screen.getByLabelText('Baseline'), { target: { value: '1.0' } });
+  fireEvent.change(screen.getByLabelText('Candidate'), { target: { value: '1.1' } });
+  fireEvent.click(screen.getByRole('button', { name: /^Compare$/ }));
+  expect(await screen.findByText('operation · load · P95 20 → 40 ms (30 → 30)')).toBeDefined();
+  expect(readVersionComparison).toHaveBeenCalledWith(expect.objectContaining({
+    releaseKind: 'version', baseline: '1.0', candidate: '1.1', minCount: 20,
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save or replace baseline' }));
+  expect(await screen.findByText('Baseline saved')).toBeDefined();
+  expect(saveVersionBaseline).toHaveBeenCalledWith(expect.objectContaining({ releaseKind: 'version', baseline: '1.0' }));
 });

@@ -122,6 +122,7 @@ test("the other moved maps keep their ids and approval classes", () => {
   ]);
   assert.deepEqual(approvalsOf(observability), [
     "observability_run_self_test edit/direct",
+    "observability_compare_versions read/direct",
     "observability_read_timings read/direct",
     "observability_read_slowest read/direct",
     "observability_clear_trace delete/policy",
@@ -161,7 +162,7 @@ test("the other moved maps keep their ids and approval classes", () => {
 
 test("projected together, the moved maps gate exactly the plan/policy tools and one secret form", () => {
   const projected = projectToolMetadata<ToolApprovalPolicy>({ domains });
-  assert.equal(Object.keys(projected.byId).length, 91);
+  assert.equal(Object.keys(projected.byId).length, 92);
   assert.deepEqual([...projected.policyConfirmationIds].sort(), [
     "files_copy",
     "identity_policy_delete",

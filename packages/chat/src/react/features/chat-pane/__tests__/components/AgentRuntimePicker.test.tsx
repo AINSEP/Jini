@@ -64,6 +64,16 @@ function PickerHarness({
 }
 
 describe('AgentRuntimePicker', () => {
+  it('mounts the runtime popover in the host column', async () => {
+    const { container: column } = render(<div />);
+    render(<AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={vi.fn()}
+      popoverContainer={column} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+
+    expect(within(column).getByRole('dialog', { name: 'Choose agent' })).toBeInTheDocument();
+  });
+
   it('lists a runtime with a retired reason as a disabled choice', async () => {
     render(<AgentRuntimePicker agents={[...agents, { id: 'old', name: 'Old CLI', retiredReason: 'No longer maintained' }]}
       value={{ agentId: 'codex' }} onChange={vi.fn()} />);

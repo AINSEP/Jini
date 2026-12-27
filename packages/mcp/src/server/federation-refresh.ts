@@ -4,6 +4,8 @@
  * tools its run may call and reports each change. The answer only drives `tools/list`; describing
  * and calling a tool stay behind the daemon's own checks.
  */
+import { bestEffort } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { readJsonWithLimit } from './daemon-client.js';
 
@@ -12,6 +14,7 @@ const RUN_FEDERATED_TOOLS_PATH = '/api/run-tools/federated';
 const POLL_MS = 3000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_LIST_BYTES = 1024 * 1024;
+const logger = createConsoleLogger({ prefix: '[federation]' });
 /** The credential or the route is gone for good, so asking again cannot help. */
 const FINAL_STATUSES: ReadonlySet<number> = new Set([401, 403, 404]);
 
@@ -48,8 +51,9 @@ export function pollRunFederatedIds(required: PollRequired, { intervalMs = POLL_
         const next = JSON.stringify([...answer].sort());
         // Only record applied snapshots so a descriptor or notification failure retries.
         if (next !== known && await refresh(answer) !== false) known = next;
-      } catch {
+      } catch (error) {
         // A dropped request or notification must not end the run's updates; the next tick retries.
+        if (!signal.aborted) logger.warn({ message: 'Federated tool refresh failed; retrying if active.' }, { error });
       } finally {
         if (final || signal.aborted) signal.removeEventListener('abort', stop);
         else schedule();
@@ -73,6 +77,6 @@ async function readIds({ resolveBaseUrl, headers, fetchImpl }: PollRequired, sig
     return Array.isArray(toolIds) && toolIds.every((id): id is string => typeof id === 'string') ? toolIds : undefined;
   } finally {
     // Error statuses and oversized lists can leave unread bytes on the connection.
-    void response.body?.cancel().catch(() => undefined);
+    void bestEffort({ work: () => response.body?.cancel(), step: 'Close the federated tool list response', logger });
   }
 }

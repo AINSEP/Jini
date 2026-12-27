@@ -13,6 +13,7 @@ export interface AiTraceRowSettings {
   homeDir?: string | undefined;
   capture: AiContentCapture;
   errorText: TraceErrorText;
+  recordAiCost?: boolean;
 }
 
 /** Time columns are integers in a strict table, and a host's clock may give fractions. */
@@ -101,6 +102,18 @@ const UNREPORTED_USAGE: AiTokenUsage = {
   inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null,
 };
 
+function finiteCost(value: number | null): number | null {
+  // SQLite can store infinite values, which cannot round-trip over the read API.
+  return value !== null && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function turnCost(event: AiTraceModelTurn, settings: AiTraceRowSettings) {
+  // The default policy leaves legacy cost columns untouched.
+  if (!settings.recordAiCost) return {};
+  const cost = finiteCost(event.costUsd);
+  return { cost_usd: cost, cost_source: cost === null ? null : event.costSource };
+}
+
 function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   const output = captured({ value: event.output, settings });
@@ -114,6 +127,7 @@ function modelTurn({ event, settings }: { event: AiTraceModelTurn; settings: AiT
     input_tokens: usage.inputTokens, output_tokens: usage.outputTokens,
     cache_read_tokens: usage.cacheReadTokens, cache_write_tokens: usage.cacheWriteTokens,
     reasoning_tokens: usage.reasoningTokens, total_tokens: usage.totalTokens ?? null,
+    ...turnCost(event, settings),
     ttft_ms: whole(event.ttftMs), first_event_ms: whole(event.firstEventMs ?? null), stop_reason: event.stopReason === null ? null : mask({ text: event.stopReason, secrets: settings.secrets }),
     error_message: messageText({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
     diagnostic_message: diagnosticMessage({ message: event.error, isOutput: event.errorIsOutput, label: 'model_error', settings }),
@@ -178,6 +192,8 @@ function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: A
     error_code: errorCode({ code: event.error?.code, settings }),
     turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
     input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens,
+    // A fresh run policy cannot erase cost fields already written by another enabled writer.
+    ...(settings.recordAiCost ? { cost_usd: finiteCost(event.totals.costUsd) } : {}),
   } });
 }
 

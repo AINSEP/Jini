@@ -3,12 +3,14 @@
  * stores and readers fit as they are: every new member is optional. */
 import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
 import type {
-  LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
+  LocalTraceOpenOptions, ObservabilityPort, ProductAnalyticsPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from '../observability.js';
+import type { ObservabilityBaselineWriter, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
+import type { TestRunEvidence, TestRunQuery } from './test-run-evidence.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
-  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ProcessMemoryRow, ResourceSampleRow, ResourceSeriesRow,
+  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ProcessMemoryRow, ProductUsageRow, ResourceSampleRow, ResourceSeriesRow,
   RunawayWarningRow,
 } from './rows.js';
 import type { JobRunState, ObservabilityProcessRole, ObservabilitySignalSink } from './signals.js';
@@ -99,6 +101,8 @@ export type ObservabilityRead<Query, Row> = (query?: Query) => Promise<Observabi
  * A read that refuses the caller's query throws an error with the code `observability_invalid_query`,
  * which the routes answer as a bad request. */
 export interface ObservabilityReader extends TraceTimingsReader {
+  readonly readTestRun?: (query: TestRunQuery) => Promise<TestRunEvidence>;
+  readonly readVersionComparison?: (query: VersionComparisonQuery) => Promise<VersionComparison>;
   readonly readAiRuns?: ObservabilityRead<AiRunsQuery, AiRunRow>;
   readonly readAiTotals?: ObservabilityRead<AiRunsQuery, AiTotalsRow>;
   readonly readErrorGroups?: ObservabilityRead<ErrorGroupsQuery, ErrorGroupRow>;
@@ -119,6 +123,7 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readJobs?: ObservabilityRead<JobsQuery, JobRunRow>;
   /** The backlog. Never count `readJobs` rows for it. */
   readonly readJobTotals?: (query?: JobTotalsQuery) => Promise<JobTotals>;
+  readonly readProductUsage?: ObservabilityRead<ObservabilityQuery, ProductUsageRow>;
   readonly readStartupSteps?: ObservabilityRead<StartupStepsQuery, AppStartupStepRow>;
   readonly readPagePaints?: ObservabilityRead<ObservabilityQuery, PagePaintRow>;
   /** Page speed per page. Never work it out from `readPagePaints` rows, which a row limit cuts. */
@@ -129,6 +134,8 @@ export interface ObservabilityReader extends TraceTimingsReader {
 export interface ObservabilityStore {
   readonly observability: ObservabilityPort;
   readonly aiTraceSink: AiTraceSink;
+  /** Optional local storage of anonymous product events. */
+  readonly productAnalytics?: ProductAnalyticsPort;
   /** Absent on a store that keeps none of the new signals. */
   readonly signals?: ObservabilitySignalSink;
   /** Absent on a store that cannot save a crash before returning. Today's stores cannot. */
@@ -137,7 +144,7 @@ export interface ObservabilityStore {
    * which would be counted twice. */
   readonly samplesResources?: boolean;
   /** Absent on a store that can only write. Named as the local trace store names it. */
-  readonly timings?: ObservabilityReader;
+  readonly timings?: ObservabilityReader & Partial<ObservabilityBaselineWriter>;
   /** `{}` clears everything. */
   readonly clear?: (request: TraceClearRequest) => Promise<TraceClearResult>;
   /** What the store really does with error text. Absent on a store written before the option, which

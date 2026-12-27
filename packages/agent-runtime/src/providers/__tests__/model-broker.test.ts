@@ -20,24 +20,24 @@ const googleEvents = [
   event({ candidates: [{ index: 0, content: { parts: [{ functionCall: { name: 'search', args: { q: '雪' } } }] } }],
     usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 1 } }),
   event({ candidates: [{ index: 0, finishReason: 'STOP' }] }),
-  event({ usageMetadata: { promptTokenCount: 10, cachedContentTokenCount: 2, candidatesTokenCount: 3, thoughtsTokenCount: 2 } }),
+  event({ usageMetadata: { promptTokenCount: 10, cachedContentTokenCount: 2, candidatesTokenCount: 3, thoughtsTokenCount: 2, totalTokenCount: 17 } }),
 ].join('').replaceAll('\n', '\r\n');
 const openaiEvents = chatTool + chatFinish + event({ choices: [], usage: {
   prompt_tokens: 10, prompt_tokens_details: { cached_tokens: 2 }, completion_tokens: 3,
-  completion_tokens_details: { reasoning_tokens: 2 },
+  completion_tokens_details: { reasoning_tokens: 2 }, total_tokens: 14,
 } }) + chatDone;
 
 const cases = [
   { protocol: 'anthropic', suffix: '/v1/messages', path: '/v1/messages', key: 'x-api-key', value: secret,
-    body: anthropicBody, wire: anthropicEvents, cost: '32' },
+    body: anthropicBody, wire: anthropicEvents, totalTokens: null, cost: '32' },
   { protocol: 'openai', suffix: '/chat/completions', path: '/v1/chat/completions', key: 'authorization', value: 'Bearer ' + secret,
-    body: chatBody, wire: openaiEvents, cost: '26' },
+    body: chatBody, wire: openaiEvents, totalTokens: 14, cost: '26' },
   { protocol: 'google', suffix: '/v1beta/models/bound-model:streamGenerateContent', path: '/v1beta/models/bound-model:streamGenerateContent?alt=sse',
-    key: 'x-goog-api-key', value: secret, body: googleBody, wire: googleEvents, cost: '32' },
-] satisfies Array<{ protocol: NativeModelProtocol; suffix: string; path: string; key: string; value: string; body: unknown; wire: string; cost: string }>;
+    key: 'x-goog-api-key', value: secret, body: googleBody, wire: googleEvents, totalTokens: 17, cost: '32' },
+] satisfies Array<{ protocol: NativeModelProtocol; suffix: string; path: string; key: string; value: string; body: unknown; wire: string; totalTokens: number | null; cost: string }>;
 
 describe('native model broker', () => {
-  it.each(cases)('passes $protocol wire events unchanged and prices native evidence', async ({ protocol, suffix, path, key, value, body, wire, cost }) => {
+  it.each(cases)('passes $protocol wire events unchanged and prices native evidence', async ({ protocol, suffix, path, key, value, body, wire, totalTokens, cost }) => {
     const f = fixture({ binding: { protocol }, upstream: async () => nativeResponse(splitBytes(wire)) });
     const response = await createModelBroker(f.ports, f.limits).handle(call(body, { suffix }));
     expect(response.status).toBe(200);
@@ -47,7 +47,7 @@ describe('native model broker', () => {
       init: { method: 'POST', redirect: 'error', headers: { [key]: value } } });
     expect(f.sent[0]?.init.headers['x-extra']).toBeUndefined();
     expect(JSON.parse(f.sent[0]!.init.body)).toEqual(body);
-    expect(f.rows[1]).toMatchObject({ scope: 'host/tenant/1', requestId: 'server-id', kind: 'completion', costUsdMicros: cost });
+    expect(f.rows[1]).toMatchObject({ scope: 'host/tenant/1', requestId: 'server-id', kind: 'completion', costUsdMicros: cost, usage: { totalTokens } });
   });
 
   it('holds the finish frame and usage trailer until the completion is durable', async () => {

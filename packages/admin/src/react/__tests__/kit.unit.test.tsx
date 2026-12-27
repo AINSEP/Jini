@@ -3,7 +3,7 @@ import { createRef, forwardRef, memo, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AdminKitProvider, AdminScreenKitProvider, useAdminKit, SearchableModelSelect, SeeMore, Button, Icon, InfoTip, TabBar, type AdminKitChat, type InfoTipProps, type KitIconName, useAdminKitValues, useAdminThemeKit, useChatT, useDirtyGuard, useFetchQuery, useMediaProviderRules, useT } from '../kit.js';
 import {
-  CodeWithLines, CodeWrapToggle, FileDropzone, I18nProvider, PreviewModalShell, RemixIcon, SettingsDialogShell, Toast,
+  HtmlEditor, CodeWithLines, CodeWrapToggle, FileDropzone, I18nProvider, PreviewModalShell, RemixIcon, SettingsDialogShell, Toast,
   useAdminKitChatValues, useAdminKitChatRunValues, useAgentPluginFileTree, useCodeWrap, useFabPosition, useInfoTip, useSerialWrites, useTabBarKeyboard,
   ChatSettingsSegmented, ConversationList, McpUiSurfaceCard, type AdminKit, type AdminKitHooks, type AdminKitValues, type ChatPaneAgent, type FabPositionInput,
 } from '../kit.js';
@@ -52,6 +52,16 @@ describe('admin kit contract', () => {
     const ref = createRef<HTMLButtonElement>();
     renderWithAdminKit(<Button ref={ref}>Wrapped button</Button>, { kit });
     expect(ref.current).toBe(screen.getByRole('button', { name: 'Wrapped button' }));
+  });
+
+  it('mounts a kit without a visual HTML editor and explains the unavailable surface', () => {
+    const base = fakeAdminKit();
+    const { HtmlEditor: _editor, ...components } = base.components;
+    const kit = { ...base, components } satisfies AdminKitInput;
+    const translate = vi.fn(() => 'No visual editor');
+    render(<AdminKitProvider kit={kit}><HtmlEditor html="<p>Draft</p>" onChange={vi.fn()} translate={translate} /></AdminKitProvider>);
+    expect(screen.getByRole('status')).toHaveTextContent('No visual editor');
+    expect(translate.mock.calls).toEqual([['Visual HTML editing is unavailable.']]);
   });
 
   it('opens the real confirmation dialog with all three built-in hooks', async () => {

@@ -8,9 +8,14 @@ test("loaded identity survives a new slug; untouched keys stay omitted and expli
   const original: PostFormState = { title: "Title", slug: "old-slug", status: "draft", bodyJson: {}, templateChoice: "", overridesThemePage: null, publishAt: "2030-01-01T00:00:00Z", featuredMediaId: "media", author: "Credit", showAuthor: true, hideCoverImageInBody: true };
   const working = { ...original, bodyJson: {}, slug: "renamed-slug", followsTitle: false };
   const unchanged = buildPostUpdatePatch({ working, original, expectedVersion: undefined });
-  for (const key of ["publishAt", "featuredMediaId", "author", "showAuthor", "hideCoverImageInBody"]) expect(Object.hasOwn(unchanged, key)).toBe(false);
+  for (const key of ["publishAt", "featuredMediaId", "featured", "author", "showAuthor", "hideCoverImageInBody"]) expect(Object.hasOwn(unchanged, key)).toBe(false);
   expect(Object.hasOwn(unchanged, "expectedVersion")).toBe(true);
   expect(unchanged.templateChoice).toBe("");
+  const featured = { ...working, featured: true };
+  expect(buildPostUpdatePatch({ working: featured, original, expectedVersion: 4 })).toHaveProperty("featured", true);
+  expect(buildPostUpdatePatch({ working: { ...working, featured: false }, original: featured, expectedVersion: 5 }))
+    .toHaveProperty("featured", false);
+  expect(buildPostUpdatePatch({ working: featured, original: featured, expectedVersion: 5 })).not.toHaveProperty("featured");
   expect(buildPostUpdatePatch({ working: { ...working, publishAt: null, featuredMediaId: null, author: "", showAuthor: false, hideCoverImageInBody: false }, original, expectedVersion: 4 })).toMatchObject({ expectedVersion: 4, publishAt: null, featuredMediaId: null, author: null, showAuthor: false, hideCoverImageInBody: false });
 });
 
@@ -19,6 +24,7 @@ test("saved row values preserve an explicit cover choice and normalize omitted b
     .toEqual({ slug: "latest", author: "", showAuthor: false, hideCoverImageInBody: false });
   expect(savedPostFields({ saved: { slug: "latest", author: "A. Writer", showAuthor: true } }))
     .toEqual({ slug: "latest", author: "A. Writer", showAuthor: true, hideCoverImageInBody: true });
+  expect(savedPostFields({ saved: { slug: "latest", featured: false } })).toHaveProperty("featured", false);
 });
 
 test("save reconciliation retains publication history across a draft return", () => {

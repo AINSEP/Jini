@@ -10,4 +10,4 @@ export type * from "./storage/sqlite-compaction.js";
 
 export { observeNativeSqlite, isObservedSqlite, sqliteQueryObserver, observeSqliteRows, type NativeSqliteObservability,
   type SqliteQueryObserver } from "./storage/sqlite-observability.js";
-export { sqliteQueryLabel, type SqliteQueryLabel } from "./storage/sqlite-query-label.js";
+export { sqliteQueryLabel, sqliteObservedQueryLabel, type SqliteQueryLabel } from "./storage/sqlite-query-label.js";

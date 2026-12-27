@@ -18,7 +18,7 @@ function itemFrame(type: string, { item }: Frame, streamed: ReadonlySet<unknown>
 function completedFrame(usage: CodexReplyUsage | undefined): Frame {
   const sum = usage?.sum ?? {};
   return { type: 'turn.completed', last_call_input_tokens: usage?.lastCallInputTokens, usage: {
-    input_tokens: sum.inputTokens, output_tokens: sum.outputTokens,
+    input_tokens: sum.inputTokens, output_tokens: sum.outputTokens, total_tokens: sum.totalTokens,
     cached_input_tokens: sum.cachedInputTokens, reasoning_output_tokens: sum.reasoningOutputTokens,
   } };
 }

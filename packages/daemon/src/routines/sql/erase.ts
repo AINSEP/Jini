@@ -16,9 +16,9 @@ function prepareEraseStatements({ db }: { db: SqliteDb }) {
       WHERE scope=? AND id=? AND (summary IS NOT NULL OR error IS NOT NULL)`),
     // Job input, grants, delivery metadata, anchors and warnings are host text too; a deleted routine never reads them.
     routine: db.prepare<[string, string]>(`UPDATE jini_routines SET name='',prompt='',job_json=NULL,delivery_json=NULL,grants_json=NULL,
-      anchor_json=NULL,import_issue=NULL,context=json_remove(context,'$.routineWarnings') WHERE scope=? AND id=?
+      anchor_json=NULL,import_issue=NULL,reported_match_keys=NULL,context=json_remove(context,'$.routineWarnings') WHERE scope=? AND id=?
       AND deleted_at IS NOT NULL AND (name<>'' OR prompt<>'' OR job_json IS NOT NULL OR delivery_json IS NOT NULL
-      OR grants_json IS NOT NULL OR anchor_json IS NOT NULL OR import_issue IS NOT NULL
+      OR grants_json IS NOT NULL OR anchor_json IS NOT NULL OR import_issue IS NOT NULL OR reported_match_keys IS NOT NULL
       OR json_type(context,'$.routineWarnings') IS NOT NULL)`),
     notices: db.prepare<[string, string]>('DELETE FROM jini_routine_ahead WHERE scope=? AND routine_id=?'),
   };

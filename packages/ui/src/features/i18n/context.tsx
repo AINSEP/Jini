@@ -17,7 +17,7 @@ import {
   useContext,
   type ReactNode,
 } from 'react';
-import type { Locale, TranslationDict, TranslationVars } from './types.js';
+import type { Locale, LocaleDictionaryLoaders, TranslationDict, TranslationVars } from './types.js';
 import {
   detectInitialLocale,
   resolveSystemLocale,
@@ -46,6 +46,8 @@ export interface I18nProviderProps<D extends TranslationDict = TranslationDict> 
    *  copy; omit entirely to run in passthrough mode (`t(key)` returns
    *  `key`). */
   dictionaries?: Partial<Record<Locale, D>>;
+  /** Optional per-language chunks. The active language and fallback are loaded on demand. */
+  dictionaryLoaders?: LocaleDictionaryLoaders<D>;
   /** Locale used when nothing else resolves, and as the last-resort
    *  dictionary lookup when a key is missing from the active locale.
    *  Defaults to `'en'`. */
@@ -108,6 +110,7 @@ export interface I18nProviderProps<D extends TranslationDict = TranslationDict> 
  */
 export function I18nProvider<D extends TranslationDict = TranslationDict>({
   dictionaries,
+  dictionaryLoaders,
   fallbackLocale = 'en',
   initialLocale,
   rtlLocales = DEFAULT_RTL_LOCALES,
@@ -116,7 +119,7 @@ export function I18nProvider<D extends TranslationDict = TranslationDict>({
   syncDocumentAttributes = true,
   children, useI18nProviderHook = useI18nProvider,
 }: I18nProviderProps<D> & { useI18nProviderHook?: typeof useI18nProvider }) {
-  const value = useI18nProviderHook({ dictionaries, fallbackLocale, initialLocale, rtlLocales, detectSystemLocale, persistence, syncDocumentAttributes });
+  const value = useI18nProviderHook({ dictionaries, dictionaryLoaders, fallbackLocale, initialLocale, rtlLocales, detectSystemLocale, persistence, syncDocumentAttributes });
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

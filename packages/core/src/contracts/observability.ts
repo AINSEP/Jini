@@ -11,7 +11,30 @@ import type { AiTraceSink } from './ai-trace/types.js';
  * watcher. Inputs carry ids and fixed labels only; adapters own redaction of anything raw.
  */
 export interface RequestTrackingInput { method: string; path: string; }
-export interface RequestTrackingOptions { requestId?: string; /** The caller's W3C parent, when the request carried one. */ traceparent?: string; }
+export interface RequestTrackingOptions {
+ requestId?: string;
+ /** The caller's W3C parent, when the request carried one. */
+ traceparent?: string;
+ /** A fixed test label forwarded only by a host that enables test-run correlation. */
+ testRunName?: string;
+}
+export const TEST_RUN_NAME_HEADER = 'x-observability-test-name';
+
+export function validTestRunName(value: unknown): value is string {
+ return typeof value === 'string' && /^[a-z0-9][a-z0-9._-]{0,95}$/i.test(value);
+}
+
+export function validTestRunId(value: unknown): value is string {
+ return typeof value === 'string' && /^(?!0{32}$)[a-f0-9]{32}$/.test(value);
+}
+
+/** Both fields are required so an ordinary distributed trace never becomes a test run. */
+export function readTestRunHeaders(traceparent: unknown, name: unknown): { traceparent: string; name: string; trace: TraceIds } | undefined {
+ if (typeof traceparent !== 'string' || !validTestRunName(name)) return undefined;
+ const trace = traceIdsFromTraceparent({ traceparent });
+ return trace === undefined ? undefined : { traceparent, name, trace };
+}
+
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome {
@@ -60,7 +83,13 @@ export interface RequestTracker {
 /** `system` is the engine family (`sqlite`, `postgresql`); statement text never crosses the port. */
 export interface DbQueryTrackingInput { system: string; }
 /** Like a route pattern, the operation and table are known only once the query has been built. */
-export interface DbQueryTrackingOutcome { operation: string; table?: string; error?: unknown; }
+export interface DbQueryTrackingOutcome {
+ operation: string;
+ table?: string;
+ error?: unknown;
+ /** Opaque fingerprint of a statement shape, for local aggregation only. */
+ shape?: string;
+}
 export interface DbQueryTracker extends TrackerScope { end(outcome: DbQueryTrackingOutcome): void; }
 /** The raw URL is handed over whole; adapters keep scheme/host/port and drop path, query and userinfo. */
 export interface OutboundCallTrackingInput { method: string; url: string; }
@@ -350,6 +379,8 @@ export interface TimedTraceSpan {
  /** A request span's database work. Absent when it was not measured. */
  dbCalls?: number;
  dbTimeMs?: number;
+ dbRepeatedShapes?: number;
+ dbMaxQueriesPerShape?: number;
 }
 /** One slow span with what ran under it (its queries and calls), oldest first. */
 export interface SlowTrace {
@@ -462,6 +493,10 @@ export const browserObservabilityBatchBytes = 64 * 1024;
 
 /** Host boundary for an optional local diagnostics store. */
 export interface LocalTraceOpenOptions {
+ /** Opt in to local anonymous event counts. Remote analytics has its own consent. */
+ localProductAnalytics?: boolean;
+ /** Opt in to provider-reported or host-estimated model costs in local trace reads. */
+ recordAiCost?: boolean;
  path?: string;
  /** `false` keeps every record: no age or size pruning. */
  retention?: { maxAgeMs?: number; maxBytes?: number } | false;
@@ -479,4 +514,4 @@ export interface LocalTraceOpenOptions {
 export type LocalTraceOpener = (
  required: { appName: string; dataDir: string },
  options?: LocalTraceOpenOptions,
-) => { observability: ObservabilityPort; aiTraceSink: AiTraceSink; close(): Promise<void> } | undefined;
+) => { observability: ObservabilityPort; aiTraceSink: AiTraceSink; productAnalytics?: ProductAnalyticsPort; close(): Promise<void> } | undefined;

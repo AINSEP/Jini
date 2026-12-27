@@ -1,6 +1,8 @@
 import type { SchedulerPort } from '../scheduler.js';
-import type { RoutineDeliveryPort, RoutineDeliveryReceipt, RoutineNotification } from './handlers.js';
+import type { RoutineDeliveryPort, RoutineDeliveryReceipt, RoutineMatch, RoutineNotification } from './handlers.js';
 import type { Routine, RoutinePersistence, RoutineRun, RoutineRunCompletion } from './types.js';
+
+import { selectNewMatches } from './reported-matches.js';
 
 const pendingKey = 'routineDeliveryPending';
 const retryDelays = [1_000, 5_000, 30_000] as const;
@@ -11,6 +13,8 @@ interface PendingDelivery {
   outcome: RoutineRunCompletion;
   retries: number;
   nextAt: number;
+  matches?: readonly RoutineMatch[];
+  reportedMatchKeys?: readonly string[];
 }
 
 interface DeliveryInput {
@@ -31,6 +35,7 @@ export function publicRoutineRefs(refs?: Record<string, string>): Record<string,
 export class RoutineDelivery {
   private readonly pending = new Map<string, RoutineRun>();
   private readonly inFlight = new Set<string>();
+  private readonly matchingRoutines = new Set<string>();
   private paused = false;
   private readonly alarms = new Map<string, () => void>();
 
@@ -44,11 +49,29 @@ export class RoutineDelivery {
 
   resume(): void {
     this.paused = false;
-    for (const run of this.input.persistence.listPendingDeliveryRuns?.() ?? this.pending.values()) this.arm(run);
+    for (const run of this.input.persistence.listPendingDeliveryRuns?.() ?? this.pending.values()) {
+      // Restored checkpoints participate in the same per-routine queue as new deliveries.
+      this.pending.set(run.id, run);
+      this.arm(run);
+    }
   }
 
-  enqueue(run: RoutineRun, routine: Routine, outcome: RoutineRunCompletion, notify: RoutineNotification): void {
-    const state: PendingDelivery = { routine, notify, outcome, retries: 0, nextAt: this.input.now() };
+  assertMatchStorage(): void {
+    const { persistence } = this.input;
+    // Treat a missing host ledger as a configuration failure so results are not repeatedly sent.
+    if (!persistence.readReportedMatches || !persistence.updatePendingDelivery) {
+      throw new Error('New-match notifications require routine match storage.');
+    }
+  }
+
+  enqueue(run: RoutineRun, routine: Routine, outcome: RoutineRunCompletion, notify: RoutineNotification,
+    { matches }: { matches?: readonly RoutineMatch[] | undefined } = {}): void {
+    const { status, summary, error, errorCode } = outcome;
+    const completion: RoutineRunCompletion = { status, ...(summary === undefined ? {} : { summary }),
+      ...(error === undefined ? {} : { error }), ...(errorCode === undefined ? {} : { errorCode }) };
+    const state: PendingDelivery = { routine, notify, outcome: completion, retries: 0, nextAt: this.input.now(),
+      ...(matches ? { matches } : {}) };
+
     const queued: RoutineRun = { ...run, refs: this.refs(run, state) };
     // Checkpoint before calling a channel. A crashed attempt resumes with the same idempotency key.
     this.input.persistence.updateRun({ id: run.id, patch: queued });
@@ -80,24 +103,72 @@ export class RoutineDelivery {
 
   private async deliver(run: RoutineRun, state: PendingDelivery): Promise<void> {
     if (!this.isAvailable()) return;
+    const matched = state.matches !== undefined || state.reportedMatchKeys !== undefined;
+    // Only one notice can select and commit new keys for a routine at a time.
+    if (matched && this.matchingRoutines.has(run.routineId)) return;
+    // The first active notice owns this routine's match-selection pass.
+    if (matched) this.matchingRoutines.add(run.routineId);
     this.inFlight.add(run.id);
     try {
-      const receipt = await this.send(run, state).catch(async error => {
-        if (this.isAvailable()) await this.fail(run, state, error);
-        return undefined;
-      });
-      if (receipt !== undefined && this.isAvailable()) {
-        await this.finish(run, state, { ...publicRoutineRefs(run.refs), delivery: receipt.ref, ...(receipt.deliveredBy ? { deliveredBy: receipt.deliveredBy } : {}) });
-      }
+      await this.deliverSelected(run, state);
     } catch (error) {
       // Persistence failures keep the durable checkpoint for the next ownership reconciliation.
       this.pending.delete(run.id);
       throw error;
     } finally {
       this.inFlight.delete(run.id);
-      const next = this.pending.get(run.id);
-      if (next) this.arm(next);
+      this.continueDelivery(run, matched);
     }
+  }
+
+  private async deliverSelected(run: RoutineRun, state: PendingDelivery): Promise<void> {
+    const chosen = this.pickMatches(run, state);
+    // A successful check with only previously reported items completes quietly.
+    if (!chosen) {
+      await this.finish(run, state, publicRoutineRefs(run.refs) ?? {});
+      return;
+    }
+    const receipt = await this.send(run, chosen).catch(async error => {
+      // The successor owns the pending notice if the lease changed during delivery.
+      if (this.isAvailable()) await this.fail(run, chosen, error);
+      return undefined;
+    });
+    if (receipt !== undefined && this.isAvailable()) {
+      await this.finish(run, chosen, { ...publicRoutineRefs(run.refs), delivery: receipt.ref, ...(receipt.deliveredBy ? { deliveredBy: receipt.deliveredBy } : {}) });
+    }
+  }
+
+  private continueDelivery(run: RoutineRun, matched: boolean): void {
+    // Match deliveries also wake anything queued behind this run.
+    if (matched) return this.releaseMatchDelivery(run.routineId);
+    const next = this.pending.get(run.id);
+    // A completed delivery removes its pending entry, while a scheduled retry keeps it.
+    if (next) this.arm(next);
+  }
+
+  private releaseMatchDelivery(routineId: string): void {
+    this.matchingRoutines.delete(routineId);
+    for (const next of this.pending.values()) {
+      // The currently active run may have left another delivery waiting for the same ledger.
+      if (next.routineId === routineId) this.arm(next);
+    }
+  }
+
+  private pickMatches(run: RoutineRun, state: PendingDelivery): PendingDelivery | undefined {
+    // A durable retry must send the same payload with the same run id.
+    if (!state.matches) return state;
+    this.assertMatchStorage();
+    const previous = this.input.persistence.readReportedMatches!({ routineId: run.routineId });
+    const matches = selectNewMatches(state.matches, previous);
+    // The caller settles quietly instead of contacting the host for an empty notification.
+    if (!matches.length) return undefined;
+    const next: PendingDelivery = {
+      routine: state.routine, outcome: state.outcome, retries: state.retries, nextAt: state.nextAt,
+      notify: { ...state.notify, items: matches.map(({ title, url }) => ({ title, ...(url === undefined ? {} : { url }) })) },
+      reportedMatchKeys: matches.map(({ key }) => key),
+    };
+    this.checkpoint(run, { refs: this.refs(run, next) });
+    return next;
   }
 
   private async send(run: RoutineRun, { routine, notify }: PendingDelivery): Promise<RoutineDeliveryReceipt> {
@@ -129,9 +200,9 @@ export class RoutineDelivery {
     } }, publicRoutineRefs(run.refs) ?? {});
   }
 
-  private checkpoint(run: RoutineRun, patch: Partial<RoutineRun>): void {
+  private checkpoint(run: RoutineRun, patch: Partial<RoutineRun>, reportedMatchKeys?: readonly string[]): void {
     const { persistence } = this.input;
-    if (persistence.updatePendingDelivery) persistence.updatePendingDelivery({ id: run.id, patch });
+    if (persistence.updatePendingDelivery) persistence.updatePendingDelivery({ id: run.id, patch, ...(reportedMatchKeys ? { reportedMatchKeys } : {}) });
     else persistence.updateRun({ id: run.id, patch });
   }
 
@@ -142,7 +213,7 @@ export class RoutineDelivery {
     this.checkpoint(run, {
       status: outcome.status, summary: outcome.summary ?? null, error: outcome.error ?? null,
       errorCode: outcome.errorCode ?? null, completedAt: this.input.now(), refs,
-    });
+    }, outcome.status === 'succeeded' ? state.reportedMatchKeys : undefined);
     this.pending.delete(run.id);
   }
 }

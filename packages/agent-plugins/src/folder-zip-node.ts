@@ -1,8 +1,9 @@
 import * as fs from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
-import { FOLDER_MAX_FILES, FOLDER_UNREADABLE, zipFolderFiles } from "./folder-zip.js";
+import { FOLDER_UNREADABLE, zipFolderFiles } from "./folder-zip.js";
 import { FolderZipError } from "./core/folder-zip-error.js";
+import { checkZipCentralOffset, folderZipFileLimit } from "./core/folder-zip-limits.js";
 import { isAgentPluginName } from './core/plugin-name.js';
 import { type AgentPluginIdentityReadOptions, readAgentPluginPortableExtension } from './core/identity-namespace.js';
 
@@ -27,6 +28,7 @@ async function readLocalFile(required: {
     if (!info.isFile()) throw new FolderZipError("unreadable", FOLDER_UNREADABLE);
     const total = required.total + info.size;
     if (total > maxBytes) throw new FolderZipError("too-large", "Folder is over the upload limit.");
+    checkZipCentralOffset({ offset: total });
     // One extra byte detects growth without an unbounded readFile allocation.
     const bytes = Buffer.alloc(info.size + 1);
     let length = 0;
@@ -43,15 +45,16 @@ async function readLocalFile(required: {
 }
 
 async function collectDirectory(required: {
-  filesystem: FolderFilesystem; root: string; directory: string; collection: FolderCollection; maxBytes: number;
+  filesystem: FolderFilesystem; root: string; directory: string; collection: FolderCollection; maxBytes: number; maxFiles: number;
 }, _optional: Record<string, never> = {}): Promise<void> {
-  const { filesystem, root, directory, collection, maxBytes } = required;
+  const { filesystem, root, directory, collection, maxBytes, maxFiles } = required;
   if (!(await filesystem.lstat(directory)).isDirectory() || await filesystem.realpath(directory) !== directory) throw new FolderZipError("unreadable", FOLDER_UNREADABLE);
   const handle = await filesystem.opendir(directory);
   // Mutate the traversal's owned buffers so visiting directories does not copy accumulated files.
   for await (const entry of handle) {
     collection.entries += 1;
-    if (collection.entries > FOLDER_MAX_FILES) throw new FolderZipError("too-many", `More than ${FOLDER_MAX_FILES} entries.`);
+    // Directories consume traversal work even when they add no ZIP record.
+    if (collection.entries > maxFiles) throw new FolderZipError("too-many", `More than ${maxFiles} entries.`);
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) { collection.pending.push(filename); continue; }
     if (!entry.isFile()) throw new FolderZipError("unreadable", FOLDER_UNREADABLE);
@@ -63,23 +66,29 @@ async function collectDirectory(required: {
 
 /** Reads a local folder into the browser upload encoder. Refuses links/special files and bounds
  * entries and bytes before allocation; the resulting ZIP still requires the install validator.
+ * @param optional.maxFiles - The host traversal limit, defaulting to 4096 and capped at 65,535.
  * @throws {FolderZipError} Empty, unreadable, linked, or over-limit folders.
  * @complexity O(e log e + b) time for e entries and b bytes; O(e + b) space,
- * bounded to 4096 entries and maxBytes. No network I/O.
+ * bounded by the effective entry limit and maxBytes. No network I/O.
  */
-export async function zipLocalFolder(required: { path: string; maxBytes: number }, _optional: Record<string, never> = {}): Promise<Uint8Array> {
-  return encodeLocalFiles({ files: await collectLocalFiles(required), maxBytes: required.maxBytes });
+export async function zipLocalFolder(required: { path: string; maxBytes: number }, optional: { maxFiles?: number } = {}): Promise<Uint8Array> {
+  const files = await collectLocalFiles(required, optional);
+  return encodeLocalFiles({ files, maxBytes: required.maxBytes }, optional);
 }
 
 /** Shared bounded, no-link directory reader for uploads and customized copies. No writes. */
-async function collectLocalFiles(required: { path: string; maxBytes: number }): Promise<File[]> {
+async function collectLocalFiles(
+  required: { path: string; maxBytes: number },
+  optional: { maxFiles?: number } = {},
+): Promise<File[]> {
+  const maxFiles = folderZipFileLimit(optional);
   const collection: FolderCollection = { files: [], pending: [], entries: 0, total: 0 };
   try {
     const root = await fs.realpath(required.path);
     collection.pending.push(root);
     while (collection.pending.length) {
       const directory = collection.pending.pop()!;
-      await collectDirectory({ filesystem: fs, root, directory, collection, maxBytes: required.maxBytes });
+      await collectDirectory({ filesystem: fs, root, directory, collection, maxBytes: required.maxBytes, maxFiles });
     }
     const { files } = collection;
     // Stable order gives repeat local-folder installs identical ZIP digests.
@@ -92,8 +101,11 @@ async function collectLocalFiles(required: { path: string; maxBytes: number }): 
 }
 
 /** Encode through the upload owner, rechecking the byte budget after any transformation. */
-async function encodeLocalFiles({ files, maxBytes }: { files: readonly File[]; maxBytes: number }): Promise<Uint8Array> {
-  return new Uint8Array(await (await zipFolderFiles({ files, maxBytes })).arrayBuffer());
+async function encodeLocalFiles(
+  { files, maxBytes }: { files: readonly File[]; maxBytes: number },
+  optional: { maxFiles?: number } = {},
+): Promise<Uint8Array> {
+  return new Uint8Array(await (await zipFolderFiles({ files, maxBytes }, optional)).arrayBuffer());
 }
 
 export interface CustomizeAgentPluginFolderInput {

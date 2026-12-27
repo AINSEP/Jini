@@ -278,6 +278,31 @@ describe('classifyRunFailureForRetry', () => {
 });
 
 describe('createLocalNodeDaemon', () => {
+  it.each([undefined, false])('starts and drains terminal retention with scheduledDryRun=%s', async (scheduledDryRun) => {
+    let unpause!: () => void;
+    const pending = new Promise<void>(resolve => { unpause = resolve; });
+    const purgeTerminal = vi.fn(async () => { await pending; return 0; });
+    const daemon = await createLocalNodeDaemon({
+      ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir: makeTempDataDir(), packs: [makePingPack()],
+      queueRetention: { stores: { notifications: { purgeTerminal } }, ...(scheduledDryRun === undefined ? {} : { scheduledDryRun }) },
+    });
+    daemonsToStop.push(daemon);
+    try {
+      await vi.waitFor(() => expect(purgeTerminal).toHaveBeenCalledOnce());
+      expect(purgeTerminal).toHaveBeenCalledWith(scheduledDryRun === false
+        ? { before: expect.any(Number) } : { before: expect.any(Number), dryRun: true });
+      const closed = vi.fn();
+      const stopped = daemon.stop().then(closed);
+      await vi.waitFor(() => expect(daemon.server.listening).toBe(false));
+      expect(closed).not.toHaveBeenCalled();
+      unpause();
+      await stopped;
+      expect(closed).toHaveBeenCalledOnce();
+    } finally {
+      unpause();
+    }
+  });
+
   it('boots on an ephemeral port and reports a URL reflecting the real bound port', async () => {
     const dataDir = makeTempDataDir();
     const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [makePingPack()] });

@@ -2,6 +2,9 @@
  * @file The trace file: schema, `PRAGMA user_version` migrations, one serialized write queue and
  * the row mappers both ports share. The plugin owns this file; it is never the application database.
  */
+import { saveReleaseBaseline } from './version-comparison.js';
+import type { TraceObservabilitySource } from './observability-read-context.js';
+import type { VersionBaselineRequest } from '@jini-ai/core/contracts/observability-module';
 import { randomBytes } from 'node:crypto';
 import { loadavg, platform } from 'node:os';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
@@ -26,6 +29,7 @@ import { combineRules, createEvidenceMasking, traceOf, writeEvidence, type Trace
 import { rewriteError, rewriteSpan } from './stored-evidence.js';
 import { SAME_TAGS, scopeValues } from './scope.js';
 import { errorRecorder } from './error-facts.js';
+import { createLocalProductAnalytics } from './product-events.js';
 import { createSignalSink } from './signal-sink.js';
 import { noticeUnexpectedEnds } from './unexpected-end.js';
 import { createLaunchRecorder, currentLaunchId, label, pruneLaunches, type LaunchOptions, type LaunchRecorder } from './launch.js';
@@ -45,6 +49,7 @@ export interface SqliteTraceStore {
   readonly fatal?: FatalCrashReporter;
   /** Takes job runs, start-up steps, freezes, page paints, samples and run timing. */
   readonly signals?: ObservabilitySignalSink;
+  readonly productAnalytics: ReturnType<typeof createLocalProductAnalytics>;
   recordAiTrace(required: { readonly event: AiTraceEvent }): void;
   turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
   recordSpan(required: SpanStart): void;
@@ -382,6 +387,7 @@ type LocalTraceStore = SqliteTraceStore & {
   open(): Promise<void>;
   /** Whether the file has been opened. */
   opened(): boolean;
+  saveVersionBaseline(source: TraceObservabilitySource, request: VersionBaselineRequest): Promise<{ savedAt: number }>;
 };
 
 function lostRecord(queue: ReturnType<typeof createWriteQueue>, report: FailureReporter): SqliteTraceStore['countLost'] {
@@ -424,6 +430,7 @@ function endingPorts({ queue, sampler, launch, path, report }: Pick<AiRecording,
  */
 export function createSqliteTraceStore(required: DatabaseOptions & {
   tags: SqliteTraceTags; capture?: AiContentCapture; exactSecrets?: readonly string[];
+  recordAiCost?: boolean | undefined;
   /** What a saved error keeps, whatever `capture` is. Absent is `'redacted'`: the masked message and
    * stack. `'type'` keeps the type, code and location only. */
   errorText?: TraceErrorText | undefined;
@@ -438,7 +445,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const capture = required.capture ?? 'full';
   const secrets = [...(required.exactSecrets ?? [])];
   const errorText = appliedErrorText({ errorText: required.errorText });
-  const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir };
+  const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir, recordAiCost: required.recordAiCost === true };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
   const evidence = createEvidenceMasking(settings.tags);
@@ -482,6 +489,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   const local: LocalTraceStore = {
     ...(fatal === undefined ? {} : { fatal }),
     signals,
+    productAnalytics: createLocalProductAnalytics({ queue, tags: settings.tags, launchId }),
     ...(sampler === undefined ? {} : { samplesResources: true as const }),
     capture,
     errorText,
@@ -501,6 +509,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
       await maintenance?.start(db);
     },
     opened: queue.opened,
+    saveVersionBaseline: (source, request) => saveReleaseBaseline(source, request, queue.use),
     ...endingPorts({ queue, sampler, launch, path: required.path, report }),
   };
   return linkingHeldTraces({ store: local, open: required.open });

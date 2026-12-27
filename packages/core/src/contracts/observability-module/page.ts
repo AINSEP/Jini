@@ -4,12 +4,13 @@ import type { TraceClearResult } from '../observability.js';
 import type { ServerLogFilters, ServerLogsResult } from '../site/platform-server-logs.js';
 import type { ObservabilityExportStatus } from './exporter.js';
 import type { ObservabilityUiSlots } from './slots.js';
+import type { ObservabilityBaselineWriter } from './version-comparison.js';
 import type { ObservabilityLosses, ObservabilityReader } from './store.js';
 
 /** The tabs the module brings. */
 export type ObservabilityTabId =
   | 'overview' | 'pages' | 'server' | 'database' | 'ai' | 'outside' | 'jobs' | 'errors'
-  | 'resources' | 'startup' | 'export';
+  | 'resources' | 'startup' | 'product-usage' | 'export' | 'comparison';
 
 /** A call an assistant had no registered tool for, or did with a built-in one instead. Redacted:
  * never tool output or file content. */
@@ -26,7 +27,7 @@ export interface ObservabilityToolGap {
 
 /** What the page reads, over HTTP or directly. Every read is optional: a tab whose reads are all
  * absent is left out, and a missing read inside a tab says "not recorded". */
-export interface ObservabilityPageData extends Partial<ObservabilityReader> {
+export interface ObservabilityPageData extends Partial<ObservabilityReader>, Partial<ObservabilityBaselineWriter> {
   readonly clearTrace?: () => Promise<TraceClearResult>;
   readonly readServerLogs?: (filters?: ServerLogFilters) => Promise<ServerLogsResult>;
   /** Project audit entries to the fields the observability page uses. */

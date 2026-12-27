@@ -182,7 +182,7 @@ it("updates the BYOK slice without resetting the current execution mode or CLI",
   });
 });
 
-it("keeps the nested locale provider passive and updates the active settings locale", () => {
+it("keeps the nested locale provider passive and updates the active settings locale", async () => {
   const h = setupScreen();
   const provider = vi.fn(({ children }: ComponentProps<SettingsUiProps["kit"]["I18nProvider"]>) => <>{children}</>);
   h.props.kit.I18nProvider = provider;
@@ -197,7 +197,7 @@ it("keeps the nested locale provider passive and updates the active settings loc
   view.rerender(<SettingsUi {...h.props} tabId="privacy" />);
   expect(provider.mock.lastCall?.[0]).toMatchObject({ initialLocale: "es", syncDocumentAttributes: false });
   expect(h.localeSync).toHaveBeenLastCalledWith({ locale: "es" });
-  expect(screen.getByRole("tab", { name: "Privacidad", selected: true })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "Privacidad", selected: true })).toBeVisible();
 });
 
 it("renders the host's About panel in the Info tab with both translators", () => {
