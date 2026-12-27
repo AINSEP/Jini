@@ -1,5 +1,6 @@
 /** Daemon route packs; generic transport primitives live in @jini-ai/http-kit. */
 export { messageRelayRoutes, MESSAGE_RELAY_CLAIM_PATH, type MessageRelayHttpDeps } from './message-relay.js';
+export { runToolRefreshRoutes, RUN_FEDERATED_TOOLS_PATH, type RunToolRefreshHttpDeps } from './run-tool-refresh.js';
 export type {
   ResolveWorkspaceRootOptions,
   WorkspaceRootRequest,
