@@ -43,7 +43,7 @@ export interface JiniChatProviderProps {
   project?: ProjectContextValue;
   analytics?: AnalyticsAdapter;
   i18n?: I18nAdapter;
-  /** Loads the selected bundled dictionary when no adapter is supplied, with English available during loading. */
+  /** Selects a bundled dictionary when an explicit adapter is omitted. It loads on demand, with English available meanwhile. */
   locale?: string;
   artifactRegistry?: RendererRegistry;
   /** Optional owned state; omitted bindings inherit the nearest provider or global default. */
@@ -63,6 +63,7 @@ function ChatI18nBoundary({ i18n, locale, children, useChatI18nHook = useChatI18
   children: ReactNode;
   useChatI18nHook?: typeof useChatI18n;
 }) {
+  // Loads the selected bundled dictionary when no adapter is supplied, with English available during loading.
   const adapter = useChatI18nHook(i18n, locale);
   return adapter ? <I18nContext.Provider value={adapter}>{children}</I18nContext.Provider> : children;
 }

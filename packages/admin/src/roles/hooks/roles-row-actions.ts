@@ -135,7 +135,9 @@ export function createRoleActions(
     setEditingRoleVersion(role.version);
   }
 
-  /** Close only the editor that saved. The per-row lock also releases only this call's row.
+  /** Close only the editor that saved. The operator can open an editor for another role
+   * while this write is in flight, so clearing the editing id unconditionally could lose a draft.
+   * The per-row lock also releases only this call's row.
    *
    * Rationale from the previous shared busy-row state:
    * `setEditingRoleId`/`setRowSavingId`'s settle-time writes (2026-09-05 fix, same bug class as

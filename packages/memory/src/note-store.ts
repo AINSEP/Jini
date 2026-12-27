@@ -538,8 +538,13 @@ async function deleteEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string
   const filePath = await containedEntryPath(s, { dataDir, id, create: false });
   await s.assertHeld?.();
   try {
+    // `unlink` removes the directory entry itself and never dereferences
+    // a symlink to delete its target, so this is safe even if the path
+    // turns out to be a symlink after validation. A missing/invalid/escaping path
+    // used to be treated the same as "already gone" — the caller did not need to
+    // distinguish those for a best-effort delete of the primary file.
+    // An escaping path now throws before this point, and only a missing entry is ignored.
     // Unlink removes the directory entry itself if it becomes a symlink after validation.
-    // Path validation rejects a path outside the store before unlinking.
     await fsp.unlink(filePath);
   } catch (error) {
     // Already gone — fine, caller doesn't care.

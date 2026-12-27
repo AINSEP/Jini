@@ -52,9 +52,9 @@ export class RowMouseSensor extends PointerSensor {
     eventName: 'onPointerDown' as const,
     handler: (event: ReactPointerEvent, options: PointerSensorOptions) => {
       const { pointerType, ctrlKey, metaKey } = event.nativeEvent;
-      // Touch has its own long-press sensor. The old activation filter used the stock mouse
-      // sensor, except Ctrl/Cmd presses (open in new tab, macOS context click) and menu buttons.
-      // Keep those exclusions for pointer activation so those clicks retain their native behavior.
+      // Touch has its own long-press sensor. Ctrl/Cmd clicks keep their native behavior.
+      // The old activation filter used the stock mouse sensor, except Ctrl/Cmd presses
+      // (open in new tab, macOS context click) and menu buttons. Keep those exclusions for pointer activation.
       if (pointerType !== 'mouse' || ctrlKey || metaKey || !startsOnRow(event)) return false;
       return pointerStart?.handler(event, options) ?? false;
     },

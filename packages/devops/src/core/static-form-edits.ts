@@ -104,9 +104,10 @@ function submitOverrideEdits({ nodes, disabled, sourceEdits }: { nodes: Element[
 }
 
 /** Download-only form policy. Publish retains receiver-enabled actions. Report only removed actions.
+ * Static output disables backend forms when it has no receiver.
  * Theme data attributes remain: themes and the form scripts may use them for styling/validation.
- * Retained sign-in links are reported separately for the download's server-dependency notes.
- * Use `keepSignInLinks` when the static output disables forms and keeps sign-in links active.
+ * Retained sign-in links are reported separately for the download's server-dependency notes, and
+ * disabled unless `keepSignInLinks`: a publish that promises only to turn off forms leaves them.
  * @complexity O(HTML bytes + edits log edits); returned removals are the machine-report evidence.
  */
 export function downloadForms({ html, page, publicOrigin, basePath, sourceEdits }: { html: string; page: string; publicOrigin?: string | undefined; basePath?: string | undefined } & WithEdits, { keepSignInLinks = false }: { keepSignInLinks?: boolean } = {}): { html: string; removed: DroppedReference[]; serverLinks: DroppedReference[] } {

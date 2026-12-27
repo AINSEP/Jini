@@ -2,9 +2,10 @@
  * @module core/redaction-label-names
  *
  * Which names count as a secret label: the label itself, or a longer name that ends in it after
- * `_`, `-` or a camel-case step (`db_password`, `--api-key`, `dbPassword`). Known compound names and
- * deployment qualifiers are part of the vocabulary. Arbitrary substrings such as `key` in `monkey`
- * and policy fields such as `PASSWORD_MIN_LENGTH` stay readable.
+ * `_`, `-` or a camel-case step (`db_password`, `--api-key`, `dbPassword`). A label in the middle
+ * of a name (`PASSWORD_MIN_LENGTH`) or glued inside a word (`monkey`) never counts, except known
+ * compound names and deployment qualifiers, which are part of the vocabulary.
+ * Arbitrary substrings such as `key` in `monkey` and policy fields such as `PASSWORD_MIN_LENGTH` stay readable.
  */
 import { COMPOUND_SECRET_LABEL_RE, SECRET_FIELD_ENDING_RE } from './redaction-patterns.js';
 

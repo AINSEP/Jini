@@ -62,6 +62,7 @@ function gifExtension(bytes: Buffer, start: number): { keep: boolean; end: numbe
     if (headerSize !== 4 || bytes[data + 4] !== 0 || (bytes[data]! & 0xe0)) return malformed();
     return { keep: true, end: data + 5 };
   }
+  // Plain Text is a rendering block. Removing it would alter the picture.
   // Plain Text is a GIF rendering block, unlike a comment. Its graphics control must stay with it.
   // Refuse a file containing this block because dropping it would change the picture.
   if (label !== 0xff || headerSize !== 11) return malformed();

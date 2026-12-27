@@ -81,7 +81,7 @@ export function findImageMetadataLeftovers(
 
 /** Remove image metadata without re-encoding JPEG, PNG, WebP or GIF. Classic TIFF is also supported.
  * Verifies the scrubbed container and checks that the image decodes before returning it.
- * The scrubber removes bytes after the end of the picture and any later EXIF block.
+ * Bytes after the end of the picture and any later EXIF block are removed before verification.
  * @throws If the format is unsupported, its container is malformed, or the codec cannot decode it.
  */
 export async function stripImageMetadataLosslessly(

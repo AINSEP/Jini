@@ -87,7 +87,8 @@ export interface UseLocalCliSelection {
    *  `<ChatPane selection={...}>` (see {@link AssistantDock}'s JSX). */
   localCliSelection: ChatPaneAgentSelection;
   handleLocalCliSelectionChange: (selection: ChatPaneAgentSelection) => void;
-  /** The previous picker read the saved selection at dispatch time, preserving a pending/failed local pick.
+  /** Selection at dispatch time, including a pending local pick.
+   * The previous picker read the saved selection at dispatch time, preserving a pending/failed local pick.
    * A pending choice stays visible during the write. A failure now restores the last saved choice. */
   readLocalCliSelectionForSend?: (config: ExecutionConfig) => ChatPaneAgentSelection;
 }

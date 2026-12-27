@@ -249,6 +249,8 @@ function delegatedGatewayInputSchema({ example, compact }: {
         // arguments are objects, and widening it later (a union type, say) is additive.
         type: 'object',
       },
+      // The tool description names the two fields and `readAssistantApprovalCopy` picks and bounds
+      // them. Before compact publication, spelling them out here would break the gateway's per-request size budget.
       assistantApproval: {
         type: 'object', additionalProperties: false,
         properties: {

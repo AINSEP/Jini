@@ -230,6 +230,7 @@ function measureSidebarRows(): () => void {
 function dispatchMousePointer(target: HTMLElement | Document, type: 'pointerdown' | 'pointermove' | 'pointerup', clientY: number) {
   const init = { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: 20, clientY };
   const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
+  // jsdom has no PointerEvent; keep the fields the sortable mouse sensor reads.
   // Older DOM environments lack PointerEvent. MouseEvent still supplies the coordinates and buttons.
   const event = typeof PointerEvent === 'undefined'
     ? Object.assign(new MouseEvent(type, init), pointer)

@@ -78,6 +78,7 @@ test("marker-target parity: form has slug fallback and taxonomy accepts only the
 
 test("marker-target parity: admin and rendering apply the shared embed target length bound", () => {
   const source = readSource("../markers/limits.ts");
+  // The server's bounded scanner lives in core; html-embeds.ts must keep using it, not a copy.
   assert.match(
     readSource("../../core/html-embed-references.ts"),
     /import \{ MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH \} from '\.\.\/widgets\/markers\/limits\.js'/,

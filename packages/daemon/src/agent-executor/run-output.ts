@@ -13,8 +13,9 @@ interface OutputSeen { text: boolean; tool: boolean; error: boolean; noReply: bo
 // can mention empty output or headless permissions without being failed runs themselves.
 // One pattern per diagnostic; a line is a diagnostic when any of them matches.
 const EMPTY_OUTPUT = /^(?:jetski|agy|error|fatal):\s*no (?:output|response) produced(?:\s*[—–:-]|[.!]\s*$)/i;
-// Some terminal diagnostics spell out the denial in the same line after a generic no-output prefix.
-// Only the explicit verdict counts: "headless" or "permission" alone can be incidental.
+// Some terminal diagnostics spell out the denial after a generic no-output prefix.
+// A CLI can report empty output and give the denial as its reason on the same line. Only the
+// explicit verdict counts: "headless" or "permission" alone can be incidental.
 const EXPLICIT_PERMISSION_DENIAL = /\b(?:permission denied|auto-denied)\b/i;
 const DIAGNOSTIC_LINES: readonly RegExp[] = [
   EMPTY_OUTPUT,
@@ -58,7 +59,8 @@ function keepsOutcome(status: TerminalRunOutcome, seen: OutputSeen, terminalReas
   return status === 'failed' || (!seen.error && (seen.text || seen.tool || terminalReason === 'max_tool_turns'));
 }
 
-/** The readable reason recorded when an apparently finished run is turned into a failure.
+/** The structured reason and readable message for a run that produced no usable reply.
+ * The readable reason recorded when an apparently finished run is turned into a failure.
  * The structured reason lets callers distinguish missing output from a permissions failure. */
 function noReplyError(agentName: string, diagnostic: string | undefined): RunErrorPayload {
   const denied = diagnostic !== undefined

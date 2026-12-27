@@ -54,10 +54,11 @@ function inconsistentBranchTotals(unit: FileCoverage, integration: FileCoverage)
 
 const branchlessResult: TierResult = { ok: true, pctValue: 100, detail: '0 branches in this file (vacuously passes both tiers)' };
 
-/** With summary-only evidence, both artifacts must establish that the source has no branches before both tiers can pass.
- * Judge each present tier independently when there is no shared result. */
+/** The one result both tiers share, or undefined when each tier must be judged on its own.
+ * With summary-only evidence, both artifacts must establish that the source has no branches before both tiers can pass. */
 function fileWideResult(unitRec: FileCoverage | undefined, integrationRec: FileCoverage | undefined): TierResult | undefined {
   if (!unitRec && !integrationRec) return { ok: false, pctValue: 0, detail: 'no coverage record on either tier' };
+  // A file qualifies for the shared branchless result only if no available record reports branches.
   if (!unitRec || !integrationRec) return measuredBranchless(unitRec ?? integrationRec) ? branchlessResult : undefined;
   if (inconsistentBranchTotals(unitRec, integrationRec)) {
     return { ok: false, pctValue: 0, detail: 'inconsistent branch totals between tiers' };
