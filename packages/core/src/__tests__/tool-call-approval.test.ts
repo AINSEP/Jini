@@ -82,3 +82,11 @@ test("deep SQL still detects deletion and read-only SQL stays direct", () => {
   expect(classifyToolCallApproval({ ...call, args: { sql: "SELECT * FROM records" } }).confirmation).toBe("none");
   expect(classifyToolCallApproval({ ...call, args: { sql: "SELECT 1; UPDATE records SET visible = true" } }).reason).toBe("toolChanges");
 });
+
+test("media generation is treated as paid by name unless the host attests it is free", () => {
+  const media = { toolName: "generateImage", args: {} };
+  expect(classifyToolCallApproval(media)).toMatchObject({ confirmation: "confirm", reason: "spending" });
+  expect(classifyToolCallApproval({ ...media, freeMediaGeneration: true }).confirmation).toBe("none");
+  expect(classifyToolCallApproval({ ...media, freeMediaGeneration: true, effect: "spends-money" }).reason).toBe("spending");
+  expect(classifyToolCallApproval({ toolName: "generate_report", args: {} }).confirmation).toBe("none");
+});

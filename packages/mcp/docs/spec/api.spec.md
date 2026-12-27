@@ -175,6 +175,10 @@ an independent check. Tool calls with unrecognized effects run as they did befor
 the call identifies a protected action. Applications may supply the caller's current
 Approval cards switches or use the defaults.
 
+Delivery verbs and objects in either order; a name is delivery-shaped when any pattern matches.
+Earlier policy: Delivery and protected settings keep precedence over read-looking names.
+The current policy matches whole action words and distinguishes them from lookups and edits.
+
 The original rule and its ordering, retained for the legacy name and SQL decisions before
 applying the user's switches and the additional spending, posting and access classifications:
 

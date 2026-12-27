@@ -27,6 +27,8 @@ interface Call {
   readonly annotations?: { readonly readOnlyHint?: boolean | undefined; readonly destructiveHint?: boolean | undefined } | undefined;
   readonly effect?: Effect | undefined;
   readonly settings?: ApprovalCardsSettings | undefined;
+  /** Host-verified free media generation skips the name-based payment heuristic. */
+  readonly freeMediaGeneration?: boolean | undefined;
   /** Keep an unknown-effect card only when this call path previously required one. */
   readonly priorUnknownApproval?: "all" | "executor-depth" | undefined;
   /** Browser adapters may supply a summary or a previously observed label for the action target. */
@@ -48,14 +50,17 @@ const card = (reason: Reason): Decision => ({ confirmation: "confirm", reason })
 const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
 const READ = words("get list read search describe find fetch lookup show view check count inspect preview estimate quote report");
 const ORDINARY_WRITE = words("add append cancel clear copy create edit export format generate import move rename render reorder save set sync update upsert");
-const SPEND = words("pay payment payout charge buy purchase checkout refund transfer");
+const SPEND = words("pay payment payout charge buy purchase checkout refund transfer subscribe upgrade donate bid rent withdraw trade swap");
+const GENERATED_MEDIA = words("image images video videos audio voice music");
 const NON_ACTION_NOUN_PREFIX = words("add archive cancel clear copy delete drop edit export format generate import move purge remove rename render restore save tombstone truncate unpublish update upsert");
 const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
   checkout: words("branch commit repo repository ref"),
   transfer: words("asset assets file files ownership"),
 };
-const MONEY_TARGETS = words("money funds cash payment");
-const SEND = words("tweet retweet send deliver reply forward broadcast invite");
+const MONEY_TARGETS = words("money funds cash");
+const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit");
+const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
+const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
 const ORDERING = words("place submit create confirm make");
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
@@ -68,22 +73,16 @@ const TRANSPORT_METHOD = /^(get|head|options|post|put|patch)$/i;
 const ACTION_VALUE = /^[\w.:/-]{1,128}$/;
 const MAX_DEPTH = 6;
 
-// Delivery verbs and objects in either order; a name is delivery-shaped when any pattern matches.
-const DELIVERY_ACTIONS: readonly RegExp[] = [
-  /(?:send|deliver|invite|reply|forward|broadcast).*(?:email|mail|newsletter|message|sms|invitation|broadcast)/,
-  /(?:email|mail|newsletter|message|sms).*(?:send|deliver|reply|forward)/,
-  /(?:post|publish).*(?:message|newsletter)/,
-];
 const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|system_instruction)/;
 const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
 const READ_ACTION = /^(?:get|list|read|search|describe)_/;
 const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
-const ACCESS_VERBS = words("grant allow authorize give revoke set update edit change add remove assign reset rotate connect disconnect link unlink transfer");
+const ACCESS_VERBS = words("grant allow authorize give revoke set update edit change add remove assign reset rotate connect disconnect link unlink transfer share");
 const ACCESS_OBJECTS = words("access permission permissions role roles credentials password account ownership");
 const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
 const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
-const PERMANENT_REMOVAL_ACTION = /(?:^|_)(?:delete|purge|drop|destroy|truncate|remove|revoke)(?:_|$)/;
+const DELETE = words("delete purge drop destroy truncate remove revoke erase wipe cancel");
 
 function nameParts(name: string): string[] {
   return name
@@ -113,6 +112,11 @@ function spendsAt(parts: readonly string[], index: number): boolean {
   return SPEND.has(verb) && !NON_ACTION_NOUN_PREFIX.has(preceding) && !NON_FINANCIAL_TARGETS[verb]?.has(parts[index + 1]!);
 }
 
+function generatesMediaAt(parts: readonly string[], index: number): boolean {
+  // Media generation uses the monetary rule by name. Report generation does not.
+  return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!);
+}
+
 function postsAt(parts: readonly string[], index: number): boolean {
   const part = parts[index];
   if (part === "publish") return true;
@@ -128,28 +132,27 @@ function hasAction(parts: readonly string[], action: (parts: readonly string[], 
   return !parts.slice(0, index).some(part => READ.has(part)) || parts.some(part => CONJUNCTION.has(part));
 }
 
-function legacyNameDecision(name: string, args: unknown, destructive: boolean): Decision | undefined {
-  // Delivery and protected settings keep precedence over read-looking names.
-  if (DELIVERY_ACTIONS.some(pattern => pattern.test(name))) return card("outbound");
+function legacyNameDecision(parts: readonly string[], args: unknown, destructive: boolean): Decision | undefined {
+  const name = parts.join("_");
+  // Protected instruction changes keep precedence over read-looking names.
   if (SYSTEM_PROMPT_ACTION.test(name)) return card("access");
-  if (READ_ACTION.test(name.replace(ASSISTANT_PREFIX, "")) && !destructive) return direct;
+  if (READ_ACTION.test(name.replace(ASSISTANT_PREFIX, "")) && !destructive && !parts.some(part => CONJUNCTION.has(part))) return direct;
   if (ASSISTANT_ACCESS_ACTION.test(name)) return card("access");
-  return storageDecision(name, args, destructive);
+  return storageDecision(name, parts, args, destructive);
 }
 
-function storageDecision(name: string, args: unknown, destructive: boolean): Decision | undefined {
+function storageDecision(name: string, parts: readonly string[], args: unknown, destructive: boolean): Decision | undefined {
   // Keep the existing statement-level deletion decision for SQL and reversible removals.
   if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, destructive) ? removal : direct;
   if (REVERSIBLE_REMOVAL_ACTION.test(name)) return direct;
-  if (PERMANENT_REMOVAL_ACTION.test(name) || destructive) return removal;
+  if (hasAction(parts, (parts, index) => DELETE.has(parts[index]!)) || destructive) return removal;
   return undefined;
 }
 
-function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean): Decision[] {
-  const name = parts.join("_");
-  const base = legacyNameDecision(name, args, destructive);
+function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration = false): Decision[] {
+  const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
-  if (hasAction(parts, spendsAt)) decisions.push(card("spending"));
+  if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, generatesMediaAt))) decisions.push(card("spending"));
   if (hasAction(parts, accessAt)) {
     // A revocation keeps the stronger warning and belongs to the access switch.
     decisions.push(base?.confirmation === "confirm-destructive"
@@ -164,7 +167,7 @@ function nameDecisions(parts: readonly string[], args: unknown, destructive: boo
 
 function accessAt(parts: readonly string[], index: number): boolean {
   const verb = parts[index]!;
-  if (SIGN_IN.has(verb) || verb === "share" || verb === "unshare") return true;
+  if (SIGN_IN.has(verb) || verb === "unshare") return true;
   // Sign in and log out have both one-word and two-word spellings.
   if (verb === "sign" || verb === "log") return ["in", "out"].includes(parts[index + 1]!);
   if (!ACCESS_VERBS.has(verb)) return false;
@@ -175,6 +178,10 @@ function outwardAt(parts: readonly string[], index: number): boolean {
   const part = parts[index]!;
   // A broadcast can be a draft or a stored resource until a delivery action is named.
   if (part === "broadcast" && (parts[index - 1] === "create" || NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!))) return false;
+  // A message or email being edited is the object of the change, not a send.
+  if (OUTBOUND_VERBS_OR_OBJECTS.has(part)) {
+    return !ORDINARY_WRITE.has(parts[index - 1]!) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
+  }
   return (SEND.has(part) && !sendsMoneyAt(parts, index)) || postsAt(parts, index);
 }
 
@@ -226,12 +233,12 @@ function documentedEffect(call: Call, parts: readonly string[]): boolean {
 
 function isOrdinary(parts: readonly string[], args: unknown): boolean {
   return parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part)) ||
-    legacyNameDecision(parts.join("_"), args, false)?.confirmation === "none";
+    legacyNameDecision(parts, args, false)?.confirmation === "none";
 }
 
 function namedDecisions(action: string, call: Call): Decision[] {
   const parts = nameParts(action);
-  const decisions = nameDecisions(parts, call.args, false);
+  const decisions = nameDecisions(parts, call.args, false, call.freeMediaGeneration);
   // Dispatching a named action is only understood if the name conveys its effect.
   if (decisions.length > 0) return decisions;
   if (parts.some(part => READ.has(part))) return [direct];
@@ -276,12 +283,12 @@ function nestedActionDecisions(named: readonly string[], call: Call) {
 }
 
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
-  const decisions = nameDecisions(parts, call.args, call.annotations?.destructiveHint === true);
+  const decisions = nameDecisions(parts, call.args, call.annotations?.destructiveHint === true, call.freeMediaGeneration);
   const declared = effectDecision(call.effect);
   if (declared) decisions.push(declared);
   for (const { decisions: actions } of nested) decisions.push(...actions);
   // Browser hints come from summaries or target labels. Unrecognized text is still an ordinary browser action.
-  for (const hint of call.browser?.actionHints ?? []) decisions.push(...nameDecisions(nameParts(hint), {}, false));
+  for (const hint of call.browser?.actionHints ?? []) decisions.push(...nameDecisions(nameParts(hint), {}, false, call.freeMediaGeneration));
   return decisions;
 }
 

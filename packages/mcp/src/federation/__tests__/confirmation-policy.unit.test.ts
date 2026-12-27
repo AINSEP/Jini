@@ -19,7 +19,10 @@ async function run(name: string, input: Record<string, unknown>, annotations?: R
 
 for (const [name, args, hints] of [
   ["create_project", {}, {readOnlyHint: false}],
-  ["generate_image", {}, undefined],
+  ["generate_report", {}, undefined],
+  ["get_subscription", {}, undefined],
+  ["list_emails", {}, undefined],
+  ["repayment_schedule", {}, undefined],
   ["search", {query: "red fox"}, {readOnlyHint: true}],
   ["execute_sql", {query: "select 1"}, {destructiveHint: true}],
   ["apply_migration", {query: "create table demo (id integer)"}, {destructiveHint: true}],
@@ -36,6 +39,7 @@ for (const [name, args, hints] of [
   ["apply_migration", {query: "delete from subscribers"}, undefined],
   ["send_email", {to: "person@example.com", body: "hello"}, {readOnlyHint: false}],
   ["assistant_set_instructions", {instructions: "new instructions"}, {readOnlyHint: false}],
+  ["generate_image", {}, undefined],
   ["pay_invoice", {}, {readOnlyHint: true}],
   ["publish_post", {}, {readOnlyHint: false}],
   ["grant_access", {}, undefined],

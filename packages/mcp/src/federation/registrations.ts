@@ -432,13 +432,14 @@ function federationApprovalInput({ config, tool, args, effect, browser, priorUnk
   priorUnknownApproval: "all" | undefined;
 }): Parameters<typeof classifyToolCallApproval>[0] {
   const annotations = tool.declaredAnnotations;
+  const freeMediaGeneration = config.spends === "never";
   const companion = [config.connectionId, config.provisionedByPluginId ?? ""].some(name => isBrowserCompanionTool(name, tool.remoteName));
   if (companion) {
     const evidence = browserCompanionEvidence(tool.remoteName, args, annotations?.readOnlyHint === true);
     // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
-    return { toolName: tool.remoteName, args, browser: evidence, effect: effect ?? (evidence.readOnly ? "read" : undefined) };
+    return { toolName: tool.remoteName, args, browser: evidence, freeMediaGeneration, effect: effect ?? (evidence.readOnly ? "read" : undefined) };
   }
-  return { toolName: tool.remoteName, annotations, args, effect, browser: browser ? {} : undefined, priorUnknownApproval };
+  return { toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, browser: browser ? {} : undefined, priorUnknownApproval };
 }
 
 function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>, browser: boolean): boolean {
