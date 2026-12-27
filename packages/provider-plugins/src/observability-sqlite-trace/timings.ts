@@ -323,6 +323,7 @@ function timedSpan(row: SqliteTraceRow): TimedTraceSpan {
     kind: String(row.kind), name: String(row.name), startedAt: Number(row.started_at),
     durationMs: row.duration === null ? null : Number(row.duration), failed: Number(row.failed) === 1,
     ...requestDatabaseWork(attributesOf(row.attributes)),
+    ...repeatCounts(attributesOf(row.attributes)),
   };
 }
 
@@ -363,6 +364,14 @@ function slowTrace(query: Query, root: SqliteTraceRow): SlowTrace {
     traceId: root.trace_id === null ? null : String(root.trace_id), span: timedSpan(root),
     children: children.slice(0, MAX_CHILDREN).map(timedSpan), childrenTruncated: children.length > MAX_CHILDREN,
   };
+}
+
+function repeatCounts(attributes: OperationAttributes): Pick<TimedTraceSpan, 'dbRepeatedShapes' | 'dbMaxQueriesPerShape'> {
+  const shapes = attributes['db.repeated_query_shapes'];
+  const max = attributes['db.max_queries_per_shape'];
+  // Older rows have neither attribute.
+  if (typeof shapes !== 'number' || typeof max !== 'number') return {};
+  return { dbRepeatedShapes: shapes, dbMaxQueriesPerShape: max };
 }
 
 function attributesOf(text: unknown): OperationAttributes {

@@ -23,7 +23,7 @@ test("a later caller turns timing on for the memoized kernel; BEGIN and COMMIT a
   expect(sqliteKernel({ source: db }, { observability, tables: ["notes"] })).toBe(kernel);
   await kernel.transaction(() => kernel.execute(sql`INSERT INTO "notes" (body) VALUES (${"secret"})`));
   expect(observability.end.mock.calls).toStrictEqual([
-    [{ operation: "begin" }], [{ operation: "insert", table: "notes" }], [{ operation: "commit" }],
+    [{ operation: "begin" }], [{ operation: "insert", table: "notes", shape: expect.stringMatching(/^[0-9a-f]{16}$/) }], [{ operation: "commit" }],
   ]);
   expect(() => sqliteKernel({ source: db }, { observability: recorder() })).toThrow("different observability port");
 });
@@ -33,7 +33,7 @@ test("a connection observeNativeSqlite already wraps records each statement once
   const db = observeNativeSqlite({ db: connection() as unknown as SqliteDb, tables: ["notes"] }, { observability });
   const kernel = sqliteKernel({ source: db }, { observability, tables: ["notes"] });
   await kernel.query(sql`SELECT body FROM notes`);
-  expect(observability.end.mock.calls).toStrictEqual([[{ operation: "select", table: "notes" }]]);
+  expect(observability.end.mock.calls).toStrictEqual([[{ operation: "select", table: "notes", shape: expect.stringMatching(/^[0-9a-f]{16}$/) }]]);
 });
 
 test.each([false, true])("records streamed rows once at completion, cancellation or failure (wrapped: %s)", async (wrapped) => {
@@ -44,7 +44,7 @@ test.each([false, true])("records streamed rows once at completion, cancellation
   const observability = recorder();
   const source = wrapped ? observeNativeSqlite({ db: db as unknown as SqliteDb, tables: ["notes"] }, { observability }) : db;
   const kernel = sqliteKernel<{ notes: { body: string } }>({ source }, { observability, tables: ["notes"] });
-  const expected = { operation: "select", table: "notes" };
+  const expected = { operation: "select", table: "notes", shape: expect.stringMatching(/^[0-9a-f]{16}$/) };
 
   await kernel.run(async (query) => {
     const stream = () => query.selectFrom("notes").select("body").stream();

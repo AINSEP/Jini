@@ -1,3 +1,4 @@
+import { sqliteObservedQueryLabel } from '@jini-ai/core/contracts/storage';
 import { expect, it } from 'vitest';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
 import { createSqliteTraceStore } from '../store.js';
@@ -58,5 +59,34 @@ it('keeps quick queries with a parent and preserves standalone slow queries and 
   expect(rows.map(row => [row.outcome, row.parent_span_id !== null])).toEqual([
     ['child', true], ['failed', false], ['finished-child', true], ['slow', false],
   ]);
+  await store.close({});
+});
+
+it('keeps a quiet request with repeated fast queries and saves only aggregate counts', async () => {
+  using memory = openTestTraceDatabase();
+  const { db } = memory;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags: { app: 'test', scenario: 'unit', commit: 'abc' } });
+  const port = createSqliteTraceObservabilityPort({ store }, { now: () => 1_000, recordDbQueries: 50 });
+  const track = (source: string) => port.trackDbQuery({ system: 'sqlite' })
+    .end(sqliteObservedQueryLabel({ source, tables: ['notes'] }));
+  const request = port.trackRequest({ method: 'GET', path: '/notes' });
+  request.run!(() => {
+    for (let index = 0; index < 10; index++) {
+      track(`SELECT id FROM notes WHERE id = ${index} AND body = 'private-${index}'`);
+    }
+    track('SELECT id FROM notes WHERE other_id = ?');
+  });
+  request.end({ statusCode: 200, routePattern: '/notes', quietWhenFast: true });
+  const other = port.trackRequest({ method: 'GET', path: '/other' });
+  other.run!(() => track('SELECT id FROM notes WHERE id = ? AND body = ?'));
+  other.end({ statusCode: 200, routePattern: '/other', quietWhenFast: true });
+  await store.flush({});
+
+  const rows = await db.query({ sql: 'SELECT kind, attributes FROM spans' });
+  expect(rows.map(row => row.kind)).toEqual(['http.request']);
+  expect(JSON.parse(String(rows[0]!.attributes))).toEqual(expect.objectContaining({
+    'db.query_count': 11, 'db.repeated_query_shapes': 1, 'db.max_queries_per_shape': 10,
+  }));
+  expect(String(rows[0]!.attributes)).not.toMatch(/private-|WHERE|[0-9a-f]{16}/);
   await store.close({});
 });
