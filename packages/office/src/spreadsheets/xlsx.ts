@@ -150,21 +150,13 @@ export async function importXlsx(
   const worksheets = await readXlsx({ bytes, limits, onLayout: workbook => { source = workbook; } }, readTypedXlsx);
   const document = { format: 'xlsx' as const, worksheets };
   if (!source) return document;
-  const grid = initialWorkbook({ name, worksheets });
-  importSizes(grid, source);
-  const plain = structuredClone(grid);
+  const basic = initialWorkbook({ name, worksheets });
+  importSizes(basic, source);
   // The values remain usable even when the template's basic layout is too large for the editor.
-  if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) {
+  if (Buffer.byteLength(gridWithoutStyles(basic)) > maxGridBytes) {
     return { ...document, xlsxStylesOmitted: true };
   }
-  const features = await featureWorkbook({ bytes });
-  importFeatures(grid, features.workbook, features.skipValidation ? ['validation'] : []);
-  // Add-on data that does not fit, such as large pictures, stays in the original file only.
-  if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) {
-    // Without the marker, export leaves the original file's add-ons alone instead of replacing them with nothing.
-    delete grid.custom;
-    Object.assign(grid, plain, { resources: [] });
-  }
+  const grid = await gridWithOptionalFeatures(basic, bytes, maxGridBytes);
   // The same grid without cell styles, flagged so that the editor can say they were left out.
   const minimal = gridWithoutStyles(grid);
   const remaining = maxGridBytes - Buffer.byteLength(minimal);
@@ -176,6 +168,16 @@ export async function importXlsx(
   }
   // Without the layout ownership flag, export keeps the template's original layout.
   return { ...document, grid: minimal };
+}
+
+async function gridWithOptionalFeatures(basic: Partial<IWorkbookData>, bytes: Uint8Array, maxGridBytes: number) {
+  const grid = structuredClone(basic);
+  const features = await featureWorkbook({ bytes });
+  importFeatures(grid, features.workbook, features.skipValidation ? ['validation'] : []);
+  // Add-on data that does not fit, such as large pictures, stays in the original file only.
+  if (Buffer.byteLength(gridWithoutStyles(grid)) <= maxGridBytes) return grid;
+  // Without the marker, export leaves the original file's add-ons alone instead of replacing them with nothing.
+  return { ...basic, resources: [] };
 }
 
 function gridWithoutStyles(grid: Partial<IWorkbookData>) {
