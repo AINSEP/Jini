@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "vercel",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Publishes the site's static export to Vercel with the workspace's own saved token. Ships the host code itself (a host loads it only because that host chose to ship this plugin) and the know-how an agent needs: where to get a token, the optional team, Deployment Protection, and what each failure means in plain words.",
   "author": "Jini",
   "license": "Apache-2.0",
@@ -21,10 +21,9 @@
           "category": "hosting",
           "intro": "Connect Vercel to publish this site as a production deployment.",
           "usedFor": [
-            "Publishes and updates your live website on Vercel",
-            "Optional: shares site exports as download links from your Vercel Blob store"
+            "Publishes and updates your live website on Vercel"
           ],
-          "keyHint": "Create an access token for the personal account or team that owns the project, with permission to create projects and production deployments. Select that team as the token scope when publishing to a team. For share links, also add the read-write token of a Vercel Blob store (optional).",
+          "keyHint": "Create an access token for the personal account or team that owns the project, with permission to create projects and production deployments. Select that team as the token scope when publishing to a team. Leave the Blob read-write token empty: Vercel Blob cannot serve share links.",
           "saveKind": "publish-host",
           "helpUrl": "https://vercel.com/account/tokens",
           "helpLabel": "Create a token",
