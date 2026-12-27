@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -139,3 +139,15 @@ it('waits for a live writer to release the trace file', async () => {
     rmSync(directory, { recursive: true, force: true });
   }
 }, 20_000);
+
+it('names the SQLite result when the trace file cannot be read', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'trace-cli-error-'));
+  try {
+    const path = join(directory, 'not-a-database.sqlite');
+    writeFileSync(path, 'plain text '.repeat(100));
+    await expect(promisify(execFile)(process.execPath, ['--import', 'tsx', cli, path, '--run', 'run']))
+      .rejects.toMatchObject({ stderr: expect.stringContaining('sqlite 26: file is not a database') });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

@@ -2,7 +2,12 @@ import { crc32, deflateSync } from 'node:zlib';
 import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import { assertScrubbedContainer } from '../src/metadata/lossless/image.js';
-import { ImageMetadataScrubError, stripImageMetadataLosslessly } from '../src/metadata/image.js';
+import {
+  CAPTURE_EXIF_TAGS,
+  findImageMetadataLeftovers,
+  ImageMetadataScrubError,
+  stripImageMetadataLosslessly,
+} from '../src/metadata/image.js';
 
 const image = () => sharp({
   create: { width: 4, height: 3, channels: 3, background: '#126789' },
@@ -237,7 +242,7 @@ it('removes directory links when every field they expose is removed', async () =
   ]));
 });
 
-it('rebuilds PNG EXIF CRCs, removes private chunks and refuses data after IEND', async () => {
+it('rebuilds PNG EXIF CRCs, removes private chunks and trims data after IEND', async () => {
   const png = await image().png().toBuffer();
   const { bytes } = tiffFixture('MM', Buffer.alloc(0), true);
   const input = Buffer.concat([png.subarray(0, 33), pngChunk('eXIf', bytes), pngChunk('vpAg', Buffer.from('private')), png.subarray(33)]);
@@ -251,11 +256,16 @@ it('rebuilds PNG EXIF CRCs, removes private chunks and refuses data after IEND',
   expect(output.subarray(41, 41 + size).includes('camera!')).toBe(false);
   expect(output.readUInt32BE(41 + size)).toBe(crc32(output.subarray(37, 41 + size)));
   expect(output.subarray(45 + size)).toEqual(png.subarray(33));
-  await expect(stripImageMetadataLosslessly({ bytes: Buffer.concat([input, Buffer.from('extra')]) }))
-    .rejects.toMatchObject({ code: 'invalid-image' });
+  const extra = Buffer.concat([input, pngChunk('eXIf', bytes), Buffer.from('extra')]);
+  expect(Buffer.from(await stripImageMetadataLosslessly({ bytes: extra }, { allowedExifTags: [36867] }))).toEqual(output);
+  // A second EXIF block before the end of the picture goes too.
+  const twice = Buffer.concat([input.subarray(0, -12), pngChunk('eXIf', bytes), input.subarray(-12)]);
+  expect(Buffer.from(await stripImageMetadataLosslessly({ bytes: twice }, { allowedExifTags: [36867] }))).toEqual(output);
+  expect(findImageMetadataLeftovers({ bytes: twice }, { allowedExifTags: [36867] }))
+    .toContainEqual({ kind: 'block', name: 'second EXIF block' });
 });
 
-it('drops WebP metadata flags and GIF application data while rejecting reserved flags and trailing bytes', async () => {
+it('drops WebP metadata flags, GIF application data and trailing bytes while rejecting reserved flags', async () => {
   const still = await image().webp().toBuffer();
   const extended = (flags: number) => riffChunk('RIFF', Buffer.concat([
     Buffer.from('WEBP'), riffChunk('VP8X', Buffer.from([flags, 0, 0, 0, 3, 0, 0, 2, 0, 0])),
@@ -268,8 +278,11 @@ it('drops WebP metadata flags and GIF application data while rejecting reserved 
   const app = Buffer.concat([Buffer.from([0x21, 0xff, 11]), Buffer.from('EXAMPLE1abc'), Buffer.from([2, 4, 5, 0])]);
   const input = Buffer.concat([gif.subarray(0, -1), app, gif.subarray(-1)]);
   expect(await stripImageMetadataLosslessly({ bytes: input })).toEqual(gif);
-  await expect(stripImageMetadataLosslessly({ bytes: Buffer.concat([input, app]) }))
-    .rejects.toMatchObject({ code: 'invalid-image' });
+  expect(await stripImageMetadataLosslessly({ bytes: Buffer.concat([input, app]) })).toEqual(gif);
+  expect(findImageMetadataLeftovers({ bytes: Buffer.concat([gif, app]) }))
+    .toEqual([{ kind: 'trailing-bytes', length: app.length }]);
+  expect(await stripImageMetadataLosslessly({ bytes: Buffer.concat([extended(0), app]) })).toEqual(extended(0));
+  await expect(stripImageMetadataLosslessly({ bytes: still.subarray(0, -2) })).rejects.toMatchObject({ code: 'invalid-image' });
 });
 
 it('reports malformed directory cycles, lying lengths and truncated payloads with a scrub error', async () => {
@@ -370,4 +383,27 @@ it('checks WebP still-picture and animation layouts even when a decoder ignores 
   expect(await stripImageMetadataLosslessly({ bytes: withAlpha })).toEqual(withAlpha);
   await expect(stripImageMetadataLosslessly({ bytes: webp(extended(0), alpha, picture) }))
     .rejects.toMatchObject({ code: 'invalid-image' });
+});
+
+it('keeps capture fields on request, trims a second EXIF block and reports what is left', async () => {
+  const jpeg = await image().jpeg().toBuffer();
+  const { bytes } = tiffFixture('II', Buffer.alloc(0), true);
+  const header = Buffer.from([0xff, 0xe1, 0, 0, 69, 120, 105, 102, 0, 0]);
+  header.writeUInt16BE(bytes.length + 8, 2);
+  const block = Buffer.concat([header, bytes]);
+  const input = Buffer.concat([jpeg.subarray(0, 2), block, block, jpeg.subarray(2), Buffer.from('extra')]);
+  const options = { allowedExifTags: CAPTURE_EXIF_TAGS };
+  const output = Buffer.from(await stripImageMetadataLosslessly({ bytes: input }, options));
+  for (const text of ['camera!', 'allowed', 'lens-id']) expect(output.includes(text)).toBe(true);
+  for (const text of ['artist!', 'extra']) expect(output.includes(text)).toBe(false);
+  expect(output.indexOf('Exif')).toBe(output.lastIndexOf('Exif'));
+  // Location fields are numbered 0 to 31.
+  expect(CAPTURE_EXIF_TAGS.filter(tag => tag < 32)).toEqual([]);
+  const left = findImageMetadataLeftovers({ bytes: input }, options);
+  for (const item of [
+    { kind: 'exif-field', tag: 315 },
+    { kind: 'block', name: 'second EXIF block' },
+    { kind: 'trailing-bytes', length: 5 },
+  ]) expect(left).toContainEqual(item);
+  expect(findImageMetadataLeftovers({ bytes: output }, options)).toEqual([]);
 });
