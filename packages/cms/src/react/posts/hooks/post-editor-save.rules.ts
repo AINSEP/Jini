@@ -82,15 +82,18 @@ interface SavedPostFields {
   slug: string;
   author: string;
   showAuthor: boolean;
+  featured?: boolean;
   hideCoverImageInBody: boolean;
 }
 
 /** Normalizes the saved row's byline/cover fields the same way the load does. @complexity O(1). */
-export function savedPostFields({ saved }: { saved: { slug: string; author?: string | null; showAuthor?: boolean; ext?: Record<string, Record<string, unknown>> } }, _optional: Record<string, never> = {}): SavedPostFields {
+export function savedPostFields({ saved }: { saved: { slug: string; author?: string | null; showAuthor?: boolean; featured?: boolean; ext?: Record<string, Record<string, unknown>> } }, _optional: Record<string, never> = {}): SavedPostFields {
   return {
     slug: saved.slug,
     author: saved.author ?? "",
     showAuthor: saved.showAuthor ?? false,
+    // Old responses omit the setting, so only adopt a value the server returned.
+    ...(saved.featured === undefined ? {} : { featured: saved.featured }),
     hideCoverImageInBody: savedHideCoverImageInBody({ post: saved }),
   };
 }

@@ -90,7 +90,7 @@ export async function listAdminPosts(
   return { posts: posts.filter((post): post is PublicPostRecord => isPublicPost(post) && !isTrashed(post) && (kind === "all" || post.kind === kind)) };
 }
 
-/** List live posts. Featured-first preserves the repository order within each group. */
+/** List published posts for the public site. */
 export async function listPublishedPosts(
   required: ListPostsRequired,
   optional: GetPostOptional & { featuredFirst?: boolean } = {}
