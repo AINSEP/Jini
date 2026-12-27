@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { externalMcpToolApprovalRevokeRoute, externalMcpToolApprovalsListRoute } from "../tool-approvals.js";
+import { describe, expect, it, vi } from "vitest";
+import { bindExternalMcpToolApprovalStore, externalMcpToolApprovalRevokeRoute, externalMcpToolApprovalsListRoute } from "../tool-approvals.js";
 import { PERMISSION_CALL, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
 
 const row = (serverId: string, toolName: string) => ({ workspaceId: WORKSPACE_ID, serverId, toolName, grantedByPrincipalId: "p", grantedAt: "2026-09-28T00:00:00.000Z", fingerprint: "secret-hash" });
@@ -62,4 +62,31 @@ describe("externalMcpToolApprovals routes", () => {
 it("the approval list uses host workspace scope rather than caller filters", () => {
   expect(externalMcpToolApprovalsListRoute.parse({ params: { workspaceId: "ws-1" }, body: {},
     query: { workspaceId: "ws-2", toolName: "untrusted" } })).toStrictEqual({ ok: true, value: {} });
+});
+
+it("binds list and revoke to the same reusable store and trusted runner scope", async () => {
+  const saved = new Map([
+    ["tenant-scope", row("server", "tool")],
+    ["other-scope", row("server", "tool")],
+  ]);
+  const repo = {
+    listByScope: vi.fn(async (_input, { scope }: { scope: string }) => {
+      const grant = saved.get(scope);
+      return grant ? [grant] : [];
+    }),
+    delete: vi.fn(async (_input, { scope }: { scope: string }) => saved.delete(scope)),
+  };
+  const deps = bindExternalMcpToolApprovalStore({ workspaceId: WORKSPACE_ID, scope: "tenant-scope", store: repo });
+  const authorized = { deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize };
+  expect(await externalMcpToolApprovalsListRoute.handle({ ...authorized, input: {} }, { signal })).toEqual({
+    ok: true, value: { approvals: [{ serverId: "server", toolName: "tool", grantedByPrincipalId: "p", grantedAt: "2026-09-28T00:00:00.000Z" }] },
+  });
+  const input = { serverId: "server", toolName: "tool" };
+  expect(await externalMcpToolApprovalRevokeRoute.handle({ ...authorized, input }, { signal })).toEqual({ ok: true, value: { removed: true } });
+  expect(repo.delete).toHaveBeenCalledExactlyOnceWith(input, { scope: "tenant-scope" });
+  expect(await externalMcpToolApprovalsListRoute.handle({ ...authorized, input: {} }, { signal })).toEqual({
+    ok: true, value: { approvals: [] },
+  });
+  expect(saved.has("other-scope")).toBe(true);
+  expect(() => bindExternalMcpToolApprovalStore({ workspaceId: WORKSPACE_ID, scope: "", store: repo })).toThrow("workspace approval scope");
 });
