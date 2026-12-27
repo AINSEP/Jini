@@ -49,3 +49,9 @@ throws `ComputerUseRefusal` (code `HUMAN_REQUIRED`); match on the code.
 
 One operation at a time. Control stops after five idle minutes, on a protected screen, on a drag or handoff
 proposal, and when input cannot be verified. Input needs a fresh snapshot and a thumbnail that was recorded first.
+
+`click` accepts buttons, checkboxes, menu items, text fields, rows, cells, radio buttons, tabs and list items in
+native windows. A button, checkbox or menu item whose name says it deletes, spends money, sends or publishes is
+refused, because the package has no way to ask for an approval card for one control; so is an unnamed button or menu
+item, and an OK or Yes button in a window whose text asks about such an action. A refused click sends nothing and
+control continues. These checks read English names only. Sign-in buttons need no extra prompt.
