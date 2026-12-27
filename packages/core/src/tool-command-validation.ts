@@ -1,4 +1,4 @@
-import { commandInputIssue, commandInputRecovery, commandValueAt, type CommandInputIssue } from './tool-command-contract.js';
+import { commandInputIssue, commandInputRecovery, commandInputRule, commandValueAt, type CommandInputIssue } from './tool-command-contract.js';
 import type { ToolDescriptor } from './tool-registry.js';
 import { scopeNestedSchemaRefs } from './tool-schema-refs.js';
 import { generateExampleCandidate } from './tool-command-examples.js';
@@ -298,7 +298,8 @@ function fieldIssue({ issue, schema }: { issue: OutputUnit; schema: unknown }): 
     return commandInputIssue({ path: [...path, named], kind: additional === false ? 'unknown' : 'invalid', schema, fragment: additional });
   }
   const kind = issue.keyword === 'type' ? 'wrong_type' : 'invalid';
-  return commandInputIssue({ path, kind, schema, fragment: parent });
+  const rule = kind === 'invalid' ? commandInputRule({ keyword: issue.keyword, schema: parent }) : undefined;
+  return { ...commandInputIssue({ path, kind, schema, fragment: parent }), ...(rule === undefined ? {} : { rule }) };
 }
 
 const schemaTypeNames: readonly string[] = ['array', 'boolean', 'integer', 'null', 'number', 'object', 'string'];
