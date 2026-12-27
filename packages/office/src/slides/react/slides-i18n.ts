@@ -24,6 +24,8 @@ export const slidesEs = {
   'Add slide': 'Añadir diapositiva',
   'Untitled slide': 'Diapositiva sin título',
   'Move up': 'Subir',
+  'Move to start': 'Mover al principio',
+  'Move to end': 'Mover al final',
   'Move down': 'Bajar',
   'Delete deck': 'Eliminar presentación',
   'Remove slide': 'Eliminar diapositiva',

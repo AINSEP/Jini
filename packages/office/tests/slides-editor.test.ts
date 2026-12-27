@@ -111,9 +111,9 @@ function Probe({ into }: { into: { current?: DeckEditorApi } }) {
 
 it('draws every default command as a named icon button without visible text', async () => {
   await render(editor(fakeHost()));
-  // The menu row's three menus are the only buttons that show their name as text.
+  // The menu row's menus are the only buttons that show their name as text.
   const menus = [...host.querySelectorAll('.jini-office-chrome-menu-row .jini-office-chrome-text')];
-  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'Insert']);
+  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'Insert', 'Slide']);
   const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text)')];
   expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
     'Rename', 'Slide details', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
@@ -855,15 +855,14 @@ const chromeItem = (name: string) => chromeItems().find((item) => item.querySele
 const chromeNames = () => chromeItems().map((item) => item.querySelector('.jini-office-chrome-item-label')!.textContent);
 const status = () => host.querySelector('.jini-office-chrome-status')!.textContent;
 
-it('offers only the editor’s own actions in File, Edit and Insert, and delete only with a host port', async () => {
+it('offers only the editor’s own actions in File, Edit, Insert and Slide, and delete only with a host port', async () => {
   const fake = fakeHost();
   await render(editor(fake));
   await press(menuTrigger('File'));
   expect(chromeNames()).toEqual(['Present', 'Rename', 'Export PPTX', 'Export PDF', 'Export slide PNG']);
   await press(menuTrigger('File'));
   await press(menuTrigger('Edit'));
-  expect(chromeNames()).toEqual(['Undo', 'Move up', 'Move down', 'Remove slide']);
-  expect(chromeItem('Move up').disabled).toBe(true);
+  expect(chromeNames()).toEqual(['Undo']);
   await press(menuTrigger('Edit'));
   await press(menuTrigger('Insert'));
   expect(chromeNames()).toEqual(['Add slide', 'Duplicate slide']);
@@ -899,11 +898,9 @@ it('returns focus to the menu button when a focused entry is run', async () => {
 });
 
 it('puts keyboard focus on the first entry that can be used', async () => {
-  // Undo leads Edit; with nothing to undo it is disabled and focus must skip it.
-  const fake = fakeHost();
-  fake.decks.set(uuid(1), { ...fake.decks.get(uuid(1))!, canUndo: false });
-  await render(editor(fake));
-  menuTrigger('Edit').focus();
+  // Move up leads Slide and is disabled on the first slide, so focus must skip it.
+  await render(editor(fakeHost()));
+  menuTrigger('Slide').focus();
   await key('ArrowDown');
   await act(async () => { await new Promise((resolve) => window.requestAnimationFrame(resolve)); });
   expect(document.activeElement).toBe(chromeItem('Move down'));
@@ -963,4 +960,26 @@ it('keeps the details of an arrangement without the button', async () => {
 it('places a host’s own icon button in the menu row', async () => {
   await render(editor(fakeHost(), createElement(DeckToolbar, { menuRowButtons: createElement('button', { type: 'button' }, 'Share') })));
   expect(host.querySelector('.jini-office-chrome-menu-row')!.textContent).toContain('Share');
+});
+
+
+it('moves the same slide to either end through the Slide menu and disables unavailable moves', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await press(menuTrigger('Slide'));
+  expect(chromeNames()).toEqual(['Move up', 'Move down', 'Move to start', 'Move to end', 'Remove slide']);
+  expect(chromeItem('Move up').disabled).toBe(true);
+  expect(chromeItem('Move to start').disabled).toBe(true);
+  await press(chromeItem('Move to end'));
+  expect(thumbnails().map((item) => item.getAttribute('aria-label'))).toEqual(['Slide 1 · Two', 'Slide 2 · Three', 'Slide 3 · One']);
+  expect(thumbnails()[2]?.getAttribute('aria-current')).toBe('step');
+  await press(menuTrigger('Slide'));
+  expect(chromeItem('Move to end').disabled).toBe(true);
+  await press(chromeItem('Move to start'));
+  expect(thumbnails()[0]?.getAttribute('aria-label')).toBe('Slide 1 · One');
+  expect(thumbnails()[0]?.getAttribute('aria-current')).toBe('step');
+  expect(fake.requests.filter(({ type }) => type === 'move_to')).toEqual([
+    { type: 'move_to', id: uuid(1), slideId: uuid(100), position: 3, revision: 1 },
+    { type: 'move_to', id: uuid(1), slideId: uuid(100), position: 1, revision: 2 },
+  ]);
 });

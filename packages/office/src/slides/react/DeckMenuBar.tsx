@@ -53,9 +53,20 @@ function saveStatus(pending: boolean, drafted: boolean) {
   return drafted ? 'Unsaved changes' : 'Saved';
 }
 
-/** File, Edit and Insert, the save state and the details button. Menus offer only the editor's own actions. */
+function slideItems({ deck, slide, canRun, moveSlideTo }: ReturnType<typeof useDeckEditor>,
+  t: Internals['t'], action: (id: DeckActionId) => ChromeItem): ChromeItem[] {
+  return [
+    action('moveUp'), action('moveDown'),
+    { key: 'move-start', label: t('Move to start'), disabled: !canRun('moveUp'), run: () => void moveSlideTo(slide.id, 1) },
+    { key: 'move-end', label: t('Move to end'), disabled: !canRun('moveDown'), run: () => void moveSlideTo(slide.id, deck.slides.length) },
+    { separator: true, key: 'remove-start' }, action('removeSlide'),
+  ];
+}
+
+/** The editor menus, the save state and the details button. */
 export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEditor, useDeckInternalsHook = useDeckInternals }: Props) {
-  const { deck, draft, pending, fullscreen, canRun, actions } = useDeckEditorHook();
+  const editor = useDeckEditorHook();
+  const { deck, draft, pending, fullscreen, canRun, actions } = editor;
   const { ui, t, openTool, deleteDeck } = useDeckInternalsHook();
   const { Glyph } = ui;
   const action = (id: DeckActionId): ChromeItem => ({
@@ -65,7 +76,7 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
   const locked = pending || Boolean(draft);
   const file = fileItems(offered, Boolean(deleteDeck), action);
   const edit: ChromeItem[] = [
-    action('undo'), { separator: true, key: 'slide-start' }, action('moveUp'), action('moveDown'), action('removeSlide'),
+    action('undo'),
     ...(isHtmlDeck(deck) ? designItems({ ui, t, openTool, locked }) : []),
   ];
   const insert: ChromeItem[] = [action('addSlide'), action('duplicateSlide')];
@@ -73,6 +84,7 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
     { key: 'file', label: t('File'), items: file },
     { key: 'edit', label: t('Edit'), items: edit },
     { key: 'insert', label: t('Insert'), items: insert },
+    { key: 'slide', label: t('Slide'), items: slideItems(editor, t, action) },
   ];
   const status = t(saveStatus(pending, Boolean(draft)));
   // Full screen keeps the same rows, so no menu is lost there.
