@@ -18,6 +18,9 @@ export interface SidebarCustomizationOptions extends SidebarLinksOptions {
   readonly getGroupId?: SidebarGroupId;
   readonly translate?: SortableTranslate;
   readonly agent?: SidebarAgentOptions;
+  /** Show a change only after `port.save` resolves; a failed save leaves the sidebar as it was.
+   * Omit to show a change at once. */
+  readonly durable?: boolean;
 }
 
 type CustomizationProps = SidebarCustomizationContentProps & { options: SidebarCustomizationOptions };
@@ -33,7 +36,7 @@ function SidebarCustomizationContent({
   const defaults = useMemo(() => groups.map(({ id, items }) => ({ id, items: items.map((item) => item.id) })), [groups]);
   const state = useSidebarCustomizationHook({
     port: options.port, agent: options.agent, defaults, model: kit, useSerialWritesHook: kit.useSerialWrites,
-  });
+  }, { durable: options.durable });
   return (
     <>
       <SidebarSortableNav nav={nav} sidebar={sidebar} sections={sections} state={state} translate={translate} kit={kit} />

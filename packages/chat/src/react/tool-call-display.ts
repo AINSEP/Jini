@@ -12,94 +12,13 @@
  * Pure rules over `interleaveMessageBlocks`' output (or the flat row list when that refused), kept
  * out of `MessageRow.tsx` so every mode is testable without rendering.
  */
-import type { ToolStatus } from '../core/index.js';
-import { humanizeToolName, isDelegatedWrapperToolName } from '../core/index.js';
+import { humanizeToolName } from '../core/index.js';
+import { isFailedToolRow, retriedToolRowIds, toolIdentity, type ToolDisplayRow } from '../core/failed-tool-calls.js';
 import type { MessageBlock } from './message-blocks.js';
 
 export type ToolCallDisplay = 'show' | 'collapsed' | 'hidden';
 
-/** The fields of a tool row these rules read — `ToolTimelineRow` satisfies it. */
-export interface ToolDisplayRow {
-  readonly id: string;
-  readonly name: string;
-  readonly status: ToolStatus;
-  readonly use?: { readonly input: unknown; readonly retryOf?: string; readonly title?: string };
-}
-
-/**
- * Whether a row failed: the tool returned an error, or the run
- * ended without the tool ever answering (`deriveToolStatus` maps both to `'error'`).
- * @complexity O(1).
- */
-export function isFailedToolRow({ row }: { row: Pick<ToolDisplayRow, 'status'> }): boolean {
-  return row.status === 'error';
-}
-
-/** Prefer a stable id over editable slugs/paths; normalize input aliases within each kind.
- * @complexity O(target bytes), fixed field count; pure, absent coordinates return undefined.
- */
-function targetCoordinate({ input }: { input: Record<string, unknown> }, _options = {}): readonly unknown[] | undefined {
-  const kinds = [
-    ['id', ['postId', 'post_id', 'pageId', 'page_id', 'entryId', 'entry_id', 'id']],
-    ['slug', ['slug']],
-    ['path', ['path', 'filePath', 'file_path']],
-  ] as const;
-  for (const [kind, fields] of kinds) {
-    const field = fields.find(key => typeof input[key] === 'number' || (typeof input[key] === 'string' && input[key] !== ''));
-    if (field !== undefined) return [kind, input[field]];
-  }
-  return undefined;
-}
-
-function toolInputRecord(input: unknown): Record<string, unknown> {
-  return typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
-}
-
-/** Target coordinates only: corrected content must not prevent a retry from matching.
- * Wrapper identity and coordinates both come from its delegated input.
- * @complexity O(target bytes); the coordinate list is fixed. Pure, with no input mutation.
- */
-function retryIdentity({ row }: { row: ToolDisplayRow }, _options = {}): string {
-  const record = toolInputRecord(row.use?.input);
-  const delegated = isDelegatedWrapperToolName({ name: row.name });
-  const name = toolIdentity({ row });
-  const target = delegated ? record.input : record;
-  return JSON.stringify([name, targetCoordinate({ input: toolInputRecord(target) })]);
-}
-
-function toolIdentity({ row }: { row: ToolDisplayRow }): string {
-  const { toolId } = toolInputRecord(row.use?.input);
-  return isDelegatedWrapperToolName({ name: row.name }) && typeof toolId === 'string' && toolId ? toolId : row.name;
-}
-
-/**
- * Ids of failed rows that a LATER successful call of the same tool and target retried (owner, 2026-10-31: a
- * red "HTTP 400 … page was NOT written" row and "· 2 failed" stayed on screen after the immediate
- * retry wrote the page). Those rows render as a neutral "Retried" and are not counted as failed;
- * a failure nothing later succeeded at stays red. Inputs without target coordinates match by
- * tool alone; a targetless success cannot clear a failure naming a target. Pass one turn's rows.
- * An explicit predecessor ID takes precedence over matching the tool and target.
- * @complexity O(n + target bytes) time and space.
- */
-export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] }, _options = {}): ReadonlySet<string> {
-  const succeededLater = new Set<string>();
-  const replacedLater = new Set<string>();
-  const retried = new Set<string>();
-  for (let i = rows.length - 1; i >= 0; i -= 1) {
-    const row = rows[i]!;
-    const retryOf = row.use?.retryOf;
-    // An explicit success can clear only its named predecessor, even if another call shares its target.
-    if (row.status === 'complete') {
-      if (retryOf) replacedLater.add(retryOf);
-      else succeededLater.add(retryIdentity({ row }));
-      continue;
-    }
-    if (isFailedToolRow({ row }) && (replacedLater.has(row.id) || succeededLater.has(retryIdentity({ row })))) {
-      retried.add(row.id);
-    }
-  }
-  return retried;
-}
+export { isFailedToolRow, retriedToolRowIds, type ToolDisplayRow };
 
 /**
  * Applies a display mode to an interleaved message.

@@ -137,7 +137,7 @@ body {
 .mcpui-field-inline { flex-direction: row; align-items: flex-start; gap: 8px; }
 .mcpui-label { font-weight: 500; color: var(--jini-mcpui-text-strong); }
 .mcpui-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.mcpui-required { color: var(--jini-mcpui-accent); margin-left: 2px; }
+.mcpui-required { color: var(--jini-mcpui-text-strong); margin-left: 2px; }
 .mcpui-hint { color: var(--jini-mcpui-text-soft); font-size: 13px; }
 .mcpui-input, .mcpui-select, .mcpui-textarea {
   font: inherit;
@@ -216,11 +216,11 @@ body {
 .mcpui-status { margin: 12px 0 0; min-height: 1.4em; color: var(--jini-mcpui-text-muted); }
 .mcpui-status[data-state="failed"], .mcpui-status[data-state="invalid"], .mcpui-status[data-state="expired"] { color: var(--jini-mcpui-danger); }
 .mcpui-status[data-state="done"] { color: var(--jini-mcpui-text-strong); }
-/* Neither a plain success nor a failure — e.g. an outcome surface reporting "uploaded, not yet
-   reachable" (outcome.ts's own state: partial). Distinct from both --jini-mcpui-danger (would
-   wrongly read as "this failed") and --jini-mcpui-text-strong (would wrongly read as "this is
-   fully done"); the accent token reads as "worth a second look" without asserting either. */
-.mcpui-status[data-state="partial"] { color: var(--jini-mcpui-accent); }
+/* Neither a plain success nor a failure: "uploaded, not yet reachable", a declined or an expired
+   approval (state: partial). Not --jini-mcpui-danger (would read as "this failed"). Never the accent:
+   it is the host's fill colour, and a light one is unreadable as text on a light card. The weight
+   sets it apart from "done", whose text colour is the same by default. */
+.mcpui-status[data-state="partial"] { color: var(--jini-mcpui-text); font-weight: 500; }
 .mcpui-code { font-family: var(--jini-mcpui-font-mono); font-size: 13px; color: var(--jini-mcpui-text-faint); }`;
 
 /** Structured details extend the same token system; legacy short-string documents keep their layout. */

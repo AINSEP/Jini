@@ -379,6 +379,10 @@ once per operator and scope. The port stores one snapshot containing the version
 notice, and disables editing until a new load succeeds. Jini does not store link
 preferences itself.
 
+A change shows at once, before `save` resolves. Pass `durable: true` to show it
+only after `save` resolves. A failed save then leaves the sidebar as it was and
+shows the fixed notice, and each save builds on the last one that succeeded.
+
 Style the footer controls in the host theme. For example, keep the disclosure
 and toggle on one row, with a centered toggle when the sidebar is collapsed:
 

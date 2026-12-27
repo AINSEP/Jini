@@ -21,6 +21,12 @@ export const AGENT_BEHAVIOR_SWITCHES = [
     defaultValue: false,
   },
   {
+    // Off by default: a run that can not show the delete approval card is refused.
+    key: "allowDeleteWithoutApproval",
+    label: "Let the AI delete without asking when the delete approval card cannot be shown",
+    defaultValue: false,
+  },
+  {
     key: "reuseExistingItem",
     label: "Reuse an existing item instead of making a new one",
     defaultValue: true,

@@ -16,3 +16,16 @@ export function unaskedPersonalToolsStatus({ agentName, servers }: { agentName: 
     : { type: 'status' as const, label: 'personal_tool_approval_unsupported',
       detail: 'This answer can not ask before your own tools spend, post, send or delete. They run under the agent\'s usual permissions.' };
 }
+
+/** Why a run was refused for want of the delete approval card, and how the user can allow it anyway. */
+export function deleteCardRefusalMessage({ agentName }: { agentName: string }) {
+  return `This message was not run. ${agentName} could not be started in a way that asks you before it deletes files, so it could have deleted without asking. `
+    + `Update the ${agentName} command line tool and send your message again. To run without the approval card instead, turn on `
+    + '"Let the AI delete without asking when the delete approval card cannot be shown" in the assistant\'s Agent behavior settings.';
+}
+
+/** The status of an answer whose agent could not be started in a way that holds its deletes. */
+export function unaskedDeletesStatus() {
+  return { type: 'status' as const, label: 'native_delete_approval_unsupported',
+    detail: 'Delete approval is not active for this answer, as your settings allow. The agent\'s shell commands and file tools can delete files and folders without asking you first. Its usual permission rules still apply.' };
+}
