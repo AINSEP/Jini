@@ -1,5 +1,6 @@
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createSqliteOwnerSettings } from '@jini-ai/core/settings/sqlite';
 import type { SqliteDurabilitySettings } from '@jini-ai/daemon/chat-settings';
 
@@ -34,7 +35,8 @@ export function createSqliteDurabilitySetting(
       } finally {
         // The first failure is the one to report; the next open re-applies the stored level anyway.
         if (!stored) {
-          try { apply(previous); } catch { /* The connection that refused the change refuses this too. */ }
+          // The connection that refused the change may refuse this too.
+          orFallbackSync({ work: () => apply(previous), fallback: undefined, step: 'Restore the SQLite durability level' });
         }
       }
       return { synchronous };
