@@ -32,7 +32,7 @@ import type { ToolRendererRegistry } from '../tool-renderer-registry.js';
 import { Icon } from './Icon.js';
 import { SAFE_LINK_HREF } from './Markdown.js';
 import { TodoCard } from './TodoCard.js';
-import { targetAtOffset, toolRowTarget } from './ToolCard.rules.js';
+import { targetAtOffset, toolRowTarget, readableFailure } from './ToolCard.rules.js';
 import { delegatedCall, toolPresentation } from '../../core/tool-presentation.js';
 
 type ToolUseEvent = Extract<AgentEvent, { kind: 'tool_use' }>;
@@ -633,11 +633,13 @@ function ToolResultImageFigure({ block }: { block: ToolResultImage }) {
   );
 }
 
-function FileErrorDetail({ result }: { result?: ToolResultEvent | undefined }) {
+function FileErrorDetail({ result, useTHook = useT }: { result?: ToolResultEvent | undefined } & { useTHook?: typeof useT }) {
+  const t = useTHook();
   if (!result?.isError) return null;
   // This block and the badge tooltip stay mounted even when collapsed. Share the reader's cap
   // and redactor so large failures cannot retain their full output in those alternate DOM sinks.
-  const detail = describeToolCallDetail({ input: null, result }, { maxChars: COLLAPSED_DETAIL_MAX_CHARS });
+  const content = readableFailure({ content: result.content }) ?? t('Error');
+  const detail = describeToolCallDetail({ input: null, result: { ...result, content } }, { maxChars: COLLAPSED_DETAIL_MAX_CHARS });
   return detail.outputText === null ? null : <pre className="op-output">{detail.outputText}</pre>;
 }
 
