@@ -3543,7 +3543,7 @@
     },
     {
       "id": "b113af78df4a",
-      "reason": "The workflow guard now recognizes deployment subcommands directly. The package data and the comment explaining where it was stored are obsolete.
+      "reason": "The workflow guard now recognizes deployment subcommands directly. The package data and the comment explaining where it was stored are obsolete."
     }
   ]
 }
