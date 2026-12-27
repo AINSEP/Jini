@@ -1,3 +1,4 @@
+import { pdfLinePageSize } from '../layout-limits.js';
 /** Steps that the synchronous and asynchronous signing services do the same way. */
 import { CommandRefusal } from '../command-errors.js';
 import { avoidPrintedText, type PdfApi, type PdfInspection, type PdfResult, type PdfSignatureAppearance, type PdfSigningCertificate } from '../index.js';
@@ -60,9 +61,9 @@ export function fieldPlacer(api: PdfApi, read: ReadPdf): PdfSigningService['plac
 }
 
 export function signingLayout(api: PdfApi, read: ReadPdf, blanks: ReturnType<typeof createBlankCache>): PdfSigningService['layout'] {
-  return async ({ id, pages, includeRules }) => {
+  return async ({ id, pages, includeRules, lineOffset }) => {
     const file = await requireFile(read, id);
-    return blanks.remember(id, value(await api.layout({ bytes: file.bytes, pages, includeRules, forSigning: includeRules !== false })));
+    return blanks.remember(id, value(await api.layout({ bytes: file.bytes, pages, includeRules, lineOffset, forSigning: includeRules !== false })), pdfLinePageSize);
   };
 }
 

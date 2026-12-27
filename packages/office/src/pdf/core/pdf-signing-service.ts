@@ -2,7 +2,7 @@ import { CommandRefusal } from '../command-errors.js';
 import type { PdfInspection, PdfPageLayout, PdfSigningSuggestion, PdfSigningFieldInput, PdfSigningField } from '../index.js';
 import type { PdfSigningBridge, PdfSigningDraft, PdfSigningFillValue, PdfSigningTarget } from '../workspace.js';
 
-export type SigningBatch = { values?: PdfSigningFillValue[] | undefined; placements?: (PdfSigningFieldInput & { initialValue?: string | boolean | undefined })[] | undefined; marks?: { fieldId?: string | undefined }; finish?: boolean };
+export type SigningBatch = { values?: PdfSigningFillValue[] | undefined; placements?: (PdfSigningFieldInput & { initialValue?: string | boolean | undefined })[] | undefined; marks?: { fieldId?: string | undefined }; dateFieldId?: string | undefined; finish?: boolean };
 export type SigningBatchTarget = PdfSigningTarget & { batch: SigningBatch; expectedAppearance?: string | undefined } & Pick<Parameters<PdfSigningBridge['finish']>[0], 'values' | 'includeCertificate'> & { chatId?: string | undefined };
 
 export type SigningFieldUpdates = Map<string, { before: PdfSigningField; after: PdfSigningField }>;
@@ -15,7 +15,7 @@ export type PdfSigningService = Pick<PdfSigningBridge, 'update'> & {
   pageCount(id: string): Promise<number | null>;
   summary(input: { id: string }): { fields: number; pending: number; signedCopyId?: string };
   detect(input: { id: string }): Promise<PdfSigningSuggestion[]>;
-  layout(input: { id: string; pages?: number[] | undefined; includeRules?: boolean | undefined }): Promise<PdfPageLayout[]>;
+  layout(input: { id: string; pages?: number[] | undefined; includeRules?: boolean | undefined; lineOffset?: number | undefined }): Promise<PdfPageLayout[]>;
   finish(input: Parameters<PdfSigningBridge['finish']>[0] & { chatId?: string | undefined }, actor: 'user' | 'agent', signal?: AbortSignal): Promise<PdfSigningDraft>;
   newDraft(input: PdfSigningTarget): { draft: PdfSigningDraft; undo: () => void };
   blank(id: string, blankId: string): { position: Pick<PdfSigningFieldInput, 'page' | 'x' | 'y' | 'width' | 'height' | 'blank'>; page: PdfPageLayout; checkbox: boolean; caption?: string | undefined } | undefined;

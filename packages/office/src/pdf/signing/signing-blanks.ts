@@ -19,7 +19,7 @@ function lineSize({ text, height = 792 }: PdfPageLayout, line: PdfLayoutLine) {
 /** The printed words that introduce one underscore blank; a text run can hold several. */
 function captionInRun(page: PdfPageLayout, line: PdfLayoutLine) {
   if (line.source !== 'underscore' || !line.near) return;
-  const index = page.lines.filter(({ source, near, y }) => source === line.source && near === line.near && y === line.y).indexOf(line);
+  const index = line.blankIndex ?? page.lines.filter(({ source, near, y }) => source === line.source && near === line.near && y === line.y).indexOf(line);
   const parts = line.near.split(/_{3,}/u).map((part) => part.trim());
   return parts[index] || parts[index + 1] || undefined;
 }
@@ -46,18 +46,31 @@ function onLine(id: string, page: PdfPageLayout, line: PdfLayoutLine): Position 
     blank };
 }
 
+function rememberBlank(found: Map<string, LocatedBlank>, id: string, page: PdfPageLayout, line: PdfLayoutLine) {
+  const position = onLine(id, page, line);
+  if (!position) return;
+  const blank = position.blank!.id;
+  // Refresh hits and evict the oldest entry so a newly returned page never loses all its IDs.
+  found.delete(blank);
+  if (found.size >= 12_000) found.delete(found.keys().next().value!);
+  found.set(blank, { position, page, checkbox: line.source === 'checkbox', caption: captionOf(page, line) });
+}
+
 export function createBlankCache() {
   const files = new Map<string, Map<string, LocatedBlank>>();
   return {
     read: (id: string, blankId: string) => files.get(id)?.get(blankId),
-    remember: (id: string, layout: PdfPageLayout[]) => {
+    remember: (id: string, layout: PdfPageLayout[], limit = Infinity) => {
+      let remaining = limit;
       const found = files.get(id) ?? new Map<string, LocatedBlank>();
       if (!files.has(id) && files.size >= 24) files.delete(files.keys().next().value!);
-      for (const page of layout) for (const line of page.lines) {
-        const position = onLine(id, page, line);
-        if (position && found.size < 12_000) found.set(position.blank!.id, { position, page, checkbox: line.source === 'checkbox', caption: captionOf(page, line) });
-      }
       files.set(id, found);
+      for (const page of layout) for (const line of page.lines) {
+        // Keep the same window as the search command so unlisted IDs never evict listed ones.
+        if (remaining <= 0) return layout;
+        remaining--;
+        rememberBlank(found, id, page, line);
+      }
       return layout;
     },
   };

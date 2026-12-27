@@ -1727,7 +1727,7 @@
       "pdf/page.d.mts": "sha256-2aff9bcfd72c25067508dd5ed7f43a6c48cb33a8dc42c9de5b4002e76d2b28ee",
       "pdf/page.mjs": "sha256-c677dc2f55807bfdc4c86da7c4540c93cc2981e462959b128a7fff6ed237f773",
       "pdf/tsconfig.json": "sha256-69bb388f358599be5f24275be84e5d8aa25bde6ad99142f0996fea3732a8b1bb",
-      "pdf/ui/pdf.bundle.mjs": "sha256-59b4f00439cd05358549514ee32754145dc75f3c1a8d747acad916ebb94b673f",
+      "pdf/ui/pdf.bundle.mjs": "sha256-cc51e2f8cfa6354e57a01b8b6326273da5ace062da3b0bc2cf1641cb72cfda96",
       "plugin.json": "sha256-eaf0c94980d5c076055d669f3a0e121d353c3f4a2ad13ff0d6720ddaeadc18ba",
       "slides/chunk-B4UXMW3J.bundle.mjs": "sha256-2849567121931a78b7d8f28d840c3c25e6def4f9d54c679f0946e6284eeba199",
       "slides/chunk-IJI2T5X7.bundle.mjs": "sha256-db537b73bd1a6f98e50532a32feef3784119a8411a1b72b02b8ff178515c0ad5",
