@@ -267,6 +267,44 @@ describe("useFocusTrap", () => {
   });
 });
 
+function AutoFocusDialog() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useFocusTrap({ containerRef: ref });
+  return <div ref={ref} role="dialog" aria-modal="true"><button type="button" autoFocus>inside</button></div>;
+}
+
+it.each([["plain", false], ["StrictMode", true]] as const)("returns focus to the opener of a dialog with an autoFocus child (%s)", (_name, strict) => {
+  const screen = (open: boolean) => <><button type="button">opener</button>{open && <AutoFocusDialog />}</>;
+  const { rerender } = render(screen(false), { reactStrictMode: strict });
+  button("opener").focus();
+  rerender(screen(true));
+  expect(document.activeElement).toBe(button("inside"));
+
+  rerender(screen(false));
+
+  expect(document.activeElement).toBe(button("opener"));
+});
+
+function Nested({ inner }: { inner: boolean }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useFocusTrap({ containerRef: ref });
+  return <div ref={ref} role="dialog" aria-modal="true"><button type="button">open inner</button>{inner && <Dialog label="Inner" />}</div>;
+}
+
+it("returns focus to the first opener when nested dialogs close together", () => {
+  const screen = (outer: boolean, inner = false) => <><button type="button">opener</button>{outer && <Nested inner={inner} />}</>;
+  const { rerender } = render(screen(false));
+  button("opener").focus();
+  rerender(screen(true));
+  button("open inner").focus();
+  rerender(screen(true, true));
+  button("Inner first").focus();
+
+  rerender(screen(false));
+
+  expect(document.activeElement).toBe(button("opener"));
+});
+
 function BoundaryDialog({ edge }: { edge: ReactNode }) {
   const ref = useRef<HTMLDivElement | null>(null);
   useFocusTrap({ containerRef: ref });
