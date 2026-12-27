@@ -2,7 +2,7 @@
 import { z } from 'zod/v3';
 import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
 import { chartSpecSchema } from './contract.js';
-import { chartColumnValue, type ChartSpec, type ChartValue } from '@jini-ai/core/contracts/charts';
+import { chartColumnValue, chartKindProblem, type ChartSpec, type ChartValue } from '@jini-ai/core/contracts/charts';
 
 /** Established wire order shared by the headless catalog and React adapter. */
 export const LEGACY_CHART_KINDS = ['bar', 'line', 'pie'] as const;
@@ -77,6 +77,12 @@ function checkSeriesShape(spec: z.infer<typeof chartSpecSchema>, ctx: z.Refineme
   for (const key of new Set(keys)) checkColumn({ spec, key, accepts: isSeriesValue, expected: 'a number or null', ctx });
 }
 
+/** Rows must have the right shape first; then `funnel`, `heatmap` and `combo` add their own rules. */
+function checkKindShape(spec: z.infer<typeof chartSpecSchema>, ctx: z.RefinementCtx): void {
+  const problem = chartKindProblem({ spec });
+  if (problem !== undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['data'], message: `Cannot draw this chart: ${problem}.` });
+}
+
 /** `chart.spec` props: one neutral spec, any kind, one or more series. Stricter than the contract
  * (which also carries converted legacy data) because an agent writes this shape directly.
  */
@@ -84,7 +90,7 @@ export const chartSpecPropsSchema = z.object({
   spec: chartSpecSchema.extend({
     data: chartSpecSchema.shape.data.min(1),
     series: chartSpecSchema.shape.series.min(1),
-  }).superRefine(checkSeriesShape),
+  }).superRefine((spec, ctx) => { checkSeriesShape(spec, ctx); checkKindShape(spec, ctx); }),
 }).passthrough();
 
 /** Convert validated legacy props to the neutral contract; optional provider overrides stay data.

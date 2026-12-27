@@ -106,3 +106,18 @@ test('property createRequire loaders are recognized but unrelated property calls
     'createRequire(import.meta.url)("global-loader");',
   ].join('\n') }), ['property-alias', 'inline-property', 'global-loader']);
 });
+
+test('reads saved require.resolve and bracket-form require.resolve calls', () => {
+  const source = [
+    'import { createRequire as from } from "node:module";',
+    'const load = from(import.meta.url);',
+    'const locate = load.resolve;',
+    'const locateAgain = locate;',
+    'locateAgain("saved-resolver");',
+    'load["resolve"]("bracket-resolver");',
+    'const object = { resolve: () => {} };',
+    'object.resolve("unrelated");',
+  ].join('\n');
+  const reader = createTypeScriptImportReader({ compiler: ts });
+  assert.deepEqual(reader.imports({ file: 'index.js', source }), ['node:module', 'saved-resolver', 'bracket-resolver']);
+});

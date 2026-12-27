@@ -67,23 +67,6 @@ function* boundaries(body, boundary) {
   }
 }
 
-export function replaceMixedBody(raw, replacement) {
-  const saved = splitMessage(raw);
-  const boundary = mixedBoundary(saved.fields);
-  if (!boundary) throw new MailError('The mailbox did not return the draft attachments.');
-  const markers = boundaries(saved.body, boundary);
-  const first = markers.next().value;
-  const next = markers.next().value;
-  if (!first || !next || first.closed || next.closed || !Array.from(markers).some(marker => marker.closed)) {
-    throw new MailError('The mailbox did not return the draft attachments.');
-  }
-  const { fields, body } = splitMessage(replacement);
-  const headers = [...fields.filter(field => !isContent(field)), ...saved.fields.filter(isContent)];
-  // Keep the boundary, the existing attachment parts and any epilogue byte for byte.
-  return wireBytes([headers.join('\r\n'), '', '--' + boundary, ...fields.filter(isContent), '',
-    body, saved.body.slice(next.index)].join('\r\n'));
-}
-
 // Adds a part around the saved bytes, so nothing already in the draft is re-encoded.
 export function addAttachment(raw, file) {
   const { fields, body } = splitMessage(raw);

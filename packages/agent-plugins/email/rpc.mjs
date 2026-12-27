@@ -35,7 +35,9 @@ function verifyAccount({ env, drivers }) {
 function receiveMessages({ env, drivers, now }) {
   return async ({ args, ctx }) => {
     const config = scopedCredential(env, 'read');
-    if (!validCursor(args.cursor)) throw new Error('Invalid inbox checkpoint.');
+    if (!validCursor(args.cursor)) {
+      throw new Error('Invalid inbox checkpoint. Pass a checkpoint returned by channel_receive, or omit cursor to read recent mail.');
+    }
     try {
       return await withInbox({ ...drivers, config, signal: ctx.signal }, (client, deadline) =>
         readEmailInbox({ client, deadline, config, cursor: args.cursor, parseMime: drivers.parseMime, now: now() }));
@@ -58,7 +60,7 @@ function sendMessage({ env, drivers }) {
 }
 
 export function createEmailTools({ env, drivers, now = Date.now }) {
-  const cursor = { type: 'string', pattern: '^\\d{1,20}:\\d{1,10}$' };
+  const cursor = { type: 'string', pattern: '^(?:\\d{1,20}:)?\\d{1,10}$' };
   const peer = {
     type: 'object',
     properties: { chatId: { type: 'string', maxLength: 128 }, userId: { type: 'string', maxLength: 128 } },
@@ -84,8 +86,8 @@ export function createEmailTools({ env, drivers, now = Date.now }) {
       'Read recent authenticated messages from the configured email inbox.\n' +
       'Use when: You want to poll recent incoming emails (up to 8 per batch from the last 24 hours) and advance an inbox checkpoint.\n' +
       'Don\'t use when: You only want to verify the account connection — use channel_inspect instead. To send an email or reply, use channel_deliver.\n' +
-      'Arguments: Optional cursor string matching `<uidValidity>:<uid>` from a prior call\'s checkpoint to resume after already-scanned messages.\n' +
-      'Returns: { updates, checkpoint, problem }, where updates is an array of { cursor, message } entries, checkpoint is the next cursor string on success, and problem is true if polling failed (the supplied checkpoint is echoed, if present).\n' +
+      'Arguments: Optional cursor string matching `<uidValidity>:<uid>` from a prior call\'s checkpoint to resume after already-scanned messages. A bare UID number from an older host is also accepted; save the returned checkpoint in its place.\n' +
+      'Returns: { updates, checkpoint, problem, notice? } (notice says a bare UID cursor could not be checked for a mailbox reset), where updates is an array of { cursor, message } entries, checkpoint is the next cursor string on success, and problem is true if polling failed (the supplied checkpoint is echoed, if present).\n' +
       'Side effects: None — opens INBOX with a read-only lock and never deletes, moves or marks messages read.\n' +
       'Fails when: Throws "Invalid email account configuration." for malformed credentials or "Invalid inbox checkpoint." for a malformed cursor; IMAP search or fetch failures return { updates: [], checkpoint, problem: true } instead of throwing.\n' +
       'Keywords: read email, check inbox, incoming emails, fetch mail, email messages\n' +

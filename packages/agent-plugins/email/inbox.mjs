@@ -35,18 +35,31 @@ export async function withInbox({ createClient, config, signal }, work) {
   }
 }
 
+const unchecked = 'The old cursor held only a UID, so it could not be checked for a mailbox reset.';
+
+function resumeFrom(cursor, epoch, last) {
+  if (cursor === undefined) return { first: 1 };
+  // An earlier cursor form was the UID alone. It is read once against the current epoch.
+  if (!cursor.includes(':')) {
+    const uid = Number(cursor);
+    // UIDs never go down within an epoch, so a higher one proves the mailbox was rebuilt.
+    if (uid > last) return { first: 1, notice: unchecked + ' It is above the newest UID, so reading started again.' };
+    return { first: uid + 1, notice: unchecked + ' Save the returned checkpoint.' };
+  }
+  const [previousEpoch, previousUid] = cursor.split(':');
+  const uid = Number(previousUid);
+  // A rebuilt inbox can reuse UID numbers. Old acknowledgements apply only within the same epoch.
+  return { first: previousEpoch === epoch && Number.isSafeInteger(uid) ? Math.min(uid, last) + 1 : 1 };
+}
+
 function checkpointFor(mailbox, cursor) {
   // A missing UID epoch means reads cannot be resumed safely.
   if (!mailbox || typeof mailbox.uidValidity !== 'bigint' || !Number.isSafeInteger(mailbox.uidNext)) {
     throw new Error('The inbox did not return a UID checkpoint.');
   }
   const epoch = String(mailbox.uidValidity);
-  const [previousEpoch, previousUid] = (cursor ?? '').split(':');
   const last = mailbox.uidNext - 1;
-  const uid = Number(previousUid);
-  // A rebuilt inbox can reuse UID numbers. Old acknowledgements apply only within the same epoch.
-  const first = previousEpoch === epoch && Number.isSafeInteger(uid) ? Math.min(uid, last) + 1 : 1;
-  return { epoch, first, last };
+  return { epoch, last, ...resumeFrom(cursor, epoch, last) };
 }
 
 async function recentUids({ client, first, last, now }) {
@@ -85,16 +98,16 @@ async function readBatch({ client, batch, deadline, config, epoch, parseMime, no
 }
 
 export async function readEmailInbox({ client, deadline, config, cursor, parseMime, now }) {
-  const { epoch, first, last } = checkpointFor(client.mailbox, cursor);
+  const { epoch, first, last, notice } = checkpointFor(client.mailbox, cursor);
   const uids = await recentUids({ client, first, last, now });
   const batch = uids.slice(0, 8);
   const updates = await readBatch({ client, batch, deadline, config, epoch, parseMime, now });
   deadline.throwIfAborted();
   // An acknowledgement may advance past filtered messages, but never past later unscanned messages.
   const scanned = uids.length > batch.length ? batch.at(-1) : last;
-  return { updates, checkpoint: epoch + ':' + scanned, problem: false };
+  return { updates, checkpoint: epoch + ':' + scanned, problem: false, ...(notice ? { notice } : {}) };
 }
 
 export function validCursor(cursor) {
-  return cursor === undefined || (typeof cursor === 'string' && /^\d{1,20}:\d{1,10}$/u.test(cursor));
+  return cursor === undefined || (typeof cursor === 'string' && /^(?:\d{1,20}:)?\d{1,10}$/u.test(cursor));
 }

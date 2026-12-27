@@ -29,23 +29,32 @@ function kindPropsSchema(
   return wire?.propsSchema ?? z.object({ spec: chartSpecSchema.extend({ kind: z.literal(kind) }) }).passthrough();
 }
 
+/** The data shape of the kinds whose rows are not read like a bar chart's. */
+const KIND_SHAPES: Readonly<Record<string, string>> = {
+  funnel: 'funnel: one slice per category from the first series only, in row order, values zero or more',
+  heatmap: 'heatmap: categories across, one row of cells per series, each series key a numeric column in every row',
+  combo: 'combo: the first series as bars, the second (and any further) series as lines on a second right axis (axes.y2); needs two or more series',
+};
+
 function providerDescription(
   { kind, provider }: { kind: ChartKind; provider: string }, { wire }: { wire?: WireManifest | undefined } = {},
 ): string {
   const props = wire ? `Same props as ${wire.id} (one series)` : `Props: { spec } with spec.kind "${kind}"`;
-  return `${kind} chart drawn by ${provider}. ${props}. For several series use ${CHART_SPEC_COMPONENT_ID}.`;
+  const shape = Object.hasOwn(KIND_SHAPES, kind) ? ` Data for ${KIND_SHAPES[kind]}.` : ` For several series use ${CHART_SPEC_COMPONENT_ID}.`;
+  return `${kind} chart drawn by ${provider}. ${props}.${shape}`;
 }
 
 function specDescription({ kinds }: { kinds: readonly ChartKind[] }, _options: Record<string, never> = {}): string {
   const drawn = kinds.length > 0
     ? `Kinds the enabled chart providers draw: ${kinds.join(', ')}. Other kinds show the data as a table.`
     : 'No chart provider is enabled, so the data shows as a table.';
+  const shapes = kinds.filter((kind) => Object.hasOwn(KIND_SHAPES, kind)).map((kind) => ` ${KIND_SHAPES[kind]}.`).join('');
   return 'Any chart from one neutral spec, with one or more series: { spec: { kind, data: rows, categoryKey, '
     + 'series: [{ key, label? }] } }. Use the category key and one value per series in each row. Declared columns may omit missing values. '
     + 'Optional columns keyed by data key declare meaning.kind (date, currency with code, percent with scale, or number) and missing (gap or zero). '
     + 'Use ISO dates or epoch milliseconds. Percent scale fraction means 1 is 100%; whole means 1 is 1%. '
     + 'For percentages, set spec.format.style to "percent" and pass fractions such as 0.0312 for 3.12%. '
-    + `Set spec.provider to prefer one provider. ${drawn}`;
+    + `Set spec.provider to prefer one provider. ${drawn}${shapes}`;
 }
 
 function admitProviders(providers: readonly ChartCatalogProvider[], replace: boolean): ChartCatalogProvider[] {
