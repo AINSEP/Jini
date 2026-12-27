@@ -3596,6 +3596,10 @@
     {
       "id": "0f327697b8eb",
       "reason": "Failures no longer populate the capability cache. The refresh caller therefore receives a capability map only when probe evidence exists."
+    },
+    {
+      "id": "b113af78df4a",
+      "reason": "The workflow guard now recognizes deployment subcommands directly. The package data and the comment explaining where it was stored are obsolete."
     }
   ]
 }

@@ -151,13 +151,17 @@ describe('installedPublicFunctions export targets', () => {
     expect(inventory(root)).toEqual(['owned']);
   });
 
-  it('legacy types/main fields, with or without a ./ prefix, stand in for exports', () => {
-    for (const fields of [{ types: 'index.d.ts' }, { types: './index.d.ts' }, { main: 'index.d.ts' }, { types: 'index.d.ts', main: './missing.js' }]) {
-      const { root, put } = tree();
-      put(pkg + 'package.json', JSON.stringify({ name: '@jini-ai/fixture', ...fields }));
-      put(pkg + 'index.d.ts', fn);
-      expect(inventory(root)).toEqual(['owned']);
-    }
+  // Each fixture builds its own TypeScript program and has an independent test deadline.
+  it.each([
+    { types: 'index.d.ts' },
+    { types: './index.d.ts' },
+    { main: 'index.d.ts' },
+    { types: 'index.d.ts', main: './missing.js' },
+  ])('legacy entry fields %j stand in for exports', (fields) => {
+    const { root, put } = tree();
+    put(pkg + 'package.json', JSON.stringify({ name: '@jini-ai/fixture', ...fields }));
+    put(pkg + 'index.d.ts', fn);
+    expect(inventory(root)).toEqual(['owned']);
   });
 
   it('skips directories without a manifest, foreign names and packages with no entry fields', () => {

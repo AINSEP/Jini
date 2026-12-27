@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 
 export interface Manifest {
@@ -97,17 +96,13 @@ function filterMatches(manifest: Manifest, filter: string, directory: string): b
 const releaseTool = /^(?:git\s+(?:(?:-c|-C)\s+(?:"[^"]*"|'[^']*'|\S+)\s+)*(?:tag|push)|gh\s+release\s+(?:create|upload)|docker\s+push|kubectl\s+apply|(?:\S+\/)?changeset\s+publish)\b/;
 const passiveCommand = /^(?:echo|printf|exit|set|shopt|cd|if|then|elif|else|fi|for|do|done|cp|mv|rm|mkdir|chmod|find|ln)\b|^\w+=/;
 const releaseRunner = /^(?:(?:npx|pnpm exec|npm exec)\s+)?(?:changeset\s+publish|semantic-release\b)\b/;
-const deployRunner = /^(?:(?:npx|pnpm exec|npm exec)\s+)?([\w-]+)\s+deploy\b/;
-
-// Keep the workflow guard's command signatures in package data so parsing stays vendor-neutral.
-const deploymentRunners: ReadonlySet<string> = new Set(JSON.parse(
-  readFileSync(new URL('../../workflow-policy/deployment-runners.json', import.meta.url), 'utf8'),
-) as string[]);
+// Match the deploy subcommand, excluding passive shell commands such as echo.
+const deployRunner = /^(?:\w+=\S+\s+)*(?:(?:npx|pnpm exec|npm exec)\s+)?((?:\S+\/)?[\w-]+(?:\.sh)?)\s+deploy(?=\s|$)/;
 const setupTool = /^(?:git\s+(?:(?:-c|-C)\s+(?:"[^"]*"|'[^']*'|\S+)\s+)*(?:checkout|clone|config)\b|.*\bplaywright install\b|corepack enable\b|tsc\b(?!.*--noEmit)|vite build\b|node\b.*\s(?:\S*\/)?(?:build(?:-[\w-]+)?|pack-[\w-]+-tarballs)\.[cm]?[jt]s\b|tar\s+-[a-z]*c[a-z]*\b)/;
 
 function isDeploymentCommand(text: string): boolean {
   const runner = deployRunner.exec(text)?.[1];
-  return runner !== undefined && deploymentRunners.has(runner);
+  return runner !== undefined && passiveCommand.exec(runner)?.[0] !== runner;
 }
 
 function release(command: Command): boolean {
