@@ -74,15 +74,48 @@ function dailyForecast(periods, units, days) {
   }).slice(0, days);
 }
 
-export async function getForecast({ city, state, units = 'F', days = 5 }, { fetchResponse = fetch, signal } = {}) {
-  const name = city.trim();
-  // The geocoder does not reliably resolve this common city abbreviation.
-  const query = /^la$/iu.test(name) ? 'Los Angeles' : name;
-  const geocoder = new URL(geocodingUrl);
-  geocoder.search = new URLSearchParams({ name: query, count: '20', countryCode: 'US', language: 'en' }).toString();
-  const locations = await readJson(fetchResponse, geocoder, signal);
-  const place = selectPlace(locations.results ?? [], state);
-  if (!place) throw new Error('No matching US city was found.');
+const globalForecastUrl = 'https://api.open-meteo.com/v1/forecast';
+const weatherConditions = {
+  0: 'Clear', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast',
+  45: 'Fog', 48: 'Rime fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle',
+  56: 'Light freezing drizzle', 57: 'Heavy freezing drizzle', 61: 'Light rain', 63: 'Rain',
+  65: 'Heavy rain', 66: 'Light freezing rain', 67: 'Heavy freezing rain', 71: 'Light snow',
+  73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains', 80: 'Light showers', 81: 'Showers',
+  82: 'Heavy showers', 85: 'Snow showers', 86: 'Heavy snow showers', 95: 'Thunderstorms',
+  96: 'Thunderstorms with hail', 99: 'Thunderstorms with heavy hail',
+};
+const weekday = new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' });
+
+function globalDay(daily, date, index) {
+  const high = daily.temperature_2m_max?.[index];
+  const low = daily.temperature_2m_min?.[index];
+  const rain = daily.precipitation_probability_max?.[index];
+  if (!Number.isFinite(high)) throw new Error('Forecast provider returned an invalid temperature.');
+  return {
+    name: weekday.format(new Date(date)), date, high: Math.round(high),
+    low: Number.isFinite(low) ? Math.round(low) : null,
+    conditions: weatherConditions[daily.weather_code?.[index]] ?? 'Unknown',
+    rain: Number.isFinite(rain) ? rain : null,
+  };
+}
+
+async function globalForecast({ place, units, days, fetchResponse, signal }) {
+  const source = new URL(globalForecastUrl);
+  source.search = new URLSearchParams({
+    latitude: String(place.latitude), longitude: String(place.longitude),
+    timezone: 'auto', forecast_days: String(days), temperature_unit: units === 'C' ? 'celsius' : 'fahrenheit',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+  }).toString();
+  const { daily, timezone } = await readJson(fetchResponse, source, signal);
+  if (!daily?.time?.length) throw new Error('The forecast provider returned no daily data.');
+  return {
+    city: place.name, state: place.admin1, timeZone: timezone,
+    updated: null, source: source.href, units,
+    days: daily.time.slice(0, days).map((date, index) => globalDay(daily, date, index)),
+  };
+}
+
+async function usForecast({ place, units, days, fetchResponse, signal }) {
   const coordinates = [place.latitude, place.longitude].map(value => value.toFixed(4)).join(',');
   const { properties } = await readJson(fetchResponse, new URL(`/points/${coordinates}`, forecastOrigin), signal);
   const source = forecastUrl(properties.forecast);
@@ -93,4 +126,27 @@ export async function getForecast({ city, state, units = 'F', days = 5 }, { fetc
     city: place.name, state: place.admin1, timeZone: properties.timeZone,
     updated: forecast.updated, source: source.href, units, days: dates,
   };
+}
+
+async function geocode({ city, state, country, fetchResponse, signal }) {
+  const name = city.trim();
+  // The geocoder does not reliably resolve this common city abbreviation.
+  const query = country === 'US' && /^la$/iu.test(name) ? 'Los Angeles' : name;
+  const geocoder = new URL(geocodingUrl);
+  geocoder.search = new URLSearchParams({ name: query, count: '20', countryCode: country, language: 'en' }).toString();
+  const locations = await readJson(fetchResponse, geocoder, signal);
+  const place = selectPlace(locations.results ?? [], state);
+  if (!place) throw new Error(`No matching ${country} city was found.`);
+  return place;
+}
+
+/**
+ * @param {{ city: string, state?: string, countryCode?: string, units?: string, days?: number }} input
+ * @param {{ fetchResponse?: (url: URL, options: RequestInit) => Promise<Response>, signal?: AbortSignal }} [options]
+ */
+export async function getForecast({ city, state, countryCode = 'US', units = 'F', days = 5 }, { fetchResponse = fetch, signal } = {}) {
+  const country = countryCode.toUpperCase();
+  const place = await geocode({ city, state, country, fetchResponse, signal });
+  const forecast = country === 'US' ? usForecast : globalForecast;
+  return forecast({ place, units, days, fetchResponse, signal });
 }

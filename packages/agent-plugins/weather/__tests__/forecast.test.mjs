@@ -62,3 +62,27 @@ test('fails when no matching US city is available', async () => {
   await assert.rejects(getForecast({ city: 'Los Angeles', state: 'Maine' }, http), /No matching US city/);
   assert.equal(http.urls.length, 1);
 });
+
+test('requests a local daily forecast outside the US in the requested units', async () => {
+  const http = httpFixture({
+    results: [{ name: 'Paris', admin1: 'Île-de-France', latitude: 48.85, longitude: 2.35 }],
+  }, {
+    timezone: 'Europe/Paris',
+    daily: {
+      time: ['2026-10-01', '2026-10-02'], weather_code: [61, 0],
+      temperature_2m_max: [18.2, 20], temperature_2m_min: [null, 9],
+      precipitation_probability_max: [75, 0],
+    },
+  });
+  const result = await getForecast({ city: 'Paris', countryCode: 'fr', units: 'C', days: 1 }, http);
+  assert.equal(http.urls[0].searchParams.get('countryCode'), 'FR');
+  assert.equal(http.urls.length, 2);
+  assert.equal(http.urls[1].origin, 'https://api.open-meteo.com');
+  assert.equal(http.urls[1].searchParams.get('timezone'), 'auto');
+  assert.equal(http.urls[1].searchParams.get('temperature_unit'), 'celsius');
+  assert.deepEqual(result, {
+    city: 'Paris', state: 'Île-de-France', timeZone: 'Europe/Paris', updated: null,
+    source: http.urls[1].href, units: 'C',
+    days: [{ name: 'Thursday', date: '2026-10-01', high: 18, low: null, conditions: 'Light rain', rain: 75 }],
+  });
+});
