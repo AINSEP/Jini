@@ -6,9 +6,17 @@ import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
 
 export function idFor({ index }: { index: number }) { return `sheet-${index}`; }
 
+/** The grid engine re-infers a plain string cell's type on Enter. Forced strings keep text that reads
+ * as a formula, number or boolean, at the cost of a leading apostrophe in the editor. */
+function textType(text: string) {
+  const trimmed = text.trim();
+  const retyped = text.startsWith('=') || (trimmed !== '' && !Number.isNaN(Number(trimmed))) || /^(?:true|false)$/iu.test(text);
+  return retyped ? 4 : 1;
+}
+
 export function toGridCell({ formula, value }: SheetCell): ICellData {
   if (formula) return { f: formula, v: value };
-  if (typeof value === 'string') return { v: value, t: 4 };
+  if (typeof value === 'string') return { v: value, t: textType(value) };
   if (typeof value === 'boolean') return { v: value ? 1 : 0, t: 3 };
   return { v: value };
 }
@@ -69,7 +77,9 @@ function cellStyles(base: Partial<IWorksheetData>) {
 function currentCell(existing: ICellData | undefined, entry: SheetCell) {
   if (!existing) return toGridCell(entry);
   const original = readGridCell({ ...entry, cell: existing });
-  return original.formula === entry.formula && original.value === entry.value ? existing : toGridCell(entry);
+  if (original.formula !== entry.formula || original.value !== entry.value) return toGridCell(entry);
+  // Earlier saves forced every string.
+  return existing.t === 4 && typeof existing.v === 'string' ? { ...existing, t: textType(existing.v) } : existing;
 }
 
 function mergeGridSheet(base: Partial<IWorksheetData> | undefined, id: string, tab: Worksheet) {
