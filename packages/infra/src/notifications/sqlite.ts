@@ -135,7 +135,7 @@ function bindTerminalCleanup(db: DatabaseSync, transaction: Transaction): NonNul
   const removeEvent = db.prepare('DELETE FROM notifications_events WHERE id = ?');
   return ({ before, dryRun = false }) => transaction({ db, work: () => {
     const cutoff = new Date(before).toISOString();
-    const targets = find.all(before, before, cutoff, cutoff, cutoff);
+    const targets = find.all(before, before, cutoff, cutoff, cutoff) as { id: string }[];
     // A measurement never alters inbox rows or retry receipts.
     if (dryRun) return targets.length;
     for (const { id } of targets) {
