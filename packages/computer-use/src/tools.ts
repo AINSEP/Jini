@@ -12,7 +12,7 @@ export const computerTools = {
   snapshot: { description: 'Read the window accessibility tree. Use its element handles for input.', input: target, read: true },
   screenshot: { description: 'Capture a granted window as an image. Prefer the accessibility snapshot.', input: target, read: true },
   focus_app: { description: 'Bring a granted window to the foreground.', input: target, read: false },
-  click: { description: 'Click an eligible accessibility element in a granted window.', input: element, read: false },
+  click: { description: 'Click a button, checkbox, menu item, text field, row, cell, radio button, tab or list item in a granted native window. Controls that delete, spend money, send or publish are refused, as are unnamed buttons and menu items and anything in a browser or web content.', input: element, read: false },
   double_click: { description: 'Double-click an eligible text field in a granted window.', input: element, read: false },
   type: { description: 'Insert single-line draft text into an eligible non-password field.', input: element.extend({
     text: z.string().min(1).max(2000).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u),

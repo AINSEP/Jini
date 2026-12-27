@@ -75,9 +75,11 @@ test("marker-target parity: form has slug fallback and taxonomy accepts only the
   assert.equal(embedMarkerTarget("taxonomy", { slug: "categories" }), undefined);
 });
 
-test("marker-target parity: the target-value length bound matches html-embeds.ts's MAX_EMBED_ID_LENGTH", () => {
+test("marker-target parity: the target-value length bound matches the page scanner's MAX_EMBED_ID_LENGTH", () => {
   const source = readSource("../markers/limits.ts");
-  assert.match(readSource("../html/html-embeds.ts"), /import \{ MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH \} from "\.\.\/markers\/limits\.js"/);
+  // The server's bounded scanner lives in core; html-embeds.ts must keep using it, not a copy.
+  assert.match(readSource("../../core/html-embed-references.ts"), /import \{ MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH \} from '\.\.\/widgets\/markers\/limits\.js'/);
+  assert.match(readSource("../html/html-embeds.ts"), /import \{[^}]*\btoEmbedRef\b[^}]*\} from "\.\.\/\.\.\/core\/html-embed-references\.js"/);
   const bound = Number(/const MAX_EMBED_ID_LENGTH = (\d+);/.exec(source)?.[1]);
   assert.ok(Number.isInteger(bound) && bound > 0, "could not read MAX_EMBED_ID_LENGTH from markers/limits.ts");
 

@@ -33,9 +33,9 @@ export function remember(session: ComputerSession, target: ComputerTarget, snaps
     ({ ...(id ? { id } : {}), parent, depth, role, label, description, value })) };
 }
 
-export async function inspect({ session, signal, handoff }: CallState, target: ComputerTarget) {
+export async function inspect({ session, signal, handoff }: CallState, target: ComputerTarget, refused = '') {
   const snapshot = await session.driver.snapshot(target, signal);
   signal.throwIfAborted();
-  if (requiresComputerHandoff(snapshot)) handoff('A protected screen was detected.');
+  if (requiresComputerHandoff(snapshot)) handoff(refused + 'A protected screen was detected.');
   return snapshot;
 }
