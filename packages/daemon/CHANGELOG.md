@@ -1,3 +1,17 @@
+## 0.7.61
+
+- Runs that say nothing about permissions now get all their tools: `AgentExecutor` defaults to `permissionMode: 'bypass'` with full CLI access. Pass `permissionMode: 'restricted'` or `cliParity: false` to limit a run. Turning built-in tools off still applies, and approval cards still ask.
+
+- Tool policies now allow by default instead of refusing every call until a host opts in.
+
+  - `daemon.db.inspect`, `daemon.db.verify` and `daemon.db.vacuum` run by default and are no longer marked
+    host-only (pass `exposeToModel: false` to mark them). `denyAllDaemonDbPolicy` switches them off.
+  - Page actions (`createFrontendCapabilityRegistrations`, `createFrontendControl`) are allowed by default.
+    Capabilities that ask for confirmation or in-page approval still ask.
+    `denyAllFrontendCapabilityPolicy` switches them off.
+  - `deploy.publish` is allowed by default and asks a person before it publishes.
+    `denyAllDeployPublishPolicy` switches it off; a host that passes its own policy is unaffected.
+
 ## 0.7.58
 
 - Give unstructured ACP run failures the stable code `ACP_AGENT_FAILED` and retain the agent's message.
