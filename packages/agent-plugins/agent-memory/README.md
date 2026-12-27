@@ -54,6 +54,20 @@ execution context, card details and execution options. An explicit owner click r
 Retention, pruning, caps and external sharing have a separate protected tool. Permanent deletion
 uses its own approval card.
 
+## Roll out a per-host database
+
+Open a dedicated `memory.db` in each host's private app data and pass the connection to the existing
+plugin. Close it after the host has drained memory requests and maintenance. A file-backed test
+checks that notes and procedures survive reopening the database and stay out of another host's file.
+
+Start with one host. Before rolling out to more hosts, confirm that a real note and procedure
+survive an app restart, that both can be recalled through chat, and that an old note is available
+after a repeatable import. Import first and compare counts and sampled records before routing
+writes and recall to the new store. Check each host's tools, routes, background jobs and exports for
+legacy readers. The legacy index and individual Markdown entries are still inputs to the shared
+note store and importer. Inventory exact retirement candidates after the last reader is removed,
+and request explicit owner approval before deleting any originals.
+
 ## Mount the page and schedule maintenance
 
 Mount `MemoryRecordsPage` from `@jini-ai/agent-plugins/agent-memory/dist/react.js` with the host's
