@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import type { ImagePromptDelivery } from '../image-prompt-delivery.js';
+import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { MASK_RUN_TEXT, type MaskingLifecycle } from '../run-exact-secrets.js';
 import { runAcpDispatch } from './acp-events.js';
@@ -117,6 +117,15 @@ function personalPermission({ scope, input, servers }: { scope: ExecutorScope; i
     turn: { chatId: chat.chatId, principalId: chat.principalId, turnId: input.runId } }) };
 }
 
+/** What a prompt-owning driver sends: only an `'unsupported'` def changes, losing the paths and
+ * gaining the note that says so. `'prompt-path'` paths are never appended on these drivers. */
+function driverImageDelivery({ input, def, text }: { input: AgentExecutorRunInput; def: RuntimeAgentDef; text: string }) {
+  const unsupported = def.imageDelivery === 'unsupported';
+  const { prompt } = applyImagePromptDelivery({ imageDelivery: unsupported ? 'unsupported' : undefined,
+    prompt: text, imagePaths: input.imagePaths, extraAllowedDirs: undefined });
+  return { prompt, imagePaths: unsupported ? [] : input.imagePaths ?? [] };
+}
+
 async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
@@ -124,6 +133,7 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
 }, _options = {}) {
+  const delivery = driverImageDelivery({ input, def, text: input.prompt });
   await runAcpDispatch({ input: {
       live,
       runId: input.runId,
@@ -135,16 +145,18 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
   // images natively and must never also get `'prompt-path'`'s appended paths), and the prefix
   // is the part of the overlay decision that applies to either prompt. Defs that deliver the
   // overlay separately, such as reasonix via env var, leave the prefix empty.
-      prompt: `${overlayDelivery.promptPrefix}${input.prompt}`,
+  // `delivery` differs from the raw prompt only for a def that cannot receive images.
+      prompt: `${overlayDelivery.promptPrefix}${delivery.prompt}`,
       cwd: input.cwd,
       permissionMode: input.permissionMode,
       cliParity: input.cliParity,
       model: input.model,
       effort: input.reasoning,
       resumeSessionId: input.resumeSessionId, resumesViaAcpLoad: def.resumesSessionViaAcpLoad === true,
-      coldStartContext: input.coldStartContext?.trim() ? `${overlayDelivery.promptPrefix}${input.coldStartContext}` : undefined,
+      coldStartContext: input.coldStartContext?.trim()
+        ? `${overlayDelivery.promptPrefix}${driverImageDelivery({ input, def, text: input.coldStartContext }).prompt}` : undefined,
       ...(modelCatalog ? { modelCatalog } : {}),
-      imagePaths: input.imagePaths ?? [],
+      imagePaths: delivery.imagePaths,
       envFormat: def.acpMcpEnvFormat,
       mcpBridge,
     }, deps: {
@@ -169,6 +181,7 @@ async function dispatchPiPrompt({ live, scope, input, def, child, modelCatalog, 
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   overlayDelivery: SystemPromptOverlayDelivery;
 }, _options = {}) {
+  const delivery = driverImageDelivery({ input, def, text: input.prompt });
   await runPiRpcDispatch({ input: {
       live,
       runId: input.runId,
@@ -177,11 +190,11 @@ async function dispatchPiPrompt({ live, scope, input, def, child, modelCatalog, 
       // Same reasoning as the ACP call site above. `pi` declares an `'append-flag'` strategy,
       // so its prefix is `''` and this stays byte-identical to the raw prompt — the overlay
       // rides `--append-system-prompt` instead, exactly once.
-      prompt: `${overlayDelivery.promptPrefix}${input.prompt}`,
+      prompt: `${overlayDelivery.promptPrefix}${delivery.prompt}`,
       cwd: input.cwd,
       model: input.model,
       ...(modelCatalog ? { modelCatalog } : {}),
-      imagePaths: input.imagePaths ?? [],
+      imagePaths: delivery.imagePaths,
       uploadRoot: input.uploadRoot,
     }, deps: {
       ...driverLifecycleDeps({ scope, cleanupStagedFiles }),

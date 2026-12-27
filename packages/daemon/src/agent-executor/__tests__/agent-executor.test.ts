@@ -821,6 +821,23 @@ describe('AgentExecutor — image prompt delivery (MSG-4: prompt-path defs)', ()
   });
 });
 
+describe('AgentExecutor — images for a prompt-owning driver that cannot receive them', () => {
+  it.each([
+    ['ACP', createAcpHarness],
+    ['pi-rpc', createPiRpcHarness],
+  ] as const)('tells the %s agent the images were not delivered and sends no paths', async (_name, harness) => {
+    const { lifecycle, executor, attachCalls } = harness({ def: { imageDelivery: 'unsupported' } });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-image-unsupported' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'describe this', cwd: '/work' }, { imagePaths: ['/uploads/reference.png'] });
+    await flushAsync();
+    await runPromise;
+
+    expect(attachCalls[0]?.prompt).toBe('describe this\n\n[1 attached image(s) were not delivered: this agent cannot receive images. Tell the user you cannot see them.]');
+    expect(attachCalls[0]?.imagePaths ?? []).toEqual([]);
+  });
+});
+
 describe('AgentExecutor — pre-spawn failure paths never bare-throw', () => {
   it('rejects with AGENT_NOT_FOUND for an unknown agentId and finishes the run failed', async () => {
     const { lifecycle, executor } = createHarness({ def: null });
