@@ -544,8 +544,8 @@ export async function provisionAgentPluginMcpServers(
 ): Promise<ProvisionAgentPluginMcpServersResult> {
   const plan = planAgentPluginMcpFederation(input);
   const skipped = [...plan.skipped, ...loginProxySkips(input.servers)];
-  for (const { serverKey, reason } of skipped) {
-    report.warn({ message: redactSecrets({ input: `MCP server '${serverKey}' of plugin '${input.pluginId}' was skipped: ${reason}` }) });
+  for (const { serverKey, reason: skipReason } of skipped) {
+    report.warn({ message: redactSecrets({ input: `MCP server '${serverKey}' of plugin '${input.pluginId}' was skipped: ${skipReason}` }) });
   }
   const provisioned: string[] = [];
   const alreadyProvisioned: string[] = [];
