@@ -7,7 +7,7 @@ import { IDENTITY_STDIO_LAUNCH_RESOLVER } from "../stdio/stdio-launch-resolver.j
 const url = "https://mcp.example.test/events";
 const key = "example-service-key";
 const connection = {
-  config: { ...FEDERATED_CONNECTION_DEFAULTS, id: "calendar", label: "Calendar", allowedToolNames: ["list_events"], writeAllowedToolNames: [] },
+  config: { ...FEDERATED_CONNECTION_DEFAULTS, connectionId: "calendar", label: "Calendar", allowedToolNames: ["list_events"], writeAllowedToolNames: [] },
   launch: { url, transport: "sse", headers: { "x-service-key": key } },
 } as const;
 

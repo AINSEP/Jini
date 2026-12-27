@@ -124,7 +124,7 @@ export interface ExternalMcpSettingsPanelProps {
     sourceDisplayLabel: (required: { source: SourceConfigItem; fieldSpecs: SourceFieldSpec[] }) => string;
     isBuiltInExternalMcpSource: (required: { source: SourceConfigItem }) => boolean;
     externalMcpNeedsSignIn: (required: { source: SourceConfigItem }) => boolean;
-    resolveExternalMcpEffectiveTransport: (fields: Record<string, string>) => "stdio" | "streamable_http";
+    resolveExternalMcpEffectiveTransport: (fields: Record<string, string>) => "stdio" | "streamable_http" | "sse";
     resolveExternalMcpEffectiveAuthMode: (fields: Record<string, string>) => "none" | "static_env" | "oauth";
     parseSavedToolNames: (required: { value: string | undefined }) => string[];
     grantWriteFieldValue: (required: { currentWriteAllowedToolNames: string | undefined; remoteName: string }) => string;

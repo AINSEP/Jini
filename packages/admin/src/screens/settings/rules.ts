@@ -78,12 +78,13 @@ export function mergeSourceUpdate({ previous, patch }: { previous: SourceUpdateP
 // given). `ExternalMcpSettingsPanel.tsx` is what makes the recomputation live as the operator types —
 // this module stays the pure decision, same split as the rest of this file.
 
-/** A server is `stdio` unless it explicitly says `streamable_http` — the same default
+/** A server is `stdio` unless it explicitly selects a hosted transport — the same default
  *  `parseExternalMcpPutBody` applies server-side, restated here so the add form shows the SAME
  *  set of required/visible fields a freshly-opened, not-yet-touched draft would actually save as.
  *  @complexity O(1). */
-export function resolveExternalMcpEffectiveTransport(values: SourceFieldValues, _optional: Record<string, never> = {}): "stdio" | "streamable_http" {
-  return values.transport === "streamable_http" ? "streamable_http" : "stdio";
+export function resolveExternalMcpEffectiveTransport(values: SourceFieldValues, _optional: Record<string, never> = {}): "stdio" | "streamable_http" | "sse" {
+  const { transport } = values;
+  return transport === "streamable_http" || transport === "sse" ? transport : "stdio";
 }
 
 /** A server is `static_env` unless it explicitly says `none` or `oauth` — mirrors
@@ -106,6 +107,7 @@ function buildExternalMcpIdentityFieldSpecs({ t }: { t: Translate }): SourceFiel
       options: [
         { value: "stdio", label: t("Local command (stdio)") },
         { value: "streamable_http", label: t("Hosted server (URL)") },
+        { value: "sse", label: t("Hosted server (SSE)") },
       ],
     },
     // Third, right under Connection type (owner call, 2026-09-13): how the connection authenticates

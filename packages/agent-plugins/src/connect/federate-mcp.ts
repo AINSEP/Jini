@@ -208,8 +208,8 @@ export interface AgentPluginMcpFederationPlan {
  *  exactly one branch point per entry instead of several sequential early-exits.
  *
  * Narrows on the server's OWN `type` first — not merely on `classifyAgentPluginMcpServerTrust`'s
- * return value — so `config.url` below is real TypeScript narrowing, not an assertion. The
- * local branch carries the declared command to the existing stdio transport.
+ * return value — so `plannedServer` narrows the config before reading its transport fields.
+ * The local branch carries the declared command to the existing stdio transport.
  *
  * @complexity O(1).
  */
