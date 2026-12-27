@@ -1,4 +1,5 @@
 export const spreadsheetFragment = `<section class="jini-office-spreadsheets" aria-label="Spreadsheets" data-office="true">
+  <div data-menu></div>
   <header class="jini-office-spreadsheets__header">
     <h2 data-title>Spreadsheets</h2>
     <div class="jini-office-spreadsheets__actions">
@@ -13,6 +14,7 @@ export const spreadsheetFragment = `<section class="jini-office-spreadsheets" ar
   </header>
   <p class="jini-office-spreadsheets__message" role="status"></p>
   <p class="jini-office-spreadsheets__notice" data-layout-notice role="note" hidden></p>
+  <p class="jini-office-spreadsheets__notice" data-export-notice role="note" hidden></p>
   <div class="jini-office-spreadsheets__review" data-review hidden>
     <span data-pending></span>
     <button type="button" data-action="accept">Accept suggestions</button>

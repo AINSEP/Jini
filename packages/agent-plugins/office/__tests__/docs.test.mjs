@@ -177,3 +177,29 @@ test('routes only the deleting branch of the legacy trash command to the host ac
   await binding.invoke({ id: 'doc.trash', input: { trashed: false, revision: 5 } });
   assert.deepEqual(calls, [['delete', 4], ['restore', 5]]);
 });
+
+test('hands the menu row the actions that can run now', async () => {
+  const { window } = new JSDOM('<main></main>');
+  const root = window.document.querySelector('main');
+  const target = { ref: 'doc-1' };
+  const snapshot = { target, html: '<p>Plan</p>', revision: 1, title: 'Plan', canUndo: false, pending: 0 };
+  const shown = [];
+  let onChange;
+  const editor = { read: () => ({ html: '<p>New</p>', revision: 2 }), render() {}, setReadOnly() {}, destroy() {}, setChrome: chrome => shown.push(chrome) };
+  const renamed = [];
+  const page = createDocsPage({
+    docs: { open: async () => snapshot, edit: async () => ({ ...snapshot, revision: 2 }) },
+    fileActions: { rename: async ref => { renamed.push(ref); } },
+    loadEditor: async () => ({ mountEditor: options => { onChange = options.onChange; return editor; } }),
+  });
+  const destroy = await page.mount({ root, t: value => value, signal: new window.AbortController().signal, route: { view: 'editor', params: target } });
+  assert.deepEqual(Object.keys(shown.at(-1)).sort(), ['rename', 'status', 'suggestion']);
+  onChange('<p>New</p>');
+  assert.equal(shown.at(-1).status, 'Unsaved changes');
+  assert.equal(typeof shown.at(-1).save, 'function');
+  shown.at(-1).rename();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(renamed, [target]);
+  destroy?.();
+  window.close();
+});

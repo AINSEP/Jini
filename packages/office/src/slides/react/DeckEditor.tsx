@@ -15,6 +15,7 @@ import type { DocumentsUi, OfficeBridge } from './ports.js';
 import { Presenter } from './Presenter.js';
 import { presentDeck, useDeckController } from './useDeckController.js';
 import { DeckContext, type DeckInternals } from './useDeckEditor.js';
+import { useDetailsPanel } from './useDetailsPanel.js';
 import { useSlideDrop } from './useSlideDrop.js';
 
 export type { OfficeBridge } from './ports.js';
@@ -33,7 +34,7 @@ type EditorProps = Pick<DeckDeleteControls, 'onRequestDelete'> & {
 type SessionProps = Omit<EditorProps, 'id' | 'useDeckHook'> & {
   deck: SlideDeck; write: (request: DeckEditRequest) => Promise<SlideDeck>;
   useDeckControllerHook?: typeof useDeckController; useSlideDropHook?: typeof useSlideDrop;
-  useEditorFullscreenHook?: typeof useEditorFullscreen;
+  useEditorFullscreenHook?: typeof useEditorFullscreen; useDetailsPanelHook?: typeof useDetailsPanel;
 };
 
 const defaultLayout = <>
@@ -87,22 +88,34 @@ function DeckContent({ ui, deck, write, controller, children, notices }: Pick<Se
   </div>;
 }
 
+/** The state the stylesheet reads from the editor's root element. */
+function editorState(fullscreen: boolean, fallback: unknown, details: ReturnType<typeof useDetailsPanel>) {
+  const panel = details.shown ? 'open' : 'closed';
+  return {
+    'data-fullscreen': fullscreen ? 'true' : undefined,
+    'data-fullscreen-fallback': fullscreen && fallback ? '' : undefined,
+    'data-details': details.toggleable ? panel : undefined,
+    'data-narrow': details.narrow ? '' : undefined,
+  };
+}
+
 function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, children, headingLevel, useDeckControllerHook = useDeckController,
-  useSlideDropHook = useSlideDrop, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen }: SessionProps) {
+  useSlideDropHook = useSlideDrop, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen,
+  useDetailsPanelHook = useDetailsPanel }: SessionProps) {
   // The slides root also holds the drag preview, so it goes full screen when there is one around the editor.
   const { fullscreen, toggle, fallback } = useEditorFullscreenHook(() => root.current
     && (root.current.closest('.jini-office-slides-root') ?? root.current));
   const controller = useDeckControllerHook({ ui, deck, bridge, write, onRequestDelete, fullscreen, toggleFullscreen: toggle });
   const { editor, action, state, run, root, openTool } = controller;
   const { library } = bridge;
+  const details = useDetailsPanelHook(root, Boolean(editor.draft));
   const drop = useSlideDropHook({ ui, state, action, deck, library, write, run });
   const internals: DeckInternals = {
-    ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel,
+    ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel, details,
   };
   const notices = <DeckNotices ui={ui} action={action} droppable={Boolean(library)} over={drop.over} />;
   return <DeckContext.Provider value={{ editor, internals }}>
-    <section className="jini-office-slides-editor" ref={root} tabIndex={-1} data-fullscreen={fullscreen ? 'true' : undefined}
-      data-fullscreen-fallback={fullscreen && fallback ? '' : undefined}
+    <section className="jini-office-slides-editor" ref={root} tabIndex={-1} {...editorState(fullscreen, fallback, details)}
       {...drop.handlers}>
       <DeckContent ui={ui} deck={deck} write={write} controller={controller} notices={notices}>{children}</DeckContent>
       <DeckOverlays ui={ui} deck={deck} bridge={bridge} presentation={presentation} controller={controller} />

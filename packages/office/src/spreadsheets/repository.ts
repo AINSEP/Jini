@@ -1,6 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import type { OfficeRef, RevisionedStore, RevisionedTransaction, RevisionMatch, Versioned } from '../storage.js';
+import { xlsxExportWarnings } from './features.js';
 import { checkWorksheet, sheetFormat, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetPatch, WorkbookContent, WorkbookReveal } from './model.js';
 import type { SheetDocument, SheetFormat } from './ports.js';
@@ -18,6 +19,8 @@ export interface WorkbookRow {
   pending: number;
   undoRevision?: number | undefined;
   canUndo: boolean;
+  /** Revisions that undo left behind, newest last. A new edit clears them. */
+  redo?: number[] | undefined;
   original?: OfficeFile | undefined;
   reveal?: WorkbookReveal | undefined;
 }
@@ -53,7 +56,10 @@ export interface WorkbookPort {
   inspect(input: SheetInspect): Promise<SheetDescription>;
   query(input: SheetQuery): Promise<SheetQueryResult>;
   importFile(input: WorkbookImport): Promise<WorkbookSnapshot>;
-  export(input: WorkbookExport): Promise<OfficeFile>;
+  /** XLSX exports list what the file format could not keep in `warnings`. */
+  export(input: WorkbookExport): Promise<OfficeFile & { warnings?: string[] | undefined }>;
+  /** Restores the edit that the latest undo removed. */
+  redo?(target: RevisionTarget): Promise<WorkbookSnapshot>;
 }
 
 type Version = Versioned<WorkbookRow, WorkbookRef>;
@@ -109,7 +115,15 @@ async function undoRow(tx: Tx, current: Version) {
   const before = entry.snapshot as WorkbookRow;
   // Once suggestions have been accepted, editor undo still reverts their values without reopening review.
   const next = current.row.pending ? before : { ...before, accepted: before.draft, pending: 0 };
-  return write(tx, current, { ...next, reveal: undefined });
+  return write(tx, current, { ...next, reveal: undefined, redo: [...current.row.redo ?? [], current.revision] });
+}
+
+async function redoRow(tx: Tx, current: Version) {
+  const stack = current.row.redo ?? [];
+  const revision = stack.at(-1);
+  const entry = revision === undefined ? undefined : (await tx.readHistory(current.ref)).find(item => item.revision === revision);
+  if (!entry) throw new OfficeError('invalid-data', 'There is no undone spreadsheet edit to redo.');
+  return write(tx, current, { ...entry.snapshot as WorkbookRow, reveal: undefined, redo: stack.slice(0, -1) });
 }
 
 async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters: WorkbookAdapters) {
@@ -121,7 +135,7 @@ async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters
   // Calculation can intentionally advance the revision even when cached values match.
   if (input.patch.op !== 'sheet.recalc' && JSON.stringify(draft) === JSON.stringify(row.draft)) return snapshot(current);
   const pending = input.suggestion ? row.pending + 1 : row.pending;
-  return write(tx, current, { ...row, draft, pending, accepted: pending ? row.accepted : draft,
+  return write(tx, current, { ...row, draft, pending, redo: undefined, accepted: pending ? row.accepted : draft,
     undoRevision: current.revision, canUndo: true, reveal: nextReveal(draft, input.patch) });
 }
 
@@ -151,6 +165,7 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
       return write(tx, current, { ...current.row, accepted: current.row.draft, pending: 0 });
     }),
     undo: input => mutate(input, undoRow),
+    redo: input => mutate(input, redoRow),
     inspect: input => required(adapters.sheets, 'inspection').inspect(input),
     query: input => required(adapters.sheets, 'analysis').query(input),
     importFile: async ({ ref, file }) => {
@@ -172,7 +187,8 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
         content: current.row.accepted, format: input.format, sheet: input.sheet, original,
       });
       const name = current.row.title.replace(/\.(?:csv|xlsx)$/iu, '') + '.' + input.format;
-      return { name, mimeType: mime, bytes };
+      const warnings = input.format === 'xlsx' ? xlsxExportWarnings(current.row.accepted.workbook.grid) : [];
+      return { name, mimeType: mime, bytes, ...(warnings.length && { warnings }) };
     },
   };
 }

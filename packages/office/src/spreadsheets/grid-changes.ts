@@ -59,6 +59,7 @@ function insertSpan(grid: Grid, span: SheetGridSpan) {
     sameName(name ?? grid.sheets![id]!.name!, span.sheet) ? insertPoints(points, span) : undefined));
 }
 
+/** `saved` is the grid the spans were made against. `features` is off while only replaying a baseline for comparison. */
 export function applyGridSpans(grid: Grid, spans: readonly SheetGridSpan[], saved = grid) {
   for (const span of spans) {
     axisPosition(span, span.from);
@@ -69,7 +70,7 @@ export function applyGridSpans(grid: Grid, spans: readonly SheetGridSpan[], save
   }
 }
 
-function moveCharts(charts: SheetChart[], spans: SheetGridSpan[], first: string) {
+export function moveCharts(charts: SheetChart[], spans: SheetGridSpan[], first: string) {
   for (const span of spans) {
     if (span.action === 'delete') charts = deleteGridCharts(charts, first, span);
     else charts = charts.map(chart => (chart.sheet ?? first) === span.sheet
