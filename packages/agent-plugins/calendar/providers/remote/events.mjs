@@ -6,13 +6,21 @@ import { eventTiming, inZone, providerZone, range } from './time.mjs';
 
 const fields = 'id,etag,summary,start,end,location,status,transparency';
 
+function eventBounds({ start, end }) {
+  const allDay = Boolean(start.date);
+  const bounds = { start: start.dateTime ?? start.date, end: end.dateTime ?? end.date, allDay };
+  const zone = start.timeZone ?? end.timeZone;
+  // A provider can return a zone alongside civil dates. Keep it for a later timed edit.
+  if (allDay && zone) bounds.timeZone = zone;
+  return bounds;
+}
+
 function eventRow(event, calendarId) {
   // The ID and ETag are required to select the event for an optimistic update.
   if (!event?.id || !event.etag || !event.start || !event.end) throw new Error('The provider returned incomplete event data.');
   return {
     calendarId, eventId: event.id, etag: event.etag, title: event.summary ?? '(Untitled event)',
-    start: event.start.dateTime ?? event.start.date, end: event.end.dateTime ?? event.end.date,
-    allDay: Boolean(event.start.date), location: event.location ?? '', status: event.status,
+    ...eventBounds(event), location: event.location ?? '', status: event.status,
     transparency: event.transparency,
   };
 }
