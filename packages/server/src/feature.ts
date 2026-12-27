@@ -139,6 +139,8 @@ export interface JiniFeature {
   readonly id: string;
   /** The authority mounting this feature grants. `[]` means none — always permitted (e.g. health). */
   readonly provides: readonly CapabilityId[];
+  /** Select a configured feature by default when the host grants all its capabilities. */
+  readonly defaultOn?: boolean;
   /** Other feature ids that must also be active. Unmet is a boot error naming both ends. */
   readonly requires?: readonly string[];
   /** @default 'api' */
@@ -154,8 +156,8 @@ export function defineJiniFeature(feature: JiniFeature): JiniFeature {
 /**
  * How a profile decides which *permitted* features are on by default.
  *
- * - `core-only` — only features whose capabilities are all in {@link CORE_CAPABILITIES}. Granting
- *   an extra capability under this policy raises the ceiling; it activates nothing on its own.
+ * - `core-only` — features whose capabilities are all in {@link CORE_CAPABILITIES} and permitted
+ *   features that declare `defaultOn`. Other permitted features still need explicit selection.
  * - `all-permitted` — every feature the grant set permits. The coarse, batteries-included posture
  *   the standalone daemon has always had; denying a capability here turns off everything that
  *   needed it, in one line.

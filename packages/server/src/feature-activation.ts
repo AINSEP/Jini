@@ -13,8 +13,8 @@
  * 2. **An explicit enable can never beat a denied capability.** This is the rule that keeps a
  *    coarse "no network egress" switch meaningful: a caller cannot re-open it one feature at a time
  *    by naming that feature. Both halves are reported in the error so the fix is unambiguous.
- * 3. **Permitted is not active.** Under `core-only`, raising the ceiling activates nothing by
- *    itself — the caller still names what it wants. Under `all-permitted`, the ceiling *is* the
+ * 3. **Permission and selection are separate.** Under `core-only`, permitted features are
+ *    selected if they are core or declare a default. Under `all-permitted`, the ceiling is the
  *    selection, which is what makes a batteries-included daemon preset expressible.
  * 4. **Declared dependencies are validated, not documented.** A feature whose `requires` are not all
  *    active is a boot error naming both ends, never a half-mounted capability.
@@ -163,9 +163,9 @@ function selectFeature(
     };
   }
 
-  // Rule 3 — permitted is not active. `core-only` still requires the caller to name it.
+  // Rule 3 — a configured default only applies after explicit settings and capability denials.
   const defaultOn =
-    profile.activation === 'all-permitted' ||
+    profile.activation === 'all-permitted' || feature.defaultOn === true ||
     feature.provides.every((capability) => CORE_CAPABILITIES.includes(capability));
 
   if (defaultOn) return { id: feature.id, provides: feature.provides, reason: 'default' };

@@ -453,6 +453,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
   const researchFeature = defineJiniFeature({
     id: 'research',
     provides: ['net:egress'],
+    defaultOn: options.research !== undefined,
     compose: (context) => {
       const deps = requireOptions(options.research, 'research', 'featureOptions.research');
       return {
@@ -467,6 +468,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
   const memoryFeature = defineJiniFeature({
     id: 'memory',
     provides: ['memory:store'],
+    defaultOn: options.memory !== undefined,
     compose: (context) => {
       const deps = requireOptions(options.memory, 'memory', 'featureOptions.memory');
       const remember = createMemoryRememberRegistration({
@@ -485,6 +487,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
   const mediaFeature = defineJiniFeature({
     id: 'media',
     provides: ['media:generate'],
+    defaultOn: options.media !== undefined,
     compose: (context) => {
       const deps = requireOptions(options.media, 'media', 'featureOptions.media');
       return {
@@ -550,7 +553,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     }),
   });
   const routinesFeature = defineJiniFeature({
-    id: 'routines', provides: ['routines:schedule'],
+    id: 'routines',
+    provides: ['routines:schedule'],
+    defaultOn: options.routines !== undefined,
     compose: (context) => {
       const deps = requireOptions(options.routines, 'routines', 'featureOptions.routines');
       return { pack: httpRoutePack({ name: 'jini.routines', context,
