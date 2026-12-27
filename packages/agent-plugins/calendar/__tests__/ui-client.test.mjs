@@ -153,6 +153,16 @@ test('a host can drive the page, follow it and mark its controls', async (t) => 
   assert.equal(app.state().range.start, '2026-03-02T00:00:00.000Z');
 });
 
+test('allows a workspace-only calendar to show and hide its own events', async t => {
+  const { app, root } = await mount(t, undefined, 'UTC', { sources: [] });
+  const toggle = root.querySelector('button[data-source="workspace"]');
+  assert.equal(toggle?.getAttribute('aria-pressed'), 'true');
+  assert.equal(root.querySelectorAll('.jini-calendar__event').length, 1);
+  assert.equal(await app.setSourceVisible('workspace', false), true);
+  assert.equal(root.querySelectorAll('.jini-calendar__event').length, 0);
+  assert.equal(root.querySelector('button[data-source="workspace"]')?.getAttribute('aria-pressed'), 'false');
+});
+
 test('sources are coloured, hidden on request and reported for saving', async (t) => {
   const changes = [];
   const { app, find, root } = await mount(t, undefined, 'UTC', {
