@@ -156,7 +156,11 @@ The check compares HEAD with the merge base, reports findings with the Jini
 imports to use, and returns 1 on findings or errors. Add `--json` to emit an
 array of findings on stdout. The check reads added dependencies, new JS/TS files, and newly introduced raw
 timer calls and hard-coded webhook URLs. It also checks new generic exports in
-files listed in the base branch's baseline or copy list. A `Jini-Check:
+files listed in the base branch's baseline or copy list. The reviewed names
+`parseCron` and `mergePdfs` are also checked when newly exported from any source
+file, including CommonJS export objects, or used as the whole stem of a new
+source filename. For example, `parse-cron.ts` matches. The check leaves
+unexported object keys and partial name matches alone. A `Jini-Check:
 @jini-ai/<package>` commit trailer requires an added import of the named
 package in the PR's source diff. A trailer naming a specific subpath requires
 that exact import. A trailer never suppresses a finding.

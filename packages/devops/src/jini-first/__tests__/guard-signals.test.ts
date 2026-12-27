@@ -35,3 +35,15 @@ it('counts calls inside substitutions and in code after the template', () => {
   expect(signalFindings('worker.ts', before + '\nsetInterval(() => {}, 1);', matcher, before))
     .toHaveLength(1);
 });
+
+it('checks reviewed exports and filenames without matching partial names', () => {
+  expect(sourceFinding('worker.ts', 'export function parseCron() {}', matcher).map(item => item.importLine))
+    .toEqual(["import { parseCron } from '@jini-ai/core/routine-schedule';"]);
+  expect(sourceFinding('merge-pdfs.ts', 'export function mergePdfs() {}', matcher).map(item => item.importLine))
+    .toEqual(["import { mergePdfs } from '@jini-ai/file-processor/write/pdf';"]);
+  expect(sourceFinding('parse-cron.ts', "export { parseCron } from '@jini-ai/core/routine-schedule';", matcher)).toEqual([]);
+  expect(sourceFinding('parse-cron/format.ts', 'export function format() {}', matcher)).toEqual([]);
+  expect(sourceFinding('merge-pdfs-dialog.ts', 'export function mergePdfsDialog() {}', matcher)).toEqual([]);
+  expect(sourceFinding('parse-cron.ts', "import { parseCron } from '@jini-ai/core/routine-schedule';\nexport const next = parseCron('* * * * *');", matcher))
+    .toEqual([]);
+});

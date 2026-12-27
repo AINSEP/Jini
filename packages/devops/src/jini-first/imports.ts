@@ -38,11 +38,21 @@ function declaredExports(node: ts.Statement): string[] {
   return name && ts.isIdentifier(name) ? [name.text] : [];
 }
 
-function statementExports(node: ts.Statement): string[] {
+function isSharedReexport(node: ts.ExportDeclaration, specifier: ts.ExportSpecifier, shared?: ReadonlyMap<string, string>): boolean {
+  const module = node.moduleSpecifier;
+  const original = specifier.propertyName ?? specifier.name;
+  return Boolean(module && ts.isStringLiteralLike(module) && original.text === specifier.name.text
+    && shared?.get(original.text) === module.text);
+}
+
+function statementExports(node: ts.Statement, shared?: ReadonlyMap<string, string>): string[] {
   if (ts.isExportDeclaration(node)) {
     const clause = node.exportClause;
     if (!clause) return [];
-    return ts.isNamedExports(clause) ? clause.elements.map(element => element.name.text) : [clause.name.text];
+    // Forwarding the same public name from the shared implementation adds no local export to check.
+    return ts.isNamedExports(clause)
+      ? clause.elements.filter(element => !isSharedReexport(node, element, shared)).map(element => element.name.text)
+      : [clause.name.text];
   }
   if (ts.isExportAssignment(node) && ts.isIdentifier(node.expression)) return [node.expression.text];
   return declaredExports(node);
@@ -60,7 +70,7 @@ function commonJsExports(node: ts.Statement): string[] {
   return right.properties.flatMap(({ name }) => name && ts.isIdentifier(name) ? [name.text] : []);
 }
 
-export function actualExports(path: string, content: string): string[] {
+export function actualExports(path: string, content: string, shared?: ReadonlyMap<string, string>): string[] {
   const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
-  return source.statements.flatMap(statement => [...statementExports(statement), ...commonJsExports(statement)]);
+  return source.statements.flatMap(statement => [...statementExports(statement, shared), ...commonJsExports(statement)]);
 }
