@@ -47,12 +47,11 @@ function argumentDetails(args: Readonly<Record<string, unknown>>, messages: Fede
   return { rows, disclosure };
 }
 
-/** Pure card data. The host supplies branding; the caller supplies already frozen call arguments. */
-export function buildFederatedCallConfirmSpec(
-  { request, messages, errorCode }: { request: FederatedCallConfirmationRequest; messages: FederationMessages; errorCode: string },
-  { offers = { offerChat: false, offerAlways: false } }: { offers?: FederatedCardOffers } = {},
-): FederatedConfirmationSpec {
-  const { rows: argumentRows, disclosure } = argumentDetails(request.arguments, messages);
+function confirmationAlternatives({ request, messages, offers }: {
+  request: FederatedCallConfirmationRequest;
+  messages: FederationMessages;
+  offers: FederatedCardOffers;
+}): NonNullable<FederatedConfirmationSpec["alternatives"]> {
   const alternatives: NonNullable<FederatedConfirmationSpec["alternatives"]>[number][] = [];
   // Permanent deletion always needs this call's explicit answer, even if a host asks for scopes.
   // Payments and unreadable actions also need a fresh answer.
@@ -60,6 +59,16 @@ export function buildFederatedCallConfirmSpec(
     if (offers.offerChat) alternatives.push({ id: "allow-chat", label: messages.allowChatLabel, choice: "chat" });
     if (offers.offerAlways) alternatives.push({ id: "allow-always", label: messages.allowAlwaysLabel, choice: "always" });
   }
+  return alternatives;
+}
+
+/** Pure card data. The host supplies branding; the caller supplies already frozen call arguments. */
+export function buildFederatedCallConfirmSpec(
+  { request, messages, errorCode }: { request: FederatedCallConfirmationRequest; messages: FederationMessages; errorCode: string },
+  { offers = { offerChat: false, offerAlways: false } }: { offers?: FederatedCardOffers } = {},
+): FederatedConfirmationSpec {
+  const { rows: argumentRows, disclosure } = argumentDetails(request.arguments, messages);
+  const alternatives = confirmationAlternatives({ request, messages, offers });
   return {
     toolId: request.toolId, errorCode, title: messages.confirmationTitle({ request }),
     description: messages.confirmationDescription,
