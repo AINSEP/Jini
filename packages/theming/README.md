@@ -53,7 +53,7 @@ Portable themes for Jini hosts. The browser and Node entry point exports the
    Uploaded fonts and pictures arrive through the asset port. Approved remote font imports
    start after document load. Mount with `appearance.getSnapshot()` and subscribe for
    updates. `appearance.ready` settles after the initial server read attempt. Pass
-   `onError` to handle background refresh and asset failures. Call `appearance.dispose()`
+   `onError` to handle cache, background refresh and asset failures. Call `appearance.dispose()`
    when tearing down the controller.
 
 4. **Add a theme.** Create a folder with `manifest.json` and `theme.css` as described

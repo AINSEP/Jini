@@ -1,3 +1,4 @@
+import { afterSettled } from '@jini-ai/core/errors/idioms';
 import type { AppearancePatch, AppearanceState, ImportedTheme } from '../appearance.js';
 import { validateThemeCss } from '../css.js';
 import type { ThemeBackdrop } from '../images.js';
@@ -21,7 +22,7 @@ export type AppearanceBrowserOptions = BrowserThemeOptions & {
   cacheKey: string;
   port: AppearanceBrowserPort;
   window?: Window;
-  /** Background refresh and asset failures preserve the currently painted look. */
+  /** Cache, background refresh and asset failures preserve the currently painted look. */
   onError?(error: unknown): void;
 };
 
@@ -105,7 +106,8 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
   const { document } = browser;
   const render = createRenderer(document, options);
   const media = browser.matchMedia?.('(prefers-color-scheme: dark)');
-  const start = readAppearanceCache(browser, options.cacheKey, options);
+  const report = (error: unknown) => options.onError?.(error);
+  const start = readAppearanceCache(browser, options.cacheKey, options, report);
   const observers = new Set<() => void>();
   let snapshot = { state: start, scheme: schemeFor(start, media) };
   let disposed = false;
@@ -126,15 +128,15 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
       const state = validatedState(await action(), options);
       // A host can tear down the controller while a request is still in flight.
       if (disposed) return;
-      if (publish) writeAppearanceCache(browser, options.cacheKey, state);
+      if (publish) writeAppearanceCache(browser, options.cacheKey, state, report);
       paint(state);
     });
-    serial = next.catch(() => {}); // Keep the queue usable. The caller still receives the rejection.
+    serial = afterSettled({ promise: next }); // Keep the queue usable. The caller still receives the rejection.
     return next;
   }
 
   const refresh = () => update(() => options.port.get());
-  const background = (work: Promise<void>) => work.catch(error => { options.onError?.(error); });
+  const background = (work: Promise<void>) => work.catch(report);
   const onStorage = (event: StorageEvent) => {
     // A remote write is already published. Reading it back must not echo it to other tabs.
     if (event.key === options.cacheKey || event.key === null) void background(update(() => options.port.get(), false));

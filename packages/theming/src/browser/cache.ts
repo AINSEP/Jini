@@ -1,3 +1,4 @@
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { defaultAppearance, isAccent, isMode, type AppearanceState, type ImportedTheme } from '../appearance.js';
 import { validateThemeCss } from '../css.js';
 import { readBackdrop, readLayout } from '../images.js';
@@ -42,24 +43,27 @@ function restore(raw: Record<string, unknown>, fallback: AppearanceState, option
   };
 }
 
-export function readAppearanceCache(browser: Window, key: string, options: BrowserThemeOptions): AppearanceState {
+export function readAppearanceCache(
+  browser: Window, key: string, options: BrowserThemeOptions, report: (error: unknown) => void,
+): AppearanceState {
   const fallback = initialAppearance(options);
-  try {
-    const raw = asRecord(JSON.parse(browser.localStorage.getItem(key) ?? 'null'));
-    return raw?.version === 1 ? restore(raw, fallback, options) : fallback;
-  } catch {
-    // Privacy settings, malformed data and restricted frames can make a local cache unavailable.
-    return fallback;
-  }
+  // Privacy settings, malformed data and restricted frames can make a local cache unavailable.
+  return orFallbackSync({
+    step: 'read appearance cache', fallback,
+    work: () => {
+      const raw = asRecord(JSON.parse(browser.localStorage.getItem(key) ?? 'null'));
+      return raw?.version === 1 ? restore(raw, fallback, options) : fallback;
+    },
+  }, { observe: ({ error }) => report(error) });
 }
 
-export function writeAppearanceCache(browser: Window, key: string, state: AppearanceState): void {
+export function writeAppearanceCache(browser: Window, key: string, state: AppearanceState, report: (error: unknown) => void): void {
   const { theme, mode, font, accent } = state;
   const custom = state.imported.find(item => item.id === theme);
   const tokenOverrides = Object.fromEntries(Object.entries(state.tokenOverrides ?? {}).filter(([id]) => id === theme));
-  try {
-    browser.localStorage.setItem(key, JSON.stringify({ version: 1, theme, mode, font, accent, custom, tokenOverrides }));
-  } catch {
-    // The painted look and server settings remain usable if storage is disabled or full.
-  }
+  // The painted look and server settings remain usable if storage is disabled or full.
+  orFallbackSync({
+    step: 'write appearance cache', fallback: undefined,
+    work: () => browser.localStorage.setItem(key, JSON.stringify({ version: 1, theme, mode, font, accent, custom, tokenOverrides })),
+  }, { observe: ({ error }) => report(error) });
 }
