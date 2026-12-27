@@ -228,7 +228,7 @@
     },
     "expo-onboarding": {
       "files": {
-        "SKILL.md": "b7ba692f093042dc4f2174f339eafbde48862673e9e13d9e6fb53fd4293b5417"
+        "SKILL.md": "1cf28cc56a33bcecb132a21dfebc2d2ef176cd164cf40b90270cac18b881a9c8"
       },
       "origin": "host",
       "rewrites": 0,
@@ -258,7 +258,7 @@
     },
     "expo-rn": {
       "files": {
-        "SKILL.md": "174f81b36d63c9ea6216010b57d77474ec0a2d01a20738cfe8824537b69f20f9"
+        "SKILL.md": "2770ee27926637b5dd77353da947a9047447785388b076f4c0e012606744d96c"
       },
       "origin": "router",
       "rewrites": 0,

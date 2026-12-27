@@ -19,5 +19,5 @@ No web React plugin is required. Confirm the project SDK, runtime and client bef
 <!-- ads:host-skills -->
 ## Host skills
 
-- `expo-onboarding` — Guide a beginner through Expo account setup and the first Expo Go preview on an iPhone or Android device.
+- `expo-onboarding` — Guide a beginner through Expo account setup and a first preview with the Expo client on an iPhone or Android device.
 <!-- /ads:host-skills -->
