@@ -28,7 +28,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 128,
-                "description": "A time zone name such as America/Chicago."
+                "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
               }
             },
             "required": ["start", "end"],
@@ -133,7 +133,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "description": "A time zone name such as America/Chicago."
+            "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
           },
           "allDay": {
             "type": "boolean",
@@ -158,7 +158,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 128,
-                "description": "A time zone name such as America/Chicago."
+                "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
               },
               "timing": {
                 "oneOf": [
@@ -359,7 +359,7 @@
             "type": ["string", "null"],
             "minLength": 1,
             "maxLength": 128,
-            "description": "A time zone name such as America/Chicago."
+            "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
           },
           "allDay": {
             "type": "boolean",
@@ -386,7 +386,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 128,
-                    "description": "A time zone name such as America/Chicago."
+                    "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
                   },
                   "timing": {
                     "oneOf": [

@@ -14,6 +14,11 @@ test('stored values need valid calendar dates or explicit offsets, and consisten
   for (const start of [event.start, range.end, '2026-03-11T00:00Z'])
     assert.throws(() => bounds({ ...range, start }));
   assert.equal(timeZone(zone), zone);
+  assert.equal(timeZone('+02:00'), '+02:00');
+  assert.equal(timeZone('-03:30'), '-03:30');
+  for (const invalid of ['+24:00', '-03:60', '+2:00', '+02:00 note', 'GMT+02:00']) {
+    assert.throws(() => timeZone(invalid), { code: 'INVALID_TIME_ZONE' });
+  }
   assert.throws(() => timeZone('Earth/Somewhere'), { code: 'INVALID_TIME_ZONE' });
 });
 

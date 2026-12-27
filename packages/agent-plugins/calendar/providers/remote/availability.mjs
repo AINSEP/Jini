@@ -1,6 +1,6 @@
 import { timeZone as checkZone } from '../../lib/validate.mjs';
 import { calendarId, request } from './http.mjs';
-import { inZone, range } from './time.mjs';
+import { inZone, providerZone, range } from './time.mjs';
 
 function clippedBusy(entry, window) {
   if (entry?.errors?.length || !Array.isArray(entry?.busy)) return null;
@@ -52,7 +52,7 @@ export async function freeBusy({ calendarIds = ['primary'], timeMin, timeMax, ti
   const ids = [...new Set(calendarIds.map(calendarId))];
   const window = range(timeMin, timeMax);
   checkZone(timeZone);
-  const body = { timeMin, timeMax, timeZone, groupExpansionMax: 1, calendarExpansionMax: ids.length,
+  const body = { timeMin, timeMax, timeZone: providerZone(timeZone), groupExpansionMax: 1, calendarExpansionMax: ids.length,
     items: ids.map(id => ({ id })) };
   const response = await request({ path: 'freeBusy', method: 'POST', body }, context);
   const { busy, unavailable } = inspectCalendars(response, ids, window);

@@ -97,6 +97,27 @@ test('workspace today, list filter, moves, switches, etag conflicts and deletion
   assert.equal((await call('get_event', { eventId: event.id })).error, 'NOT_FOUND');
 });
 
+test('creates, expands and moves a recurring event in fixed UTC offsets', async () => {
+  const call = bind({ ...workspace(), timeZone: '+02:00' });
+  const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: '+02:00' };
+  const { event } = await call('create_event', { title: 'Review', start: '2026-03-07T09:00', recurrence });
+  assert.deepEqual([event.timeZone, event.start], ['+02:00', '2026-03-07T07:00:00.000Z']);
+  const range = { start: '2026-03-07T00:00:00+02:00', end: '2026-03-10T00:00:00+02:00', timeZone: '+02:00' };
+  const listed = await call('list_events', { range });
+  assert.deepEqual(listed.events.map(row => row.start), [
+    '2026-03-07T07:00:00.000Z', '2026-03-08T07:00:00.000Z', '2026-03-09T07:00:00.000Z',
+  ]);
+
+  const originalStart = listed.events[1].originalStart;
+  const ref = { eventId: event.id, etag: event.etag, scope: 'occurrence', occurrenceStart: originalStart,
+    currentTitle: event.title, currentStart: originalStart };
+  const changed = await call('update_event', { ...ref, start: '2026-03-08T10:00', timeZone: '-03:30' });
+  assert.deepEqual([changed.event.timeZone, changed.event.start, changed.event.end],
+    ['-03:30', '2026-03-08T13:30:00.000Z', '2026-03-08T14:30:00.000Z']);
+  assert.deepEqual(await call('create_event', { title: 'Invalid', start: '2026-03-07T09:00', timeZone: '+02:60' }),
+    { error: 'INVALID_TIME_ZONE' });
+});
+
 test('lookup uses original start and removal of recurrence leaves a single master', async () => {
   const call = bind();
   const recurrence = { timing: { kind: 'daily', time: '09:00' }, timeZone: zone };
