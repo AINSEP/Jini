@@ -71,10 +71,11 @@ describe('platform OS helper import isolation', () => {
     const files = owners[name] ?? [platform(name)];
     expect(entry?.files).toEqual([...new Set(files)].sort());
     // Core reuse is intentional (d62cf2a9f); Undici, drivers and renderer SDKs remain excluded.
-    // process no longer lists tsx: launch.ts (96a4f578a3) used to resolve it itself. The lookup now lives
-    // in process/supervisor-source.cjs, a checkout-only sibling that launch.ts loads by path only when the
-    // default supervisor runs as .ts. dist ships neither that file nor any tsx reference, so the audit's
-    // static closure of the public entry does not reach it. The test below pins where the lookup lives.
+    // Before the lookup moved out of launch.ts, the process closure had this exception:
+    // process also names tsx (96a4f578a3): launch.ts resolves it only when the default supervisor runs
+    // as .ts from a source checkout. Published builds run supervisor.js and never reach it.
+    // The lookup now lives in process/supervisor-source.cjs, which launch.ts loads by path on that
+    // source-only branch. The published closure excludes it, and the test below pins its location.
     const dependencies = ['command', 'process', 'proxy-env'].includes(name) ? ['@jini-ai/core'] : [];
     expect(entry?.dependencies).toEqual(dependencies);
     expect(audit.findings.filter(finding => finding.package === '@jini-ai/platform'
