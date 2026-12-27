@@ -51,9 +51,7 @@ export function useI18nProvider<D extends TranslationDict>({ dictionaries, dicti
     [active, fallback],
   );
 
-  const value = useMemo<I18nContextValue>(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
-
-  return value;
+  return useMemo<I18nContextValue>(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
 }
 
 

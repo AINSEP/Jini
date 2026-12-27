@@ -25,7 +25,7 @@ export function useLoadedDictionary<D>({ locale, dictionaries, loaders }: {
   const [loaded, setLoaded] = useState<{ load: () => Promise<D>; dictionary: D }>();
   useEffect(() => {
     // An eager entry already supplies this locale.
-    if (ready !== undefined || !load) return;
+    if (ready !== undefined || !load) return undefined;
     let current = true;
     void loadOnce(load).then(dictionary => {
       // A slower request must never replace a newer locale.
