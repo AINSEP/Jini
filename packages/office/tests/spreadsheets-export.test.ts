@@ -50,6 +50,38 @@ async function xmlParts(bytes: Uint8Array) {
 }
 
 describe('XLSX export of the new formatting', () => {
+  it('keeps original formatting and protection with renamed tabs in the saved order', async () => {
+    const source = new ExcelJS.Workbook();
+    const first = source.addWorksheet('North');
+    first.getCell('A1').value = 12;
+    first.getCell('A1').protection = { locked: false };
+    first.getCell('A1').font = { bold: true, name: 'Arial' };
+    await first.protect('', { formatCells: true });
+    const second = source.addWorksheet('South');
+    second.getCell('A1').value = 25;
+    second.getCell('A1').protection = { hidden: true };
+    second.getCell('A1').font = { italic: true, name: 'Calibri' };
+    await second.protect('', { insertRows: true });
+    const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
+      encode: encodeWorkbook(processor), sheets: createSheets({ codec: createNodeSheetCodec(processor), analysis: {} as never }),
+    });
+    await port.importFile({ ref, file: { name: 'Regions.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: new Uint8Array(await source.xlsx.writeBuffer()) } });
+    await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.manage_sheet', action: 'rename', sheet: 'North', name: 'Totals' } });
+    await port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.manage_sheet', action: 'move', sheet: 'South', position: 0 } });
+    const { bytes } = await port.export({ ref, format: 'xlsx' });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+    expect(workbook.worksheets.map(({ name }) => name)).toEqual(['South', 'Totals']);
+    const [south, totals] = workbook.worksheets;
+    expect(south!.getCell('A1')).toMatchObject({ value: 25, font: { italic: true, name: 'Calibri' }, protection: { hidden: true } });
+    expect(totals!.getCell('A1')).toMatchObject({ value: 12, font: { bold: true, name: 'Arial' }, protection: { locked: false } });
+    const parts = await xmlParts(bytes);
+    expect(parts[`xl/worksheets/sheet${south!.id}.xml`]).toMatch(/<sheetProtection[^>]*insertRows="0"/u);
+    expect(parts[`xl/worksheets/sheet${totals!.id}.xml`]).toMatch(/<sheetProtection[^>]*formatCells="0"/u);
+  });
+
   it('writes borders, text angle, tab color and hidden tabs, and reads them back', async () => {
     const { workbook, bytes, port } = await exported([
       { op: 'sheet.format', range: 'A1:B2', borders: { sides: 'all', style: 'medium', color: '#ff0000' } },

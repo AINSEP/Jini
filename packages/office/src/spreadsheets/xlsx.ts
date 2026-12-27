@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import type { CellValue, Worksheet as ExcelSheet } from 'exceljs';
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
 import type { IWorkbookData } from '@univerjs/core';
-import { initialWorkbook, type NumberFormat } from './workbook.js';
+import { fitTabName, idFor, initialWorkbook, type NumberFormat } from './workbook.js';
 import { sheetLimits } from './limits.js';
 import { applySheetFeatures, importFeatures } from './xlsx-features.js';
 import { parsePoint } from './references.js';
@@ -211,20 +211,57 @@ export async function exportXlsx(
   // A new workbook with a captured grid takes the layout writer too, to keep its layout.
   if (!original && !grid.sheetOrder) return writeNewWorkbook(sheets, writeXlsx, formats);
   const workbook = original ? await workbookFrom({ bytes: original }) : new ExcelJS.Workbook();
-  const names = new Set(sheets.map(({ name }) => name));
-  for (const existing of workbook.worksheets) if (!names.has(existing.name)) workbook.removeWorksheet(existing.id);
-  for (const sheet of sheets) {
-    writeSheetLayout(workbook, { sheet, grid, hasOriginal: Boolean(original), formats });
+  const targets = exportTargets(workbook, sheets, grid);
+  for (const [index, sheet] of sheets.entries()) {
+    const target = targets[index] ?? workbook.addWorksheet(sheet.name);
+    target.name = sheet.name;
+    // ExcelJS serializes by orderNo, which is present at runtime but missing from its types.
+    Object.assign(target, { orderNo: index });
+    writeSheetLayout(workbook, target, { sheet, grid, hasOriginal: Boolean(original), formats });
   }
   workbook.calcProperties.fullCalcOnLoad = true;
   const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
   return bytes;
 }
 
-function writeSheetLayout(workbook: ExcelJS.Workbook, { sheet, grid, hasOriginal, formats }: {
+type ExportSheets = ReturnType<typeof readSheets>;
+type ExportGrid = Partial<IWorkbookData>;
+
+function exportTargets(workbook: ExcelJS.Workbook, sheets: ExportSheets, grid: ExportGrid) {
+  const originals = workbook.worksheets;
+  const byId = new Map(originals.map((sheet, index) => [idFor({ index }), sheet]));
+  const ids = new Map(grid.sheetOrder?.map(id => [grid.sheets?.[id]?.name, id]));
+  // Imported ids are assigned in the source file's order and follow the tab through rename and move.
+  const stable = sheets.map(({ name }) => byId.get(ids.get(name) ?? ''));
+  const claimed = new Set(stable);
+  const targets = sheets.map(({ name }, index) => stable[index] ?? originalByName(workbook, name, ids.get(name), claimed));
+  for (const sheet of originals) {
+    if (!targets.includes(sheet)) workbook.removeWorksheet(sheet.id);
+  }
+  freeRenamedSheetNames(workbook, sheets, targets);
+  return targets;
+}
+
+function originalByName(workbook: ExcelJS.Workbook, name: string, id: string | undefined, claimed: Set<ExcelSheet | undefined>) {
+  // Older grids and gridless imports can still match by name. New tab ids must never claim a template sheet.
+  if (id && /^sheet-(?:[0-9]+-|[0-9a-f]{8}-)/u.test(id)) return undefined;
+  const candidate = workbook.getWorksheet(name);
+  return claimed.has(candidate) ? undefined : candidate;
+}
+
+function freeRenamedSheetNames(workbook: ExcelJS.Workbook, sheets: ExportSheets, targets: (ExcelSheet | undefined)[]) {
+  const reserved = [...workbook.worksheets.map(({ name }) => name), ...sheets.map(({ name }) => name)];
+  for (const [index, target] of targets.entries()) {
+    if (!target || target.name === sheets[index]!.name) continue;
+    // A renamed tab may now use another original tab's name, including in a name swap.
+    target.name = fitTabName('Export worksheet', reserved);
+    reserved.push(target.name);
+  }
+}
+
+function writeSheetLayout(workbook: ExcelJS.Workbook, target: ExcelSheet, { sheet, grid, hasOriginal, formats }: {
   sheet: ReturnType<typeof readSheet>; grid: Partial<IWorkbookData>; hasOriginal: boolean; formats: Map<string, NumberFormat[]> | undefined;
 }) {
-  const target = workbook.getWorksheet(sheet.name) ?? workbook.addWorksheet(sheet.name);
   const finish = prepareLayout(grid, target, sheet, hasOriginal);
   putWorksheet(target, sheet, finish ? [] : formats?.get(sheet.name) ?? []);
   finish?.();
