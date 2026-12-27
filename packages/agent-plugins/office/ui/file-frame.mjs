@@ -4,8 +4,9 @@ const maxTabs = 30;
 export const fileViews = Object.freeze({ docs: 'editor', spreadsheets: 'editor', slides: 'editor', pdf: 'viewer', notes: 'editor' });
 const fileKey = ({ piece, view, params }) => {
   // Presenter, signing and other auxiliary routes aren't separate open files.
-  if (!Object.hasOwn(fileViews, piece) || fileViews[piece] !== view || !params?.ref) return undefined;
-  return JSON.stringify([piece, params.ref]);
+  const ref = params?.ref ?? params?.id;
+  if (!Object.hasOwn(fileViews, piece) || fileViews[piece] !== view || !ref) return undefined;
+  return JSON.stringify([piece, ref]);
 };
 
 function picker(root, t, formats, onPick, signal) {
@@ -143,7 +144,7 @@ export function createFileFrame({ root, t, available, folders, open, importFiles
       redraw();
     },
     state() {
-      return [...entries].map(([key, { piece, view, params, title }]) => ({ piece, view, ref: params.ref, title, active: key === current }));
+      return [...entries].map(([key, { piece, view, params, title }]) => ({ piece, view, ref: params.ref ?? params.id, title, active: key === current }));
     },
   };
 }
