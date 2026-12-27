@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_3: Record<string, Record<string, string>> = {
     "Move to trash": "In den Papierkorb verschieben",
     "This plugin is already in the Trash. Restore or delete it there first.": "Dieses Plugin befindet sich bereits im Papierkorb. Stellen Sie es dort wieder her oder löschen Sie es zuerst.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Dadurch wird es für alle Arbeitsbereiche dieser Website entfernt. Sie können es 60 Tage lang aus dem Papierkorb wiederherstellen.",
+    "Move \"{name}\" to trash?": "„{name}“ in den Papierkorb verschieben?",
     "Inspect package files": "Paketdateien untersuchen",
     Plugins: "Plugins",
     "Loading plugins…": "Plugins werden geladen…",

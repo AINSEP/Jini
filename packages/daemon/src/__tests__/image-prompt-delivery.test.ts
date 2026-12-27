@@ -53,11 +53,19 @@ describe('applyImagePromptDelivery', () => {
     const prompt = 'do the thing';
     const extraAllowedDirs = ['/uploads'];
     const imagePaths = ['/uploads/reference.png'];
-    for (const delivery of ['native', 'unsupported', undefined] as const) {
+    for (const delivery of ['native', undefined] as const) {
       const result = applyImagePromptDelivery({ imageDelivery: delivery, prompt: prompt, imagePaths: imagePaths, extraAllowedDirs: extraAllowedDirs });
       expect(result.prompt).toBe(prompt);
       expect(result.extraAllowedDirs).toBe(extraAllowedDirs); // same reference, not just equal value
     }
+  });
+
+  it('tells an \'unsupported\' agent that the images were not delivered, without granting their directory', () => {
+    const extraAllowedDirs = ['/uploads'];
+    const result = applyImagePromptDelivery({ imageDelivery: 'unsupported', prompt: 'do the thing', imagePaths: ['/elsewhere/reference.png'], extraAllowedDirs });
+    expect(result.prompt).toBe('do the thing\n\n[1 attached image(s) were not delivered: this agent cannot receive images. Tell the user you cannot see them.]');
+    expect(result.extraAllowedDirs).toBe(extraAllowedDirs);
+    expect(applyImagePromptDelivery({ imageDelivery: 'unsupported', prompt: 'do the thing', imagePaths: [], extraAllowedDirs }).prompt).toBe('do the thing');
   });
 
   it('is a strict, byte-identical no-op for \'prompt-path\' when there are zero images', () => {

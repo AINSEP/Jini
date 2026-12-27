@@ -204,6 +204,7 @@ export const ID: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "Atur model di setelan BYOK sebelum mengirim pesan.",
   "Set working directory": "Tetapkan direktori kerja",
   "Show": "Tampilkan",
+  "Show {count} more": "Tampilkan {count} lagi",
   "Site chat": "Chat situs",
   "Size": "Ukuran",
   "Skip": "Lewati",

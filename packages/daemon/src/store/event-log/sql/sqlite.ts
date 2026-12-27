@@ -72,7 +72,7 @@ export function createSqliteEventLog(
  */
 export function openSqliteEventLog(
   input: { file: string; open: SqliteSyncOpener; clock: Clock },
-  options: SqliteEventLogOptions = {},
+  options: SqliteEventLogOptions & { readonly synchronous?: 'full' | 'normal' } = {},
 ): SqliteEventLogWithReceipts {
   resolveMaxEntriesPerRun({ value: options.maxEntriesPerRun });
   let db: SqliteDb | undefined;
@@ -80,6 +80,9 @@ export function openSqliteEventLog(
     // The handle is captured before anything that can throw, so the catch below closes what was opened.
     db = input.open(input.file, {});
     db.pragma('journal_mode = WAL');
+    // Named explicitly: better-sqlite3 runs WAL at NORMAL, which can lose the last commits on power loss
+    // or an OS crash. One sync per appended event is affordable at streaming rates.
+    db.pragma(`synchronous = ${options.synchronous === 'normal' ? 'NORMAL' : 'FULL'}`);
     const log = bindSqliteEventLog(db, input.clock, options);
     let closed = false;
     return { ...log, async close(_args: Record<string, never>) { if (closed) return;

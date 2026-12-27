@@ -48,8 +48,7 @@
  *    `page.*` — one discipline, not two.
  */
 import { isReadOnlyTool, projectToolRegistration, ToolInputError, type ProjectedToolRegistration, type ToolProjectionInput } from '@jini-ai/core';
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { formatIncidentCopy, tryRecordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { findCapabilityInputError, type CapabilityDef, type CapabilityInputSchema } from '@jini-ai/core/contracts/capabilities';
 
 /** The registration object `registerTool` accepts. WebMCP names the schema field `inputSchema`. */
@@ -208,11 +207,10 @@ function reportBrowserActionFailure(
   { error, step }: { error: unknown; step: 'Run browser action' | 'Request browser approval' },
   { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): Error {
-  const report = orFallbackSync({
-    work: () => reporter?.record({ error, step, operation: 'browser.tool' }),
-    fallback: undefined, step,
-  });
-  return new Error(`The browser action could not finish. Share the error reference with support. (error ${report?.errorId ?? UNAVAILABLE_ERROR_ID})`);
+  const reference = tryRecordFailureReference({ error, step, operation: 'browser.tool' }, { reporter });
+  // Without a recorded incident there is nothing to quote, so do not ask for a reference.
+  if (reference === undefined) return new Error('The browser action could not finish.');
+  return new Error(formatIncidentCopy({ message: 'The browser action could not finish. Share the error reference with support.', reference }));
 }
 
 async function requestApproval(

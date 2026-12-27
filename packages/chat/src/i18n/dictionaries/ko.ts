@@ -204,6 +204,7 @@ export const KO: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "메시지를 보내기 전에 BYOK 설정에서 모델을 지정하세요.",
   "Set working directory": "작업 디렉터리 설정",
   "Show": "보이기",
+  "Show {count} more": "{count}개 더 보기",
   "Site chat": "사이트 채팅",
   "Size": "크기",
   "Skip": "건너뛰기",

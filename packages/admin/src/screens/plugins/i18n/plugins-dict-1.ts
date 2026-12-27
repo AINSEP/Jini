@@ -177,6 +177,7 @@ export const PLUGINS_DICT_PART_1: Record<string, Record<string, string>> = {
     "Move to trash": "Mover a la papelera",
     "This plugin is already in the Trash. Restore or delete it there first.": "Este plugin ya está en la Papelera. Restáuralo o elimínalo allí primero.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Esto lo elimina de todos los espacios de trabajo de este sitio. Puedes restaurarlo desde la Papelera durante 60 días.",
+    "Move \"{name}\" to trash?": "¿Mover «{name}» a la papelera?",
     "Inspect package files": "Inspeccionar los archivos del paquete",
     // "Add-Ons" -> "Integrations" 2026-09-10: the nav group this page's kicker names was renamed
     // (see `panels.tsx`'s own comment on the group). Only `es` carried a value for this key until

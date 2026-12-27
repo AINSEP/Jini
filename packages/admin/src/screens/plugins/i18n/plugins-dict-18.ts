@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_18: Record<string, Record<string, string>> = {
     "Move to trash": "Sposta nel Cestino",
     "This plugin is already in the Trash. Restore or delete it there first.": "Questo plugin è già nel Cestino. Prima ripristinalo o eliminalo da lì.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Questo lo rimuove da tutti gli spazi di lavoro del sito. Puoi ripristinarlo dal Cestino per 60 giorni.",
+    "Move \"{name}\" to trash?": "Spostare \"{name}\" nel Cestino?",
     "Inspect package files": "Ispeziona i file del pacchetto",
     Plugins: "Plugin",
     "Loading plugins…": "Caricamento plugin…",

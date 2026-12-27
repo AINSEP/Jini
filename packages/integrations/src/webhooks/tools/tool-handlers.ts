@@ -142,6 +142,7 @@ export const webhooksPauseSubscriptionHandler = ({ deps }: WebhookHandlerArgs, _
   const subscriptionId = requireString({ input, key: "subscriptionId" });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MANAGE_INTEGRATIONS_PERMISSION }, { entityType: "webhook_subscription", entityId: subscriptionId });
 
+  ctx.signal.throwIfAborted();
   const { subscription } = await pauseSubscription(
     {
       deps: subscriptionServiceDeps(deps),
