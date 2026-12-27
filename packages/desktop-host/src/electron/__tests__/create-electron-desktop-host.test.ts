@@ -106,7 +106,7 @@ describe('createElectronDesktopHost', () => {
     app.emit('child-process-gone', {}, { reason: 'clean-exit', exitCode: 0 });
     expect(record).toHaveBeenCalledTimes(2);
     expect(record).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      kind: 'process_crash', role: 'renderer', reason: 'crashed', exitCode: 1, appVersion: '1.2.3',
+      kind: 'process_crash', role: 'electron-renderer', reason: 'crashed', exitCode: 1, appVersion: '1.2.3',
     }));
     expect(record).toHaveBeenNthCalledWith(2, expect.objectContaining({
       kind: 'process_crash', role: 'electron-helper', reason: 'oom', exitCode: 2, appVersion: '1.2.3',

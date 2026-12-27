@@ -23,7 +23,7 @@ export interface ElectronProcessCrashOptions {
 
 /** Keep live Electron process exits in the same local trace as other process crashes. */
 export function recordElectronProcessCrashes({ app, signals, appVersion }: ElectronProcessCrashOptions): () => void {
-  const record = (role: 'renderer' | 'electron-helper', { reason, exitCode }: ElectronProcessExit): void => {
+  const record = (role: 'electron-renderer' | 'electron-helper', { reason, exitCode }: ElectronProcessExit): void => {
     // A clean exit is emitted during normal window and helper teardown.
     if (reason === 'clean-exit') return;
     signals.record({
@@ -31,7 +31,7 @@ export function recordElectronProcessCrashes({ app, signals, appVersion }: Elect
       appVersion, launchId: null, reason, exitCode,
     });
   };
-  const renderer: RendererListener = (_event, _contents, details) => record('renderer', details);
+  const renderer: RendererListener = (_event, _contents, details) => record('electron-renderer', details);
   const helper: HelperListener = (_event, details) => record('electron-helper', details);
   app.on('render-process-gone', renderer);
   app.on('child-process-gone', helper);
