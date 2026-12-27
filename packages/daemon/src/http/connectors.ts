@@ -30,8 +30,8 @@ import { isWellFormedBase64 } from "@jini-ai/core/contracts/site/strict-base64";
  * `@jini-ai/server`'s zero-config default (see that package's `create-local-node-daemon.ts` wiring)
  * leaves every slot unconfigured. A request against an unconfigured capability gets a clean 503
  * before touching anything else, never a crash or a fabricated result — the same "capability exists
- * and is reachable but inert until a host configures it" shape `host-tools.ts#denyAllWorkspaceRoots`/
- * `db-ops.ts#denyAllDaemonDbPolicy` already established for other zero-config-default route packs.
+ * and is reachable but inert until a host configures it" shape `host-tools.ts#denyAllWorkspaceRoots`
+ * already established for other zero-config-default route packs.
  *
  * **Wire shapes, chosen for this route pack specifically (the ports themselves have no opinion on
  * HTTP transport):**

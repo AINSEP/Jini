@@ -8,8 +8,10 @@
  * `{descriptor, handler, policy}` shape `packages/daemon/src/
  * delegated-tool-bridge.ts` established for wiring an existing capability
  * into that boundary — see the archived extraction source map's "2026-07-21 addition" section
- * for the full design rationale, in particular why the default policy below
- * denies every call rather than allowing one.
+ * for the full design rationale.
+ *
+ * Publishing sends content outside the app, so with no host policy a call is allowed but asks
+ * a person first.
  *
  * This package does not depend on `@jini-ai/daemon` — a `ToolRegistration` is
  * just data (`@jini-ai/core`'s public shape); only the host composing a daemon
@@ -33,31 +35,20 @@ export const DEPLOY_PUBLISH_TOOL_ID = 'deploy.publish';
 export const DEFAULT_DEPLOY_PUBLISH_ROLE = 'deploy:publish';
 
 /**
- * Deny-by-default `ToolPolicy` for `deploy.publish` — every call is denied,
- * unconditionally, regardless of principal. This is the registration's
- * built-in default (see `createDeployPublishToolRegistration` below): a
- * host must explicitly opt in, either by passing its own `policy` or by
- * using {@link createRoleGatedDeployPublishPolicy}, rather than getting an
- * unrestricted or partially-restricted gate for free merely by registering
- * the tool.
- *
- * Why deny-by-default specifically (not e.g. "allow same-principal-as-run"
- * or some other partial default): `deploy.publish` is the one tool in this
- * codebase that reaches real external infrastructure under the caller's own
- * cloud account — a successful call spends the operator's hosting-provider
- * quota, publishes content to a public, internet-reachable URL, and (for a
- * target that manages custom domains) can create real DNS records. Unlike most tool
- * calls, a wrongly-allowed `deploy.publish` is not cheaply reversible and
- * has an externally visible blast radius. That is a strictly stronger case
- * for deny-by-default than `@jini-ai/media`'s `DEFAULT_MEDIA_EXECUTION_POLICY`
- * (SEC-RB-010, `packages/integrations/src/media-providers/policy.ts`) — media generation is
- * costly but self-contained; a bad deploy is costly AND publicly visible AND
- * (for custom domains) mutates DNS. Matching this branch's established
- * "deny-by-default" discipline (see commit `0a9c9c237`'s media-policy fix)
- * rather than inventing a more permissive default here.
+ * A host's off switch for `deploy.publish`: pass it as `policy` and every call is denied,
+ * regardless of principal. It is not the default.
  */
 export const denyAllDeployPublishPolicy: ToolPolicy = {
   authorize: () => 'deny',
+};
+
+/**
+ * The default, always paired with a confirmation: a successful publish spends the operator's
+ * hosting-provider quota, puts content at a public internet URL and, for a target that manages
+ * custom domains, can create real DNS records. None of that is cheaply reversible.
+ */
+const allowDeployPublishPolicy: ToolPolicy = {
+  authorize: () => 'allow',
 };
 
 /**
@@ -70,9 +61,8 @@ export const denyAllDeployPublishPolicy: ToolPolicy = {
  * `createAllowlistMediaPolicy` (an omitted field must not silently bypass
  * an explicit gate).
  *
- * This is one usable, non-permissive policy a host can opt into — it is
- * NOT the registration default (see {@link denyAllDeployPublishPolicy});
- * a host must still choose to pass it explicitly.
+ * This is one usable, narrower policy a host can opt into — it is
+ * NOT the registration default; a host must choose to pass it explicitly.
  *
  * @complexity O(principal.roles) to check membership against `allowedRoles`.
  * @overallScore 100/100
@@ -96,9 +86,9 @@ export interface CreateDeployPublishToolRegistrationArgs {
 }
 
 export interface CreateDeployPublishToolRegistrationOptions {
-  /** Defaults to {@link denyAllDeployPublishPolicy} — see its doc comment for why a permissive default was rejected. */
+  /** Defaults to allowing the call, with a confirmation (see `requiresConfirmation`). {@link denyAllDeployPublishPolicy} switches publishing off. */
   readonly policy?: ToolPolicy;
-  /** Forwarded to `ToolDescriptor.requiresConfirmation` — an extra transport-level "are you sure" gate `ToolExecutor` applies after authorization. Omitted (not forced `true`) because this file already denies by default; a host layering its own confirmation UI on top opts in explicitly. */
+  /** Forwarded to `ToolDescriptor.requiresConfirmation` — the "are you sure" gate `ToolExecutor` applies after authorization. Defaults to `true` when no `policy` is supplied, so publishing asks a person; with a host `policy` it is left unset unless given. */
   readonly requiresConfirmation?: boolean;
   /** Forwarded to `ToolDescriptor.timeoutMs`. Omit for no `ToolExecutor`-enforced timeout (individual `DeployTarget`s may still apply their own internal timeouts, e.g. `reachability.ts`'s poll bound). */
   readonly timeoutMs?: number;
@@ -122,7 +112,7 @@ export interface CreateDeployPublishToolRegistrationOptions {
  */
 export function createDeployPublishToolRegistration(
   { targets }: CreateDeployPublishToolRegistrationArgs,
-  { policy = denyAllDeployPublishPolicy, requiresConfirmation, timeoutMs }: CreateDeployPublishToolRegistrationOptions = {},
+  { policy, requiresConfirmation = policy === undefined ? true : undefined, timeoutMs }: CreateDeployPublishToolRegistrationOptions = {},
 ): ToolRegistration {
 
   return {
@@ -134,8 +124,8 @@ Use when: Deploying an already-prepared set of static files directly to a config
 Don't use when: Exporting a static site bundle without publishing — use deployment_trigger_export instead; checking an export's status or diagnosing export issues — use deployment_get_export_status or deployment_diagnose_static_export instead; managing deployment secrets — use deployment_ops_list_secrets or deployment_ops_set_secret instead.
 Arguments: targetId (required string matching a bound DeployTarget id), files (required DeployFile[] of { file, data, contentType? } with deploy-relative paths), projectName (required string, with naming rules set by the target), and optional metadata (target-specific option bag forwarded to the target).
 Returns: { targetId, url, deploymentId?, status, statusMessage?, reachableAt?, notes?, providerMetadata? } where status is 'ready' | 'protected' | 'failed' | 'link-delayed'.
-Side effects: Calls the selected target's publish adapter. Depending on the target, this can upload files, publish a URL, and update custom-domain DNS records. The default tool policy denies publishing.
-Fails when: Authorization policy denies the call (default denyAllDeployPublishPolicy denies every principal, or principal lacks an allowed role), no bound target matches targetId (DeployError status 404, details.errorCode 'deploy_target_not_found'), the target rejects malformed input, credentials, or upstream provider requests (DeployError), or execution is cancelled or times out. The target receives the abort signal.`,
+Side effects: Calls the selected target's publish adapter. Depending on the target, this can upload files, publish a URL, and update custom-domain DNS records. By default a person approves the call before anything is published.
+Fails when: A host policy denies the call (for example, the principal lacks an allowed role), the person declines the approval, no bound target matches targetId (DeployError status 404, details.errorCode 'deploy_target_not_found'), the target rejects malformed input, credentials, or upstream provider requests (DeployError), or execution is cancelled or times out. The target receives the abort signal.`,
       metadata: {
         search: {
           keywords: 'deploy publish website hosting upload files go live',
@@ -148,7 +138,7 @@ Fails when: Authorization policy denies the call (default denyAllDeployPublishPo
       ...(requiresConfirmation !== undefined ? { requiresConfirmation } : {}),
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     },
-    policy,
+    policy: policy ?? allowDeployPublishPolicy,
     handler: async (ctx): Promise<DeployPublishResult> => {
       // The registry/executor boundary passes `input` as `unknown` by
       // design (`ToolExecutionContext.input`, `packages/core/src/

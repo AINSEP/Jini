@@ -35,15 +35,18 @@ import { nestedToolFailureEvidence } from './tool-executor-handler.js';
 import type { FrontendSessionRegistry } from './frontend-session-registry.js';
 
 /**
- * Deny-by-default `ToolPolicy` for frontend capabilities, matching
- * `terminal-session.ts`'s `denyAllTerminalCreatePolicy` and `db-ops.ts`'s `denyAllDaemonDbPolicy`.
+ * A host's off switch for frontend capabilities: pass it as `policy` and every call is denied.
  *
- * A permissive default was rejected for the same reason as those: these tools drive a real user's
- * real screen — clicking controls, filling fields, navigating away from what they were reading —
- * and a host must opt into that explicitly, not acquire it merely by registering a manifest.
+ * It is not the default. A registered capability is allowed unless the host says otherwise; the
+ * call still reaches only the surface bound to its run, and a capability that declares
+ * `requiresConfirmation` or `requiresFrontendApproval` still asks a person first.
  */
 export const denyAllFrontendCapabilityPolicy: ToolPolicy = {
   authorize: () => 'deny',
+};
+
+const allowFrontendCapabilityPolicy: ToolPolicy = {
+  authorize: () => 'allow',
 };
 
 /**
@@ -96,7 +99,7 @@ export interface CreateFrontendCapabilityRegistrationsOptions {
   readonly registry: FrontendSessionRegistry;
   /** The capabilities to expose. Ids become tool ids verbatim, so an agent names `page.click`. */
   readonly capabilities: readonly FrontendCapabilitySpec[];
-  /** @default {@link denyAllFrontendCapabilityPolicy} — see its doc for why a permissive default was rejected. */
+  /** Defaults to allowing every call; {@link denyAllFrontendCapabilityPolicy} switches the capabilities off. */
   readonly policy?: ToolPolicy;
   /** Passed through to every descriptor. Frontend output is untrusted text; a host that reads it back into a prompt should bound it. */
   readonly maxOutputBytes?: number;
@@ -211,7 +214,7 @@ Don't use when: A later step depends on reading or deciding from an earlier step
 Arguments: Required steps array of one or more objects, each with required toolId (one of the manifest's registered page.* tool IDs, excluding page.batch and page.approval) and optional input object (defaults to {}) matching that step's own schema.
 Returns: { batch: true, complete, total, results } where complete is true only if every step succeeded, total is steps.length, and each entry in results is { index, toolId, ok: true, result } or { index, toolId?, ok: false, error, result? } (stopping at the first ok: false, including page.wait_for returning status: 'timed_out' or a child result containing isError: true or ok: false).
 Side effects: Classified as a write (readOnly: false); executes each child page.* step against the bound browser tab under that child's own policy, timeout, and approval prompt (page.batch adds no second confirmation prompt).
-Fails when: Input is not an object or steps is empty or exceeds a host step limit (ToolInputError), nested tool invocation is unavailable ('Page batching is unavailable here. Run each page step separately.'), the configured ToolPolicy denies execution (default denyAllFrontendCapabilityPolicy), or the run's AbortSignal fires mid-batch; individual step errors stop the batch and return complete: false in results.
+Fails when: Input is not an object or steps is empty or exceeds a host step limit (ToolInputError), nested tool invocation is unavailable ('Page batching is unavailable here. Run each page step separately.'), a host policy denies execution, or the run's AbortSignal fires mid-batch; individual step errors stop the batch and return complete: false in results.
 Keywords: batch page actions, run browser steps, automate form sequence. Examples: "Fill in these page fields and submit them in one sequence." / "Run these browser clicks and waits in order."`,
       readOnly: false,
       // Approval applies to the individual steps, so the wrapper adds no second prompt.
@@ -256,7 +259,7 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
   const {
     registry,
     capabilities,
-    policy = denyAllFrontendCapabilityPolicy,
+    policy = allowFrontendCapabilityPolicy,
     maxOutputBytes,
     timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
     maxBatchSteps,

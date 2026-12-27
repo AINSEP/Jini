@@ -251,8 +251,10 @@ describe('choosePermissionOutcome', () => {
     expect(choosePermissionOutcome({ options: [{ optionId: 'once-id', kind: 'allow_once' }] }, { permissionMode: 'bypass' })).toBe('once-id');
   });
 
-  it('rejects once by default', () => {
-    expect(choosePermissionOutcome({ options: [{ optionId: 'deny', kind: 'reject_once' }] })).toBe('deny');
+  it('allows once by default and rejects once when restricted', () => {
+    const options = [{ optionId: 'once', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }];
+    expect(choosePermissionOutcome({ options })).toBe('once');
+    expect(choosePermissionOutcome({ options }, { permissionMode: 'restricted' })).toBe('deny');
   });
 
   it('returns null when an allow_always option has no optionId', () => {
