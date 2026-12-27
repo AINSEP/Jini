@@ -368,7 +368,9 @@ export const CHAT_PANE_STYLES = `
   background: none;
   border: 0;
   border-radius: 6px;
-  font-size: 20px;
+  /* An outline drawn inside the box: the reset above still beats a host's own border. */
+  box-shadow: inset 0 0 0 1px var(--jini-chat-border);
+  font-size: 13px;
   line-height: 1;
   font-weight: 400;
   cursor: pointer;

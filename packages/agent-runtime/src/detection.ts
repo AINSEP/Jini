@@ -358,7 +358,9 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
   // `stdoutPolicy` are stripped for the same reason: they instruct whoever
   // spawns the CLI, not whoever lists agents. The stdout policy can carry a
   // closure: JSON.stringify would drop it but keep its enclosing object.
-  return omitKeys({ source: def, keys: [
+  // Published as a boolean: an omitted flag on a def means "allows a typed model id", and a picker
+  // given no value read it as "no" and replaced the saved model.
+  return { ...omitKeys({ source: def, keys: [
     'discoverModels',
     'resolveDefaultModel',
     'buildArgs',
@@ -379,7 +381,7 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
     'authProbe',
     'needsAgentLogFile',
     'stdoutPolicy',
-  ] });
+  ] }), supportsCustomModel: def.supportsCustomModel !== false };
 }
 
 /** Cache executable/version/help/auth per host and effective launch; only expired catalogs refresh.

@@ -44,7 +44,7 @@ export function disableFormsWithoutServer({ files, sourceEdits, basePath }: { fi
   return files.map((file) => {
     if (!file.file.toLowerCase().endsWith(".html")) return file;
     const html = typeof file.data === "string" ? file.data : new TextDecoder().decode(file.data);
-    const result = downloadForms({ html, page: `/${file.file}`, basePath, sourceEdits });
-    return result.removed.length > 0 || result.serverLinks.length > 0 ? { ...file, data: result.html } : file;
+    const result = downloadForms({ html, page: `/${file.file}`, basePath, sourceEdits }, { keepSignInLinks: true });
+    return result.removed.length > 0 ? { ...file, data: result.html } : file;
   });
 }

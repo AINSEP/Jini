@@ -311,3 +311,14 @@ describe('foldDelegatedWrapperCalls — wrapper input edges', () => {
     expect(foldDelegatedWrapperCalls({ events })).toBe(events);
   });
 });
+
+describe('foldDelegatedWrapperCalls — server-prefixed toolId', () => {
+  it('folds a wrapper whose toolId carries the gateway prefix onto the bare canonical row', () => {
+    const canonical: AgentEvent = { kind: 'tool_use', id: 'row', name: 'content_stats', input: {} };
+    const events: AgentEvent[] = [
+      { kind: 'tool_use', id: 'wrapper', name: 'mcp__jini__execute_delegated_tool', input: { toolId: 'mcp__jini__content_stats', input: {} } },
+      canonical,
+    ];
+    expect(foldDelegatedWrapperCalls({ events })).toEqual([canonical]);
+  });
+});

@@ -190,6 +190,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     // …while the declarative metadata a picker actually needs survives.
     expect(antigravity.streamFormat).toBe('json-event-stream');
     expect(antigravity.supportsCustomModel).toBe(false);
+    expect(results.find((entry) => entry.id === 'claude')?.supportsCustomModel).toBe(true);
     // And nothing that survived would misrepresent itself once serialized.
     expect(JSON.parse(JSON.stringify(antigravity))).not.toHaveProperty('stdoutPolicy');
   });

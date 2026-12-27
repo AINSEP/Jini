@@ -94,18 +94,29 @@ function backendFormTarget({ node, publicOrigin, page, sourceEdits }: { node: El
   return serverAction({ action: action ?? '', publicOrigin, page });
 }
 
+/** A submit control's own `formmethod` would bring a disabled form's submission back. */
+function submitOverrideEdits({ nodes, disabled, sourceEdits }: { nodes: Element[]; disabled: Set<Element> } & WithEdits, _options = {}): Edit[] {
+  const ids = new Set([...disabled].map(node => sourceEdits.attribute({ node, name: 'id' })).filter((id): id is string => id !== undefined));
+  return nodes.flatMap(node => {
+    const override = node.sourceCodeLocation?.attrs?.formmethod;
+    return override && submitOwner({ node, ids, disabled, sourceEdits }) ? [{ ...override, text: 'formmethod="dialog"' }] : [];
+  });
+}
+
 /** Disable backend forms in static output that has no receiver and report the removed actions.
  * Theme data attributes remain: themes and the form scripts may use them for styling/validation.
- * Retained sign-in links are reported separately for the download's server-dependency notes.
+ * Retained sign-in links are reported separately for the download's server-dependency notes, and
+ * disabled unless `keepSignInLinks`: a publish that promises only to turn off forms leaves them.
  * @complexity O(HTML bytes + edits log edits); returned removals are the machine-report evidence.
  */
-export function downloadForms({ html, page, publicOrigin, basePath, sourceEdits }: { html: string; page: string; publicOrigin?: string | undefined; basePath?: string | undefined } & WithEdits, _options = {}): { html: string; removed: DroppedReference[]; serverLinks: DroppedReference[] } {
+export function downloadForms({ html, page, publicOrigin, basePath, sourceEdits }: { html: string; page: string; publicOrigin?: string | undefined; basePath?: string | undefined } & WithEdits, { keepSignInLinks = false }: { keepSignInLinks?: boolean } = {}): { html: string; removed: DroppedReference[]; serverLinks: DroppedReference[] } {
   const nodes = sourceEdits.elements({ html });
   const alternative = emailAlternative({ nodes, sourceEdits });
+  const findSignIn = keepSignInLinks ? ignoreSignIn : signInReference;
   const disabled = new Set<Element>();
   const edits: Edit[] = [], removed: DroppedReference[] = [], serverLinks: DroppedReference[] = [];
   for (const node of nodes) {
-    const signin = signInReference({ node, page, publicOrigin, basePath, sourceEdits });
+    const signin = findSignIn({ node, page, publicOrigin, basePath, sourceEdits });
     if (signin) {
       serverLinks.push(signin);
       edits.push(...signInEdits({ node }));
@@ -116,13 +127,12 @@ export function downloadForms({ html, page, publicOrigin, basePath, sourceEdits 
     edits.push(...formEdits({ node, alternative }));
     removed.push({ page, url: target.pathname, attribute: "action", reason: "needs-server" });
   }
-  const ids = new Set([...disabled].map(node => sourceEdits.attribute({ node, name: 'id' })).filter((id): id is string => id !== undefined));
-  for (const node of nodes) {
-    const override = node.sourceCodeLocation?.attrs?.formmethod;
-    if (override && submitOwner({ node, ids, disabled, sourceEdits })) edits.push({ ...override, text: 'formmethod="dialog"' });
-  }
+  edits.push(...submitOverrideEdits({ nodes, disabled, sourceEdits }));
   return { html: sourceEdits.editedHtml({ html, edits }), removed, serverLinks };
 }
+
+/** A kept sign-in link is neither edited nor reported. */
+const ignoreSignIn = (): undefined => undefined;
 
 /** Account entry points need a backend even when their link remains visible in the download. */
 function signInReference({ node, page, publicOrigin, basePath, sourceEdits }: { node: Element; page: string; publicOrigin?: string | undefined; basePath?: string | undefined } & WithEdits, _options = {}): DroppedReference | undefined {

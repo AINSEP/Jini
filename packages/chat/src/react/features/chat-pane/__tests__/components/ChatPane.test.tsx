@@ -1712,8 +1712,8 @@ describe('ChatPane per-message queue', () => {
     expect(bubbles[0]!.querySelector('.jini-message-attachment-chip')).toBeNull();
     expect(bubbles[1]).toHaveTextContent('add the footer icons');
     expect(bubbles[1]!.querySelector('[aria-label="Open footer.png"]')).toBeInTheDocument();
-    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Remove queued message' }).textContent)).toEqual(['×', '×']);
-    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Send now' }).textContent)).toEqual(['↑', '↑']);
+    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Remove queued message' }).querySelector('svg') !== null)).toEqual([true, true]);
+    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Send now' }).querySelector('svg') !== null)).toEqual([true, true]);
     expect(screen.queryByTestId('composer-attachment-tray')).toBeNull();
   });
 

@@ -25,7 +25,7 @@ const groups = [
 ];
 const defaults: SidebarPreferences = { order: { version: 1, groups: [] }, hiddenItemIds: [] };
 
-function fixture(initial = defaults, options: { linksScroll?: 'page' } = {}) {
+function fixture(initial = defaults, options: { linksScroll?: 'page'; durable?: boolean } = {}) {
   let current = initial;
   const load = vi.fn(async () => current);
   const save = vi.fn(async (prefs: SidebarPreferences) => { current = prefs; });
@@ -302,4 +302,36 @@ it('leaves scrolling to the host page on request and draws themed checkboxes', a
   const list = checkbox.closest<HTMLElement>('.jini-admin-sidebar-link-options');
   expect(list?.style.maxHeight).toBe('');
   expect(list?.style.overflow).toBe('');
+});
+
+it('in durable mode shows a change only once it is saved, and drops one that failed to save', async () => {
+  const { mount, save } = fixture(defaults, { durable: true });
+  let answer!: (error?: Error) => void;
+  save.mockImplementation(() => new Promise<void>((resolve, reject) => {
+    answer = (error) => (error ? reject(error) : resolve());
+  }));
+  mount();
+  await openLinks();
+  const hidden = () => screen.queryByRole('link', { name: 'Inbox' }) === null;
+  const box = screen.getByRole('checkbox', { name: 'Inbox' });
+
+  fireEvent.click(box);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(hidden()).toBe(false);
+  await act(async () => { answer(new Error('offline')); });
+  expect(hidden()).toBe(false);
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not save sidebar preferences.');
+
+  fireEvent.click(box);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  expect(hidden()).toBe(false);
+  await act(async () => { answer(); });
+  expect(hidden()).toBe(true);
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  // The next write builds on what was saved: the failed one left nothing behind.
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Files' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
+  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ hiddenItemIds: ['inbox', 'files'] }));
+  await act(async () => { answer(); });
 });

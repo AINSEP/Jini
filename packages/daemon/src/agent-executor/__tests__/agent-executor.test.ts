@@ -7208,7 +7208,7 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
 
 it('turns off native tools in the launch when the user disables built-in tools', async () => {
   const probe = await probeOverlayDelivery(registryDef('claude'), {
-    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false, reuseExistingItem: true }),
+    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false, allowDeleteWithoutApproval: false, reuseExistingItem: true }),
   });
   const toolsIndex = probe.argv.indexOf('--tools');
   expect(toolsIndex).toBeGreaterThanOrEqual(0);
@@ -7219,7 +7219,7 @@ it.each([true, false])('includes browser and reuse guidance according to the use
   const probe = await probeOverlayDelivery(registryDef('claude'), {
     capabilities: { appendSystemPrompt: true },
     readAgentBehavior: async () => ({
-      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, reuseExistingItem: enabled,
+      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, allowDeleteWithoutApproval: false, reuseExistingItem: enabled,
     }),
   });
   const launch = probe.argv.join(' ');
