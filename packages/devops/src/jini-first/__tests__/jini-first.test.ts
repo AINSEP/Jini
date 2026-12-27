@@ -1,11 +1,13 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { applyAllowlist } from '../allowlist.js';
 import { check } from '../check.js';
+import { checkAll } from '../check-all.js';
 import { manifestFindings, sourceFinding } from '../findings.js';
 import { hook } from '../hook.js';
 import { createCapabilityMatcher, loadCapabilities } from '../index.js';
@@ -165,5 +167,61 @@ describe('allowlist', () => {
     write(path, JSON.stringify([{ path: 'src', reason: 'gap', expires: '2027-02-31', jiniGap: '' }]));
     const findings = sourceFinding('src/use-push-to-talk.ts', '', matcher);
     expect(applyAllowlist(join(root, path), findings, '2026-12-19').map(finding => finding.rule)).toEqual(['allowlist', 'capability']);
+  });
+});
+
+describe('whole-tree check', () => {
+  const [, copyPath, copyContent, copyEntry] = auditSources[0]!;
+
+  beforeEach(() => { git('init', '-b', 'main'); });
+
+  it('reports every match already committed, not only the first', () => {
+    write('package.json', '{"dependencies":{"papaparse":"^5.0.0","exceljs":"^4.0.0"}}');
+    write(copyPath, copyContent);
+    write(`second/${copyPath}`, copyContent);
+    write('plugins/server.ts', "process.stdin.on('data', () => process.stdout.write(JSON.stringify({jsonrpc: '2.0'})));");
+    commit('copies that predate the guard');
+    const findings = checkAll(root, matcher);
+    expect(findings.filter(item => item.rule === 'dependency')).toHaveLength(2);
+    expect(findings.filter(item => item.entryPoint === copyEntry).map(item => item.path))
+      .toEqual(expect.arrayContaining([copyPath, `second/${copyPath}`]));
+    expect(findings.map(item => item.rule)).toContain('stdio-jsonrpc');
+    // The pull request check sees nothing here, which is the gap this closes.
+    expect(check(root, 'HEAD', matcher)).toEqual([]);
+  });
+
+  it('exempts test files, symlinks and untracked files, and reports an unreadable manifest', () => {
+    write(`__tests__/${copyPath}`, copyContent);
+    write('package.json', '{');
+    write('README.md', 'fixture');
+    symlinkSync(join(root, `__tests__/${copyPath}`), join(root, 'linked.ts'));
+    commit('fixtures');
+    write('untracked.ts', copyContent);
+    expect(checkAll(root, matcher).map(item => [item.path, item.rule])).toEqual([['package.json', 'dependency']]);
+  });
+
+  it('honours valid allowlist entries and reports entries without a reason', () => {
+    write(copyPath, copyContent);
+    write('jini-first.allow.json', JSON.stringify([{ path: copyPath, ...GAP, expires: '2999-01-01' }]));
+    commit('allowed copy');
+    expect(checkAll(root, matcher)).toEqual([]);
+    write('jini-first.allow.json', JSON.stringify([{ path: copyPath, ...GAP, reason: '', expires: '2999-01-01' }]));
+    const rules = checkAll(root, matcher).map(item => item.rule);
+    expect(rules).toContain('allowlist');
+    expect(rules).toContain('capability');
+  });
+
+  it('runs from the command line and refuses a base ref with --all', () => {
+    write(copyPath, copyContent);
+    commit('copy');
+    const tsx = createRequire(import.meta.url).resolve('tsx');
+    const cli = fileURLToPath(new URL('../cli.ts', import.meta.url));
+    const run = (...args: string[]) => spawnSync(process.execPath, ['--import', tsx, cli, ...args], { cwd: root, encoding: 'utf8' });
+    const all = run('check', '--all', '--json');
+    expect(all.status).toBe(1);
+    expect((JSON.parse(all.stdout) as { path: string }[]).map(item => item.path)).toContain(copyPath);
+    const mixed = run('check', '--all', '--base', 'main');
+    expect(mixed.status).toBe(1);
+    expect(mixed.stderr).toContain('takes no base ref');
   });
 });

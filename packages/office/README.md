@@ -234,6 +234,19 @@ Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the b
 
 The signing adapter accepts an injected draft repository and file library. The compatibility SQLite adapter reads the existing draft, appearance and audit tables. Use the same transaction for signed-copy metadata, chat links, the draft revision and its audit record. Use `bindPdfToolCommands` to publish agent-visible definitions through the existing Jini executor. The host transports user approvals and native renderer results. Theme the PDF page through `--jini-office-pdf-*` variables or provide your own stylesheet. The bundled defaults are available as the separate `@jini-ai/office/pdf/styles.css` import.
 
+### Host limits
+
+| Option | On | Default |
+|---|---|---|
+| `maxPdfBytes` | `createPdfLibrary`, `registerPdfCommands` | 64 MiB |
+| `maxPageCountBytes` | `registerPdfCommands` (larger PDFs list without a page count) | 16 MiB |
+| `imageLimits.width`, `imageLimits.height` | `createPdfSigning`, `createAsyncPdfSigning` | 4096 pixels |
+| `imageLimits.bytes` (decoded PNG size) | `createPdfSigning`, `createAsyncPdfSigning` | off |
+| `maxFields` (fields per signing document, can only lower the built-in 200) | `createPdfSigning`, `createAsyncPdfSigning` | off |
+| `maxFindTextChars` (`pdf.find_text`, agents and people) | `registerPdfCommands` | off; agents are still cut at 32,000 characters |
+
+Agent calls to `pdf.inspect`, `pdf.fill`, `pdf.merge`, `pdf.split` and `pdf.extract` always require a chat run.
+
 ### Document adapters
 
 - `@jini-ai/office/docs/docx` reads editable DOCX HTML, legacy Word text, Markdown and UTF-8 plain text, and writes DOCX bytes.

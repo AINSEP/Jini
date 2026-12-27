@@ -17,7 +17,8 @@ without blindly retrying.
 The receive result supplies each update with a string cursor containing the IMAP UID validity
 and UID. Persist it per linked account only after processing the corresponding update. Once an
 entire response has been handled, save its checkpoint to advance past mail that was filtered.
-To migrate a numeric checkpoint, prefix it with the original mailbox's UID validity only if
-you have that value from the same mailbox epoch. Otherwise discard the checkpoint and omit
-it on the first poll. The plugin can then return recent messages again, so deduplicate them
-using the message IDs already recorded by the host. Persist the new string checkpoint.
+A host that saved a bare UID number from an earlier implementation can pass it as the cursor once.
+It is read as a UID in the current mailbox epoch, the result carries a `notice` saying a mailbox
+reset could not be checked, and the returned checkpoint has the full form. A number above the
+newest UID starts again from the beginning. Deduplicate using the message IDs already recorded by
+the host. Persist the new string checkpoint.
