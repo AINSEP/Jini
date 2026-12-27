@@ -1267,10 +1267,19 @@ describe('attachAcpSession', () => {
       }
     });
 
-    it('rejects once by default and continues the run without a permission handler', async () => {
+    it('allows once by default without a permission handler', async () => {
+      const child = new FakeAcpChild();
+      attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() });
+      handshakeToSessionNew(child);
+      emitPermissionRequest(child, 9, [{ optionId: 'once', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }]);
+      await Promise.resolve();
+      expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 9, result: { outcome: { outcome: 'selected', optionId: 'once' } } });
+    });
+
+    it('rejects once when restricted and continues the run without a permission handler', async () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      const controller = attachAcpSession({ child: child as any, prompt: 'hello', send });
+      const controller = attachAcpSession({ child: child as any, prompt: 'hello', send }, { permissionMode: 'restricted' });
       handshakeToSessionNew(child);
       const promptId = lastWrite(child).id;
       emitPermissionRequest(child, 10, [
@@ -1317,7 +1326,7 @@ describe('attachAcpSession', () => {
       expect(controller.hasFatalError()).toBe(false);
     });
 
-    it('lets an injected handler override default rejection without logging arguments or titles', async () => {
+    it('lets an injected handler override the default decision without logging arguments or titles', async () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
       const onPermissionRequest = vi.fn(() => ({ outcome: 'selected' as const, optionId: 'allow' }));
