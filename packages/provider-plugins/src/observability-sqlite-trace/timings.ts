@@ -94,10 +94,12 @@ interface FileShape {
   indexedStarts: ReadonlySet<string>;
 }
 
-function boundedCandidates(indexedStarts: ReadonlySet<string>) {
+function boundedCandidates(indexedStarts: ReadonlySet<string>, only: string) {
   const scan = (table: TimingTable) => {
     // Old trace files lack some time indexes. Walking rowids avoids a full sort on those files.
-    const window = indexedStarts.has(table + '_by_started') ? `WHERE ${IN_WINDOW} ORDER BY started_at DESC, rowid DESC` : 'ORDER BY rowid DESC';
+    // Apply the release filter before the scan limit so unrelated releases cannot fill the sample.
+    const window = indexedStarts.has(table + '_by_started')
+      ? `WHERE ${IN_WINDOW}${only} ORDER BY started_at DESC, rowid DESC` : `WHERE 1${only} ORDER BY rowid DESC`;
     return `scan_${table}(id) AS (SELECT rowid FROM ${table} ${window} LIMIT ${MAX_SOURCE_ROWS + 1})`;
   };
   return {
@@ -123,6 +125,17 @@ function launchFilter(filter: TraceLaunchFilter, { hasLaunches }: FileShape): { 
   return {
     cte: `picked(id) AS (SELECT launch_id FROM launches WHERE ${sql.join(' AND ')}), `,
     only: ' AND launch_id IN (SELECT id FROM picked)', params,
+  };
+}
+
+function timingReleaseFilter(query: TraceTimingsQuery & { commit?: string }, shape: FileShape) {
+  const launches = launchFilter(query, shape);
+  if (query.commit === undefined) return launches;
+  // Bind the commit once, for all of the timing sources and their candidate scans.
+  return {
+    cte: launches.cte + 'picked_commit(value) AS (VALUES (?)), ',
+    only: launches.only + ' AND "commit" = (SELECT value FROM picked_commit)',
+    params: [...launches.params, query.commit],
   };
 }
 
@@ -175,11 +188,10 @@ export function windowOf({ since, until }: TraceTimingFilter, now: () => number 
 }
 
 /** Conditions over `kind` and `name`, shared by both reads. */
-function conditions({ kinds, nameContains, commit }: TraceTimingFilter & { commit?: string }): { sql: string; params: SqlValue[] } {
+function conditions({ kinds, nameContains }: TraceTimingFilter): { sql: string; params: SqlValue[] } {
   const entries: ReadonlyArray<readonly [string, SqlValue | undefined]> = [
     ['kind IN (SELECT value FROM json_each(?))', kinds?.length ? JSON.stringify(kinds) : undefined],
     ['instr(name, ?) > 0', nameContains || undefined],
-    ['"commit" = ?', commit],
   ];
   const used = entries.filter((entry): entry is readonly [string, SqlValue] => entry[1] !== undefined);
   return { sql: used.length ? `WHERE ${used.map(([sql]) => sql).join(' AND ')}` : '', params: used.map(([, value]) => value) };
@@ -275,8 +287,8 @@ export function timingReportInSnapshot(
   const groups = timingGroups(query.activeFailures === true, sortColumn(query));
   const where = conditions(query);
   const window = windowOf(query, now);
-  const launches = launchFilter(query, shape);
-  const candidates = boundedCandidates(shape.indexedStarts);
+  const launches = timingReleaseFilter(query, shape);
+  const candidates = boundedCandidates(shape.indexedStarts, launches.only);
   const common = samples(shape, launches, candidates);
   const found = run(`WITH ${common}, eligible AS (SELECT * FROM samples ${where.sql}),
   ${groups.newest} recent AS (

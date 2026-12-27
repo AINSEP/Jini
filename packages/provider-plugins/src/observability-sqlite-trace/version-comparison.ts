@@ -10,6 +10,7 @@ import { timingReportInSnapshot, TraceTimingError, withTraceFile } from './timin
 const GROUP_LIMIT = 500;
 const DEFAULT_MIN_COUNT = 20;
 const BASELINE_LIMIT = 20;
+const BASELINE_BYTES = 256 * 1024;
 
 function invalid(message: string): never {
   throw new TraceTimingError('sqlite_trace_invalid_timing_query', message);
@@ -122,6 +123,9 @@ export async function saveReleaseBaseline(
   }));
   // An empty or partial capture must not replace a usable baseline.
   if (snapshot.truncated || snapshot.timingCount === 0) invalid('Choose a time range with complete timing data before saving a baseline.');
+  const payload = JSON.stringify(snapshot);
+  // Durable aggregates have their own storage budget outside normal retention.
+  if (Buffer.byteLength(payload, 'utf8') > BASELINE_BYTES) invalid('Choose a smaller baseline range to save its summary.');
   await use(async db => db.transaction({ work: async () => {
     await db.exec({ sql: `CREATE TABLE IF NOT EXISTS release_baselines (
       kind TEXT NOT NULL, release TEXT NOT NULL, saved_at INTEGER NOT NULL, snapshot TEXT NOT NULL,
@@ -132,7 +136,7 @@ export async function saveReleaseBaseline(
       SELECT ?, ?, ?, ? WHERE (SELECT count(*) FROM release_baselines) < ?
         OR EXISTS (SELECT 1 FROM release_baselines WHERE kind = ? AND release = ?)
       ON CONFLICT (kind, release) DO UPDATE SET saved_at = excluded.saved_at, snapshot = excluded.snapshot`,
-      params: [request.releaseKind, request.baseline, savedAt, JSON.stringify(snapshot), BASELINE_LIMIT, request.releaseKind, request.baseline] });
+      params: [request.releaseKind, request.baseline, savedAt, payload, BASELINE_LIMIT, request.releaseKind, request.baseline] });
     if (changed === 0) invalid('The trace store has reached its saved baseline limit.');
   } }));
   return { savedAt };
