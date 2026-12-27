@@ -253,8 +253,14 @@ and `section` narrows it to one numbered section.
 `doc.replace_section` and `doc.rewrite_selection` carry pictures, fonts, sizes, colors, highlight,
 underline and, for a section, alignment, spacing and indent into the new content wherever it does not
 set its own. Blocks are matched by identical text, then by position among blocks of the same kind.
-The command result lists what could not be kept in `formattingLost`. `keepFormatting: false` keeps
-none of it. `patchDocument` takes a fourth `report` callback for hosts that apply patches themselves.
+The command result lists what could not be kept in `formattingLost`. Set `keepFormatting: false`
+to use the supplied formatting. Section rewrites retain omitted tables. `patchDocument` takes a
+fourth `report` callback for hosts that apply patches themselves.
+
+`registerDocImageCommand` adds `doc.insert_image` when the host provides `readImage`.
+The command takes an absolute HTTPS image URL in `source` and the current document
+`revision`. It inserts the image before the first block. The host checks access and
+returns the image bytes. The command accepts PNG, JPEG, GIF and WebP up to 10 MiB.
 
 ## PDF
 

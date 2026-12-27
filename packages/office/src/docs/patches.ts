@@ -109,6 +109,8 @@ function insertImage(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc
   image.setAttribute('alt', patch.alt ?? '');
   const section = patch.afterSection;
   if (section === undefined) root.append(image);
+  // Zero addresses the space before the first block, even without a heading.
+  else if (section === 0) root.prepend(image);
   else sectionBlocks(root, typeof section === 'number' ? section : namedSection(root, section)).at(-1)?.after(image);
 }
 

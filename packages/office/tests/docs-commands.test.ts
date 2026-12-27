@@ -1,5 +1,6 @@
+import { createToolRegistry, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
-import { createDocCommands, OfficeError, patchDocument } from '../src/docs.js';
+import { createDocCommands, OfficeError, patchDocument, registerDocImageCommand } from '../src/docs.js';
 import type { DocCommandHost, DocPort, DocRef, DocSnapshot, LiveDocRequest } from '../src/docs.js';
 
 it.each([false, true])('saves and exports current text with suggestions enabled: %s', async (suggestAgentEdits) => {
@@ -118,4 +119,29 @@ it('opens granted image bytes, inserts after a named section and records the nor
   readImage.mockResolvedValueOnce(new TextEncoder().encode('<svg/>'));
   await expect(insertImage!(input, signal)).rejects.toMatchObject({ code: 'bad-format' });
   expect(edit).toHaveBeenCalledOnce();
+});
+
+it('registers an HTTPS-only image command that inserts before the first block', async () => {
+  const target = { ref: 'document' as DocRef };
+  const stored: DocSnapshot = { kind: 'Document', target, html: '<p>Report</p>', title: 'Report',
+    revision: 1, acceptedRevision: 1, pending: 0, canUndo: false };
+  const edit = vi.fn<DocPort['edit']>(async ({ patch }) => ({ ...stored, ...patchDocument(stored, patch), revision: 2 }));
+  const readImage = vi.fn(async () => Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
+  const register = vi.fn<(registration: ToolRegistration) => void>();
+  registerDocImageCommand({
+    host: { docs: { open: async () => stored, edit } as unknown as DocPort, resolve: () => target, publish: vi.fn(), readImage },
+    registry: { ...createToolRegistry({}), register }, policy: { authorize: () => 'allow' },
+  });
+  const tool = register.mock.calls[0]![0];
+  const signal = new AbortController().signal;
+  const invoke = async (input: object) => tool.handler({ input, signal } as ToolExecutionContext);
+  for (const source of ['picture', 'https:example.test/a.png', 'http://example.test/a.png']) {
+    await expect(invoke({ source, revision: 1 })).rejects.toThrow();
+  }
+  const source = 'https://example.test/a.png';
+  await expect(invoke({ source, revision: 1, afterSection: 1 })).rejects.toThrow();
+  expect(readImage).not.toHaveBeenCalled();
+  await expect(invoke({ source, revision: 1 })).resolves.toMatchObject({ revision: 2 });
+  expect(readImage).toHaveBeenCalledExactlyOnceWith({ source, target, signal });
+  expect((await edit.mock.results[0]!.value).html).toBe('<img alt="" src="data:image/png;base64,iVBORw0KGgo=" /><p>Report</p>');
 });

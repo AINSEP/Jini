@@ -13,10 +13,13 @@ const insertImageInput = z.strictObject({
   source: z.string().trim().min(1).max(512),
   revision: z.number().int().positive(),
   id: z.string().min(1).optional(), officeId: z.string().min(1).optional(), node: z.string().min(1).optional(),
-  afterSection: z.union([z.string().trim().min(1).max(300), z.number().int().positive()]).optional(),
+  afterSection: z.union([z.string().trim().min(1).max(300), z.number().int().nonnegative()]).optional(),
   alt: z.string().max(500).optional(),
 });
 type ImageInput = z.input<typeof insertImageInput>;
+const registeredImageInput = insertImageInput.omit({ afterSection: true }).extend({
+  source: z.string().trim().max(512).regex(/^https:\/\//iu).pipe(z.url({ protocol: /^https$/u })),
+});
 type EditId = 'doc.insert' | 'doc.replace_section' | 'doc.rewrite_selection' | 'doc.replace_text' | 'doc.format' | 'doc.page'
   | 'doc.insert_element' | 'doc.remove_element' | 'doc.edit_table' | 'doc.move_section';
 
@@ -191,25 +194,25 @@ export function createDocCommands(host: DocCommandHost) {
   return { read, edit, undo, save, export: exportDocument, ...(host.readImage && { insertImage }) };
 }
 
-/** Install the optional image command without adding it to hosts that cannot open picture references. */
+/** Prepend a granted HTTPS image through the host's authorized byte reader. */
 export function registerDocImageCommand({ host, registry, policy }: { host: DocCommandHost; registry: ToolRegistry; policy: ToolPolicy }) {
   const { insertImage } = createDocCommands(host);
   if (!insertImage) return;
-  const inputSchema = z.toJSONSchema(insertImageInput);
+  const inputSchema = z.toJSONSchema(registeredImageInput);
   registry.register({
     policy,
     descriptor: defineTool({
       id: 'doc.insert_image', purpose: 'Insert an image into a document.',
-      description: `Insert a granted PNG, JPEG, GIF, or WebP image after a section of a document or at its end.
+      description: `Insert a granted PNG, JPEG, GIF, or WebP image at the top of a document.
 Use when: a picture the user shared or the host granted belongs in a Word-style document.
 Don't use when: you are adding or changing text; use doc.insert or doc.replace_section.
-Arguments: source is the granted picture reference; revision is the number from doc.read; id, officeId or node choose the document; afterSection is a section number or unique heading text, omitted for the end; alt is the alternate text.
+Arguments: source is the granted HTTPS image URL; revision is the number from doc.read; id, officeId or node choose the document; alt is the alternate text.
 Returns: the document address and new revision, with unsaved while it is open in the editor, or the number of pending suggestions and whether it can be undone.
 Side effects: changes the document, or records a suggestion for review when the host asks for that; an open editor holds the change as an unsaved draft.
-Fails when: the source cannot be read, the file is not one of those image types or is larger than 10 MB, the section is missing or ambiguous, or the revision is out of date.`,
+Fails when: the URL is invalid or cannot be read, the file is not one of those image types or is larger than 10 MB, or the revision is out of date.`,
       inputSchema, readOnly: false,
     }),
     invocationSchema: inputSchema,
-    handler: ({ input, signal }) => insertImage(insertImageInput.parse(input), signal),
+    handler: ({ input, signal }) => insertImage({ ...registeredImageInput.parse(input), afterSection: 0 }, signal),
   });
 }
