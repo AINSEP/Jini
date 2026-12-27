@@ -58,19 +58,18 @@ import {
 } from '@jini-ai/core/contracts/runtime';
 
 
-/** The `ToolRegistry` id `terminal.create` executes through — see module doc §2. */
+/** The workspace and ledger that supply a caller's terminal preference. */
 export interface TerminalToolSettings {
   readonly repo: SettingsRepoPort;
   readonly workspaceId: string;
 }
 
+/** The `ToolRegistry` id `terminal.create` executes through — see module doc §2. */
 export const TERMINAL_CREATE_TOOL_ID = 'terminal.create';
 
 /**
- * Deny-by-default `ToolPolicy` for `terminal.create`. Spawning an interactive
- * shell is not one bounded operation but an open-ended session, reachable over
- * HTTP, so a host must explicitly opt in with its own policy rather than
- * getting a working shell spawner for free merely by registering the tool.
+ * The default policy when the host supplies neither shared settings nor a terminal policy.
+ * An interactive shell is an open-ended session, so a bare registration grants no access.
  */
 export const denyAllTerminalCreatePolicy: ToolPolicy = {
   authorize: () => 'deny',
@@ -381,7 +380,7 @@ Keywords: open terminal, start shell session, create pty. Example requests: "Sta
           },
         },
         inputExample: { cwd: '/path/to/workspace' },
-        ...(exposeToModel === true || settings ? {} : { metadata: { callerScope: 'host-only' } }),
+        ...(exposeToModel === true || (settings && exposeToModel !== false) ? {} : { metadata: { callerScope: 'host-only' } }),
         ...descriptorExtras,
       },
       policy,
