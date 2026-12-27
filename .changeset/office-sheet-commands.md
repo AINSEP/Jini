@@ -9,3 +9,5 @@ duplicating, hiding, showing and coloring tabs, reading formatting back, and cha
 more chart types, edit and removal. XLSX export keeps borders, rotation, tab color, hidden tabs and charts.
 Moving, filling and borders run on the grid engine, so the host needs the `@univerjs` spreadsheet packages
 installed for those three.
+The office agent plugin now offers the spreadsheet editing commands (`sheet_read_range`, `sheet_format` and
+others) once the host binds them with `bindSpreadsheetTools`.

@@ -82,6 +82,23 @@ local `doc_list` and `sheet_list` IDs. Omit descriptors for disabled groups
 when composing the workspace projection. The browser adapter's `invoke` uses
 the existing authenticated plugin tool bridge.
 
+## Bind the sheet editing tools
+
+`sheet_read_range`, `sheet_format` and the other `sheet_*` commands run against the host's
+workbooks. Bind them like the Docs tools:
+
+```js
+import { buildSpreadsheetTools } from '@jini-ai/office/spreadsheets/tools';
+import { bindSpreadsheetTools } from '@jini-ai/agent-plugins/office/tools/spreadsheet.mjs';
+
+item.module.withWorkspace({ spreadsheets: bindSpreadsheetTools(buildSpreadsheetTools(spreadsheetHost)) });
+```
+
+Deletes declare the `destructive` effect, so the host asks before running them. A host that
+already calls `registerSpreadsheetTools` has these commands under their own ids and can leave
+the plugin's copies out of its workspace projection. After changing a sheet command, run
+`node scripts/build-office-sheet-tools.mjs` from the repository root.
+
 ## Appearance
 
 Load the served `ui/styles.css` asset or import

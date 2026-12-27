@@ -3,6 +3,7 @@ import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univ
 import type { SheetPatch, WorkbookContent } from './model.js';
 import { duplicateSheet, setSheetHidden, setTabColor } from './arrange-patches.js';
 import { dropSheetFeatures } from './features.js';
+import { gridTab } from './grid-tab.js';
 import { captureWorkbook, restoreWorkbook } from './workbook.js';
 
 /** Cell style, merge, sizing, visibility, freeze and tab operations on the workbook grid. */
@@ -17,12 +18,7 @@ function invalid(message: string): never {
   throw new OfficeError('invalid-range', message);
 }
 
-export function gridTab(grid: Grid, name: string) {
-  const id = grid.sheetOrder?.find(value => grid.sheets?.[value]?.name === name);
-  const tab = id && grid.sheets?.[id];
-  if (!tab) invalid('Choose an existing worksheet.');
-  return { id, tab };
-}
+export { gridTab };
 
 const styleFields = {
   bold: value => ({ bl: Number(value) }),

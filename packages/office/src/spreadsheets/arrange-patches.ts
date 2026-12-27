@@ -5,7 +5,7 @@ import {
   writeResource, type CommentData, type ConditionalRule, type DrawingSheet, type FeatureRange, type FilterData, type NoteData,
   type TableData, type TableSheet, type ValidationRule,
 } from './features.js';
-import { gridTab } from './layout.js';
+import { gridTab } from './grid-tab.js';
 import { checkSheetSize } from './limits.js';
 import type { SheetBorders, SheetPatch, WorkbookContent } from './model.js';
 import { formatPoints, offsetFormula, parsePoint } from './references.js';

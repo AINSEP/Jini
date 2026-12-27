@@ -1,4 +1,4 @@
-import { columnName } from './merges.js';
+import { columnName } from './column-name.js';
 
 /** One end of an A1 reference. A whole-row or whole-column reference leaves the other axis unset. */
 export interface RefPoint { row?: number | undefined; column?: number | undefined; rowMark: string; columnMark: string }

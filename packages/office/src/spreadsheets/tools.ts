@@ -366,6 +366,12 @@ function sheetTabTools(host: SpreadsheetToolHost): SpreadsheetTool[] {
   ];
 }
 
+const summarizeTrash: ToolApprovalFormatter = ({ input }) => {
+  const data = z.looseObject({ id: z.string().optional(), officeId: z.string().optional(), trashed: z.boolean(), revision: z.number() }).parse(input);
+  return { summary: data.trashed ? 'Move this spreadsheet to the trash.' : 'Restore this spreadsheet from the trash.',
+    facts: [{ label: 'Spreadsheet', value: data.officeId ?? data.id ?? 'Open in the editor' }, { label: 'Revision', value: String(data.revision) }] };
+};
+
 const summarizeSheetDeletion: ToolApprovalFormatter = ({ input }) => {
   const { sheet, revision } = z.looseObject({ sheet: sheetName, revision: z.number() }).parse(input);
   return { summary: 'Delete the worksheet tab and its charts.',
@@ -430,7 +436,8 @@ function catalogTools(host: SpreadsheetToolHost) {
     tool('open', officeOnly),
     tool('rename', officeRevision.extend({ title })),
     tool('duplicate', officeRevision),
-    { ...tool('trash', officeRevision.extend({ trashed: z.boolean() }), 'delete'), approvalTitle: 'Move spreadsheet to trash' },
+    { ...tool('trash', officeRevision.extend({ trashed: z.boolean() }), 'delete'), approvalTitle: 'Move spreadsheet to trash',
+      summarizeApproval: summarizeTrash },
   ];
 }
 
@@ -479,7 +486,8 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
   ];
 }
 
-function registryDescription(tool: SpreadsheetTool) {
+/** The description an agent sees for a sheet tool, wherever it is registered. */
+export function spreadsheetToolDescription(tool: Pick<SpreadsheetTool, 'id' | 'description'>) {
   return frozenDescriptions[tool.id] ?? [
     tool.description,
     'Use when: Working with this spreadsheet operation in the current workspace.',
@@ -497,7 +505,7 @@ export function registerSpreadsheetTools(registry: ToolRegistry, host: Spreadshe
     // UI-only commands stay on the page transport and never enter agent discovery.
     if (tool.uiOnly) continue;
     registry.register({
-      descriptor: defineTool({ id: tool.id, purpose: tool.description, description: registryDescription(tool),
+      descriptor: defineTool({ id: tool.id, purpose: tool.description, description: spreadsheetToolDescription(tool),
         inputSchema: tool.inputSchema, readOnly: tool.risk === 'read',
         ...((tool.risk === 'destructive' || tool.risk === 'delete') && { requiresConfirmation: true, sideEffects: 'mutates-durable-state' as const,
           metadata: { title: tool.approvalTitle ?? 'Delete worksheet', actionVerb: 'Delete', approval: { class: 'delete' as const, confirmation: 'plan' as const } } }) }),
