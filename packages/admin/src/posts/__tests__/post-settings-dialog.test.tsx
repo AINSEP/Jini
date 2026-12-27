@@ -79,3 +79,22 @@ it("forwards the keyboard hook's selected tab and renders its publishing control
   expect(screen.getByLabelText(/^~Publish at/)).toHaveValue("2026-05-19T17:30");
   expect(screen.getByText("~Scheduled")).toBeVisible();
 });
+
+it("shows the featured checkbox in post publishing settings when the host binds it", async () => {
+  const user = userEvent.setup();
+  const setFeatured = vi.fn();
+  const dialog: PostSettingsDialogProps["dialog"] = {
+    open: true, tab: "publish", setTab: vi.fn(), openDialog: vi.fn(), closeDialog: vi.fn(),
+  };
+  const { props, rerender } = renderDialog({ dialog, setFeatured });
+  const box = screen.getByRole("checkbox", { name: "~Feature this post" });
+  expect(box).not.toBeChecked();
+  await user.click(box);
+  expect(setFeatured).toHaveBeenLastCalledWith(true);
+  rerender(<PostSettingsDialog {...props} featured />);
+  expect(box).toBeChecked();
+  await user.click(box);
+  expect(setFeatured).toHaveBeenLastCalledWith(false);
+  rerender(<PostSettingsDialog {...props} kindLabel="page" />);
+  expect(screen.queryByRole("checkbox", { name: "~Feature this post" })).toBeNull();
+});

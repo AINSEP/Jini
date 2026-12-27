@@ -137,7 +137,7 @@ it("keeps explicit clears in an update patch and fills only omitted core fields"
   }
   assert.throws(() => assertPatchNotEmpty({ patch: parseUpdatePatch({}), featuredMediaId: undefined }), {
     constructor: ToolInputError,
-    message: "content_post_update: send at least one of title, slug, bodyJson, status, publishAt, featuredImage, author, showAuthor or template. Nothing was changed.",
+    message: "content_post_update: send at least one of title, slug, bodyJson, status, publishAt, featuredImage, featured, author, showAuthor or template. Nothing was changed.",
   });
   expect(assertPatchNotEmpty({ patch: parseUpdatePatch({}), featuredMediaId: null })).toBeUndefined();
   expect(assertPatchNotEmpty({ patch: parseUpdatePatch({ showAuthor: false }), featuredMediaId: undefined })).toBeUndefined();
@@ -221,7 +221,7 @@ it("uses active body format for listing excerpts and marks both soft and hard cu
   const doc = toPostListRow({ routeDeps, post: { ...post, bodyJson: body }, excerptChars: 30 });
   expect(doc).toEqual({
     id: "post-id", kind: "post", title: "Concert Notes", slug: "music-reviews", status: "draft", updatedAt: "2026-11-24T12:00:00.000Z", version: 4,
-    publicUrl: null, adminUrl: "/admin/posts/post-id", excerpt: "one two three", bodyChars: 13, author: "Jo", showAuthor: true,
+    publicUrl: null, adminUrl: "/admin/posts/post-id", excerpt: "one two three", bodyChars: 13, author: "Jo", showAuthor: true, featured: false,
   });
   const htmlRow = { ...page, bodyFormat: "html" as const, bodyHtml: "<p>123456789  next</p>", bodyJson: body };
   expect(toPostListRow({ routeDeps, post: htmlRow, excerptChars: 10 })).toMatchObject({
@@ -257,7 +257,7 @@ it("projects a scheduled record without internal fields and stops calling it sch
     vi.setSystemTime(new Date("2026-11-25T11:59:59.999Z"));
     const expected = {
       id: "page-id", kind: "page", title: "Front page", slug: "/", status: "published", version: 4,
-      bodyJson: body, updatedAt: "2026-11-24T12:00:00.000Z", author: null, showAuthor: false,
+      bodyJson: body, updatedAt: "2026-11-24T12:00:00.000Z", author: null, showAuthor: false, featured: false,
       publishAt: NOW, featuredMediaId: "cover-asset", template: null, publicUrl: null, adminUrl: "/admin/pages/home",
     };
     expect(toPostToolViewWithPublicUrl({ deps, post: scheduled })).toEqual({ ...expected, scheduled: true });

@@ -64,7 +64,7 @@ it("copies a rich-text post with a free same-kind title and fresh widget placeme
   const bodyJson = { type: "doc", content: [{ type: "widgetEmbed", attrs: { widgetEntryId: "newsletter", placementId: "id-1" } }] };
   expect(await handler.duplicate(request)).toEqual({ post: {
     id: "id-2", kind: "post", title: "Market Notes 3", slug: "market-notes-3", status: "draft", updatedAt: NOW,
-    version: 1, bodyJson, author: "Author", showAuthor: true, publicUrl: null, adminUrl: "/admin/posts/id-2",
+    version: 1, bodyJson, author: "Author", showAuthor: true, featured: false, publicUrl: null, adminUrl: "/admin/posts/id-2",
   } });
   expect(await s.repo.findById({ workspaceId: WORKSPACE, id: "id-2" })).toMatchObject({
     title: "Market Notes 3", slug: "market-notes-3", status: "draft", bodyJson, createdByPrincipalId: "editor", createdByKind: "agent",

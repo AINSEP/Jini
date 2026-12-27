@@ -244,3 +244,11 @@ it.each([
 it("uses the video placeholder when a YouTube node has no attributes", () => {
   expect(render({ node: { type: "youtube" } })).toBe('<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Video unavailable</span></figure>');
 });
+
+it.each([undefined, false, true, "true"])("renders block snippet suppression only for boolean true (%s)", noSnippet => {
+  const content = [{ type: "text", text: "Private from snippets & still visible" }];
+  const heading = '<h2 id="private-from-snippets-still-visible">Private from snippets &amp; still visible</h2>';
+  const attrs = noSnippet === undefined ? { level: 2 } : { level: 2, noSnippet };
+  expect(render({ node: { type: "heading", attrs, content } }))
+    .toBe(noSnippet === true ? `<div data-nosnippet>${heading}</div>` : heading);
+});

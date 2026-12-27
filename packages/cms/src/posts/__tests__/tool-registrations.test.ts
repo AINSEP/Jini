@@ -272,3 +272,17 @@ test("an already-cancelled edit cannot enter the command or change a row", async
 test("the registered commands each produce a validated discovery example", () => {
   expectCommandConformance(contributePostTools().build(fixture().deps, surfaces));
 });
+
+test("post tools create, show and clear the featured setting independently of the cover image", async () => {
+  const f = fixture([]);
+  const id = "id-1";
+  expect(await f.call("content_post_create", { title: "Featured story", featured: true }))
+    .toMatchObject({ post: { id, featured: true } });
+  expect(await f.call("content_post_list", { fields: "featured" })).toMatchObject({ posts: [{ id, featured: true }] });
+  await expect(f.call("content_post_update", { id, featured: "false" })).rejects.toThrow("must be a boolean");
+  expect(await f.call("content_post_update", { id, title: "Renamed story" }))
+    .toMatchObject({ post: { id, featured: true } });
+  expect(await f.call("content_post_update", { id, featured: false }))
+    .toMatchObject({ post: { id, featured: false } });
+  expect(await f.postRepo.findById({ workspaceId: "site", id })).toMatchObject({ featured: false });
+});

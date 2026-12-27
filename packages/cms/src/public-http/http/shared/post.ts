@@ -1,3 +1,4 @@
+import { withoutUndefined } from "@jini-ai/core/records";
 import { isPublicPost, PostNotFoundError, type PostRecord, type PublicPostRecord } from "../../../posts/post.js";
 import { postAuthorForDisplay } from "@jini-ai/core/contracts/site/post-author";
 import type { AdminPost, ContentPost } from "@jini-ai/core/contracts/headless/contracts";
@@ -41,6 +42,7 @@ export function toHeadlessPost(record: PostRecord): AdminPost & { showAuthor: bo
     // Present only when set, like `ext` — every pre-existing response stays byte-identical.
     ...(post.publishAt ? { publishAt: post.publishAt } : {}),
     ...(post.featuredMediaId ? { featuredMediaId: post.featuredMediaId } : {}),
+    ...withoutUndefined({ source: { featured: post.featured } }),
   };
 
   if (post.bodyFormat === "html") {

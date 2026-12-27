@@ -1,3 +1,4 @@
+import { withoutUndefined } from "@jini-ai/core/records";
 import { type UUID, type JsonObject, type CreatorKind, type Clock as ClockPort, nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { PublicPostKind, PostStatus } from "@jini-ai/cms/core";
 import { type PostRepoPort, type PostRecord, PostValidationError, DEFAULT_BODY_JSON, type PublicPostRecord } from "@jini-ai/cms/posts/post";
@@ -34,6 +35,7 @@ export interface CreatePostInput {
   publishAt?: string | null;
   /** Optional featured image media id. See {@link PostRecord.featuredMediaId}. */
   featuredMediaId?: string | null;
+  featured?: boolean;
   /** Omitted on create defaults to the actor account username; null clears the credit. */
   author?: string | null;
   showAuthor?: boolean;
@@ -230,6 +232,7 @@ export async function createPost(
   postEventActor({ actorId: input.actorId, actor: input.actor });
   assertOptionalBoolean({ value: input.hideCoverImageInBody, name: "hideCoverImageInBody" });
   assertPostPresentationFields(input);
+  assertOptionalBoolean({ value: input.featured, name: "featured" });
   const body = resolveBodyFields({ createInput: input });
   const { title, explicitSlug, bodyJson, status } = resolveCreateFields(input, deps);
   const scheduleFields = presentScheduleFields({
@@ -279,6 +282,8 @@ export async function createPost(
     createdByKind: input.creatorKind ?? "person",
     ...byline,
     ...scheduleFields,
+    // Omission lets hosts that have not added the column continue creating ordinary posts.
+    ...withoutUndefined({ source: { featured: input.featured } }),
     ...(input.templateChoice !== undefined ? { templateChoice: input.templateChoice } : {}),
     ...(input.overridesThemePage !== undefined ? { overridesThemePage: input.overridesThemePage } : {}),
     ...(ext !== undefined ? { ext } : {}),

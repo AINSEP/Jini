@@ -110,3 +110,16 @@ it("previews pass pagination and time to the bounded port and discard invalid re
     vi.useRealTimers();
   }
 });
+
+it("puts featured posts first when requested and keeps visibility and within-group order", async () => {
+  const first = { ...scheduled, featured: true };
+  const second = postRow({ id: "pinned", status: "published", featured: true });
+  const last = postRow({ id: "ordinary", status: "published", featured: false });
+  const hidden = [draft, trashed, internal, foreign].map(post => ({ ...post, featured: true }));
+  const repo = postRepo([page, first, last, second, ...hidden]);
+  const list = { deps: { repo }, input: scope };
+  expect((await listPublishedPosts(list, { nowIso: NOW })).posts).toEqual([page, first, last, second]);
+  expect((await listPublishedPosts(list, { nowIso: NOW, featuredFirst: true })).posts).toEqual([first, second, page, last]);
+  expect((await listPublishedPosts(list, { nowIso: "2026-11-25T11:59:59.999Z", featuredFirst: true })).posts)
+    .toEqual([second, page, last]);
+});

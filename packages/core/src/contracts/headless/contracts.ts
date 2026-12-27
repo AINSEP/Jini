@@ -54,6 +54,7 @@ interface AdminPostFields extends ContentPostFields {
   publishAt?: string;
   /** Featured image — media asset id; absent when the post has none. */
   featuredMediaId?: string;
+  featured?: boolean;
 }
 
 /**
