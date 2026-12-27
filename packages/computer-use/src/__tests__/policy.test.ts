@@ -36,18 +36,28 @@ describe('screens and apps that are never operated', () => {
   const field = fakeElement('e', 'AXTextField', 'Draft', { textEntry: true });
   const type = (screen: ComputerSnapshot, target = app) => targetElement({ snapshot: screen, id: 'e', operation: 'type', app: target });
 
-  it.each(['Sign in', 'Checkout', 'System Settings', 'ｐａｓｓｗｏｒｄ', 'Recycle Bin'])('hands off on the protected title %s', (title) => {
+  it.each(['Sign in', 'Checkout', 'System Settings', 'ｐａｓｓｗｏｒｄ', 'Terminal'])('hands off on the protected title %s', (title) => {
     expect(requiresComputerHandoff(snapshot([field], { title }))).toBe(true);
     expect(type(snapshot([field], { title }))).toBeUndefined();
   });
 
   it.each([
     ['a protected label', fakeElement('other', 'AXGroup', 'Send')],
-    ['a protected description', fakeElement('other', 'AXGroup', 'OK', { description: 'Delete the file' })],
+    ['a protected description', fakeElement('other', 'AXGroup', 'OK', { description: 'Administrator credentials' })],
     ['a secure field', fakeElement('other', 'AXGroup', '', { protected: true })],
   ])('hands off when the window holds %s', (_name, other) => {
     expect(requiresComputerHandoff(snapshot([field, other]))).toBe(true);
     expect(type(snapshot([field, other]))).toBeUndefined();
+  });
+
+  it.each(['Bin', 'Trash', 'Delete', 'Erase', 'Remove permanently'])('allows %s in app names, titles and ordinary text', (term) => {
+    expect(mayGrantComputerApp({ ...app, name: `Notes ${term}` })).toBe(true);
+    const screen = snapshot([
+      field,
+      fakeElement('other', 'AXStaticText', term, { description: `About ${term}` }),
+    ], { title: `Notes ${term}` });
+    expect(requiresComputerHandoff(screen)).toBe(false);
+    expect(type(screen)).toBe(field);
   });
 
   it('refuses input on an incomplete tree', () => {
@@ -64,6 +74,7 @@ describe('screens and apps that are never operated', () => {
     { name: 'Finder', identity: 'com.apple.finder' },
     { name: 'Keychain Access', identity: 'com.apple.keychainaccess' },
     { name: 'Cua Driver', identity: 'com.trycua.driver cua-driver' },
+    { name: 'System Settings', identity: 'invalid.example.settings' },
     { name: 'Password Vault', identity: 'invalid.example.vault' },
   ])('never grants $name', ({ name, identity }) => {
     expect(mayGrantComputerApp({ id: 'a', name, identity })).toBe(false);
