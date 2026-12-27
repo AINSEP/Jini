@@ -589,6 +589,146 @@
           "queries": ["Delete my calendar appointment for tomorrow.", "Cancel just this Friday's occurrence of the weekly meeting.", "Remove the entire repeating standup series from my calendar."]
         }
       }
+    },
+    {
+      "name": "calendar_free_busy",
+      "description": "Check when the workspace calendar is busy or free.\nUse when: You need the occupied and open intervals within a requested window.\nDon't use when: You need event details or another account's availability.\nArguments: A required range with offset timestamps and an optional time zone for all-day dates.\nReturns: Merged busy intervals and verified free intervals as UTC timestamps. If complete is false, some stored events or repetitions could not be checked and free is empty.\nSide effects: Reads the workspace calendar.\nFails when: The window is invalid or longer than 50 days (INVALID_RANGE), or its time zone is invalid (INVALID_TIME_ZONE).",
+      "effect": "read",
+      "module": "tools/free-busy.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "The event start or the inclusive beginning of the search window."
+              },
+              "end": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "The event end or the exclusive end of the search window."
+              },
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false,
+            "description": "The time window to search, with an optional time zone for all-day dates."
+          }
+        },
+        "required": [
+          "range"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "range": {
+              "start": "2026-08-17T09:00:00Z",
+              "end": "2026-08-17T17:00:00Z"
+            }
+          }
+        ]
+      },
+      "purpose": "Check when the workspace calendar is busy or free.",
+      "metadata": {
+        "title": "Check calendar availability",
+        "search": {
+          "keywords": "free busy availability occupied open times calendar workspace",
+          "queries": [
+            "When am I free on Monday?",
+            "Show the busy blocks in my workspace calendar tomorrow."
+          ]
+        }
+      }
+    },
+    {
+      "name": "calendar_find_time",
+      "description": "Find available slots of a requested length on the workspace calendar.\nUse when: You need specific times for an appointment or focus block.\nDon't use when: You need to book time or check other calendars.\nArguments: Provide a range with offset timestamps and durationMinutes. Use the range to specify acceptable hours. Limit defaults to 5.\nReturns: The earliest non-overlapping slots of that duration as UTC timestamps. If complete is false, availability could not be verified and slots is empty.\nSide effects: Reads the workspace calendar.\nFails when: The range, zone, duration or limit is invalid.",
+      "effect": "read",
+      "module": "tools/find-time.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "The event start or the inclusive beginning of the search window."
+              },
+              "end": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "The event end or the exclusive end of the search window."
+              },
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false,
+            "description": "The time window to search, with an optional time zone for all-day dates."
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Whole minutes needed for each suggested slot."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Maximum number of slots to return. Defaults to 5."
+          }
+        },
+        "required": [
+          "range",
+          "durationMinutes"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "range": {
+              "start": "2026-08-17T09:00:00Z",
+              "end": "2026-08-17T17:00:00Z"
+            },
+            "durationMinutes": 30
+          }
+        ]
+      },
+      "purpose": "Find available slots of a requested length on the workspace calendar.",
+      "metadata": {
+        "title": "Find a time on the calendar",
+        "search": {
+          "keywords": "find time availability meeting slot duration free workspace calendar",
+          "queries": [
+            "Find an open half hour Tuesday afternoon.",
+            "Find a time for a one-hour focus block tomorrow."
+          ]
+        }
+      }
     }
   ]
 }

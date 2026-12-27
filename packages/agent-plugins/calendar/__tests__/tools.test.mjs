@@ -29,12 +29,12 @@ function bind(context = workspace()) {
       .invoke({ input });
 }
 
-test('the real parser, schema validator and executable loader accept all five declarations', async (t) => {
+test('the real parser, schema validator and executable loader accept all seven declarations', async (t) => {
   const parsed = parseAgentPluginToolsFile({ raw: JSON.stringify(declaration) });
   assert.equal(parsed.ok, true);
   assert.deepEqual(
     parsed.descriptors.map((d) => d.effect),
-    ['read', 'read', 'write', 'write', 'destructive']
+    ['read', 'read', 'write', 'write', 'destructive', 'read', 'read']
   );
   for (const { inputSchema: schema } of parsed.descriptors) {
     assert.equal(schema.examples.length, 1);
@@ -44,7 +44,7 @@ test('the real parser, schema validator and executable loader accept all five de
   const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
   const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
   assert.deepEqual(refusals, []);
-  assert.equal(items.length, 5);
+  assert.equal(items.length, 7);
   const context = workspace();
   for (const { module, descriptor } of items) {
     const input = descriptor.inputSchema.examples[0];
@@ -178,7 +178,7 @@ test('each projected calendar command preserves its validated example separately
     isEnabled: async () => true,
     resolveAuth: async () => null,
   });
-  assert.equal(registrations.length, 5);
+  assert.equal(registrations.length, 7);
   const { compileCommandValidator } = createCommandValidation(
     (schema) => new Validator(schema, '2020-12', false)
   );
@@ -307,3 +307,63 @@ for (const timeZone of ['America/Los_Angeles', 'Asia/Tokyo']) {
     assert.deepEqual(await titles(2), ['Evening', 'All day']);
   });
 }
+
+test('workspace availability clips and merges events, including moved, cancelled and all-day dates', async () => {
+  const context = { ...workspace(), timeZone: '+02:00' };
+  const call = bind(context);
+  const { event } = await call('create_event', {
+    title: 'Private details', start: '2026-03-07T10:00',
+    recurrence: { timing: { kind: 'daily', time: '10:00' }, timeZone: '+02:00' },
+  });
+  const cancelled = await context.store.addException({ id: event.id, etag: event.etag,
+    exception: { kind: 'cancelled', originalStart: '2026-03-08T08:00:00Z' } });
+  await context.store.addException({ id: event.id, etag: cancelled.etag,
+    exception: { kind: 'moved', originalStart: '2026-03-09T08:00:00Z',
+      start: '2026-03-08T12:00:00Z', end: '2026-03-08T13:00:00Z' } });
+  await call('create_event', { title: 'Overlap', start: '2026-03-07T08:45:00Z', end: '2026-03-07T10:00:00Z' });
+  await call('create_event', { title: 'All day', start: '2026-03-09' });
+
+  const stamp = value => value + ':00.000Z';
+  const span = (start, end) => ({ start: stamp(start), end: stamp(end) });
+  const range = span('2026-03-07T08:30', '2026-03-09T23:00');
+  assert.deepEqual(await call('free_busy', { range }), {
+    range: { ...range, timeZone: '+02:00' }, complete: true,
+    busy: [
+      span('2026-03-07T08:30', '2026-03-07T10:00'),
+      span('2026-03-08T12:00', '2026-03-08T13:00'),
+      span('2026-03-08T22:00', '2026-03-09T22:00'),
+    ],
+    free: [
+      span('2026-03-07T10:00', '2026-03-08T12:00'),
+      span('2026-03-08T13:00', '2026-03-08T22:00'),
+      span('2026-03-09T22:00', '2026-03-09T23:00'),
+    ],
+  });
+  assert.deepEqual(await call('find_time', { range, durationMinutes: 30, limit: 2 }), {
+    range: { ...range, timeZone: '+02:00' }, complete: true,
+    slots: [span('2026-03-07T10:00', '2026-03-07T10:30'), span('2026-03-07T10:30', '2026-03-07T11:00')],
+  });
+  assert.deepEqual(await call('find_time', { range, durationMinutes: 0 }), { error: 'INVALID_INPUT' });
+});
+
+test('does not suggest openings when the store skips a record or expansion is incomplete', async () => {
+  const corrupt = bind({ timeZone: 'UTC', store: { async listByRange({ onSkipped }) {
+    onSkipped({ id: 'unreadable' });
+    return [];
+  } } });
+  const range = { start: '2026-03-07T00:00:00Z', end: '2026-03-08T00:00:00Z', timeZone: 'UTC' };
+  const reply = await corrupt('find_time', { range, durationMinutes: 20 });
+  assert.deepEqual(reply, {
+    range: { ...range, start: '2026-03-07T00:00:00.000Z', end: '2026-03-08T00:00:00.000Z' },
+    complete: false, slots: [],
+  });
+
+  const dense = bind({ ...workspace(), timeZone: 'UTC' });
+  assert.ok((await dense('create_event', {
+    title: 'Dense', start: range.start, end: '2026-03-07T00:01:00Z',
+    recurrence: { timing: { kind: 'cron', expression: '* * * * *' }, timeZone: 'UTC' },
+  })).event);
+  const availability = await dense('free_busy', { range });
+  assert.equal(availability.complete, false);
+  assert.deepEqual(availability.free, []);
+});

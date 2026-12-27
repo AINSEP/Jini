@@ -1,3 +1,4 @@
+import { openWindows } from '../../lib/intervals.mjs';
 import { timeZone as checkZone } from '../../lib/validate.mjs';
 import { calendarId, request } from './http.mjs';
 import { inZone, providerZone, range } from './time.mjs';
@@ -12,17 +13,6 @@ function clippedBusy(entry, window) {
     // Treat invalid provider times as unknown so we never report a false opening.
     return null;
   }
-}
-
-function openWindows(busy, window) {
-  const free = [];
-  let cursor = window.start;
-  for (const span of busy.toSorted((a, b) => a.start - b.start)) {
-    if (span.start > cursor) free.push({ start: cursor, end: span.start });
-    cursor = Math.max(cursor, span.end);
-  }
-  if (cursor < window.end) free.push({ start: cursor, end: window.end });
-  return free;
 }
 
 function returnedPrimary(calendars, groups, ids) {

@@ -1,4 +1,4 @@
-import { check, timeKind, timeZone } from './validate.mjs';
+import { check, keys, timeKind, timeZone } from './validate.mjs';
 import { DAY, localTime, wallCandidates } from './timing.mjs';
 
 export function bounds(range) {
@@ -7,6 +7,11 @@ export function bounds(range) {
   check(length > 0 && length <= 50 * DAY, 'INVALID_RANGE');
   if (range.timeZone !== undefined) timeZone(range.timeZone);
   return range;
+}
+
+export function requestedRange(range, zone) {
+  keys(range, ['start', 'end', 'timeZone']);
+  return bounds({ timeZone: zone, ...range });
 }
 
 export function dayBounds(range) {
