@@ -37,15 +37,20 @@ test("root enum and descriptions come from the selected host", () => {
   expect(rootProperty(list.inputSchema).enum).toEqual(["alpha", "beta"]);
 });
 
-test("the read ceiling is the host's and the write batch keeps the shared CMS limits", () => {
+test("the read ceiling is the host's and the write batch is unrestricted by default", () => {
   const catalog = getFsFilesAgentToolCatalog({ rootIds: ["site"], rootDescriptors: [{ id: "site", description: "the site" }], maxFileBytes: 1234 });
   expect(catalog.map(tool => tool.name)).toEqual(["fs_list_files", "fs_read_file", "fs_write_files"]);
   expect(catalog[1]!.description).toContain("a file larger than 1234 bytes");
   const write = catalog[2]!;
   const files = (write.inputSchema as { properties: { files: { maxItems: number } } }).properties.files;
-  expect(files.maxItems).toBe(FS_WRITE_LIMITS.maxFiles);
-  expect(FS_WRITE_LIMITS).toEqual({ maxFiles: 50, maxFileBytes: 2 * 1024 * 1024, maxTotalBytes: 10 * 1024 * 1024 });
-  expect(write.description).toContain("At most 50 files, 2 MiB each, 10 MiB per call.");
+  expect(files.maxItems).toBeUndefined();
+  expect(FS_WRITE_LIMITS).toEqual({ maxFiles: Infinity, maxFileBytes: Infinity, maxTotalBytes: Infinity });
+  expect(write.description).not.toContain("At most");
+
+  const limited = getFsFilesAgentToolCatalog({ rootIds: ["site"], rootDescriptors: [{ id: "site", description: "the site" }], maxFileBytes: 1234,
+    writeLimits: { maxFiles: 50, maxFileBytes: 2 * 1024 * 1024, maxTotalBytes: 10 * 1024 * 1024 } })[2]!;
+  expect((limited.inputSchema as { properties: { files: { maxItems: number } } }).properties.files.maxItems).toBe(50);
+  expect(limited.description).toContain("At most 50 files, 2 MiB each, 10 MiB per call.");
 });
 
 test("tool IDs, side effects and permissions are the canonical ones", () => {
