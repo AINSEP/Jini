@@ -84,7 +84,7 @@ export type LiveChatLaunchStrategy = (required: {
   command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
   runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
   /** Told in plain words why this launch can not stay up. */
-  refuse?: (cause: string) => void;
+  refuse?: ((cause: string) => void) | undefined;
 }) => { args: string[]; comparable: string[]; setOwner(input: { active: boolean }): void } | undefined;
 
 /** Vendor behaviour for one definition. Every slot is optional: a definition that needs none gets `{}`, and the launcher

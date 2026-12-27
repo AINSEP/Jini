@@ -3528,6 +3528,54 @@
     {
       "id": "471e3dd38e71",
       "reason": "Masked messages and stacks no longer need an explicit opt-in; the host can turn them off."
+    },
+    {
+      "id": "3747ed2a65fa",
+      "reason": "The behavior it described is gone: a failed check no longer records flags as off."
+    },
+    {
+      "id": "74c921ba64d9",
+      "reason": "The behavior it described is gone: the retry delay was removed and every run checks again until one check succeeds."
+    },
+    {
+      "id": "35fe6613dcbe",
+      "reason": "The behavior it described is gone: the retry delay was removed and every run checks again until one check succeeds."
+    },
+    {
+      "id": "23b22203c9f2",
+      "reason": "The behavior it described is gone: a failed check no longer records flags as off."
+    },
+    {
+      "id": "dff4ca663c8c",
+      "reason": "The behavior it described is gone: the retry delay was removed and every run checks again until one check succeeds."
+    },
+    {
+      "id": "5851abc04345",
+      "reason": "The behavior it described is gone: a failed check no longer records flags as off."
+    },
+    {
+      "id": "0aac030b13fb",
+      "reason": "The behavior it described is gone: a failed check no longer records flags as off."
+    },
+    {
+      "id": "8e6673325108",
+      "reason": "The behavior it described is gone: the retry delay was removed and every run checks again until one check succeeds."
+    },
+    {
+      "id": "ea731274673d",
+      "reason": "The behavior it described is gone: the retry delay was removed and every run checks again until one check succeeds."
+    },
+    {
+      "id": "ed922f05b733",
+      "reason": "The behavior it described is gone: a failed check no longer records flags as off."
+    },
+    {
+      "id": "5cb05f355d58",
+      "reason": "The behavior it described is gone: the retry delay was removed and every run checks again until one check succeeds."
+    },
+    {
+      "id": "0f327697b8eb",
+      "reason": "The behavior it described is gone: a failed check no longer records flags as off."
     }
   ]
 }

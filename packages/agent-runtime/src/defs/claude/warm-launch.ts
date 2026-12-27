@@ -72,6 +72,18 @@ function withoutSessionSelector(args: readonly string[]): string[] {
   return comparable;
 }
 
+/** Why this command can not stay up at all, in plain words. */
+function launchRefusal({ command, capabilities, runtimeTemp }: {
+  command: string; capabilities: Record<string, boolean> | undefined; runtimeTemp: string | undefined;
+}, platform: NodeJS.Platform): string | undefined {
+  // Unknown capabilities (the probe failed) still try: a CLI without a flag exits before any prompt.
+  const missing = capabilities ? [...(capabilities.sessionName ? [] : ['--name']),
+    ...(capabilities.replayUserMessages ? [] : ['--replay-user-messages'])] : [];
+  if (missing.length) return `the command line tool lacks the ${missing.join(' and ')} flag`;
+  if (basename(command) === 'openclaude') return 'the openclaude command line tool can not hold tool calls for approval';
+  if (!runtimeTemp || !canonicalRuntimeTemp(runtimeTemp, platform)) return 'there is no usable private temporary folder for this answer';
+}
+
 /** Keep an independent deny gate in the launch settings. It is already closed before the
  * SDK hook handshake, and remains closed if an idle hook callback times out. Only the
  * executor's canonical private temp base may enter the shell command. */
@@ -79,14 +91,11 @@ export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, nam
   command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
   runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
   /** Told in plain words why this launch can not stay up. */
-  refuse?: (cause: string) => void;
+  refuse?: ((cause: string) => void) | undefined;
 }, { platform = process.platform }: { platform?: NodeJS.Platform } = {}) {
-  // Unknown capabilities (the probe failed) still try: a CLI without a flag exits before any prompt.
-  const missing = capabilities ? [...(capabilities.sessionName ? [] : ['--name']),
-    ...(capabilities.replayUserMessages ? [] : ['--replay-user-messages'])] : [];
-  if (missing.length) return void refuse?.(`the command line tool lacks the ${missing.join(' and ')} flag`);
-  if (basename(command) === 'openclaude') return void refuse?.('the openclaude command line tool can not hold tool calls for approval');
-  if (!runtimeTemp || !canonicalRuntimeTemp(runtimeTemp, platform)) return void refuse?.('there is no usable private temporary folder for this answer');
+  const unusable = launchRefusal({ command, capabilities, runtimeTemp }, platform);
+  // `!runtimeTemp` is already a refusal; repeating it narrows the type.
+  if (unusable !== undefined || !runtimeTemp) return void refuse?.(unusable!);
   const marker = runtimeTemp + '/owner-turn';
   const args = guardedArgs({ argv, mcpPath, guardHook: ownerGuard(marker, platform) });
   if (!args) return void refuse?.('the launch settings can not take the approval hook (hooks are disabled, or the settings are not inline JSON)');

@@ -28,16 +28,37 @@ function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: str
   };
 }
 
+function acceptsFormat({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }): boolean {
+  const { def, streamFormat } = staged.prepared.admitted;
+  const wire = scope.agentRuntime.strategies.for({ def }).liveChatWire;
+  return !!wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat });
+}
+
+/** Why a run-home launch can not stay up. */
+function runHomeRefusal({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }): string | undefined {
+  // Keep launches with a separate lock or continuation driver on their established path.
+  if (staged.prepared.lock.hold || scope.options.continuation || staged.invocation.windowsVerbatimArguments) return ONE_SHOT_ONLY;
+  if (!acceptsFormat({ scope, staged })) return FORMAT_UNSUPPORTED;
+}
+
+/** Why a stream launch can not stay up. */
+function streamRefusal({ scope, staged, missingBridge }: { scope: ExecutorScope; staged: StagedLaunch; missingBridge: boolean }): string | undefined {
+  // A definition can use a different resolved format for a particular run; the adapter must accept it.
+  if (!acceptsFormat({ scope, staged })) return FORMAT_UNSUPPORTED;
+  const needsToolGate = staged.prepared.admitted.def.liveChat?.peerTurns !== 'record-only';
+  if (!canReuseProcess({ scope, staged, needsToolGate })) return ONE_SHOT_ONLY;
+  if (missingBridge) return 'the private tool configuration for this answer is missing';
+}
+
 /** Run-home sessions rotate staged configuration without the owner-marker directory. */
 function runHomeLiveLaunch({ scope, staged, chat, refuse }: Parameters<LiveChatAdapter['launch']>[0]): LiveLaunch | undefined {
-  const { prepared: { admitted: { input, def, overlay, streamFormat, imageDelivery }, resources, lock }, invocation, childEnv } = staged;
+  const { prepared: { admitted: { input, def, overlay, imageDelivery }, resources }, invocation, childEnv } = staged;
   const { liveChatLaunch, liveChatWire } = scope.agentRuntime.strategies.for({ def });
-  // Keep launches with a separate lock or continuation driver on their established path.
-  if (lock.hold || scope.options.continuation || invocation.windowsVerbatimArguments) return void refuse?.(ONE_SHOT_ONLY);
-  if (!liveChatWire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return void refuse?.(FORMAT_UNSUPPORTED);
+  const unusable = runHomeRefusal({ scope, staged });
+  if (unusable) return void refuse?.(unusable);
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   const warm = liveChatLaunch?.({ command: invocation.command, argv: invocation.args, name,
-    runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined, ...(refuse ? { refuse } : {}) });
+    runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined, refuse });
   if (!warm) {
     scope.logger.warn({ message: 'The runtime could not translate the launch arguments for a live session. Using its per-turn command (LIVE_CHAT_ARGUMENTS_UNSUPPORTED).' });
     return;
@@ -53,18 +74,16 @@ function runHomeLiveLaunch({ scope, staged, chat, refuse }: Parameters<LiveChatA
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function streamLiveLaunch({ scope, staged, chat, refuse }: Parameters<LiveChatAdapter['launch']>[0]): Promise<LiveLaunch | undefined> {
-  const { prepared: { admitted: { input, def, overlay, streamFormat } }, invocation, childEnv } = staged;
+  const { prepared: { admitted: { input, def, overlay } }, invocation, childEnv } = staged;
   const strategies = scope.agentRuntime.strategies.for({ def });
   const prepare = strategies.liveChatLaunch ?? strategies[legacyWarmLaunchSlot];
   const wire = strategies.liveChatWire;
-  // A definition can use a different resolved format for a particular run; the adapter must accept it.
-  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return void refuse?.(FORMAT_UNSUPPORTED);
-  if (!canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only' })) return void refuse?.(ONE_SHOT_ONLY);
   const { bridgeRequired, path } = liveMcpPath(staged);
-  if (bridgeRequired && !path) return void refuse?.('the private tool configuration for this answer is missing');
+  const unusable = streamRefusal({ scope, staged, missingBridge: bridgeRequired && !path });
+  if (!prepare || !wire || unusable) return void refuse?.(unusable ?? FORMAT_UNSUPPORTED);
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   const warm = prepare({ command: invocation.command, argv: invocation.args, name,
-    runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path, ...(refuse ? { refuse } : {}) });
+    runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path, refuse });
   if (!warm) return;
   const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
   // Bind the isolation mode even when a partial adapter has identical argv in both modes.
