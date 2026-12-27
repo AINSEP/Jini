@@ -1,3 +1,4 @@
+import type { AgentSettingWriteRule, SettingDefinitionSpec } from '@jini-ai/core/settings';
 import type { HistoryEntry } from '../storage.js';
 import { OfficeError } from './errors.js';
 
@@ -17,6 +18,20 @@ export const defaultHistoryRetention: HistoryRetentionPolicy = Object.freeze({
   dailyDays: 90,
   newest: 20,
 });
+
+/** Register through the host's settings ledger so an owner's choice has revision history. */
+export const historyRetentionNamespace = 'office.historyRetention';
+export const historyRetentionDefinitions = [
+  { key: 'enabled', schema: { type: 'boolean' }, defaultValue: false },
+  { key: 'fullDays', schema: { type: 'number' }, defaultValue: defaultHistoryRetention.fullDays },
+  { key: 'dailyDays', schema: { type: 'number' }, defaultValue: defaultHistoryRetention.dailyDays },
+  { key: 'newest', schema: { type: 'number' }, defaultValue: defaultHistoryRetention.newest },
+] as const satisfies readonly SettingDefinitionSpec[];
+
+export const historyRetentionConfirmation: AgentSettingWriteRule = {
+  namespace: historyRetentionNamespace,
+  reason: 'Saved history retention settings determine which document versions can be permanently removed.',
+};
 
 function validatePolicy(policy: HistoryRetentionPolicy, now: number): void {
   const values = [policy.fullDays, policy.dailyDays, policy.newest];

@@ -354,3 +354,8 @@ remains protected. New spreadsheet history entries record their save time.
 
 A host can use this preview when asking the owner to choose retention. The storage adapter does
 not apply the policy automatically.
+
+Hosts can register `historyRetentionDefinitions` under `historyRetentionNamespace`
+to record the owner's choice and expose it through their existing settings tools and
+revision log. Bind `historyRetentionConfirmation` to the agent settings write gate
+so changes require visible owner approval. The suggested policy starts disabled.

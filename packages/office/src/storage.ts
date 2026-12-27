@@ -101,5 +101,6 @@ export type { OfficeErrorCode } from './core/errors.js';
 
 export {
   defaultHistoryRetention, previewHistoryRetention,
+  historyRetentionNamespace, historyRetentionDefinitions, historyRetentionConfirmation,
   type HistoryRetentionPolicy,
 } from './core/history-retention.js';
