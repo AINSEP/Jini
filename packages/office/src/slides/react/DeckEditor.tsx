@@ -1,4 +1,4 @@
-import { Children, Fragment, isValidElement, useLayoutEffect, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useLayoutEffect, useState, type ReactNode } from 'react';
 import { slidesHash, type DeckEditRequest, type presentationFromHash, type SlideDeck } from '../../slides.js';
 import { deckIdFromHash } from '../routes.js';
 import type { DeckDeleteControls } from './deck-delete.js';
@@ -111,14 +111,17 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
   const controller = useDeckControllerHook({ ui, deck, bridge, write, onRequestDelete, fullscreen, toggleFullscreen: toggle });
   const { editor, action, state, run, root, openTool } = controller;
   const { library } = bridge;
+  const [filmstrip, setFilmstrip] = useState(true);
+  const [zoom, setZoom] = useState(0);
   const details = useDetailsPanelHook(root, Boolean(editor.draft));
   const drop = useSlideDropHook({ ui, state, action, deck, library, write, run });
   const internals: DeckInternals = {
     ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel, details,
+    view: { filmstrip, setFilmstrip, zoom, setZoom },
   };
   const notices = <DeckNotices ui={ui} action={action} droppable={Boolean(library)} over={drop.over} />;
   return <DeckContext.Provider value={{ editor, internals }}>
-    <section className="jini-office-slides-editor" ref={root} tabIndex={-1} {...editorState(fullscreen, fallback, details)}
+    <section className="jini-office-slides-editor" ref={root} tabIndex={-1} data-filmstrip-hidden={!filmstrip || undefined} {...editorState(fullscreen, fallback, details)}
       {...drop.handlers}>
       <DeckContent ui={ui} deck={deck} write={write} controller={controller} notices={notices}>{children}</DeckContent>
       <DeckOverlays ui={ui} deck={deck} bridge={bridge} presentation={presentation} controller={controller} />

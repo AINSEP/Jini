@@ -5,7 +5,7 @@
 import { imageSizeError } from './package-limits.js';
 
 export type ThemeBackdrop = { light: string; dark: string };
-export type ThemeLayout = { navigation?: 'pill'; topbar?: 'separate' };
+export type ThemeLayout = { navigation?: 'pill' | 'docked'; topbar?: 'separate' | 'integrated' };
 
 export const backdropSchemes = ['light', 'dark'] as const;
 
@@ -65,12 +65,14 @@ export function readBackdrop(input: unknown): ThemeBackdrop | undefined {
   return light && dark ? { light, dark } : undefined;
 }
 
-const optional = (value: unknown, allowed: string): boolean => value === undefined || value === allowed;
-
 /** Unknown keys are ignored, so a later frame choice does not make a theme unreadable here. */
 export function readLayout(input: unknown): ThemeLayout | undefined {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined;
   const { navigation, topbar } = input as Record<string, unknown>;
-  if (!optional(navigation, 'pill') || !optional(topbar, 'separate')) return undefined;
-  return { ...(navigation ? { navigation: 'pill' as const } : {}), ...(topbar ? { topbar: 'separate' as const } : {}) };
+  if (!layoutValue(navigation, 'pill', 'docked') || !layoutValue(topbar, 'separate', 'integrated')) return undefined;
+  return { ...(navigation ? { navigation } : {}), ...(topbar ? { topbar } : {}) };
+}
+
+function layoutValue<T extends string>(value: unknown, first: T, second: T): value is T | undefined {
+  return value === undefined || value === first || value === second;
 }

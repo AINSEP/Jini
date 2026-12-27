@@ -196,11 +196,8 @@ export function toWriteBody({ fields, enabled, deps }: { fields: Record<string, 
     url: fieldOrEmpty({ fields, key: "url" }),
     args: fieldOrEmpty({ fields, key: "args" }),
     ...("cwd" in fields ? { cwd: fieldOrEmpty({ fields, key: "cwd" }) } : {}),
-    allowedToolNames: fieldOrEmpty({ fields, key: "allowedToolNames" }),
-    // Resent in full on every save, same as `allowedToolNames` just above — NOT tri-state like
-    // `env` below, because the store always returns this list in the clear and the tab can always
-    // resend it. The server's own C-006 check rejects a name here absent from `allowedToolNames`.
-    writeAllowedToolNames: fieldOrEmpty({ fields, key: "writeAllowedToolNames" }),
+    // Add leaves both lists absent; an edit can send either a scoped list or an explicit clear.
+    ...withoutUndefined({ source: { allowedToolNames: fields.allowedToolNames, writeAllowedToolNames: fields.writeAllowedToolNames } }),
     authMode: deps.resolveExternalMcpEffectiveAuthMode(fields),
     // Blank means "untouched", never "clear" — see this file's header.
     ...omitIfBlank({ key: "env", value: fieldOrEmpty({ fields, key: "env" }) }),

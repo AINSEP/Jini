@@ -11,7 +11,7 @@ import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 /** The writable fields a PUT carries; the route adds the workspace, server id and principal. */
 type ExternalMcpPutFields = Omit<SaveExternalMcpServerInput, "workspaceId" | "serverId" | "principalId" | "provisionedByPluginId">;
 
-/** The plain (non tri-state) field rule for `command`/`args` and both tool lists: absent or null is
+/** The plain (non tri-state) field rule for `command`/`args`: absent or null is
  *  `""`. Any other type is refused, because reading it as `""` would clear the stored value and still
  *  answer 200; the list route returns tool names as arrays, so a caller can easily send one back.
  *  @throws {ToolInputError} answered as a 400. @complexity O(1). */
@@ -47,6 +47,14 @@ function parseExternalMcpOAuthBody({ rawOAuth }: { rawOAuth: unknown }, _optiona
   return oauth === undefined ? {} : { oauth };
 }
 
+function parseExternalMcpToolLists(body: Record<string, unknown>): Pick<ExternalMcpPutFields, "allowedToolNames" | "writeAllowedToolNames"> {
+  const result: Pick<ExternalMcpPutFields, "allowedToolNames" | "writeAllowedToolNames"> = {};
+  for (const key of ["allowedToolNames", "writeAllowedToolNames"] as const) {
+    if (body[key] !== undefined) result[key] = asStringField({ value: body[key], key });
+  }
+  return result;
+}
+
 /**
  * This route's writable PUT fields, read off an untyped body in one place. `label`, `url`,
  * `authMode`, `env` and the whole `oauth` block stay spreadable-optional (an absent key vs. an
@@ -73,10 +81,8 @@ export function parseExternalMcpPutBody({ rawBody }: { rawBody: unknown }, _opti
     // `static_env` — which is what a toggle or rename would otherwise do.
     ...optionalStringField({ value: body.authMode, key: "authMode" }),
     args: asStringField({ value: body.args, key: "args" }),
-    allowedToolNames: asStringField({ value: body.allowedToolNames, key: "allowedToolNames" }),
-    // Same `asStringField` treatment as `allowedToolNames` above — resent in full on every save, not
-    // tri-state.
-    writeAllowedToolNames: asStringField({ value: body.writeAllowedToolNames, key: "writeAllowedToolNames" }),
+    // Omission lets the store distinguish a fresh default, an unchanged edit, and a clear.
+    ...parseExternalMcpToolLists(body),
     // Deliberately NOT `asStringField` — see this route's doc comment. `undefined` must survive.
     ...optionalStringField({ value: body.env, key: "env" }),
     // Same three-way meaning as `env`, and write-only: no read model returns the token.

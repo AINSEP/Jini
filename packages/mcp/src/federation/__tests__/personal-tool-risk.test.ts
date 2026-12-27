@@ -42,3 +42,7 @@ test("an executor's method or operation names the action, but a bare HTTP POST d
   assert.equal(confirmation({ operation: "send_email" }), "confirm");
   assert.equal(confirmation({ method: "POST" }), "none");
 });
+
+test("cancel_order requires destructive confirmation without annotations", () => {
+  assert.equal(risk("cancel_order").confirmation, "confirm-destructive");
+});

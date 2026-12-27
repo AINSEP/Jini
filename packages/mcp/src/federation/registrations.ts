@@ -257,11 +257,15 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
   };
 }
 
+function configuredPayment(spends: FederatedMcpConnectionConfig["spends"], remoteName: string): boolean {
+  return typeof spends !== "string" && spends?.includes(remoteName) === true;
+}
+
 function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
   spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
 }): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
   // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
-  if (typeof spends !== 'string' && spends?.includes(remoteName)) return { sideEffects: 'spends-money' };
+  if (configuredPayment(spends, remoteName)) return { sideEffects: 'spends-money' };
   if (readOnly) return { readOnly: true };
   // Unverified writes stay visible and require a payment approval when invoked unattended.
   if (spends === undefined || spends === 'unknown') return { scheduledSpendApproval: true };
@@ -439,7 +443,9 @@ function federationApprovalInput({ config, tool, args, effect, browser, priorUnk
     // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
     return { toolName: tool.remoteName, args, browser: evidence, freeMediaGeneration, effect: effect ?? (evidence.readOnly ? "read" : undefined) };
   }
-  return { toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, browser: browser ? {} : undefined, priorUnknownApproval };
+  return { toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, browser: browser ? {} : undefined,
+    // Outside executors still ask when the nested action is beyond the inspection limit.
+    priorUnknownApproval: priorUnknownApproval ?? "executor-depth" };
 }
 
 function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>, browser: boolean): boolean {
@@ -493,7 +499,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
-    ...(freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requireFreshApproval: true } : {}),
+    ...(freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,

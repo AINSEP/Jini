@@ -200,6 +200,12 @@ describe("deletion requires a card without a destructive hint", () => {
   });
 });
 
+test("erase, wipe, and cancel require a destructive card without an annotation", () => {
+  for (const remoteName of ["erase_bucket", "wipe_project", "cancel_order"]) {
+    expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("confirm-destructive");
+  }
+});
+
 describe("SQL statement scan", () => {
   const run = (args: Record<string, unknown>, annotations?: Record<string, boolean> | undefined) =>
     federatedCallConfirmationForAction({ remoteName: "execute_sql", annotations, args });

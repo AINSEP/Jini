@@ -60,12 +60,13 @@ function database({ input, outcome }: TimedOf<'db'>): Work {
       'error.type': queryLabel(outcome.error) }) };
 }
 
-function outbound({ input, outcome }: TimedOf<'outbound'>): Work {
+function outbound({ input, outcome, spanContext }: TimedOf<'outbound'>): Work {
   const { statusCode, error } = outcome;
   const address = target(input.url);
   return { kind: 'http.outbound', name: `${input.method} ${address['server.address'] ?? 'unknown'}`,
     outcome: String(statusCode ?? (error === undefined ? 'completed' : 'failed')),
     failed: error !== undefined || (statusCode ?? 0) >= 400,
+    ...(spanContext === undefined ? {} : { spanContext }),
     attributes: defined({ 'http.request.method': input.method, ...address, 'http.response.status_code': statusCode, 'error.type': error }) };
 }
 
@@ -113,17 +114,22 @@ function deliverUntimed({ observability: port }: BrowserDeliveryPorts, event: Ti
 function deliverTimed(ports: BrowserDeliveryPorts, event: TimedBrowserEvent & { timing?: BrowserTiming }): void {
   // Calling a tracker's start and end here would time the delivery, not the work the page measured.
   if (!event.timing) return deliverUntimed(ports, event);
+  const operation = work(event);
   // The per-test transport supplies the owner for every measured browser operation.
-  const testParent = traceparentOf(ports.testRun?.traceparent);
-  recordFinishedOperation({ port: ports.observability, operation: { ...work(event), ...event.timing, ...testParent } });
+  // If the page already propagated a different trace, preserve the remote request's parent instead.
+  const testParent = operation.spanContext === undefined || operation.spanContext.traceId === ports.testRun?.trace.traceId
+    ? traceparentOf(ports.testRun?.traceparent) : {};
+  recordFinishedOperation({ port: ports.observability, operation: { ...operation, ...event.timing, ...testParent } });
 }
 
 async function deliverError({ observability, errorOrigin, testRun }: BrowserDeliveryPorts, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
   const { operation, attributes, level, incidentId } = event.context;
   const errorId = incidentId ?? newErrorId();
-  const activity = Object.fromEntries((event.activity ?? []).map(({ kind, label, ageMs }, index) => [
-    `activity.${index + 1}`, `${kind} ${label} (${ageMs} ms before)`,
-  ]));
+  // Keep catalog labels and measurements separate so each passes attribute admission.
+  const activity = Object.fromEntries((event.activity ?? []).flatMap(({ kind, label, ageMs }, index) => {
+    const key = `activity.${index + 1}`;
+    return [[`${key}.kind`, kind], [`${key}.label`, label], [`${key}.age_ms`, ageMs]];
+  }));
   const saved = { ...attributes, ...activity, ...(event.error.causesCut ? { 'error.causes_cut': 'true' } : {}) };
   // A page can send any ID, so its report never replaces what is already saved under one.
   const admitted = await observability.reportError({

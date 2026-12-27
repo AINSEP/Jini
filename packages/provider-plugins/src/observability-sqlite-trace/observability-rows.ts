@@ -19,7 +19,13 @@ function optionalText(text: string | undefined, masked: Masked): string | null {
 }
 
 export function spanStartStatement({ input, settings }: { input: SpanStart; settings: RowSettings }): Statement {
-  return upsert({ table: 'spans', conflictOn: SPAN_KEY, row: {
+  const { completion } = input;
+  // Browser retries and ID collisions must never modify a row that already exists.
+  const completed = completion === undefined ? {} : {
+    ended_at: completion.endedAt, outcome: mask({ text: completion.outcome, secrets: settings.secrets }), failed: completion.failed ? 1 : 0,
+  };
+  return upsert({ table: 'spans', conflictOn: SPAN_KEY, ...(completion === undefined ? {} : { updateWhere: '0' }), row: {
+    ...completed,
     ...settings.tags, span_id: input.spanId, trace_id: input.traceId, parent_span_id: input.parentSpanId,
     kind: mask({ text: input.kind, secrets: settings.secrets }), name: mask({ text: input.name, secrets: settings.secrets }), started_at: input.startedAt,
     ...(input.testRunName === undefined ? {} : { test_run_name: mask({ text: input.testRunName, secrets: settings.secrets }) }),

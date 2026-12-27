@@ -64,7 +64,7 @@ describe('Slides compatibility', () => {
     expect([...registrations.keys()].sort()).toEqual([
       'add_slide', 'apply_theme', 'capture', 'chart', 'create', 'delete', 'duplicate_slide', 'export', 'get', 'image',
       'list', 'move_slide', 'move_to', 'open', 'present', 'preview', 'remove_slide', 'rename', 'save',
-      'save_markup', 'set_style', 'undo', 'update_slide', 'duplicate', 'find', 'replace_text',
+      'save_markup', 'set_style', 'undo', 'update_slide', 'duplicate', 'find', 'replace_text', 'history', 'restore',
     ].map((name) => `deck.${name}`).sort());
     expect(registrations.get('deck.open')?.({ deckId: deck.id })).toEqual({
       id: deck.id, slug: "open-me", title: deck.title, theme: deck.theme, revision: 1, canUndo: false, designed: false,
@@ -293,6 +293,11 @@ it('keeps table footers, abbreviations, keys and SVG link text without letting a
   expect(sanitizeSlideHtml('<svg><text><a href="javascript:alert(1)" onclick="alert(1)">y<tspan onload="alert(1)">z</tspan></a></text>'
     + '<a xlink:href="javascript:alert(1)"><script>alert(1)</script><style>*{}</style></a></svg>'))
     .toBe('<svg><text>y<tspan>z</tspan></text></svg>');
+});
+
+it('preserves passive quotation, contact and code markup and word breaks', () => {
+  expect(sanitizeSlideHtml('<address>Studio<wbr>North</address><q cite="https://example.org">Quote</q><cite>Source</cite>'
+    + '<samp>Output</samp><var>n</var>')).toBe('<address>Studio<wbr>North</address><q>Quote</q><cite>Source</cite><samp>Output</samp><var>n</var>');
 });
 
 describe('Editable PowerPoint text', () => {

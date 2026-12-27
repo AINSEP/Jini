@@ -1,35 +1,8 @@
-import type { ThemeTokenOverrides, TokenOverrides } from '../appearance.js';
-import { utf8Bytes, validThemeToken, validThemeTokenName, type ThemeCssOptions } from '../css.js';
+import { validThemeToken, validThemeTokenName, type ThemeCssOptions } from '../css.js';
 import { asRecord, type Scheme } from '../manifest.js';
-import { resolveThemePackageLimits } from '../package-limits.js';
+import { fitsTokenOverrides, hasTokens } from '../token-overrides.js';
 import type { Stored, StoreContext } from './storage.js';
 import { refuse, themeExists } from './storage-rules.js';
-
-const schemes = ['light', 'dark'] as const;
-
-function readMode(input: unknown): Record<string, string> {
-  return Object.fromEntries(Object.entries(asRecord(input) ?? {}).flatMap(([name, value]) =>
-    typeof value === 'string' && validThemeToken(name, value) ? [[name, value]] : []));
-}
-
-function fits(layer: ThemeTokenOverrides, options: ThemeCssOptions): boolean {
-  // Count the whole layer so repeated partial saves cannot grow it beyond a theme's CSS budget.
-  return utf8Bytes(JSON.stringify(layer)) <= resolveThemePackageLimits(options.packageLimits).maxThemeCssBytes;
-}
-
-export function readTokenOverrides(input: unknown, exists: (id: string) => boolean, options: ThemeCssOptions): TokenOverrides {
-  return Object.fromEntries(Object.entries(asRecord(input) ?? {}).flatMap(([id, value]) => {
-    // Files may predate token overrides or may have been edited outside the service.
-    if (!exists(id)) return [];
-    const layer = asRecord(value);
-    const clean = Object.fromEntries(schemes.map(mode => [mode, readMode(layer?.[mode])]));
-    return hasTokens(clean) && fits(clean, options) ? [[id, clean]] : [];
-  }));
-}
-
-function hasTokens(layer: ThemeTokenOverrides): boolean {
-  return Object.values(layer).some(tokens => Object.keys(tokens).length);
-}
 
 function setToken(tokens: Map<string, string>, name: string, value: unknown): void {
   // Validate even reset keys so typos cannot be mistaken for successful edits.
@@ -52,7 +25,7 @@ function writeLayer(stored: Stored, themeId: string, mode: Scheme, patch: Record
     delete stored.tokenOverrides[themeId];
     return;
   }
-  if (!fits(layer, options)) return refuse('The saved tokens exceed the theme CSS size limit.', 'css-invalid');
+  if (!fitsTokenOverrides(layer, options)) return refuse('The saved tokens exceed the theme CSS size limit.', 'css-invalid');
   stored.tokenOverrides = { ...stored.tokenOverrides, [themeId]: layer };
 }
 

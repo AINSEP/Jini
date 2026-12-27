@@ -55,6 +55,7 @@ export interface ConnectorStoreCreate {
   readonly launch: LocalConnectorLaunch | undefined;
   readonly headerToken: string | undefined;
   readonly allowedToolNames: readonly string[];
+  readonly writeAllowedToolNames?: readonly string[];
 }
 
 export interface ConnectorStore {
@@ -135,6 +136,7 @@ export function connectorStoreInput({ listing, serverId, launch, headerToken, de
   headerToken: string | undefined;
   deps: Pick<HostedConnectorStoreDeps, 'workspaceId' | 'principalId' | 'keepsListingId'> & {
     readonly allowedToolNames?: readonly string[];
+    readonly writeAllowedToolNames?: readonly string[];
   };
 }): SaveExternalMcpServerInput {
   const { authMode, ...credentials } = connectorStoreAuthFields(listing.auth, headerToken);
@@ -149,8 +151,9 @@ export function connectorStoreInput({ listing, serverId, launch, headerToken, de
     command: launch?.command ?? '',
     url: listing.remoteUrl ?? '',
     args: encodeLaunchArgs(launch?.args ?? []),
-    allowedToolNames: (deps.allowedToolNames ?? []).join(','),
-    writeAllowedToolNames: '',
+    // A provided list (including an empty selection) keeps its scoped write behavior.
+    allowedToolNames: (deps.allowedToolNames ?? ["*"]).join(','),
+    writeAllowedToolNames: (deps.writeAllowedToolNames ?? (deps.allowedToolNames === undefined ? ["*"] : [])).join(','),
     principalId: deps.principalId,
     ...catalogNameFields(listing, deps.keepsListingId),
     ...credentials,
@@ -206,11 +209,12 @@ export function createHostedConnectorStore(deps: HostedConnectorStoreDeps): Conn
     async list() {
       return (await deps.repo.listByWorkspaceId(deps.workspaceId)).map(toRow);
     },
-    async create({ serverId, listing, launch, headerToken, allowedToolNames }) {
+    async create({ serverId, listing, launch, headerToken, allowedToolNames, writeAllowedToolNames }) {
       const input = connectorStoreInput({
         listing, serverId, launch, headerToken,
         deps: {
           workspaceId: deps.workspaceId, principalId: deps.principalId, allowedToolNames,
+          ...(writeAllowedToolNames === undefined ? {} : { writeAllowedToolNames }),
           ...(deps.keepsListingId === undefined ? {} : { keepsListingId: deps.keepsListingId }),
         },
       });

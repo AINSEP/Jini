@@ -45,6 +45,11 @@ throws `ComputerUseRefusal` (code `HUMAN_REQUIRED`); match on the code.
 `authorize` is called whenever `context.caller` is present and the call names a granted app. Call `run` without a
 `caller` for calls that need no check.
 
+A chat host passes `context.run = { id, signal }` on each call. The first scoped call reserves
+the active control session for that run. Abort the same lifetime signal when the chat run finishes
+or is cancelled. A tool-call cancellation only cancels that call. The user can still stop control
+at any time.
+
 ## Limits
 
 One operation at a time. Control stops after five idle minutes, on a protected screen, on a drag or handoff
