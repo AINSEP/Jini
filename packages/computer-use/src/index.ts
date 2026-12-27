@@ -6,7 +6,7 @@ export * from './tools.js';
 export * from './audit.js';
 export type { SessionTool } from './dispatch.js';
 export * from './session.js';
-export type { ComputerControls, ComputerSession } from './session-state.js';
+export type { ComputerControls, ComputerRunScope, ComputerSession } from './session-state.js';
 export { waitForLabel } from './wait.js';
 export * from './ports.js';
 export * from './service.js';

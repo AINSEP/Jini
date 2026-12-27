@@ -181,3 +181,50 @@ describe('website sign-in fill', () => {
     expect(context.service.state().active).toBe(true);
   });
 });
+
+describe('chat run ownership', () => {
+  it('holds the desktop between calls and releases it when the run ends', async () => {
+    const { service, driver } = await started({ options: { allowAgentControl: () => true } });
+    const first = new AbortController();
+    const second = new AbortController();
+    const call = new AbortController();
+    const snapshot = (id: string, controller: AbortController, signal = new AbortController().signal) =>
+      service.run('snapshot', window, signal, { caller: 'agent', run: { id, signal: controller.signal } });
+
+    await snapshot('first', first, call.signal);
+    call.abort();
+    const reads = [...driver.calls];
+    await expect(snapshot('second', second)).rejects.toThrow('Another chat run holds desktop control.');
+    await expect(snapshot('first', second)).rejects.toThrow('Another chat run holds desktop control.');
+    await expect(service.run('snapshot', window, new AbortController().signal)).rejects.toThrow('Another chat run holds desktop control.');
+    expect(driver.calls).toEqual(reads);
+    await expect(snapshot('first', first)).resolves.toMatchObject({ title: 'Field notes' });
+
+    first.abort();
+    await expect(snapshot('second', second)).resolves.toMatchObject({ title: 'Field notes' });
+    expect(service.state().active).toBe(true);
+  });
+
+  it('cancels an in-flight operation at the end of its chat run', async () => {
+    const { service, driver } = await started({ options: { allowAgentControl: () => true } });
+    const lifetime = new AbortController();
+    let enter = () => {};
+    let release = () => {};
+    const entered = new Promise<void>(resolve => { enter = resolve; });
+    const held = new Promise<void>(resolve => { release = resolve; });
+    driver.before = ({ method }) => {
+      if (method === 'snapshot') {
+        enter();
+        return held;
+      }
+    };
+    const running = service.run('snapshot', window, new AbortController().signal, {
+      caller: 'agent', run: { id: 'first', signal: lifetime.signal },
+    });
+    await entered;
+    lifetime.abort();
+    release();
+    await expect(running).rejects.toMatchObject({ name: 'AbortError' });
+    expect(driver.calls.map(({ method }) => method)).toEqual(['snapshot']);
+  });
+});
