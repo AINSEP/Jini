@@ -7,6 +7,7 @@ import type { TranslationDict } from '../types.js';
 import { SETTINGS_DIALOG_CLIENT_NAMES, SETTINGS_DIALOG_UNTRANSLATED_TERMS } from './shared-terms.js';
 
 export const SETTINGS_DIALOG_BN: TranslationDict = {
+  "Dismiss": "বন্ধ করুন",
 
   "I removed what looked like a key from your message. If it was real, rotate it. Use the secure form to save it.": "আপনার বার্তা থেকে কী বলে মনে হওয়া অংশটি সরিয়ে দিয়েছি। সেটি আসল হলে বদলে ফেলুন। সংরক্ষণ করতে নিরাপদ ফর্ম ব্যবহার করুন।",
   "Use the secure form to save keys, tokens, passwords, and secrets. Chat answers are sent to the assistant.": "কী, টোকেন, পাসওয়ার্ড ও গোপন তথ্য সংরক্ষণ করতে নিরাপদ ফর্ম ব্যবহার করুন। চ্যাটের উত্তর সহকারীকে পাঠানো হয়।",

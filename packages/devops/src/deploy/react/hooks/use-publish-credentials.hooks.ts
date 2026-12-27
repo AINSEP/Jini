@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
-import type { AdminPublishCredentialProviderId, AdminPublishCredentialSummary, AdminPublishCredentialVerification, AdminPublishExecutionMode, AdminPublishConnectionInput } from "@jini-ai/core/contracts/site/api-security-api-types";
+import type { AdminPublishCredentialProviderId, AdminPublishCredentialSummary, AdminPublishCredentialVerification, AdminPublishExecutionMode, AdminPublishConnectionInput, AdminPublishConnectionUpdateInput } from "@jini-ai/core/contracts/site/api-security-api-types";
 import type { AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor } from "../rules.js";
 import type { Translate } from "@jini-ai/core/text";
 import { credentialsForProvider } from "../rules.js";
@@ -61,7 +61,7 @@ export interface PublishCredentialRowState {
    *  header for why every row's connection fields always start blank regardless of this value. */
   readonly saved: AdminPublishCredentialSummary | undefined;
   /** Draft values typed into {@link credential}'s fields, keyed by field name. */
-  readonly values: Readonly<Record<string, string>>;
+  readonly values: Readonly<Record<string, string | null>>;
   readonly saving: boolean;
   readonly error: string | null;
   /** True while {@link PublishCredentialsController.verify} has an in-flight request for THIS
@@ -105,7 +105,7 @@ export interface PublishCredentialsController {
   credentialChangePending: boolean;
 
   /** Sets one credential field's draft value on one provider's row. */
-  setField: (required: { providerId: AdminPublishCredentialProviderId; fieldName: string; value: string }, optional?: {}) => void;
+  setField: (required: { providerId: AdminPublishCredentialProviderId; fieldName: string; value: string | null }, optional?: {}) => void;
   /** Creates or replaces one provider's saved connection from its own row's current field values
    *  — see this file's header for the create-vs-update decision. A no-op if
    *  `credentialFormReadyToSave` (`rules.ts`) says this row is not ready (the same guard the row's
@@ -147,7 +147,7 @@ export interface PublishCredentialsController {
 /** One row's draft input + busy/error state — kept in a map keyed by provider id so each row's own
  *  typing and in-flight save/verify are fully independent of every other row's. */
 export interface RowFormState {
-  values: Record<string, string>;
+  values: Record<string, string | null>;
   saving: boolean;
   error: string | null;
   verifying: boolean;
@@ -170,7 +170,7 @@ export function usePublishCredentials({ port, t, locale, targets, hooks, deps }:
   port: {
     listCredentials: () => Promise<{ credentials: AdminPublishCredentialSummary[]; executionMode: AdminPublishExecutionMode }>;
     createCredential: (required: { label: string; connection: AdminPublishConnectionInput; isDefault?: boolean }) => Promise<AdminPublishCredentialSummary & { verification?: AdminPublishCredentialVerification }>;
-    updateCredential: (required: { id: string; input: { label?: string; connection?: AdminPublishConnectionInput; isDefault?: boolean } }) => Promise<AdminPublishCredentialSummary & { verification?: AdminPublishCredentialVerification }>;
+    updateCredential: (required: { id: string; input: { label?: string; connection?: AdminPublishConnectionUpdateInput; isDefault?: boolean } }) => Promise<AdminPublishCredentialSummary & { verification?: AdminPublishCredentialVerification }>;
     deleteCredential: (required: { id: string }) => Promise<void>;
     verifyCredential: (required: { id: string }) => Promise<AdminPublishCredentialVerification>;
   };

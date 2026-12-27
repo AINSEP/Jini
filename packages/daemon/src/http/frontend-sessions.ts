@@ -28,7 +28,8 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  *
  * Binding a run to a session is NOT exposed here. Which surface owns a run is a decision only the
  * composition root can make (it is the thing that starts runs), so it calls `registry.bindRun`
- * directly — see `@jini-ai/daemon`'s own module doc for why attach and bind are separate.
+ * directly. A later authenticated stream can resume those bindings by proving ownership of the
+ * prior attachment. It cannot select any new run to bind.
  */
 import { randomUUID } from 'node:crypto';
 import type { ToolApprovalDecision } from '@jini-ai/core';
@@ -38,6 +39,8 @@ import { ClientFacingError, defineJsonRoute, jsonResponse, createSseStream, same
 import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
+
+const BIND_TOKEN_HEADER = 'x-frontend-bind-token';
 
 export const FRONTEND_SESSION_STREAM_ROUTE_PATH = '/api/frontend-sessions/stream';
 export const FRONTEND_SESSION_RESPONSE_ROUTE_PATH = '/api/frontend-sessions/:sessionId/responses';
@@ -257,7 +260,7 @@ function parseFrontendSessionBegin(input: RouteInputContext): Result<FrontendSes
 
 /** A throwing owner hook authenticates nobody; the owner gate in front has already reported it. */
 async function authenticateBegin({ request, locals, deps }: { readonly request: Request; readonly locals: Record<string, unknown>; readonly deps: FrontendSessionBeginDeps }): Promise<FrontendSessionBeginAuth> {
-  const bindToken = request.headers.get('x-frontend-bind-token') ?? '';
+  const bindToken = request.headers.get(BIND_TOKEN_HEADER) ?? '';
   try {
     return { owner: await deps.resolveOwner({ request, locals }), bindToken };
   } catch {
@@ -309,15 +312,18 @@ const wire = ({ payload }: { readonly payload: FrontendSessionStreamEvent }): Fr
 const formatFrame = ({ event }: { readonly event: FrontendWireEvent }): string => `data: ${JSON.stringify(event.payload)}\n\n`;
 
 /** Reserve the registry's capacity before the stream exists. Host keys are never client input. */
-function attachFrontendSession({ input, deps, capabilities, owner, deliver, cancel }: {
+function attachFrontendSession({ input, deps, capabilities, owner, deliver, cancel, close }: {
   readonly input: FrontendHookInput; readonly deps: FrontendSessionsHttpDeps; readonly capabilities: readonly string[]; readonly owner: FrontendSessionOwner | undefined;
   readonly deliver: Parameters<FrontendSessionRegistry['attach']>[0]['deliver'];
   readonly cancel: NonNullable<Parameters<FrontendSessionRegistry['attach']>[0]['cancel']>;
+  readonly close: () => void;
 }): FrontendSessionHandle {
   const sessionId = (deps.newSessionId ?? randomUUID)();
   const capacityKeys = deps.resolveCapacityKeys?.({ ...input, ...(owner ? { owner } : {}) });
+  // Resume proof stays in a header and is considered only after authenticating the surface.
+  const resumeBindToken = owner ? input.request.headers.get(BIND_TOKEN_HEADER) : null;
   return deps.registry.attach({ descriptor: { sessionId, capabilities, ...(owner ? { owner } : {}), ...(capacityKeys ? { capacityKeys } : {}) },
-    deliver, cancel });
+    deliver, cancel, close, ...(resumeBindToken && resumeBindToken.length <= 256 ? { resumeBindToken } : {}) });
 }
 
 /** An owned session ends with its TTL even when the client never disconnects; an unowned one has no expiry. */
@@ -348,7 +354,7 @@ function openFrontendSessionStream({ request, input, deps, host, owner }: {
   let stream: ReturnType<typeof createSseStream<FrontendWireEvent>>;
   if (capabilities !== null) {
     try {
-      handle = attachFrontendSession({ input, deps, capabilities, owner,
+      handle = attachFrontendSession({ input, deps, capabilities, owner, close: () => stream.end(),
         deliver: invocation => stream.send({ event: wire({ payload: { type: 'invocation', ...invocation } satisfies FrontendSessionInvocationEvent }) }),
         cancel: ({ invocationId }) => stream.send({ event: wire({ payload: { type: 'cancelled', invocationId } }) }) });
     } catch (error) {
@@ -440,7 +446,7 @@ function sessionOwnerGate({ deps, host, resolveOwner }: { readonly deps: Fronten
       const owner = await resolveOwner({ request, locals });
       // No owner is just an unauthenticated request: not reported, so anyone's probes cannot flood the host's sink.
       if (!owner) return plainStatus({ status: 403, text: 'Forbidden' });
-      const checked: CheckedFrontendBinding = { workspaceId: owner.workspaceId, principalId: owner.principalId, tabId: owner.tabId, bindToken: request.headers.get('x-frontend-bind-token') ?? '' };
+      const checked: CheckedFrontendBinding = { workspaceId: owner.workspaceId, principalId: owner.principalId, tabId: owner.tabId, bindToken: request.headers.get(BIND_TOKEN_HEADER) ?? '' };
       const refusal = ownerRefusal({ deps, sessionId: String(params['sessionId']), checked });
       if (refusal) {
         host.reportInternalError({ report: { source: 'frontend-session-owner', error: new Error(`frontend session request refused: ${refusal}`) }, logSource: 'frontend-sessions:owner', message: 'Forbidden' });

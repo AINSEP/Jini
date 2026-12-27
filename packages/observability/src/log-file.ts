@@ -9,7 +9,7 @@ import { createPrivateKeyLineRedactor, redactValue } from "@jini-ai/core/redacti
 import type { IngressReceipt } from "./renderer-fault.js";
 import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
-  correlationOf, createLogBufferCapture, cutToFit, encodeLogEntry, fitLogEntry, redactLogInput, redactLogText, validateLogLimit,
+  createLogBufferCapture, cutToFit, encodeLogEntry, fitLogEntry, logMetadataOf, redactLogInput, redactLogText, validateLogLimit,
   type EncodedLogEntry, type FittedLogRecord, type LogBuffer, type LogBufferOptions, type LogEntry,
 } from "./log-buffer.js";
 
@@ -212,15 +212,13 @@ export class IncidentWriteError extends Error {
 export type IncidentLogMetadata = ServerLogMetadata & Partial<IngressReceipt>;
 
 function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata, fields?: LogFields): EncodedLogEntry {
-  const { ingressId, spanId, release, environment } = metadata ?? {};
+  const { ingressId } = metadata ?? {};
   const record = {
     ...redactedRecord(entry),
     ...redactedFields(fields),
-    ingressId, spanId,
+    ingressId: ingressId === undefined ? undefined : redactLogText(ingressId),
     // Only the ids the metadata has: it must not erase one the line was logged with.
-    ...correlationOf(metadata ?? {}),
-    release: release === undefined ? undefined : redactLogText(release),
-    environment: environment === undefined ? undefined : redactLogText(environment),
+    ...logMetadataOf(metadata ?? {}, redactLogText),
   };
   return encodeLogEntry(record);
 }

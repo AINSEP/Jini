@@ -9,7 +9,7 @@ export type { IconName } from './components/Icon.js';
 export { ChatSettingsDialog } from './components/ChatSettingsDialog.js';
 export { ChatSettingsSegmented } from './components/ChatSettingsSegmented.js';
 export { useChatSettingsDialog } from './components/ChatSettingsDialog.hooks.js';
-export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMemoryPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
+export type { ChatAlwaysOnPort, ChatHistoryCompactionPort, ChatMemoryPort, ChatMultipleAgentsPort, ChatPermissionsPort, ChatSettingsHostSwitch, ChatSettingsHostTab, ChatSettingsSection, ChatSettingsTab, ChatStopOnExitPort } from './components/ChatSettingsDialog.hooks.js';
 export { HISTORY_COMPACTION_INFO } from '../core/history-compaction.js';
 // ChatTransport is a framework-free port owned by chat/core. This compatibility re-export
 // preserves existing imports; new hosts should import the port from chat/core directly.
@@ -387,7 +387,8 @@ export type { JiniChatProviderProps, JiniChatSlots } from './components/JiniChat
  *
  * The DOM page driver lives in `@jini-ai/agentic/dom`; hosts bind it through the bridge's `page` port.
  */
-export { createFrontendSessionBridge, createFrontendNavigationGuard } from '../embed-widget/browser/frontend-session-bridge.js';
+export { createFrontendSessionBridge } from './agent-bridge/create-frontend-session-bridge.js';
+export { createFrontendNavigationGuard } from '../embed-widget/browser/frontend-session-bridge.js';
 export type {
   FrontendSessionBridge,
   FrontendNavigationGuard,
@@ -458,3 +459,5 @@ export type { ChatPaneTransportInput } from './features/chat-pane/hooks/useChatP
 export type { ChatPersonalCliToolsPort } from './components/PersonalCliToolsSwitch.hooks.js';
 
 export { useForkFromMessage } from './hooks/fork-from-message.js';
+export { useAgentPermissions } from './hooks/useAgentPermissions.js';
+export type { AgentPermissionsController, AgentPermissionsPolicy, AgentPermissionsStore, UseAgentPermissionsOptions } from './hooks/useAgentPermissions.js';

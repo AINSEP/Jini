@@ -1,3 +1,4 @@
+import { LOCAL_NATIVE_DESKTOP_CRASH_ROLE } from '@jini-ai/core/contracts/observability-module';
 /** @file Export as the server part uses it: off until the settings say otherwise. */
 import { createFanOutAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
@@ -24,7 +25,7 @@ export interface ServerExport {
 }
 
 function sendImportedCrash(pipeline: ExportPipeline, text: ExportErrorText, crash: ImportedCrash): void {
-  if (pipeline.allowed() === undefined) return;
+  if (crash.role === LOCAL_NATIVE_DESKTOP_CRASH_ROLE || pipeline.allowed() === undefined) return;
   const mask = (textValue: string | null, max: number) => textValue === null ? null
     : keepTextStart({ text: redactErrorText({ text: textValue }, text), max });
   const saved = text.saved();

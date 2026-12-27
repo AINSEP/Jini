@@ -31,14 +31,16 @@ function masked(text: string, settings: Settings): string {
 function failureFacts(event: AiTraceRunFinished, settings: Settings): FailureRecord | undefined {
   if (!event.error?.failure) return undefined;
   const safe = fromThrown({ error: event.error.failure }, { exactSecrets: settings.secrets });
-  const { vendorMessage, stderrTail, ...facts } = Object.fromEntries(Object.entries(safe).map(([key, value]) =>
+  const { vendorMessage, stderrTail, nativeEventText, ...facts } = Object.fromEntries(Object.entries(safe).map(([key, value]) =>
     [key, typeof value === 'string' ? masked(value, settings) : value])) as unknown as FailureRecord;
   const full = settings.capture === 'full';
   const messageKept = settings.errorText === 'redacted' && (full || event.error.messageIsOutput !== true);
+  if (!messageKept) return facts;
   return {
     ...facts,
-    ...(messageKept && vendorMessage !== undefined && { vendorMessage }),
-    ...(settings.errorText === 'redacted' && full && stderrTail !== undefined && { stderrTail }),
+    ...(vendorMessage !== undefined && { vendorMessage }),
+    ...(nativeEventText !== undefined && { nativeEventText }),
+    ...(full && stderrTail !== undefined && { stderrTail }),
   };
 }
 

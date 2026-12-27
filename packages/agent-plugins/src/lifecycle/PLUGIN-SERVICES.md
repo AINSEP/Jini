@@ -27,10 +27,19 @@ Supply every port in `PluginStdioPorts`:
 Issue a grant with `issueCredentialGrant({ scope, credentialRef })` after host authorization.
 Pass it as `call(request, { grant })`; it serializes to `{}`, belongs to one caller instance,
 can be consumed once, and is bound to workspace, plugin, revision, server and tool. Omitting
-it launches without credential lookup. One child/session serves exactly one call. Activation
+it launches without credential lookup. By default each call owns its child. Activation
 and revision are checked before and after vault resolution and after execution. Credentials
 are redacted from JSON results and all errors use fixed text without an upstream cause.
 The host owns deadlines, configurable result size limits, credential custody, and approval cards before spending, posting, sending, or deleting. Plugins and tools are available by default.
+
+For repeated reads, pass `canReuseReadOnly(scope)` to the caller's options. Match exact
+trusted tool scopes and admit them only when the provider credential may remain in an
+idle child. Each call still needs its own grant when credentials are required. Reuse
+requires the same scope, contained launch entry and credential environment. The caller
+holds at most one idle child for 30 seconds. Call and await `closeIdleSession()` on
+disable, disconnect or teardown, and abort active calls through their request signals.
+Writes must use the default per-call child and the host's per-call approval.
+
 
 ## Service binding
 

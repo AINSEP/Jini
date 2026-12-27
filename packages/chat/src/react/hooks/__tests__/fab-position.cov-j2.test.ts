@@ -134,6 +134,22 @@ describe('useFabPosition resting position', () => {
     expect(result.current.style).toEqual({ right: 300, bottom: 200 });
   });
 
+  it('keeps a saved placement clear of the shell rail through resize and restores it when the rail clears', () => {
+    const viewport = fakeViewport();
+    const saved = JSON.stringify({ rightFraction: 0.9, bottomFraction: 0.25, pinnedByUser: true });
+    const storage = fakeStorage({ [KEY]: saved });
+    const { result, rerender } = setup({ viewport, storage, avoidLeftPx: 200 });
+    expect(result.current.style).toEqual({ right: 724, bottom: 200 });
+
+    viewport.innerWidth = 600;
+    act(() => { viewport.dispatchEvent(new Event('resize')); });
+    expect(result.current.style).toEqual({ right: 324, bottom: 200 });
+
+    rerender({ avoidLeftPx: 0 });
+    expect(result.current.style).toEqual({ right: 524, bottom: 200 });
+    expect(storage.items.get(KEY)).toBe(saved);
+  });
+
   it('stops listening to the viewport on unmount', () => {
     const viewport = fakeViewport();
     const remove = vi.spyOn(viewport, 'removeEventListener');

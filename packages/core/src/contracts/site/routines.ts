@@ -18,9 +18,20 @@ export interface RoutineDelivery {
   severity: 'low' | 'normal' | 'high' | 'critical';
   meta?: Record<string, string>;
 }
-/** One exact tool call. The run may make it once without asking; a different tool or input still asks. */
-export interface RoutineApprovedAction { toolId: string; input: Record<string, unknown> }
-export interface RoutineGrants { browser?: 'none' | 'read' | 'full'; denyTools?: string[]; actions?: RoutineApprovedAction[] }
+/** An approved tool call and its reference input. Exact grants default to one call per run. */
+export interface RoutineApprovedAction {
+  toolId: string;
+  input: Record<string, unknown>;
+  /** Only host-declared top-level content fields may vary. All other input stays fixed. */
+  varyingContent?: { fields: string[]; maxCallsPerRun: number };
+}
+export interface RoutineGrants {
+  browser?: 'none' | 'read' | 'full';
+  denyTools?: string[];
+  actions?: RoutineApprovedAction[];
+  /** For grants with varyingContent. Omitted means on. */
+  allowContentChanges?: boolean;
+}
 export interface RoutineSpend {
   autoPay: boolean;
   capMicros?: number;

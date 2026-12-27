@@ -58,7 +58,8 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
     const batchId = attachmentBatchIdRef.current;
     if (options.openingDraft && options.conversationId == null) options.openingDraft.batchId = batchId;
     const controller = new AbortController();
-    activeUploadsRef.current.set(controller, files.map(file => file.name));
+    const { queueOwner, assignOwner } = watchUploadOwner(controller.signal);
+    activeUploadsRef.current.set(controller, { names: files.map(file => file.name), assignOwner });
     setActiveUploadCount(activeUploadsRef.current.size);
     setAttachmentError(null);
     try {
@@ -66,6 +67,7 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
         upload: options.uploadAttachments,
         signal: controller.signal,
         batchId,
+        queueOwner,
         stillWanted: () => mountedRef.current
           && !controller.signal.aborted
           && generation === attachmentGenerationRef.current,
@@ -86,6 +88,7 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
         onError: setAttachmentError,
       });
     } finally {
+      assignOwner(undefined);
       queuedUploadOwnersRef.current.delete(controller);
       if (activeUploadsRef.current.delete(controller) && mountedRef.current) {
         setActiveUploadCount(activeUploadsRef.current.size);
@@ -94,16 +97,29 @@ function usePaneUploads({ options, state, controllers }: PaneEnvironment, _optio
   }, [composer, options.conversationId, options.openingDraft, options.uploadAttachments]);
 }
 
+/** The uploader can observe the first assignment even after its pane starts switching away. */
+function watchUploadOwner(signal: AbortSignal) {
+  type Owner = Awaited<ChatPaneAttachmentUploadOptions['queueOwner']>;
+  let resolveOwner!: (owner: Owner) => void;
+  const queueOwner = new Promise<Owner>(resolve => { resolveOwner = resolve; });
+  const onAbort = () => resolveOwner(undefined);
+  signal.addEventListener('abort', onAbort, { once: true });
+  return { queueOwner, assignOwner: (owner: Owner) => {
+    signal.removeEventListener('abort', onAbort);
+    resolveOwner(owner);
+  } };
+}
+
 /** Acceptance is the only writer of local recall and optimistic in-run bubbles. */
 function useRecordAcceptedInput({ state, controllers }: PaneEnvironment, _optional = {}) {
   const { submittedComposerRef } = state;
   const { composer, conversation } = controllers;
   return useCallback((
     { inputs, bubble }: { inputs: AcceptedChatInput[]; bubble?: { text: string; toolUseId?: string; afterInputId?: string; atEventCount?: number } },
-    { receipt = 'optimistic' }: { receipt?: 'optimistic' | 'accepted' } = {},
+    { receipt = 'optimistic', preserveComposer = false }: { receipt?: 'optimistic' | 'accepted'; preserveComposer?: boolean } = {},
   ) => {
     composer.history?.record({ inputs });
-    submittedComposerRef.current = composer;
+    if (!preserveComposer) submittedComposerRef.current = composer;
     if (bubble === undefined) return;
     conversation.setMessages(messages => {
       const last = messages.at(-1);
@@ -222,6 +238,11 @@ function settleReservedRefusal(accepted: boolean, onAccepted?: () => void, onRef
   onRefused();
 }
 
+// Empty attachment arrays remain absent at the transport boundary.
+function presentItems<T>(items: T[]): T[] | undefined {
+  return items.length ? items : undefined;
+}
+
 function useGuardedPrompt({ options, state, controllers, composerState, recordAcceptedInput, finishPromptSend }: PaneEnvironment & {
   recordAcceptedInput: ReturnType<typeof useRecordAcceptedInput>;
   finishPromptSend: ReturnType<typeof useFinishPromptSend>;
@@ -230,8 +251,8 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
   const { latestComposerRef, sendBlocker } = composerState;
   const { composer, conversation, selection, workingDirectoryState } = controllers;
   return useCallback(async (
-    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, onTransportRefused, origin: sentOrigin, provenance: sentProvenance, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }) }: {
-      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; onTransportRefused?: () => void; origin?: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[];
+    { redaction, inputs, continueAfterAssistantId, onTransportAccepted, onTransportRefused, origin: sentOrigin, provenance: sentProvenance, attachments = composer.attachments, composerDraft, folders = turnFolders({ inputs }, { composerFolders: composer.folders }), preserveComposer = false }: {
+      redaction: UserTextRedaction; inputs?: AcceptedChatInput[]; continueAfterAssistantId?: string; onTransportAccepted?: () => void; onTransportRefused?: () => void; origin?: ChatMessageOrigin; provenance?: ChatInputProvenance | undefined; attachments?: ChatAttachment[]; composerDraft?: string; folders?: string[]; preserveComposer?: boolean;
     }, _options = {},
   ) => {
     const trimmed = redaction.text.trim();
@@ -250,23 +271,22 @@ function useGuardedPrompt({ options, state, controllers, composerState, recordAc
       await conversation.sendMessage(trimmed, definedProps({ source: {
         secretRedaction: transportSecretRedaction({ redaction }),
         agentId: selection.agentId,
-        // Empty attachment arrays remain absent at the transport boundary.
-        attachments: attachments.length === 0 ? undefined : attachments,
+        attachments: presentItems(attachments),
         context,
-        folders: folders.length ? folders : undefined,
+        folders: presentItems(folders),
         acceptedInputs: inputs,
         provenance: sentProvenance,
         continueAfterAssistantId,
         onAccepted: ({ inputs: acceptedInputs }: { inputs: AcceptedChatInput[] }) => {
           accepted = true;
           onTransportAccepted?.();
-          if (currentPrompt(state, generation)) recordAcceptedInput({ inputs: acceptedInputs });
+          if (currentPrompt(state, generation)) recordAcceptedInput({ inputs: acceptedInputs }, { preserveComposer });
         },
       } }));
       if (!currentPrompt(state, generation)) return;
       // A reserved batch still owns its files and text. The caller decides how to recover it.
       settleReservedRefusal(accepted, onTransportAccepted, onTransportRefused);
-      finishPromptSend({ accepted, inputs, redaction, origin, provenance, submittedDraft, attachments, composerDraft, folders });
+      if (!preserveComposer) finishPromptSend({ accepted, inputs, redaction, origin, provenance, submittedDraft, attachments, composerDraft, folders });
     } finally { startingPromptRef.current = false; }
   }, [composer, conversation, options.onActivityChange, options.runContext, recordAcceptedInput, finishPromptSend,
     selection, sendBlocker, workingDirectoryState.workingDirectory]);
@@ -460,13 +480,14 @@ async function uploadAttachmentBatch(
     upload: (files: File[], options: ChatPaneAttachmentUploadOptions) => Promise<ChatAttachment[]>;
     signal: AbortSignal;
     batchId: string;
+    queueOwner: NonNullable<ChatPaneAttachmentUploadOptions['queueOwner']>;
     stillWanted: () => boolean;
     onAttachment: (attachment: ChatAttachment, file: File | undefined) => void;
     onError: (error: Error) => void;
   },
 ): Promise<void> {
   try {
-    const uploaded = await effects.upload(files, { signal: effects.signal, batchId: effects.batchId });
+    const uploaded = await effects.upload(files, { signal: effects.signal, batchId: effects.batchId, queueOwner: effects.queueOwner });
     if (!effects.stillWanted()) return;
     uploaded.forEach((attachment, index) => effects.onAttachment(attachment, files[index]));
   } catch (error) {

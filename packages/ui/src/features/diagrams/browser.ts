@@ -178,10 +178,10 @@ function presentDiagramFrame(
 }
 
 function createDiagramFrames(
-  { element, fallback, renderer, recordFailure, report, onFrameError }: {
+  { element, fallback, renderer, recordFailure, reportDiagnostic, onFrameError }: {
     element: HTMLElement; fallback: HTMLElement; renderer: HTMLElement;
     recordFailure: (entry: RegisteredDiagramProvider, cause: unknown, code: string) => void;
-    report: (error: DiagramFailure) => void;
+    reportDiagnostic: (error: DiagramFailure) => void;
     onFrameError: (frame: DiagramFrame, cause: unknown) => void;
   },
 ) {
@@ -198,8 +198,8 @@ function createDiagramFrames(
     try {
       previous.instance?.destroy({});
     } catch (cause) {
-      const failure = providerFailure(previous.entry, cause, 'DIAGRAM_PROVIDER_DESTROY_FAILED');
-      report(failure);
+      // The diagram diagnostics port receives the provider code and field location.
+      reportDiagnostic(providerFailure(previous.entry, cause, 'DIAGRAM_PROVIDER_DESTROY_FAILED'));
     }
   }
 
@@ -286,7 +286,7 @@ function createDiagramLifecycle(
   let queue = Promise.resolve();
   const frames = createDiagramFrames({
     element, fallback, renderer, recordFailure: failures.recordFailure, onFrameError,
-    report: error => reportDiagramFailure(options, error),
+    reportDiagnostic: error => reportDiagramFailure(options, error),
   });
 
   function present(token: number): void {

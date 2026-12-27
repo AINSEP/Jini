@@ -69,6 +69,14 @@ test('Sunday week navigation and Today pass matching ranges to the list tool', a
   assert.deepEqual(calls[2], current);
 });
 
+test('a full page in every subrange stays within the request budget', async (t) => {
+  const events = Array.from({ length: 200 }, (_, index) => ({ ...item, id: `full${index}` }));
+  const { calls, find } = await mount(t, () => ({ events }));
+  await setImmediate();
+  assert.ok(calls.length <= 32, `made ${calls.length} requests`);
+  assert.match(find('[role="status"]').textContent, /Too many events/);
+});
+
 test('a range past one page of events is read in halves, and a save says so', async (t) => {
   const events = Array.from({ length: 201 }, (_, index) => ({
     ...item, id: `e${index}`, start: new Date(Date.parse(item.start) + index * 60000).toISOString(),
@@ -255,6 +263,40 @@ const pointer = (window, target, type) => target.dispatchEvent(
   new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
 // A drawing held back by a press is made just after the release.
 const released = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test('host requests settle when a held panel allows the requested drawing', { timeout: 10_000 }, async (t) => {
+  const { app, action, find, window } = await mount(t, undefined, 'UTC', {
+    sources: [{ id: 'external', name: 'External' }],
+  });
+  action('new').click();
+  const cancel = find('form [data-action="cancel"]');
+  pointer(window, cancel, 'pointerdown');
+
+  const completed = [];
+  const hidden = app.setSourceVisible('workspace', false).then(result => completed.push(['source', result]));
+  const next = app.next().then(result => completed.push(['next', result]));
+  await setImmediate();
+  assert.deepEqual(completed, []);
+  assert.ok(action('select'));
+
+  pointer(window, cancel, 'pointerup');
+  await Promise.all([hidden, next]);
+  assert.deepEqual(completed, [['source', true], ['next', true]]);
+  assert.ok(find('[data-day="2026-03-10"]'));
+  assert.equal(find('[data-action="source"][data-source="workspace"]').getAttribute('aria-pressed'), 'false');
+  assert.equal(find('form [data-action="cancel"]'), cancel);
+
+  pointer(window, cancel, 'pointerdown');
+  const overtaken = app.setSourceVisible('workspace', true);
+  const final = app.setSourceVisible('workspace', false);
+  pointer(window, cancel, 'pointerup');
+  assert.deepEqual(await Promise.all([overtaken, final]), [false, true]);
+
+  pointer(window, cancel, 'pointerdown');
+  const abandoned = app.setSourceVisible('workspace', true);
+  app.destroy();
+  assert.equal(await abandoned, false);
+});
 
 test('a press held while a save is drawn keeps its button, and clicks when released', async (t) => {
   const { action, find, window, updates, answer } = await slowStore(t);
@@ -1195,4 +1237,42 @@ test('dragging selected text of the panel is left to the browser', async (t) => 
   const drag = new window.Event('dragstart', { bubbles: true, cancelable: true });
   assert.equal(text.dispatchEvent(drag), true);
   assert.deepEqual(errors, []);
+});
+
+test('a host refresh waits for its updated cards while a form button is held', { timeout: 10_000 }, async (t) => {
+  let events = [item];
+  const { app, action, find, window } = await mount(t, () => ({ events }));
+  action('new').click();
+  const cancel = find('form [data-action="cancel"]');
+  pointer(window, cancel, 'pointerdown');
+  events = [];
+  let finished = false;
+  const reload = app.refresh().then(result => { finished = true; return result; });
+  await setImmediate();
+  assert.ok(action('select'));
+  assert.equal(finished, false);
+  pointer(window, cancel, 'pointerup');
+  assert.equal(await reload, true);
+  assert.equal(action('select'), null);
+  assert.equal(find('form [data-action="cancel"]'), cancel);
+});
+
+test('ready waits for the first loaded cards when a form button is held', { timeout: 10_000 }, async (t) => {
+  const { window } = new JSDOM(html);
+  const root = window.document.querySelector('.jini-calendar');
+  Object.assign(root.dataset, { today: '2026-03-03', view: 'week' });
+  const app = mountCalendar({ root, invoke: () => ({ events: [item] }) }, { timeZone: 'UTC' });
+  t.after(() => { app.destroy(); window.close(); });
+  // The toolbar is disabled during loading, but the keyboard can open a time slot.
+  root.querySelector('.jini-calendar__timed').dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const cancel = root.querySelector('form [data-action="cancel"]');
+  pointer(window, cancel, 'pointerdown');
+  let finished = false;
+  const ready = app.ready.then(() => { finished = true; });
+  await setImmediate();
+  assert.equal(finished, false);
+  pointer(window, cancel, 'pointerup');
+  await ready;
+  assert.ok(root.querySelector('[data-action="select"]'));
 });

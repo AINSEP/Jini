@@ -31,6 +31,50 @@ describe('log-safety selectors', () => {
     expect(categories('logger.info({ message: `x ${errorMessage(context.error)}` });')).toEqual(['error-helper']);
   });
 
+  test('follows const diagnostic aliases at their use site', () => {
+    expect(categories(`
+      const event = { kind: 'failed', error };
+      log(event);
+      const { message: text } = error;
+      logger.warn({ message: text });
+      const detail = error.message;
+      const row = { detail };
+      function useOtherEntry(event: string) { log(event); }
+    `)).toEqual(['error-text', 'raw-error', 'stored-error-text']);
+    expect(categories(`
+      const event = { kind: 'failed', error: describeErrorForLog({ err: error }) };
+      log(event);
+    `)).toEqual([]);
+  });
+
+  test('keeps local diagnostic expressions visible across text and storage sinks', () => {
+    expect(categories('const text = error.message; report(text);')).toEqual(['error-text']);
+    expect(categories('const trace = err.stack; process.stderr.write(trace);')).toEqual(['error-text']);
+    expect(categories('const text = error.message; row.detail = text;')).toEqual(['stored-error-text']);
+    expect(categories('const detail = String(error); log("failed " + detail);')).toEqual(['error-format']);
+    expect(categories('const detail = String(error); returnValue({ reason: detail });')).toEqual(['stored-error-text']);
+    expect(categories('const entry = { message: error.message }; log(entry);')).toEqual(['error-text']);
+    expect(categories('const failure = describeFailure(cause); report(failure);')).toEqual(['error-helper']);
+    expect(categories('const saved = error; log({ value: saved });')).toEqual(['raw-error']);
+    expect(categories('const saved = error; logger.warn({ message: "failed" }, { error: saved });')).toEqual([]);
+    expect(categories('const detail = describeErrorForLog({ err: error }); report(detail);')).toEqual([]);
+    expect(categories('const apiError = { code: error.code, message: error.message }; statusForError({ error: apiError });')).toEqual([]);
+    expect(categories('const { code } = error.message; log(code);')).toEqual([]);
+  });
+
+  test('limits a reviewed diagnostic exception to the named rule on the next line', () => {
+    expect(categories(`
+      const entry = { kind: 'failed', error };
+      // log-safety-reviewed raw-error: The diagnostic port handles the original exception.
+      log(entry);
+      log(entry);
+      // log-safety-reviewed raw-error: Only the raw object was reviewed.
+      log({ error, message: error.message });
+      // log-safety-reviewed raw-error:
+      log(entry);
+    `)).toEqual(['error-text', 'raw-error', 'raw-error']);
+  });
+
   test('flags direct console use outside the sanctioned sinks, and raw errors handed to it', () => {
     expect(categories('console.error("failed", err);')).toEqual(['console', 'raw-error']);
     expect(categories('console.warn("plain words");')).toEqual(['console']);

@@ -152,9 +152,12 @@ describe('sqlite trace observability port', () => {
     const fake = recordingDatabase({});
     const store = createSqliteTraceStore({ open: openOf(fake), path: 'trace.sqlite', tags });
     let next = 0;
-    const port = createSqliteTraceObservabilityPort({ store }, { now: () => 1000, mintId: ({ bytes }) => (++next).toString(16).padStart(bytes * 2, '0') });
+    let now = 1_000;
+    const port = createSqliteTraceObservabilityPort({ store }, { now: () => now, mintId: ({ bytes }) => (++next).toString(16).padStart(bytes * 2, '0') });
     port.trackRequest({ method: 'GET', path: '/api/thing' }).end({ statusCode: 200, routePattern: '/api/thing' });
-    port.trackDbQuery({ system: 'sqlite' }).end({ operation: 'select', table: 'posts' });
+    const query = port.trackDbQuery({ system: 'sqlite' });
+    now += 51;
+    query.end({ operation: 'select', table: 'posts' });
     port.trackOperation({ name: 'tool.call' }).end({ outcome: 'completed', failed: false });
     port.reportError({ error: new Error('boom'), context: { operation: 'tool.call' } });
     await store.flush({});

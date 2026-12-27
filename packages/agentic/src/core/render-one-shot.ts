@@ -81,18 +81,28 @@ function receiptOf(context: unknown): RenderA2uiSurfaceOutcome | undefined {
 
 /** Resolves with the next inbound message that is a receipt or refusal, or `unconfirmed` if none arrives
  * within `graceMs`. The loser of the race is not cancelled: the caller's `exchange.close()` resolves any
- * still-pending `receive()` with `{status: "abandoned"}` moments later, which nothing here reads. */
+ * still-pending `receive()` with `{status: "abandoned"}` moments later. The expired check discards the late result. */
 async function awaitRenderAnswer({ exchange, graceMs }: { exchange: SurfaceExchange; graceMs: number }, _optional = {}): Promise<RenderA2uiSurfaceOutcome> {
+  const unconfirmed = { delivered: true, renderStatus: 'unconfirmed' } as const;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), graceMs); });
-  try {
+  let expired = false;
+  const deadline = new Promise<typeof unconfirmed>((resolve) => {
+    timer = setTimeout(() => {
+      expired = true;
+      resolve(unconfirmed);
+    }, graceMs);
+  });
+  const receiveAnswer = async (): Promise<RenderA2uiSurfaceOutcome> => {
     for (;;) {
-      const ack = await Promise.race([exchange.receive({}), deadline]);
+      const ack = await exchange.receive({});
       // A closed exchange has no more to say, so waiting on would spin until the deadline.
-      if (ack === null || ack.status !== 'received') return { delivered: true, renderStatus: 'unconfirmed' };
+      if (expired || ack.status !== 'received') return unconfirmed;
       const answer = renderAnswerOf({ ack });
       if (answer) return answer;
     }
+  };
+  try {
+    return await Promise.race([receiveAnswer(), deadline]);
   } finally {
     clearTimeout(timer);
   }

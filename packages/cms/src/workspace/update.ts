@@ -1,3 +1,4 @@
+import { enqueueWorkspaceLifecycleEvent, type WorkspaceLifecycleEvents } from "./lifecycle-events.js";
 import type { UUID } from "@jini-ai/core/primitives";
 import {
   validateWorkspaceNameAndSlug,
@@ -13,10 +14,8 @@ import {
  *
  * Purpose:
  * The one mutating transition this feature adds beyond create/delete. Mirrors `create.ts`'s
- * validate -> check-constraints -> persist shape (no domain event is enqueued here — the
- * requirement doesn't ask for one, and no consumer subscribes to a workspace-renamed topic yet; add
- * one the same way `createWorkspace` does if a real consumer appears, rather than emitting a
- * speculative event now).
+ * validate -> check-constraints -> persist shape. Hosts with a transactional outbox can
+ * publish a rename from the same unit of work.
  *
  * Architectural role:
  * Ordinary slice function, not a port — one implementation, the rule-of-two doesn't
@@ -33,6 +32,7 @@ export interface UpdateWorkspaceInput {
 /** Dependencies required by the update-workspace slice. */
 export interface UpdateWorkspaceDeps {
   repo: WorkspaceRepoPort;
+  lifecycleEvents?: WorkspaceLifecycleEvents | undefined;
 }
 
 /** Required parameters for `updateWorkspace`. */
@@ -60,7 +60,12 @@ export interface UpdateWorkspaceRequired {
  * See docs/decisions/DR-007-workspace-and-owner-floors.md.
  */
 export async function updateWorkspace(required: UpdateWorkspaceRequired, optional: { expectedVersion?: number } = {}): Promise<{ workspace: WorkspaceRecord }> {
-  const { deps, input } = required;
+  const { lifecycleEvents } = required.deps;
+  const update = () => persistWorkspaceUpdate(required, optional);
+  return lifecycleEvents ? lifecycleEvents.transaction({ fn: update }) : update();
+}
+
+async function persistWorkspaceUpdate({ deps, input }: UpdateWorkspaceRequired, optional: { expectedVersion?: number }): Promise<{ workspace: WorkspaceRecord }> {
 
   if (input.name === undefined && input.slug === undefined) {
     throw new WorkspaceValidationError({ message: "at least one of name or slug is required" });
@@ -83,5 +88,14 @@ export async function updateWorkspace(required: UpdateWorkspaceRequired, optiona
 
   const updated: WorkspaceRecord = { ...existing, name, slug, version: existing.version + 1 };
   await deps.repo.update(updated, optional);
+  await announceWorkspaceRename({ deps, existing, updated });
   return { workspace: updated };
+}
+
+async function announceWorkspaceRename({ deps, existing, updated }: {
+  deps: UpdateWorkspaceDeps; existing: WorkspaceRecord; updated: WorkspaceRecord;
+}): Promise<void> {
+  if (deps.lifecycleEvents && (existing.name !== updated.name || existing.slug !== updated.slug)) {
+    await enqueueWorkspaceLifecycleEvent({ events: deps.lifecycleEvents, name: "workspace.renamed", workspace: updated, previous: existing });
+  }
 }

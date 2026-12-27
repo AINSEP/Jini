@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
   categoryLabel, costClassLabel, isAssertiveRecoveryBanner, parseDeepLinkEnvelope,
-  recoveryBannerTone, restoreButtonAccessibleName,
+  recoveryBannerTone, restoreButtonAccessibleName, restoreButtonAccessibleNames,
 } from "../rules.js";
 import type { AdminDegradedBanner } from "../../core/index.js";
 
@@ -37,4 +37,17 @@ it("distinguishes restore buttons by the point timestamp in the viewer time zone
   const viewerTimeZone = "America/Los_Angeles";
   expect(restoreButtonAccessibleName({ locale: "en", point: { createdAt: "2026-01-10T03:27:00Z" }, viewerTimeZone })).toBe("Restore… 2026-01-09 19:27");
   expect(restoreButtonAccessibleName({ locale: "en", point: { createdAt: "2026-01-10T06:04:00Z" }, viewerTimeZone })).toBe("Restore… 2026-01-09 22:04");
+});
+
+it("names each restore action when points were captured in the same minute", () => {
+  const points = [
+    { createdAt: "2026-01-10T03:27:01Z" },
+    { createdAt: "2026-01-10T03:27:57Z" },
+    { createdAt: "2026-01-10T03:28:00Z" },
+  ];
+  expect(restoreButtonAccessibleNames({ locale: "en", points, viewerTimeZone: "UTC" })).toEqual([
+    "Restore… 2026-01-10 03:27 (1)",
+    "Restore… 2026-01-10 03:27 (2)",
+    "Restore… 2026-01-10 03:28",
+  ]);
 });

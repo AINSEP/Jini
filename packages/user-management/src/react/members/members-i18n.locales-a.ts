@@ -2,6 +2,8 @@
  *  split only to keep each file under the size limit. Values verbatim. */
 export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
   es: {
+    "Try again": "Reintentar",
+    "Trying again…": "Reintentando…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "No tienes permiso para hacer eso.",
     People: "Personas",
@@ -32,6 +34,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "no se pudieron cargar los miembros",
   },
   id: {
+    "Try again": "Coba lagi",
+    "Trying again…": "Mencoba lagi…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "Anda tidak memiliki izin untuk melakukan itu.",
     People: "Orang",
@@ -59,6 +63,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "gagal memuat anggota",
   },
   de: {
+    "Try again": "Erneut versuchen",
+    "Trying again…": "Neuer Versuch…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "Sie haben keine Berechtigung dafür.",
     People: "Personen",
@@ -86,6 +92,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "Mitglieder konnten nicht geladen werden",
   },
   "zh-CN": {
+    "Try again": "重试",
+    "Trying again…": "正在重试…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "您没有执行此操作的权限。",
     People: "人员",
@@ -113,6 +121,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "加载会员失败",
   },
   "zh-TW": {
+    "Try again": "重試",
+    "Trying again…": "正在重試…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "您沒有執行此操作的權限。",
     People: "人員",
@@ -140,6 +150,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "載入會員失敗",
   },
   "pt-BR": {
+    "Try again": "Tentar novamente",
+    "Trying again…": "Tentando novamente…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "Você não tem permissão para fazer isso.",
     People: "Pessoas",
@@ -167,6 +179,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "não foi possível carregar os membros",
   },
   ru: {
+    "Try again": "Повторить",
+    "Trying again…": "Повторная попытка…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "У вас нет прав для этого действия.",
     People: "Люди",
@@ -194,6 +208,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "не удалось загрузить участников",
   },
   fa: {
+    "Try again": "تلاش دوباره",
+    "Trying again…": "در حال تلاش دوباره…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "شما مجوز انجام این کار را ندارید.",
     People: "افراد",
@@ -221,6 +237,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "بارگذاری اعضا ناموفق بود",
   },
   ar: {
+    "Try again": "حاول مرة أخرى",
+    "Trying again…": "جارٍ إعادة المحاولة…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "ليس لديك إذن للقيام بذلك.",
     People: "الأشخاص",
@@ -248,6 +266,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "تعذّر تحميل الأعضاء",
   },
   ja: {
+    "Try again": "再試行",
+    "Trying again…": "再試行しています…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "この操作を行う権限がありません。",
     People: "アカウント",
@@ -275,6 +295,8 @@ export const MEMBERS_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load members": "メンバーの読み込みに失敗しました",
   },
   ko: {
+    "Try again": "다시 시도",
+    "Trying again…": "다시 시도하는 중…",
     // rules.ts's describeApiError FORBIDDEN override (C4) — untranslated until this pass.
     "You do not have permission to do that.": "이 작업을 수행할 권한이 없습니다.",
     People: "계정",

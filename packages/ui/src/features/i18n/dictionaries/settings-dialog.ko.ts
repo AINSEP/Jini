@@ -7,6 +7,7 @@ import type { TranslationDict } from '../types.js';
 import { SETTINGS_DIALOG_CLIENT_NAMES, SETTINGS_DIALOG_UNTRANSLATED_TERMS } from './shared-terms.js';
 
 export const SETTINGS_DIALOG_KO: TranslationDict = {
+  "Dismiss": "닫기",
 
   "I removed what looked like a key from your message. If it was real, rotate it. Use the secure form to save it.": "메시지에서 키로 보이는 내용을 제거했습니다. 실제 키였다면 교체하세요. 저장하려면 보안 양식을 사용하세요.",
   "Use the secure form to save keys, tokens, passwords, and secrets. Chat answers are sent to the assistant.": "키, 토큰, 비밀번호, 비밀 정보를 저장하려면 보안 양식을 사용하세요. 채팅 답변은 어시스턴트에게 전송됩니다.",

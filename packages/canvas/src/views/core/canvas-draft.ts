@@ -1,5 +1,5 @@
 import {
-  CANVAS_ROOT, canvasFailure,
+  canvasFailure, canvasRootId,
   type CanvasCatalog, type CanvasDocument, type CanvasJsonObject, type CanvasNode, type CanvasResult,
 } from './document.js';
 import { validateCanvas } from './validate.js';
@@ -72,7 +72,7 @@ function applyEdit(document: CanvasDocument, edit: CanvasEdit): CanvasDocument |
   switch (edit.kind) {
     case 'insert': return insert(document, edit);
     case 'move': return move(document, edit);
-    case 'remove': return edit.id === CANVAS_ROOT ? undefined : remove(document, edit.id);
+    case 'remove': return edit.id === canvasRootId(document) ? undefined : remove(document, edit.id);
     case 'configure': return configure(document, edit);
     case 'title': return { ...document, title: edit.title };
   }

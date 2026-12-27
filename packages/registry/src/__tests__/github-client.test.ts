@@ -650,6 +650,14 @@ describe('GithubApiRegistryClient.readManifest (pinned request/response contract
     expect(error.cause).toBeInstanceOf(SyntaxError);
   });
 
+  it('keeps the response status without quoting malformed manifest contents', async () => {
+    const { http } = fakeHttp(() => fileReply(200, 'private-data'));
+    const error = await rejectionOf(new GithubApiRegistryClient({ http }).readManifest(where));
+    expect(error).toMatchObject({ code: 'REGISTRY_MANIFEST_NOT_JSON', status: 200 });
+    expect(error.cause).toBeInstanceOf(SyntaxError);
+    expect(String(error.cause)).not.toContain('private-data');
+  });
+
   it('keeps the JSON SyntaxError as cause when the GitHub response body is not JSON', async () => {
     const { http } = fakeHttp(() => reply(200, '<html>'));
     const error = await rejectionOf(new GithubApiRegistryClient({ http }).readManifest(where));
@@ -776,6 +784,16 @@ describe('GithubApiRegistryClient.createPublishPullRequest (pinned request/respo
     await expect(new GithubApiRegistryClient({ http }, { token: secretToken }).createPublishPullRequest(mutation)).rejects.toThrow(
       'GitHub returned a non-JSON response.',
     );
+  });
+
+  it('keeps the HTTP status and code when a branch-creation failure body is not JSON', async () => {
+    const { http } = fakeHttp(router({ 'POST /repos/acme/registry/git/refs': () => reply(503, secretToken) }));
+    const error = await rejectionOf(new GithubApiRegistryClient({ http }, { token: secretToken }).createPublishPullRequest(mutation));
+    expect(error).toMatchObject({
+      code: 'REGISTRY_RESPONSE_NOT_JSON', status: 503, message: 'GitHub returned a non-JSON response. HTTP 503.',
+    });
+    expect(error.cause).toBeInstanceOf(SyntaxError);
+    expect(String(error.cause)).not.toContain(secretToken);
   });
 
   it('recovers an existing PR when the 422 message says "already exists" in any letter case', async () => {

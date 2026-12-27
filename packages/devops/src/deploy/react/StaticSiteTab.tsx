@@ -30,7 +30,7 @@ export interface StaticSiteTabProps {
   kit: {
     Icon: Parameters<typeof StepDoneIcon>[0]["Icon"];
     CredentialHint: ComponentType<{ hint?: NonNullable<PublishCredentialRowState["saved"]>["tokenHint"] | null }>;
-    SecretInput: ComponentType<{ label: string; secret: boolean; id: string; autoComplete: "new-password"; value: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void }>;
+    SecretInput: ComponentType<{ label: string; secret: boolean; id: string; autoComplete: "new-password"; value: string; disabled?: boolean; onChange: (event: ChangeEvent<HTMLInputElement>) => void }>;
     TabBar: ComponentType<{ ariaLabel: string; tabs: readonly { id: string; label: string; dot: boolean; dotLabel: string }[]; activeId: string; onChange: (id: string) => void }>;
     ErrorNotice: ComponentType<{ failure: NonNullable<StaticPublishController["publishFailure"]>; t: Translate; className: string }>;
   };

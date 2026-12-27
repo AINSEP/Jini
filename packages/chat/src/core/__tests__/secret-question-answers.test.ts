@@ -14,3 +14,14 @@ it('guards short credential answers and model-bound formatted output while prese
   expect(redactQuestionAnswers({ form, answers })).toEqual({ answers: { password: '[token removed]', notes: 'Preserve this prose.' }, secretRedacted: true, count: 1 });
   expect(formatFormAnswers({ form, answers })).toBe('[form answers — f]\n- Password: [token removed]\n- Notes: Preserve this prose.\n' + CREDENTIAL_CARD_GUIDANCE);
 });
+
+it('preserves an email address when the field identifies the account for a credential', () => {
+  const form = { id: 'f', title: 'Form', questions: [
+    { id: 'accountEmail', label: 'Email associated with the API key', type: 'text' as const },
+    { id: 'emailPassword', label: 'Email password', type: 'text' as const },
+  ] };
+  const answers = { accountEmail: 'owner@example.test', emailPassword: 'short' };
+  expect(redactQuestionAnswers({ form, answers })).toEqual({
+    answers: { accountEmail: 'owner@example.test', emailPassword: '[token removed]' }, secretRedacted: true, count: 1,
+  });
+});

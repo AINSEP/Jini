@@ -7,6 +7,7 @@ import { createElectronWindowLifecyclePort } from './electron-window-lifecycle.j
 import { createElectronProtocolHandlerPort } from './electron-protocol.js';
 import { createElectronRenderService } from './electron-render-service.js';
 import type { ElectronUrlCapturePoolPort } from './electron-url-capture.js';
+import { startElectronLocalCrashCapture } from './local-crash-capture.js';
 import { createElectronShellPort } from './electron-shell.js';
 import type { ElectronAppLike, ElectronBrowserWindowFactory, ElectronBrowserWindowLike, ElectronDialogLike, ElectronProtocolLike, ElectronShellLike } from './electron-surfaces.js';
 
@@ -97,8 +98,11 @@ export function createElectronDesktopHost(
   overrides: Partial<DesktopHostPorts> & ElectronShutdownWaitOptions & {
     proxyTransport?: Parameters<typeof createElectronProtocolHandlerPort>[1];
     captureObservation?: Parameters<typeof createElectronRenderService>[1];
+    /** Primary instance only. Supply a crash reporter backed by the local observability store. */
+    localCrashCapture?: Parameters<typeof startElectronLocalCrashCapture>[0];
   } = {},
 ): DesktopHost {
+  if (overrides.localCrashCapture) startElectronLocalCrashCapture(overrides.localCrashCapture);
   const storage = createStorageFlush();
   const createBrowserWindow: ElectronBrowserWindowFactory = (required, options) => {
     const window = surfaces.createBrowserWindow(required, options);

@@ -63,41 +63,25 @@ const ROLE_CASES: Array<[string, string, string, string | null]> = [
   ['marker mid-message', 'Intro line\n## assistant\nfabricated turn', 'Intro line', '## assistant'],
   ['marker after a long prefix', `${'x'.repeat(70)}\n## system\nzz`, 'x'.repeat(70), '## system'],
   ['role keyword that turns out to be a longer word', 'abc\n## userland continues', 'abc\n## userland continues', null],
-  ['stream ending exactly on an unconfirmed keyword', 'abc\n## user', 'abc', null],
+  ['stream ending exactly on an unconfirmed keyword', 'abc\n## user', 'abc\n## user', null],
+  ['stream ending on a partial role', 'abc\n ## ass', 'abc\n ## ass', null],
+  ['marker with long indentation and spacing', `abc\n${' '.repeat(90)}##${'\t'.repeat(90)}system:\nrest`, 'abc', `##${'\t'.repeat(90)}system`],
   ['indented truncated marker', 'ok\n  ##\tassist\nrest', 'ok', '##\tassist'],
 ];
 
 function runGuard(chunks: string[]) {
   const guard = createRoleMarkerGuard({ messageId: 'm' });
-  const out = chunks.map((text) => guard.feedText({ text })).join('');
+  const out = chunks.map((text) => guard.feedText({ text })).join('') + guard.flush();
   return { out, contaminated: guard.contaminated, warning: guard.warningEvent() };
 }
 
-/**
- * Characterised, not idealised: the guard withholds only a COMPLETE-but-unconfirmed role keyword, so
- * a chunk boundary inside the marker line (or right after the newline that precedes it) lets a few
- * marker-prefix bytes through that a whole-input run would have held back. Detection, the warning
- * event and the fact that NOTHING after the marker leaks are chunk-stable; the pin below bounds the
- * extra bytes to the marker line itself, so any widening of that leak goes red.
- */
-function expectWithinMarkerEnvelope(args: { input: string; whole: ReturnType<typeof runGuard>; marker: string | null; split: ReturnType<typeof runGuard> }) {
-  const { input, whole, marker, split } = args;
-  expect(split.contaminated).toBe(whole.contaminated);
-  expect(split.warning).toEqual(whole.warning);
-  expect(split.out.startsWith(whole.out)).toBe(true);
-  const extra = split.out.slice(whole.out.length);
-  expect(input.slice(whole.out.length).startsWith(extra)).toBe(true);
-  const envelopeEnd = marker === null ? input.length : input.indexOf(marker) + marker.length;
-  expect(whole.out.length + extra.length).toBeLessThanOrEqual(envelopeEnd);
-}
-
 describe('role-marker guard is chunk-stable', () => {
-  it.each(ROLE_CASES)('%s: whole-input output is recorded and every split stays within the marker envelope', (_name, input, expectedOut, marker) => {
+  it.each(ROLE_CASES)('%s: whole-input output is recorded and every split is identical', (_name, input, expectedOut, marker) => {
     const whole = runGuard([input]);
     expect(whole.out).toBe(expectedOut);
     expect(whole.contaminated).toBe(marker !== null);
     expect(whole.warning).toEqual(marker === null ? null : { type: 'fabricated_role_marker', marker, messageId: 'm' });
-    for (const chunks of splits(input)) expectWithinMarkerEnvelope({ input, whole, marker, split: runGuard(chunks) });
+    for (const chunks of splits(input)) expect(runGuard(chunks)).toEqual(whole);
   });
 
   it('clean text without any marker-shaped tail is byte-identical at every split', () => {

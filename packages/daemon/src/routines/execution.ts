@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { SchedulerPort } from '../scheduler.js';
 import { RoutineJobError } from './handlers.js';
 import type { RoutineLimits, RoutineRunCompletion } from './types.js';
@@ -112,8 +113,8 @@ export class RoutineExecution {
   private stop(status: 'canceled' | 'limited', error: RoutineJobError): void {
     if (this.terminal) return;
     // RoutineJobError text is written for the run history.
-    const { message, code } = error;
-    this.terminal = { status, error: message, errorCode: code };
+    // The terminal result carries the authored routine refusal.
+    this.terminal = { status, error: errorMessageOf({ error }), errorCode: error.code };
     this.finish(this.terminal);
     this.controller.abort(error);
   }

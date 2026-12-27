@@ -24,11 +24,16 @@ describe("Members through the user-management kit", () => {
   });
 
   it("shows the plain-words failure when the roster cannot be read", async () => {
-    const port = portWith();
-    port.listMembers = () => Promise.reject(new Error("backend unreachable"));
-    const { findByText, container } = renderWithUmKit(<Members useMembersHook={useMembers} port={port} translate={translate} />);
+    const user = userEvent.setup();
+    const port = portWith([ALICE]);
+    vi.spyOn(port, "listMembers").mockRejectedValueOnce(new Error("backend unreachable"));
+    const { findByText, getByRole, queryByRole, container } = renderWithUmKit(<Members useMembersHook={useMembers} port={port} translate={translate} />);
     expect(await findByText(/backend unreachable|failed to load members/)).toBeInTheDocument();
     expect(container.querySelector('[data-um-kit="RowMenu"]')).toBeNull();
+    expect(getByRole("heading", { name: "Members" })).toBeInTheDocument();
+    await user.click(getByRole("button", { name: "Try again" }));
+    expect(await findByText(ALICE.email)).toBeInTheDocument();
+    expect(queryByRole("alert")).toBeNull();
   });
 
   it("renders one RowMenu slot per member under its full trigger name, with items that depend on the member's status", async () => {

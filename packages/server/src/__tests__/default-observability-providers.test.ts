@@ -46,3 +46,22 @@ it('composes selected diagnostics providers and checks analytics consent at deli
   }
   expect(dispose).toHaveBeenCalledTimes(3);
 });
+
+
+it('logs the safe provider error class and status when initialization fails', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const initialize = vi.fn<PluginProviderHost['initialize']>().mockRejectedValue(
+    Object.assign(new Error('private provider credentials'), { name: 'TimeoutError', status: 504 }),
+  );
+  try {
+    const bound = await bindDefaultObservabilityProviders({
+      appName: 'test', dataDir: '', openLocalTrace: () => undefined, host: { initialize, dispose: async () => {} },
+    }, { opentelemetry: { input: {} } });
+    await bound.close();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'OBSERVABILITY_PROVIDER_UNAVAILABLE: Could not initialize observability/opentelemetry. TimeoutError (HTTP 504) Check the provider installation and settings.',
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});

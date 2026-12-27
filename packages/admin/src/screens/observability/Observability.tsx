@@ -114,18 +114,7 @@ function OverviewPanel({ controller, productName }: { controller: ObservabilityS
   const { status, error, t } = controller;
 
   return (
-    <section className="jini-settings-section" aria-label={t("Observability Overview")}>
-      <p className="jini-observability-lede">
-        {withProduct({ text: t(
-          "OpenTelemetry is the open standard {product} uses to report what the server is doing — how long requests take, and which ones fail — to a monitoring tool you run or subscribe to. {product} never sends this data anywhere on its own.",
-        ), productName })}
-      </p>
-      <p className="jini-observability-lede">
-        {withProduct({ text: t(
-          'A "provider" is that monitoring tool — for example a metrics service or a tracing service. Turning this on means pointing {product} at the provider’s own collector address (and, for most providers, a key) so it knows where to send what it records. Until that is configured, {product} keeps recording nothing, at no cost.',
-        ), productName })}
-      </p>
-
+    <section className="jini-settings-section jini-observability-overview" aria-label={t("Observability Overview")}>
       {error ? (
         <p className="jini-observability-alert" role="alert">
           {error}
@@ -145,6 +134,19 @@ function OverviewPanel({ controller, productName }: { controller: ObservabilityS
       {controller.refresh ? <button type="button" className="jini-button" onClick={controller.refresh}>{t("Refresh")}</button> : null}
       <ObservabilityDiagnostics controller={controller} />
 
+      <details className="jini-observability-overview-details">
+        <summary>{t("Details")}</summary>
+        <p className="jini-observability-lede">
+          {withProduct({ text: t(
+            "OpenTelemetry is the open standard {product} uses to report what the server is doing — how long requests take, and which ones fail — to a monitoring tool you run or subscribe to. {product} never sends this data anywhere on its own.",
+          ), productName })}
+        </p>
+        <p className="jini-observability-lede">
+          {withProduct({ text: t(
+            'A "provider" is that monitoring tool — for example a metrics service or a tracing service. Turning this on means pointing {product} at the provider’s own collector address (and, for most providers, a key) so it knows where to send what it records. Until that is configured, {product} keeps recording nothing, at no cost.',
+          ), productName })}
+        </p>
+      </details>
       <p className="jini-field-hint">
         <a
           href={OTEL_DOCS_URL}

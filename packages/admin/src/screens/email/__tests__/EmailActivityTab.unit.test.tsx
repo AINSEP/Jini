@@ -167,6 +167,19 @@ it("never replaces a newly filtered first page with an old page that was already
   expect(screen.queryByText("relay@example.test")).not.toBeInTheDocument();
 });
 
+it("names separate unblock actions for the same address by scope", async () => {
+  setup({
+    listSuppressions: async () => ({
+      items: [blocked, { ...blocked, scope: "all" }],
+      nextCursor: null,
+      empty: null,
+    }),
+  }, "blocked");
+
+  expect(await screen.findByRole("button", { name: "Unblock blocked@example.test (Newsletters only)" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Unblock blocked@example.test (All email)" })).toBeVisible();
+});
+
 it("requires a reason and a matching plan revision, then reloads the blocked addresses", async () => {
   const user = userEvent.setup();
   let active = [manual, blocked];
@@ -189,7 +202,7 @@ it("requires a reason and a matching plan revision, then reloads the blocked add
   const row = rowFor("blocked@example.test");
   expect(row.getByText(/Newsletters only/)).toBeInTheDocument();
   expect(row.getByText("Bounced")).toHaveClass("status-warning");
-  await user.click(row.getByRole("button", { name: "Unblock" }));
+  await user.click(row.getByRole("button", { name: "Unblock blocked@example.test (Newsletters only)" }));
   const reason = within(screen.getByRole("dialog", { name: "Unblock an address" }));
   await user.click(reason.getByRole("button", { name: "Continue" }));
   expect(reason.getByRole("alert")).toHaveTextContent("Say why this address may get email again.");
@@ -219,7 +232,7 @@ it("keeps owner-only refusal in the unblock dialog and does not remove or claim 
   const removeSuppression = vi.fn<EmailApi["removeSuppression"]>(async () => { throw new ApiError(403, "Server forbidden"); });
   setup({ listSuppressions: async () => ({ items: [blocked], nextCursor: null, empty: null }), removeSuppression }, "blocked");
   await screen.findByText("blocked@example.test");
-  await user.click(rowFor("blocked@example.test").getByRole("button", { name: "Unblock" }));
+  await user.click(rowFor("blocked@example.test").getByRole("button", { name: "Unblock blocked@example.test (Newsletters only)" }));
   const dialog = within(screen.getByRole("dialog", { name: "Unblock an address" }));
   await user.type(dialog.getByRole("textbox", { name: "Reason (kept in the record)" }), "Verified bounce");
   await user.click(dialog.getByRole("button", { name: "Continue" }));
@@ -298,7 +311,7 @@ it("keeps a failed unblock confirmation open with its reason and error", async (
     .mockRejectedValueOnce(new ApiError(409, "Block changed; review again."));
   setup({ listSuppressions: async () => ({ items: [blocked], nextCursor: null, empty: null }), removeSuppression }, "blocked");
   await screen.findByText("blocked@example.test");
-  await user.click(rowFor("blocked@example.test").getByRole("button", { name: "Unblock" }));
+  await user.click(rowFor("blocked@example.test").getByRole("button", { name: "Unblock blocked@example.test (Newsletters only)" }));
   const reason = within(screen.getByRole("dialog", { name: "Unblock an address" }));
   await user.type(reason.getByRole("textbox", { name: "Reason (kept in the record)" }), "Verified bounce");
   await user.click(reason.getByRole("button", { name: "Continue" }));

@@ -41,7 +41,31 @@ const ROLES_AUDIT_STRINGS: Record<string, Record<string, string>> = {
   bn: { Custom: "কাস্টম", Permission: "অনুমতি", Add: "যোগ করুন" },
 };
 
-const ROLES_DICT: Record<string, Record<string, string>> = mergeLocaleOverlays({ base: ROLES_TRANSLATIONS }, { overlays: [PEOPLE_TRANSLATIONS, ROLES_AUDIT_STRINGS] });
+const RELOAD_ACTION: Record<string, Record<string, string>> = {
+  es: { Reload: "Recargar" },
+  id: { Reload: "Muat ulang" },
+  de: { Reload: "Neu laden" },
+  "zh-CN": { Reload: "重新加载" },
+  "zh-TW": { Reload: "重新載入" },
+  "pt-BR": { Reload: "Recarregar" },
+  ru: { Reload: "Перезагрузить" },
+  fa: { Reload: "بارگیری دوباره" },
+  ar: { Reload: "إعادة التحميل" },
+  ja: { Reload: "再読み込み" },
+  ko: { Reload: "다시 불러오기" },
+  pl: { Reload: "Odśwież" },
+  hu: { Reload: "Újratöltés" },
+  fr: { Reload: "Recharger" },
+  uk: { Reload: "Перезавантажити" },
+  tr: { Reload: "Yeniden yükle" },
+  th: { Reload: "โหลดใหม่" },
+  it: { Reload: "Ricarica" },
+  hi: { Reload: "फिर से लोड करें" },
+  ur: { Reload: "دوبارہ لوڈ کریں" },
+  bn: { Reload: "আবার লোড করুন" },
+};
+
+const ROLES_DICT: Record<string, Record<string, string>> = mergeLocaleOverlays({ base: ROLES_TRANSLATIONS }, { overlays: [PEOPLE_TRANSLATIONS, ROLES_AUDIT_STRINGS, RELOAD_ACTION] });
 
 export const t = createDictionaryTranslator({ featureDictionary: ROLES_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
 

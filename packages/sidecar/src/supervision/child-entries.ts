@@ -3,6 +3,8 @@
  * Deliberate closes remain the host's responsibility; stale exits cannot clear a replacement.
  */
 
+const MAX_RECORDED_EXITS = 1024;
+
 /** How a site's child exited: the `code` and `signal` of Node's own child `exit` event. */
 interface ChildExit {
   code: number | null;
@@ -57,6 +59,10 @@ class ChildEntriesStore<E extends ChildEntry> implements ChildEntries<E> {
     if (this.live.get(key) !== entry) return;
     this.live.delete(key);
     this.exits.set(key, exit);
+    if (this.exits.size > MAX_RECORDED_EXITS) {
+      const oldest = this.exits.keys().next();
+      if (!oldest.done) this.exits.delete(oldest.value);
+    }
     this.deps.onUnexpectedExit({ key, exit, entry });
   }
 
@@ -98,7 +104,7 @@ class ChildEntriesStore<E extends ChildEntry> implements ChildEntries<E> {
     return this.live.size;
   }
 
-  /** Last unattended exit, or null. Restart and deliberate deletion clear this history. O(1). */
+  /** Recent unattended exit, or null. Restart and deliberate deletion clear this history. O(1). */
   lastExitOf({ key }: { key: string }, _optional: Record<string, never> = {}): ChildExit | null {
     return this.exits.get(key) ?? null;
   }

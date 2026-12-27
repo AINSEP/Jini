@@ -1,4 +1,6 @@
-import { isExif, malformed, orientationOnly } from './exif.js';
+import { malformed } from './errors.js';
+import { drop, isExif, scrubExif, trimmed, type Scrub } from './exif.js';
+import { assertIccProfile } from './icc.js';
 
 const APP0 = 0xe0;
 const APP1 = 0xe1;
@@ -36,8 +38,8 @@ function scanEnd(bytes: Buffer, start: number): number {
   }
 }
 
-function jpegOrientation(data: Buffer): Buffer | undefined {
-  const orientation = orientationOnly(data);
+function jpegExif(data: Buffer, scrub: Scrub): Buffer | undefined {
+  const orientation = scrubExif(data, scrub);
   if (!orientation) return undefined;
   const marker = Buffer.from([0xff, APP1, 0, 0]);
   marker.writeUInt16BE(orientation.length + 2, 2);
@@ -49,13 +51,17 @@ function keepSegment(marker: number, data: Buffer): boolean {
   if (marker === APP0) return data.toString('latin1', 0, 5) === 'JFIF\0';
   if (marker === APP2) return data.toString('latin1', 0, 12) === 'ICC_PROFILE\0';
   if (marker === APP14) return data.toString('latin1', 0, 5) === 'Adobe';
-  return marker < APP0 || marker > APP15;
+  if (marker >= APP0 && marker <= APP15) return false;
+  // Only JPEG coding markers have defined semantics outside the application range.
+  if (marker < 0xc0 || marker === 0xc8 || marker > 0xdf) return malformed();
+  return true;
 }
 
 /** A thumbnail is a second copy of the picture, maybe from before a crop, so only the header stays. */
-function jfifSegment(data: Buffer, segment: Buffer): Buffer {
+function jfifSegment(data: Buffer, segment: Buffer, scrub: Scrub): Buffer {
   if (data.length !== JFIF_HEADER + 3 * data[12]! * data[13]!) return malformed();
   if (data.length === JFIF_HEADER) return segment;
+  drop(scrub, 'JFIF thumbnail');
   return Buffer.concat([Buffer.from([0xff, APP0, 0, JFIF_HEADER + 2]), data.subarray(0, 12), Buffer.alloc(2)]);
 }
 
@@ -74,30 +80,69 @@ function jpegSegment(bytes: Buffer, start: number) {
   return { marker, data, end: marker === SOS ? scanEnd(bytes, end) : end };
 }
 
-function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: { exif: boolean }): Buffer | undefined {
+interface JpegMetadata {
+  exif: boolean;
+  profileCount: number;
+  profileParts: Map<number, Buffer>;
+}
+
+function rememberProfilePart(data: Buffer, metadata: JpegMetadata): void {
+  const index = data[12];
+  const total = data[13];
+  if (data.length < 15 || !index || !total || index > total) malformed();
+  if (metadata.profileCount && metadata.profileCount !== total) malformed();
+  if (metadata.profileParts.has(index)) malformed();
+  metadata.profileCount = total;
+  metadata.profileParts.set(index, data.subarray(14));
+}
+
+function assertJpegProfile(metadata: JpegMetadata): void {
+  const { profileCount, profileParts } = metadata;
+  if (!profileCount) return;
+  if (profileCount !== profileParts.size) malformed();
+  const parts = Array.from({ length: profileCount }, (_, index) => profileParts.get(index + 1) ?? malformed());
+  assertIccProfile(Buffer.concat(parts));
+}
+
+function dropSegment(marker: number, scrub: Scrub): undefined {
+  return drop(scrub, marker === COMMENT ? 'JPEG comment' : `JPEG APP${marker - APP0}`);
+}
+
+function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: JpegMetadata, scrub: Scrub): Buffer | undefined {
   if (marker === APP1 && isExif(data)) {
-    if (seen.exif) return malformed();
+    // Readers use the first EXIF block, so a later one is only leftover metadata.
+    if (seen.exif) return drop(scrub, 'second EXIF block');
     seen.exif = true;
-    return jpegOrientation(data);
+    return jpegExif(data, scrub);
   }
-  if (!keepSegment(marker, data)) return undefined;
-  if (marker === APP0) return jfifSegment(data, buffer);
+  if (!keepSegment(marker, data)) return dropSegment(marker, scrub);
+  if (marker === APP0) return jfifSegment(data, buffer, scrub);
+  if (marker === APP2) rememberProfilePart(data, seen);
   if (marker === APP14 && data.length !== ADOBE_LENGTH) return malformed();
   return buffer;
 }
 
-export function stripJpeg(bytes: Buffer): Buffer {
+function finishJpeg(endMarker: Buffer, scanned: boolean, chunks: Buffer[], seen: JpegMetadata): Buffer {
+  if (!scanned) return malformed();
+  assertJpegProfile(seen);
+  return Buffer.concat([...chunks, endMarker]);
+}
+
+export function stripJpeg(bytes: Buffer, scrub: Scrub): Buffer {
   const chunks = [bytes.subarray(0, 2)];
-  const seen = { exif: false };
+  const seen: JpegMetadata = { exif: false, profileCount: 0, profileParts: new Map() };
   let scanned = false;
+  let segments = 0;
   for (let start = 2; start < bytes.length;) {
+    segments += 1;
+    if (segments > 65_536) return malformed();
     const { marker, data, end } = jpegSegment(bytes, start);
     if (marker === EOI) {
-      if (!scanned || end !== bytes.length) return malformed();
-      return Buffer.concat([...chunks, bytes.subarray(start)]);
+      trimmed(scrub, bytes.length - end);
+      return finishJpeg(bytes.subarray(start, end), scanned, chunks, seen);
     }
     if (marker === SOS) scanned = true;
-    const segment = jpegOutputSegment(marker, data, bytes.subarray(start, end), seen);
+    const segment = jpegOutputSegment(marker, data, bytes.subarray(start, end), seen, scrub);
     if (segment) chunks.push(segment);
     start = end;
   }

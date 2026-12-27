@@ -24,7 +24,7 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  */
 import { markOwnedRouteAnswer } from '@jini-ai/core/contracts/server';
 import { createApiError, createApiErrorResponse } from '@jini-ai/protocol';
-import type { Principal, ToolDescriptor } from '@jini-ai/core';
+import { readAssistantApprovalCopy, type Principal, type ToolDescriptor } from '@jini-ai/core';
 import { nonEmptyString as nonBlankString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { compressedBodyError, jsonResponse, readJsonBody, readQuery, type ServerMiddleware } from '@jini-ai/core/contracts/server';
 import type { ToolExecutor } from "../tool-executor-types.js";
@@ -125,6 +125,7 @@ function parseExecutionRequest(body: unknown): Omit<ToolExecutionWireRequest, 'e
     run: { id: run.id },
     toolId: bodyRecord.value.toolId,
     input: bodyRecord.value.input,
+    assistantApproval: readAssistantApprovalCopy({ value: bodyRecord.value.assistantApproval }),
     ...(operationId === null ? {} : { operationId }),
     ...(bodyRecord.value.validateCommandInput === true ? { validateCommandInput: true } : {}),
     ...(bodyRecord.value.context === undefined ? {} : { context: bodyRecord.value.context }),

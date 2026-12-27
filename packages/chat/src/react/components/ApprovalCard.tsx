@@ -138,7 +138,8 @@ function BatchFields({ card, interactive, send, t }: Omit<Fields, 'card'> & { ca
         interactive={interactive} select={select} t={t} />)}
     </ul>
     <div className="jini-approval-actions">
-      <button type="button" disabled={!interactive} onClick={() => submit(true)}>{t('Approve all')}</button>
+      <button type="button" className={card.items.some(item => item.danger) ? 'jini-approval-danger' : undefined}
+        disabled={!interactive} onClick={() => submit(true)}>{t('Approve all')}</button>
       <button type="button" disabled={!interactive || draft.size !== card.items.length} onClick={() => submit(false)}>{t('Submit decisions')}</button>
     </div>
   </>;
@@ -151,7 +152,7 @@ function BatchItem({ item, decision, interactive, select, t }: {
   const title = itemTitle(item);
   return <li className="jini-approval-item">
     <div><span>{title}</span><ApprovalDetails item={item} t={t} /></div>
-    <button type="button" aria-label={t('Approve: {target}', { target: title })} aria-pressed={decision === 'allow'}
+    <button type="button" className={item.danger ? 'jini-approval-danger' : undefined} aria-label={t('Approve: {target}', { target: title })} aria-pressed={decision === 'allow'}
       disabled={!interactive} onClick={() => select(item.id, 'allow')}>{t('Approve')}</button>
     <button type="button" aria-label={t('Deny: {target}', { target: title })} aria-pressed={decision === 'deny'}
       disabled={!interactive} onClick={() => select(item.id, 'deny')}>{t('Deny')}</button>

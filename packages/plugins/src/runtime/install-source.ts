@@ -1,6 +1,6 @@
 import { ToolInputError, requireInputRecord } from '@jini-ai/core';
-import { CHAT_ATTACHMENT_REF_PATTERN } from '@jini-ai/core/contracts/headless/chat-attachment';
-import { type PluginInstallRequest, type InstallAttachmentReader, type InstallArchiveFiles } from '@jini-ai/core/contracts/headless/plugin-install-source';
+import { CHAT_ATTACHMENT_REF_PATTERN, type ChatAttachmentReadResult } from '@jini-ai/core/contracts/headless/chat-attachment';
+import type { PluginInstallRequest, InstallAttachmentReader, InstallArchiveFiles } from '@jini-ai/core/contracts/headless/plugin-install-source';
 
 export function readPluginInstallRequest(
   { input: rawInput, isAbsolutePath, absolutePathMessage }: { input: unknown; isAbsolutePath(required: { path: string }, optional?: Record<string, never>): boolean; absolutePathMessage: string },
@@ -24,19 +24,34 @@ export async function readPluginInstallArchive(
   const { request, ownerId, runId, maxBytes, files, messages } = required;
   if (request.attachmentRef) {
     const result = await optional.readAttachment?.({ ref: request.attachmentRef, ownerId, runId }, { maxBytes });
-    if (!result?.ok) throw new ToolInputError({ message: messages.attachmentUnavailable });
-    requireArchiveSize({ size: result.bytes.byteLength, maxBytes, tooLarge: messages.tooLarge });
-    return result.bytes;
+    return boundedAttachmentBytes(result, { maxBytes, tooLarge: messages.tooLarge, attachmentUnavailable: messages.attachmentUnavailable });
   }
   const sourcePath = request.path;
   if (sourcePath === undefined) throw new ToolInputError({ message: "Plugin ZIP source has no path." });
   let size: number;
-  try { size = (await files.stat({ path: sourcePath })).size; } catch { throw new ToolInputError({ message: messages.noReadableZip({ path: sourcePath }) }); }
+  try {
+    size = (await files.stat({ path: sourcePath })).size;
+  } catch (error) {
+    if (error instanceof ToolInputError) throw error;
+    throw new ToolInputError({ message: messages.noReadableZip({ path: sourcePath }) });
+  }
   requireArchiveSize({ size, maxBytes, tooLarge: messages.tooLarge });
   const bytes = await files.read({ path: sourcePath });
   // Re-check in case the local file grew between stat and read.
   requireArchiveSize({ size: bytes.byteLength, maxBytes, tooLarge: messages.tooLarge });
   return bytes;
+}
+
+function boundedAttachmentBytes(
+  result: ChatAttachmentReadResult | undefined,
+  { maxBytes, tooLarge, attachmentUnavailable }: { maxBytes: number; tooLarge: string; attachmentUnavailable: string },
+): Uint8Array {
+  if (result?.ok === false && result.refusal === "too-large") {
+    throw new ToolInputError({ message: tooLarge });
+  }
+  if (!result?.ok) throw new ToolInputError({ message: attachmentUnavailable });
+  requireArchiveSize({ size: result.bytes.byteLength, maxBytes, tooLarge });
+  return result.bytes;
 }
 
 function validateInstallLocation(

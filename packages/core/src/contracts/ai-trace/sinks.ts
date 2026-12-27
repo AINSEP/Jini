@@ -15,9 +15,12 @@ function narrowText({ message, label, keep }: { message: string; label: string; 
 
 /** The failure's facts, with its message only where error text is kept and never its stderr. */
 function narrowFailure({ failure, keep }: { failure: FailureRecord; keep: boolean }): FailureRecord {
-  const { vendorMessage, stderrTail: _tail, ...facts } = failure;
-  return keep && vendorMessage !== undefined
-    ? { ...facts, vendorMessage: keepTextStart({ text: vendorMessage, max: ERROR_TEXT_LIMIT }) } : facts;
+  const { vendorMessage, stderrTail: _tail, nativeEventText, ...facts } = failure;
+  return {
+    ...facts,
+    ...(keep && vendorMessage !== undefined && { vendorMessage: keepTextStart({ text: vendorMessage, max: ERROR_TEXT_LIMIT }) }),
+    ...(keep && nativeEventText !== undefined && { nativeEventText: keepTextStart({ text: nativeEventText, max: ERROR_TEXT_LIMIT }) }),
+  };
 }
 
 type RunError = NonNullable<Extract<AiTraceEvent, { kind: 'run_finished' }>['error']>;

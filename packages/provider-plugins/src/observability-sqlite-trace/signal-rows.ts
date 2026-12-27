@@ -121,7 +121,7 @@ const resourceSample: Build<ResourceSampleSignal> = (signal, settings) => [
     ...settings.tags, launch_id: settings.launchId,
     at: needed(whole(signal.at), 'at'), role: needed(textOf(settings)(signal.role), 'role'), pid: whole(signal.pid),
     rss: whole(signal.rss), heap_used: whole(signal.heapUsed), external: whole(signal.external),
-    array_buffers: whole(signal.arrayBuffers), cpu_cores: fraction(signal.cpuCores),
+    array_buffers: whole(signal.arrayBuffers), cpu_cores: fraction(signal.cpuCores), machine_load_1: fraction(signal.machineLoad1),
   }),
 ];
 

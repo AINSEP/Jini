@@ -118,6 +118,21 @@ it("edits the row with a nondefault model and does not submit again on Cancel", 
   expect(onSave).toHaveBeenCalledTimes(1);
 });
 
+it("defaults content changes on and saves the owner turning them off alongside existing grants", async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  const grants = { actions: [{ toolId: "post", input: { channel: "news", text: "Draft" } }] };
+  render(<RoutineForm row={{ ...row, grants }} onSave={onSave} onCancel={vi.fn()}
+    useSchedulePicker={useSchedulePicker} kit={routineFormKit()} locale="en" t={translateForm} desktopNoticeKey="Desktop notice" />);
+  const form = within(screen.getByRole("form", { name: "Edit" }));
+  const content = form.getByRole("checkbox", { name: "Allow approved scheduled actions to change their content without asking again" });
+  expect(content).toBeChecked();
+  await user.click(content);
+  expect(content).not.toBeChecked();
+  await user.click(form.getByRole("button", { name: "Save" }));
+  expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ grants: { ...grants, allowContentChanges: false } }));
+});
+
 function controllerPorts(list: RoutinesApi["list"]) {
   const api: RoutinesApi = { list, create: async () => { throw new Error("unexpected create"); }, update: async () => { throw new Error("unexpected update"); },
     remove: async () => { throw new Error("unexpected removal"); } };
@@ -517,4 +532,37 @@ it("ignores a confirm click that lands while the dialog is already closing", asy
   expect(thrown).toEqual([]);
   expect(controller.setEnabled).toHaveBeenCalledTimes(1);
   expect(controller.remove).not.toHaveBeenCalled();
+});
+
+it("loads the selected routine's own content setting when switching editors", async () => {
+  const user = userEvent.setup();
+  const second = { ...row, id: "other", name: "Report", grants: { allowContentChanges: false } };
+  const { props, controller } = routinesProps({ kind: "ready", routines: [row, second] });
+  render(<Routines {...props} />);
+  for (const name of ["Digest", "Report"]) {
+    await user.click(screen.getByRole("button", { name: `Routines: ${name}` }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  }
+  const form = within(screen.getByRole("form", { name: "Edit" }));
+  expect(form.getByRole("checkbox")).not.toBeChecked();
+  expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("Report");
+  await user.click(form.getByRole("button", { name: "Save" }));
+  expect(controller.save).toHaveBeenCalledWith({ row: second, draft: expect.not.objectContaining({ grants: expect.anything() }) });
+});
+
+it("keeps the new content setting open when the previous save finishes", async () => {
+  const user = userEvent.setup();
+  const { props, controller } = routinesProps({ kind: "ready", routines: [row] });
+  let finish!: (saved: boolean) => void;
+  controller.save.mockReturnValueOnce(new Promise<boolean>(resolve => { finish = resolve; }));
+  render(<Routines {...props} />);
+  await user.click(screen.getByRole("button", { name: "Routines: Digest" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await user.click(screen.getByRole("button", { name: "New routine" }));
+  const setting = within(screen.getByRole("form", { name: "New routine" })).getByRole("checkbox");
+  await user.click(setting);
+  await act(async () => finish(true));
+  expect(setting).toBeInTheDocument();
+  expect(setting).not.toBeChecked();
 });

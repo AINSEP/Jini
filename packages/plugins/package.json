@@ -240,7 +240,7 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "semver": "^7.6.2"
+    "semver": "^7.8.6"
   },
   "peerDependencies": {
     "kysely": "^0.29.6",

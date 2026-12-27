@@ -1,3 +1,4 @@
+import { runDesktopIpc } from '../../core/ipc-boundary.js';
 import { expect, it } from 'vitest';
 import { registerPreferenceIpc } from '../preferences/ipc.js';
 
@@ -30,4 +31,18 @@ it('keeps preference results and refusals intact and carries the store incident 
   await expect(invoke()).rejects.toThrow("Error invoking remote method 'write': Error: The preference could not be saved. Try changing it again. (error ERR-0001-0002-0003-0004)");
   expect(incidents).toEqual([failure]);
   expect(handlers.get('read')!(trusted)).toBe(3);
+});
+
+
+it('uses the host-approved refusal copy for a rejected invoke', async () => {
+  const refusal = new Error('Private diagnostic');
+  const record = () => { throw new Error('Refusals must not be recorded as incidents'); };
+  const promise = runDesktopIpc({
+    step: 'Save preference', message: 'Could not save the preference.',
+    work: async () => { throw refusal; },
+  }, { reporter: { record, describe: ({ error }) => {
+    expect(error).toBe(refusal);
+    return { kind: 'refusal', status: 409, error: { code: 'CONFLICT', message: 'The preference changed. Reload and retry.' } };
+  } } });
+  await expect(promise).rejects.toThrow(/^\[CONFLICT\] The preference changed\. Reload and retry\.$/);
 });

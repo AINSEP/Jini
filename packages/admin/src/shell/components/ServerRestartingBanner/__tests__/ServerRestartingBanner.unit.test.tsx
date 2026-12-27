@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ServerRestartingBanner } from "../ServerRestartingBanner.js";
 import { useServerConnectionBanner } from "../hooks/use-server-connection-status.hooks.js";
+import { subscribeToContentRefresh } from "../../../lib/content-refresh-bus.js";
+import { subscribeToSettingsRefresh } from "../../../lib/settings-refresh-bus.js";
 import type { ServerConnectionStatus } from "../../../../browser/server-reconnect.js";
 import type { ServerConnectionBannerText, ServerConnectionStatusPort } from "../hooks/use-server-connection-status.hooks.js";
 
@@ -43,4 +45,43 @@ describe("ServerRestartingBanner", () => {
     act(() => reconnect.set("online"));
     expect(screen.queryByRole("status")).toBeNull();
   });
+});
+
+it("refreshes mounted screen data once on recovery, even when a short outage is batched", () => {
+  const reconnect = fakeReconnect();
+  const refreshContent = vi.fn();
+  const refreshSettings = vi.fn();
+  const stopContent = subscribeToContentRefresh({ listener: refreshContent });
+  const stopSettings = subscribeToSettingsRefresh(refreshSettings);
+  const banner = render(<ServerRestartingBanner reconnect={reconnect} text={TEXT} useServerConnectionBannerHook={useServerConnectionBanner} />);
+  try {
+    act(() => reconnect.set("unreachable"));
+    expect(refreshContent).not.toHaveBeenCalled();
+    expect(refreshSettings).not.toHaveBeenCalled();
+
+    act(() => {
+      reconnect.set("online");
+      reconnect.set("online");
+    });
+    expect(refreshContent.mock.calls).toEqual([[null]]);
+    expect(refreshSettings.mock.calls).toEqual([[null]]);
+
+    act(() => {
+      reconnect.set("reconnecting");
+      reconnect.set("online");
+    });
+    expect(refreshContent.mock.calls).toEqual([[null], [null]]);
+    expect(refreshSettings.mock.calls).toEqual([[null], [null]]);
+
+    banner.unmount();
+    act(() => {
+      reconnect.set("unreachable");
+      reconnect.set("online");
+    });
+    expect(refreshContent).toHaveBeenCalledTimes(2);
+    expect(refreshSettings).toHaveBeenCalledTimes(2);
+  } finally {
+    stopContent();
+    stopSettings();
+  }
 });

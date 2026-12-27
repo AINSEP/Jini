@@ -10,3 +10,4 @@ export { createAsyncPdfSigning } from './signing-async.js';
 export { PdfSigningLibraryIdError } from './async-access.js';
 export type { AsyncPdfSigningStore, PdfSigningAudit, PdfSigningPublication, PdfSigningScope, PdfSigningSource } from './async-port.js';
 export type { AsyncPdfSigningService } from '../core/pdf-signing-service.js';
+export type { PdfSigningImageLimits } from '../workspace.js';

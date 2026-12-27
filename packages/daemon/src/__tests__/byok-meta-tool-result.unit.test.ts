@@ -75,6 +75,25 @@ test("BYOK keeps the existing image captions unchanged and appends structured co
   });
 });
 
+test("a delegated image error keeps the caption, sibling text and error details alongside structured data", () => {
+  const content = [
+    { type: "text", text: "Partial preview" },
+    { type: "image", mimeType: "image/png", data: "AAAA" },
+  ];
+  const evidence = {
+    structuredContent: { rows: 1 },
+    text: "One row was rendered.",
+    error: { code: "MISSING_SOURCE", message: "One source could not be read." },
+  };
+  const output = { content, ...evidence, isError: true, _meta: { display: "private" } };
+  const result = executionResult({ status: "completed", output });
+
+  assert.deepEqual(mapToolExecutionResult({ result, toolId: "render" }), {
+    content: [...content, { type: "text", text: JSON.stringify(evidence) }],
+    isError: true,
+  });
+});
+
 test.each([
   { statuses: [true, false], outcome: "partial_failure" },
   { statuses: [false, false], outcome: "error" },

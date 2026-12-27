@@ -209,7 +209,7 @@ function buildFetchInit(init: DaemonRequestInit, headers: Record<string, string>
 }
 
 /** A rejected `fetch()` (or a request init that could not be built) exits as `daemon-not-running`, carrying {@link surfaceFetchError}'s lines as diagnostics. */
-function exitForFetchFailure({ err, base }: { err: unknown; base: string }, structured: StructuredExitOptions): never {
+export function exitForFetchFailure({ err, base }: { err: unknown; base: string }, structured: StructuredExitOptions): never {
   const diagnostics: string[] = [];
   surfaceFetchError({ err, daemonUrl: base }, { write: ({ text }) => { diagnostics.push(text.trimEnd()); } });
   return exitWithStructuredError({ code: 'daemon-not-running', message: `Cannot reach daemon at ${sanitizeDaemonUrlForDisplay({ url: base })}` }, { data: { diagnostics }, ...structured });

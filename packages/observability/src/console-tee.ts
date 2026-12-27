@@ -1,8 +1,8 @@
 import { format } from "node:util";
 import { Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import type { ServerLogCorrelation } from "@jini-ai/core/contracts/site/platform-server-logs";
-import { CUT_MARKER, correlationOf, redactLogText } from "./log-buffer.js";
+import type { ServerLogMetadata } from "@jini-ai/core/contracts/site/platform-server-logs";
+import { CUT_MARKER, logMetadataOf, redactLogText, validateLogLimit } from "./log-buffer.js";
 
 /**
  * @file Formats console output once and redacts it before either the terminal or buffer sees it.
@@ -48,11 +48,28 @@ export interface RedactedOutputSinkOptional {
   readonly onFailure?: CaptureFailureReporter;
   /** Receives each emitted (already redacted and bounded) line before the parent sink does. */
   readonly retain?: RetainedOutputTail;
-  /** Characters of tail kept after a trim; defaults to 16 KiB. */
+  /** Formats an already redacted, bounded line (including its newline) for the retained tail.
+   * If it throws, `onFailure` hears the error and the tail keeps the redacted line. */
+  readonly formatTailLine?: (required: { line: string }) => string;
+  /** Characters of tail kept after a trim; defaults to 16 KiB.
+   * Use a nonnegative integer. Zero disables retention. */
   readonly tailKeepChars?: number;
 }
 
 const DEFAULT_TAIL_KEEP_CHARS = 16_384;
+
+function formatRetainedLine(
+  line: string,
+  formatTailLine: RedactedOutputSinkOptional["formatTailLine"],
+  onFailure: CaptureFailureReporter,
+): string {
+  try {
+    return formatTailLine?.({ line }) ?? line;
+  } catch (error) {
+    onFailure({ stage: "format", error });
+    return line;
+  }
+}
 
 function retainTail(
   { retain, line }: { retain: RetainedOutputTail; line: string },
@@ -76,8 +93,15 @@ function retainTail(
  */
 export function createRedactedOutputSink(
   { sink, redact }: { sink: Pick<Writable, "write">; redact: (required: { text: string }) => string },
-  { maxLineLength = 65_536, maxLength = 2_000, onFailure = ignoreFailure, onCut, retain, tailKeepChars = DEFAULT_TAIL_KEEP_CHARS }: RedactedOutputSinkOptional = {},
+  {
+    maxLineLength = 65_536, maxLength = 2_000, onFailure = ignoreFailure, onCut, retain,
+    tailKeepChars = DEFAULT_TAIL_KEEP_CHARS, formatTailLine,
+  }: RedactedOutputSinkOptional = {},
 ): Writable {
+  // Fractional windows can become slice(-0), which retains the entire string.
+  if (retain) validateLogLimit("tailKeepChars", tailKeepChars, 0);
+  // Clear stale output even if this child emits no lines.
+  if (retain && tailKeepChars === 0) retain.outputTail = "";
   const decoder = new StringDecoder("utf8");
   let pending = "";
   let oversized = false;
@@ -90,7 +114,9 @@ export function createRedactedOutputSink(
       if (long || oversized) onCut?.();
       const shown = long ? `${safe.slice(0, Math.max(0, maxLength - CUT_MARKER.length))}${CUT_MARKER}`.slice(0, maxLength) : safe;
       const line = `${shown}\n`;
-      if (retain) retainTail({ retain, line }, { tailKeepChars });
+      if (retain && tailKeepChars !== 0) {
+        retainTail({ retain, line: formatRetainedLine(line, formatTailLine, onFailure) }, { tailKeepChars });
+      }
       sink.write(line);
     }
     pending = "";
@@ -130,7 +156,7 @@ export interface ConsoleTeeBuffer {
   append(input: ConsoleTeeLine): unknown;
 }
 
-export interface ConsoleTeeLine extends ServerLogCorrelation {
+export interface ConsoleTeeLine extends ServerLogMetadata {
   readonly level: ConsoleTeeLevel;
   readonly source: string;
   readonly message: string;
@@ -156,8 +182,9 @@ export interface InstallConsoleTeeOptional {
    * Redactor failure never exposes raw text. */
   readonly redact?: (required: { text: string }, optional?: Record<string, never>) => string;
   /** The ids of whatever is running when a line is logged, asked once per line, so that the log can
-   * be narrowed to one error, run or trace. */
-  readonly correlate?: () => ServerLogCorrelation;
+   * be narrowed to one error, run or trace.
+   * Also accepts span, release and environment metadata. */
+  readonly correlate?: () => ServerLogMetadata;
   /** Hears each formatting, redaction or buffer failure; the console call is never interrupted by it. */
   readonly onFailure?: CaptureFailureReporter;
 }
@@ -166,10 +193,18 @@ export interface InstallConsoleTeeOptional {
 function correlated(
   { correlate, redact }: { readonly correlate: InstallConsoleTeeOptional["correlate"] | undefined } & Required<Pick<InstallConsoleTeeOptional, "redact">>,
   { onFailure = ignoreFailure }: { onFailure?: CaptureFailureReporter } = {},
-): ServerLogCorrelation {
+): ServerLogMetadata {
   if (!correlate) return {};
   try {
-    return correlationOf(correlate(), text => redact({ text }));
+    return logMetadataOf(correlate(), text => {
+      try {
+        return redact({ text });
+      } catch (error) {
+        // One unavailable field must not discard the other masked identifiers.
+        onFailure({ stage: "correlate", error });
+        return undefined;
+      }
+    });
   } catch (error) {
     onFailure({ stage: "correlate", error });
     return {};
@@ -215,8 +250,8 @@ export function installConsoleTee(required: InstallConsoleTeeRequired, optional:
         onFailure({ stage: "format", error });
       }
       original.call(target, message);
-      const ids = correlated({ correlate: optional.correlate, redact }, { onFailure });
-      safeAppend({ buffer: required.buffer, line: { level: LEVEL_BY_METHOD[method], source, message, ...ids } }, { onFailure });
+      const metadata = correlated({ correlate: optional.correlate, redact }, { onFailure });
+      safeAppend({ buffer: required.buffer, line: { level: LEVEL_BY_METHOD[method], source, message, ...metadata } }, { onFailure });
     };
   }
   return () => {

@@ -6,7 +6,7 @@ import type { RoutinesT } from "./Routines.js";
 
 /**
  * @file Create/edit form for one routine. Why: schedule editing is the picker's job (injected, so the
- * form never owns timezone or minute logic); this file only gathers name, prompt, agent and model and
+ * form never owns timezone or minute logic); this file gathers the editable settings and
  * hands one draft to `onSave`. A blank agent or model means "use the default" (null), not an empty string.
  */
 const blankToNull = (value: string): string | null => (value.trim() === "" ? null : value.trim());
@@ -32,9 +32,12 @@ export function RoutineForm({ row, onSave, onCancel, useSchedulePicker, useRouti
 }, _optional: { timezone?: string } = {}): ReactElement {
   const timezone = _optional.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { name, setName, prompt, setPrompt, agent, setAgent, model, setModel, schedule, setSchedule } = useRoutineFieldsHook({ row, timezone });
+  const initialContentSetting = row?.grants?.allowContentChanges ?? true;
+  const [allowContentChanges, setAllowContentChanges] = useState(initialContentSetting);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ name: name.trim(), prompt, schedule, agentId: blankToNull(agent), model: blankToNull(model) });
+    const grants = allowContentChanges === initialContentSetting ? {} : { grants: { ...row?.grants, allowContentChanges } };
+    onSave({ name: name.trim(), prompt, schedule, agentId: blankToNull(agent), model: blankToNull(model), ...grants });
   };
   const label = (key: Parameters<RoutinesT>[0]["key"]) => t({ locale, key });
   return (
@@ -46,6 +49,9 @@ export function RoutineForm({ row, onSave, onCancel, useSchedulePicker, useRouti
       <div><span>{label("Schedule")}</span>
         <kit.RecurringSchedulePicker value={schedule} onChange={(next) => setSchedule(next)} useRecurringSchedulePicker={useSchedulePicker} allowOnceAndCron />
       </div>
+      <label><input type="checkbox" checked={allowContentChanges} onChange={(event) => setAllowContentChanges(event.target.checked)} />
+        {label("Allow approved scheduled actions to change their content without asking again")}
+      </label>
       <p className="routine-form__note">{label(desktopNoticeKey)}</p>
       <button type="submit">{label("Save")}</button>
       <button type="button" onClick={onCancel}>{label("Cancel")}</button>

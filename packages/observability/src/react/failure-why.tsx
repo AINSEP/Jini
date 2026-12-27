@@ -3,16 +3,16 @@
 import type { FailureFacts, FailureReason } from '@jini-ai/core/contracts/observability';
 import { formatTime } from './model.js';
 import { ReportActions } from './report-actions.js';
-import { reportOf } from './report.js';
+import { failureCount, reportOf } from './report.js';
 import type { Context } from './row-list.js';
 
 /** One name that had failures, as every list that counts them knows it. */
 export interface FailingName {
   readonly name: string;
   readonly kind: string;
-  readonly runs: number;
+  readonly runs?: number;
   readonly failed: number;
-  readonly failure: FailureFacts;
+  readonly failure: Partial<FailureFacts>;
 }
 
 const STILL = 'Still happening: the latest one failed.';
@@ -20,16 +20,17 @@ const RECOVERED = 'Not happening now: one succeeded after the last failure.';
 
 export function FailureWhy({ context, subject }: { context: Context; subject: FailingName }) {
   const { translate } = context.slots;
-  const { failed, runs, failure } = subject;
+  const { failed, failure } = subject;
+  const { lastFailedAt, stillFailing, reasons = [] } = failure;
   return (
     <div className="jini-obs-why">
-      <p className={failure.stillFailing ? 'jini-obs-still' : 'jini-obs-recovered'}>{translate(failure.stillFailing ? STILL : RECOVERED)}</p>
+      {stillFailing === undefined ? null : <p className={stillFailing ? 'jini-obs-still' : 'jini-obs-recovered'}>{translate(stillFailing ? STILL : RECOVERED)}</p>}
       <dl className="jini-obs-facts">
-        <div><dt>{translate('Failed')}</dt><dd>{`${failed} ${translate('of')} ${runs}`}</dd></div>
-        <div><dt>{translate('Last failed')}</dt><dd>{formatTime({ at: failure.lastFailedAt, locale: context.locale })}</dd></div>
+        <div><dt>{translate('Failed')}</dt><dd>{failureCount(subject, translate)}</dd></div>
+        {lastFailedAt === undefined ? null : <div><dt>{translate('Last failed')}</dt><dd>{formatTime({ at: lastFailedAt, locale: context.locale })}</dd></div>}
         {failure.appVersion === undefined ? null : <div><dt>{translate('Version')}</dt><dd>{failure.appVersion}</dd></div>}
       </dl>
-      <Reasons context={context} failed={failed} reasons={failure.reasons} />
+      <Reasons context={context} failed={failed} reasons={reasons} />
       <ReportActions context={context} report={reportOf({ subject, appVersion: context.scope.appVersion, translate })} />
     </div>
   );

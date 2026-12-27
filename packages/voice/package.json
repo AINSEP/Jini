@@ -23,6 +23,7 @@
       "./macos": "node",
       "./macos/speech-helper.swift": "node",
       "./providers/deepgram": "node",
+      "./providers/openai": "node",
       "./providers/elevenlabs": "node",
       "./android": "universal",
       "./ios": "universal",
@@ -100,6 +101,11 @@
       "default": "./dist/macos/index.js"
     },
     "./macos/speech-helper.swift": "./dist/macos/speech-helper.swift",
+    "./providers/openai": {
+      "types": "./dist/providers/openai.d.ts",
+      "import": "./dist/providers/openai.js",
+      "default": "./dist/providers/openai.js"
+    },
     "./providers/deepgram": {
       "types": "./dist/providers/deepgram.d.ts",
       "import": "./dist/providers/deepgram.js",

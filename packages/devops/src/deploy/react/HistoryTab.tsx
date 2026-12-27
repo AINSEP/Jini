@@ -40,7 +40,7 @@ function historyStatus(run: HistoryTabRun): string {
 function HistoryRun({ run, text }: { run: HistoryTabRun; text: (key: string) => string }) {
   const href = historyUrl(run.url);
   return (
-    <li>
+    <li style={{ overflowWrap: "anywhere" }}>
       <h3>{run.projectName}</h3>
       <p>{run.target} · {text(historyStatus(run))}</p>
       <p><time dateTime={run.publishedAt}>{run.publishedAt}</time> · {text(run.triggeredBy === "agent_tool" ? "Agent" : "Admin")}</p>

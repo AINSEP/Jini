@@ -108,11 +108,12 @@ function fixture({ approvals, supported = true, serverErrors = {}, projectServer
     now += ms;
     for (const [callback, when] of timers) if (when <= now) { timers.delete(callback); callback(); }
   }
-  async function start({ chatId = 'first', model = 'model-a', resume = false, derived = false } = {}) {
+  async function start({ chatId = 'first', model = 'model-a', resume = false, explicit = false, unidentified = false } = {}) {
     const { run } = await lifecycle.start({ contextRef: chatId });
     const session = 'native-' + chatId;
     await executor.run({ runId: run.id, agentId: 'claude', cwd: site, prompt: 'hello' }, {
-      ...(derived ? {} : { warmChat: { workspaceId: 'site', principalId: 'owner', siteName: 'My Site', chatId } }),
+      ...(explicit ? { liveChat: { workspaceId: 'site', principalId: 'owner', chatId } } : {}),
+      ...(!explicit && !unidentified ? { warmChat: { workspaceId: 'site', principalId: 'owner', siteName: 'My Site', chatId } } : {}),
       filesystemRoot: site, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: !!projectServers },
       model, ...(resume ? { resumeSessionId: session } : { newSessionId: session }),
     });
@@ -445,19 +446,26 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     expect(f.children).toHaveLength(1);
   });
 
-  it('reuses and closes a local CLI when only the host session id identifies the conversation', async () => {
+  it('reuses and closes a local CLI when the host supplies an explicit chat identity', async () => {
     const f = fixture({ live: true });
-    const first = await f.start({ derived: true });
+    const first = await f.start({ explicit: true });
     const process = f.children[0]!;
     await f.finish({ runId: first, process });
 
-    const second = await f.start({ derived: true, resume: true });
+    const second = await f.start({ explicit: true, resume: true });
     expect(f.children).toHaveLength(1);
     await f.finish({ runId: second, process });
 
     await f.executor.closeLiveChats!({ shutdown: true });
     expect(f.stop).toHaveBeenCalledTimes(1);
     expect(f.holds.size).toBe(0);
+  });
+
+  it('does not reuse a live process for a session with no chat identity', async () => {
+    const f = fixture({ live: true });
+    await f.start({ unidentified: true });
+    await f.start({ unidentified: true, resume: true });
+    expect(f.children).toHaveLength(2);
   });
 
   it('binds owner turns queued behind an answer one at a time with Always on, each on the same child', async () => {

@@ -40,6 +40,8 @@ export interface AiCapturedText {
 
 /** Token counters; `null` means the provider did not report that counter, not zero. */
 export interface AiTokenUsage {
+  /** Provider-reported total. Its accounting can include tokens outside the input/output counters. */
+  readonly totalTokens?: number;
   readonly inputTokens: number | null;
   readonly outputTokens: number | null;
   readonly cacheReadTokens: number | null;
@@ -106,6 +108,8 @@ export interface AiTraceToolCall {
   /** Canonical bridge identity and its verified CLI echo reference. */
   readonly bridgeToolUseId?: string;
   readonly delegatedToolUseId?: string;
+  /** Native child-thread identities and states observed on this tool result. */
+  readonly childThreads?: readonly { readonly threadId: string; readonly status?: string }[];
   readonly turnId: string;
   readonly name: string;
   readonly input: AiCapturedText | null;

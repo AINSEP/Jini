@@ -159,20 +159,27 @@ async function expectProcessStopped(pid: number) {
   }
 }
 
-test.skipIf(process.platform === 'win32')('cleans up descendants with closed pipes after a clean exit', async () => {
-  const result = await run(`
+test.skipIf(process.platform === 'win32').each([0, 3])('cleans up descendants with closed pipes after exit %i', async exitCode => {
+  let output = '';
+  const execution = run(`
     const { spawn } = require('node:child_process');
     const script = "const { closeSync } = require('node:fs'); closeSync(1); closeSync(2); setInterval(() => {}, 500)";
     const child = spawn(process.execPath, ['-e', script], { stdio: 'inherit' });
     child.unref();
     console.log(child.pid);
-  `);
-  const pid = Number(result.trim());
-  expect(pid).toBeGreaterThan(0);
+    process.exitCode = ${exitCode};
+  `, { output: part => { output += part; } });
   try {
+    if (exitCode === 0) await expect(execution).resolves.toBe('');
+    else await expect(execution).rejects.toMatchObject({ reason: 'refused' });
+    const pid = Number(output.trim());
+    expect(pid).toBeGreaterThan(0);
     await expectProcessStopped(pid);
   } finally {
     // Clean up the fixture even if the regression leaves it running.
-    try { process.kill(pid, 'SIGKILL'); } catch { /* Already gone. */ }
+    const pid = Number(output.trim());
+    if (pid > 0) {
+      try { process.kill(pid, 'SIGKILL'); } catch { /* Already gone. */ }
+    }
   }
 });

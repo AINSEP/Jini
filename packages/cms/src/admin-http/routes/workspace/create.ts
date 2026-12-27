@@ -42,7 +42,7 @@ export const workspaceCreateRoute = defineJsonRoute<unknown, { id: string }, Wor
       await authorizeWorkspaceManage({ authorize });
       const fields = parseWorkspaceCreateBody({ rawBody: input });
       try {
-        const { id } = await createWorkspace({ deps: { idGen: deps.idGen, clock: deps.clock, repo: deps.workspaceRepo, outbox: deps.outbox }, input: fields });
+        const { id } = await createWorkspace({ deps: { idGen: deps.idGen, clock: deps.clock, repo: deps.workspaceRepo, outbox: deps.workspaceLifecycleEvents?.outbox ?? deps.outbox, transaction: deps.workspaceLifecycleEvents?.transaction }, input: fields });
         await deps.flushOutbox();
         return ok({ value: { id } });
       } catch (error) {

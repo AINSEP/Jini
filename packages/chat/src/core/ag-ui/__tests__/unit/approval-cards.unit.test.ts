@@ -32,6 +32,23 @@ function registryFixture() {
     schedule: () => () => {}, onAbandon: vi.fn() });
 }
 
+it('audits an accepted choice once using the authenticated actor and registry clock', () => {
+  const registry = registryFixture();
+  const record = vi.fn();
+  const audit = { actorId: 'person', record };
+  const input = { threadId: ids.threadId, parentRunId: ids.runId, runId: 'resumed', state: null,
+    tools: [], context: [], messages: [], forwardedProps: {},
+    resume: [{ interruptId: choice.id, status: 'resolved', payload: { kind: 'choice', value: 'today' } }] };
+  expect(registry.parkCard({ ...pause, card: choice })).toBe(true);
+  expect(registry.claimCard({ input, ownerKey: 'other' }, { audit })).toBeUndefined();
+  expect(registry.claimCard({ input, ownerKey: owner.ownerKey }, { audit })).toBeDefined();
+  expect(registry.claimCard({ input, ownerKey: owner.ownerKey }, { audit })).toBeUndefined();
+  expect(record).toHaveBeenCalledExactlyOnceWith({
+    cardId: choice.id, threadId: ids.threadId, parentRunId: ids.runId, actorId: 'person', answeredAtMs: 10,
+    decision: { kind: 'choice', value: 'today' },
+  });
+});
+
 function sessionFixture(card: ApprovalCardRequest, options: Pick<AgUiConfirmationSessionPorts, 'requestApprovalCardReopen' | 'onApprovalCardExpired'> = {}) {
   const resume = vi.fn(async (_required: { input: unknown }) => true);
   const cancel = vi.fn(async (_required: { input: unknown }) => {});

@@ -188,9 +188,10 @@ export function mapPublishOutcomeToToolResult(
   _options = {},
 ): { result: unknown; outcome: SurfaceEmission } {
   const state = !outcome.ok ? "failure" : outcome.ok === "partial" ? "partial" : "success";
-  const message = !outcome.ok ? outcome.message : [
+  const messages = !outcome.ok ? [outcome.message] : [
     outcome.ok === "partial" ? outcome.message : `Published live at ${outcome.url}.`, outcome.consentWarning, outcome.formsWarning?.message,
-  ].filter(Boolean).join(" ");
+  ];
+  const message = messages.concat(outcome.notes ?? []).filter(Boolean).join(" ");
   return {
     result: publishOutcomeToolResult({ outcome }),
     outcome: { channel: "mcp-ui", payload: { resource: buildPublishOutcomeResource({
@@ -205,6 +206,11 @@ export function mapPublishOutcomeToToolResult(
  * @complexity O(1); no ports, I/O or rendering.
  */
 export function publishOutcomeToolResult({ outcome }: { outcome: StaticPublishOutcome }, _options = {}): unknown {
+  const result = publishOutcomeFields(outcome);
+  return outcome.notes === undefined ? result : { ...result, notes: outcome.notes };
+}
+
+function publishOutcomeFields(outcome: StaticPublishOutcome) {
   if (!outcome.ok) return { published: false, cancelled: false, code: outcome.code, message: outcome.message,
     ...(outcome.credentialSetup ? { credentialSetup: outcome.credentialSetup } : {}) };
   return {

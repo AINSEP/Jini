@@ -51,8 +51,8 @@ import { RoleDeleteDialog, PolicyDeleteDialog, PermissionRemoveDialog } from "./
  * `RolesSection` and `PoliciesSection` are untouched; `RolesTab`/`PoliciesTab` below are thin
  * wrappers holding the prop assembly that used to sit inline in `Roles`'s JSX. Three things stay
  * on the SHELL rather than moving into a panel, each for a stated reason: the page header, the
- * `rowError` banner (set by both sections — `useWiredRoles` keeps one `rowSavingId`/`rowError`
- * pair for roles and policies alike), and both delete dialogs (a confirm dialog is an overlay over
+ * `rowError` banner (set by both sections — `useWiredRoles` keeps one `rowError`
+ * for roles and policies alike), and both delete dialogs (a confirm dialog is an overlay over
  * the whole page, and its pending state is shell state).
  */
 
@@ -78,6 +78,11 @@ export interface RolesProps {
  *  hand-maintained mirror of a thirty-field controller that would drift the first time the hook
  *  grows a field. */
 type RolesController = ReturnType<RolesProps["useRolesHook"]>;
+
+function savingIdFor(id: string | undefined | null, fallback: string | null, isSaving?: (id: string) => boolean): string | null {
+  if (!isSaving) return fallback;
+  return id && isSaving(id) ? id : null;
+}
 
 /**
  * The "Roles" tab panel — `RolesSection` with the five controller fields it needs, assembled here
@@ -108,7 +113,7 @@ function RolesTab({ controller, roles }: { controller: RolesController; roles: A
         setDraftName: c.setEditingRoleName,
         startRename: c.startEditRole,
         saveRename: c.onSaveRole,
-        savingId: c.rowSavingId,
+        savingId: savingIdFor(c.editingRoleId, c.rowSavingId, c.isRoleSaving),
         requestDelete: c.setPendingRoleDelete,
       }}
       t={c.t}
@@ -143,6 +148,7 @@ function PoliciesTab({ controller, policies }: { controller: RolesController; po
         startRename: c.startEditPolicy,
         saveRename: c.onSavePolicy,
         savingId: c.rowSavingId,
+        isSaving: c.isPolicySaving,
         requestDelete: c.setPendingPolicyDelete,
       }}
       permission={{
@@ -156,6 +162,7 @@ function PoliciesTab({ controller, policies }: { controller: RolesController; po
         rows: c.permissionRows,
         loading: c.permissionsLoading,
         removingId: c.removingPermissionId,
+        isRemoving: c.isPermissionRemoving,
         requestRemove: c.setPendingPermissionRemove,
       }}
       t={c.t}
@@ -189,6 +196,7 @@ export function Roles({ tabId, useRolesHook, goToTab, usersHref }: RolesProps) {
     policies,
     error,
     rowError,
+    onReloadConflict,
     rowSavingId,
     pendingRoleDelete,
     setPendingRoleDelete,
@@ -225,9 +233,9 @@ export function Roles({ tabId, useRolesHook, goToTab, usersHref }: RolesProps) {
         </div>
       </div>
       {/* The row-error banner stays on the SHELL, above the tab strip: `rowError` is set by BOTH
-          sections' row actions (`useWiredRoles` keeps one `rowSavingId`/`rowError` pair for roles
+          sections' row actions (`useWiredRoles` keeps one `rowError` for roles
           and policies alike), so it does not belong to either panel. */}
-      {rowError ? <div className="jini-notice jini-notice-error">{rowError}</div> : null}
+      {rowError ? <RolesRowError message={rowError} reload={onReloadConflict} reloadLabel={t({ key: "Reload" })} /> : null}
 
       <TabBar
         ariaLabel={t({ key: "Roles & Permissions" })}
@@ -241,7 +249,7 @@ export function Roles({ tabId, useRolesHook, goToTab, usersHref }: RolesProps) {
       <RoleDeleteDialog
         pendingRoleDelete={pendingRoleDelete}
         setPendingRoleDelete={setPendingRoleDelete}
-        rowSavingId={rowSavingId}
+        rowSavingId={savingIdFor(pendingRoleDelete?.id, rowSavingId, controller.isRoleSaving)}
         t={t}
         locale={locale}
         onDeleteRole={onDeleteRole}
@@ -249,7 +257,7 @@ export function Roles({ tabId, useRolesHook, goToTab, usersHref }: RolesProps) {
       <PolicyDeleteDialog
         pendingPolicyDelete={pendingPolicyDelete}
         setPendingPolicyDelete={setPendingPolicyDelete}
-        rowSavingId={rowSavingId}
+        rowSavingId={savingIdFor(pendingPolicyDelete?.id, rowSavingId, controller.isPolicySaving)}
         t={t}
         locale={locale}
         onDeletePolicy={onDeletePolicy}
@@ -257,11 +265,20 @@ export function Roles({ tabId, useRolesHook, goToTab, usersHref }: RolesProps) {
       <PermissionRemoveDialog
         pendingPermissionRemove={pendingPermissionRemove}
         setPendingPermissionRemove={setPendingPermissionRemove}
-        removingPermissionId={removingPermissionId}
+        removingPermissionId={savingIdFor(pendingPermissionRemove?.row.id, removingPermissionId, controller.isPermissionRemoving)}
         onConfirmRemovePermission={onConfirmRemovePermission}
         t={t}
         locale={locale}
       />
+    </div>
+  );
+}
+
+function RolesRowError({ message, reload, reloadLabel }: { message: string; reload?: (() => void) | undefined; reloadLabel: string }) {
+  return (
+    <div className="jini-notice jini-notice-error" role="alert">
+      {message}
+      {reload ? <button type="button" onClick={reload}>{reloadLabel}</button> : null}
     </div>
   );
 }

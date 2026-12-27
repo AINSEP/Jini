@@ -31,6 +31,8 @@ interface ChatFabProps {
    * clicks; see `useFabPosition`'s `avoidRightPx` doc for the full history.
    */
   avoidRightPx: number;
+  /** Width in pixels reserved for the shell rail. */
+  avoidLeftPx?: number | undefined;
   /**
    * Where the dragged FAB position lives in `localStorage`. Host-owned (the hook takes it as a
    * required option); changing it would silently reset every saved position.
@@ -124,6 +126,7 @@ export function ChatFab({
   label = "assistant",
   avoidBottomPx,
   avoidRightPx,
+  avoidLeftPx,
   positionStorageKey,
   ref,
   useFab = useFabPosition,
@@ -133,7 +136,7 @@ export function ChatFab({
   useFabPageReserveHook = useFabPageReserve,
 }: ChatFabProps) {
   useFabPageReserveHook({ enabled: reserveSpace });
-  const fab = useFab({ dockOpen: open, avoidBottomPx, avoidRightPx, storageKey: positionStorageKey });
+  const fab = useFab({ dockOpen: open, avoidBottomPx, avoidRightPx, avoidLeftPx, storageKey: positionStorageKey });
   const actionLabel = fabActionLabel({ locale, action: open ? "close" : "open", label });
 
   return (

@@ -1,9 +1,12 @@
 import { matchesOptions } from './question.js';
 import type { AskChoicePendingStore, AskChoiceQuestion } from './types.js';
 
+const MAX_PENDING_TICKETS = 1024;
+
 /** Optional in-memory adapter. Use one instance for all callbacks belonging to the same host.
  * IDs must be unpredictable and unique; the caller owns their generation and the ticket lifetime.
- * Expired tickets are swept on mint; redeem consumes even a mismatched or expired ticket.
+ * Mint sweeps expired tickets and evicts the oldest ticket at capacity. Redeem consumes
+ * even a mismatched or expired ticket.
  */
 export function createAskChoiceAnswerTicketStore({ now, newTicketId, ttlMs }: {
   now: (args: Record<string, never>) => number;
@@ -20,6 +23,9 @@ export function createAskChoiceAnswerTicketStore({ now, newTicketId, ttlMs }: {
       if (!ticket || pending.has(ticket)) throw new Error('Ticket ID must be non-empty and unique');
       // Snapshot the displayed options so caller mutation cannot change what this ticket authorizes.
       pending.set(ticket, { principalId, expiresAtMs: nowMs + ttlMs, question: structuredClone(question) });
+      if (pending.size > MAX_PENDING_TICKETS) {
+        pending.delete(pending.keys().next().value!);
+      }
       return ticket;
     },
     redeem({ ticket, principalId, params }) {

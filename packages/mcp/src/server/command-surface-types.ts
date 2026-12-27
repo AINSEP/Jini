@@ -5,6 +5,7 @@ import type { BoundCommandCall } from './tools/delegated-tool.js';
 
 export interface ToolCatalogSearchResponse {
   readonly hits: ReadonlyArray<ToolCatalogProvenance & {
+    readonly parentToolId?: string;
     readonly readOnly?: boolean;
     readonly sideEffects?: string;
     readonly unavailableReason?: string;
@@ -23,7 +24,17 @@ export type ToolCatalogHit = ToolCatalogSearchResponse['hits'][number];
 type CatalogRead<T> = T | null | undefined | Promise<T | null | undefined>;
 export type ToolCatalogDescriptor = Pick<ToolDescriptor, 'id' | 'description' | 'purpose' | 'readOnly' | 'inputSchema' | 'inputExample' | 'usageNotes' | 'keywords' | 'unavailableReason'> & ToolCatalogProvenance & {
   readonly sideEffects?: NonNullable<ToolDescriptor['sideEffects']> | 'unknown';
+  readonly parentCall?: { readonly toolId: string; readonly input: NonNullable<ToolDescriptor['inputExample']> };
 };
+
+/** An independently ranked member whose example selects it using its parent's input contract. */
+export interface CommandCatalogMember {
+  readonly id: string;
+  readonly parentToolId: string;
+  readonly description: string;
+  readonly usageNotes?: string;
+  readonly parentInput: NonNullable<ToolDescriptor['inputExample']>;
+}
 
 /** Catalog reads shared by command hosts and discovery tools. */
 export interface ToolCatalogBinding {
@@ -98,8 +109,11 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   /** The registry snapshot supplies commands to every caller. App bindings validate examples before advertising tools.
    * Commands do not need an example to be advertised. */
   readonly commands: readonly SurfaceCommand[] | LiveCommands;
-  /** Optional ranking adapter. The registry supplies the command contract. */
-  readonly catalog?: ToolCatalogBinding;
+  /** Optional ranking adapter. The registry supplies the command contract, including for members.
+   * Member IDs can appear in search results; only this explicit lookup can identify them as members. */
+  readonly catalog?: ToolCatalogBinding & {
+    readonly describeMember?: (required: { id: string; context: Ctx }) => CatalogRead<CommandCatalogMember>;
+  };
   /** Scoring engine for the built-in command index (used when `catalog` is absent). The shared
    * ranker still owns tokenizing, stopwords, phrase bonus and tie order; defaults to BM25F. */
   readonly searchEngine?: ToolSearchEngine;

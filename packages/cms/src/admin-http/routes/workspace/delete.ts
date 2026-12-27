@@ -29,10 +29,8 @@ export function deleteWorkspaceFailure({ error }: { error: unknown }, _optional:
  *
  * The route's `:workspaceId` check narrows every addressable target to `deps.workspaceId`, so over
  * HTTP this always takes the BOUND_WORKSPACE refusal in v1, and the not-bound path below has no live
- * caller until a second workspace becomes addressable. It passes `deps.workspaceId` to the domain
- * delete exactly as the original inline handler did (behaviour kept identical); whether that should
- * be `targetWorkspaceId` once a second workspace is addressable is an owner decision, not settled
- * here. Throws the domain's typed errors for the caller's `deleteWorkspaceFailure` to map.
+ * caller until a second workspace becomes addressable. The same target must pass the bound guard
+ * and identify the row for the transaction. Throws the domain's typed errors for the caller's `deleteWorkspaceFailure` to map.
  *
  * @throws RouteRefusalError 409 BOUND_WORKSPACE for the bound workspace; Error without a transaction port.
  * @complexity O(1) plus `deleteWorkspace`'s own O(workspaces) roster check.
@@ -49,11 +47,11 @@ export async function deleteWorkspaceUnlessBound(
     });
   }
 
-  const transaction = deps.workspaceRepo.transaction;
+  const transaction = deps.workspaceLifecycleEvents?.transaction ?? deps.workspaceRepo.transaction?.bind(deps.workspaceRepo);
   if (!transaction) throw new Error('workspace deletion requires a transaction port');
   await deleteWorkspace({
-    deps: { repo: deps.workspaceRepo, transaction: transaction.bind(deps.workspaceRepo) },
-    input: { id: deps.workspaceId },
+    deps: { repo: deps.workspaceRepo, transaction, lifecycleEvents: deps.workspaceLifecycleEvents },
+    input: { id: targetWorkspaceId },
   });
 }
 

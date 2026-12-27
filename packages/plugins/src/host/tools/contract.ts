@@ -1,3 +1,4 @@
+import type { PluginMaturity } from '@jini-ai/core/contracts/site/lifecycle-host-tools';
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { AgentToolDefinition, HumanConfirmer, LegacyToolAuthorizeFn, ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolMetadataById, AccessApprovalResource } from '@jini-ai/core';
 import type { Clock } from '@jini-ai/core/primitives';
@@ -27,6 +28,7 @@ export interface InstalledPluginRevision {
   readonly pluginId: string;
   readonly version?: OptionalValue<string>;
   readonly archiveDigest: string;
+  readonly maturity?: PluginMaturity | undefined;
   /** @agent-note Supply skill names only because these values are serialized in the public list response. */
   readonly skills: readonly {
   readonly name: string }[];
@@ -123,6 +125,7 @@ export interface PluginLifecycleToolsPort {
   summary?: OptionalValue<string>;
   description?: OptionalValue<string>;
   enabled: boolean;
+  maturity?: PluginMaturity | undefined;
   keywords: readonly string[];
   skills: readonly never[];
   mcpServerIds: readonly string[] } }): {

@@ -1,6 +1,6 @@
 export { requiredTokens, themeTokens, type ThemeToken, type ThemeTokenGroup } from './contract.js';
 export { accentInk, defaultAppearance, defaultTheme, isAccent, isMode, maxImportedThemes, modes,
-  type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type ColorMode, type FontChoice, type ImportedTheme, type ThemeCard } from './appearance.js';
+  type AppearancePatch, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type ColorMode, type FontChoice, type ImportedTheme, type ThemeCard } from './appearance.js';
 export { maxThemeCssBytes, splitThemeCss, validateThemeCss, type ThemeCssOptions, type Validation } from './css.js';
 export { isThemeFont, isThemeFontPath, isWoff2, maxManifestBytes, maxPackageFontBytes, maxPackageFonts, maxPackageTotalFontBytes,
   type PackageManifest, type PackageResult, type Preview, type Scheme, type Swatch, type ThemeFont } from './manifest.js';

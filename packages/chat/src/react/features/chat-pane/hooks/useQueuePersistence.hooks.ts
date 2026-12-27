@@ -5,7 +5,7 @@ import { deliveredQueueEntries, readQueue, reconcileRestoredQueueIds, removeDeli
 export function pendingNames(state: PaneState) {
   const pending = new Map<string, string[]>();
   for (const [controller, id] of state.queuedUploadOwnersRef.current) {
-    const names = state.activeUploadsRef.current.get(controller) ?? [];
+    const names = state.activeUploadsRef.current.get(controller)?.names ?? [];
     pending.set(id, [...(pending.get(id) ?? []), ...names]);
   }
   return pending;

@@ -130,7 +130,7 @@ function evidenceOf(context: ReadContext, row: SqliteTraceRow): Evidence {
   // `details` arrived with `resource_samples`, as `code` did.
   const details = context.tables.has('resource_samples') ? 'details' : 'NULL AS details';
   const [stored] = context.query(`SELECT stack, level, span_id, ${details},
-    CASE WHEN operation = 'run.failure' AND json_valid(attributes) THEN json_remove(attributes, '$.vendorMessage', '$.stderrTail')
+    CASE WHEN operation = 'run.failure' AND json_valid(attributes) THEN json_remove(attributes, '$.vendorMessage', '$.stderrTail', '$.nativeEventText', '$.nativeThreadId')
       ELSE attributes END AS attributes FROM errors
     WHERE app = ? AND scenario = ? AND "commit" = ? AND error_id = ?`,
     [String(row.app), String(row.scenario), String(row.commit), String(row.error_id)]);

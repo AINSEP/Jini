@@ -34,6 +34,16 @@ export const toolMetadata = {
     search: { keywords: "warning limits threshold sensitivity loop busy processor memory freezes settings" },
     approval: { class: "edit", confirmation: "direct" },
   },
+  observability_read_failure_recording: {
+    search: { keywords: "local failure recording privacy setting status" },
+    approval: { class: "read", confirmation: "direct" },
+  },
+  observability_change_failure_recording: {
+    title: "Change local failure recording",
+    summary: "Turns saving local failure records on or off.",
+    search: { keywords: "enable disable local failure recording privacy setting" },
+    approval: { class: "edit", confirmation: "direct" },
+  },
   observability_read_examples: {
     search: { keywords: "examples occurrences samples of a request or query" },
     approval: { class: "read", confirmation: "direct" },

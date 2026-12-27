@@ -12,6 +12,7 @@ export interface LibraryApiClient {
   trashMedia(required: { id: string }, optional?: Record<string, never>): Promise<{ media: AdminMedia }>;
   readDocumentText(target: { id: string }): Promise<{ text: string; truncated: boolean }>;
   mediaOriginalUrl(required: { id: string }, optional?: Record<string, never>): string;
+  mediaPdfPreviewUrl?: NonNullable<LibraryPort["documentPdfPreviewUrl"]>;
   me(): Promise<{ effectivePermissions?: string[] }>;
   listUsers(): Promise<{ users: ReadonlyArray<{ principalId: string; username: string }> }>;
 }
@@ -25,6 +26,7 @@ export type LibraryFetch = (required: { url: string; init: RequestInit }, option
  * plain fakes; `defaultLibraryPort` below wires the real ones.
  */
 export function createApiLibraryPort({ client, fetchFn }: { client: LibraryApiClient; fetchFn: LibraryFetch }): LibraryPort {
+  const documentPdfPreviewUrl = client.mediaPdfPreviewUrl?.bind(client);
   return {
     listDocuments: () => client.listDocuments(),
     uploadDocument: (input, _optional = {}) => client.uploadDocument(input),
@@ -32,6 +34,7 @@ export function createApiLibraryPort({ client, fetchFn }: { client: LibraryApiCl
     trashDocument: ({ id }, _optional = {}) => client.trashMedia({ id }),
     readDocumentText: (target, _optional = {}) => client.readDocumentText(target),
     documentDownloadUrl: ({ id }, _optional = {}) => client.mediaOriginalUrl({ id }),
+    ...(documentPdfPreviewUrl ? { documentPdfPreviewUrl } : {}),
     fetchDocumentBlob: async ({ id }, _optional = {}) => {
       const res = await fetchFn({ url: client.mediaOriginalUrl({ id }), init: { credentials: "same-origin" } });
       if (!res.ok) throw new Error(`download failed (${res.status})`);

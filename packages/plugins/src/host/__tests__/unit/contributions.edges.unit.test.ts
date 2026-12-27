@@ -74,6 +74,26 @@ describe('renderPluginWidgetFragments', () => {
     expect(fragments.other).toBe('<b>survived</b>');
   });
 
+  it('reports validation failure and preserves a valid sibling fragment', async () => {
+    const registry = createPluginContributionRegistry({});
+    const error = new Error('fragment validation failed');
+    const onError = vi.fn();
+    registry.replace({ contributions: sealed('sample', {
+      hello: () => '<b>first</b>', other: () => '<b>second</b>',
+    }) });
+
+    const fragments = await renderPluginWidgetFragments({
+      ...base(registry), names: ['hello', 'other'],
+      validateHtml: ({ html }) => {
+        if (html === '<b>first</b>') throw error;
+        return html.toUpperCase();
+      },
+    }, { onError });
+
+    expect({ ...fragments }).toEqual({ hello: '', other: '<B>SECOND</B>' });
+    expect(onError).toHaveBeenCalledExactlyOnceWith({ pluginId: 'sample', widgetName: 'hello', error }, {});
+  });
+
   it.each([0, -1, 1.5, Number.NaN])('refuses an invalid timeout (%s) before rendering anything', async (timeoutMs) => {
     await expect(renderPluginWidgetFragments(base(), { timeoutMs })).rejects.toThrow(new RangeError('invalid widget timeout'));
   });

@@ -102,8 +102,12 @@ export function createRetentionRunner(
       scheduledPass();
     },
     async stop() {
-      if (timer) required.scheduler.clearInterval(timer.handle);
-      await queue.stop();
+      // Stop admitting passes and relinquish the interval before calling the host scheduler.
+      const draining = queue.stop();
+      const interval = timer;
+      timer = undefined;
+      if (interval) required.scheduler.clearInterval(interval.handle);
+      await draining;
     },
   };
 }

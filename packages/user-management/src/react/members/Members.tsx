@@ -1,3 +1,4 @@
+import { RosterLoadFailure } from "../RosterLoadFailure.js";
 import { RowMenu, ConfirmDialog } from "../kit.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
@@ -248,7 +249,7 @@ export function Members(props: MembersProps) {
   const controller = props.useMembersHook({ port, translate: injectedTranslate, ...(queryScope === undefined ? {} : { queryScope }) }, { refresh });
   const { members, error, t } = controller;
 
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <RosterLoadFailure title={t("Members")} detail={error} retry={controller.listRetry} t={t} />;
   if (!members) return <div className="notice">{t("Loading members…")}</div>;
 
   // Member ids are stable and unique, so they disambiguate one row's menu from another's — same

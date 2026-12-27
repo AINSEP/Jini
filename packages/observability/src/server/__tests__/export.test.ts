@@ -321,7 +321,13 @@ describe('export', () => {
     pipeline.apply(on());
     for (let i = 0; i < 3; i += 1) pipeline.offer({ ...pipeline.base(), kind: 'metric', name: 'jobs', type: 'counter', value: 1, unit: '1' });
     pipeline.apply({ ...on(), enabled: false });
-    expect(pipeline.status()).toEqual([expect.objectContaining({ dropped: 3, enabled: false })]);
+    expect(pipeline.status()).toEqual([expect.objectContaining({
+      dropped: 3, enabled: false,
+      dropFailure: expect.objectContaining({
+        lastFailedAt: expect.any(Number), stillFailing: true,
+        reasons: [{ text: 'Export settings changed before delivery.', count: 3, lastAt: expect.any(Number) }],
+      }),
+    })]);
   });
 
   it('on close waits for the batch being sent, then sends the rest, and ignores a replaced exporter', async () => {
@@ -412,6 +418,17 @@ describe('export', () => {
     }]);
     expect(JSON.stringify(status)).not.toContain('telemetry.example.test');
   });
+});
+
+it('keeps native desktop crash metadata local even when export is enabled', async () => {
+  const sent: ExportedRecord[] = [];
+  const subject = setup(async batch => { sent.push(...batch); }, on(), { errorText: 'redacted' });
+  subject.crash()?.({ at: 1, role: 'desktop-native', appVersion: null, errorType: 'Error', errorCode: null,
+    traceId: null, message: null, stack: null });
+  subject.crash()?.({ at: 2, role: 'main', appVersion: null, errorType: 'TypeError', errorCode: null,
+    traceId: null, message: null, stack: null });
+  await subject.server.close();
+  expect(sent).toEqual([expect.objectContaining({ type: 'TypeError' })]);
 });
 
 it('exports an imported crash with its saved stack intact', async () => {

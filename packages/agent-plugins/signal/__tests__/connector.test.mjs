@@ -21,6 +21,7 @@ function fixture(responses, clock = Date.now) {
       requests.push({ url, init });
       const response = responses.shift();
       assert.ok(response, 'Unexpected request');
+      if (response instanceof Error) throw response;
       return Response.json(response.body, { status: response.status ?? 200 });
     },
   });
@@ -95,4 +96,10 @@ test('requires a host approval grant and reports provider delivery outcomes', as
   assert.deepEqual(await connector.deliver(args), { kind: 'uncertain' });
   assert.deepEqual(await connector.deliver({ ...args, peer: { chatId: peer, userId: aci } }), { kind: 'permanent-failure' });
   assert.equal(requests.length, 4);
+});
+
+test('reports the class of a send failure without its text', async () => {
+  const { connector } = fixture([new TypeError('connection reset')]);
+  assert.deepEqual(await connector.deliver({ peer: { chatId: peer, userId: peer }, text: 'hello' }),
+    { kind: 'uncertain', errorClass: 'TypeError' });
 });

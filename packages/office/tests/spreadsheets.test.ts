@@ -281,8 +281,8 @@ it('appends only rows whose key columns are new, and adds nothing when the batch
   const caller = { runId: 'spreadsheet-test', signal: new AbortController().signal };
   await add.execute({ revision: 1, values: [['Ada ', 1, 'kept']] }, caller);
   const values = [['Ada', 1, 'other'], ['Ada', 2, 'new'], [' Ada', 2, 'repeat']];
-  expect(await add.execute({ revision: 2, values, keyColumns: ['A', 'B'] }, caller)).toMatchObject({ revision: 3, skippedRows: [1, 3] });
-  expect(await add.execute({ revision: 3, values, keyColumns: ['A', 'B'] }, caller)).toMatchObject({ revision: 3, skippedRows: [1, 2, 3] });
+  expect(await add.execute({ revision: 2, values, keyColumns: ['A', 'B'] }, caller)).toMatchObject({ revision: 3, skippedRows: [1, 3], skippedCount: 2 });
+  expect(await add.execute({ revision: 3, values, keyColumns: ['A', 'B'] }, caller)).toMatchObject({ revision: 3, skippedRows: [1, 2, 3], skippedCount: 3 });
   await expect(add.execute({ revision: 3, values: [['Sam', 1], ['', 2]], keyColumns: ['A'] }, caller))
     .rejects.toMatchObject({ code: 'invalid-data', message: 'Row 2 needs a plain value in every key column.' });
   expect((await workbooks.open({ ref })).workbook.worksheets[0]!.rows).toBe(2);

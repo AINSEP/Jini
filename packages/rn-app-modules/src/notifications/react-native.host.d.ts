@@ -30,7 +30,7 @@ declare module 'react-native' {
     testID?: string;
   }>;
 
-  export const Switch: ComponentType<{ value: boolean; onValueChange?: ((value: boolean) => void) | undefined; disabled?: boolean; testID?: string }>;
+  export const Switch: ComponentType<{ value: boolean; accessibilityLabel?: string; onValueChange?: ((value: boolean) => void) | undefined; disabled?: boolean; testID?: string }>;
 
   export const ActivityIndicator: ComponentType<{ size?: 'small' | 'large'; color?: string; testID?: string }>;
 

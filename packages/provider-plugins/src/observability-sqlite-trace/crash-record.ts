@@ -2,7 +2,7 @@
  * @file One saved crash, as it waits on disk for the next launch: built already redacted, and read
  * back only when every field has the expected shape.
  */
-import type { ErrorLocation, FatalCrashReport } from '@jini-ai/core/contracts/observability-module';
+import { LOCAL_NATIVE_DESKTOP_CRASH_ROLE, type ErrorLocation, type FatalCrashReport } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceTags } from './contract.js';
 import { crashFacts, type TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
@@ -81,11 +81,13 @@ function crashIds({ report, settings }: { report: FatalCrashReport; settings: Cr
 }
 
 function launchFacts({ crash, settings, text }: { crash: FatalCrashReport['crash']; settings: CrashSettings; text: Text }) {
-  const launchId = crash.launchId ?? settings.launch?.launchId ?? null;
+  // A native report discovered on disk belongs to an unknown earlier process.
+  const launch = crash.role === LOCAL_NATIVE_DESKTOP_CRASH_ROLE ? undefined : settings.launch;
+  const launchId = crash.launchId ?? launch?.launchId ?? null;
   return {
     // A launch id joins rows, so it is checked rather than masked.
     launchId: launchId !== null && LAUNCH_ID.test(launchId) ? launchId : null,
-    appVersion: text(crash.appVersion ?? settings.launch?.appVersion, 64),
+    appVersion: text(crash.appVersion ?? launch?.appVersion, 64),
   };
 }
 

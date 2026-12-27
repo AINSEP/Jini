@@ -15,7 +15,7 @@ function blankRowFormState(): RowFormState {
  * two-field provider's draft stays savable as one piece.
  * @complexity O(1).
  */
-export function rowFormStateAfterSave(current: RowFormState, sent: Readonly<Record<string, string>>): RowFormState {
+export function rowFormStateAfterSave(current: RowFormState, sent: Readonly<Record<string, string | null>>): RowFormState {
   return current.values === sent ? blankRowFormState() : { ...blankRowFormState(), values: current.values };
 }
 
@@ -35,12 +35,12 @@ export function patchRow(
 export function setField(
     { providerId, fieldName, value, targets, deps, locale, setFormStates }: Pick<Parameters<typeof usePublishCredentials>[0], "locale" | "targets" | "deps"> & {
   setFormStates: Dispatch<SetStateAction<Record<AdminPublishCredentialProviderId, RowFormState>>>;
-} & { providerId: AdminPublishCredentialProviderId; fieldName: string; value: string },
+} & { providerId: AdminPublishCredentialProviderId; fieldName: string; value: string | null },
     _options = {},
   ) {
     const spec = targets?.find(target => target.id === providerId)?.credential;
     const secret = fieldName === spec?.tokenField || spec?.fields.some(field => field.name === fieldName && field.secret);
-    patchRow({ setFormStates, providerId, patch: (current) => ({ ...current, values: { ...current.values, [fieldName]: value }, ...(secret ? { error: deps.credentialDraftError({ value }, { locale }) } : {}) }) });
+    patchRow({ setFormStates, providerId, patch: (current) => ({ ...current, values: { ...current.values, [fieldName]: value }, ...(secret ? { error: deps.credentialDraftError({ value: value ?? "" }, { locale }) } : {}) }) });
   }
 
 export function rows({ credentials, targets, formStates, selections }: Pick<Parameters<typeof usePublishCredentials>[0], "targets"> & {

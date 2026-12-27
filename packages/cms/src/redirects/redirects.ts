@@ -428,6 +428,14 @@ const NON_STATUS_UPDATABLE_FIELDS = [
   "override",
 ] as const satisfies readonly (keyof UpdatableRedirectFields)[];
 
+function hasRedirectPatch(input: UpdateRedirectInput): boolean {
+  return input.status !== undefined || NON_STATUS_UPDATABLE_FIELDS.some((key) => input[key] !== undefined);
+}
+
+function matchesRedirectFields(fields: UpdatableRedirectFields, existing: RedirectRecord): boolean {
+  return fields.status === existing.status && NON_STATUS_UPDATABLE_FIELDS.every((key) => fields[key] === existing[key]);
+}
+
 /**
  * Whether this update does nothing but switch the rule OFF (t91 review F2, coordinator ruling
  * 2026-09-16). The admin Redirects screen's on/off toggle PATCHes `status` alone, and a legacy rule
@@ -534,7 +542,7 @@ export async function updateRedirect(required: UpdateRedirectRequired, _optional
   // The restore runs outside the lock: `deps.restore` opens its own Trash transaction and guards it
   // with the Trash row's own version check. Publish never reaches it (it is never a pure restore).
   if (outcome.trashed) return restoreTrashedRedirect({ deps, input, existing: outcome.existing });
-  await enqueueMutatedEvent(deps, outcome.record, "updated");
+  if (outcome.changed) await enqueueMutatedEvent(deps, outcome.record, "updated");
   return { record: outcome.record };
 }
 
@@ -553,7 +561,7 @@ const CHANGED_DURING_WRITE = "This redirect changed while it was being published
 async function updateUnderWriteLock(
   { deps, input }: { deps: RedirectsWriteDeps; input: UpdateRedirectInput },
   _optional: Record<string, never> = {},
-): Promise<{ trashed: true; existing: RedirectRecord } | { trashed: false; record: RedirectRecord }> {
+): Promise<{ trashed: true; existing: RedirectRecord } | { trashed: false; record: RedirectRecord; changed: boolean }> {
   const existing = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
   if (!existing) throw new RedirectNotFoundError(`redirect '${input.id}' was not found`);
   if (input.expectedVersion !== undefined && existing.version !== input.expectedVersion) {
@@ -563,6 +571,7 @@ async function updateUnderWriteLock(
   const inTrash = await deps.isInTrash({ workspaceId: input.workspaceId, id: input.id });
   if (inTrash) return { trashed: true, existing };
 
+  if (!hasRedirectPatch(input)) return { trashed: false, record: existing, changed: false };
   const fields = resolveUpdateFields(input, existing);
   // Every field check a create runs, against the merged update; a disable-only update skips it as
   // one decision and keeps the existing target as-is.
@@ -570,13 +579,17 @@ async function updateUnderWriteLock(
     ? existing.toTarget
     : await validateWriteFields({ deps, workspaceId: input.workspaceId, fields }, { excludeId: existing.id, status: fields.status });
 
+  const validated = { ...fields, toTarget: finalTarget };
+  if (matchesRedirectFields(validated, existing)) {
+    return { trashed: false, record: existing, changed: false };
+  }
   const now = clockNowIso({ clock: deps.clock });
   const version = existing.version + 1;
-  const record: RedirectRecord = { ...existing, ...fields, toTarget: finalTarget, updatedAt: now, version };
+  const record: RedirectRecord = { ...existing, ...validated, updatedAt: now, version };
   await requireWildcardCapacity({ deps, record, existingId: existing.id });
   // Joins the transaction opened by `updateRedirect`, so no nested lock is taken.
   await insertRedirectAndRevision({ db: deps.db, record, revision: redirectRevision({ record, input, tombstoned: false }) });
-  return { trashed: false, record };
+  return { trashed: false, record, changed: true };
 }
 
 export interface TombstoneRedirectRequired {

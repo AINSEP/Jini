@@ -70,7 +70,18 @@ interface BuiltAssetOptions {
   openCompressed?: (encoding: AssetEncoding) => Promise<FileHandle | undefined>;
 }
 
+interface BuiltFileOptions {
+  /** Basename from the build manifest. */
+  name: string;
+  /** Exact content-hash token in the basename, as reported by the build. */
+  contentHash?: string;
+  /** Opens a host-admitted precompressed copy. The response owns the returned handle. */
+  openCompressed?: BuiltAssetOptions['openCompressed'];
+}
+
 interface FileResponseOptions {
+  /** Opt in with a manifest basename and, when present, its exact content hash. */
+  builtFile?: BuiltFileOptions;
   /** Opt in only when serving built static files. */
   builtAsset?: BuiltAssetOptions;
   invalidRange?: 'ignore' | 'reject';
@@ -126,14 +137,35 @@ async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOp
   return preferences.identity === 0 ? null : undefined;
 }
 
+function builtAssetOptions({ builtAsset, builtFile }: FileResponseOptions): BuiltAssetOptions | undefined {
+  if (builtAsset || !builtFile) return builtAsset;
+  const { name, contentHash, openCompressed } = builtFile;
+  return {
+    contentHashed: manifestHashedName(name, contentHash),
+    ...(openCompressed && { openCompressed }),
+  };
+}
+
+function manifestHashedName(name: string, contentHash: string | undefined): boolean {
+  if (/\.html?$/iu.test(name) || !contentHash || !/^[\w-]{8,128}$/u.test(contentHash)) return false;
+  const boundary = name.lastIndexOf('.');
+  const stem = name.slice(0, boundary);
+  return boundary > 0 && (stem.endsWith(`-${contentHash}`) || stem.endsWith(`.${contentHash}`));
+}
+
+function varyAcceptEncoding(response: ServerResponse): string {
+  const vary = String(response.getHeader('vary') ?? '');
+  if (vary.split(',').some(value => ['*', 'accept-encoding'].includes(value.trim().toLowerCase()))) return vary;
+  return vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding';
+}
+
 function assetHeaders(input: FileResponseInput, asset: BuiltAssetOptions | undefined): Record<string, string> {
   if (!asset) return {};
   const html = /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*$)/iu.test(input.contentType.trim());
-  const vary = input.response.getHeader('vary');
   const cache = asset.contentHashed && !html ? 'private, max-age=31536000, immutable' : 'no-store';
   return {
     'cache-control': cache,
-    ...(asset.openCompressed && { vary: vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding' }),
+    ...(asset.openCompressed && { vary: varyAcceptEncoding(input.response) }),
   };
 }
 
@@ -154,15 +186,16 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
   if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
     throw new TypeError('Invalid file disposition');
   }
-  const compressed = await openCompressedAsset(request, options.builtAsset, signal);
+  const asset = builtAssetOptions(options);
+  const compressed = await openCompressedAsset(request, asset, signal);
   if (compressed === null) {
     signal.throwIfAborted();
-    response.writeHead(406, { ...assetHeaders(input, options.builtAsset), 'cache-control': 'no-store', 'content-length': 0 }).end();
+    response.writeHead(406, { ...assetHeaders(input, asset), 'cache-control': 'no-store', 'content-length': 0 }).end();
     return;
   }
   try {
     const selected = compressed ? { ...input, file: compressed.file, admittedByteLength: undefined } : input;
-    const headers = assetHeaders(input, options.builtAsset);
+    const headers = assetHeaders(input, asset);
     if (compressed) headers['content-encoding'] = compressed.encoding;
     await respondWithFile(selected, options, headers, signal);
   } finally {
@@ -190,7 +223,7 @@ async function respondWithFile(
   if (range.kind === 'unsatisfiable') {
     const refusalHeaders = Object.fromEntries(Object.entries(options.rangeRefusalHeaders ?? headers)
       .map(([name, value]) => [name.toLowerCase(), value]));
-    if (options.builtAsset && !options.rangeRefusalHeaders) refusalHeaders['cache-control'] = 'no-store';
+    if ((options.builtAsset || options.builtFile) && !options.rangeRefusalHeaders) refusalHeaders['cache-control'] = 'no-store';
     response.writeHead(416, { ...refusalHeaders, 'content-range': `bytes */${size}`, 'content-length': 0 }).end();
     return;
   }

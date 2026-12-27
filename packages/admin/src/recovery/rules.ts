@@ -1,3 +1,4 @@
+import { distinguishRowActionNames, rowActionName } from "../core/row-action-name.js";
 import type { AdminDegradedBanner, AdminRestorePoint, DatabaseContextEnvelope } from "../core/index.js";
 import { t } from "./recovery-i18n.js";
 
@@ -158,5 +159,16 @@ export function parseDeepLinkEnvelope({ raw }: { raw: string }, _options: Record
  * @complexity O(1).
  */
 export function restoreButtonAccessibleName({ locale, point, viewerTimeZone }: { locale: string; point: Pick<AdminRestorePoint, "createdAt">; viewerTimeZone: string }, _options: Record<string, never> = {}): string {
-  return `${t({ locale: locale, key: "Restore…" })} ${formatTimestamp({ iso: point.createdAt }, { viewerTimeZone })}`;
+  return rowActionName({
+    action: t({ locale, key: "Restore…" }),
+    rowLabel: formatTimestamp({ iso: point.createdAt }, { viewerTimeZone }),
+  });
+}
+
+
+/** Names correspond to the displayed point order, including points captured in the same minute. */
+export function restoreButtonAccessibleNames(
+  { locale, points, viewerTimeZone }: { locale: string; points: readonly Pick<AdminRestorePoint, "createdAt">[]; viewerTimeZone: string },
+): string[] {
+  return distinguishRowActionNames(points.map((point) => restoreButtonAccessibleName({ locale, point, viewerTimeZone })));
 }

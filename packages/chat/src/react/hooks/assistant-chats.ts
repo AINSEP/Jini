@@ -12,6 +12,7 @@ import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClien
 import { useForkFromMessage } from "./fork-from-message.js";
 import { createChatQueueMemory } from "../features/chat-pane/hooks/queue-memory.js";
 import { createAssistantSaveAttempts, type SaveWithRetry } from './assistant-chat-save-attempts.js';
+import { forgetRemembered, resolveRememberedConversation, summarizeFlushOutcomes } from './assistant-chat-decisions.js';
 
 const logger = createConsoleLogger({ prefix: "chat" });
 
@@ -28,69 +29,6 @@ export function createAssistantChatsClient({ ports }: { ports: AssistantChatsCli
     useAssistantChats: ({ port }: { port: AssistantChatsPort }, options: UseAssistantChatsOptions = {}) => useAssistantChats({ port, ports, saveWithRetry: attempts.saveWithRetry }, options),
   };
 }
-
-/**
- * Decides what a settled batch of message-save outcomes means for `flush`'s bookkeeping: which
- * write keys (`messageWriteKey`) should be released back to `written` for a future delta to retry, and whether a
- * fresh conversation-list read is warranted. Pulled out of `flush`'s `Promise.all(...).then(...)`
- * continuation (2026-08-06, complexity pass) so this decision is directly assertable with a plain
- * array of outcomes — no port, no timers, no React state.
- *
- * `shouldRefresh` composes the original `if (some saved) … else if (isConversationStillActive &&
- * some missing) …` as one OR: the "saved" branch fires unconditionally, so ORing it with the
- * "missing" branch (itself gated on `isConversationStillActive`) reproduces the original
- * if/else-if exactly — the else-if only ever mattered when the first condition was already false.
- *
- * @param isConversationStillActive - `activeIdRef.current === conversationId` at the moment the
- *   batch settled — a `"missing"` outcome only warrants a refresh while the pane this write
- *   belonged to is still the one on screen; see `flush`'s own call site for why.
- */
-function summarizeFlushOutcomes(
-  results: readonly { message: ChatMessage; outcome: SaveOutcome }[],
-  isConversationStillActive: boolean,
-): { idsToRelease: string[]; shouldRefresh: boolean } {
-  const idsToRelease = results
-    .filter((result) => result.outcome === "exhausted" || result.outcome === "missing")
-    .map((result) => messageWriteKey({ message: result.message }, {}));
-  const shouldRefresh =
-    results.some((result) => result.outcome === "saved") ||
-    (isConversationStillActive && results.some((result) => result.outcome === "missing"));
-  return { idsToRelease, shouldRefresh };
-}
-
-/**
- * What the mount-time list read says about the conversation this browser last had open.
- *
- * - `"restore"` — it is still in this caller's list: land on it.
- * - `"forget"` — the list loaded and it is not there (deleted, or not this caller's): clear the
- *   remembered id so the next load does not keep chasing it, and stay on today's empty new chat.
- * - `"keep"` — nothing was remembered, or the list itself failed. A failed read says nothing
- *   about whether the conversation still exists, so a network blip must not erase the memory.
- *
- * @complexity Time O(n) in the number of listed conversations; space O(1).
- */
-function resolveRememberedConversation(
-  { remembered, conversations, listFailed }: {
-    remembered: string | null;
-    conversations: readonly AssistantConversation[];
-    listFailed: boolean;
-  },
-): "restore" | "forget" | "keep" {
-  if (remembered === null || listFailed) return "keep";
-  return conversations.some((conversation) => conversation.id === remembered) ? "restore" : "forget";
-}
-
-/**
- * Clears `store` only while it still holds `remembered`. A chat the operator opened while the list
- * read was in flight has already been written over it, and must not be forgotten in its place.
- * @complexity Time/space: O(1).
- */
-function forgetRemembered(store: LastConversationStore, remembered: string | null): void {
-  if (store.read() === remembered) store.clear();
-}
-
-
-
 
   /**
    * @param port every call this hook makes off its own island. Injected rather than imported so a
@@ -675,10 +613,12 @@ function describeSave(ports: AssistantChatsClientPorts, outcome: SaveOutcome, er
   const failure = error as { message?: unknown; code?: unknown } | undefined;
   const status = ports.statusOf({ error }, {});
   const fallback = status === undefined ? "CHAT_SAVE_FAILED" : `HTTP_${status}`;
+  const reason = typeof failure?.message === "string" ? failure.message : "";
   return {
     outcome,
-    reason: typeof failure?.message === "string" && failure.message ? failure.message : "The message could not be saved.",
+    reason: reason || "The message could not be saved.",
     code: typeof failure?.code === "string" ? failure.code : fallback,
+    ...(reason ? {} : { reasonUnavailable: true as const }),
   };
 }
 
@@ -686,6 +626,7 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
   /** Writes that last failed, so a repeat of one is not reported as stored. */
   const failuresRef = useRef<Map<string, MessageSaveResult>>(new Map());
   // A ref keeps the save's identity stable when the host passes a new callback each render.
+  const latestWrites = useRef(new Map<string, symbol>());
   const reportRef = useRef(onMessageSave);
   reportRef.current = onMessageSave;
   const saveTrackedMessage = useCallback(({ conversationId, message }: { conversationId: string; message: ChatMessage }, _optional = {}): Promise<MessageSaveResult> => {
@@ -694,6 +635,9 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
     const key = messageWriteKey({ message }, {});
     const existing = pending.get(key);
     if (existing) return existing;
+    const noticeKey = JSON.stringify([conversationId, message.id]);
+    const token = Symbol();
+    latestWrites.current.set(noticeKey, token);
     const isDisposed = () => disposedRef.current;
     const write = (async () => {
       await runStubPendingRef.current.get(conversationId)?.get(key);
@@ -704,7 +648,9 @@ function useTrackedAssistantMessageSave({ messagePendingRef, disposedRef, runStu
       if (result.outcome === "saved") failuresRef.current.delete(failureKey);
       else failuresRef.current.set(failureKey, result);
       try {
-        reportRef.current?.({ conversationId, messageId: message.id, result });
+        const superseded = latestWrites.current.get(noticeKey) !== token;
+        if (!superseded) latestWrites.current.delete(noticeKey);
+        reportRef.current?.({ conversationId, messageId: message.id, result, ...(superseded ? { superseded: true as const } : {}) });
       } catch (error) {
         logger.warn({ message: "CHAT_SAVE_REPORT_FAILED: onMessageSave threw." }, { error });
       }

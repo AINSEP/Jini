@@ -64,15 +64,27 @@ async function manifestOffenders({ name, root }: { name: string; root: string })
     .flatMap(field => Object.keys(manifest[field] ?? {}).filter(dependency => VENDOR.test(dependency)).map(dependency => `${name}/package.json ${field}: ${dependency}`));
 }
 
-async function sourceOffenders({ root }: { root: string }): Promise<string[]> {
-  const offenders: string[] = [];
-  for (const file of await sourceFiles(path.join(root, 'src')).catch(() => [])) {
-    // Every file is parsed: no raw-text pre-filter (Codex fix-lane MED), since an escaped literal
-    // (`'lang\u0066use'`) names a vendor without containing its name verbatim.
-    const text = await readFile(file, 'utf8');
-    for (const specifier of moduleSpecifiers({ text, fileName: file })) if (VENDOR.test(specifier)) offenders.push(`${path.relative(packagesRoot, file)}: ${specifier}`);
+type SourceText = { text: string; fileName: string };
+
+async function collectSourceProblems(files: readonly string[], check: (source: SourceText) => string[]): Promise<string[]> {
+  const problems: string[] = [];
+  // Overlap filesystem reads without loading the entire workspace into memory.
+  const batchSize = 32;
+  for (let start = 0; start < files.length; start += batchSize) {
+    const batch = files.slice(start, start + batchSize);
+    const sources = await Promise.all(batch.map(async fileName => ({ fileName, text: await readFile(fileName, 'utf8') })));
+    for (const source of sources) problems.push(...check(source));
   }
-  return offenders;
+  return problems;
+}
+
+async function sourceOffenders({ root }: { root: string }): Promise<string[]> {
+  const files = await sourceFiles(path.join(root, 'src')).catch(() => []);
+  // Every file is parsed: no raw-text pre-filter (Codex fix-lane MED), since an escaped literal
+  // (`'lang\u0066use'`) names a vendor without containing its name verbatim.
+  return collectSourceProblems(files, source => moduleSpecifiers(source)
+    .filter(specifier => VENDOR.test(specifier))
+    .map(specifier => `${path.relative(packagesRoot, source.fileName)}: ${specifier}`));
 }
 
 /** Decode literal tokens so escaped URLs and interpolated templates cannot bypass the gate.
@@ -122,11 +134,9 @@ async function paymentBoundaryOffenders(
   const pluginNames = new Set(plugins.filter(entry => entry.isDirectory() && !entry.name.startsWith('__')).map(entry => entry.name));
   const offenders: string[] = [];
   for (const root of roots) {
-    for (const fileName of await sourceFiles(root)) {
-      if (!fileName.includes(`${path.sep}src${path.sep}`)) continue;
-      if (fileName.includes(`${path.sep}__tests__${path.sep}`) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(fileName)) continue;
-      offenders.push(...paymentSourceProblems({ text: await readFile(fileName, 'utf8'), fileName, pluginSourceRoot, pluginNames }));
-    }
+    const files = (await sourceFiles(root)).filter(fileName => fileName.includes(`${path.sep}src${path.sep}`)
+      && !fileName.includes(`${path.sep}__tests__${path.sep}`) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(fileName));
+    offenders.push(...await collectSourceProblems(files, source => paymentSourceProblems({ ...source, pluginSourceRoot, pluginNames })));
   }
   return offenders;
 }

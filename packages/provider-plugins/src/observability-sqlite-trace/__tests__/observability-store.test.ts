@@ -50,10 +50,13 @@ afterEach(async () => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-function open(capture?: 'full') {
+function open(capture?: 'full', trackLaunch = false) {
   const store = createSqliteTraceStore(
     { open: ({ path: file }) => openTestTraceDatabase(file).db, path, tags, errorText: 'redacted', ...(capture === undefined ? {} : { capture }) },
-    { onFailure: failure => { failures.push(failure); } },
+    {
+      onFailure: failure => { failures.push(failure); },
+      ...(trackLaunch ? { launch: { readComputerModel: async () => undefined } } : {}),
+    },
   );
   closers.push(() => store.close({}));
   const reader = createTraceObservabilityReader({ path, beforeRead: () => store.flush({}), now: () => NOW });
@@ -89,6 +92,33 @@ describe('observability records', () => {
       { page: '/a', views: 3, lastSeenAt: 3_000, largestContentMs: { samples: 2, p50: 100, p95: 300 }, firstByteMs: { samples: 0, p50: null } },
       { page: '/b', views: 1 },
     ] });
+  });
+
+  it('upgrades existing samples and shows recent machine load beside the page view', async () => {
+    using legacy = openTestTraceDatabase(path);
+    await legacy.db.exec({ sql: V1_SCHEMA });
+    await legacy.db.exec({ sql: `CREATE TABLE process_samples (
+      app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, launch_id TEXT,
+      at INTEGER NOT NULL, role TEXT NOT NULL, pid INTEGER, rss INTEGER, heap_used INTEGER,
+      external INTEGER, array_buffers INTEGER, cpu_cores REAL
+    ) STRICT` });
+    await legacy.db.exec({ sql: `INSERT INTO process_samples (app, scenario, "commit", at, role, pid)
+      VALUES ('test', 'unit', 'abc', 500, 'daemon', 1)` });
+    const { store, reader } = open(undefined, true);
+    const sample = { kind: 'resource_sample', at: 1_000, role: 'daemon', pid: 1, rss: 100,
+      heapUsed: 50, external: null, arrayBuffers: null, cpuCores: null, machineLoad1: 2.75 } as const;
+    store.signals.record(sample);
+    store.recordResourceSample({ ts: 4_000, role: 'daemon', pid: 1, rss: 100, machineLoad1: 3.25 });
+    const paint = { kind: 'page_paint', firstContentMs: 500, largestContentMs: 3_000 } as const;
+    store.signals.record({ ...paint, page: '/before', at: 999 });
+    store.signals.record({ ...paint, page: '/during', at: 5_000 });
+    store.signals.record({ ...paint, page: '/after', at: 64_001 });
+
+    expect((await reader.readResourceSamples({ since: 0 })).rows.map(({ pid, machineLoad1 }) => [pid, machineLoad1]))
+      .toEqual([[1, 3.25], [1, 2.75], [1, undefined]]);
+    expect((await reader.readPagePaints({ since: 0 })).rows.map(({ page, machineLoad1 }) => [page, machineLoad1]))
+      .toEqual([['/after', undefined], ['/during', 3.25], ['/before', undefined]]);
+    expect(failures).toEqual([]);
   });
 
   it('reads back each signal and clears every table', async () => {
@@ -265,6 +295,25 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('reads tool failure reasons and recovery for the owning run', async () => {
+    const { store, reader } = open();
+    store.recordAiTrace({ event: { kind: 'run_started', traceId: 't1', runId: 'r1', at: 1000, agentId: 'agent',
+      provider: null, model: null, sessionId: null, input: null, tags: [] } });
+    await store.flush({});
+    using trace = openTestTraceDatabase(path);
+    await trace.db.run({
+      sql: `INSERT INTO tool_calls (app, scenario, "commit", trace_id, tool_call_id, turn_id, name,
+        started_at, ended_at, is_error, failure_stage) VALUES
+        ('test', 'unit', 'abc', 't1', 'c1', 'turn', 'read', 1100, 1200, 1, 'validation'),
+        ('test', 'unit', 'abc', 't1', 'c2', 'turn', 'read', 1200, 1300, 0, NULL),
+        ('other', 'unit', 'abc', 't1', 'c3', 'turn', 'read', 1300, 1400, 1, 'outside')`,
+    });
+    expect((await reader.readAiRuns({ since: 0 })).rows).toMatchObject([{
+      toolCalls: 2, toolErrors: 1,
+      toolFailure: { lastFailedAt: 1200, stillFailing: false, reasons: [{ text: 'validation', count: 1, lastAt: 1200 }] },
+    }]);
+  });
+
   it('lists the errors of one group newest first, with their stacks', async () => {
     const { store, reader } = open();
     store.recordError({ errorId: 'e1', operation: 'save', message: 'first', stack: 'Error: first', occurredAt: 1_000 });
@@ -301,12 +350,12 @@ describe('observability records', () => {
 });
 
 describe('first activity and first text', () => {
-  it('takes both from the recorded turns when the host sends no run timing', async () => {
+  it.each([{ chars: 6 }, null])('takes both from recorded turns with output %j', async (output) => {
     const { store, reader } = open();
     store.recordAiTrace({ event: { kind: 'run_started', traceId: 'life', runId: 'r', at: 1_000, agentId: 'a', provider: null,
       model: null, sessionId: null, input: null, tags: [] } });
     store.recordAiTrace({ event: { kind: 'model_turn', traceId: 'life', turnId: 'turn', index: 0, startedAt: 1_100, endedAt: 1_900,
-      model: null, input: null, output: { chars: 6 }, reasoning: null, usage: null, costUsd: null, costSource: null,
+      model: null, input: null, output, reasoning: null, usage: null, costUsd: null, costSource: null,
       ttftMs: 500, firstEventMs: 40, stopReason: null, error: null } });
     const { rows } = await reader.readAiRuns({ since: 0 });
     expect(rows).toMatchObject([{ runId: 'r', firstActivityMs: 140, firstReplyMs: 600 }]);

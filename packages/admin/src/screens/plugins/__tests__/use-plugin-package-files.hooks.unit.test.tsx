@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { ClientFacingError } from "@jini-ai/core/contracts/server";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { useAgentPluginDetailsModal } from "../hooks/use-agent-plugin-details-modal.hooks.js";
 import { usePluginPackageFiles } from "../hooks/use-plugin-package-files.hooks.js";
@@ -80,4 +81,20 @@ it("records a failed file read and shows its error id", async () => {
   await waitFor(() => expect(result.current.selectedFile).toEqual({ relativePath: "plugin.json", content: null,
     unavailableReason: "This file could not be read. (error ERR-1111-1111-1111-0002)" }));
   expect(reports).toHaveLength(1);
+});
+
+
+it("keeps an approved package read refusal and its code in the viewer", async () => {
+  const getPluginFiles = vi.fn(async () => {
+    throw new ClientFacingError({ apiError: { code: "NOT_FOUND", message: "This package no longer exists. Refresh the list." } });
+  });
+  const { reporter, reports } = createRecordingReporter({ ids: [], iso: "2026-01-01T00:00:00.000Z" });
+  const { result } = renderHook(() => usePluginPackageFiles({
+    pluginId: "notes", port: { getPluginFiles }, t: english, rules, reporter,
+  }), { wrapper: PluginQueryHarness });
+
+  await waitFor(() => expect(result.current.status).toEqual({
+    role: "alert", text: "[NOT_FOUND] This package no longer exists. Refresh the list.",
+  }));
+  expect(reports).toEqual([]);
 });

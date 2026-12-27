@@ -494,6 +494,15 @@ describe('wrapE2bSandbox', () => {
       expect(opts).not.toHaveProperty('onStderr');
     });
 
+    it('preserves an already typed command failure', async () => {
+      const fake = createFakeHandle();
+      const session = await wrapE2bSandbox({ handle: fake.handle, config: CONFIG });
+      const failure = new SandboxOperationError({ category: 'permission-denied', message: 'Command execution is disabled.' });
+      fake.handle.commands.run = vi.fn().mockRejectedValue(failure);
+
+      await expect(session.runCommand({ command: 'pwd' })).rejects.toBe(failure);
+    });
+
     it('wraps a command failure into a SandboxOperationError', async () => {
       const fake = createFakeHandle();
       const session = await wrapE2bSandbox({ handle: fake.handle, config: CONFIG });

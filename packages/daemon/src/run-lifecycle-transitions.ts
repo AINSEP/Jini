@@ -1,3 +1,4 @@
+import { createRunTiming } from './run-timing.js';
 import { reasonEvidence, terminalEvidence } from './run-failure.js';
 import { isTerminalRunState } from '@jini-ai/protocol';
 import type { RunCancelRequest, RunEndPayload, RunStatus } from '@jini-ai/protocol';
@@ -54,7 +55,7 @@ function resolveTerminalWaiters(record: RunRecord): void {
   }
 }
 
-export function createRunCancelMethod({ requireRun }: { requireRun: ReturnType<typeof createRunLookup> }): RunLifecycle["cancel"] {
+export function createRunCancelMethod({ requireRun, recordStop }: { requireRun: ReturnType<typeof createRunLookup>; recordStop?: ((record: RunRecord, runId: string) => void) | undefined }): RunLifecycle["cancel"] {
   return async function cancel(request: RunCancelRequest): Promise<RunStatus> {
     const record = requireRun(request.runId);
     await record.startPromise;
@@ -64,6 +65,7 @@ export function createRunCancelMethod({ requireRun }: { requireRun: ReturnType<t
     if (isTerminalRunState({ state: record.status.state })) {
       return toPublicStatus(record);
     }
+    if (record.lastCancelRequest === undefined) recordStop?.(record, request.runId);
     record.lastCancelRequest = request;
     record.status.updatedAt = Date.now();
     for (const listener of record.cancelListeners) {
@@ -104,9 +106,13 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
   // No queue, no extra tick: 'end' is appended exactly as it was before the offload existed.
   const unseal = sealEmits === undefined ? undefined : await sealEmits(record);
   try {
+    // A bounded queue drain can leave the stop request behind a slow emit.
+    if (record.pendingStop) await record.pendingStop();
     // Only when something is held, so a run without held stderr gets no extra tick.
     if (record.heldStderr !== undefined) await flushHeldStderr({ runId: finishInput.runId, record, eventLog });
+    const timing = record.timing?.finish(Date.now());
     const endPayload: RunEndPayload = {
+      ...(timing === undefined ? {} : { timing }),
       ...terminalEvidence(record, finishInput),
       code: finishInput.code,
       signal: finishInput.signal,
@@ -127,6 +133,8 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
     record.resumable = finishInput.resumable;
     record.terminalEndEntry = endEntry;
     delete record.lastFailure;
+    delete record.timing;
+    delete record.watchdogExpiry;
     delete record.stderrTail;
     trackTerminalRun(finishInput.runId, record, endEntry.recordedAt);
     const endEvent = toRunEvent({ runId: finishInput.runId, entry: endEntry });
@@ -140,8 +148,21 @@ async function commitFinish({ record, finishInput, eventLog, trackTerminalRun, s
   }
 }
 
+function watchdogFinish({ record, finishInput }: { record: RunRecord; finishInput: FinishRunInput }): FinishRunInput {
+  const expiry = record.watchdogExpiry;
+  if (expiry === undefined || finishInput.status === 'succeeded') return finishInput;
+  if (expiry.completed) return { ...finishInput, status: 'succeeded', code: null, signal: null, resumable: false };
+  return {
+    ...finishInput, status: 'failed', resumable: false,
+    failure: {
+      code: 'RUN_INACTIVITY_TIMEOUT', nativeEventType: 'inactivity-watchdog', nativeEventText: 'Stopped by inactivity watchdog',
+      ...(finishInput.sessionRef === undefined ? {} : { nativeThreadId: finishInput.sessionRef }),
+    },
+  };
+}
+
 export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, sealEmits }: { requireRun: ReturnType<typeof createRunLookup>; eventLog: EventLog; trackTerminalRun: ReturnType<typeof createTerminalRunTracker>; sealEmits?: (record: RunRecord) => Promise<() => void> }): RunLifecycle["finish"] {
-  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef" | "reason"> = {}): Promise<RunStatus> {
+  return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef" | "reason" | "failure"> = {}): Promise<RunStatus> {
     const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
     const record = requireRun(finishInput.runId);
     await record.startPromise;
@@ -151,7 +172,7 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, 
     if (isTerminalRunState({ state: record.status.state })) {
       return toPublicStatus(record);
     }
-    const finishing = commitFinish({ record, finishInput, eventLog, trackTerminalRun, sealEmits });
+    const finishing = commitFinish({ record, finishInput: watchdogFinish({ record, finishInput }), eventLog, trackTerminalRun, sealEmits });
     record.finishPromise = finishing;
     try {
       return await finishing;
@@ -163,7 +184,7 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, 
   };
 }
 
-export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice }: { requireRun: ReturnType<typeof createRunLookup>; untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["resume"] {
+export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice, recordRunTiming }: { requireRun: ReturnType<typeof createRunLookup>; untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler>; recordRunTiming: boolean | undefined }): RunLifecycle["resume"] {
   return async function resume({ runId }: { readonly runId: string }): Promise<ResumeRunResult> {
     const record = requireRun(runId);
     const eligible = isTerminalRunState({ state: record.status.state }) && record.resumable;
@@ -172,6 +193,7 @@ export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunT
     }
     untrackTerminalRun(runId, record);
     const now = Date.now();
+    if (recordRunTiming) record.timing = createRunTiming(now);
     record.status.state = 'running';
     record.status.updatedAt = now;
     record.status.endedAt = undefined;

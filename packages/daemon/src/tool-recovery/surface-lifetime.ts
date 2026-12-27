@@ -1,5 +1,6 @@
 import type { SurfaceEmitter } from '@jini-ai/core';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { copyRunWithApprovalTiming } from '../run-approval-timing.js';
 import type { ToolExecutor } from "../tool-executor-types.js";
 
 /** Bind every card type to the executing call, and make restoration re-enter this same stack.
@@ -14,7 +15,7 @@ export function withSurfaceExchangeLifetime(
   const execute: ToolExecutor['execute'] = async (required, options = {}) => {
     if (!options.emitSurface) return inner.execute(required, options);
     const invocation = { ...required, principal: structuredClone(required.principal),
-      run: { ...required.run }, input: structuredClone(required.input) };
+      run: copyRunWithApprovalTiming(required.run), input: structuredClone(required.input) };
     // Remote execution adapters establish trusted site/run context around this call. A later
     // authenticated answer arrives in another async chain; restore that context before re-gating.
     const withinInvocation = AsyncLocalStorage.snapshot();

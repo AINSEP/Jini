@@ -172,9 +172,9 @@ it.each([
     card: { title: "Uploaded, not live yet", state: "partial", message: "DNS pending Review allowed origins", openLinkUrl: "https://docs.example.test", openLinkLabel: "Open when ready" },
   },
   {
-    label: "live", value: { ok: true, targetId: "docs", url: "https://docs.example.test", status: "ready", basePath: "/guide", deploymentId: "deploy-7", providerMetadata: { repo: "guide" } },
-    result: { published: true, target: "docs", url: "https://docs.example.test", status: "ready", reachable: true, basePath: "/guide", deploymentId: "deploy-7", providerMetadata: { repo: "guide" } },
-    card: { title: "Published", state: "success", message: "Published live at https://docs.example.test.", openLinkUrl: "https://docs.example.test", openLinkLabel: "Open site" },
+    label: "live", value: { ok: true, notes: ["Using the fallback address."], targetId: "docs", url: "https://docs.example.test", status: "ready", basePath: "/guide", deploymentId: "deploy-7", providerMetadata: { repo: "guide" } },
+    result: { published: true, notes: ["Using the fallback address."], target: "docs", url: "https://docs.example.test", status: "ready", reachable: true, basePath: "/guide", deploymentId: "deploy-7", providerMetadata: { repo: "guide" } },
+    card: { title: "Published", state: "success", message: "Published live at https://docs.example.test. Using the fallback address.", openLinkUrl: "https://docs.example.test", openLinkLabel: "Open site" },
   },
 ] satisfies ReadonlyArray<{ label: string; value: StaticPublishOutcome; result: object; card: { title: string } & Record<string, unknown> }>)("maps $label to a distinct tool result and outcome card", ({ value, result, card }) => {
   const { deps, buildOutcomeSurface } = fixture();

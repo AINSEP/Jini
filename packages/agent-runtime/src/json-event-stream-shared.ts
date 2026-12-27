@@ -29,6 +29,7 @@ export type ParserState = {
 export type Usage = {
   input_tokens?: number;
   output_tokens?: number;
+  total_tokens?: number;
   thought_tokens?: number;
   cached_read_tokens?: number;
   cached_write_tokens?: number;

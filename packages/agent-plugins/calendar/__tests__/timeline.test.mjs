@@ -369,11 +369,11 @@ test('showing the resize handle leaves the title where it was', async () => {
   assert.match(sheet, /-webkit-line-clamp: var\(--jini-calendar-lines, none\);/);
 });
 
-test('a one-line card keeps the room of its resize handle, shown or not', async () => {
+test('the resize handle keeps its width without taking room from a one-line title', async () => {
   const sheet = await readFile(new URL('../ui/calendar.css', import.meta.url), 'utf8');
   const width = sheet.match(/\.jini-calendar__entry \.jini-calendar__resize \{[^}]*inline-size: 1\.75em;/);
   assert.ok(width);
-  assert.match(sheet, /\n\.jini-calendar__entry:not\(\[data-placed\]\) > button\.jini-calendar__event:has\(\+ \.jini-calendar__resize\) \{\s*padding-inline-end: calc\(1\.75em \+ \.125rem\);/);
+  assert.doesNotMatch(sheet, /\n\.jini-calendar__entry:not\(\[data-placed\]\) > button\.jini-calendar__event:has\(\+ \.jini-calendar__resize\) \{[^}]*padding-inline-end/);
 });
 
 test('a focused card has a 2px ring of its own inside it, over the resize handle', async () => {

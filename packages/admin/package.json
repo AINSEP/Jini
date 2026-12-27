@@ -1004,6 +1004,7 @@
         "./shell/lib/admin-frontend-session": "browser",
         "./shell/lib/agent-screen-context": "browser",
         "./shell/lib/import-export-routes": "browser",
+        "./shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks": "browser",
         "./shell/lib/settings-refresh-bus": "browser",
         "./shell/lib/shell-failure-log": "browser",
         "./shell/hooks/admin-locale-port.hooks": "browser",

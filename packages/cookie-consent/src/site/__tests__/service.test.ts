@@ -130,11 +130,16 @@ it('samples a normalized path and reports unavailable evidence without treating 
     ready: true, receipts: { writable: true, count: 2 }, sampledPaths: ['/sample'], blockingProblems: [], sampleOnly: true,
   });
   expect(h.ports.renderPage.mock.calls).toEqual([[{ path: '/sample' }], [{ path: '/privacy' }]]);
-  h.ports.receiptStorage.mockRejectedValueOnce(new Error('private store path'));
+  const failure = Object.assign(new Error('private store path'), { code: 'EACCES' });
+  h.ports.receiptStorage.mockRejectedValueOnce(failure);
   h.ports.renderPage.mockResolvedValueOnce({ html: '<h1>Truncated sample</h1>', ok: true, truncated: true });
   const { declarationEvidence: _unavailable, ...ports } = h.ports;
   const degraded = await createSiteConsentService({ ports }).readiness(editor);
   expect(degraded).toMatchObject({ ready: false, truncated: true, receipts: { writable: false, count: null } });
+  expect(h.ports.reportConsentFailure).toHaveBeenCalledWith({
+    message: 'Consent receipt storage could not be checked.', error: failure,
+  });
+  expect(JSON.stringify(degraded)).not.toContain(failure.message);
   expect(degraded.blockingProblems.map(({ code }) => code)).toEqual(['RECEIPT_STORAGE_UNAVAILABLE', 'PAGE_UNAVAILABLE', 'DECLARATIONS_UNAVAILABLE']);
 });
 

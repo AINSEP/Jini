@@ -19,7 +19,7 @@ it('assigns one run-aware sampler to the AI trace factory when both factories ar
   const open = vi.fn(() => database.db);
   const cancel = vi.fn();
   const schedule = vi.fn(() => cancel);
-  const sampling = { role: 'daemon', schedule, readMemory: () => ({ rss: 100 }), now: () => 42 };
+  const sampling = { role: 'daemon', schedule, readMemory: () => ({ rss: 100 }), readMachineLoad1: () => 1.25, now: () => 42 };
   expect(() => createSqliteObservabilityProvider(settings, { open, resourceSampling: sampling }))
     .toThrow(expect.objectContaining({
       code: 'sqlite_trace_invalid_sampling', message: 'resourceSampling belongs on the ai_trace/sqlite_trace provider',
@@ -33,6 +33,7 @@ it('assigns one run-aware sampler to the AI trace factory when both factories ar
     agentId: 'agent', provider: null, model: null, sessionId: null, input: null, tags: [] });
   await trace.port.flush?.();
   expect(await database.db.query({ sql: 'SELECT run_id, rss FROM resource_samples' })).toEqual([{ run_id: 'run', rss: 100 }]);
+  expect(await database.db.query({ sql: 'SELECT machine_load_1 FROM resource_samples' })).toEqual([{ machine_load_1: 1.25 }]);
   await obs.dispose({});
   expect(cancel).toHaveBeenCalledTimes(1);
   await trace.dispose({});

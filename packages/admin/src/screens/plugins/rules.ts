@@ -1,3 +1,4 @@
+import { rowActionName } from "../../core/row-action-name.js";
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { humanizeAgentPluginId } from "../../agent-plugins/rules.js";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
@@ -389,7 +390,10 @@ function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "transl
    * @complexity O(1).
    */
   function pluginToggleAriaLabel({ plugin, locale }: { plugin: AdminPluginDto; locale: string }, _optional = {}): string {
-    return `${plugin.enabled ? t({ locale: locale, key: "Disable" }) : t({ locale: locale, key: "Enable" })} ${plugin.name}`;
+    return rowActionName({
+      action: t({ locale, key: plugin.enabled ? "Disable" : "Enable" }),
+      rowLabel: plugin.name,
+    });
   }
 
   /**
@@ -420,9 +424,8 @@ function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "transl
    * @complexity O(1).
    */
   function pluginRemoveAriaLabel({ plugin, locale }: { plugin: AdminPluginDto; locale: string }, _optional = {}): string {
-    return pluginRemoveBlocker(plugin) === null
-      ? `${t({ locale: locale, key: "Remove" })} ${plugin.name}`
-      : `${t({ locale: locale, key: "Remove" })} ${plugin.name} — ${t({ locale: locale, key: "unavailable" })}`;
+    const name = rowActionName({ action: t({ locale, key: "Remove" }), rowLabel: plugin.name });
+    return pluginRemoveBlocker(plugin) === null ? name : `${name} — ${t({ locale, key: "unavailable" })}`;
   }
 
   /** {@link buildPluginRemoveConfirmCopy}'s two pieces of copy — same `{ title, body }` shape as
@@ -536,7 +539,7 @@ function createAgentPluginDisableRules({ productName, translate: t, agentPluginD
    */
   function agentPluginToggleAriaLabel({ plugin, locale }: { plugin: { pluginId: string; enabled: boolean; displayName?: string | null }; locale: string }, _optional = {}): string {
     const verb = plugin.enabled ? t({ locale: locale, key: "Disable" }) : t({ locale: locale, key: "Enable" });
-    return `${verb} ${agentPluginDisplayName(plugin)}`;
+    return rowActionName({ action: verb, rowLabel: agentPluginDisplayName(plugin) });
   }
 
   /** {@link buildAgentPluginDisableConfirmCopy}'s two pieces of copy — same `{ title, body }` shape as
@@ -676,7 +679,7 @@ function createAgentPluginAvailabilityRules({ productName, translate: t, isProvi
    */
   function agentPluginRemoveOrEnableAriaLabel({ plugin, locale }: { plugin: { pluginId: string; enabled: boolean; displayName?: string | null }; locale: string }, _optional = {}): string {
     const verb = plugin.enabled ? t({ locale: locale, key: "Turn off" }) : t({ locale: locale, key: "Enable" });
-    return `${verb} ${agentPluginDisplayName(plugin)}`;
+    return rowActionName({ action: verb, rowLabel: agentPluginDisplayName(plugin) });
   }
 
   return { agentPluginCompatibilityLines, updatableAgentPluginDigest, providerSettingRequiredHere, agentPluginRemoveOrEnableAriaLabel };

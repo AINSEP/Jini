@@ -500,6 +500,7 @@ export const CHAT_PANE_STYLES = `
   overflow-wrap: anywhere;
   user-select: text;
 }
+.jini-chat-pane__error-hint { display: block; margin-top: 4px; font-size: 11px; opacity: .85; }
 .jini-chat-pane__error-action {
   padding: 0;
   color: inherit;
@@ -1539,7 +1540,9 @@ export const CHAT_PANE_STYLES = `
   border-radius: 6px;
   font-weight: 700;
 }
-.jini-runtime-popover {
+/* This sheet loads after the host's, so the popover's palette must weigh nothing
+   for a host's single class to replace it. */
+:where(.jini-runtime-popover) {
   --jini-chat-panel: #fdfcfa;
   --jini-chat-text: #1a1916;
   --jini-chat-text-strong: #0d0c0a;
@@ -1548,6 +1551,8 @@ export const CHAT_PANE_STYLES = `
   --jini-chat-border: #e1e5eb;
   --jini-chat-border-soft: #edf0f4;
   --jini-chat-subtle: #f4f5f7;
+}
+.jini-runtime-popover {
   box-sizing: border-box;
   padding: 8px;
   color: var(--jini-chat-text);
@@ -1566,11 +1571,12 @@ export const CHAT_PANE_STYLES = `
   opacity: 1;
 }
 /* Both inline and portaled menus need local defaults because their light defaults
-   take precedence over inherited variables. Keep the selector weight at one class. */
+   take precedence over inherited variables. Keep the selector weight at one class
+   for the pane and at zero for the popover, matching each one's light defaults. */
 :where([data-color-scheme="dark"], [data-theme="dark"]) .jini-chat-pane,
-:where([data-color-scheme="dark"], [data-theme="dark"]) .jini-runtime-popover,
+:where([data-color-scheme="dark"], [data-theme="dark"]) :where(.jini-runtime-popover),
 .jini-chat-pane:where([data-color-scheme="dark"], [data-theme="dark"]),
-.jini-runtime-popover:where([data-color-scheme="dark"], [data-theme="dark"]) {
+:where(.jini-runtime-popover):where([data-color-scheme="dark"], [data-theme="dark"]) {
   color-scheme: dark;
   --jini-chat-bg: var(--jini-bg, #171717);
   --jini-chat-panel: var(--jini-bg-panel, #242424);

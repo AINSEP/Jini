@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { ApprovalReceiptObserver, ToolExecutionContext } from "@jini-ai/core";
 import type { RoutineRun } from "./types.js";
 import { classifyApprovalEvent, type ApprovalEvent, type ApprovalProjection, type TrackedRoutineRun } from "./approval-event.js";
@@ -47,9 +48,8 @@ export function createRoutineApprovalObserver(
   const entries = new Map<string, Entry>();
   if (!Number.isSafeInteger(maxTracked) || maxTracked < 1) throw new RangeError("maxTracked must be a positive integer");
   const report = (error: unknown) => {
-    // The host's log port receives the original error object.
-    const entry = { event: "routine-approval-projection-failed", error };
-    try { log(entry); } catch { /* Keep subsequent receipts runnable. */ }
+    // Persistence failures can include receipt data. Give the log port a bounded diagnostic.
+    try { log({ event: "routine-approval-projection-failed", error: describeErrorForLog({ err: error }) }); } catch { /* Keep subsequent receipts runnable. */ }
   };
   const safely = (entry: Entry, work: () => Promise<void>) => {
     entry.chain = entry.chain.then(work).catch(report);

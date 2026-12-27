@@ -117,7 +117,7 @@ export function Routines({ useRoutinesController, useSchedulePicker, useConversa
   const ready = view.kind === "ready";
   const rows = ready ? view.routines.map((row) => projectRoutineRow({ row, locale, t })) : [];
   const save = async (draft: Parameters<RoutinesController["save"]>[0]["draft"]) => {
-    if (editing !== null && (await controller.save({ draft, row: editing.row }))) setEditing(null);
+    if (editing !== null && (await controller.save({ draft, row: editing.row }))) setEditing(current => current === editing ? null : current);
   };
   return (
     <section className="routines" data-theme={theme} aria-label={t({ locale, key: "Routines" })}>
@@ -127,7 +127,7 @@ export function Routines({ useRoutinesController, useSchedulePicker, useConversa
       {ready ? <>
         <button type="button" onClick={() => setEditing({ row: null })}>{t({ locale, key: "New routine" })}</button>
         <p>{t({ locale, key: desktopNoticeKey })}</p>
-        {editing === null ? null : <RoutineForm row={editing.row} onSave={(draft) => void save(draft)} onCancel={() => setEditing(null)}
+        {editing === null ? null : <RoutineForm key={editing.row ? `${editing.row.id}:${editing.row.revision}` : "new"} row={editing.row} onSave={(draft) => void save(draft)} onCancel={() => setEditing(null)}
           useSchedulePicker={useSchedulePicker} kit={kit} locale={locale} t={t} desktopNoticeKey={desktopNoticeKey} />}
         <kit.DataTable rows={rows} rowKey={(row) => row.id} label={t({ locale, key: "Routines" })}
           empty={<p>{t({ locale, key: "No routines yet" })}</p>}

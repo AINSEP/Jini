@@ -13,7 +13,8 @@ const NO_INPUT_SCHEMA = { type: 'object', properties: {}, additionalProperties: 
 
 async function collectEvents(lifecycle: ReturnType<typeof createRunLifecycle>, runId: string): Promise<RunProtocolEvent[]> {
   const events: RunProtocolEvent[] = [];
-  await lifecycle.stream({ runId: runId, onEvent: (event) => events.push(event) });
+  const subscription = await lifecycle.stream({ runId: runId, onEvent: (event) => events.push(event) });
+  if (subscription.kind === 'ok') subscription.unsubscribe();
   return events;
 }
 
@@ -121,15 +122,35 @@ describe('DelegatedToolBridge', () => {
       handler: async () => 'should not run',
       policy: { authorize: () => 'allow' },
     });
-    const toolExecutor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'deny' } });
-    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    let notifyAsked!: () => void;
+    const asked = new Promise<void>(resolve => { notifyAsked = resolve; });
+    let deny!: () => void;
+    const answer = new Promise<'deny'>(resolve => { deny = () => resolve('deny'); });
+    const toolExecutor = createToolExecutor({ registry }, { delegate: { onConfirm: () => {
+      notifyAsked();
+      return answer;
+    } } });
+    let now = 100;
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { now: () => now }) });
     const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor });
     const { run } = await lifecycle.start({ contextRef: 'delegated-tools' });
 
-    const result = await bridge.execute({ runId: run.id, toolUseId: 'call-1', toolId: 'confirm-me', principal: { id: 'user-1' }, input: {} });
+    const execution = bridge.execute({ runId: run.id, toolUseId: 'call-1', toolId: 'confirm-me', principal: { id: 'user-1' }, input: {} });
+    await asked;
+    const openWaits = (await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'approval-wait');
+    now = 350;
+    deny();
+    const result = await execution;
 
     expect(result.status).toBe('confirmation-denied');
-    const agentEvents = (await collectEvents(lifecycle, run.id))
+    const events = await collectEvents(lifecycle, run.id);
+    const waits = events.filter(event => event.kind === 'approval-wait');
+    expect(openWaits).toEqual(waits.slice(0, 1));
+    expect(waits.map(({ ts, payload }) => ({ ts, ...payload }))).toEqual([
+      { ts: 100, id: result.executionId, pending: true },
+      { ts: 350, id: result.executionId, pending: false },
+    ]);
+    const agentEvents = events
       .filter((event) => event.kind === 'agent')
       .map((event) => event.payload as RunAgentPayload);
     expect(agentEvents).toEqual([

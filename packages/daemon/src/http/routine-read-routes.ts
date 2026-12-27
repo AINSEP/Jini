@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { ToolInputError } from '@jini-ai/core';
 import { defineJsonRoute, err, ok, validationError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import { pageFromArray, parseListPageRequest } from '@jini-ai/core/list-page';
@@ -95,8 +96,8 @@ function parseRoutineList({ query }: RouteInputContext): Result<RoutineListQuery
 function invalidListInput(error: unknown): Result<never> {
   // Cursor decoders already provide caller-safe input copy.
   if (error instanceof ToolInputError) {
-    const refusal = validationError({ message: error.message });
-    return err({ error: refusal });
+    // The response returns the cursor decoder's authored validation message.
+    return err({ error: validationError({ message: errorMessageOf({ error }) }) });
   }
   throw error;
 }
@@ -175,8 +176,8 @@ async function startRoutineNow(scheduler: Pick<RoutineScheduler, 'runNow'>, rout
   catch (error) {
     // Job errors are already safe for callers and preserve the scheduler's diagnostic code.
     if (!(error instanceof RoutineJobError)) throw error;
-    const { message, code } = error;
-    return err({ error: { code: 'CONFLICT', message, details: { reason: code } } });
+    // The conflict response carries the authored job refusal and its code.
+    return err({ error: { code: 'CONFLICT', message: errorMessageOf({ error }), details: { reason: error.code } } });
   }
 }
 
@@ -234,7 +235,7 @@ export const routineRunsListRoute = defineJsonRoute<RoutineRunsQuery, RoutineRun
     } catch (error) {
       if (error instanceof ToolInputError) {
         // `ToolInputError` text is Jini's own plain-words input refusal (an invalid cursor), meant for the caller.
-        const refusal = validationError({ message: error.message });
+        const refusal = validationError({ message: errorMessageOf({ error }) });
         return err({ error: refusal });
       }
       throw error;

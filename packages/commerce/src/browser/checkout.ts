@@ -84,7 +84,7 @@ function checkoutRefusal(payload: CheckoutResponse, status: number): { message: 
   const code = nested ? nested.code : payload.code;
   return {
     message: typeof message === "string" ? message : "The shop could not accept this checkout request. Please retry.",
-    missingOwnedOrder: status === 404 && code === "COMMERCE_NOT_FOUND",
+    missingOwnedOrder: status === 404 && (code === "COMMERCE_ORDER_NOT_FOUND" || code === "COMMERCE_NOT_FOUND"),
   };
 }
 

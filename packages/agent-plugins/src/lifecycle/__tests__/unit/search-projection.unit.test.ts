@@ -39,11 +39,11 @@ test('byte-bounded pages preserve ordering and full enumeration, including overl
     expect(page.totalMatches).toBe(44);
     expect(page.matches.length).toBeGreaterThan(0);
     for (const match of page.matches) {
-      expect(Object.keys(match).sort()).toEqual(match.enabled ? ['description', 'enabled', 'id', 'maturity', 'pluginId'] : ['description', 'enabled', 'id', 'pluginId']);
+      expect(Object.keys(match).sort()).toEqual(['description', 'enabled', 'id', 'maturity', 'pluginId']);
       expect(match.description).not.toContain('�');
       expect(Buffer.byteLength(match.description)).toBeLessThanOrEqual(240);
       expect(match.enabled).toBe(candidates[ids.length]!.enabled);
-      expect(match.maturity).toBe(match.enabled ? 'untested' : undefined);
+      expect(match.maturity).toBe('untested');
       ids.push(match.pluginId);
     }
     expect(JSON.stringify(page)).not.toMatch(/FULL_METADATA_CANARY|private-config/);

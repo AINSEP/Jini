@@ -1,5 +1,8 @@
 import { expect, test, vi } from 'vitest';
 import type { SurfaceEmitter, SurfaceEmission } from '@jini-ai/core';
+import { createInMemoryEventLog } from '../event-log.js';
+import { withRunApprovalTiming, recordRunApprovalTiming } from '../run-approval-timing.js';
+import { createRunLifecycle } from '../run-lifecycle.js';
 import { createSurfaceExchangeStore, askOnce } from '../surface-exchanges.js';
 import { withSurfaceExchangeLifetime } from '../tool-recovery/surface-lifetime.js';
 import type { ToolExecutor } from "../tool-executor-types.js";
@@ -17,6 +20,7 @@ function fixture() {
   const inner: ToolExecutor = {
     execute: async (input, options) => {
       calls.push(input);
+      recordRunApprovalTiming(input.run, { id: `execution-${calls.length}`, pending: true });
       const exchange = store.open({ binding: { principalId: input.principal.id, toolId: input.toolId }, emit: options!.emitSurface! });
       opened = exchange.id;
       announce?.();
@@ -85,9 +89,13 @@ test('headless execution receives its original input and signal while a surfaced
 
 test('a late answer reissues the original tool and arguments and reaches its replacement card', async () => {
   const f = fixture();
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'surface-retry' });
+  const emitTiming = vi.spyOn(lifecycle, 'emit');
+  const input = { ...f.input, run: withRunApprovalTiming(lifecycle, { id: run.id }) };
   const controller = new AbortController();
   const ready = f.nextOpen();
-  const first = f.executor.execute(f.input, { signal: controller.signal, emitSurface: f.emit });
+  const first = f.executor.execute(input, { signal: controller.signal, emitSurface: f.emit });
   await ready;
   const oldId = f.id();
   controller.abort();
@@ -95,7 +103,12 @@ test('a late answer reissues the original tool and arguments and reaches its rep
   f.advance(7 * 24 * 60 * 60 * 1000);
   const restored = f.store.restore!({ exchangeId: oldId, principalId: 'owner', emit: f.emit }, { toolId: 'credential', params: { token: 'human-only' } });
   expect(await restored).toEqual({ ok: true });
-  expect(f.calls).toEqual([f.input, f.input]);
+  expect(f.calls).toEqual([input, input]);
+  expect(Reflect.ownKeys(input.run)).toEqual(['id']);
+  expect(emitTiming.mock.calls.map(([event]) => event)).toEqual([
+    { runId: run.id, input: { event: 'approval-wait', data: { id: 'execution-1', pending: true } } },
+    { runId: run.id, input: { event: 'approval-wait', data: { id: 'execution-2', pending: true } } },
+  ]);
   expect(f.id()).not.toBe(oldId);
   expect(f.store.size()).toBe(0);
   expect(JSON.stringify(f.emissions)).not.toContain('human-only');

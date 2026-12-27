@@ -73,7 +73,7 @@ function withCoverage<Row>(rows: readonly Row[], specs: readonly ColumnSpec<Row>
 export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }: {
   state: ReadState<ObservabilityRows<Row>>;
   specs: readonly ColumnSpec<Row>[];
-  rowKey: (row: Row) => string;
+  rowKey?: (row: Row) => string;
   text: ListText;
   context: Context;
   /** Gives every row's name a button. */
@@ -93,7 +93,7 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
         data={view.data}
         columns={view.columns}
         {...(view.rowKeys === undefined ? {} : { rowKeys: view.rowKeys })}
-        {...(onOpenRow === undefined ? {} : { onOpenRow: (index: number) => {
+        {...(onOpenRow === undefined || rowKey === undefined ? {} : { onOpenRow: (index: number) => {
           const row = value.rows.find(candidate => rowKey(candidate) === view.rowKeys![index]);
           if (row !== undefined) onOpenRow(row);
         } })}

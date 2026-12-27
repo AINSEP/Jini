@@ -6,6 +6,35 @@ import { describeApiError } from "../rules.js";
 import { t } from "../roles-i18n.js";
 import type { useRoles, PendingPermissionRemove } from "./use-roles.hooks.js";
 
+type RowKind = "role" | "policy" | "permission";
+
+function usePendingWrites() {
+  const pending = useRef(new Map<string, { kind: RowKind; id: string }>());
+  const [snapshot, setSnapshot] = useState(() => new Map(pending.current));
+
+  function start(kind: RowKind, id: string): (() => void) | null {
+    // The ref takes the lock before React publishes the disabled state.
+    const key = `${kind}:${id}`;
+    const rows = pending.current;
+    if (rows.has(key)) return null;
+    rows.set(key, { kind, id });
+    setSnapshot(new Map(rows));
+    return () => {
+      rows.delete(key);
+      setSnapshot(new Map(rows));
+    };
+  }
+
+  const writes = Array.from(snapshot.values());
+  return {
+    start,
+    has: (kind: RowKind, id: string) => pending.current.has(`${kind}:${id}`),
+    isSaving: (kind: RowKind, id: string) => snapshot.has(`${kind}:${id}`),
+    rowSavingId: writes.findLast(({ kind }) => kind !== "permission")?.id ?? null,
+    removingPermissionId: writes.findLast(({ kind }) => kind === "permission")?.id ?? null,
+  };
+}
+
 export function useRolesState(
   { deps }:
     { deps: Parameters<typeof useRoles>[0] },
@@ -26,7 +55,7 @@ export function useRolesState(
   const policies = list.data?.policies ?? null;
   const error = list.error ? describeApiError({ e: list.error, fallback: t({ locale: locale, key: "failed to load roles/policies" }), locale, errors }) : null;
 
-  const [rowError, setRowError] = useState<string | null>(null);
+  const { rowError, setRowError, onReloadConflict } = useRowFailure({ refetch: list.refetch });
 
   const [roleName, setRoleName] = useState("");
   const [policyName, setPolicyName] = useState("");
@@ -42,14 +71,13 @@ export function useRolesState(
   const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
   const [editingPolicyName, setEditingPolicyName] = useState("");
   const [editingPolicyDescription, setEditingPolicyDescription] = useState("");
-  const [rowSavingId, setRowSavingId] = useState<string | null>(null);
+  const pendingWrites = usePendingWrites();
 
   const [permissionPolicyId, setPermissionPolicyId] = useState<string | null>(null);
   const [permissionInput, setPermissionInput] = useState("");
   const [resourceTypeInput, setResourceTypeInput] = useState("");
   const [permissionRows, setPermissionRows] = useState<AdminPolicyPermission[]>([]);
   const [permissionsLoading, setPermissionsLoading] = useState(false);
-  const [removingPermissionId, setRemovingPermissionId] = useState<string | null>(null);
   // Monotonic per-call id (same shape as `use-theme-explore.hooks.ts`'s `renameSettlement` /
   // `use-themes.hooks.ts`'s `activateSettlement`/`downloadSettlement`, though this ref is NOT itself
   // extracted into `useSettlementGeneration` — see that hook's own doc for why): `togglePermissionForm`
@@ -83,11 +111,28 @@ export function useRolesState(
   const [pendingPolicyDelete, setPendingPolicyDelete] = useState<AdminPolicy | null>(null);
   const [pendingPermissionRemove, setPendingPermissionRemove] = useState<PendingPermissionRemove | null>(null);
   return {
-    port, errors, locale, boundT, roles, policies, error, rowError, setRowError, roleName, setRoleName, policyName, setPolicyName, policyDescription,
+    port, errors, locale, boundT, roles, policies, error, rowError, setRowError, onReloadConflict, roleName, setRoleName, policyName, setPolicyName, policyDescription,
     setPolicyDescription, editingRoleId, setEditingRoleId, editingRoleName, setEditingRoleName, editingPolicyId, setEditingPolicyId, editingPolicyName,
-    editingRoleVersion, setEditingRoleVersion, editingPolicyVersion, setEditingPolicyVersion, setEditingPolicyName, editingPolicyDescription, setEditingPolicyDescription, rowSavingId, setRowSavingId, permissionPolicyId, setPermissionPolicyId,
+    editingRoleVersion, setEditingRoleVersion, editingPolicyVersion, setEditingPolicyVersion, setEditingPolicyName, editingPolicyDescription, setEditingPolicyDescription, pendingWrites, permissionPolicyId, setPermissionPolicyId,
     permissionInput, setPermissionInput, resourceTypeInput, setResourceTypeInput, permissionRows, setPermissionRows, permissionsLoading, setPermissionsLoading,
-    removingPermissionId, setRemovingPermissionId, permissionsGenerationRef, permissionPolicyIdRef, pendingRoleDelete, setPendingRoleDelete, pendingPolicyDelete,
+    permissionsGenerationRef, permissionPolicyIdRef, pendingRoleDelete, setPendingRoleDelete, pendingPolicyDelete,
     setPendingPolicyDelete, pendingPermissionRemove, setPendingPermissionRemove,
   };
+}
+
+
+function useRowFailure({ refetch }: { refetch: () => void }) {
+  const [rowFailure, setRowFailure] = useState<{ message: string; discardEdit?: (() => void) | undefined } | null>(null);
+  const rowError = rowFailure?.message ?? null;
+  function setRowError(message: string | null, discardEdit?: () => void) {
+    setRowFailure(message === null ? null : { message, discardEdit });
+  }
+  const discardEdit = rowFailure?.discardEdit;
+  function reloadConflict() {
+    discardEdit?.();
+    setRowFailure(null);
+    refetch();
+  }
+  const onReloadConflict = discardEdit ? reloadConflict : undefined;
+  return { rowError, setRowError, onReloadConflict };
 }

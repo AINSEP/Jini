@@ -1,3 +1,4 @@
+import type { RepositoryBackupFile } from "./repository-media.js";
 import type { SiteImportBackend } from "./import-backend.js";
 import type { PushFailure } from "../upload.node.js";
 import type { findReservedPath } from "../../source-control/registry.js";
@@ -150,7 +151,7 @@ export interface SiteBackupToolDeps<TSource extends SiteBackupSources = SiteBack
 export interface SiteBackupRepositoryPlanContent {
   readonly target?: { kind: "repository" }; readonly credentialLabel: string; readonly owner: string; readonly repo: string; readonly folder: string; readonly commitMessage: string;
   readonly repository: BackupRepositoryState; readonly include: SiteBackupInclude;
-  readonly database: { bytes: Buffer; watermarkAtCapture: number } | null; readonly files: readonly PlannedDiskFile[];
+  readonly database: { bytes: Buffer; watermarkAtCapture: number } | null; readonly files: readonly RepositoryBackupFile[];
   readonly skipped: readonly SkippedSiteBackupFile[]; readonly scopeNotes: Partial<Record<SiteBackupScope, string>>;
   readonly totalBytes: number; readonly site: { name: string; folderName: string }; readonly schema: { index: number; tag: string }; readonly createdAt: string;
   readonly credentialWarnings?: readonly CredentialWarning[];

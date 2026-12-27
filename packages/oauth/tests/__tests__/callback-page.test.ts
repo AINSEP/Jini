@@ -61,6 +61,12 @@ describe('renderOAuthCallbackPage copy', () => {
   });
 });
 
+it('includes the body padding in the full-height layout', () => {
+  const html = renderOAuthCallbackPage({ ok: true, messageType: 't', copy });
+  const bodyStyle = html.match(/\bbody\s*\{([^}]+)\}/)?.[1];
+  expect(bodyStyle).toMatch(/box-sizing:\s*border-box/);
+});
+
 describe('renderOAuthCallbackPage markup safety', () => {
   const hostile = '</script><img src=x onerror=alert(1)>\u2028';
   it('keeps a hostile message type inside the script literal', () => {

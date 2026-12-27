@@ -57,6 +57,22 @@ it('writes the step summary for a read-only publication plan', async () => {
   expect(release.check).not.toHaveBeenCalled();
 });
 
+it('reports packages excluded from a selective release plan', async () => {
+  const selected = '@jini-ai/selected';
+  const excluded = '@jini-ai/excluded';
+  const version = '1.0.0';
+  process.argv.push('--plan', '--only', selected);
+  release.registry.mockReturnValue(new Map([selected, excluded].map(name => [name, { dir: scratch, pkg: { name, version } }])));
+  release.registryView.mockReturnValue({ status: 0, stdout: JSON.stringify({ version, versions: [version] }) });
+
+  await main();
+
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain(`${selected}@${version}\` | skipped: already on npm`);
+  expect(notes).toContain(`${excluded}@${version}\` | skipped: outside the release selection`);
+  expect(release.registryView).toHaveBeenCalledTimes(1);
+});
+
 it('writes a stopped result when release consistency fails before any upload', async () => {
   release.check.mockRejectedValue(new Error('Catalog fixture mismatch'));
   await expect(main()).rejects.toThrow('Catalog fixture mismatch');
@@ -163,7 +179,7 @@ it('groups independent packages and respects dependencies, optional dependencies
   expect(publicationLevels(registry, ['top', 'base'])).toEqual([['base'], ['top']]);
 });
 
-it('drains a failed level and resumes from registry state without repeating successful uploads', async () => {
+it.each([1, 2])('recovers from %i failed uploads without repeating successful uploads', async failures => {
   const roots = ['a', 'b', 'c', 'd', 'e'];
   const names = [...roots, 'last'];
   const published = new Set<string>();
@@ -197,7 +213,7 @@ it('drains a failed level and resumes from registry state without repeating succ
     expect(release.check).toHaveBeenCalled();
     const id = readFileSync(args[1], 'utf8');
     if (id === 'last') expect([...published].sort()).toEqual(roots);
-    const fail = id === 'b' && !attempts.includes(id);
+    const fail = id === 'b' && attempts.filter(attempt => attempt === id).length < failures;
     attempts.push(id);
     peak = Math.max(peak, ++active);
     const child = new EventEmitter();
@@ -212,13 +228,21 @@ it('drains a failed level and resumes from registry state without repeating succ
   await main();
   expect(attempts).toEqual([]);
   process.argv[2] = '--from-stage';
-  await expect(main()).rejects.toThrow('npm publish failed');
+  if (failures === 2) {
+    await expect(main()).rejects.toThrow('npm publish failed');
+    expect(active).toBe(0);
+    expect(attempts).not.toContain('last');
+    const stopped = readFileSync(summary, 'utf8');
+    expect(stopped).toContain('`@jini-ai/a@1.0.1` | published');
+    expect(stopped).toContain('`@jini-ai/last@1.0.1` | unconfirmed: release stopped');
+    await main();
+    expect(readFileSync(summary, 'utf8')).toContain('skipped: already on npm');
+  } else {
+    await main();
+  }
   expect(active).toBe(0);
   expect(peak).toBe(4);
-  expect(attempts).not.toContain('last');
-  await main();
-  expect(attempts.sort()).toEqual([...names, 'b'].sort());
-  expect(readFileSync(summary, 'utf8')).toContain('skipped: already on npm');
+  expect(attempts.sort()).toEqual([...names, ...Array<string>(failures).fill('b')].sort());
 });
 
 it('orders both payload distributions before publishing their catalog', () => {
@@ -395,27 +419,30 @@ it.each([undefined, '1.0.0'])('preflights a required dependency excluded by the 
   }
 });
 
-it.each(['match', 'different integrity', 'different version', 'access denied'])(
+it.each(['match', 'visible after failure', 'different integrity', 'different version', 'access denied'])(
   'handles duplicate publication with %s', async scenario => {
     const { base } = fixtureRelease();
     process.argv.push('--only', base);
     const integrity = `sha512-${createHash('sha512').update(base).digest('base64')}`;
-    release.registryView.mockImplementation((_cmd, [, spec]) => {
+    release.registryView.mockImplementation((_cmd, [, spec, ...fields]) => {
       if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
       expect(spec).toBe(`${base}@1.0.1`);
+      if (!fields.includes('dist.integrity')) return registryVersion(scenario === 'visible after failure' ? '1.0.1' : undefined);
       return registryVersion({
         version: scenario === 'different version' ? '1.0.0' : '1.0.1',
         'dist.integrity': scenario === 'different integrity' ? 'sha512-different' : integrity,
       });
     });
-    release.upload.mockImplementation(() => fakeUpload({ code: 'E403', summary: scenario === 'access denied'
+    release.upload.mockImplementation(() => fakeUpload({ code: 'E403', summary: ['access denied', 'visible after failure'].includes(scenario)
       ? 'Permission denied' : 'You cannot publish over the previously published versions: 1.0.1.' }));
-    if (scenario === 'match') {
+    if (scenario === 'match' || scenario === 'visible after failure') {
       await main();
+      expect(release.upload).toHaveBeenCalledTimes(1);
       expect(readFileSync(summary, 'utf8')).toContain('skipped: matching version already on npm');
     } else if (scenario === 'access denied') {
       await expect(main()).rejects.toThrow('npm publish failed');
-      expect(release.registryView).toHaveBeenCalledTimes(1);
+      expect(release.registryView).toHaveBeenCalledTimes(2);
+      expect(release.upload).toHaveBeenCalledTimes(2);
     } else {
       await expect(main()).rejects.toThrow('duplicate publication does not match');
     }
@@ -451,4 +478,27 @@ it('stages check-only archives without making them eligible for upload', async (
   await main();
   expect(release.upload).toHaveBeenCalledTimes(1);
   expect(release.pack.mock.calls.filter(([cmd]) => cmd === 'pnpm')).toHaveLength(1);
+});
+
+it('retains exclusions and unconfirmed packages when registry discovery stops', async () => {
+  const selected = '@jini-ai/selected';
+  const excluded = '@jini-ai/excluded';
+  process.argv.push('--plan', '--only', selected);
+  release.registry.mockReturnValue(new Map([selected, excluded].map(name => [name, { dir: scratch, pkg: { name, version: '1.0.0' } }])));
+  release.registryView.mockImplementation(() => { throw new Error('registry unavailable'); });
+  await expect(main()).rejects.toThrow('registry unavailable');
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain('selected@1.0.0` | unconfirmed: release stopped');
+  expect(notes).toContain('excluded@1.0.0` | skipped: outside the release selection');
+});
+
+it('summarizes a selection stopped by peer validation before registry access', async () => {
+  const name = '@jini-ai/selected';
+  process.argv.push('--plan', '--only', name);
+  release.registry.mockReturnValue(new Map([[name, {
+    dir: scratch, pkg: { name, version: '1.0.0', peerDependencies: { peer: 'invalid' } },
+  }]]));
+  await expect(main()).rejects.toThrow('invalid peer range');
+  expect(release.registryView).not.toHaveBeenCalled();
+  expect(readFileSync(summary, 'utf8')).toContain('selected@1.0.0` | unconfirmed: release stopped');
 });

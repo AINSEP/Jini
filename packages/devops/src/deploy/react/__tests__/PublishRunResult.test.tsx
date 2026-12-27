@@ -20,6 +20,19 @@ describe('PublishRunResult', () => {
     expect(html).toContain('<p class="save-warning">Translated Review consent settings.</p>');
   });
 
+  it.each([
+    { ok: true, url: 'https://site.example/' },
+    { ok: 'partial', message: 'Waiting for the public address.' },
+    { ok: false, message: 'Publish failed.' },
+  ] as const)('shows target notes as text on a terminal result with ok=$ok', result => {
+    const run: PublishRunResultProps['run'] = {
+      status: result.ok === false ? 'errored' : 'completed',
+      result: { ...result, notes: ['Using the fallback address.', 'Review <domain> settings.'] },
+    };
+    const html = renderToStaticMarkup(<PublishRunResult run={run} {...presentation} />);
+    expect(html).toContain('<p class="save-warning">Using the fallback address. Review &lt;domain&gt; settings.</p>');
+  });
+
   it('shows the provider message for a partial publish', () => {
     const run = {
       status: 'completed', result: { ok: 'partial', url: 'https://site.example/', message: 'The site is still becoming reachable.' },

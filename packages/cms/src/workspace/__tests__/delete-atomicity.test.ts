@@ -1,3 +1,5 @@
+import type { DomainEvent } from "@jini-ai/core/contracts/events";
+import { updateWorkspace } from "../update.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { WorkspaceLastRemainingError, type WorkspaceRepoPort } from "../create.js";
@@ -61,4 +63,38 @@ test("the memory transaction restores its rows on failure and releases queued ca
   assert.deepEqual(await repo.list(), rows);
   await deleteWorkspace({ deps: { repo, transaction: repo.transaction.bind(repo) }, input: { id: "second" } });
   assert.deepEqual((await repo.list()).map((row) => row.id), ["first"]);
+});
+
+test("rename and delete share the outbox transaction and roll back if enqueue fails", async () => {
+  const repo = new InMemoryWorkspaceRepo({}, { initialRows: rows });
+  const transaction = repo.transaction.bind(repo);
+  const events: DomainEvent[] = [];
+  const unavailable = new Error("event write failed");
+  let failure = true;
+  const lifecycleEvents = {
+    clock: { nowMs: () => 0 }, idGen: { newId: () => "event" }, transaction,
+    outbox: { enqueue: async (event: DomainEvent) => {
+      if (failure) throw unavailable;
+      events.push(event);
+    } },
+  };
+  const rename = (name: string) => updateWorkspace({ deps: { repo, lifecycleEvents }, input: { id: "first", name } });
+  const remove = () => deleteWorkspace({ deps: { repo, transaction, lifecycleEvents }, input: { id: "first" } });
+
+  await assert.rejects(rename("New name"), (error) => error === unavailable);
+  await assert.rejects(remove(), (error) => error === unavailable);
+  assert.deepEqual(await repo.list(), rows);
+  assert.deepEqual(events, []);
+
+  failure = false;
+  await rename("New name");
+  await rename("New name");
+  await remove();
+  assert.deepEqual(await repo.list(), [rows[1]]);
+  assert.deepEqual(events.map(({ name, workspaceId, payload }) => ({ name, workspaceId, payload })), [
+    { name: "workspace.renamed", workspaceId: "first", payload: {
+      workspaceId: "first", name: "New name", slug: "first", previousName: "First", previousSlug: "first",
+    } },
+    { name: "workspace.deleted", workspaceId: "first", payload: { workspaceId: "first", name: "New name", slug: "first" } },
+  ]);
 });

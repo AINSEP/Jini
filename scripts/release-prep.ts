@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentPluginPackages, AGENT_PLUGINS_ROOT, isPublishedAgentPluginFile } from './lib/agent-plugin-packages.js';
+import { agentPluginPackages, AGENT_PLUGINS_ROOT, changesAgentPluginPayload } from './lib/agent-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { discoverJiniPackages } from './lib/pack-jini-packages.js';
 import {
@@ -99,7 +99,7 @@ function pluginStates(releaseBase: string, changed: ReadonlySet<string>): Plugin
 function sourceChangedPlugins(releaseBase: string): Set<string> {
   return changedPluginIds({
     changedFiles: lines(git('diff', '--name-only', releaseBase, '--', AGENT_PLUGINS_ROOT)),
-    root: AGENT_PLUGINS_ROOT, ids: agentPluginPackages.map(row => row.name), isPublished: isPublishedAgentPluginFile,
+    root: AGENT_PLUGINS_ROOT, ids: agentPluginPackages.map(row => row.name), isPublished: changesAgentPluginPayload,
   });
 }
 

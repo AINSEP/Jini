@@ -14,7 +14,7 @@ import type { PageTab } from './model.js';
 import { LatestErrors, OVERVIEW_READS, OverviewCounts, Slowest } from './overview-panels.js';
 import { Warnings } from './warning-panels.js';
 import { WarningSettingsPanel } from './warning-settings.js';
-import { Pages } from './page-panels.js';
+import { Pages, PageViews } from './page-panels.js';
 import { ErrorList, FindError } from './error-panels.js';
 import { ExportStatus } from './export-panels.js';
 import { ExportSettingsPanel } from './export-settings.js';
@@ -93,7 +93,10 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
   ];
   const tabs: readonly ModuleTab[] = [
     { id: 'overview', label: translate('Overview'), panels: overview },
-    { id: 'pages', label: translate('Pages'), panels: [panel('speed', 'Speed', 'readPagePaintTotals', Pages)] },
+    { id: 'pages', label: translate('Pages'), panels: [
+      panel('speed', 'Speed', 'readPagePaintTotals', Pages),
+      panel('views', 'Page views', 'readPagePaints', PageViews),
+    ] },
     { id: 'server', label: translate('Server'), split: true, panels: [
       panel('requests', 'Requests', 'readTimings', Requests),
       panel('logs', 'Logs', 'readServerLogs', ServerLogs),

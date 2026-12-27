@@ -153,3 +153,25 @@ test("the job read tool states a missing reason on failed jobs only", async () =
   const answer = JSON.stringify(await tool.handler(context({})));
   assert.equal(answer.split("no reason given").length - 1, 1);
 });
+
+test("authorized assistant tools read and write the same local failure preference", async () => {
+  let enabled = true;
+  let allowWrite = false;
+  const authorize = async ({ permission }: { permission: string }) => ({
+    allowed: permission === "system.read" || allowWrite,
+    reason: permission === "system.read" || allowWrite ? "matched" : "insufficient_permission",
+  });
+  const without = buildObservabilityRegistrations({ workspaceId: "site", authorize });
+  assert.equal(without.some(entry => entry.descriptor.id.endsWith("_failure_recording")), false);
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", authorize,
+    failureRecordingSettings: { read: () => ({ enabled }), set: next => ({ enabled: enabled = next.enabled }) } });
+  const read = registrations.find(entry => entry.descriptor.id === "observability_read_failure_recording")!;
+  const change = registrations.find(entry => entry.descriptor.id === "observability_change_failure_recording")!;
+  assert.deepEqual(await read.handler(context(undefined)), { enabled: true });
+  await assert.rejects(() => change.handler(context({ enabled: false })), /OBSERVABILITY_FORBIDDEN/);
+  assert.equal(enabled, true);
+  allowWrite = true;
+  await assert.rejects(() => change.handler(context({ enabled: "false" })), /boolean/);
+  assert.deepEqual(await change.handler(context({ enabled: false })), { enabled: false });
+  assert.deepEqual(await read.handler(context({})), { enabled: false });
+});

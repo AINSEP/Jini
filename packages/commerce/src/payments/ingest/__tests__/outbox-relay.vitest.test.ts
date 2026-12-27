@@ -69,7 +69,7 @@ describe("outbox relay", () => {
       for (const [i, id] of ["m1", "m2", "m3"].entries()) await t.enqueueOutbox({ message: message(id, { createdAt: T0 + i }) });
     });
     const failing = recordingPublisher({ failOn: (m) => m.id === "m2" });
-    expect(await createOutboxRelay({ ledger: w.ledger, publish: failing, now: w.now }).runOnce({ limit: 10 })).toEqual({ published: 1, stopped: true });
+    expect(await createOutboxRelay({ ledger: w.ledger, publish: failing, now: w.now }).runOnce({ limit: 10 })).toEqual({ published: 1, stopped: true, error: expect.any(Error) });
     expect((await w.tx((t) => t.listPendingOutbox({ limit: 10 }))).map((m) => m.id)).toEqual(["m2", "m3"]);
     const healthy = recordingPublisher();
     expect(await createOutboxRelay({ ledger: w.ledger, publish: healthy, now: w.now }).runOnce({ limit: 10 })).toEqual({ published: 2, stopped: false });
@@ -81,7 +81,7 @@ describe("outbox relay", () => {
     await w.insertPayment();
     await w.tx((t) => t.enqueueOutbox({ message: message("m1", { payloadJson: "{" }) }));
     const publish = recordingPublisher();
-    expect(await createOutboxRelay({ ledger: w.ledger, publish, now: w.now }).runOnce({ limit: 10 })).toEqual({ published: 0, stopped: true });
+    expect(await createOutboxRelay({ ledger: w.ledger, publish, now: w.now }).runOnce({ limit: 10 })).toEqual({ published: 0, stopped: true, error: expect.any(SyntaxError) });
     expect(publish.sent).toEqual([]);
   });
 

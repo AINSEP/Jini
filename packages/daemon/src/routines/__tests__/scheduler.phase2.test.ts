@@ -8,7 +8,7 @@ import { SQLITE_ROUTINES_SCHEMA } from '../sql/migrations/0001_jini_routines_v1.
 import { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from '../sql/migrations/0002_jini_routine_creator_kind.js';
 import { SQLITE_ROUTINE_JOBS_SCHEMA } from '../sql/migrations/0003_jini_routine_jobs.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from '../sql/migrations/index.js';
-import type { RoutineLimits, RoutineSpend } from '../types.js';
+import type { RoutineLimits, RoutineRunHandler, RoutineSpend } from '../types.js';
 
 const boot = Date.UTC(2026, 11, 14, 8);
 const at = boot + 60_000;
@@ -84,6 +84,52 @@ describe('generic routine runner', () => {
     await (await service.runNow({ routineId: job.id })).completion;
     await vi.advanceTimersByTimeAsync(at - boot);
     expect(contexts.map(ctx => [ctx.trigger, ctx.actionGate !== undefined])).toEqual([['manual', false], ['scheduled', true]]);
+  });
+
+  it.each([undefined, false])('forwards the persisted content setting (%s) and host policy to the scheduled run', async allowContentChanges => {
+    const f = fixture();
+    const job = await f.create('host-kind');
+    const input = { channel: 'news', text: 'Draft' };
+    const grants = {
+      ...(allowContentChanges === undefined ? {} : { allowContentChanges }),
+      actions: [{ toolId: 'post', input, varyingContent: { fields: ['text'], maxCallsPerRun: 1 } }],
+    };
+    await f.store.update({ id: job.id, patch: { grants } });
+    const contexts: RoutineJobContext[] = [];
+    await f.start([handler('host-kind', ctx => { contexts.push(ctx); return succeeded(); })], undefined, {
+      routineToolContentPolicies: { post: { targetFields: ['channel'], contentFields: ['text'] } },
+    });
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(contexts).toHaveLength(1);
+    const gate = contexts[0]!.actionGate!;
+    expect(gate.claim({ executionId: 'first', toolId: 'post', input: { ...input, text: 'Updated' } })).toBe(allowContentChanges !== false);
+    expect(gate.claim({ executionId: 'second', toolId: 'post', input })).toBe(allowContentChanges === false);
+  });
+
+  it('provides the same scheduled grants to a host running a legacy prompt routine', async () => {
+    const f = fixture();
+    await f.store.create({
+      name: 'Digest', prompt: 'Send the digest', target: { mode: 'create_each_run' },
+      schedule: { kind: 'once', timezone: 'UTC', at },
+      grants: { actions: [{
+        toolId: 'post', input: { channel: 'news', text: 'Draft' },
+        varyingContent: { fields: ['text'], maxCallsPerRun: 1 },
+      }] },
+    }, { creatorId: 'owner' });
+    const service = await f.start([], undefined, {
+      routineToolContentPolicies: { post: { targetFields: ['channel'], contentFields: ['text'] } },
+    });
+    const handler = vi.fn<RoutineRunHandler>(async ({ runId }) => ({
+      runId, projectId: 'project', conversationId: 'conversation', agentRunId: 'agent-run', ...succeeded(),
+    }));
+    service.setRunHandler({ handler });
+    await vi.advanceTimersByTimeAsync(at - boot);
+    expect(handler).toHaveBeenCalledOnce();
+    const { actionGate, spendGate } = handler.mock.calls[0]![0];
+    expect(actionGate?.claim({ executionId: 'one', toolId: 'post', input: { channel: 'news', text: 'Published digest' } })).toBe(true);
+    await expect(spendGate?.request({ toolId: 'pay', summary: 'Order' })).resolves.toMatchObject({
+      decision: 'declined', code: 'ROUTINE_SPEND_CAP_REQUIRED',
+    });
   });
 
   it('delivers once across restart and disables a scheduled reminder', async () => {

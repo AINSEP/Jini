@@ -28,8 +28,10 @@ Port interfaces and the navigation hook behind a point-in-time Recovery panel. T
   the hook fields are called every render. The host keeps its zero-argument `useWiredRecovery` /
   `useWiredRestoreFlow` bindings next to its port implementations.
 - `discardCountLine` takes the host stylesheet's `classNames: { row, quantity, category }`;
-  `restoreButtonAccessibleName` takes the viewer's `viewerTimeZone`. The screen markup itself stays
-  in the host, which owns its stylesheet.
+  `restoreButtonAccessibleName` takes the viewer's `viewerTimeZone`. For the host's list, pass the
+  visible points in row order to `restoreButtonAccessibleNames` and use the returned names as the
+  Restore buttons' `aria-label` values. This distinguishes points captured in the same minute.
+  The screen markup itself stays in the host, which owns its stylesheet.
 - `useRecoveryNavigation` takes `{ tabId, setSelected, port }`: `tabId`/`setSelected` from the host
   route, and a REQUIRED `port: { navigate }` (normally the admin router's `navigate`). Pass a
   module-level port object — the returned handlers are memoized on it.

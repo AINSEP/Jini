@@ -128,8 +128,9 @@ test("the default schedule uses a real 1 s timeout that can be cleared", async (
   } finally { vi.useRealTimers(); }
 });
 
-test("the default browser request decodes a busy refusal without consuming its response and retries the same payload", async () => {
+test("the default browser request decodes a busy refusal, releases its body, and retries the same payload", async () => {
   const busy = json(409, { code: "CHAT_RUN_BUSY", owner: "running" });
+  let cancelBody: unknown;
   const accepted = json(201, { id: "run-7" });
   const request = vi.fn<typeof fetch>().mockResolvedValueOnce(busy).mockResolvedValueOnce(accepted);
   vi.stubGlobal("fetch", request);
@@ -139,11 +140,22 @@ test("the default browser request decodes a busy refusal without consuming its r
   });
   try {
     const ports = browserQueuedStartPorts({ orFallback }, { schedule });
+    const readFromClone = ports.readRefusal;
+    const readRefusal = vi.spyOn(ports, "readRefusal").mockImplementation(async (required, optional) => {
+      const result = await readFromClone(required, optional);
+      expect(required.response.bodyUsed).toBe(false);
+      // Cloning tees the response and replaces its original stream with one tee branch.
+      cancelBody = vi.spyOn(required.response.body!, "cancel");
+      return result;
+    });
     await expect(startQueuedDaemonRun({ ports, body: { messageId: "same-turn" } })).resolves.toBe(accepted);
     expect(request.mock.calls).toEqual(Array.from({ length: 2 }, () => ["/api/runs", {
       method: "POST", body: '{"messageId":"same-turn"}', credentials: "same-origin", headers: { "Content-Type": "application/json" },
     }]));
     expect(schedule).toHaveBeenCalledExactlyOnceWith({ work: expect.any(Function), delayMs: 1_000 });
-    await expect(busy.json()).resolves.toEqual({ code: "CHAT_RUN_BUSY", owner: "running" });
+    expect(readRefusal).toHaveBeenCalledExactlyOnceWith({ response: busy }, {});
+    await expect(readRefusal.mock.results[0]?.value).resolves.toEqual({ code: "CHAT_RUN_BUSY", owner: "running" });
+    expect(cancelBody).toHaveBeenCalledExactlyOnceWith();
+    expect(busy.bodyUsed).toBe(true);
   } finally { vi.unstubAllGlobals(); }
 });
