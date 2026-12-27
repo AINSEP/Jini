@@ -1,3 +1,4 @@
+import { connectMcpSseSession } from "./adapter.sse.js";
 import type { McpBearerTokenSupplier } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HttpFetchPort } from "@jini-ai/core/contracts/runtime";
 import { redactSecrets } from '@jini-ai/core';
@@ -368,8 +369,8 @@ class McpHttpSession implements McpSessionPort {
         { message: redactSecrets({ input: `mcp-federation: remote returned JSON-RPC error ${frame.error.code ?? "?"}: ${frame.error.message ?? "(no message)"}` }, { exactSecrets: secrets, policy: "exact-only" }) },
       );
     }
-    // Negotiation and discovery fields are protocol data; only successful tool results are scrubbed.
-    return method === "tools/call" ? scrubFederatedResponseValue({ value: frame.result, secrets }) : frame.result;
+    // Discovery metadata and call results can both be rendered to the model.
+    return method === "tools/call" || method === "tools/list" ? scrubFederatedResponseValue({ value: frame.result, secrets }) : frame.result;
   }
 }
 
@@ -465,6 +466,12 @@ function matchingSseResponse({ body, id }: { body: string; id: number }, _option
  * @complexity O(1) beyond the remote's round-trip.
  */
 export async function connectMcpHttpSession(deps: Omit<McpHttpSessionDependencies, "onAuthenticationChallenge" | "logger">, options: Pick<McpHttpSessionDependencies, "onAuthenticationChallenge" | "logger"> = {}): Promise<McpSessionPort> {
+  // SSE uses a persistent receive stream and the same credential policy as the HTTP exchange.
+  if (deps.spec.transport === "sse") {
+    const fetch = deps.exchange.streamingFetch;
+    if (!fetch) throw new McpProtocolError({ message: "the host MCP exchange cannot open an SSE stream" });
+    return connectMcpSseSession({ ...deps, fetch });
+  }
   const session = new McpHttpSession({ ...deps, ...options });
   try {
     await session.initialize();
@@ -540,6 +547,7 @@ export function createFetchMcpHttpExchange(
     throw new McpProtocolError({ message: "mcp-federation: readResponseText is required when maxResponseBytes or strictUtf8 is set" });
   }
   return {
+    streamingFetch: fetchImpl,
     async send(request, options = {}) {
       const { body, signal } = options;
       try {

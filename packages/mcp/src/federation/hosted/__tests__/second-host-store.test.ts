@@ -490,7 +490,7 @@ test.each([
   { patch: { args: '"unclosed' }, field: "args", message: "an argument opens a double quote that never closes" },
   { patch: { args: '"path"suffix' }, field: "args", message: "a closing double quote must be followed by a space or the end of the arguments" },
   { patch: { command: '   ' }, field: "command", message: "a stdio server needs a command to launch" },
-  { patch: { transport: "unsupported" }, field: "transport", message: "transport 'unsupported' is not supported — only stdio, streamable_http is implemented" },
+  { patch: { transport: "unsupported" }, field: "transport", message: "transport 'unsupported' is not supported — only stdio, streamable_http, sse is implemented" },
   { patch: { transport: "streamable_http" }, field: "url", message: "a streamable_http server needs a URL" },
   { patch: { transport: "streamable_http", url: "this is not a URL" }, field: "url", message: "Acme: bad url." },
   { patch: { transport: "streamable_http", url: "http://docs.example/mcp" }, field: "url", message: "a remote MCP server URL must use https (http is permitted only for loopback)" },
@@ -1040,4 +1040,27 @@ test("probes a saved stdio child with its argv, retained env and cwd and waits f
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
+});
+
+test.each(["streamable_http", "sse"])("stores %s header values sealed and resolves them only for the saved endpoint", async transport => {
+  const deps = setupStore();
+  const secret = "example-private-header";
+  const input = { ...hostedInput, workspaceId: WS, enabled: true, authMode: "none", transport, headers: { "X-Service-Key": secret } };
+  const view = await entry.saveExternalMcpServer(deps, input);
+  const record = await deps.repo.findByServerId({ workspaceId: WS, serverId: input.serverId });
+  expect(record?.sealedEnv).toBeTruthy();
+  expect(JSON.stringify({ view, record })).not.toContain(secret);
+  expect(view).not.toHaveProperty("envTokenHints");
+  const resolve = () => entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS });
+  expect((await resolve()).configs[0]?.target).toEqual({ kind: transport, url: input.url, headers: { "x-service-key": secret } });
+  const { headers: _headers, ...withoutHeaders } = input;
+  await entry.saveExternalMcpServer(deps, { ...withoutHeaders, url: "https://other.example/mcp" });
+  expect((await resolve()).configs[0]?.target).toEqual({ kind: transport, url: "https://other.example/mcp", headers: {} });
+});
+
+test("an approved plaintext network endpoint cannot receive declared request credentials", async () => {
+  const deps = { ...setupStore(), allowLanHttp: () => true };
+  await expect(entry.saveExternalMcpServer(deps, { ...hostedInput, url: "http://remote.example/mcp", authMode: "none", headers: { "x-key": "example-private-value" } }))
+    .rejects.toThrow("must use https");
+  expect(await deps.repo.findByServerId({ workspaceId: WS, serverId: hostedInput.serverId })).toBeNull();
 });

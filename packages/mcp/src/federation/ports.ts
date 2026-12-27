@@ -83,7 +83,7 @@ export interface McpSessionPort {
  */
 export interface McpStdioChannel {
   /** Writes one JSON-RPC message. Implementations append the framing newline themselves. */
-  send({ message }: { message: string }): void;
+  send({ message }: { message: string }, options?: { signal?: AbortSignal | undefined }): void;
   /** Registers the sink for inbound messages, one complete JSON value per call. */
   onMessage({ listener }: { listener: (required: { message: string }) => void }): void;
   /** Registers the sink for "this channel is gone" — process exit, stream error, explicit close. */
@@ -217,6 +217,8 @@ export interface McpStdioLaunchSpec {
  * decided before a launch spec is ever built.
  */
 export interface McpHttpLaunchSpec {
+  /** Legacy SSE opens a receive stream before sending JSON-RPC requests. */
+  readonly transport?: "sse";
   /** Absolute `https:` URL of the server's MCP endpoint (`http:` only for loopback — enforced at
    * save time by `external-mcp-store.ts`, not here). */
   readonly url: string;
@@ -246,6 +248,8 @@ export type McpLaunchSpec = McpStdioLaunchSpec | McpHttpLaunchSpec;
  * scripted double instead of a live server, exactly as the stdio adapter's channel seam does.
  */
 export interface McpHttpExchange {
+  /** The same host-wrapped fetch for transports with a persistent SSE receive stream. */
+  readonly streamingFetch?: typeof fetch;
   send(request: McpHttpRequestRequiredArgs, options?: McpHttpRequestOptions): Promise<McpHttpResponse>;
 }
 

@@ -61,7 +61,7 @@ describe("@jini-ai/mcp/federation/hosted", () => {
   });
 
   test("vocabulary tuples keep the saved literals", () => {
-    expect(entry.SUPPORTED_EXTERNAL_MCP_TRANSPORTS).toEqual(["stdio", "streamable_http"]);
+    expect(entry.SUPPORTED_EXTERNAL_MCP_TRANSPORTS).toEqual(["stdio", "streamable_http", "sse"]);
     expect(entry.EXTERNAL_MCP_OAUTH_GRANTS).toEqual(["authorization_code", "device_code"]);
     expect(entry.EXTERNAL_MCP_AUTH_MODES).toEqual(["none", "static_env", "oauth"]);
     expect(entry.EXTERNAL_MCP_OAUTH_STATUSES).toEqual(["disconnected", "pending", "connected", "needs_reauth"]);

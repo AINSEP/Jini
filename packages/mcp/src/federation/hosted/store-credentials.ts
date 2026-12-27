@@ -2,7 +2,7 @@ import { ExternalMcpValidationError } from "./validation-error.js";
 import { ExternalMcpSecretStoreUnconfiguredError } from "./unconfigured-error.js";
 import { externalMcpRecordHasStaticAccessToken, resolveExternalMcpOAuthStatus } from "./auth.js";
 import { parseExternalMcpJsonArray } from "./access.js";
-import { parseEnvBlock } from "./store-input.js";
+import { assertRemoteMcpUrlPolicy, parseEnvBlock } from "./store-input.js";
 import { normalizeStoreCredential, resolveTokenEnvName } from "./store-oauth-fields.js";
 import type { ResolvedOAuthFields } from "./store-oauth-fields.js";
 import { EXTERNAL_MCP_VAULT_VERSION, openExternalMcpOAuthPayload, sealExternalMcpOAuthPayload, sealExternalMcpVaultPayload } from "./vault.js";
@@ -115,6 +115,43 @@ function carryForwardExternalMcpSealedEnv(
  *  out purely to keep that function's complexity under the shop ceiling.
  *  @throws {ExternalMcpValidationError} On a malformed env block (via {@link parseEnvBlock}).
  *  @throws {ExternalMcpSecretStoreUnconfiguredError} When no site key is available to seal under. */
+const MANAGED_HEADERS = /^(?:host|connection|keep-alive|upgrade|expect|te|trailer|transfer-encoding|content-length|content-type|accept|mcp-session-id|mcp-protocol-version|proxy-.*)$/i;
+
+/** Validate names and values before sealing; protocol and routing headers belong to the adapter. */
+function normalizeRequestHeaders(headers: Readonly<Record<string, string>>): Record<string, string> {
+  const normalized = new Headers();
+  try {
+    for (const [name, value] of Object.entries(headers)) {
+      // Changes to routing/framing or ambiguous duplicate credentials must refuse the save.
+      if (MANAGED_HEADERS.test(name) || normalized.has(name)) throw new Error();
+      normalized.set(name, value);
+    }
+  } catch {
+    throw new ExternalMcpValidationError("MCP request headers are invalid, duplicated, or reserved", "headers");
+  }
+  return Object.fromEntries(normalized.entries());
+}
+
+/** Keep request headers bound to their intended endpoint within the sealed payload. */
+export async function sealExternalMcpHeaders(
+  { deps, identity, url, headers, env }: { deps: SealDeps; identity: Identity; url: string | null; headers: Readonly<Record<string, string>>; env: string | undefined },
+  _options = {},
+) {
+  // The shared credential envelope can carry one of these payloads at a time.
+  if (url === null || env) throw new ExternalMcpValidationError("MCP request headers require a remote URL and cannot be combined with a local environment", "headers");
+  const requestHeaders = normalizeRequestHeaders(headers);
+  const common = { envNames: [], aadVersion: EXTERNAL_MCP_VAULT_VERSION };
+  if (Object.keys(requestHeaders).length === 0) return { ...common, sealedEnv: null };
+  // The LAN HTTP exception is only for credential-free requests.
+  assertRemoteMcpUrlPolicy(url, "static_env", deps);
+  try {
+    const sealedEnv = await sealExternalMcpVaultPayload({ deps, identity, kind: "mcp-env", payload: { requestHeaders, url } });
+    return { ...common, sealedEnv };
+  } catch {
+    throw new ExternalMcpSecretStoreUnconfiguredError(deps.credential.messages.storage);
+  }
+}
+
 async function sealFreshExternalMcpEnv(
   deps: SealDeps,
   identity: Identity,

@@ -138,11 +138,16 @@ export type OpenDeps = { sealer: Pick<SecretSealerPort, "open"> } & HostedMcpSto
 export async function openExternalMcpEnv(
   record: Pick<ExternalMcpServerRecord, "sealedEnv" | "workspaceId" | "serverId" | "aadVersion">,
   deps: OpenDeps,
-): Promise<{ readonly ok: true; readonly env: Record<string, string> } | { readonly ok: false; readonly reason: string }> {
+): Promise<{ readonly ok: true; readonly env: Record<string, string>; readonly headerBinding?: { url: string; headers: Record<string, string> } } | { readonly ok: false; readonly reason: string }> {
   if (record.sealedEnv === null) return { ok: true, env: {} };
   try {
-    const env = await openExternalMcpVaultPayload({ sealer: deps.sealer, sealed: record.sealedEnv, identity: record, kind: "mcp-env", ports: deps }) as Record<string, string>;
-    return { ok: true, env };
+    const payload = await openExternalMcpVaultPayload({ sealer: deps.sealer, sealed: record.sealedEnv, identity: record, kind: "mcp-env", ports: deps });
+    // Legacy environment entries are flat strings. Only a tagged payload can authorize sending headers.
+    const { requestHeaders, url } = payload;
+    if (requestHeaders && typeof requestHeaders === "object" && typeof url === "string") {
+      return { ok: true, env: {}, headerBinding: { url, headers: requestHeaders as Record<string, string> } };
+    }
+    return { ok: true, env: payload as Record<string, string> };
   } catch {
     // These reasons reach admissions and chat tools. Parser/sealer errors can contain secret plaintext.
     return { ok: false, reason: `stored credentials could not be decrypted — check the site credential store and re-enter them in ${deps.settingsLink}` };
