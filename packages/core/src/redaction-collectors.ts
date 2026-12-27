@@ -72,6 +72,11 @@ function collectViewSpans({ text }: { text: string }, options: CollectOptions): 
     return spans;
   }
   collectExactSecrets({ text, add, secrets: options.exactSecrets ?? [] }, { wholeTokensOnly });
+  if (options.containersOnly) {
+    collectLabeledSecrets({ text, add, hints: new Set(), earlier: spans, containersOnly: true });
+    collectCookiePairs({ text, add });
+    return spans;
+  }
   // Whole PEM blocks use the existing shared vocabulary; every rule sees their original delimiters.
   const hints = collectEmptyQuotedAssignments({ text, add });
   collectUrlCredentials({ text, add });

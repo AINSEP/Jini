@@ -157,6 +157,25 @@ test('warns, and still publishes, when exported forms have nothing to receive th
   expect(f.publish).toHaveBeenCalledTimes(1);
 });
 
+test('turns off forms that nothing can receive when the host supplies its HTML editor', async () => {
+  const f = publishFixture();
+  const data = '<form action="/docs/forms/contact/submit"></form>';
+  const exportSiteBound: StaticPublishInput['exportSiteBound'] = async options => {
+    const report = await f.exportSiteBound(options);
+    return { ...report, routes: { ...report.routes, succeeded: [{ ...report.routes.succeeded[0]!, data }] } };
+  };
+  const form = { tagName: 'form', sourceCodeLocation: { startOffset: 0, endOffset: data.length, startTag: { startOffset: 0, endOffset: data.length - 7 } } };
+  const formSourceEdits: NonNullable<StaticPublishDeps['formSourceEdits']> = {
+    elements: () => [form],
+    attribute: ({ name }) => name === 'action' ? '/docs/forms/contact/submit' : undefined,
+    editedHtml: () => '<form method="dialog"></form>',
+    escapeHtml: ({ text }) => text,
+  };
+  const result = await publishStaticSite({ ...f.deps, formSourceEdits }, { ...f.input, exportSiteBound });
+  expect(result).toMatchObject({ ok: true, formsWarning: { code: 'FORMS_WITHOUT_RECEIVER' } });
+  expect(f.publish).toHaveBeenCalledWith(expect.objectContaining({ files: [expect.objectContaining({ data: '<form method="dialog"></form>' })] }));
+});
+
 test('does not publish when the forms destination cannot be prepared', async () => {
   const f = publishFixture();
   const prepare = vi.fn<StaticPublishFormDestinationPort['prepare']>().mockRejectedValue('receiver is not configured');

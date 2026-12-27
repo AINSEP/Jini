@@ -12,7 +12,7 @@ describe("JSON redaction characterization", () => {
     };
     expect(redactJsonValue({ value }, { username: "alice" })).toEqual({
       TOKEN: "[REDACTED]", password: "", keyCount: 3, secretFlag: false, cookie: null,
-      authorization: ["plain", { password: "[REDACTED]" }],
+      authorization: ["[REDACTED:labeled_secret]", { password: "[REDACTED]" }],
       nested: { harmless: "Bearer [REDACTED]", body: "/Users/<USER>/code" },
       list: ["/home/<USER>/code", null, true, 0, { dsn: "[REDACTED]" }],
       monkey: "[REDACTED]",

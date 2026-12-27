@@ -12,9 +12,11 @@ function effect(descriptor) {
 }
 const tools = registrations.map(({ descriptor }) => ({
   name: descriptor.id,
+  purpose: descriptor.purpose,
   description: descriptor.description,
   effect: effect(descriptor),
   module: `tools/${descriptor.id}.mjs`,
+  metadata: descriptor.metadata,
   inputSchema: descriptor.inputSchema,
 }));
 await writeFile(path('./jini-agent-tools.json'), JSON.stringify({ schemaVersion: 1, tools }, null, 2) + '\n');
