@@ -41,7 +41,7 @@ const kitMembers = {
     Button: 'component', IconButton: 'component', TextField: 'component', TextArea: 'component',
     Select: 'component', Switch: 'component', Dialog: 'component', ConfirmDialog: 'component', Tabs: 'component',
     Menu: 'component', Notice: 'component', Spinner: 'component', Badge: 'component', InfoTip: 'component',
-    Lightbox: 'component', WidgetSelect: 'component', TabBar: 'component', HtmlEditor: 'component',
+    Lightbox: 'component', WidgetSelect: 'component', TabBar: 'component', HtmlEditor: { optional: 'component' },
     ErrorNotice: 'component', Icon: 'component', RemixIcon: 'component', Toast: 'component',
     I18nProvider: 'component', SettingsDialogShell: 'component', CodeWithLines: 'component', CodeWrapToggle: 'component',
     PreviewModalShell: 'component', SecretInput: 'component', SeeMore: 'component', SearchableModelSelect: 'component',
