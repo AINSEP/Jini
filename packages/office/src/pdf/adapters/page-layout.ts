@@ -1,6 +1,6 @@
 import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
 import { closestOnRow } from '../signing-placement.js';
-import { pdfLinePageSize } from '../form-types.js';
+import { pdfLinePageSize } from '../layout-limits.js';
 import { lineWorkBatch, orderPageLines, yieldLineWork } from './page-line-order.js';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { PdfLayoutLine, PdfLayoutText, PdfPageLayout, PdfSigningRect } from '../index.js';

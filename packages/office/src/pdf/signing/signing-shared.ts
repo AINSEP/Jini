@@ -1,4 +1,4 @@
-import { pdfLinePageSize } from '../form-types.js';
+import { pdfLinePageSize } from '../layout-limits.js';
 /** Steps that the synchronous and asynchronous signing services do the same way. */
 import { CommandRefusal } from '../command-errors.js';
 import { avoidPrintedText, type PdfApi, type PdfInspection, type PdfResult, type PdfSignatureAppearance, type PdfSigningCertificate } from '../index.js';

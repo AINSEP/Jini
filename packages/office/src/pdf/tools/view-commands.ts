@@ -1,4 +1,4 @@
-import { pdfLinePageSize } from '../form-types.js';
+import { pdfLinePageSize } from '../layout-limits.js';
 import { blankId } from '../signing/signing-blanks.js';
 import { CommandRefusal } from './command.js';
 import type { PdfField, PdfLayoutText, PdfPageLayout, PdfSigningRect } from '../index.js';
