@@ -3733,7 +3733,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 
 | Entry point | Key exports / assets | Runtime | Static imports |
 |---|---|---|---|
-| `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `OfficeError`, `createDocCommands`, `registerDocImageCommand`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` | universal | — |
+| `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `readFormatting`, `OfficeError`, `createDocCommands`, `registerDocImageCommand`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` | universal | — |
 | `@jini-ai/office/docs/docx` | `bindDocx`, `DocxProcessor` | node | — |
 | `@jini-ai/office/docs/print` | `bindPrint` | node | — |
 | `@jini-ai/office/docs/styles.css` | stylesheet | browser | — |
