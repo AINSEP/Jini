@@ -49,7 +49,9 @@ async function describeRejectedMetadata(response: Response): Promise<FailureReco
 /** Refusals that mean a location answered with something other than a metadata document. */
 const notMetadata = new WeakSet<OAuthError>();
 
-async function successWithoutMetadata(response: Response): Promise<boolean> {
+async function successWithoutMetadata(response: unknown): Promise<boolean> {
+    // Only an actual successful response can advance to the next location.
+    if (!(response instanceof Response) || !response.ok) return false;
     try {
         return !isNonArrayRecord({ value: await response.json() });
     } catch (error) {
@@ -64,7 +66,7 @@ async function isNonMetadataAnswer(error: unknown): Promise<boolean> {
     if (error.code === PARSE_ERROR || error.code === RESPONSE_IS_NOT_JSON) return true;
     // Upstream checks the status before reading the body. Classify unusual 2xx responses
     // using the already bounded response and leave JSON objects subject to that status check.
-    if (error.code === RESPONSE_IS_NOT_CONFORM && error.cause instanceof Response && error.cause.ok) {
+    if (error.code === RESPONSE_IS_NOT_CONFORM) {
         return successWithoutMetadata(error.cause);
     }
     // The upstream invalid-response code also covers invalid fields in a JSON object.
