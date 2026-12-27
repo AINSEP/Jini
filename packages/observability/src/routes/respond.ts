@@ -61,18 +61,25 @@ function failureAnswer({ error, route, onError }: { error: unknown; route: Route
   return refusal({ status: 500, error: { code: code ?? 'INTERNAL_ERROR', message: `${message} (error ${errorId})`, requestId: errorId } });
 }
 
+export type RouteAuthorizer = (input: { request: Request; access: ObservabilityRouteAccess }) => boolean | Promise<boolean>;
+
 export interface RoutePolicy {
+  readonly authorize: RouteAuthorizer;
   readonly onError?: ObservabilityRouteFailure | undefined;
   /** Checked on every POST, before its body is read. */
   readonly origin?: OriginContext | undefined;
 }
 
-export function toRoute(definition: RouteDefinition, { onError, origin }: RoutePolicy): ObservabilityRoute {
+export function toRoute(definition: RouteDefinition, { onError, origin, authorize }: RoutePolicy): ObservabilityRoute {
   const { id, access, method, path, answer } = definition;
   return {
     id, access, method, path,
     handler: async ({ request }) => {
       try {
+        // Require an explicit allow so an accidentally empty decision stays private.
+        if (await authorize({ request, access }) !== true) {
+          return refusal({ status: 403, error: { code: 'OBSERVABILITY_FORBIDDEN', message: 'Observability access denied.' } });
+        }
         const refused = method === 'POST' && origin !== undefined ? sameOriginRefusal({ request, origin }) : undefined;
         if (refused) return refused;
         // A page reads and posts to the ingress all day; a fast, successful one is not worth a row of its own.

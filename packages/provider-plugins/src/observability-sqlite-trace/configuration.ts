@@ -34,7 +34,7 @@ function textOf({ value, name }: { value: unknown; name: string }, { fallback }:
 }
 
 function captureOf({ value }: { value: unknown }): AiContentCapture {
-  const capture = value === undefined ? 'full' : value;
+  const capture = value === undefined ? 'metadata' : value;
   if (capture === 'off' || capture === 'metadata' || capture === 'full') return capture;
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }
@@ -75,8 +75,8 @@ function positiveSetting(value: unknown, name: string, fallback: number): number
 }
 
 export const defaultTraceRetention = {
-  maxAgeMs: 7 * 24 * 60 * 60 * 1_000,
-  maxBytes: 50 * 1024 * 1024,
+  maxAgeMs: 30 * 24 * 60 * 60 * 1_000,
+  maxBytes: 250 * 1024 * 1024,
 } satisfies TraceRetention;
 
 function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetention | undefined {

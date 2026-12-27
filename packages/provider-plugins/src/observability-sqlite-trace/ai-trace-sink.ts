@@ -6,7 +6,7 @@ import type { SqliteTraceStore } from './store.js';
 export function createSqliteAiTraceSink(required: { readonly store: SqliteTraceStore }, _optional: Record<string, never> = {}): AiTraceSink {
   const { store } = required;
   return {
-    capture: store.capture,
+    get capture() { return store.capture; },
     keepsErrorText: store.errorText === 'redacted',
     record: (event) => store.recordAiTrace({ event }),
     turnStarted: input => store.turnStarted(input),

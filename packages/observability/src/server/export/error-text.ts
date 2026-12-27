@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
 import { errorGroup, errorGroupFacts, type GroupFacts, type ReportedError } from '@jini-ai/core/errors/group';
+import { discloseEvidence } from '../../content-policy.js';
 import { redactThrownText, thrownMessages, type RedactedThrownText } from '@jini-ai/core/redaction';
 
 export interface ExportErrorText {
@@ -33,8 +34,9 @@ export function exportedThrownText(text: ExportErrorText, { error, exactSecrets 
   /** Secrets named with this one report. */
   readonly exactSecrets?: readonly string[] | undefined;
 }): RedactedThrownText {
-  if (!text.saved()) return { message: null, stack: null };
-  return redactThrownText({ error }, { homeDir: text.homeDir, exactSecrets: [...text.exactSecrets, ...exactSecrets] });
+  return discloseEvidence(text.saved() ? 'diagnostic' : 'local-content', () =>
+    redactThrownText({ error }, { homeDir: text.homeDir, exactSecrets: [...text.exactSecrets, ...exactSecrets] }),
+  ) ?? { message: null, stack: null };
 }
 
 /** A failed span's message and its causes', under the same rules. A span has no stack to carry them.

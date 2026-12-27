@@ -72,7 +72,7 @@ export interface SqliteTraceStore {
   close(required: Record<string, never>): Promise<void>;
 }
 
-interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string; retention?: TraceRetention }
+interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string; retention?: TraceRetention; recordingSettings?: (() => TraceRetention & { captureUntil: number }) | undefined }
 type FailureReporter = (required: SqliteTraceDiagnostic) => void;
 
 // A synchronous driver can wait for locks while another connection's migration awaits a microtask.
@@ -270,20 +270,23 @@ async function saveRunFailure(db: SqliteTraceDatabase, cache: TraceOwners, input
 /** Writes one AI event's rows, then tells the sampler about the run boundary it marks. */
 function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRecording) {
   return (event: AiTraceEvent): void => {
+    const admittedCapture = defaults.capture;
     queue.writeRecord(async (db, cache) => {
+      // A queued event may outlive its capture window. Both admission and commit must allow text.
+      const settings = { ...defaults, capture: admittedCapture === 'full' ? defaults.capture : admittedCapture };
       const rule = await evidence.rule(db, cache, event.traceId);
-      const row = aiTraceStatement({ event, settings: defaults });
+      const row = aiTraceStatement({ event, settings });
       // A model turn and its inferred run metadata must be admitted and committed together.
       const statements = [row];
       if (event.kind === 'model_turn') {
-        if (typeof event.model === 'string' && event.model.trim()) statements.push(fillRunModel({ event, settings: defaults }));
-        if (event.input !== null) statements.push(fillRunInput({ event, settings: defaults }));
+        if (typeof event.model === 'string' && event.model.trim()) statements.push(fillRunModel({ event, settings }));
+        if (event.input !== null) statements.push(fillRunInput({ event, settings }));
       }
-      const toolIncident = event.kind === 'tool_call' ? toolFailureStatements({ event, settings: defaults }) : [];
+      const toolIncident = event.kind === 'tool_call' ? toolFailureStatements({ event, settings }) : [];
       await writeEvidence(db, [...statements, ...toolIncident], rule);
       // A failed run is also an error, listed beside the ones hosts report.
       if (event.kind === 'run_finished' && event.outcome === 'failed') {
-        await saveRunFailure(db, cache, { event, settings: defaults, evidence });
+        await saveRunFailure(db, cache, { event, settings, evidence });
       }
     });
     // Sampler context is already normalized by admission and is passed directly to its row writer.
@@ -442,16 +445,20 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   /** Errors from these origins arrive with no usable code locations, so they group by operation. */
   minifiedOrigins?: readonly ErrorOrigin[] | undefined;
 }, optional: StoreExtras = {}): LocalTraceStore {
-  const capture = required.capture ?? 'full';
+  const capture = () => {
+    // A configured window wins over a static setting and expires on wall time without a timer.
+    if (required.recordingSettings) return required.recordingSettings().captureUntil > Date.now() ? 'full' : 'metadata';
+    return required.capture ?? 'metadata';
+  };
   const secrets = [...(required.exactSecrets ?? [])];
   const errorText = appliedErrorText({ errorText: required.errorText });
-  const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir, recordAiCost: required.recordAiCost === true };
+  const settings = { tags: { ...required.tags }, capture: capture(), errorText, secrets, homeDir: required.homeDir, recordAiCost: required.recordAiCost === true };
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
   const evidence = createEvidenceMasking(settings.tags);
   const launch = optional.launch === undefined ? undefined : createLaunchRecorder({ tags: settings.tags }, optional.launch);
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
-    tags: settings.tags, retention: required.retention,
+    tags: settings.tags, retention: required.recordingSettings ?? (() => required.retention!),
     alsoPrune: agePrune,
     serialize: work => schedule(required.open, work), report,
   });
@@ -474,7 +481,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     record: recordSample, onFailure: optional.onFailure,
   });
   const launchId = optional.launch === undefined ? null : currentLaunchId();
-  const signalSettings = { ...settings, launchId };
+  const signalSettings = { ...settings, launchId, get capture() { return capture(); } };
   const factSettings = { ...signalSettings, appRoot: required.appRoot, minifiedOrigins: required.minifiedOrigins };
   const writeError = admit((input: TraceErrorRecord) => ids.error(ownErrorId(input)),
     errorRecorder({ queue, settings, factSettings, evidence }));
@@ -491,7 +498,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     signals,
     productAnalytics: createLocalProductAnalytics({ queue, tags: settings.tags, launchId }),
     ...(sampler === undefined ? {} : { samplesResources: true as const }),
-    capture,
+    get capture() { return capture(); },
     errorText,
     tags: settings.tags,
     ...aiRecordingPorts({ queue, settings: signalSettings, sampler, ids, admit, report, evidence }),

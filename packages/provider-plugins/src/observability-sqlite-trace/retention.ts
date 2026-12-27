@@ -53,7 +53,7 @@ export async function reclaim(db: SqliteTraceDatabase): Promise<void> {
 
 interface MaintenanceOptions {
   tags: SqliteTraceTags;
-  retention: TraceRetention;
+  retention: TraceRetention | (() => TraceRetention);
   serialize<T>(work: () => Promise<T>): Promise<T>;
   report(input: { error: unknown }): void;
   /** More age-based removal, run while the pass still holds the connection. */
@@ -86,10 +86,11 @@ export function createRetentionMaintenance({ tags, retention, serialize, report,
     const startedAt = performance.now();
     const keepGoing = () => !stopped && performance.now() - startedAt < PASS_BUDGET_MS;
     const retry = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
-      const result = await pruneHeld({ db, tags, ...retention, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
+      const limits = typeof retention === 'function' ? retention() : retention;
+      const result = await pruneHeld({ db, tags, ...limits, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
         includeStandalone: true, everyTag: true, keepGoing });
-      const extra = await alsoPrune?.(db, { before: Date.now() - retention.maxAgeMs, keepGoing }) ?? 0;
-      const withholding = await maintainWithheld(db, { before: Date.now() - retention.maxAgeMs, keepGoing });
+      const extra = await alsoPrune?.(db, { before: Date.now() - limits.maxAgeMs, keepGoing }) ?? 0;
+      const withholding = await maintainWithheld(db, { before: Date.now() - limits.maxAgeMs, keepGoing });
       const shouldResume = withholding || result.pending || !keepGoing() || (result.overBudget && result.removed > 0);
       if (result.removed + extra > 0) await reclaim(db);
       return shouldResume;

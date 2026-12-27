@@ -50,6 +50,7 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   scenario?: string;
   commit?: string;
   capture?: 'full' | 'metadata';
+  recordingSettings?: () => { maxAgeMs: number; maxBytes: number; captureUntil: number };
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
   recordDbQueries?: 'all' | 'failed' | number;
@@ -231,6 +232,7 @@ function openLocalTrace(
       path: settings.path,
       capture: settings.capture,
       recordAiCost: options.recordAiCost,
+      recordingSettings: options.recordingSettings,
       ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
@@ -342,7 +344,7 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
 }
 
 /** A host's own trace file keeps more history than `openDefaultLocalTrace`, so builds can be compared. */
-const APP_TRACE_RETENTION = { maxAgeMs: 60 * 24 * 60 * 60 * 1_000, maxBytes: 250 * 1_048_576 };
+const APP_TRACE_RETENTION = defaultTraceRetention;
 
 /** Field by field, so an explicit `undefined` or a single given limit keeps the other default. */
 function appTraceRetention(retention: AppTraceOptions['retention']) {
@@ -355,7 +357,7 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
 /**
  * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
  * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
- * capture. Rows are kept for 60 days and up to 250 MiB, oldest dropped first. Database queries of
+ * capture. Rows are kept for 30 days and up to 250 MiB, oldest dropped first. Database queries of
  * 50 ms or less are only counted on their request span. Each process
  * start is recorded as a launch, and disposing records its clean stop. It never throws: an unusable
  * file or driver warns once and the app carries on.
@@ -368,7 +370,7 @@ export function openAppTrace(
   return appTraceOf(openLocalTrace(required, {
     ...options,
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
-    capture: options.capture ?? (required.development ? 'full' : 'metadata'),
+    capture: options.capture ?? 'metadata',
     recordDbQueries: options.recordDbQueries ?? SLOW_WORK_MS,
     retention: appTraceRetention(options.retention),
   }, { appVersion, windowsRoot, role }));

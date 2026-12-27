@@ -6,6 +6,7 @@ export type { CollectedFile } from "./types.js";
 import { join } from "node:path";
 import { readDirectorySafe, statSafe } from "./discovery-filesystem.js";
 
+import { discloseEvidence } from "../content-policy.js";
 import { redactBundleJsonText, redactBundleTextInTurns, type RedactionOptions } from "../redaction.js";
 
 export type LogSourceKind = "json" | "text";
@@ -41,7 +42,7 @@ export async function collectLogSource(
     const text = buffer.toString("utf8");
     const bytes = Math.min(buffer.byteLength, limit ?? buffer.byteLength);
     const redact = source.kind === "json" ? redactBundleJsonText : redactBundleTextInTurns;
-    const redacted = await redact({ text }, opts);
+    const redacted = await discloseEvidence("diagnostic", () => redact({ text }, opts)) ?? "";
     const content = limit === undefined ? redacted : lastBytes({ text: redacted, limit });
     return { name: source.name, absolutePath: source.absolutePath, content, bytes };
   } catch (error) {

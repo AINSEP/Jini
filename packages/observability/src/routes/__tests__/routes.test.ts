@@ -13,7 +13,7 @@ const reader = {
 
 function mount(options: ObservabilityRoutesOptions = {}, from: ObservabilityReader = reader) {
   const routes = new Map<string, ObservabilityRoute>();
-  mountObservabilityRoutes({ host: { mount: route => { routes.set(route.id, route); } }, reader: from }, options);
+  mountObservabilityRoutes({ host: { mount: route => { routes.set(route.id, route); } }, reader: from, authorize: () => true }, options);
   return routes;
 }
 

@@ -154,9 +154,9 @@ function guardAiSink(sink: AiTraceSink, failed: (error: unknown) => void): AiTra
   const guard = <Input>(record: (input: Input) => void) => (input: Input) => {
     try { record.call(sink, input); } catch (error) { failed(error); }
   };
-  const { capture, turnStarted, toolStarted, recordPayload, flush, shutdown } = sink;
+  const { turnStarted, toolStarted, recordPayload, flush, shutdown } = sink;
   return {
-    ...(capture === undefined ? {} : { capture }),
+    get capture() { return sink.capture ?? 'metadata'; },
     get keepsErrorText() { return sink.keepsErrorText === true; },
     record: guard(sink.record),
     ...(turnStarted === undefined ? {} : { turnStarted: guard(turnStarted) }),
@@ -409,3 +409,5 @@ export function createObservabilityServer(
     throw error;
   }
 }
+
+export { setupObservability } from './setup.js';
