@@ -17,7 +17,7 @@ import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
 const id = '00000000-0000-4000-8000-000000000001';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-async function fixture(ports: { maxFindTextChars?: number; maxFields?: number } = {}) {
+async function fixture(ports: { maxFindTextChars?: number; maxFields?: number; signaturePromptTimeoutMs?: number } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE library_items (id TEXT PRIMARY KEY)');
   db.prepare('INSERT INTO library_items VALUES (?)').run(id);
@@ -69,7 +69,7 @@ async function fixture(ports: { maxFindTextChars?: number; maxFields?: number } 
   registerPdfCommands({
     registry, api, library, signing, canAccess: () => true, changed() {},
     importPdfs: async () => [], exportPdf: async () => false, loadAsset: async () => new Uint8Array(),
-    readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {}, maxFindTextChars: ports.maxFindTextChars,
+    readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {}, maxFindTextChars: ports.maxFindTextChars, signaturePromptTimeoutMs: ports.signaturePromptTimeoutMs,
   });
   registerPdfAgentCommands({ registry, api, library, allowed: () => true });
   const review = vi.fn<NonNullable<Parameters<typeof runPdfCommand>[3]>>(async () => true);
@@ -313,6 +313,63 @@ test('the owner can finalize with one explicitly claimed signing date in a multi
       { label: 'Date signed · Page 1 (2) · Your signing date', value },
     ] }));
   } finally { db.close(); }
+});
+
+test('a host deadline cancels the viewer signature prompt and clears its request', async () => {
+  const { db, signing, run } = await fixture({ signaturePromptTimeoutMs: 1000 });
+  const opened = Promise.withResolvers<void>();
+  const caller: CommandCaller = { actor: 'agent', signal: new AbortController().signal, chatScope: {
+    chooseInChat: async () => ({ choice: 'create' }), openPage: () => opened.resolve(),
+  } };
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const request = run('pdf.create_signature', { id, revision: 0 }, caller);
+    await opened.promise;
+    const view = await run('pdf.view_state', { id });
+    const { requestId } = (view.output as { signatureRequest: { requestId: string } }).signatureRequest;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await run('pdf.view_state', { id })).output).not.toHaveProperty('signatureRequest', { requestId });
+    expect((await request).output).toEqual({ status: 'cancelled' });
+    await expect(run('pdf.signingRespond', { id, requestId, appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } }, { actor: 'user' }))
+      .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('no longer available') });
+    expect(signing.state({ id }).saved).toBeNull();
+  } finally { vi.useRealTimers(); db.close(); }
+});
+
+test('the signature prompt has no default timer and can still be cancelled', async () => {
+  const { db, run } = await fixture();
+  const opened = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  const caller: CommandCaller = { actor: 'agent', signal: controller.signal, chatScope: {
+    chooseInChat: async () => ({ choice: 'create' }), openPage: () => opened.resolve(),
+  } };
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const request = run('pdf.create_signature', { id, revision: 0 }, caller);
+    await opened.promise;
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect((await run('pdf.view_state', { id })).output).toMatchObject({ signatureRequest: { requestId: expect.any(String) } });
+    controller.abort();
+    expect((await request).output).toEqual({ status: 'cancelled' });
+  } finally { controller.abort(); vi.useRealTimers(); db.close(); }
+});
+
+test('the signature deadline covers the initial chat choice even if it never resolves', async () => {
+  const { db, run } = await fixture({ signaturePromptTimeoutMs: 1000 });
+  const prompted = Promise.withResolvers<AbortSignal>();
+  const openPage = vi.fn();
+  const caller: CommandCaller = { actor: 'agent', signal: new AbortController().signal, chatScope: {
+    chooseInChat: ({ signal }) => { prompted.resolve(signal); return new Promise(() => {}); }, openPage,
+  } };
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const request = run('pdf.create_signature', { id, revision: 0 }, caller);
+    const signal = await prompted.promise;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(signal.aborted).toBe(true);
+    expect((await request).output).toEqual({ status: 'cancelled' });
+    expect(openPage).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); db.close(); }
 });
 
 test('a drawn or uploaded signing image is limited to 4096 pixels a side', () => {

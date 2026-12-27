@@ -212,7 +212,7 @@ export function createViews(changed: () => void, preference?: SheetHeight): PdfV
 }
 
 type ViewPorts = PdfSigningCommands & {
-  pageReader?: PdfPageReader; maxFindTextChars?: number | undefined;
+  pageReader?: PdfPageReader; maxFindTextChars?: number | undefined; signaturePromptTimeoutMs?: number | undefined;
   show: (caller: CommandCaller, page: string) => void; changed: () => void; sheetHeight?: SheetHeight;
 };
 type ViewChanges = Omit<z.output<typeof viewInput>, 'id'>;

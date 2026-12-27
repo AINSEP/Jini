@@ -272,6 +272,7 @@ The signing adapter accepts an injected draft repository and file library. The c
 | `imageLimits.bytes` (decoded PNG size) | `createPdfSigning`, `createAsyncPdfSigning` | off |
 | `maxFields` (fields per signing document, can only lower the built-in 200) | `createPdfSigning`, `createAsyncPdfSigning` | off |
 | `maxFindTextChars` (`pdf.find_text`, agents and people) | `registerPdfCommands` | off; agents are still cut at 32,000 characters |
+| `signaturePromptTimeoutMs` (`pdf.create_signature` chat choice and viewer) | `registerPdfCommands` | off |
 
 Agent calls to `pdf.inspect`, `pdf.fill`, `pdf.merge`, `pdf.split` and `pdf.extract` always require a chat run.
 
