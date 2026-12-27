@@ -467,3 +467,7 @@ earlier build during a rollback. The current mounter requires the host authoriza
  * @agent-note The handlers check no sign-in. `host.mount` must run the app's check for
  * `route.access` before `route.handler`; see `ObservabilityRouteHost`. */
 ```
+
+Earlier builds used different retention defaults. The previous app opener documented the reason:
+“A host's own trace file keeps more history than `openDefaultLocalTrace`, so builds can be compared.”
+The two openers now share the same defaults.
