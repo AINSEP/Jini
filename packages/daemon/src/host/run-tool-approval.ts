@@ -56,14 +56,20 @@ export async function approveUnclassifiedTool({ args, descriptor, execute, signa
   }
   const registry = createToolRegistry({});
   registry.register({
-    descriptor: { id: descriptor.id, inputSchema: descriptor.inputSchema ?? {}, description: `Request approval for a remote tool call that the host could not classify.
+    descriptor: {
+      id: descriptor.id,
+      inputSchema: descriptor.inputSchema ?? {},
+      purpose: 'Ask for confirmation before forwarding a remote action with no host approval classification.',
+      description: `Request approval for a remote tool call that the host could not classify.
 Use when: The host has no approval classification for the requested remote tool.
 Don't use when: The host already classified the tool and supplied its approval policy.
 Arguments: Uses the original remote tool's input schema and the arguments supplied for this call.
 Returns: A local confirmation result that determines whether the call can be forwarded.
 Side effects: Opens a confirmation card and records its decision. The remote tool runs through its own executor after approval.
 Fails when: The action is declined, cancelled, or requested from a run with nobody available to approve it.`,
-      readOnly: false, requiresConfirmation: true },
+      readOnly: false,
+      requiresConfirmation: true,
+    },
     policy: { authorize: () => 'allow' },
     handler: async () => null,
   });

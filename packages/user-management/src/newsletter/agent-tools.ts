@@ -341,7 +341,7 @@ Keywords: add subscriber, subscribe member, opt-in signup. Examples: "Add this m
     description: `Import existing members into an active newsletter list after the user approves the batch.
 Use when: Adding several existing members to one list with double opt-in.
 Don't use when: You need to add one member or send a newsletter campaign.
-Arguments: listId and 1–${IMPORT_BATCH_MAX} distinct subscriberIds from the member directory.
+Arguments: listId and a batch of distinct subscriberIds from the member directory, within the limits in the input schema.
 Returns: created subscriptions, failed rows by index, and any confirmation messages the mail provider refused.
 Side effects: Saves subscriptions using the individual subscription workflow and sends opt-in email. No marketing email is sent and new subscriptions remain pending until the recipient confirms.
 Fails when: The caller lacks subscriber management permission, the input is invalid, or the user has not approved the import.`,
