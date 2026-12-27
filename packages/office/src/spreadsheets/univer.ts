@@ -5,6 +5,40 @@ import type { FWorkbook } from '@univerjs/sheets/facade';
 import { DISABLE_AUTO_FOCUS_KEY, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import enUS from '@univerjs/preset-sheets-core/locales/en-US';
 import esES from '@univerjs/preset-sheets-core/locales/es-ES';
+import { UniverSheetsSortPreset } from '@univerjs/preset-sheets-sort';
+import sortEn from '@univerjs/preset-sheets-sort/locales/en-US';
+import sortEs from '@univerjs/preset-sheets-sort/locales/es-ES';
+import { UniverSheetsFilterPreset } from '@univerjs/preset-sheets-filter';
+import filterEn from '@univerjs/preset-sheets-filter/locales/en-US';
+import filterEs from '@univerjs/preset-sheets-filter/locales/es-ES';
+import { UniverSheetsFindReplacePreset } from '@univerjs/preset-sheets-find-replace';
+import findReplaceEn from '@univerjs/preset-sheets-find-replace/locales/en-US';
+import findReplaceEs from '@univerjs/preset-sheets-find-replace/locales/es-ES';
+import { UniverSheetsHyperLinkPreset } from '@univerjs/preset-sheets-hyper-link';
+import hyperLinkEn from '@univerjs/preset-sheets-hyper-link/locales/en-US';
+import hyperLinkEs from '@univerjs/preset-sheets-hyper-link/locales/es-ES';
+import { UniverSheetsThreadCommentPreset } from '@univerjs/preset-sheets-thread-comment';
+import threadCommentEn from '@univerjs/preset-sheets-thread-comment/locales/en-US';
+import threadCommentEs from '@univerjs/preset-sheets-thread-comment/locales/es-ES';
+import { UniverSheetsNotePreset } from '@univerjs/preset-sheets-note';
+import noteEn from '@univerjs/preset-sheets-note/locales/en-US';
+import noteEs from '@univerjs/preset-sheets-note/locales/es-ES';
+import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting';
+import conditionalFormattingEn from '@univerjs/preset-sheets-conditional-formatting/locales/en-US';
+import conditionalFormattingEs from '@univerjs/preset-sheets-conditional-formatting/locales/es-ES';
+import { UniverSheetsDataValidationPreset } from '@univerjs/preset-sheets-data-validation';
+import dataValidationEn from '@univerjs/preset-sheets-data-validation/locales/en-US';
+import dataValidationEs from '@univerjs/preset-sheets-data-validation/locales/es-ES';
+import { UniverSheetsDrawingPreset } from '@univerjs/preset-sheets-drawing';
+import drawingEn from '@univerjs/preset-sheets-drawing/locales/en-US';
+import drawingEs from '@univerjs/preset-sheets-drawing/locales/es-ES';
+import { UniverSheetsTablePreset } from '@univerjs/preset-sheets-table';
+import tableEn from '@univerjs/preset-sheets-table/locales/en-US';
+import tableEs from '@univerjs/preset-sheets-table/locales/es-ES';
+import { UniverSheetsCrosshairHighlightPlugin } from '@univerjs/sheets-crosshair-highlight';
+import '@univerjs/sheets-crosshair-highlight/facade';
+import crosshairEn from '@univerjs/sheets-crosshair-highlight/locale/en-US';
+import crosshairEs from '@univerjs/sheets-crosshair-highlight/locale/es-ES';
 import { CommandType, createUniver, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, ICommandService, IContextService, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
 import { diffGrid } from './grid-diff.js';
 import type { SheetGridSpan, SheetPatch } from './model.js';
@@ -55,7 +89,7 @@ type GridOptions = {
 };
 
 function nativeChanges(id: string, type?: CommandType) {
-  return (type === undefined || type === CommandType.MUTATION) && /^(sheet|sheets|numfmt)\.mutation\./u.test(id)
+  return (type === undefined || type === CommandType.MUTATION) && /^(sheet|sheets|numfmt|data-validation|thread-comment)\.mutation\./u.test(id)
     && !/(?:selection|active-sheet|set-worksheet-active|formula-calculation)/u.test(id);
 }
 
@@ -98,8 +132,19 @@ function gridLocale(locale: string) {
   return locale.split('-')[0] === 'es' ? LocaleType.ES_ES : LocaleType.EN_US;
 }
 
+/** A picture travels inside the saved grid as base64, so it must leave room for the cells under the grid limit. */
+const pictureBytes = 2_000_000;
+
+// Every data plugin is registered in every mode: a plugin that is missing drops its saved data on the next capture.
+function featurePresets() {
+  return [UniverSheetsSortPreset(), UniverSheetsFilterPreset(), UniverSheetsFindReplacePreset(), UniverSheetsHyperLinkPreset(),
+    UniverSheetsThreadCommentPreset(), UniverSheetsNotePreset(), UniverSheetsConditionalFormattingPreset(),
+    UniverSheetsDataValidationPreset(), UniverSheetsDrawingPreset({ allowImageSize: pictureBytes, collaboration: false }),
+    UniverSheetsTablePreset()];
+}
+
 function gridPreset(container: HTMLElement, full: boolean) {
-  return UniverSheetsCorePreset({ container, header: full, toolbar: full, contextMenu: full, formulaBar: full,
+  return UniverSheetsCorePreset({ ribbonType: 'simple', container, header: full, toolbar: full, contextMenu: full, formulaBar: full,
     footer: full ? { sheetBar: true, statisticBar: true, menus: true, zoomSlider: true } : false,
     disableAutoFocus: true, sheets: { enableFillHandle: full }, formula: { functionScreenTips: full } });
 }
@@ -161,11 +206,30 @@ function fitRenames(commands: ICommandService, workbook: FWorkbook) {
   });
 }
 
+/** Menu actions and the grid command each one runs. Commands that need a choice open the grid's own dialog. */
+const gridCommands = {
+  undo: 'univer.command.undo', redo: 'univer.command.redo', copy: 'univer.command.copy', paste: 'univer.command.paste',
+  'copy-format': 'sheet.command.set-once-format-painter', 'clear-format': 'sheet.command.clear-selection-format',
+  'find-replace': 'ui.operation.open-replace-dialog',
+  'insert-row-above': 'sheet.command.insert-row-before', 'insert-row-below': 'sheet.command.insert-row-after',
+  'insert-column-left': 'sheet.command.insert-col-before', 'insert-column-right': 'sheet.command.insert-col-after',
+  'new-sheet': 'sheet.command.insert-sheet',
+  'sort-asc': 'sheet.command.sort-range-asc', 'sort-desc': 'sheet.command.sort-range-desc', filter: 'sheet.command.smart-toggle-filter',
+  link: 'sheet.operation.insert-hyper-link', comment: 'sheet.operation.show-comment-modal', note: 'sheet.operation.add-note-popup',
+  'conditional-format': 'sheet.operation.open.conditional.formatting.panel',
+  'data-validation': 'data-validation.command.addRuleAndOpen',
+  picture: 'sheet.command.insert-float-image', table: 'sheet.operation.open-table-selector',
+  crosshair: 'sheet.operation.toggle-crosshair-highlight',
+} as const;
+
+export type SheetGridCommand = keyof typeof gridCommands | 'checkbox' | 'dropdown';
+
 export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
   container.dataset.colorScheme = dark ? 'dark' : 'light';
   const { univer, univerAPI } = createUniver({
-    locale: gridLocale(locale), locales: { [LocaleType.EN_US]: mergeLocales(enUS), [LocaleType.ES_ES]: mergeLocales(esES) }, darkMode: dark,
-    presets: [gridPreset(container, full)],
+    locale: gridLocale(locale), locales: { [LocaleType.EN_US]: mergeLocales(enUS, sortEn, filterEn, findReplaceEn, hyperLinkEn, threadCommentEn, noteEn, conditionalFormattingEn, dataValidationEn, drawingEn, tableEn, crosshairEn),
+      [LocaleType.ES_ES]: mergeLocales(esES, sortEs, filterEs, findReplaceEs, hyperLinkEs, threadCommentEs, noteEs, conditionalFormattingEs, dataValidationEs, drawingEs, tableEs, crosshairEs) }, darkMode: dark,
+    presets: [gridPreset(container, full), ...featurePresets()], plugins: full ? [UniverSheetsCrosshairHighlightPlugin] : [],
   });
   try {
     const workbook = univerAPI.createWorkbook(restoreWorkbook(document, name));
@@ -188,6 +252,18 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       setAutoFocus: (enabled) => context.setContextValue(DISABLE_AUTO_FOCUS_KEY, !enabled) });
     return {
       selection,
+      run: async (command: SheetGridCommand, options: { values?: string[] } = {}) => {
+        if (command === 'checkbox' || command === 'dropdown') {
+          const range = workbook.getActiveSheet().getSelection()?.getActiveRange();
+          if (!range) throw new OfficeError('invalid-range', 'Select the cells first.');
+          const builder = univerAPI.newDataValidation();
+          const values = options.values?.map(value => value.trim()).filter(Boolean) ?? [];
+          if (command === 'dropdown' && !values.length) throw new OfficeError('invalid-data', 'Enter at least one choice for the drop-down.');
+          range.setDataValidation((command === 'checkbox' ? builder.requireCheckbox() : builder.requireValueInList(values, false, true)).build());
+          return;
+        }
+        await univerAPI.executeCommand(gridCommands[command]);
+      },
       reveal: (next: Selection) => restoreSelection(workbook, next),
       setLocale: (next: string) => univer.setLocale(gridLocale(next)),
       choose: ({ index }: { index: number }) => { const sheet = workbook.getSheets()[index];
