@@ -3,8 +3,24 @@ const PLATFORM = "github-actions";
 const text = value => String(value ?? "").slice(0, 2000);
 /** Reject path injection and build a fixed-host repository URL. */
 function base(ctx, target) {
-  if (typeof target !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9-]*\/[a-zA-Z0-9_.-]+$/.test(target) || [".", ".."].includes(target.split("/")[1])) ctx.fail("Target must be owner/repo.");
+  if (!validRepository(target)) ctx.fail("Target must be owner/repo.");
   return `https://api.github.com/repos/${target.split("/").map(encodeURIComponent).join("/")}`;
+}
+function validRepository(target) {
+  return typeof target === "string" && /^[a-zA-Z0-9][a-zA-Z0-9-]*\/[a-zA-Z0-9_.-]+$/.test(target)
+    && ![".", ".."].includes(target.split("/")[1]);
+}
+
+/** The latest published release is a GET against the configured repository. */
+async function latestRelease(reader, { target }, options = {}) {
+  const repo = base({ fail: message => { throw new Error(message); } }, target);
+  const response = await reader.get(`${repo}/releases/latest`, options);
+  // No public release is a normal state. Other failures need to reach the caller.
+  if (response.status === 404) return null;
+  if (response.status !== 200 || response.truncated) throw new Error("The release feed could not be read.");
+  const { tag_name: tag, body } = response.json ?? {};
+  if (typeof tag !== "string" || tag.trim() === "") throw new Error("The release feed did not contain a version.");
+  return { version: tag.trim().replace(/^v(?=\d)/, ""), notes: typeof body === "string" ? body : "" };
 }
 function invalidJob({ job }, _options = {}) {
   if (!job || !/^\d+$/.test(String(job.id)) || typeof job.status !== "string") return true;
@@ -145,7 +161,7 @@ async function deploy(ctx, input) {
   if (!run) return { platform: PLATFORM, target: input.target, started: true, sha, summary: text(`Dispatched ${workflowFile} on '${ref}' at ${sha}, but its run was not visible yet. ${pinned} Check deployment_ops_status with branch '${ref}' in a minute.`) };
   return { platform: PLATFORM, target: input.target, started: true, sha, runId: String(run.id), ...(typeof run.html_url === "string" && run.html_url.startsWith("https://github.com/") ? { url: text(run.html_url) } : {}), summary: text(`Dispatched ${workflowFile} on '${ref}' at ${sha}; run ${run.id}. ${pinned}`) };
 }
-export default { status, logs, deploy };
+export default { status, logs, deploy, latestRelease };
 
 /** Select only a host-declared active workflow; ambiguity is an actionable no-dispatch result. O(files). */
 function selectWorkflow({ input }, _options = {}) {
