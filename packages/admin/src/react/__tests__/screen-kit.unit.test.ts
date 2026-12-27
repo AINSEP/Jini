@@ -42,6 +42,11 @@ describe('screen kit requirements', () => {
     });
   }
 
+  it('rejects an identifier that has no screen declaration', () => {
+    const unknownScreen = 'Unknown' as Parameters<typeof validateAdminScreenKit>[0];
+    expect(() => validateAdminScreenKit(unknownScreen, {})).toThrow('Unknown admin screen: Unknown');
+  });
+
   it('accepts a complete screen kit and reports all malformed or missing bindings', () => {
     const kit = {
       components: { Icon: () => null },

@@ -19,5 +19,7 @@ export type AdminScreenKit<S extends Screen> = S extends Screen ? {
 } : never;
 
 export function validateAdminScreenKit(screen: Screen, input: unknown): readonly AdminKitIssue[] {
+  // JavaScript hosts can pass identifiers outside the TypeScript screen union.
+  if (!Object.hasOwn(requirements, screen)) throw new Error(`Unknown admin screen: ${screen}`);
   return validateScreenKit(input, requirements[screen]);
 }

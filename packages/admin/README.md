@@ -562,7 +562,8 @@ Dashboard, Sites, and Trash declare the kit bindings they use, including binding
 used by their built-in controllers and dialogs. Use `AdminScreenKit<'Trash'>`
 from `@jini-ai/admin/react/kit` to type those bindings and
 `validateAdminScreenKit('Trash', bindings)` to list missing or invalid
-bindings before mounting the screen. This check reads the declared bindings, so
+bindings before mounting the screen. Pass the full kit to `AdminKitProvider`.
+This check reads the declared bindings, so
 lazy host getters should be ready when it runs. Release preparation compares
 the declaration with the previous release and prints host setup instructions
 for newly declared bindings.
