@@ -694,26 +694,26 @@ it('an alternative submit action collects checked fields and carries its own act
 describe('renderFormDocument exact output', () => {
   const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
   const cases: ReadonlyArray<readonly [string, FormSurfaceSpec, string]> = [
-    ['shared spec with an untargeted cancel', SPEC, '88456a44ae191f4c7e6916d0b24d00928512669b91b6a10375c5444206bed783'],
-    ['minimal spec with no cancel', { title: 'T', fields: [], submitLabel: 'Go', toolName: 'tool' }, '29697e98694ad35f3a36add8f0acd55ef056f7baab40fab78081e1a1986da634'],
+    ['shared spec with an untargeted cancel', SPEC, '52597b16c6721a2b59bbd34d4d8764d050f85ae1db8e64f90b976737f81d28ea'],
+    ['minimal spec with no cancel', { title: 'T', fields: [], submitLabel: 'Go', toolName: 'tool' }, '458d7cc15e73117d43a20985aeb2edf6269ea2e00706e67c58757d9d62a2ced8'],
     ['every option, with a tool-routed cancel', {
       ...SPEC, warning: 'Careful <now>', danger: true,
       fields: [...SPEC.fields, { kind: 'string', name: 'key', label: 'Key', secret: true, multiline: true }],
       additionalSubmitActions: [{ id: 'later', label: 'Later', params: { when: 'later' } }],
       cancel: { label: 'Stop', toolName: 'cancel_tool', params: { reason: 'x' } },
       text: { working: 'W', showSecret: 'Reveal' }, app: { appName: 'a', appVersion: '2' }, lang: 'fr', tokens: { '--jini-mcpui-bg': '#000' },
-    }, '87f4436a899c4755d57685f22fafd931bf74a61cf2fcdd6f3c4b790a57238106'],
-    ['a cancel tool with no params', { ...SPEC, cancel: { label: 'Stop', toolName: 'cancel_tool' } }, 'c517d0082ddfc19b09bc4d179ff3ebc8563f73aad83c9ec5c53a03067e950cb0'],
+    }, 'd7e46e04efb0ba5f6edd5a076891ce0c9e1362cf0c6f64d1a7644869a0049e0d'],
+    ['a cancel tool with no params', { ...SPEC, cancel: { label: 'Stop', toolName: 'cancel_tool' } }, '264f2e26f30d9acbdc272eee9e6ecbf94f715502798bde9ed79403388e1cd063'],
   ];
   it.each(cases)('%s', (_name, spec, expected) => {
     expect(digest(renderFormDocument(spec))).toBe(expected);
   });
 
   it('pins the framed resource wrapper', () => {
-    expect(digest(buildFormSurface({ ...SPEC, uri: 'ui://h/f/1', preferredFrameSize: ['1px', '2px'] }))).toBe('958b23cc72ad76be17fb54ecc9a6e0e3bb9eec240cf5ded51539c46668182f0c');
+    expect(digest(buildFormSurface({ ...SPEC, uri: 'ui://h/f/1', preferredFrameSize: ['1px', '2px'] }))).toBe('4aac199f05072fced94f9747d824a95671d733bf0c346c1645f6eeeb056b4429');
   });
 
   it('pins the unframed resource wrapper', () => {
-    expect(digest(buildFormSurface({ ...SPEC, uri: 'ui://h/f/2' }))).toBe('48fb3c91b3a0ecf9ad7b94f97adec74851eda49b9465760ca9ae147cf98ad392');
+    expect(digest(buildFormSurface({ ...SPEC, uri: 'ui://h/f/2' }))).toBe('265a1119f3c3c33dbca6a74f9360562a73d388e5d3daeb4dfa7462c635a2b6fd');
   });
 });

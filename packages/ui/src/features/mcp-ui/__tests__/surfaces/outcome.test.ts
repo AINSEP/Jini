@@ -252,16 +252,16 @@ describe('buildOutcomeSurface frame size', () => {
 describe('renderOutcomeDocument exact output', () => {
   const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
   const cases: ReadonlyArray<readonly [string, Parameters<typeof renderOutcomeDocument>[0], string]> = [
-    ['success with link and details', PUBLISH_SUCCESS, 'ef7164e4be0064ee7a30e19e0e17d7de76594ddb9169737975c0c8ebfce9727f'],
-    ['partial with custom link label, app, lang and tokens', { ...PUBLISH_SUCCESS, state: 'partial', openLinkLabel: 'View', app: { appName: 'a', appVersion: '2' }, lang: 'fr', tokens: { '--jini-mcpui-bg': '#123456' } }, '5cc30bc44023ee852032e8282c0c5a60a88c98ead04b08122953aee440ae1b48'],
-    ['failure with link', { ...PUBLISH_FAILURE, openLinkUrl: 'https://x.test/"</script>' }, '71fd872dd1725755089248958b7f84d3e2ec42940609cdde983804ebb46b5c50'],
-    ['failure without link', PUBLISH_FAILURE, '26090b5a11ff6c4ee7b3c06b90dc2e23f5868b59f40479b143e7d555099842de'],
+    ['success with link and details', PUBLISH_SUCCESS, 'ff32c7190348f92e4b0ad768de59633a87a1034ed04be1f982b25de688a6cf7c'],
+    ['partial with custom link label, app, lang and tokens', { ...PUBLISH_SUCCESS, state: 'partial', openLinkLabel: 'View', app: { appName: 'a', appVersion: '2' }, lang: 'fr', tokens: { '--jini-mcpui-bg': '#123456' } }, 'bc78243c75da94f466536470f26ffcc6bb35e952e3e82a2a2bc3ba61be5b9031'],
+    ['failure with link', { ...PUBLISH_FAILURE, openLinkUrl: 'https://x.test/"</script>' }, '93417d75559cbefe085683bdbd7efc2ac65501aacf20ba7f0c3ccf74ab9b2234'],
+    ['failure without link', PUBLISH_FAILURE, '523bfd8d3a88c32aa5253dd152161396f7cf8026557696ade3ff92ae2a0b81eb'],
   ];
   it.each(cases)('%s', (_name, spec, expected) => {
     expect(digest(renderOutcomeDocument(spec))).toBe(expected);
   });
 
   it('pins the framed resource wrapper', () => {
-    expect(digest(buildOutcomeSurface({ ...PUBLISH_SUCCESS, uri: 'ui://h/x/1', preferredFrameSize: ['1px', '2px'] }))).toBe('74f17ce717bbcbc3668d188dac18bd7bda18c700e9b03e0f73241f3f239dac59');
+    expect(digest(buildOutcomeSurface({ ...PUBLISH_SUCCESS, uri: 'ui://h/x/1', preferredFrameSize: ['1px', '2px'] }))).toBe('45512b5351a43453c11287b04f946ca17d93d62f577057c882ff9a73d78999be');
   });
 });
