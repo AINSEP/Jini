@@ -368,9 +368,12 @@ describe('toolCatalog', () => {
 });
 
 describe('the families the standalone daemon never wired', () => {
+  // At the time of the profile split:
   // `memory`/`media`/`frontendSessions` were exported from the HTTP package but called by
   // no shipped composition — so a developer reading the reference integration would reasonably
-  // assume they were live. The activation tests below cover host configuration, grants and opt-out.
+  // assume they were live. They are now declared, capability-gated features: off by default in both
+  // profiles (their capabilities are in no grant set), and mountable in one line.
+  // Configured memory and media now start by default when their capabilities are granted.
   const fakeMemoryDeps = {
     notes: {} as never,
     extractions: {} as never,

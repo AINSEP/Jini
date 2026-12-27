@@ -168,7 +168,9 @@ function selectFeature(
     };
   }
 
-  // Rule 3 — a configured default only applies after explicit settings and capability denials.
+  // Before configured defaults:
+  // Rule 3 — permitted is not active. `core-only` still requires the caller to name it.
+  // A configured default applies only after explicit settings and capability denials.
   if (isSelectedByDefault(feature, profile)) return { id: feature.id, provides: feature.provides, reason: 'default' };
   return { id: feature.id, provides: feature.provides, reason: 'not-default', deniedCapabilities: [] };
 }
