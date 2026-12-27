@@ -186,15 +186,11 @@ export interface SaveExternalMcpServerInput {
   args: string;
   /** Already-tokenized arguments from the trusted plugin provisioner. */
   argsList?: readonly string[];
-  /** Raw operator input, comma-separated remote tool names. */
-  allowedToolNames: string;
-  /** Raw operator input, comma-separated remote tool names the operator separately authorizes to
-   *  write. Same shape and same "resent in full on every save" convention as {@link
-   *  allowedToolNames} — this is NOT tri-state like {@link env}, because the admin tab shows this
-   *  list in the clear and can always resend it. Rejected at save if it names a tool absent
-   *  from {@link allowedToolNames}. Defaulted defensively to `""` if a caller omits it, so a route or
-   *  test written before this field existed degrades to "no write grants" rather than throwing. */
-  writeAllowedToolNames: string;
+  /** Comma-separated remote tool names. Omit both lists on creation to allow all tools. */
+  allowedToolNames?: string;
+  /** Write grants must be a subset of allowed tools. On updates, an omitted list keeps its saved
+   * value and an explicit empty string clears it. A scoped create omitting this list grants no writes. */
+  writeAllowedToolNames?: string;
   /** Raw operator input, `KEY=VALUE` per line. `undefined` leaves an existing block untouched. */
   env?: string;
   /** SECRET, `static_env` only. Sealed, never returned by any read model. Three-state like {@link env}:

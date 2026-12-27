@@ -201,7 +201,7 @@ test("a hosted add preserves the sealed-token boundary, warns on failed probe an
   });
   expect(ports.saveExternalMcpServer).toHaveBeenNthCalledWith(1, { serverId: "hosted", body: {
     label: "Remote", transport: "streamable_http", enabled: true, command: "", url: "https://example.test/mcp",
-    args: "", allowedToolNames: "read", writeAllowedToolNames: "", authMode: "static_env", accessToken: "test-token",
+    args: "", allowedToolNames: "read", expectedVersion: 0, authMode: "static_env", accessToken: "test-token",
   } });
   expect(ports.probeExternalMcpServer).toHaveBeenCalledExactlyOnceWith({ serverId: "hosted" });
   expect(result.current.restartRequired).toBe(true);

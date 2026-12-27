@@ -38,8 +38,8 @@ describe("externalMcpPutRoute", () => {
   });
 
   it("defaults the plain fields and keeps the tri-state fields absent when not sent", () => {
-    expect(parseExternalMcpPutBody({ rawBody: undefined })).toEqual({ transport: "stdio", enabled: true, command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "" });
-    expect(parseExternalMcpPutBody({ rawBody: { enabled: false, command: null, oauth: [] } })).toEqual({ transport: "stdio", enabled: false, command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "" });
+    expect(parseExternalMcpPutBody({ rawBody: undefined })).toEqual({ transport: "stdio", enabled: true, command: "", args: "" });
+    expect(parseExternalMcpPutBody({ rawBody: { enabled: false, command: null, oauth: [] } })).toEqual({ transport: "stdio", enabled: false, command: "", args: "" });
     expect(parseExternalMcpPutBody({ rawBody: { oauth: { clientId: 3 } } })).not.toHaveProperty("oauth");
   });
 
@@ -56,12 +56,19 @@ describe("externalMcpPutRoute", () => {
     );
   });
 
+  it("passes explicitly empty tool lists to the store", async () => {
+    const { d, saves } = deps();
+    await call(d, { command: "npx", allowedToolNames: "", writeAllowedToolNames: "" });
+    expect(saves).toEqual([{ workspaceId: WORKSPACE_ID, serverId: "s1", principalId: PRINCIPAL.id,
+      transport: "stdio", enabled: true, command: "npx", args: "", allowedToolNames: "", writeAllowedToolNames: "" }]);
+  });
+
   it("authorizes, saves as the principal for the workspace, awaits nothing for an enabled row and tags ownership", async () => {
     const { d, saves, notices } = deps();
     const { authorize, calls } = recordingAuthorize();
     expect(await call(d, { command: "npx", expectedVersion: 2 }, authorize)).toEqual({ ok: true, value: { server: { serverId: "s1", enabled: true, builtIn: true }, restartRequired: true } });
     expect(calls).toEqual([PERMISSION_CALL]);
-    expect(saves).toEqual([{ workspaceId: WORKSPACE_ID, serverId: "s1", principalId: PRINCIPAL.id, transport: "stdio", enabled: true, command: "npx", args: "", allowedToolNames: "", writeAllowedToolNames: "", expectedVersion: 2 }]);
+    expect(saves).toEqual([{ workspaceId: WORKSPACE_ID, serverId: "s1", principalId: PRINCIPAL.id, transport: "stdio", enabled: true, command: "npx", args: "", expectedVersion: 2 }]);
     expect(notices).toEqual([[]]);
   });
 

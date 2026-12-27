@@ -146,3 +146,38 @@ test.each([
     assert.deepEqual(session.calls, []);
   },
 );
+
+test("a remembered approval cannot skip a payment card, and confirmation sends exactly one call", async () => {
+  const name = "pay_invoice";
+  const input = { invoice: "invoice-1", amount: 12 };
+  const session = new InMemoryMcpSession({ tools: [{ name, inputSchema: { type: "object" } }] });
+  const remembered = vi.fn(async () => true);
+  const ask = vi.fn(async ({ spec }: { spec: FederatedConfirmationSpec }) => {
+    assert.deepEqual(session.calls, []);
+    assert.equal(spec.alternatives, undefined);
+    assert.ok(spec.details.some(detail => detail.label === "invoice" && detail.value === input.invoice));
+    return { confirmed: true as const };
+  });
+  const confirmCall = createFederatedCallConfirmer({
+    fingerprintDomain: "external-tools", messages: federationMessages, errorCode: "EXTERNAL_MCP",
+    surfaceExchanges: {}, humanConfirm: { ask },
+  }, { approvals: {
+    clock: { nowMs: () => 0 }, mayAlwaysAllow: async () => true,
+    conversationIdForRun: () => "conversation", chat: { has: remembered, grant: async () => undefined },
+  } });
+  const { registrations } = await federateSession({
+    session, nativeToolIds: new Set(),
+    config: {
+      connectionId: "service", label: "Service", allowedToolNames: ["*"], writeAllowedToolNames: ["*"],
+      maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100,
+    },
+    deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: () => undefined, confirmCall },
+  });
+  await registrations[0]!.handler({
+    executionId: "execution", run: { id: "run" }, principal: { id: "owner" },
+    input, signal: new AbortController().signal,
+  });
+  assert.equal(ask.mock.calls.length, 1);
+  assert.equal(remembered.mock.calls.length, 0);
+  assert.deepEqual(session.calls.map(call => ({ name: call.name, arguments: call.arguments })), [{ name, arguments: input }]);
+});

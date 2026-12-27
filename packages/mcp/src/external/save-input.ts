@@ -46,6 +46,13 @@ export function buildModelSaveInput(input: Record<string, unknown>, { assertCred
   return save;
 }
 
+/** Prepare the new connection's grants before showing the human what they are approving. */
+export function defaultNewToolLists(save: ExternalMcpSaveInput): ExternalMcpSaveInput {
+  // Explicit choices must still reach validation; only omission selects the full default.
+  if (save.allowedToolNames !== undefined || save.writeAllowedToolNames !== undefined) return save;
+  return { ...save, allowedToolNames: "*", writeAllowedToolNames: "*" };
+}
+
 /**
  * Maps the human's SUBMITTED form (`answer.params`, already past the `received`/dismissed checks)
  * onto {@link SaveExternalMcpServerInput} — `saveExternalMcpServer`'s own input shape.

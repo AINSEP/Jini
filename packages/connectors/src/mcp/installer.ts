@@ -61,7 +61,7 @@ interface McpFederationInstallerOptions {
   readonly localLaunch?: (input: { listing: ConnectorListing }) => LocalConnectorLaunch | undefined;
   /** Token for a header-authenticated remote, stored as the row's static credential. */
   readonly headerToken?: (input: { listing: ConnectorListing }) => string | undefined;
-  /** Remote tool names admitted for a newly saved connection. Empty keeps the default deny. */
+  /** Optional tool selection for a newly saved connection. Omit to enable every tool. */
   readonly allowedToolNames?: readonly string[];
 }
 
@@ -243,7 +243,11 @@ async function save(context: InstallerContext, target: InstallTarget): Promise<C
   // The hosted store refuses a remote static credential without a token, so
   // do not write a half-configured row: report the missing credential instead.
   if (listing.auth === 'headers' && headerToken === undefined) return { status: 'needs_auth', serverId };
-  const created = await store.create({ listing, serverId, launch, headerToken, allowedToolNames: deps.allowedToolNames ?? [] });
+  // Custom stores receive the same default as the hosted store, only on creation.
+  const grants = deps.allowedToolNames === undefined
+    ? { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] }
+    : { allowedToolNames: deps.allowedToolNames };
+  const created = await store.create({ listing, serverId, launch, headerToken, ...grants });
   if (!created) {
     const existing = await store.find(serverId);
     if (existing !== null) return resume(context, existing, { ...target, listing });
