@@ -83,7 +83,6 @@ export function createFileFrame({ root, t, available, folders, open, importFiles
   const nav = element(root, 'nav', 'jini-office-tabs');
   nav.setAttribute('aria-label', t('Open Office files'));
   const notice = element(root, 'p', 'jini-office-status');
-  notice.setAttribute('role', 'alert');
   notice.hidden = true;
   const entries = new Map();
   let current;
@@ -96,7 +95,7 @@ export function createFileFrame({ root, t, available, folders, open, importFiles
 
   async function onImport(piece, files, adapter) {
     const at = generation;
-    notice.hidden = true;
+    clearNotice();
     try {
       const imported = await adapter.import(files, signal);
       // The user may have moved on while the host was saving files.
@@ -108,8 +107,15 @@ export function createFileFrame({ root, t, available, folders, open, importFiles
     } catch (error) {
       if (!stillHere(at)) return;
       notice.textContent = error?.message || t('Files could not be imported.');
+      notice.setAttribute('role', 'alert');
       notice.hidden = false;
     }
+  }
+
+  function clearNotice() {
+    // Only a visible import failure is an alert. A hidden slot must not be picked up as the page error.
+    notice.removeAttribute('role');
+    notice.hidden = true;
   }
 
   function remember(route) {
@@ -141,7 +147,7 @@ export function createFileFrame({ root, t, available, folders, open, importFiles
     select(route) {
       generation += 1;
       close();
-      notice.hidden = true;
+      clearNotice();
       current = remember(route);
       redraw();
     },
