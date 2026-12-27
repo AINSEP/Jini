@@ -30,19 +30,28 @@ function lastBytes({ text, limit }: { text: string; limit: number }): string {
   return bytes.byteLength > limit ? bytes.subarray(-limit).toString("utf8") : text;
 }
 
+function bundleContent(source: LogSource): 'diagnostic' | 'local-content' {
+  // Run streams and native agent logs can carry complete prompts and tool responses.
+  if (source.name.startsWith("runs/") || source.name.startsWith("agent-cli-logs/")) return "local-content";
+  // A trace database can hold temporary capture and custom records in the same file.
+  return /\.(?:db|sqlite3?)(?:-(?:wal|shm|journal))?$/iu.test(source.absolutePath) ? "local-content" : "diagnostic";
+}
+
 /** Reads through the filesystem port and records read failures as unavailable entries. */
 export async function collectLogSource(
   { source, filesystem }: { source: LogSource; filesystem: DiagnosticsFilesystemPort },
   opts: RedactionOptions = {},
 ): Promise<CollectedFile> {
+  const redaction = discloseEvidence(bundleContent(source), () => source.kind === "json" ? redactBundleJsonText : redactBundleTextInTurns);
+  // Keep the file visible in the bundle manifest without reading any local capture.
+  if (!redaction) return { name: source.name, absolutePath: source.absolutePath, content: "Local capture omitted.\n", bytes: 0 };
   try {
     const limit = source.tailBytes !== undefined && source.tailBytes > 0 ? source.tailBytes : undefined;
     const buffer = await filesystem.readFile({ absolutePath: source.absolutePath },
       { tailBytes: limit === undefined ? source.tailBytes : limit + TAIL_REDACTION_MARGIN });
     const text = buffer.toString("utf8");
     const bytes = Math.min(buffer.byteLength, limit ?? buffer.byteLength);
-    const redact = source.kind === "json" ? redactBundleJsonText : redactBundleTextInTurns;
-    const redacted = await discloseEvidence("diagnostic", () => redact({ text }, opts)) ?? "";
+    const redacted = await redaction({ text }, opts);
     const content = limit === undefined ? redacted : lastBytes({ text: redacted, limit });
     return { name: source.name, absolutePath: source.absolutePath, content, bytes };
   } catch (error) {
