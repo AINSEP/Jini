@@ -35,6 +35,11 @@ async function staticDocumentAssets({ config, required, scripts }: {
   config: ConsentConfig | null; required: Parameters<typeof siteConsentDocumentAssets>[0]; scripts: readonly DeclaredScript[];
 }): Promise<{ head: string; body: string }> {
   if (!config || required.preview()) return { head: '', body: '' };
+  // With no consent owner the loader cannot run. Keep optional declarations held.
+  if (!required.hasConsent) {
+    const allScripts = [...scripts, ...await required.readDeclarations()];
+    return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config: {} }) }), body: '' };
+  }
   if (siteBannerMode({ config }) === 'off') {
     const allScripts = [...scripts, ...await required.readDeclarations()];
     return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }, { choices: config.hostChoices }), body: '' };
@@ -66,13 +71,19 @@ export async function siteConsentExportAssets({ readPolicy, readDeclarations, ha
 }, _optional = {}): Promise<readonly string[]> {
   const config = await readPolicy();
   const declared = await readDeclarations();
+  // A missing owner leaves optional scripts inert and gives the export no runtime assets to copy.
+  if (!hasConsent()) return localScriptUrls(scriptsDeliveredWhenConsentOff({ scripts: declared, config: {} }));
   const mode = config ? siteBannerMode({ config }) : 'off';
   const delivered = config && mode === 'off' ? scriptsDeliveredWhenConsentOff({ scripts: declared, config }) : declared;
-  const local = delivered.filter(script => script.src.startsWith('/') && (config || script.consent === undefined)).map(script => script.src);
+  const local = localScriptUrls(config ? delivered : delivered.filter(script => script.consent === undefined));
   if (mode === 'off') return local;
-  if (!hasConsent()) throw new Error('cookie consent export has no consent configuration');
   const loadedClient = client();
   return [...(loadedClient ? [loadedClient.src] : []), extensionSrc, ...local];
+}
+
+function localScriptUrls(scripts: readonly DeclaredScript[]): string[] {
+  // Protocol-relative URLs name another origin and do not belong in the exported asset list.
+  return scripts.map(script => script.src).filter(src => /^\/(?!\/)/.test(src));
 }
 
 export function staticConsentLoaderScript({ head, body, exporting }: { head: string; body: string; exporting: boolean }, _optional = {}): string {

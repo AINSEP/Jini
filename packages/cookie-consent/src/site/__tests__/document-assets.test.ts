@@ -101,7 +101,7 @@ it('uses durable evidence and context only live and leaves conditional scripts i
   expect(input.plugins.mock.calls).toEqual([[{ live: true }], [{ live: false }]]);
 });
 
-it('lists just the local export dependencies and refuses an enabled export without a consent owner', async () => {
+it('lists local export dependencies and omits optional assets when the consent owner is unavailable', async () => {
   const input = {
     readDeclarations: async (): Promise<DeclaredScript[]> => [...declarations, { src: 'https://cdn.example/remote.js' }],
     client: () => ({ src: '/consent/client.js' }), extensionSrc: '/consent/extensions.js', hasConsent: () => true,
@@ -111,7 +111,19 @@ it('lists just the local export dependencies and refuses an enabled export witho
   const enabled = { ...input, readPolicy: async () => policy };
   expect(await siteConsentExportAssets(enabled)).toEqual(['/consent/client.js', '/consent/extensions.js', '/plugin.js', '/necessary.js']);
   expect(await siteConsentExportAssets({ ...enabled, client: () => undefined })).toEqual(['/consent/extensions.js', '/plugin.js', '/necessary.js']);
-  await expect(siteConsentExportAssets({ ...enabled, hasConsent: () => false })).rejects.toThrow('cookie consent export has no consent configuration');
+  expect(await siteConsentExportAssets({ ...enabled, hasConsent: () => false })).toEqual(['/necessary.js']);
+  expect(await siteConsentExportAssets({
+    ...enabled, hasConsent: () => false, readPolicy: async () => ({ ...policy, enabled: false, heldWhenConsentOff: false }),
+  })).toEqual(['/necessary.js']);
+  expect(await siteConsentExportAssets({
+    ...enabled, readDeclarations: async () => [...declarations, { src: '//assets.example/remote.js' }],
+  })).toEqual(['/consent/client.js', '/consent/extensions.js', '/plugin.js', '/necessary.js']);
+});
+
+it('renders a static export without the consent loader or optional scripts when the owner is unavailable', async () => {
+  const input = documentInput();
+  const result = await siteConsentDocumentAssets({ ...input, static: true, hasConsent: false, exporting: () => true });
+  expect(inspect(result)).toEqual({ scripts: ['/theme.js', '/necessary.js'], config: null, settings: undefined });
 });
 
 it('exports only deliverable local scripts when the banner is off by default', async () => {
