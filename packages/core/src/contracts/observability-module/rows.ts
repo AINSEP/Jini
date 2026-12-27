@@ -279,6 +279,8 @@ export interface PagePaintTotalsRow {
 /** One crash, however many copies of it were saved. The error's own facts are `null` or empty for a
  * crash whose handler never ran, such as a killed process. */
 export interface ProcessCrashRow extends ProcessCrashSignal {
+  /** From the associated launch, when the trace could identify its computer model. */
+  readonly computerModel?: string | null;
   readonly errorType: string | null;
   readonly errorCode: string | null;
   /** Innermost first, a bounded number of them. */

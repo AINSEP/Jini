@@ -134,6 +134,7 @@ export function crashColumns({ translate, locale }: ColumnContext): readonly Col
     { label: 'Where', dropOrder: 4, value: row => place(row.locations[0]) },
     { label: 'Last operation', dropOrder: 1, value: row => row.lastOperation ?? null },
     { label: 'Version', dropOrder: 2, value: row => row.appVersion },
+    { label: 'Computer', dropOrder: 5, value: row => row.computerModel ?? null },
     { label: 'When', primary: true, sortFirst: true, ...moment(row => row.at, locale) },
   ];
 }
