@@ -964,12 +964,13 @@
       "skills/expo-native-ui/references/storage.md": "sha256-265e8bc21adcd698062f18fa442e0e07e99e67868576f18aac2112e5381ffbf1",
       "skills/expo-native-ui/references/visual-effects.md": "sha256-dcdcaa5e0bf5c20341455e39d91312ca5f3034391908f77eb2e577044283adcc",
       "skills/expo-native-ui/references/webgpu-three.md": "sha256-449ef32f223b52bb2a028f031ddf167653432d47a518001852b7544e7d707a06",
+      "skills/expo-onboarding/SKILL.md": "sha256-b7ba692f093042dc4f2174f339eafbde48862673e9e13d9e6fb53fd4293b5417",
       "skills/expo-overview/SKILL.md": "sha256-514d4f8df9187d94b3d68545397a0b51a8ef2bdec7d23ae3b051aa52ad32125b",
       "skills/expo-overview/agents/openai.yaml": "sha256-a488fa6e5659f702b5e27d4bcc1ab601cc64c0fc001404d64fcdef1627f81494",
       "skills/expo-overview/references/launch-without-dev-menu.md": "sha256-77108a76b757756c96a3457c4fcba41254243e50822fa755a50f910f3d67bbc5",
       "skills/expo-project-structure/SKILL.md": "sha256-1c3650da413cfc57a6a465e5687f1d031632a2954c4012ddbc6f93bec49de0dd",
       "skills/expo-project-structure/agents/openai.yaml": "sha256-cd7a9387766af254f9d8f691c332606e71273b8dd1c99c949f0934ed693878e0",
-      "skills/expo-rn/SKILL.md": "sha256-d112467d98b156768de7df9196eec5d27daff3cca199d82fbd4cdae0d170facf",
+      "skills/expo-rn/SKILL.md": "sha256-174f81b36d63c9ea6216010b57d77474ec0a2d01a20738cfe8824537b69f20f9",
       "skills/expo-router/SKILL.md": "sha256-876ce36e44c6d8d63faf8ffe20eca460339f0157a78479afdcf8fae1b24dd678",
       "skills/expo-router/agents/openai.yaml": "sha256-7b76d9331a33e06e61504db9af069bccc8ab4a02e2f8be92727e8e0f9ad7941d",
       "skills/expo-router/references/form-sheet.md": "sha256-947de9cf35a15aacf3f02e96e45942b5e4826e536e529570886e5ddbb7ec8591",
@@ -1042,7 +1043,7 @@
       "skills/vercel-react-native-skills/rules/ui-safe-area-scroll.md": "sha256-3dd776caef2344d73529010940b50042861d06d31a192122a4df64bc06aed0e8",
       "skills/vercel-react-native-skills/rules/ui-scrollview-content-inset.md": "sha256-89e4bbe5e9a602660f4155e9d4c0dee09db1adf21c73f47213cd67ec896e5a13",
       "skills/vercel-react-native-skills/rules/ui-styling.md": "sha256-cdef4d8b1a097b844e5992ab78e66a2dc604faf1e90f8d325a0eb116e8ef6a7e",
-      "sources.json": "sha256-53f3495c1fd2b1f99f880a82a7f472a73c0be1d141bb58579f0cf41cd4736d0b"
+      "sources.json": "sha256-81ebf629b2da63d8dd2908dfb23d6d20d0890ae9e42a0817f1a9333264d7cb70"
     }
   },
   {

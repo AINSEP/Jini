@@ -47,6 +47,32 @@ interface ExternalMcpToolApprovalRevokeRouteDeps {
   revokeApproval: ExternalMcpToolApprovalRevoker;
 }
 
+/** The administrative slice of the federated runner's reusable approval repository. */
+interface ReusableApprovalAdminStore {
+  listByScope(input: Record<string, never>, options: { scope: string }): Promise<readonly ExternalMcpToolApprovalDto[]>;
+  delete(input: { serverId: string; toolName: string }, options: { scope: string }): Promise<boolean>;
+}
+
+/**
+ * Bind both route specs to the runner's `approvals.always` repository. A host resolves the
+ * workspace and the matching runner scope before creating these request dependencies.
+ * @complexity O(1) plus one repository call per operation.
+ */
+export function bindExternalMcpToolApprovalStore(required: {
+  workspaceId: string;
+  scope: string;
+  store: ReusableApprovalAdminStore;
+}, _optional: Record<string, never> = {}): ExternalMcpToolApprovalsListRouteDeps & ExternalMcpToolApprovalRevokeRouteDeps {
+  const { workspaceId, scope, store } = required;
+  // A missing scope could select the repository's default partition.
+  if (!scope.trim()) throw new TypeError("A workspace approval scope is required.");
+  return {
+    workspaceId,
+    listApprovals: () => store.listByScope({}, { scope }),
+    revokeApproval: ({ serverId, toolName }) => store.delete({ serverId, toolName }, { scope }),
+  };
+}
+
 /** The four wire fields of one grant, and nothing else the store row carries. @complexity O(1). */
 function toApprovalDto({ serverId, toolName, grantedByPrincipalId, grantedAt }: ExternalMcpToolApprovalDto, _optional: Record<string, never> = {}): ExternalMcpToolApprovalDto {
   return { serverId, toolName, grantedByPrincipalId, grantedAt };
