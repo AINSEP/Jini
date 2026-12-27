@@ -217,3 +217,15 @@ test('the CLI aggregates violations across YAML files and exits nonzero', t => {
   assert.equal(passed.status, 0, passed.stderr);
   assert.match(passed.stdout, /CI workflow guard: ok/);
 });
+
+test('allows checks to depend on a shell step explicitly marked as setup', () => {
+  const setup = '      - id: prepare\n        run: bash ./prepare.sh # ci-guard-setup: build shared prerequisites';
+  const check = step('pnpm test', "!cancelled() && steps.prepare.outcome == 'success'");
+  assert.deepEqual(fixture([lint, setup, check]), []);
+  assert.equal(fixture([setup.replace('build shared prerequisites', ''), check])[0].rule, 'check-skipped');
+});
+
+test('an explicit setup marker preserves release safety checks', () => {
+  const release = step('npm publish # ci-guard-setup: publish artifacts', 'always()');
+  assert.ok(fixture([lint, release]).some(({ rule }) => rule === 'release-after-failure'));
+});

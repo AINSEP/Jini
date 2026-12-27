@@ -45,15 +45,21 @@ type PreviousStep = Failure & PriorStep & { label: string };
 const setupAction = /^(?:actions\/(?:checkout|setup-[\w-]+|cache|download-artifact|upload-artifact)@|pnpm\/action-setup@|[^/@]+\/setup-[\w-]+@|\.\/\.github\/actions\/(?:restore|save)-)/i;
 const releaseAction = /(?:^|[\/-])(?:publish|deploy|release|push|tag)(?:[\/.-]|@)/i;
 
-function stepKind(step: Step, directory: string, manifests: Manifest[]): 'setup' | 'check' | 'release' {
+function stepKind(step: Step, directory: string, manifests: Manifest[], source: YAMLMap | undefined): 'setup' | 'check' | 'release' {
   if (isRelease(step.run ?? '', directory, manifests)) return 'release';
   if (step.uses && releaseAction.test(step.uses) && !setupAction.test(step.uses)) return 'release';
   if (setupAction.test(step.uses ?? '') || isSetup(step.run ?? '')) return 'setup';
+  // A shell prerequisite can declare its role after release detection has taken precedence.
+  if (hasStepComment(source, /^\s*ci-guard-setup:\s*\S/m)) return 'setup';
   return 'check';
 }
 
 function hasException(source: YAMLMap | undefined, rule: Rule): boolean {
   const marker = new RegExp(`^\\s*ci-guard-exception ${rule}:\\s*\\S`, 'm');
+  return hasStepComment(source, marker);
+}
+
+function hasStepComment(source: YAMLMap | undefined, marker: RegExp): boolean {
   return source?.items.some(({ key, value }) =>
     [key, value].some(node => {
       const comment = (node as { comment?: string } | null)?.comment;
@@ -93,7 +99,7 @@ function inspectSteps(job: Job, defaults: Defaults | undefined, scope: Scope, ma
   return (job.steps ?? []).flatMap((step, index) => {
     const location = stepScope(step, index, nodes?.items[index], scope);
     const directory = stepDirectory(step, job, defaults);
-    const kind = stepKind(step, directory, manifests);
+    const kind = stepKind(step, directory, manifests, location.source);
     const findings = stepFailures(step, kind, previous, job, location);
     previous.push({
       label: location.step,
