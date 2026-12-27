@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { MenuRow, type ChromeMenuSpec } from '../../chrome/rows.js';
 import type { ChromeItem } from '../../chrome/menu.js';
 import { isHtmlDeck } from '../../slides.js';
+import { DeckFindDialog } from './DeckFindDialog.js';
 import { DeckViewDialog, type DeckViewTool } from './DeckViewDialog.js';
 import { deckActions, type DeckActionId } from './deck-actions.js';
 import { useDeckEditor, useDeckInternals } from './useDeckEditor.js';
@@ -70,6 +71,7 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
   const { deck, draft, pending, fullscreen, canRun, actions } = editor;
   const internals = useDeckInternalsHook();
   const { ui, t, openTool, deleteDeck, view } = internals;
+  const [findOpen, setFindOpen] = useState(false);
   const [viewTool, setViewTool] = useState<DeckViewTool>();
   const { Glyph } = ui;
   const action = (id: DeckActionId): ChromeItem => ({
@@ -80,6 +82,7 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
   const file = fileItems(offered, Boolean(deleteDeck), action);
   const edit: ChromeItem[] = [
     action('undo'),
+    { key: 'find', label: t('Find and replace'), disabled: locked, run: () => setFindOpen(true) },
     ...(isHtmlDeck(deck) ? designItems({ ui, t, openTool, locked }) : []),
   ];
   const insert: ChromeItem[] = [action('addSlide'), action('duplicateSlide')];
@@ -101,6 +104,7 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
       <DetailsButton />
       {children}
     </MenuRow>
+    {findOpen && <DeckFindDialog {...internals} editor={editor} close={() => setFindOpen(false)} />}
     {viewTool && <DeckViewDialog {...internals} editor={editor} tool={viewTool} close={() => setViewTool(undefined)} />}
   </div>;
 }

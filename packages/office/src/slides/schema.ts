@@ -125,6 +125,7 @@ export const deckRequest = z.discriminatedUnion('type', [
   deckRemoveSlide.extend({ type: z.literal('remove_slide') }),
   deckDuplicateSlide.extend({ type: z.literal('duplicate_slide') }),
   deckMoveTo.extend({ type: z.literal('move_to') }),
+  deckReplaceText.extend({ type: z.literal('replace_text') }),
   deckSetStyle.extend({ type: z.literal('set_style') }),
   deckPreview.extend({ type: z.literal('preview') }),
   deckUndo.extend({ type: z.literal('undo') }),
@@ -135,7 +136,7 @@ export const deckRequest = z.discriminatedUnion('type', [
 
 export type DeckRequest = z.infer<typeof deckRequest>;
 export type DeckEditRequest = Extract<DeckRequest, { type: 'add_slide' | 'update_slide' | 'apply_theme' | 'rename' |
-  'move_slide' | 'move_to' | 'remove_slide' | 'duplicate_slide' | 'set_style' | 'undo' }>;
+  'move_slide' | 'move_to' | 'remove_slide' | 'duplicate_slide' | 'replace_text' | 'set_style' | 'undo' }>;
 export type DeckDownload = { name: string; bytes: Uint8Array };
 export type SlideScreenshot = { dataUrl: string; width: number; height: number };
 type DeckReplies = {

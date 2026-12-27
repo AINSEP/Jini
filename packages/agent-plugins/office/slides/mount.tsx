@@ -26,7 +26,7 @@ type MountOptions = {
   toolbar?: { buttons?: DeckActionId[]; menu?: DeckActionId[] };
 };
 
-const mutations = new Set(['create', 'add_slide', 'update_slide', 'apply_theme', 'rename', 'move_slide', 'move_to', 'remove_slide', 'duplicate_slide', 'set_style', 'undo']);
+const mutations = new Set(['create', 'add_slide', 'update_slide', 'apply_theme', 'rename', 'move_slide', 'move_to', 'remove_slide', 'duplicate_slide', 'replace_text', 'set_style', 'undo']);
 
 function bindTransport(invoke: NonNullable<MountOptions['invoke']>, onChanged?: MountOptions['onChanged']): OfficeBridge['decks'] {
   const listeners = new Set<() => void>();

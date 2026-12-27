@@ -8,6 +8,7 @@ import {
   createDocumentsUi, DeckEditor, DeckExportMenu, DeckFilmstrip, DeckInspector, DeckStatus, DeckToolbar, SlidesPage,
   useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
 } from '../src/slides/react/index.js';
+import { replaceText } from '../src/slides/text-search.js';
 import { SlideCodeField } from '../src/slides/react/SlideCodeField.js';
 
 const { window } = await vi.hoisted(async () => {
@@ -35,6 +36,7 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const requests: Array<Record<string, unknown>> = [];
   const downloads: string[] = [];
   let added = 0;
+  const beforeReplacement = new Map<string, SlideDeck>();
   const failing = new Set<string>();
   const request = async (input: Record<string, any>) => {
     requests.push(input);
@@ -42,6 +44,18 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
     if (input.type === 'export') return { bytes: [1], name: `deck.${input.format}` };
     if (failing.has(input.type)) throw new Error('nope');
     const deck = decks.get(input.id)!;
+    if (input.type === 'replace_text') {
+      beforeReplacement.set(deck.id, deck);
+      const next = { ...deck, slides: replaceText(deck, { find: input.find, replace: input.replace, matchCase: input.matchCase }).slides,
+        revision: deck.revision + 1, canUndo: true };
+      decks.set(deck.id, next);
+      return next;
+    }
+    if (input.type === 'undo' && beforeReplacement.has(deck.id)) {
+      const next = { ...beforeReplacement.get(deck.id)!, revision: deck.revision + 1 };
+      decks.set(deck.id, next);
+      return next;
+    }
     const slides = [...deck.slides];
     const at = slides.findIndex(({ id }) => id === input.slideId);
     if (input.type === 'add_slide' || input.type === 'duplicate_slide') {
@@ -862,7 +876,7 @@ it('offers only the editor’s own actions in File, Edit, Insert and Slide, and 
   expect(chromeNames()).toEqual(['Present', 'Rename', 'Export PPTX', 'Export PDF', 'Export slide PNG']);
   await press(menuTrigger('File'));
   await press(menuTrigger('Edit'));
-  expect(chromeNames()).toEqual(['Undo']);
+  expect(chromeNames()).toEqual(['Undo', 'Find and replace']);
   await press(menuTrigger('Edit'));
   await press(menuTrigger('Insert'));
   expect(chromeNames()).toEqual(['Add slide', 'Duplicate slide']);
@@ -1028,4 +1042,36 @@ it('shows all slides in a grid and selects the chosen slide', async () => {
   expect(dialog()).toBeNull();
   expect(thumbnails()[2]?.getAttribute('aria-current')).toBe('step');
   expect(document.activeElement).toBe(menuTrigger('View'));
+});
+
+it('finds passages across slides and replaces them in one undoable edit', async () => {
+  const fake = fakeHost();
+  fake.decks.set(uuid(1), makeDeck(1, ['Plan next', 'plan later', 'Other']));
+  await render(editor(fake));
+  await chooseMenu('Edit', 'Find and replace');
+  const inputs = dialog().querySelectorAll('input');
+  await type(inputs[0]!, 'Plan');
+  expect(dialog().querySelector('[role="status"]')?.textContent).toBe('2 matching text passages');
+  await press(inputs[2]!);
+  expect(dialog().querySelector('[role="status"]')?.textContent).toBe('1 matching text passages');
+  await type(inputs[1]!, 'Schedule');
+  await press(dialogButton('Replace all'));
+  expect(thumbnails().map((item) => item.getAttribute('aria-label'))).toEqual([
+    'Slide 1 · Schedule next', 'Slide 2 · plan later', 'Slide 3 · Other',
+  ]);
+  expect(fake.requests.filter(({ type }) => type === 'replace_text')).toEqual([
+    { type: 'replace_text', id: uuid(1), revision: 1, find: 'Plan', replace: 'Schedule', matchCase: true },
+  ]);
+  await chooseMenu('Edit', 'Undo');
+  expect(thumbnails()[0]?.getAttribute('aria-label')).toBe('Slide 1 · Plan next');
+});
+
+it('opens a match on another slide without changing the deck', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await chooseMenu('Edit', 'Find and replace');
+  await type(dialog().querySelector('input')!, 'Three');
+  await press(dialogButton('Slide 3 · Three'));
+  expect(thumbnails()[2]?.getAttribute('aria-current')).toBe('step');
+  expect(fake.requests).toEqual([]);
 });

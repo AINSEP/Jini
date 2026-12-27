@@ -2,7 +2,7 @@ import { OfficeError } from '../core/errors.js';
 import type { z } from 'zod';
 import {
   blankSlide, defaultDeckStyle, deckStyle, slideContent, type deckCreate, type DeckDraft, type DeckEditRequest, type DeckSlide,
-  type DeckStyle, type DeckSummary, type DeckTarget, type SlideDeck, type SlidePatch, type deckStylePatch, type deckReplaceText,
+  type DeckStyle, type DeckSummary, type DeckTarget, type SlideDeck, type SlidePatch, type deckStylePatch,
 } from './schema.js';
 import { replaceText } from './text-search.js';
 
@@ -11,7 +11,7 @@ import { replaceText } from './text-search.js';
 const undoSteps = 20;
 
 export type DeckRecord = { id?: string; slug?: string; draft: DeckDraft; history: DeckDraft[]; revision: number };
-type DeckEdit = DeckEditRequest | (z.infer<typeof deckReplaceText> & { type: 'replace_text' });
+type DeckEdit = DeckEditRequest;
 export type DeckDeleteRequest = { deckId: string; workspaceId: string; expectedRevision: number };
 /** Move a deck out of active storage using a compare-and-swap on its revision. */
 export type DeckTrashPort = (target: DeckDeleteRequest) => boolean;

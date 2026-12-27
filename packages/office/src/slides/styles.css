@@ -475,3 +475,9 @@
 .jini-office-slide-grid button { display: grid; gap: var(--jini-office-slides-space-2, var(--jini-space-2)); width: 100%; text-align: start; overflow-wrap: anywhere; }
 .jini-office-slide-choices { display: flex; flex-wrap: wrap; }
 .jini-office-slide-choices [aria-pressed='true'] { outline: 2px solid var(--jini-office-slides-accent, var(--jini-primary)); }
+
+.jini-office-slide-find, .jini-office-slide-find-results {
+  display: grid; gap: var(--jini-office-slides-space-2, var(--jini-space-2));
+}
+.jini-office-slide-find-results { padding-inline-start: var(--jini-office-slides-space-4, var(--jini-space-4)); }
+.jini-office-slide-find-results button { text-align: start; overflow-wrap: anywhere; }
