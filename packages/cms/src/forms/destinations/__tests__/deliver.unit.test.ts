@@ -80,8 +80,10 @@ test("applies declared defaults per attempt, with host overrides and reserved st
   const parsed = parse(descriptor.adapterOptions);
   assert.equal(parsed.ok, true);
   const state = { get: async () => null };
+  let attempts = 0;
   const module: FormDestinationModule = {
     deliver: async (_input, options) => {
+      attempts++;
       assert.equal(options?.prefix, "override");
       assert.equal(options?.state, state);
       const header = options?.header as { label: string };
@@ -97,4 +99,5 @@ test("applies declared defaults per attempt, with host overrides and reserved st
   }, { pluginState: () => state, adapterOptions: () => ({ prefix: "override" }) });
   await deliver({ workspaceId: "w", job });
   await deliver({ workspaceId: "w", job });
+  assert.equal(attempts, 2);
 });
