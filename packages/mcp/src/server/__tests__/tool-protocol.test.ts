@@ -206,6 +206,20 @@ describe('okResult', () => {
   });
 });
 
+describe('okResult with a federated image result', () => {
+  it('keeps the untrusted text and the remote status next to the image', () => {
+    const image = { type: 'image', data: 'AAAA', mimeType: 'image/png' };
+    const federated = { connectionId: 'c1', tool: 'screenshot', remoteReportedError: true };
+    const untrusted = '<untrusted>id 42</untrusted>';
+
+    expect(okResult({ payload: { federated, untrusted, content: [image] } }).content).toEqual([
+      image,
+      { type: 'text', text: JSON.stringify({ federated }) },
+      { type: 'text', text: untrusted },
+    ]);
+  });
+});
+
 describe('errorResult', () => {
   it('marks isError and wraps the message as text content', () => {
     expect(errorResult({ message: 'boom' })).toEqual({ isError: true, content: [{ type: 'text', text: 'boom' }] });

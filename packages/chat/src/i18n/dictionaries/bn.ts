@@ -204,6 +204,7 @@ export const BN: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "বার্তা পাঠানোর আগে BYOK সেটিংসে একটি মডেল সেট করুন।",
   "Set working directory": "কাজের ডিরেক্টরি সেট করুন",
   "Show": "দেখান",
+  "Show {count} more": "আরও {count}টি দেখান",
   "Site chat": "সাইট চ্যাট",
   "Size": "আকার",
   "Skip": "এড়িয়ে যান",

@@ -203,6 +203,7 @@ export const EN = {
   "Set a model in the BYOK settings before sending a message.": "Set a model in the BYOK settings before sending a message.",
   "Set working directory": "Set working directory",
   "Show": "Show",
+  "Show {count} more": "Show {count} more",
   "Site chat": "Site chat",
   "Size": "Size",
   "Skip": "Skip",

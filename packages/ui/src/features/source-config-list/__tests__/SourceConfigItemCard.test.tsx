@@ -526,3 +526,9 @@ it('gives add-form placeholders the muted text color and the secret textarea the
   expect(ruleBody('.jini-ui-source-config-field textarea::placeholder')).toContain('color: var(--jini-text-muted)');
   expect(ruleBody('.jini-source-config-field-row > textarea')).toContain('flex: 1 1 auto');
 });
+
+it('says why on the card when the source carries a status message', () => {
+  const source: SourceConfigItem = { id: 's1', fields: { url: 'https://a.example' }, statusMessage: 'That change was refused.' };
+  render(<SourceConfigItemCard {...baseProps({ source })} />);
+  expect(screen.getByRole('status')).toHaveTextContent('That change was refused.');
+});

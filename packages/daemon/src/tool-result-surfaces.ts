@@ -66,6 +66,15 @@ function isModelVisibleBlock(block: { value: unknown }): block is { value: Recor
 /** One entry of an MCP tool result's `content` array. Structure beyond `type` is not this module's business. */
 type ToolResultBlock = Record<string, unknown>;
 
+/** Block types that carry the tool's answer itself, not UI for the human. */
+const RECEIPT_LABELS: ReadonlyMap<unknown, string> = new Map([['audio', 'audio'], ['resource_link', 'a resource link']]);
+
+/** Without a receipt, a result made only of these looks empty and the model may call the tool again. */
+function withheldReceipts(surfaces: readonly ToolResultBlock[]): ToolResultBlock[] {
+  const labels = [...new Set(surfaces.flatMap((block) => RECEIPT_LABELS.get(block['type']) ?? []))];
+  return labels.length === 0 ? [] : [{ type: 'text', text: `[The tool also returned ${labels.join(' and ')}, which is not included here.]` }];
+}
+
 interface SplitToolResultSurfaces {
   /**
    * What may be returned to the caller and therefore reach the model. Identical to the input
@@ -107,5 +116,5 @@ export function splitToolResultSurfaces({ output }: { readonly output: unknown }
 
   if (surfaces.length === 0) return { modelOutput: output, surfaces: [] };
 
-  return { modelOutput: { ...candidate.value, content: modelBlocks }, surfaces };
+  return { modelOutput: { ...candidate.value, content: [...modelBlocks, ...withheldReceipts(surfaces)] }, surfaces };
 }

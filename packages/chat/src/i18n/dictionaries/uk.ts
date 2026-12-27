@@ -204,6 +204,7 @@ export const UK: ChatDictionary = {
   "Set a model in the BYOK settings before sending a message.": "Налаштуйте модель у параметрах BYOK перед надсиланням повідомлення.",
   "Set working directory": "Задати робочий каталог",
   "Show": "Показувати",
+  "Show {count} more": "Показати ще {count}",
   "Site chat": "Чат сайту",
   "Size": "Розмір",
   "Skip": "Пропустити",

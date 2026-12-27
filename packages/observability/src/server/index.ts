@@ -150,12 +150,13 @@ function guardAiSink(sink: AiTraceSink, failed: (error: unknown) => void): AiTra
   const guard = <Input>(record: (input: Input) => void) => (input: Input) => {
     try { record.call(sink, input); } catch (error) { failed(error); }
   };
-  const { capture, turnStarted, recordPayload, flush, shutdown } = sink;
+  const { capture, turnStarted, toolStarted, recordPayload, flush, shutdown } = sink;
   return {
     ...(capture === undefined ? {} : { capture }),
     get keepsErrorText() { return sink.keepsErrorText === true; },
     record: guard(sink.record),
     ...(turnStarted === undefined ? {} : { turnStarted: guard(turnStarted) }),
+    ...(toolStarted === undefined ? {} : { toolStarted: guard(toolStarted) }),
     ...(recordPayload === undefined ? {} : { recordPayload: guard(recordPayload) }),
     ...(flush === undefined ? {} : { flush: flush.bind(sink) }),
     ...(shutdown === undefined ? {} : { shutdown: shutdown.bind(sink) }),

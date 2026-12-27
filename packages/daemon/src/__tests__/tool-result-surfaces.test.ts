@@ -11,6 +11,16 @@ import { MODEL_VISIBLE_BLOCK_TYPES, splitToolResultSurfaces } from '../tool-resu
  * revision would produce.
  */
 describe('splitToolResultSurfaces', () => {
+  it('leaves a text receipt for withheld audio and resource links, and none for embedded UI', () => {
+    const audio = { type: 'audio', data: 'AAAA', mimeType: 'audio/wav' };
+    const link = { type: 'resource_link', uri: 'file:///private/report.pdf', name: 'report' };
+    const result = splitToolResultSurfaces({ output: { content: [audio, link] } });
+    expect(result.modelOutput).toEqual({ content: [{ type: 'text', text: '[The tool also returned audio and a resource link, which is not included here.]' }] });
+    expect(result.surfaces).toEqual([audio, link]);
+    const ui = { type: 'resource', resource: { uri: 'ui://panel', text: '<p></p>' } };
+    expect(splitToolResultSurfaces({ output: { content: [ui] } }).modelOutput).toEqual({ content: [] });
+  });
+
   it('passes a non-envelope value through by reference, with no surfaces', () => {
     const output = { posts: [{ id: 'p1' }], total: 1 };
     const result = splitToolResultSurfaces({ output: output });

@@ -81,10 +81,8 @@ const uninstallSchema = ({ copy }: { copy: PluginHostCopy }) => ({
   },
 } as const);
 
-/** Read inventory before enabling or uninstalling; install is declared separately. */
-export function createPluginAgentToolCatalog({ copy }: { copy: PluginHostCopy }, _optional = {}): AgentToolDefinition[] {
-  return [
-  {
+function createPluginInventoryTool(): AgentToolDefinition {
+  return {
     name: pluginManagementToolIds.list,
     purpose: "List installed site-runtime plugins and Agent Plugins with status and exports.",
     description: `Read the plugin inventory: every discovered site-runtime plugin (built-in and site-installed) and every installed Agent Plugin in this workspace.
@@ -107,7 +105,13 @@ Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks adm
     authorization: { permission: "admin.plugins.read" },
     inputExample: {},
     inputSchema: NO_INPUT_SCHEMA,
-  },
+  };
+}
+
+/** Read inventory before enabling or uninstalling; install is declared separately. */
+export function createPluginAgentToolCatalog({ copy }: { copy: PluginHostCopy }, _optional = {}): AgentToolDefinition[] {
+  return [
+  createPluginInventoryTool(),
   {
     name: pluginManagementToolIds.setEnabled,
     purpose: "Enable or disable an installed site-runtime plugin or Agent Plugin.",
@@ -125,6 +129,7 @@ Fails when: Unexpected arguments are supplied (ToolInputError), caller lacks adm
         queries: [
           "Enable the plugin I just installed.",
           "Turn off this plugin in my workspace.",
+          "Turn off the comments plugin.",
         ],
       },
     },

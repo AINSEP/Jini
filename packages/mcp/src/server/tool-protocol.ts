@@ -222,9 +222,12 @@ function isMcpContentEnvelope(payload: unknown): payload is Record<string, unkno
 
 /** Preserve sibling diagnostics as text because the wire envelope has no slots for them. */
 function mcpContentWithDiagnostics(payload: Record<string, unknown> & { content: CallToolResult['content'] }): CallToolResult['content'] {
-  const { content, text, message, error, errorCode, errorMessage, errorDetails } = payload;
-  const diagnostics = JSON.stringify({ text, message, error, errorCode, errorMessage, errorDetails });
-  return diagnostics === '{}' ? content : [...content, { type: 'text', text: diagnostics }];
+  const { content, text, message, error, errorCode, errorMessage, errorDetails, federated, untrusted } = payload;
+  const diagnostics = JSON.stringify({ text, message, error, errorCode, errorMessage, errorDetails, federated });
+  const blocks = diagnostics === '{}' ? content : [...content, { type: 'text' as const, text: diagnostics }];
+  // A federated result with images carries its text and structured data here, already inside the
+  // untrusted-data boundary. Send it verbatim so the boundary's delimiters survive.
+  return typeof untrusted === 'string' && untrusted ? [...blocks, { type: 'text', text: untrusted }] : blocks;
 }
 
 /** A payload is an error when it flags itself so or reports a failed batch outcome. */

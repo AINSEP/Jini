@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_10: Record<string, Record<string, string>> = {
     "Move to trash": "ゴミ箱に移動",
     "This plugin is already in the Trash. Restore or delete it there first.": "このプラグインはすでにゴミ箱にあります。先にゴミ箱から復元または削除してください。",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "このサイトのすべてのワークスペースから削除されます。60 日間はゴミ箱から復元できます。",
+    "Move \"{name}\" to trash?": "「{name}」をゴミ箱に移動しますか？",
     "Inspect package files": "パッケージファイルを確認",
     Plugins: "プラグイン",
     "Loading plugins…": "プラグインを読み込み中…",

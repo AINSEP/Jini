@@ -503,7 +503,7 @@ function ToolCallDetail({ input, result, runStreaming, runSucceeded, children, u
   return (
     <div className="jini-op-card-detail">
       {detail.inputText !== null ? <pre className="jini-op-command jini-op-input">{detail.inputText}</pre> : null}
-      {detail.outputText !== null ? <pre className="op-output">{detail.outputText}</pre> : null}
+      {detail.outputText !== null ? <ToolOutput text={detail.outputText} failed={result?.isError === true} t={t} /> : null}
       {detail.noteKey !== null ? <p className="jini-op-detail-note">{t(detail.noteKey)}</p> : null}
       {children}
     </div>
@@ -633,6 +633,17 @@ function ToolResultImageFigure({ block }: { block: ToolResultImage }) {
   );
 }
 
+/** A call's output. A failed one says so in words and in colour, not only on the head's badge. */
+function ToolOutput({ text, failed, t }: { text: string; failed: boolean; t: ReturnType<typeof useT> }) {
+  if (!failed) return <pre className="op-output">{text}</pre>;
+  return (
+    <>
+      <span className="jini-op-error-caption">{t('Error')}</span>
+      <pre className="op-output op-output--error">{text}</pre>
+    </>
+  );
+}
+
 function FileErrorDetail({ result, useTHook = useT }: { result?: ToolResultEvent | undefined } & { useTHook?: typeof useT }) {
   const t = useTHook();
   if (!result?.isError) return null;
@@ -640,7 +651,7 @@ function FileErrorDetail({ result, useTHook = useT }: { result?: ToolResultEvent
   // and redactor so large failures cannot retain their full output in those alternate DOM sinks.
   const content = readableFailure({ content: result.content }) ?? t('Error');
   const detail = describeToolCallDetail({ input: null, result: { ...result, content } }, { maxChars: COLLAPSED_DETAIL_MAX_CHARS });
-  return detail.outputText === null ? null : <pre className="op-output">{detail.outputText}</pre>;
+  return detail.outputText === null ? null : <ToolOutput text={detail.outputText} failed t={t} />;
 }
 
 /**

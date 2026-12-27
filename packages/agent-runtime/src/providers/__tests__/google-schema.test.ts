@@ -278,3 +278,31 @@ test("sanitizeGoogleSchema describes unsupported boolean literals without emitti
   } });
   assert.deepEqual(schema.properties.use, { type: "boolean", const: false, description: "Stop using this key." });
 });
+
+test("numeric enums inside arrays, unions and references are decoded back to numbers", async () => {
+  const { findNumericEnumPaths } = await import("../google-schema.js");
+  const code = { type: "integer", enum: [301, 302] };
+  const schema = { type: "object", $defs: { code }, properties: {
+    list: { type: "array", items: code },
+    either: { anyOf: [{ type: "null" }, { type: "object", properties: { code } }] },
+    shared: { $ref: "#/$defs/code" },
+    untyped: { enum: [1, 2] },
+  } };
+  const paths = findNumericEnumPaths({ schema });
+  assert.deepEqual(paths, ["list.[]", "either.code", "shared", "untyped"]);
+  assert.deepEqual(coerceNumericEnumStringsToNumbers({ input: { list: ["301", "302"], either: { code: "301" }, shared: "302", untyped: "1" }, paths }),
+    { list: [301, 302], either: { code: 301 }, shared: 302, untyped: 1 });
+});
+
+test("sanitizeGoogleSchema resolves other local pointers and keeps the fields of an allOf", () => {
+  const schema = { type: "object", definitions: { id: { type: "string" } }, properties: {
+    a: { $ref: "#/definitions/id" },
+    b: { $ref: "#/properties/a" },
+    c: { allOf: [{ type: "object", properties: { x: { type: "string" } }, required: ["x"] }, { properties: { y: { type: "number" } }, required: ["y"] }] },
+  } };
+  assert.deepEqual(sanitizeGoogleSchema({ schema }), { type: "object", properties: {
+    a: { type: "string" },
+    b: { type: "string" },
+    c: { type: "object", properties: { y: { type: "number" }, x: { type: "string" } }, required: ["x", "y"] },
+  } });
+});

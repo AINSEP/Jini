@@ -340,6 +340,11 @@ it.each(['action', 'approval'] as const)('reports a rejected %s with safe browse
   expect(execute).toHaveBeenCalledTimes(step === 'action' ? 1 : 0);
 });
 
+it('quotes no reference when no incident could be recorded', async () => {
+  const tool = toWebMcpTool({ capability: HIGHLIGHT, execute: async () => { throw new Error('private browser state'); } });
+  await expect(tool.execute({ handle: 'target' })).rejects.toHaveProperty('message', 'The browser action could not finish.');
+});
+
 it('keeps invalid input and declined approval out of incident reporting', async () => {
   const record = vi.fn();
   const execute = vi.fn();
