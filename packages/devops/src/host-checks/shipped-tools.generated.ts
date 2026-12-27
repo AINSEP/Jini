@@ -9,6 +9,8 @@ export const shippedToolIds: readonly string[] = [
   'approvals.list',
   'calendar_create_event',
   'calendar_delete_event',
+  'calendar_find_time',
+  'calendar_free_busy',
   'calendar_get_event',
   'calendar_list_events',
   'calendar_update_event',
