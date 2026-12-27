@@ -240,13 +240,14 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   }).run({});
 }
 
-function helperRouteOptions({ env }: { env: NodeJS.ProcessEnv }, _optional = {}): Pick<RunToolHostOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList' | 'batchToolDescriptors'> {
+function helperRouteOptions({ env }: { env: NodeJS.ProcessEnv }, _optional = {}): Pick<RunToolHostOptions, 'componentCatalog' | 'activeContext' | 'runManagement' | 'agentList' | 'batchToolDescriptors' | 'federationRefresh'> {
   return {
     componentCatalog: routeEnabled({ env, key: COMPONENT_CATALOG_ENV_VAR }),
     activeContext: routeEnabled({ env, key: 'JINI_ACTIVE_CONTEXT' }),
     runManagement: routeEnabled({ env, key: 'JINI_RUN_MANAGEMENT' }),
     agentList: routeEnabled({ env, key: 'JINI_AGENT_LIST' }),
     batchToolDescriptors: routeEnabled({ env, key: 'JINI_BATCH_TOOL_DESCRIPTORS' }),
+    federationRefresh: routeEnabled({ env, key: 'JINI_FEDERATION_REFRESH' }),
   };
 }
 

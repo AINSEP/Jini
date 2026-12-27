@@ -337,6 +337,8 @@ test('OAuth start uses the route-provided callback and invalid configuration is 
   ]);
 });
 
+const CONNECTED_NOTE = 'Tools this connection allows that are not in your tool list yet are available from your next message. Do not reconnect it.';
+
 test('a connected device result survives a rejected roster refresh', async () => {
   type OAuth = NonNullable<ExternalMcpToolDeps['externalMcpOAuth']>;
   const fault = new Error('private refresh details');
@@ -346,7 +348,7 @@ test('a connected device result survives a rejected roster refresh', async () =>
     disconnect: vi.fn(), reportAuthFailure: vi.fn(), tokenResolver: { resolveAccessToken: vi.fn() } };
   const notifyExternalMcpRosterChanged = vi.fn(async () => { throw fault; });
   const f = registrationsFixture(accessRecord(), { externalMcpOAuth, notifyExternalMcpRosterChanged, reporter: { record } });
-  await expect(f.invoke('external_mcp_oauth_poll_device', { id: 'server' })).resolves.toEqual({ status: 'connected' });
+  await expect(f.invoke('external_mcp_oauth_poll_device', { id: 'server' })).resolves.toEqual({ status: 'connected', note: CONNECTED_NOTE });
   expect(pollDeviceAuthorization).toHaveBeenCalledOnce();
   expect(notifyExternalMcpRosterChanged).toHaveBeenCalledOnce();
   expect(record).toHaveBeenCalledExactlyOnceWith({ error: fault, step: 'Refresh MCP roster', operation: 'mcp.roster.refresh' });
@@ -363,7 +365,7 @@ test('only successful device authorization notifies the roster', async () => {
   const poll = () => f.invoke('external_mcp_oauth_poll_device', { id: 'server' });
   expect(await poll()).toStrictEqual({ status: 'pending', retryAfterSeconds: 9 });
   expect(notifyExternalMcpRosterChanged.mock.calls).toEqual([]);
-  expect(await poll()).toStrictEqual({ status: 'connected' });
+  expect(await poll()).toStrictEqual({ status: 'connected', note: CONNECTED_NOTE });
   expect(notifyExternalMcpRosterChanged.mock.calls).toEqual([[]]);
   expect(pollDeviceAuthorization.mock.calls).toStrictEqual([[{ serverId: 'server' }], [{ serverId: 'server' }]]);
 });
@@ -504,7 +506,8 @@ test.each([
   const f = configurationFixture({ status: 'submitted', values: {
     label: 'Reviewed', url: 'https://docs.example/mcp', enabled: false, transport: 'stdio', allowedToolNames: 'not-reviewed',
   } }, { saveExternalMcpServer, externalMcpProbe, notifyExternalMcpRosterChanged, formatCredentialHints: ({ locale }) => `${locale}:one stored credential` });
-  expect(await f.save()).toStrictEqual({ saved: true, server, connection, message: `fr:one stored credential. fr:${copy}` });
+  expect(await f.save()).toStrictEqual({ saved: true, server, connection, message: `fr:one stored credential. fr:${copy}`,
+    ...(connection === 'connected' ? { note: CONNECTED_NOTE } : {}) });
   expect(f.rendered.mock.calls[0]?.[0].fields.map(field => field.name)).toEqual(expect.arrayContaining(['label', 'url']));
   expect(f.assertAccessApprover.mock.calls).toStrictEqual(Array.from({ length: 2 }, () => [{ toolId: 'external_mcp_save', principalId: 'person' }]));
   expect(saveExternalMcpServer).toHaveBeenCalledExactlyOnceWith({
