@@ -9,7 +9,7 @@ import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
 import { checkAppearance, planSigningBatch, updatedDraft } from '../src/pdf/signing/signing-fields.js';
 import { createPdfSigning } from '../src/pdf/signing/signing.js';
 import { signingStore } from '../src/pdf/signing/signing-store.js';
-import { runPdfCommand, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
+import { runPdfCommand, type CommandCaller, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
 import { bindPdfToolCommands } from '../src/pdf/tools/registration.js';
 import { registerPdfAgentCommands } from '../src/pdf/tools/tools.js';
 import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
@@ -73,7 +73,7 @@ async function fixture(ports: { maxFindTextChars?: number; maxFields?: number } 
   });
   registerPdfAgentCommands({ registry, api, library, allowed: () => true });
   const review = vi.fn<NonNullable<Parameters<typeof runPdfCommand>[3]>>(async () => true);
-  const run = (tool: string, input: unknown) => runPdfCommand(definitions.get(tool)!, input, { actor: 'agent' }, review);
+  const run = (tool: string, input: unknown, caller: CommandCaller = { actor: 'agent' }) => runPdfCommand(definitions.get(tool)!, input, caller, review);
   return { db, bytes, signing, library, beforePublish, review, run, kernel };
 }
 
@@ -235,14 +235,42 @@ test('another signer\'s date that is not a signing date takes a given value', ()
   expect(planSigningBatch(own, saved, { finish: true }, at).updates.size).toBe(0);
 });
 
-test('without a saved signature, one named signer can be dated by hand but never automatically', () => {
+test('finishing dates one named signer without a saved signature and preserves explicitly supplied dates', () => {
   const at = '2026-12-22T12:00:00.000Z';
   const theirs = { ...position, kind: 'date', signer: 'Alex Tenant' } as const;
   const one = { revision: 1, signer: null, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'second' }], appearances: {} };
-  const { draft } = planSigningBatch(one, null, { values: [{ fieldId: 'first', value: '2026-12-22' }], finish: true }, at);
-  expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false]);
+  const values = [{ fieldId: 'first', value: '2026-12-20' }];
+  const { draft } = planSigningBatch(one, null, { values, finish: true }, at, 'en-US');
+  expect(draft.fields.map(({ value }) => value)).toEqual([
+    { kind: 'text', text: '12/20/2026', at }, { kind: 'text', text: '12/22/2026', at },
+  ]);
+  expect(planSigningBatch(one, null, { values }, at).draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false]);
   const two = { ...one, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'other', signer: 'Sam Rivera' }] };
   expect(() => planSigningBatch(two, null, { values: [{ fieldId: 'first', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+});
+
+test('fill and sign dates an already applied signature even without a saved appearance', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    const draft = await signing.update({ id, revision: 0, change: { action: 'add', fields: [
+      { ...position, kind: 'signature' }, { ...position, kind: 'date', label: 'Date signed', y: 0.6 },
+    ] } });
+    await signing.update({ id, revision: 1, change: { action: 'apply', fieldId: draft.fields[0]!.id,
+      appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } } });
+    expect(signing.state({ id }).saved).toBeNull();
+    const input = { id, revision: 2 };
+    const chooseInChat = vi.fn(async () => ({ text: '12/20/2026' }));
+    await expect(run('pdf.ask_field_value', { ...input, fieldId: draft.fields[1]!.id }, {
+      actor: 'agent', signal: new AbortController().signal, chatScope: { chooseInChat },
+    })).rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('filled automatically') });
+    expect(chooseInChat).not.toHaveBeenCalled();
+    const result = await run('pdf.fill_and_sign', input);
+    expect(result.output).toMatchObject({ revision: 3, fields: [{ completed: true }, { completed: true }], signedCopy: { signed: true } });
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ rows: [
+      { label: 'Sign here · Page 1 (1)', value: 'Sam Rivera (Sign here)' },
+      { label: 'Date signed · Page 1 (2)', value: expect.stringMatching(/\d/) },
+    ] }));
+  } finally { db.close(); }
 });
 
 test('a drawn or uploaded signing image is limited to 4096 pixels a side', () => {
