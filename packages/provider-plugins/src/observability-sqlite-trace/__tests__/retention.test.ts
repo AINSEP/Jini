@@ -132,7 +132,6 @@ function seedLegacyAndOtherScope(db: ReturnType<typeof openTestTraceDatabase>['d
       ('test', 'retention', 'other', 'cancelled', 1, 10, 'cancelled');
     INSERT INTO tool_calls (app, scenario, "commit", trace_id, tool_call_id, turn_id, name, started_at)
       VALUES ('test', 'retention', 'one', 'legacy', 'old', 'old-turn', 'tool', 2),
-             ('test', 'retention', 'one', 'live', 'pending', 'open-turn', 'tool', 11),
              ('test', 'retention', 'other', 'cancelled', 'other', 'other-turn', 'tool', 2);
     INSERT INTO resource_samples (app, scenario, "commit", ts, role, pid, trace_id)
       VALUES ('test', 'retention', 'one', 11, 'daemon', 1, 'legacy'),
@@ -163,8 +162,12 @@ it.each([
     await recordPendingRuns(path);
     using reopened = openTestTraceDatabase(path);
     const { db } = reopened;
-    expect(await db.query({ sql: 'SELECT ended_at, abandoned, output_text, is_error FROM tool_calls' }))
-      .toEqual([{ ended_at: null, abandoned: 1, output_text: null, is_error: 0 }]);
+    // The recorder persists the in-flight tool itself. Seed only the older rows below.
+    expect(await db.query({ sql: 'SELECT trace_id, ended_at, abandoned, output_text, is_error FROM tool_calls ORDER BY trace_id' }))
+      .toEqual([
+        { trace_id: 'cancelled', ended_at: null, abandoned: 1, output_text: null, is_error: 0 },
+        { trace_id: 'live', ended_at: null, abandoned: 0, output_text: null, is_error: 0 },
+      ]);
     await seedLegacyAndOtherScope(db);
     const usedBytes = () => usedTraceBytes(db);
     const maxBytes = await usedBytes() + allowance;
