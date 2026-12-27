@@ -1,4 +1,3 @@
-import { connectMcpSseSession } from "./adapter.sse.js";
 import type { McpBearerTokenSupplier } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HttpFetchPort } from "@jini-ai/core/contracts/runtime";
 import { redactSecrets } from '@jini-ai/core';
@@ -472,6 +471,8 @@ export async function connectMcpHttpSession(deps: Omit<McpHttpSessionDependencie
   if (deps.spec.transport === "sse") {
     const fetch = deps.exchange.streamingFetch;
     if (!fetch) throw new McpProtocolError({ message: "the host MCP exchange cannot open an SSE stream" });
+    // Load the persistent SSE client only for SSE; ordinary MCP startup does not need its stream reader.
+    const { connectMcpSseSession } = await import("./adapter.sse.js");
     return connectMcpSseSession({ ...deps, fetch });
   }
   const session = new McpHttpSession({ ...deps, ...options });
