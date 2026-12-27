@@ -1055,7 +1055,7 @@
     "version": "0.7.57",
     "description": "Everything a host's assistant needs to work against a GitHub repository through the workspace's own saved credentials, with no git, no gh CLI, and no token ever passing through the assistant: writing and updating files in one atomic commit, dispatching and following a GitHub Actions run, reading a failed run's logs, committing the site's rendered static export, backing up the site itself (database, media, themes, plugins, settings) to a private repository, and deploying the host's server through its GitHub Actions deploy workflow (the `github-actions` deployment ops platform). Encodes the rules that generic GitHub knowledge gets wrong here — a 204 dispatch means queued and never deployed, a workflow only fires on the branch its own trigger names, a repository secret is the human's step and never the assistant's, a 403 on an org-wide listing is a normal app-scoped-token boundary rather than a broken credential, and editing an existing file means diffing the MODIFIED files and not only the added and deleted ones.",
     "expectedDigests": {
-      "deploy-ops/github-actions.mjs": "sha256-38d502597e59ca9e72003fb0d2522dfeb93cbe7f45e2bc9011e7492177dc32a3",
+      "deploy-ops/github-actions.mjs": "sha256-a3b5f3b414a455a98d53624c64364afd7dd438ce3a59f2fedcd364d99b26af72",
       "jini-deploy-ops.json": "sha256-592ce3242c4dc5cc57a89ba5219bc7d4efabe153b4e8f5bc0ddbee38fabbb337",
       "jini-source-control.json": "sha256-8ec49b9790e7d681d5193ea2f87ff524ffbd9d1f37abb7ea773e95507807fb94",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",

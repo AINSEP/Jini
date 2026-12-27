@@ -20,7 +20,8 @@ async function latestRelease(reader, { target }, options = {}) {
   if (response.status !== 200 || response.truncated) throw new Error("The release feed could not be read.");
   const { tag_name: tag, body } = response.json ?? {};
   if (typeof tag !== "string" || tag.trim() === "") throw new Error("The release feed did not contain a version.");
-  return { version: tag.trim().replace(/^v(?=\d)/, ""), notes: typeof body === "string" ? body : "" };
+  // Common release tags prefix the version; the updater compares the version itself.
+  return { version: tag.trim().replace(/^(?:v|release-)(?=\d)/, ""), notes: typeof body === "string" ? body : "" };
 }
 function invalidJob({ job }, _options = {}) {
   if (!job || !/^\d+$/.test(String(job.id)) || typeof job.status !== "string") return true;

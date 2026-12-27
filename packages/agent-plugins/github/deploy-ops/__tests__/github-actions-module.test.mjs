@@ -76,6 +76,9 @@ test("reads the latest published release through the configured read port", asyn
     version: "1.2.3", notes: "Release notes",
   });
   assert.deepEqual(calls, [{ url: "https://api.github.com/repos/owner/repo/releases/latest", options: { signal } }]);
+  assert.deepEqual(await github.latestRelease({
+    get: async () => ({ status: 200, json: { tag_name: "release-1.2.3" } }),
+  }, { target: "owner/repo" }), { version: "1.2.3", notes: "" });
   assert.equal(await github.latestRelease({ get: async () => ({ status: 404 }) }, { target: "owner/repo" }), null);
   await assert.rejects(github.latestRelease({ get: async () => ({ status: 429 }) }, { target: "owner/repo" }), /could not be read/);
 });
