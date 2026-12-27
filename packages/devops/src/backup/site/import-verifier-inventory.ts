@@ -62,7 +62,7 @@ export function sha256Hex({ bytes }: { bytes: Buffer }, _optional: Record<string
  * the one manifest (bounded), then claims every entry path, refusing collisions, invalid declared
  * sizes and the declared-size caps. ZIP ordering is never trusted; the manifest may appear anywhere.
  * @throws SiteShareRefusal (INVALID_ARCHIVE, UNSAFE_PATH, LIMIT_EXCEEDED) or the signal's reason.
- * @complexity O(entries × path depth + manifest bytes), at most 2,000 entries.
+ * @complexity O(entries × path depth + manifest bytes), at most `host.limits.maxFiles` entries.
  */
 export async function scanArchiveMetadata(required: { archive: Buffer; reader: AgentPluginArchiveReaderPort; host: ImportInventoryHost }, optional: { signal?: AbortSignal } = {}): Promise<ArchiveScan> {
   const claims: EntryClaims = { aliases: new Map(), fileAliases: new Set(), directories: new Set(), sizes: [] };
@@ -71,7 +71,8 @@ export async function scanArchiveMetadata(required: { archive: Buffer; reader: A
   for await (const entry of required.reader.entries({ archive: required.archive })) {
     optional.signal?.throwIfAborted();
     count++;
-    if (count > required.host.limits.maxFiles) refuseArchive({ message: "Import exceeds the 2,000-entry cap." });
+    const { maxFiles } = required.host.limits;
+    if (count > maxFiles) refuseArchive({ message: `Import exceeds the ${maxFiles.toLocaleString("en-US")}-entry cap.` });
     const name = entry.entryPath.replace(/\/$/, "");
     validateRawEntry({ entry, name, host: required.host });
     if (!ignoredArchivePath({ path: name })) entries.push(entry);
@@ -197,7 +198,7 @@ export function checkArchiveMatchesInventory(required: { inventory: ReadonlyMap<
  * Second pass: reads every listed file under its manifest size and the remaining expanded budget,
  * checks its SHA-256, and secret-scans everything except the database (the sanitizer owns that).
  * @throws SiteShareRefusal (INVALID_ARCHIVE) or the signal's reason.
- * @complexity O(payload bytes), at most 300 MiB buffered.
+ * @complexity O(payload bytes), at most `host.limits.maxExpandedBytes` buffered.
  */
 export async function readListedFiles(required: { archive: Buffer; reader: AgentPluginArchiveReaderPort; inventory: ReadonlyMap<string, ArchiveFile>; manifestBytes: Buffer; wrapper?: string; manifest?: ArchiveManifest; modified?: Set<string>; host: ImportInventoryHost }, optional: { signal?: AbortSignal; packageFiles?: PackageFileInventory; bundledImportPluginIds?: ReadonlySet<string>; notices?: string[]; credentialWarnings?: CredentialWarning[] } = {}): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>();

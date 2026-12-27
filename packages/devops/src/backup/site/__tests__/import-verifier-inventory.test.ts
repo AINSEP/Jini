@@ -47,7 +47,12 @@ describe("scanArchiveMetadata", () => {
   });
   it("enforces the injected entry cap (mutation: drop-entry-cap)", async () => {
     const many = Array.from({ length: 6 }, (_, i) => file(`media/${i}.png`));
-    await expect(scanArchiveMetadata({ archive: Buffer.alloc(0), reader: reader([file("manifest.json", "{}"), ...many]), host: host() })).rejects.toThrow(/entry cap/);
+    await expect(scanArchiveMetadata({ archive: Buffer.alloc(0), reader: reader([file("manifest.json", "{}"), ...many]), host: host() })).rejects.toThrow("Import exceeds the 5-entry cap.");
+  });
+  it("states a raised entry cap with grouped digits", async () => {
+    const limits = { maxFiles: 2500, maxManifestBytes: 64, maxExpandedBytes: 100 };
+    const many = Array.from({ length: 2501 }, (_, i) => file(`media/${i}.png`));
+    await expect(scanArchiveMetadata({ archive: Buffer.alloc(0), reader: reader(many), host: host({ limits }) })).rejects.toThrow("Import exceeds the 2,500-entry cap.");
   });
   it("bounds the manifest read by the injected size (mutation: drop-manifest-bound)", async () => {
     const big = file("manifest.json", "x".repeat(65));
