@@ -310,7 +310,8 @@ const count = { type: "integer", minimum: 1 };
 /** The tool's argument for each query key, when it differs from the key itself. */
 const ARGUMENT: Partial<Record<QueryKey, string>> = { since: "sinceIso", until: "untilIso" };
 
-// The active-only filter and test harness reads have their own callers.
+// The overview's active-only request is a page filter, outside the assistant tool inputs.
+// The test harness has its own authenticated read route.
 type ToolQueryKey = Exclude<QueryKey, 'activeFailures' | 'testRunId'>;
 const SCHEMAS: Readonly<Record<ToolQueryKey, Readonly<Record<string, unknown>>>> = {
   since: dateTime, until: dateTime, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true }, minCount: count, bucketMs: count, stuckAfterMs: count,
