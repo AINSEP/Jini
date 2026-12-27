@@ -7,6 +7,8 @@ import { openMemorySqliteKernel, sqliteKernel } from "@jini-ai/db/kernel/sqlite"
 import type { TrashAdapter } from "../../index.js";
 import { createMemberTrashAdapter } from "../adapters/member.js";
 import { createPostTrashAdapter } from "../adapters/post.js";
+import { createTrashService } from "../../write-service.js";
+import { InMemoryTrashRepo } from "../../repo.memory.js";
 import { createMediaTrashAdapter } from "../adapters/media.js";
 
 const input = { workspaceId: "site", entityId: "member", at: "2026-11-25T00:00:00Z", expectedVersion: 1 };
@@ -111,7 +113,7 @@ test("post marker flips preserve unreadable body bytes and enforce CAS across re
     expect(await post.hide({ ...input, entityId: "missing" })).toEqual({ ok: false, reason: "not-found" });
     expect(await post.hide(input)).toEqual({ ok: true, version: 2 });
     expect(await post.hide(input)).toEqual({ ok: false, reason: "version-changed" });
-    expect(await post.hide({ ...input, expectedVersion: 2, at: "later" })).toEqual({ ok: true, version: 2 });
+    expect(await post.hide({ ...input, expectedVersion: 2, at: "later" })).toEqual({ ok: true, version: 2, noop: true });
     expect(await kernel.query(sql`SELECT deleted_at,updated_at FROM posts WHERE workspace_id='site'`)).toEqual([{ deleted_at: input.at, updated_at: input.at }]);
     expect(await post.unhide({ ...input, expectedVersion: null, at: "restored" })).toEqual({ ok: true, version: 3 });
     expect(await kernel.query(sql`SELECT workspace_id,version,deleted_at,updated_at,body_json FROM posts ORDER BY workspace_id`)).toEqual([
@@ -177,7 +179,7 @@ test("media changes report the committed kind, version and timestamp, and a fail
     const changed = vi.fn<(request: { workspaceId: string; mediaId: string; kind: string; marker: string }) => Promise<void>>().mockResolvedValue(undefined);
     const adapter = createMediaTrashAdapter({ db: kernel, changes: { changed }, purgeAsset: async () => {}, isReferencedError: () => false });
     expect(await adapter.hide(input)).toEqual({ ok: true, version: 2 });
-    expect(await adapter.hide({ ...input, expectedVersion: 2, at: "later" })).toEqual({ ok: true, version: 2 });
+    expect(await adapter.hide({ ...input, expectedVersion: 2, at: "later" })).toEqual({ ok: true, version: 2, noop: true });
     const restore = { ...input, expectedVersion: 2, at: "2026-11-26T00:00:00Z" };
     const outage = new Error("outbox offline");
     changed.mockRejectedValueOnce(outage);
@@ -232,7 +234,7 @@ test("retrying a media hide in the same clock tick does not publish a duplicate 
     const changed = vi.fn(async () => {});
     const adapter = createMediaTrashAdapter({ db: kernel, changes: { changed }, purgeAsset: async () => {}, isReferencedError: () => false });
     expect(await adapter.hide(input)).toEqual({ ok: true, version: 2 });
-    expect(await adapter.hide({ ...input, expectedVersion: 2 })).toEqual({ ok: true, version: 2 });
+    expect(await adapter.hide({ ...input, expectedVersion: 2 })).toEqual({ ok: true, version: 2, noop: true });
     expect(changed).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site", mediaId: "member", kind: "image", marker: `v2:${input.at}` });
   } finally { await kernel.close(); }
 });
@@ -274,5 +276,23 @@ test("member credential consumption touches only this member's unconsumed tokens
     ]);
     expect(await kernel.query(sql`SELECT revoked_at FROM sessions ORDER BY workspace_id`)).toEqual([{ revoked_at: null }, { revoked_at: input.at }]);
     expect(await kernel.query(sql`SELECT credentials_revoked_at FROM members ORDER BY workspace_id`)).toEqual([{ credentials_revoked_at: null }, { credentials_revoked_at: "2026-12-01" }]);
+  } finally { await kernel.close(); }
+});
+
+test("trashing an already-trashed post notifies once", async () => {
+  const kernel = openMemorySqliteKernel<unknown>({ open: () => new Database(":memory:") });
+  try {
+    await kernel.execute(sql`CREATE TABLE posts (id TEXT, workspace_id TEXT, version INTEGER, deleted_at TEXT, updated_at TEXT)`);
+    await kernel.execute(sql`INSERT INTO posts VALUES ('member','site',1,NULL,'old')`);
+    const onChanged = vi.fn();
+    const trash = createTrashService({
+      repo: new InMemoryTrashRepo({}), idGen: { newId: () => "row" }, entityPolicy: () => true,
+      adapters: new Map([["post", createPostTrashAdapter({ store: kernel, tableExists: async () => false })]]),
+      transaction: ({ work }) => work(),
+    }, { retentionDays: 60, onChanged });
+    const request = { workspaceId: "site", entityType: "post", entityId: "member", actor: { principalId: "owner" }, display: { title: "Post" }, at: input.at, expectedVersion: null };
+    await trash.trash(request);
+    await trash.trash(request);
+    expect(onChanged.mock.calls).toHaveLength(1);
   } finally { await kernel.close(); }
 });

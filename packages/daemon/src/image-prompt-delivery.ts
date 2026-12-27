@@ -82,10 +82,16 @@ export function deriveImageAllowedDirs({ imagePaths }: { readonly imagePaths: re
   return [...new Set(imagePaths.map((imagePath) => path.dirname(imagePath)))];
 }
 
+/** Without this the agent answers as if no image had been attached. */
+function undeliveredImagesNote(count: number): string {
+  return `[${count} attached image(s) were not delivered: this agent cannot receive images. Tell the user you cannot see them.]`;
+}
+
 /**
  * Applies `'prompt-path'` image delivery when — and only when — `def`
- * declares it and `imagePaths` is non-empty. Every other combination
- * (`'native'`, `'unsupported'`, `undefined` delivery, or zero images on any
+ * declares it and `imagePaths` is non-empty. `'unsupported'` with images adds a
+ * note that they were not delivered. Every other combination
+ * (`'native'`, `undefined` delivery, or zero images on any
  * def) returns `{ prompt, extraAllowedDirs }` completely unchanged, which is
  * what keeps 'native' defs (ACP, pi-rpc, qoder) provably unaffected — this
  * function is the single place that decides whether augmentation happens at
@@ -102,10 +108,11 @@ export function deriveImageAllowedDirs({ imagePaths }: { readonly imagePaths: re
  */
 export function applyImagePromptDelivery({ imageDelivery, prompt, imagePaths, extraAllowedDirs }: { readonly imageDelivery: RuntimeAgentDef['imageDelivery']; readonly prompt: string; readonly imagePaths: readonly string[] | undefined; readonly extraAllowedDirs: readonly string[] | undefined }
 ): ImagePromptDelivery {
-  if (imageDelivery !== 'prompt-path') return { prompt, extraAllowedDirs };
+  if (imageDelivery !== 'prompt-path' && imageDelivery !== 'unsupported') return { prompt, extraAllowedDirs };
 
   const paths = (imagePaths ?? []).filter((p): p is string => typeof p === 'string' && p.length > 0);
   if (paths.length === 0) return { prompt, extraAllowedDirs };
+  if (imageDelivery === 'unsupported') return { prompt: `${prompt}\n\n${undeliveredImagesNote(paths.length)}`, extraAllowedDirs };
 
   const mergedDirs = new Set(extraAllowedDirs ?? []);
   for (const dir of deriveImageAllowedDirs({ imagePaths: paths })) mergedDirs.add(dir);

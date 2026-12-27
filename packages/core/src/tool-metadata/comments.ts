@@ -114,6 +114,7 @@ export const toolMetadata = {
         "Can you raise the spam score threshold for auto-rejecting comments?",
         "How do I set comments to close automatically after 30 days?",
         "Can you limit how many comments one IP can post per hour?",
+        "Turn off comments on the site.",
       ],
     },
     approval: { class: 'edit', confirmation: 'direct' },

@@ -1,6 +1,6 @@
 import { SECRET_SHAPE_PATTERNS, type SecretRedactionPattern } from "@jini-ai/core";
 import { pathContains } from "@jini-ai/core/primitives";
-import { redactSecretsInTurns, redactValue } from "@jini-ai/core/redaction";
+import { redactSecrets, redactSecretsInTurns, redactValue } from "@jini-ai/core/redaction";
 import { posix, win32 } from "node:path";
 
 const SENSITIVE_KEY_RE = /token|password|secret|key|dsn|authorization|cookie/i;
@@ -50,6 +50,10 @@ function redactJsonObject(
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
     if (SENSITIVE_KEY_RE.test(key) && typeof raw === "string" && raw.length > 0) {
       out[key] = REDACTED;
+    } else if (SENSITIVE_KEY_RE.test(key) && raw !== null && typeof raw === "object") {
+      // Core decides whether the name really holds a secret, so `tokenUsage` objects stay readable.
+      const masked = redactValue({ value: { [key]: raw } }, { redactPii: false }) as Record<string, unknown>;
+      out[key] = redactJsonValue({ value: masked[key] }, opts);
     } else {
       out[key] = redactJsonValue({ value: raw }, opts);
     }
@@ -72,7 +76,10 @@ export function redactText({ text }: { text: string }, opts: RedactionOptions = 
   // Run the HTTP auth scheme replacement first so the credential after
   // `Bearer` / `Token` / `Basic` is captured before BARE_SECRET_RE swallows
   // the `Authorization: Bearer` prefix and stops at the space.
-  let out = text.replace(HTTP_AUTH_SCHEME_RE, (_match, scheme) => `${scheme} ${REDACTED}`);
+  // Lists, objects and cookie pairs under a secret name go first: the rules below would take only
+  // their opening bracket and leave the later values readable.
+  let out = redactSecrets({ input: text }, { containersOnly: true });
+  out = out.replace(HTTP_AUTH_SCHEME_RE, (_match, scheme) => `${scheme} ${REDACTED}`);
   out = out.replace(URL_QUERY_SECRET_RE, (_match, sep, name, eq) => `${sep}${name}${eq}${REDACTED}`);
   out = out.replace(BARE_SECRET_RE, (_match, lead, name, sep) => `${lead}${name}${sep}${REDACTED}`);
   // Text redaction shares only the credential catalog; diagnostic IDs and paths must remain

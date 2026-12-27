@@ -158,7 +158,9 @@ export function mapToolExecutionResult({ result, toolId }: { result: Awaited<Ret
     case "denied":
       return err({ content: deniedText({ result, toolId }) });
     case "confirmation-denied":
-      return err({ content: `tool "${toolId}" requires human confirmation, which BYOK mode cannot supply yet` });
+      // A person declined, or the gate reported its own reason. Saying the mode cannot confirm
+      // would tell the model the tool is unusable here.
+      return err({ content: (result.errorCode && result.error) || `tool "${toolId}" was denied during confirmation` });
     case "timed-out":
       return err({ content: `tool "${toolId}" timed out` });
     case "cancelled":

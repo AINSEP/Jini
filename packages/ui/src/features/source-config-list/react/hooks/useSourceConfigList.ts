@@ -186,7 +186,8 @@ async function applySourceUpdate<TSource extends SourceConfigItem>({ port, setSo
     const updated = await port.updateSource!(id, patch);
     if (!updated) return { ok: false };
     const { updateError, ...item } = updated;
-    setSources((current) => updateSourceById({ list: current, id, patch: item as Partial<TSource> }));
+    // The returned row is the whole truth about its message: without one, an earlier refusal is cleared.
+    setSources((current) => updateSourceById({ list: current, id, patch: { statusMessage: undefined, ...item } as Partial<TSource> }));
     return updateError ? { ok: false, message: updateError } : { ok: true };
   } catch (error) {
     return { ok: false, message: failureCopy({ error, fallback, step: 'Update source', operation: 'sources.update' }) };

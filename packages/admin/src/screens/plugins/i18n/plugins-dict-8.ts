@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_8: Record<string, Record<string, string>> = {
     "Move to trash": "انتقال به زباله‌دان",
     "This plugin is already in the Trash. Restore or delete it there first.": "این افزونه از قبل در زباله‌دان است. ابتدا آن را از آنجا بازیابی یا حذف کنید.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "این کار افزونه را برای همهٔ فضاهای کاری این سایت حذف می‌کند. تا ۶۰ روز می‌توانید آن را از زباله‌دان بازیابی کنید.",
+    "Move \"{name}\" to trash?": "«{name}» به زباله‌دان منتقل شود؟",
     "Inspect package files": "بررسی فایل‌های بسته",
     Plugins: "افزونه‌ها",
     "Loading plugins…": "در حال بارگذاری افزونه‌ها…",

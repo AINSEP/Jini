@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   accessTokensLoadErrorMessage, accessTokenSaveErrorMessage,
   copyKeysResultText, createSecurityDictionary, sharedKeyReplaceWarning,
-  siteKeyGenerateErrorMessage, siteKeyLoadErrorMessage, siteKeyRevealErrorMessage,
+  removeDialogLastRowNote, siteKeyGenerateErrorMessage, siteKeyLoadErrorMessage, siteKeyRevealErrorMessage,
 } from "../security-i18n.js";
 
 /** The 22 locales the admin ships (en plus the 21 feature-dictionary locales). */
@@ -206,4 +206,8 @@ describe("site key error banners", () => {
     });
     expect(bad).toEqual([]);
   });
+});
+
+it("says the last saved token note in the viewer's language", () => {
+  expect(removeDialogLastRowNote({ locale: "es", provider: "Acme" })).toContain("único token de Acme");
 });

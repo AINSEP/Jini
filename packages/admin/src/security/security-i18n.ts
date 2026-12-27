@@ -266,8 +266,33 @@ const REMOVE_DIALOG_EXTERNAL_MCP_BODY: Record<string, string> = {
   bn: "এটি সার্ভার এবং এর সংরক্ষিত ক্রেডেনশিয়াল মুছে ফেলবে। এটি পূর্বাবস্থায় ফেরানো যাবে না — আপনাকে এটি আবার সেট আপ করতে হবে, এবং OAuth ব্যবহার করলে আবার সাইন ইন করতে হবে।",
 };
 
-export function removeDialogLastRowNote({ provider }: { locale: string; provider: string }, _options = {}): string {
-  return interpolate({ template: "This is the only saved {provider} token — after removing it, nothing here will be marked as connected.", vars: { provider } });
+const REMOVE_LAST_ROW_NOTE_TEMPLATE: Record<string, string> = {
+  "en": "This is the only saved {provider} token — after removing it, nothing here will be marked as connected.",
+  "es": "Este es el único token de {provider} guardado. Al quitarlo, nada aquí aparecerá como conectado.",
+  "de": "Dies ist das einzige gespeicherte {provider}-Token. Nach dem Entfernen wird hier nichts mehr als verbunden angezeigt.",
+  "fr": "C'est le seul jeton {provider} enregistré : après sa suppression, rien ici ne sera marqué comme connecté.",
+  "it": "Questo è l'unico token {provider} salvato: dopo averlo rimosso, qui nulla risulterà connesso.",
+  "pt-BR": "Este é o único token {provider} salvo. Depois de removê-lo, nada aqui aparecerá como conectado.",
+  "pl": "To jedyny zapisany token {provider}. Po jego usunięciu nic tutaj nie będzie oznaczone jako połączone.",
+  "hu": "Ez az egyetlen mentett {provider}-token. Az eltávolítása után itt semmi sem lesz csatlakoztatottként megjelölve.",
+  "tr": "Bu, kayıtlı tek {provider} belirteci. Kaldırdığınızda burada hiçbir şey bağlı olarak işaretlenmeyecek.",
+  "ru": "Это единственный сохранённый токен {provider}. После его удаления здесь ничего не будет отмечено как подключённое.",
+  "uk": "Це єдиний збережений токен {provider}. Після його видалення тут ніщо не буде позначено як підключене.",
+  "id": "Ini satu-satunya token {provider} yang tersimpan. Setelah dihapus, tidak ada yang ditandai sebagai terhubung di sini.",
+  "ar": "هذا هو رمز {provider} الوحيد المحفوظ. بعد إزالته لن يظهر هنا أي شيء على أنه متصل.",
+  "fa": "این تنها توکن ذخیره‌شدهٔ {provider} است. پس از حذف آن، اینجا هیچ موردی به‌عنوان متصل نشان داده نمی‌شود.",
+  "hi": "यह {provider} का इकलौता सहेजा गया टोकन है। इसे हटाने के बाद यहाँ कुछ भी कनेक्टेड के रूप में नहीं दिखेगा।",
+  "bn": "এটিই সংরক্ষিত একমাত্র {provider} টোকেন। এটি সরালে এখানে কিছুই সংযুক্ত হিসেবে দেখানো হবে না।",
+  "ur": "یہ {provider} کا واحد محفوظ ٹوکن ہے۔ اسے ہٹانے کے بعد یہاں کچھ بھی منسلک کے طور پر نشان زد نہیں ہوگا۔",
+  "ja": "保存されている {provider} のトークンはこれだけです。削除すると、ここには接続済みと表示されるものがなくなります。",
+  "ko": "저장된 {provider} 토큰은 이것뿐입니다. 제거하면 여기에는 연결됨으로 표시되는 항목이 없습니다.",
+  "th": "นี่คือโทเค็น {provider} เพียงรายการเดียวที่บันทึกไว้ หลังจากลบแล้ว จะไม่มีรายการใดในนี้ถูกระบุว่าเชื่อมต่ออยู่",
+  "zh-CN": "这是唯一保存的 {provider} 令牌——移除后，这里将不会有任何项目标记为已连接。",
+  "zh-TW": "這是唯一儲存的 {provider} 權杖，移除後這裡不會有任何項目標示為已連線。",
+};
+
+export function removeDialogLastRowNote({ locale, provider }: { locale: string; provider: string }, _options = {}): string {
+  return interpolate({ template: localeEntry({ table: REMOVE_LAST_ROW_NOTE_TEMPLATE, locale }), vars: { provider } });
 }
 
 /** site key tab's load-error banner — same `{error}`-interpolated shape as

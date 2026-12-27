@@ -24,6 +24,14 @@ function countDescendants(item: AdminMenuItem): number {
   return children.length + children.reduce((sum, child) => sum + countDescendants(child), 0);
 }
 
+/** Names the item and how much goes with it; function replacements keep a `$` in the label as it is. */
+function removeQuestion({ label, descendantCount, t }: { label: string; descendantCount: number; t: (key: string) => string }): string {
+  const key = descendantCount === 1
+    ? 'Remove "{label}"? This will also remove {count} nested item.'
+    : 'Remove "{label}"? This will also remove {count} nested items.';
+  return t(key).replace("{count}", () => String(descendantCount)).replace("{label}", () => label);
+}
+
 /**
  * A leaf item (no children) stays a bare click, matching this screen's own
  * `FormFieldsEditor`-sibling "Remove" convention for low-stakes removals; an item with
@@ -37,17 +45,12 @@ function countDescendants(item: AdminMenuItem): number {
  *   original inline call already paid.
  */
 export function useMenuItemRemove(
-  { item, path, onRemove }: { item: AdminMenuItem; path: number[]; onRemove: (path: number[]) => void },
+  { item, path, onRemove, t = (key) => key }: { item: AdminMenuItem; path: number[]; onRemove: (path: number[]) => void; t?: (key: string) => string },
   _optional = {},
 ): { handleRemoveClick: () => void } {
   function handleRemoveClick(): void {
     const descendantCount = countDescendants(item);
-    if (
-      descendantCount > 0 &&
-      !window.confirm(
-        `Remove "${item.label || "this item"}"? This will also remove ${descendantCount} nested item${descendantCount === 1 ? "" : "s"}.`
-      )
-    ) {
+    if (descendantCount > 0 && !window.confirm(removeQuestion({ label: item.label || t("this item"), descendantCount, t }))) {
       return;
     }
     onRemove(path);

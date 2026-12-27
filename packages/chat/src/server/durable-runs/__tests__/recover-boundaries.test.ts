@@ -228,6 +228,25 @@ describe("durable recovery boundaries: generation fencing", () => {
   });
 });
 
+describe("durable recovery: launch races", () => {
+  it("cancels the launched attempt when the row was settled during the launch", async () => {
+    const canceled: string[] = [];
+    const h = harness({ ports: {
+      cancelAttempt: async (run) => { canceled.push(run.runId); },
+      launch: async () => { const run = h.current()!; h.replace({ ...run, message: { ...run.message, runStatus: "canceled" } }); },
+    } });
+    expect(await h.recover("attempt-failed")).toBe("terminal");
+    expect(canceled).toEqual(["old", "next"]);
+    expect(h.attached).toEqual([]);
+  });
+
+  it("waits out the launch grace period before an exhausted budget can end the run", async () => {
+    const h = harness({ now: TIME + 1, run: { recoveryCount: 100 } });
+    expect(await h.recover()).toBe("waiting");
+    expect(h.settlements).toEqual([]);
+  });
+});
+
 function runFixture(): DurableRun {
   return {
     messageId: "answer", conversationId: "chat", runId: "old", workspaceId: "ws", principalId: "admin", engine: "daemon",
