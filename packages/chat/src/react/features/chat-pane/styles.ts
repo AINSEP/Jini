@@ -148,6 +148,14 @@ export const CHAT_PANE_STYLES = `
   scrollbar-width: thin;
 }
 /*
+ * The floating jump button sits 8px above the composer and is 40px tall, so it reaches past the
+ * reservation above. A queued message at the end has Send now and Remove under that corner: reserve
+ * the button's whole footprint while one is there.
+ */
+.jini-chat-pane__body .jini-message-list:has(> .jini-message-user--queued) {
+  padding-bottom: calc(var(--jini-chat-controls-height, 240px) + 56px);
+}
+/*
  * 'Jump to latest' / 'Jump to top' (MessageList.tsx's JumpArrow): a zero-height last child of the
  * scroll container, so it floats without a wrapper element changing the pane's flex layout.
  * Right-aligned, not centred: the centred pill covered the message being read (owner 2026-11-13).

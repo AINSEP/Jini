@@ -27,6 +27,15 @@ function wasCancelled({ content }: { content: string }, _options = {}): boolean 
   } catch { return false; }
 }
 
+/**
+ * The label of a failed call's card. Nothing shows that anyone answered it, so it never reads
+ * "Answered": a stopped run's result is only its error text. @complexity O(r).
+ */
+function failedLabel(t: Translate, { content }: { content: string }): string {
+  if (UNANSWERED_RESULT.test(content)) return t('This question expired');
+  return /\bcancell?ed\b/i.test(content) ? t('Cancelled') : t('Done');
+}
+
 /** One entry of a batched call's `results`. */
 interface BatchItemOutcome {
   readonly index?: unknown;
@@ -107,6 +116,7 @@ function settledLabel(
   const items = batchItems(call.result);
   if (items !== undefined) return batchLabel(t, items, card);
   if (wasCancelled(call.result)) return t('Cancelled');
+  if (call.result.isError) return failedLabel(t, call.result);
   return UNANSWERED_RESULT.test(call.result.content) ? t('This question expired') : t('Answered');
 }
 

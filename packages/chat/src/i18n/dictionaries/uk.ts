@@ -234,6 +234,7 @@ export const UK: ChatDictionary = {
   "This question expired": "Термін відповіді на це питання минув",
   "The server restarted before the run finished.": "Сервер перезапустився до завершення виконання.",
   "This turn failed.": "Цей крок діалогу завершився помилкою.",
+  "Changes made before this were saved.": "Зміни, внесені до цього, збережено.",
   "Todos": "Завдання",
   "Tool call": "Виклик інструмента",
   "Turn every capability below on or off at once.": "Увімкніть або вимкніть усі можливості нижче одночасно.",
