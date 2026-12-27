@@ -5,6 +5,8 @@ function validToken(value, pattern) {
   return typeof value === 'string' && pattern.test(value);
 }
 
+export class InvalidChannelCredential extends Error {}
+
 function parseCredential(value) {
   try {
     const config = JSON.parse(value);
@@ -16,7 +18,7 @@ function parseCredential(value) {
   } catch {
     // Never expose a JSON parsing error containing credential bytes.
   }
-  throw new Error('Enter Socket Mode app and bot tokens and a list of allowed channel IDs.');
+  throw new InvalidChannelCredential('Enter Socket Mode app and bot tokens and a list of allowed channel IDs.');
 }
 
 async function request(fetch, { method, token, signal, body = {} }) {
