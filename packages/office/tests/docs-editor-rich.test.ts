@@ -71,3 +71,24 @@ it('is read only in viewing mode', async () => {
   expect(editor.host.querySelector('.jini-office-chrome-toolbar')).toBeNull();
   await editor.unmount();
 });
+
+it('keeps an inserted video when something else is inserted after it', async () => {
+  const editor = await mount({});
+  const submit = async (entry: string, label: string, value: string) => {
+    const trigger = [...editor.host.querySelectorAll('button')].find((button) => button.textContent === 'Insert')!;
+    await act(async () => trigger.click());
+    await act(async () => [...editor.host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((item) => item.textContent === entry)!.click());
+    const input = [...editor.host.querySelectorAll('label')].find((node) => node.textContent?.startsWith(label))!.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  };
+  await submit('Video and audio', 'Video or audio address', 'https://youtu.be/dQw4w9WgXcQ');
+  await submit('Video and audio', 'Video or audio address', 'https://media.example.com/a.mp3');
+  const html = editor.handle.current!.read().html;
+  expect(html).toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  expect(html).toContain('media.example.com/a.mp3');
+  await editor.unmount();
+});

@@ -37,7 +37,7 @@
 
 .jini-office-chrome-panel {
   position: absolute; z-index: 40; top: calc(100% + 4px); inset-inline-start: 0; display: grid; align-content: start;
-  min-width: 220px; max-width: calc(100vw - 16px); max-height: min(420px, 70vh); overflow: auto; padding: 5px;
+  min-width: 220px; max-width: calc(100vw - 16px); max-height: min(520px, 75vh); overflow: auto; padding: 5px;
   background: var(--jini-bg, Canvas); border: 1px solid var(--jini-control-border, color-mix(in srgb, CanvasText 22%, transparent));
   border-radius: var(--jini-radius-md, 8px); box-shadow: var(--jini-shadow-lg, 0 10px 28px color-mix(in srgb, CanvasText 18%, transparent));
   text-align: start; white-space: nowrap;

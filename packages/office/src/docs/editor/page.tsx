@@ -37,7 +37,7 @@ export function Rulers({ page, zoom, setup }: { page: HTMLElement | null; zoom: 
     <div className="jini-office-docs-ruler" data-axis="x" aria-hidden="true" style={{ width: size(width) }}>
       <span style={{ width: size(left) }} /><span style={{ width: size(right) }} />
     </div>
-    <div className="jini-office-docs-ruler" data-axis="y" aria-hidden="true" style={{ height: size(height), marginInlineEnd: size(width) }}>
+    <div className="jini-office-docs-ruler" data-axis="y" aria-hidden="true" style={{ height: size(height), left: `max(0px, calc(50% - ${size(width / 2)} - 20px))` }}>
       <span style={{ height: size(top) }} /><span style={{ height: size(bottom) }} />
     </div>
   </>;

@@ -136,6 +136,8 @@ function dragGrip(settings: { current: AddonSettings }) {
     grip.className = 'jini-office-docs-drag-handle';
     grip.title = settings.current.translate('Drag to move');
     grip.textContent = '⠿';
+    // The extension shows it beside the block under the pointer.
+    grip.style.visibility = 'hidden';
     return grip;
   } });
 }
