@@ -163,3 +163,8 @@ export { type FailClosedReadOptions, readEffectiveFailClosed, readUserLayerObjec
 export type { DefinitionResult, SettingsChangeFeed } from "./cms-adapter.js";
 
 export type { OwnerSettingsAccess, OwnerSettingsKey, OwnerSettingsScope, OwnerSettingsStore } from './owner-settings.js';
+
+export {
+  APPROVAL_CARDS_NAMESPACE, APPROVAL_CARD_SWITCHES, DEFAULT_APPROVAL_CARDS, readApprovalCardsSettings,
+  type ApprovalCardCategory, type ApprovalCardsSettings, type ReadApprovalCards,
+} from "./approval-cards.js";

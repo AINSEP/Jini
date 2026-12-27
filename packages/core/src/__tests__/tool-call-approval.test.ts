@@ -1,0 +1,51 @@
+import { expect, test } from "vitest";
+import { classifyToolCallApproval } from "../tool-call-approval.js";
+import { DEFAULT_APPROVAL_CARDS, type ApprovalCardCategory } from "../settings/approval-cards.js";
+
+const calls = {
+  deletion: { toolName: "delete_post", args: {} },
+  spending: { toolName: "place_order", args: {} },
+  outbound: { toolName: "publish_post", args: {} },
+  access: { toolName: "grant_permission", args: {} },
+  toolChanges: { toolName: "update_post", args: {}, effect: "write" },
+  browserActions: { toolName: "computer", args: { action: "click" }, browser: {} },
+} as const;
+
+test.each(Object.keys(calls) as ApprovalCardCategory[])("%s independently controls cards in both states", category => {
+  const call = calls[category];
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, [category]: true } })).toMatchObject({
+    reason: category, confirmation: category === "deletion" ? "confirm-destructive" : "confirm",
+  });
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, [category]: false } })).toMatchObject({
+    reason: null, confirmation: "none",
+  });
+  expect(classifyToolCallApproval(call).reason).toBe(DEFAULT_APPROVAL_CARDS[category] ? category : null);
+});
+
+test("one disabled category does not waive another in the same call", () => {
+  const risk = classifyToolCallApproval({
+    toolName: "execute_tool", args: { actions: [{ action: "delete_record" }, { action: "send_email" }] },
+    settings: { ...DEFAULT_APPROVAL_CARDS, deletion: false },
+  });
+  expect(risk).toEqual({ confirmation: "confirm", reason: "outbound", actions: ["send_email"], spends: false, unreadable: false });
+});
+
+test("unknown effects remain gated even with the ordinary switch off", () => {
+  expect(classifyToolCallApproval({ toolName: "opaque", args: {} })).toMatchObject({ confirmation: "confirm", reason: "unknown" });
+  expect(classifyToolCallApproval({ toolName: "update_record", args: {}, effect: "unknown" })).toMatchObject({ confirmation: "confirm", reason: "unknown" });
+});
+
+test.each([
+  ["Delete item", "deletion"],
+  ["Click Pay now", "spending"],
+  ["Click Send message", "outbound"],
+  ["Click Sign in", "access"],
+  ["Open details", null],
+])("a browser label or action summary of %s reports %s", (hint, reason) => {
+  expect(classifyToolCallApproval({ toolName: "computer", args: {}, browser: { actionHints: [hint] } }).reason).toBe(reason);
+});
+
+test.each(["get_transfer_status", "list_posts", "create_post_draft", "update_post", "update_payment_method", "get_login_status", "archive_post"])(
+  "%s runs without a card with default settings", toolName => {
+    expect(classifyToolCallApproval({ toolName, args: {} }).confirmation).toBe("none");
+  });

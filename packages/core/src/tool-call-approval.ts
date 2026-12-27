@@ -1,0 +1,265 @@
+/** Approval policy for one tool call. Authorization is checked independently. */
+import { DEFAULT_APPROVAL_CARDS, type ApprovalCardCategory, type ApprovalCardsSettings } from "./settings/approval-cards.js";
+
+type Confirmation = "none" | "confirm" | "confirm-destructive";
+type Reason = ApprovalCardCategory | "unknown";
+type Decision =
+  | { readonly confirmation: "none"; readonly reason: null }
+  | { readonly confirmation: Exclude<Confirmation, "none">; readonly reason: Reason };
+
+type Effect = "read" | "write" | "destructive" | "spends-money" | "unknown";
+interface Call {
+  readonly toolName: string;
+  readonly args: unknown;
+  readonly annotations?: { readonly readOnlyHint?: boolean | undefined; readonly destructiveHint?: boolean | undefined } | undefined;
+  readonly effect?: Effect | undefined;
+  readonly settings?: ApprovalCardsSettings | undefined;
+  /** Browser adapters may supply a summary or a previously observed label for the action target. */
+  readonly browser?: { readonly actionHints?: readonly string[] | undefined } | undefined;
+}
+
+type Risk = Decision & {
+  /** Spending and unreadable inputs may require a fresh approval even when another reason wins. */
+  readonly spends: boolean;
+  readonly unreadable: boolean;
+  /** Protected actions named in a generic executor's input. */
+  readonly actions: readonly string[];
+};
+
+const direct = { confirmation: "none", reason: null } as const;
+const removal = { confirmation: "confirm-destructive", reason: "deletion" } as const;
+const card = (reason: Reason): Decision => ({ confirmation: "confirm", reason });
+
+const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
+const READ = words("get list read search describe find fetch lookup show view check count inspect preview estimate quote");
+const ORDINARY_WRITE = words("add append cancel clear copy create edit export format generate import move rename render reorder save set sync update upsert");
+const SPEND = words("pay payment payout charge buy purchase checkout refund transfer");
+const NON_ACTION_NOUN_PREFIX = words("add archive cancel clear copy delete drop edit export format generate import move purge remove rename render restore save tombstone truncate unpublish update upsert");
+const SEND = words("tweet retweet send deliver reply forward broadcast invite");
+const ORDERING = words("place submit create confirm make");
+const CONJUNCTION = words("and or then");
+const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
+const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name method operation function function_name command");
+const TRANSPORT_METHOD = /^(get|head|options|post|put|patch)$/i;
+const ACTION_VALUE = /^[\w.:/-]{1,128}$/;
+const MAX_DEPTH = 6;
+
+const DELIVERY_ACTIONS: readonly RegExp[] = [
+  /(?:send|deliver|invite|reply|forward|broadcast).*(?:email|mail|newsletter|message|sms|invitation|broadcast)/,
+  /(?:email|mail|newsletter|message|sms).*(?:send|deliver|reply|forward)/,
+  /(?:post|publish).*(?:message|newsletter)/,
+];
+const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|system_instruction)/;
+const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
+const READ_ACTION = /^(?:get|list|read|search|describe)_/;
+const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
+const ACCESS_CHANGE = /^(?:(?:sign|log)_(?:in|out)|signin|signout|login|logout|share|unshare|(?:grant|revoke|set|update|edit|change|add|remove|assign|share|unshare|reset|rotate|connect|disconnect|link|unlink)_(?:[a-z0-9]+_)*(?:access|permissions?|roles?|credentials?|password|account|api_key|protected_settings))(?:_|$)/;
+const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
+const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
+const PERMANENT_REMOVAL_ACTION = /(?:^|_)(?:delete|purge|drop|destroy|truncate|remove|revoke)(?:_|$)/;
+
+function nameParts(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z])(?=[A-Z][a-z])/g, "$1 ")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function spendsAt(parts: readonly string[], index: number): boolean {
+  // An order can also be the object of a lookup or edit.
+  const preceding = parts[index - 1]!;
+  if (parts[index] === "order") return index === 0 || ORDERING.has(preceding);
+  // A charge or refund can be an existing record being edited or deleted.
+  return SPEND.has(parts[index]!) && !NON_ACTION_NOUN_PREFIX.has(preceding);
+}
+
+function postsAt(parts: readonly string[], index: number): boolean {
+  const part = parts[index];
+  if (part === "publish") return true;
+  // In a draft or an edit, "post" describes the object being edited.
+  return part === "post" && !parts.includes("draft") && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+}
+
+function hasAction(parts: readonly string[], action: (parts: readonly string[], index: number) => boolean): boolean {
+  const index = parts.findIndex((_, index) => action(parts, index));
+  if (index === -1) return false;
+  // Compound commands can perform an action after a read.
+  return !parts.slice(0, index).some(part => READ.has(part)) || parts.some(part => CONJUNCTION.has(part));
+}
+
+function legacyNameDecision(name: string, args: unknown, destructive: boolean): Decision | undefined {
+  // Delivery and protected settings keep precedence over read-looking names.
+  if (DELIVERY_ACTIONS.some(pattern => pattern.test(name))) return card("outbound");
+  if (SYSTEM_PROMPT_ACTION.test(name)) return card("access");
+  if (READ_ACTION.test(name.replace(ASSISTANT_PREFIX, "")) && !destructive) return direct;
+  if (ASSISTANT_ACCESS_ACTION.test(name)) return card("access");
+  return storageDecision(name, args, destructive);
+}
+
+function storageDecision(name: string, args: unknown, destructive: boolean): Decision | undefined {
+  // Keep the existing statement-level deletion decision for SQL and reversible removals.
+  if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, destructive) ? removal : direct;
+  if (REVERSIBLE_REMOVAL_ACTION.test(name)) return direct;
+  if (PERMANENT_REMOVAL_ACTION.test(name) || destructive) return removal;
+  return undefined;
+}
+
+function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean): Decision[] {
+  const name = parts.join("_");
+  const base = legacyNameDecision(name, args, destructive);
+  const decisions: Decision[] = [];
+  if (hasAction(parts, spendsAt)) decisions.push(card("spending"));
+  if (hasAction(parts, accessAt)) {
+    // A revocation keeps the stronger warning and belongs to the access switch.
+    decisions.push(base?.confirmation === "confirm-destructive"
+      ? { ...base, reason: "access" }
+      : card("access"));
+  } else if (base && base.confirmation !== "none") {
+    decisions.push(base);
+  }
+  if (hasAction(parts, outwardAt)) decisions.push(card("outbound"));
+  return decisions;
+}
+
+const accessAt = (parts: readonly string[], index: number): boolean => ACCESS_CHANGE.test(parts.slice(index).join("_"));
+const outwardAt = (parts: readonly string[], index: number): boolean => SEND.has(parts[index]!) || postsAt(parts, index);
+
+function namesAction(key: string, value: unknown): value is string {
+  if (typeof value !== "string" || !ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
+  // A transport method does not identify the action. DELETE remains meaningful.
+  return key !== "method" || !TRANSPORT_METHOD.test(value);
+}
+
+/** Walk the arguments once. Only generic executors interpret input fields as action names. */
+function inspectArguments(args: unknown, executor: boolean): { named: string[]; unreadable: boolean } {
+  const named: string[] = [];
+  let unreadable = false;
+  const walk = (value: unknown, depth: number): void => {
+    if (value === null || typeof value !== "object") return;
+    // Beyond this depth the call could contain an action that was not inspected.
+    if (depth > MAX_DEPTH) { unreadable = true; return; }
+    for (const [key, child] of Object.entries(value)) {
+      if (executor && namesAction(key, child)) named.push(child);
+      else walk(child, depth + 1);
+    }
+  };
+  walk(args, 0);
+  return { named, unreadable };
+}
+
+function effectDecision(effect: Effect | undefined): Decision | undefined {
+  if (effect === "destructive") return removal;
+  if (effect === "spends-money") return card("spending");
+  // An explicitly undeclared effect is stronger evidence of ambiguity than the tool's name.
+  if (effect === "unknown") return card("unknown");
+  return undefined;
+}
+
+function strongestDecision(required: Decision, candidate: Decision): Decision {
+  if (candidate.confirmation === "confirm-destructive" || required.confirmation === "none") return candidate;
+  // Report a specific action when a generic fallback also calls for the same card.
+  if (required.reason === "unknown" && candidate.reason !== null) return candidate;
+  return required;
+}
+
+function documentedEffect(call: Call, parts: readonly string[]): boolean {
+  return call.effect !== undefined || typeof call.annotations?.readOnlyHint === "boolean" ||
+    typeof call.annotations?.destructiveHint === "boolean" ||
+    parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part));
+}
+
+function isOrdinary(parts: readonly string[], args: unknown): boolean {
+  return parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part)) ||
+    legacyNameDecision(parts.join("_"), args, false)?.confirmation === "none";
+}
+
+function namedDecisions(action: string, args: unknown): Decision[] {
+  const parts = nameParts(action);
+  const decisions = nameDecisions(parts, args, false);
+  // Dispatching a named action is only understood if the name conveys its effect.
+  return decisions.length > 0 || isOrdinary(parts, args) ? decisions : [card("unknown")];
+}
+
+function fallbackDecision(call: Call, parts: readonly string[], hasNamedAction: boolean): Decision {
+  if (call.browser) return call.effect === "read" ? direct : card("browserActions");
+  // A reviewed read or a normal read verb does not count as an ordinary write.
+  if (call.effect === "read" || call.annotations?.readOnlyHint === true || parts.some(part => READ.has(part))) return direct;
+  if (documentedEffect(call, parts) || isOrdinary(parts, call.args) || hasNamedAction) return card("toolChanges");
+  return card("unknown");
+}
+
+function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsSettings): Decision {
+  let answer: Decision = direct;
+  for (const decision of decisions) {
+    // Unknown effects are outside the opt-in categories and always need a card.
+    if (decision.reason === null) continue;
+    if (decision.reason === "unknown" || settings[decision.reason]) answer = strongestDecision(answer, decision);
+  }
+  return answer;
+}
+
+function nestedActionDecisions(named: readonly string[], args: unknown) {
+  return named.map(action => ({ action, decisions: namedDecisions(action, args) }));
+}
+
+function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
+  const decisions = nameDecisions(parts, call.args, call.annotations?.destructiveHint === true);
+  const declared = effectDecision(call.effect);
+  if (declared) decisions.push(declared);
+  for (const { decisions: actions } of nested) decisions.push(...actions);
+  // Browser hints come from summaries or target labels. Unrecognized text is still an ordinary browser action.
+  for (const hint of call.browser?.actionHints ?? []) decisions.push(...nameDecisions(nameParts(hint), {}, false));
+  return decisions;
+}
+
+/**
+ * Returns the card strength and reason for a call. A locally declared destructive or monetary
+ * effect always needs approval. Remote hints and ordinary declarations never override a protected
+ * action in the name or in an executor's arguments.
+ * @complexity O(n) in the name and argument sizes, with a bounded argument walk.
+ */
+export function classifyToolCallApproval(call: Call): Risk {
+  const parts = nameParts(call.toolName);
+  const executor = parts.some(part => EXECUTOR.has(part));
+  const { named, unreadable } = inspectArguments(call.args, executor);
+  const nested = nestedActionDecisions(named, call.args);
+  const decisions = callDecisions(call, parts, nested);
+  // Only calls without a more specific category use the ordinary-action switches.
+  if (decisions.length === 0) decisions.push(fallbackDecision(call, parts, named.length > 0));
+  if (unreadable) decisions.push(card("unknown"));
+  const settings = call.settings ?? DEFAULT_APPROVAL_CARDS;
+  const decision = activeDecision(decisions, settings);
+  const actions = nested.filter(action => activeDecision(action.decisions, settings).confirmation !== "none").map(item => item.action);
+  const spends = decisions.some(candidate => candidate.reason === "spending");
+  return { ...decision, spends, unreadable, actions };
+}
+
+/** Scan SQL values, including nested batches. Dynamic EXECUTE remains gated because its effect is opaque.
+ * With no string value at all, the declared destructive hint supplies the fallback.
+ * @complexity O(n) in total input characters; O(n) for the collected text. */
+/** The values nested in an array or object (to keep scanning); none for any other value. */
+function nestedValues(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  return value !== null && typeof value === "object" ? Object.values(value) : [];
+}
+
+function sqlCallDeletesData(args: unknown, declaredDestructive: boolean): boolean {
+  const pending: { value: unknown; depth: number }[] = [{ value: args, depth: 0 }];
+  const statements: string[] = [];
+  while (pending.length > 0) {
+    const { value, depth } = pending.pop()!;
+    if (typeof value === "string") statements.push(value);
+    // The shared argument walk separately requires a card when the depth is exhausted.
+    else if (depth <= MAX_DEPTH) {
+      for (const child of nestedValues(value)) pending.push({ value: child, depth: depth + 1 });
+    }
+  }
+  if (statements.length === 0) return declaredDestructive;
+  return statements.some(statement => {
+    const code = statement.replace(/'(?:(?:'')|[^'])*'|\/\*[\s\S]*?\*\/|--[^\r\n]*/g, " ");
+    return /\b(?:drop|truncate|delete|execute)\b/i.test(code);
+  });
+}
+
