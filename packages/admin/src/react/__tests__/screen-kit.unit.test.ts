@@ -12,8 +12,13 @@ const confirmDialog = [
 ];
 const screens = {
   Dashboard: { directory: 'dashboard', shared: [] },
+  Database: { directory: 'database', shared: [] },
+  'Import/Export': { directory: 'import-export', shared: [] },
+  Library: { directory: 'library', shared: [] },
   Sites: { directory: 'sites', shared: confirmDialog },
+  Skills: { directory: 'skills', shared: ['../../screens/plugins/agent-plugins-visuals.tsx'] },
   Trash: { directory: 'trash', shared: confirmDialog },
+  Workspace: { directory: 'workspace', shared: [] },
 } satisfies Record<keyof typeof screenKitRequirements, { directory: string; shared: readonly string[] }>;
 
 function sourceFiles(directory: string): string[] {

@@ -558,8 +558,8 @@ default. Hosts may override it with `onForkFromMessage`.
 
 ### Screen kit requirements
 
-Dashboard, Sites, and Trash declare the kit bindings they use, including bindings
-used by their built-in controllers and dialogs. Use `AdminScreenKit<'Trash'>`
+Dashboard, Database, Import/Export, Library, Sites, Skills, Trash, and Workspace
+declare the kit bindings their screens, controllers, and dialogs require. Use `AdminScreenKit<'Trash'>`
 from `@jini-ai/admin/react/kit` to type those bindings and
 `validateAdminScreenKit('Trash', bindings)` to list missing or invalid
 bindings before mounting the screen. Pass the full kit to `AdminKitProvider`.
