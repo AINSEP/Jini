@@ -3536,6 +3536,10 @@
     {
       "id": "1cf062e0ae28",
       "reason": "The 200-code-unit cap this block stated was removed. Its canonical-name reason and throws clause remain on canonicalPath."
+    },
+    {
+      "id": "c3f6d1785ca4",
+      "reason": "Obsolete: the media screen now takes every selected file, not only the first. The comment on vetSelection replaces this sentence with the current behaviour."
     }
   ]
 }
