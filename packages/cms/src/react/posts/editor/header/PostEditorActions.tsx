@@ -28,6 +28,7 @@ export function PostEditorActions({
   onSave,
   onDeleteClick,
   onOpenSettings,
+  selectedBlockSnippet,
   kindLabel,
   t,
   Icon,
@@ -47,6 +48,8 @@ export function PostEditorActions({
   onDeleteClick: () => void;
   /** Opens the post settings modal (author, publish time, featured image). */
   onOpenSettings: () => void;
+  /** The editor supplies this for a supported selected block and writes the change to its attrs. */
+  selectedBlockSnippet?: { noSnippet?: boolean; setNoSnippet: (value: boolean) => void };
   kindLabel: "post" | "page";
   t: Translate;
 }) {
@@ -66,6 +69,12 @@ export function PostEditorActions({
         <PostStatusControl status={status} setStatus={setStatus} t={t} />
         <PostActionButtons status={status} saving={saving} onPublish={onPublish} onSave={onSave} onDeleteClick={onDeleteClick} t={t} />
       </div>
+      {/* Hosts without a block selection have no block to update. */}
+      {selectedBlockSnippet && <label>
+        <input type="checkbox" checked={selectedBlockSnippet.noSnippet ?? false}
+          onChange={event => selectedBlockSnippet.setNoSnippet(event.target.checked)} />
+        {t("Exclude selected block from search snippets")}
+      </label>}
       {message ? <span className="save-ok">{message}</span> : null}
       {error ? <span className="save-error">{error}</span> : null}
       <button
