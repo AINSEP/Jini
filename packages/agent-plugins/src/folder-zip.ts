@@ -14,13 +14,14 @@ import { checkZipCentralOffset, folderZipFileLimit, ZIP_UINT16_MAX, ZIP64_UINT32
 /** Refusals, as dictionary keys the caller translates. */
 export const FOLDER_EMPTY = "That folder is empty.";
 export const FOLDER_UNREADABLE = "Could not read that folder. Try again.";
-/** The plugin archive readers' entry cap (`install-archive.ts`): refused here by default
+/** The archive readers' entry cap (`install-archive.ts`, the Agent Plugins reader): refused here
  *  before any bytes are read. */
 export { FOLDER_MAX_FILES } from "./core/folder-zip-limits.js";
 
 /** 1980-01-01, the earliest DOS date: a fixed stamp, so the same folder always zips to the same
  *  bytes (an all-zero date is month 0, which some readers refuse). */
 const DOS_DATE_1980 = (1 << 5) | 1;
+const CENTRAL_HEADER_SIZE = 46;
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -53,6 +54,17 @@ async function readFolderFile(required: { file: Pick<File, "arrayBuffer"> }, _op
   catch { throw new FolderZipError("unreadable", FOLDER_UNREADABLE); }
 }
 
+function nextCentralSize({ currentSize, nameLength }: { currentSize: number; nameLength: number }): number {
+  // Filename lengths in both headers are 16-bit UTF-8 byte counts.
+  if (nameLength > ZIP_UINT16_MAX) throw new FolderZipError("too-large", "ZIP entry name exceeds 65535 bytes.");
+  const nextSize = currentSize + CENTRAL_HEADER_SIZE + nameLength;
+  // Refuse an unrepresentable central directory before allocating another header.
+  if (nextSize >= ZIP64_UINT32_MARKER) {
+    throw new FolderZipError("too-large", "ZIP central directory size exceeds the non-ZIP64 limit.");
+  }
+  return nextSize;
+}
+
 /**
  * Zips the files of one picked folder.
  *
@@ -82,13 +94,7 @@ export async function zipFolderFiles(required: { files: readonly File[]; maxByte
     const entry = entryPath(file);
     folder ||= entry.folder;
     const name = encoder.encode(entry.path);
-    // Filename lengths in both headers are 16-bit UTF-8 byte counts.
-    if (name.length > ZIP_UINT16_MAX) throw new FolderZipError("too-large", "ZIP entry name exceeds 65535 bytes.");
-    centralSize += 46 + name.length;
-    // Refuse an unrepresentable central directory before allocating another header.
-    if (centralSize >= ZIP64_UINT32_MARKER) {
-      throw new FolderZipError("too-large", "ZIP central directory size exceeds the non-ZIP64 limit.");
-    }
+    centralSize = nextCentralSize({ currentSize: centralSize, nameLength: name.length });
     const data = await readFolderFile({ file });
     const nextOffset = offset + 30 + name.length + data.length;
     checkZipCentralOffset({ offset: nextOffset });
@@ -103,12 +109,12 @@ export async function zipFolderFiles(required: { files: readonly File[]; maxByte
     local.set(name, 30);
     // Version-made-by 20 (MS-DOS, external attributes 0): a plain file to every reader, so the
     // server's Unix special-entry guard never sees a mode to refuse.
-    const header = new Uint8Array(46 + name.length);
+    const header = new Uint8Array(CENTRAL_HEADER_SIZE + name.length);
     const cv = new DataView(header.buffer);
     cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, flags, true);
     cv.setUint16(14, DOS_DATE_1980, true); cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
     cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true);
-    header.set(name, 46);
+    header.set(name, CENTRAL_HEADER_SIZE);
     chunks.push(local, data);
     central.push(header);
     offset = nextOffset;
