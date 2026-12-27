@@ -122,7 +122,7 @@ export async function saveReleaseBaseline(
   }));
   // An empty or partial capture must not replace a usable baseline.
   if (snapshot.truncated || snapshot.timingCount === 0) invalid('Choose a time range with complete timing data before saving a baseline.');
-  await use(db => db.transaction({ work: async () => {
+  await use(async db => db.transaction({ work: async () => {
     await db.exec({ sql: `CREATE TABLE IF NOT EXISTS release_baselines (
       kind TEXT NOT NULL, release TEXT NOT NULL, saved_at INTEGER NOT NULL, snapshot TEXT NOT NULL,
       PRIMARY KEY (kind, release)

@@ -534,8 +534,8 @@ function recordRelease(store: ReturnType<typeof release>, { count, duration, err
   for (let index = 0; index < count; index += 1) {
     const spanId = `span-${index}`;
     const startedAt = 1_000 + index;
-    store.recordSpan({ spanId, traceId: spanId, kind: 'operation', name: 'load', startedAt });
-    store.finishSpan({ spanId, endedAt: startedAt + duration });
+    store.recordSpan({ spanId, traceId: spanId, parentSpanId: null, kind: 'operation', name: 'load', startedAt });
+    store.finishSpan({ spanId, endedAt: startedAt + duration, outcome: 'succeeded', failed: false });
   }
   for (const id of ['first', 'second']) {
     store.recordError({ errorId: `${error}-${id}`, occurredAt: 1_500, operation: error, message: 'Internal incident detail' });
