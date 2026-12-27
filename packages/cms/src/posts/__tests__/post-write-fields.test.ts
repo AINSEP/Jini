@@ -97,16 +97,16 @@ it("enforces title length without rejecting valid boundary values or explicit re
 it("compares saved content rather than revision metadata or inactive body columns", () => {
   const draft = {
     title: "About", slug: "about", status: "draft", bodyFormat: "doc", bodyJson: { type: "doc", content: [{ type: "paragraph" }] }, bodyHtml: null,
-    templateChoice: null, author: null, showAuthor: false, publishAt: null, featuredMediaId: null, overridesThemePage: null, ext: {},
+    templateChoice: null, author: null, showAuthor: false, publishAt: null, featuredMediaId: null, featured: false, overridesThemePage: null, ext: {},
   };
   expect(savedPostContent({ ...row, version: 40, updatedAt: "later", bodyHtml: "not used" })).toEqual(draft);
   expect(savedPostContent({
     ...row, bodyFormat: "html", bodyHtml: "<p>Published copy</p>", status: "published", templateChoice: "",
-    overridesThemePage: false, author: "Ada", showAuthor: true, featuredMediaId: "image-id",
+    overridesThemePage: false, author: "Ada", showAuthor: true, featuredMediaId: "image-id", featured: true,
     publishAt: "2026-12-01T00:00:00.000Z", ext: { notes: { reviewed: true } },
   })).toEqual({
     ...draft, bodyFormat: "html", bodyJson: null, bodyHtml: "<p>Published copy</p>", status: "published", templateChoice: "",
-    overridesThemePage: false, author: "Ada", showAuthor: true, featuredMediaId: "image-id",
+    overridesThemePage: false, author: "Ada", showAuthor: true, featuredMediaId: "image-id", featured: true,
     publishAt: "2026-12-01T00:00:00.000Z", ext: { notes: { reviewed: true } },
   });
 });
