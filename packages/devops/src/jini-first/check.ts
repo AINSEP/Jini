@@ -4,7 +4,7 @@ import { baselineFindings, isTestFile, manifestFindings, reviewedSourceFindings,
 import { GUARD_FILE, parseGuardPolicy, type GuardPolicy } from './guard-policy.js';
 import { actualImports } from './imports.js';
 import type { CapabilityMatcher } from './index.js';
-import { GAP_FILE, newAllowEntries, newGapEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
+import { GAP_FILE, GAP_TRAILER, newAllowEntries, newGapEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
 
 const SOURCE = /\.[cm]?[jt]sx?$/;
 type Change = { path: string; before: string; after: string; added: boolean };
@@ -78,12 +78,18 @@ function matchesImport(name: string, specifier: string): boolean {
   return name.startsWith('@jini-ai/') && (specifier === name || (packageRoot && specifier.startsWith(`${name}/`)));
 }
 
-function trailerFindings(root: string, base: string, changes: Change[]): Finding[] {
+function trailerFindings(root: string, base: string, changes: Change[], hasWaivedGap: boolean): Finding[] {
   const trailers = git(root, 'log', '--format=%(trailers:key=Jini-Check,valueonly,unfold)', `${base}..HEAD`).trim().split('\n').map(line => line.trim()).filter(Boolean);
   if (!trailers.length) return [];
   const imports = changes.flatMap(newImports);
-  return [...new Set(trailers)].filter(name => !imports.some(specifier => matchesImport(name, specifier)))
-    .map(name => ({ path: 'HEAD', rule: 'trailer', message: `Jini-Check: ${name} needs an added import in the PR diff` }));
+  return [...new Set(trailers)].flatMap(name => {
+    // The gap trailer describes a waived finding, so the base gap review supplies its evidence.
+    if (name === GAP_TRAILER) {
+      return hasWaivedGap ? [] : [{ path: 'HEAD', rule: 'trailer', message: 'Jini-Check: JINI GAP needs an approved, base-registered gap covering a PR finding' }];
+    }
+    if (imports.some(specifier => matchesImport(name, specifier))) return [];
+    return [{ path: 'HEAD', rule: 'trailer', message: `Jini-Check: ${name} needs an added import in the PR diff` }];
+  });
 }
 
 function changesFrozenScope(base: GuardPolicy, head: GuardPolicy): boolean {
@@ -122,9 +128,10 @@ export function check(cwd: string, baseRef: string, matcher: CapabilityMatcher, 
     ...changedFindings(change, matcher, baseline),
     ...copyGrowth(change, policy),
   ]);
+  const review = reviewFindings(optionalBlob(root, base, ALLOW_FILE), optionalBlob(root, base, GAP_FILE), approved, findings);
   return [
     ...exceptionFindings(root, base, mergeBase, approved),
-    ...trailerFindings(root, mergeBase, changes),
-    ...reviewFindings(optionalBlob(root, base, ALLOW_FILE), optionalBlob(root, base, GAP_FILE), approved, findings),
+    ...trailerFindings(root, mergeBase, changes, review.hasWaivedGap),
+    ...review.outstanding,
   ];
 }

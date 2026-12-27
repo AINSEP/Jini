@@ -57,6 +57,35 @@ it('requires a base-registered gap and a label applied by an owner', () => {
     .map(item => item.rule)).toEqual(['capability']);
 });
 
+it('accepts the gap trailer only when an approved base gap covers a finding', () => {
+  write('jini-first.guard.json', JSON.stringify({ ownerIds: [42] }));
+  write('jini-first.allow.json', JSON.stringify([exception]));
+  const base = commit('set review policy');
+  write('jini-gaps.json', JSON.stringify([{ ...exception, entryPoint }]));
+  write('capture.ts', source);
+  commit('add feature\n\nJini-check: JINI GAP');
+
+  expect(check(root, base, matcher, labelEvents).map(item => item.rule)).toEqual(['trailer', 'capability']);
+
+  git('checkout', '--detach', base);
+  write('jini-gaps.json', JSON.stringify([{ ...exception, entryPoint }]));
+  const registered = commit('register gap');
+  git('checkout', 'main');
+
+  expect(check(root, registered, matcher, labelEvents)).toEqual([]);
+  expect(check(root, registered, matcher).map(item => item.rule)).toEqual(['trailer', 'capability']);
+});
+
+it('requires import evidence for an ordinary trailer without a gap', () => {
+  const base = commit('initial tree');
+  write('consumer.ts', 'export const localValue = 1;');
+  commit(`add local source\n\nJini-Check: ${entryPoint}`);
+
+  expect(check(root, base, matcher).map(item => item.message)).toEqual([
+    `Jini-Check: ${entryPoint} needs an added import in the PR diff`,
+  ]);
+});
+
 it('uses base guard data and requires real added imports for trailers', () => {
   write('jini-first.guard.json', JSON.stringify({ baseline: ['capture.ts'], ownerIds: [42] }));
   write('capture.ts', 'export const local = 1;');
