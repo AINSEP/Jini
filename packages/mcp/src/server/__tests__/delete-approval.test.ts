@@ -14,6 +14,25 @@ function fixture(deleteApproval: NonNullable<McpToolContext['deleteApproval']>) 
   return { seen, call: (path: unknown) => handleToolCall({ name: tool.name, tools: new Map([[tool.name, tool]]), ctx }, { rawArgs: { path } }) };
 }
 
+it.each([true, false])('lists one-call delete guidance only with approval configured (%s)', async hasDeleteApproval => {
+  const capture = createToolServerCapture();
+  const tools: McpToolDef[] = [
+    { name: 'remove', description: 'Delete files', inputSchema: { type: 'object',
+      properties: { paths: { type: 'array', items: { type: 'string' } } } }, handler: () => ({}) },
+    { name: 'read', description: 'Read a file', inputSchema, annotations: { readOnlyHint: true }, handler: () => ({}) },
+  ];
+  await createMcpToolServer({ name: 'tests', version: '1', tools, resolveBaseUrl: () => 'http://localhost' }, {
+    createServer: () => capture.server,
+    ...(hasDeleteApproval ? { deleteApproval: async () => null } : {}),
+  }).run({ transport: { close: async () => {} } });
+
+  const listed = (await capture.list()).tools;
+  expect(listed.find(tool => tool.name === 'remove')?.description).toBe(hasDeleteApproval
+    ? 'Delete files\nFor a delete tool that accepts multiple paths, pass every path you intend to delete in one call so the approval card can list them together.'
+    : 'Delete files');
+  expect(listed.find(tool => tool.name === 'read')?.description).toBe('Read a file');
+});
+
 it('refuses before the handler and carries typed cancellation to the model', async () => {
   const { seen, call } = fixture(async () => [{ path: 'a', status: 'cancelled', code: 'CANCELLED' }]);
   const result = await call('a');
