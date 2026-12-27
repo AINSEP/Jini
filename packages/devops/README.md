@@ -274,4 +274,6 @@ The command reports all findings with the workflow file, job and step. It checks
 
 Checkout, toolchain and install steps can use normal setup gating. Checks may explicitly require a setup step to have succeeded. Publish, deploy, release, tag and push steps may stop on failure and must be gated on success. The guard analyzes workflow and package script text, so it cannot see commands generated at runtime or hidden in external actions or shell scripts.
 
+For a setup command in a shell script, add an inline marker such as `run: bash ./prepare.sh # ci-guard-setup: build shared prerequisites`. A later check can gate on this step’s outcome. Recognized release steps and command findings still receive their usual checks.
+
 To document a deliberate exception, put `# ci-guard-exception <rule>: <reason>` on the affected YAML property. Use the rule identifier from the finding.
