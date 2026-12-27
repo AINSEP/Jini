@@ -1,9 +1,8 @@
 # Writing and updating files in a repository
 
-write named repository files with confirmation is the only way to put a file in a GitHub repository from here.
-Never shell out to `git`, and never hand-roll the Contents API through
-authenticated GitHub request — this tool exists so you do not have to, and it carries a human
-confirmation the raw API call would skip.
+write named repository files with confirmation is how to put a file in a GitHub repository with the
+saved credential. Do not hand-roll the Contents API through authenticated GitHub request: this tool
+carries a human confirmation the raw API call would skip.
 
 ---
 

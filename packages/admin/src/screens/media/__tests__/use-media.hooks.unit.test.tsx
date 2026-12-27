@@ -263,3 +263,18 @@ it("limits simultaneous bulk Trash requests to four", async () => {
     await expect(done).resolves.toEqual([]);
   });
 });
+
+it("uploads every dropped file, and keeps only the unsent ones after a failure", async () => {
+  const { result, uploadMedia } = mediaHookSetup({});
+  const files = ["one.png", "two.png", "three.png"].map((name) => new File(["asset"], name, { type: "image/png" }));
+  act(() => result.current.takeFiles(files));
+  expect(result.current.selectedFileName).toBe("one.png, two.png, three.png");
+  const uploadToStore = uploadMedia.getMockImplementation()!;
+  uploadMedia.mockImplementationOnce(uploadToStore).mockRejectedValueOnce(new Error("offline"));
+  await act(() => result.current.upload());
+  expect(result.current.selectedFileName).toBe("two.png, three.png");
+  expect(result.current.uploadOpen).toBe(true);
+  await act(() => result.current.upload());
+  expect(uploadMedia.mock.calls.map(([input]) => input.filename)).toEqual(["one.png", "two.png", "two.png", "three.png"]);
+  expect(result.current.uploadOpen).toBe(false);
+});

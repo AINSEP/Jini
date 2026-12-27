@@ -234,6 +234,7 @@ export const JA: ChatDictionary = {
   "This question expired": "この質問は期限切れです",
   "The server restarted before the run finished.": "実行が完了する前にサーバーが再起動しました。",
   "This turn failed.": "今回の応答は失敗しました。",
+  "Changes made before this were saved.": "これより前に行った変更は保存されています。",
   "Todos": "タスク",
   "Tool call": "ツール呼び出し",
   "Turn every capability below on or off at once.": "以下の機能をすべて一括でオンまたはオフにします。",

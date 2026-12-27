@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "4ab1d78722c0",
+      "reason": "The route no longer caps attachment refs per message; the constant this sentence described was removed and the attachment store's maxAttachments decides."
+    },
+    {
       "id": "24dda48937c2",
       "reason": "Obsolete: the coverage diff no longer requires both tiers to report the same branch total, because V8 totals depend on which code ran. The helper that enforced it was removed."
     },
@@ -3528,6 +3532,26 @@
     {
       "id": "471e3dd38e71",
       "reason": "Masked messages and stacks no longer need an explicit opt-in; the host can turn them off."
+    },
+    {
+      "id": "1cf062e0ae28",
+      "reason": "The 200-code-unit cap this block stated was removed. Its canonical-name reason and throws clause remain on canonicalPath."
+    },
+    {
+      "id": "c3f6d1785ca4",
+      "reason": "Obsolete: the media screen now takes every selected file, not only the first. The comment on vetSelection replaces this sentence with the current behaviour."
+    },
+    {
+      "id": "c71808ef6569",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "52385bac87a0",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "31087480947e",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
     }
   ]
 }
