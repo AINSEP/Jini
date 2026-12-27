@@ -96,6 +96,22 @@ it.each([false, true])('uses the stored revision for undo with dirty editor: %s'
   expect(undo).toHaveBeenCalledExactlyOnceWith({ ...target, expectedRevision: dirty ? 2 : 1 });
 });
 
+it('refuses undo if the editor has a newer draft after saving', async () => {
+  const target = { ref: 'document' as DocRef };
+  const stored: DocSnapshot = { kind: 'Document', target, html: '<p>Report</p>', title: 'Report',
+    revision: 1, acceptedRevision: 1, pending: 0, canUndo: true };
+  const draft = { ...stored, revision: 10, storedRevision: 1, dirty: true };
+  const live = vi.fn<LiveDocRequest>().mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ ...draft, revision: 11, storedRevision: 2 });
+  const undo = vi.fn();
+  const commands = createDocCommands({
+    docs: { open: async () => stored, undo } as unknown as DocPort,
+    resolve: () => target, live: () => live, publish: vi.fn(),
+  });
+  await expect(commands.undo({ revision: 10 })).rejects.toMatchObject({ code: 'stale-revision' });
+  expect(undo).not.toHaveBeenCalled();
+});
+
 it('opens granted image bytes, inserts after a named section and records the normal undo', async () => {
   const target = { ref: 'document' as DocRef };
   const stored: DocSnapshot = { kind: 'Document', target, html: '<h1>Summary</h1><p>Before</p><h1>Next</h1>', title: 'Report',

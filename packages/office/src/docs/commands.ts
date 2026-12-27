@@ -67,7 +67,8 @@ async function saveLive(input: {
   const saved = await live({
     type: 'save', address: snapshot.target, storedRevision: snapshot.revision, revision: draft.revision,
   }, signal);
-  if (!saved) throw changed();
+  // A save response with newer unsaved edits has not settled the active draft.
+  if (!saved || saved.dirty) throw changed();
   return saved.storedRevision;
 }
 
