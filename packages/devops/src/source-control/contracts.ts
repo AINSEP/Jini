@@ -31,6 +31,8 @@ export interface SourceControlHostFacts {
   readonly reservedPaths?: readonly string[];
   /** Executable workflow folders match exactly from the repository root. */
   readonly workflowPaths?: readonly string[];
+  /** Historical provider-owned file, available to an explicitly approved migration. */
+  readonly previousManagedManifestPath?: string;
 }
 
 /** New module ABI: all required inputs, including an approved write plan, are one object. */
@@ -64,7 +66,12 @@ export interface SourceControlProviderKit {
   readonly httpClient: HttpClientPort;
   describeTransportError(required: { error: unknown }): DescribedTransportError;
 }
-export interface SourceControlProviderModule { create(required: { kit: SourceControlProviderKit }): SourceControlProviderOperations; validateTarget?: RepositoryTargetValidator; readonly supportsFolder?: boolean }
+export interface SourceControlProviderModule {
+  create(required: { kit: SourceControlProviderKit }): SourceControlProviderOperations;
+  validateTarget?: RepositoryTargetValidator;
+  readonly supportsFolder?: boolean;
+  readonly previousManagedManifestPath?: string;
+}
 
 export interface SourceControlProviderDescriptor extends SourceControlHostFacts { readonly module: string; readonly credential?: unknown; readonly i18n?: unknown }
 export interface LoadedSourceControlProvider { readonly descriptor: SourceControlProviderDescriptor; readonly pluginId: string; readonly module: SourceControlProviderModule }

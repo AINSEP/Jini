@@ -310,3 +310,19 @@ test('without declared paths nothing is reserved and nothing is a workflow', () 
   expect(findReservedPath({ folder: '.ci' })).toBe(undefined);
   expect(isUnderWorkflowPath({ filePath: '.ci/jobs/a.yml' })).toBe(false);
 });
+
+test('carries a provider-owned migration path without changing the operations', () => {
+  const path = '.previous/managed-files.json';
+  assert.equal(sourceControlProviderModuleError({ value: { create() {}, previousManagedManifestPath: path } }), null);
+  assert.match(sourceControlProviderModuleError({ value: { create() {}, previousManagedManifestPath: '../managed-files.json' } }) ?? '', /canonical relative/);
+  const commitSite = async () => ({ ok: true });
+  const provider = buildLoadedSourceControlProvider({
+    loaded: {
+      descriptor: { id: 'storage', label: 'Storage', apiOrigin: 'https://example.com', module: 'provider.mjs' },
+      module: { create: () => ({ commitSite }), previousManagedManifestPath: path },
+    },
+    kit: {},
+  });
+  assert.equal(provider.previousManagedManifestPath, path);
+  assert.equal(provider.commitSite, commitSite);
+});
