@@ -208,6 +208,22 @@ export function sourceCommands(repoRoot: string): CommandScan {
   return scan;
 }
 
+/**
+ * Full descriptions a registry publishes in place of the short one at the declaration, kept in their
+ * own table. Read as further declarations of the same ids.
+ */
+const DESCRIPTION_TABLES = [{ file: 'packages/office/src/spreadsheets/tool-copy.ts', name: 'frozenDescriptions' }];
+
+export function tableDescriptions(repoRoot: string): ToolDeclaration[] {
+  const reader = new StaticReader(workspaceResolver(publicPackages({ repoRoot })));
+  return DESCRIPTION_TABLES.filter(table => existsSync(join(repoRoot, table.file))).flatMap(({ file, name }) => {
+    const table = reader.exported(join(repoRoot, 'index.ts'), `./${file.replace(/\.ts$/, '.js')}`, name);
+    if (table === UNKNOWN || !table) throw new Error(`Cannot read ${name} in ${file}`);
+    return Object.entries(table as Record<string, string>)
+      .map(([id, description]) => ({ id, description, purpose: '', inputSchema: undefined, file }));
+  });
+}
+
 export function manifestCommands(repoRoot: string): CommandScan {
   const root = join(repoRoot, 'packages', 'agent-plugins');
   const scan: CommandScan = { tools: [], declarations: 0, unread: [] };

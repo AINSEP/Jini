@@ -24,7 +24,7 @@ const isClosure = (value: unknown): value is Closure =>
 const IDENTITY = /^(?:defineTool|defineMcpTool|defineMessages|freeze|deepFreeze|structuredClone)$/;
 const PURE_METHODS = new Set(['join', 'trim', 'toUpperCase', 'toLowerCase', 'replace', 'replaceAll', 'slice', 'concat',
   'split', 'includes', 'indexOf', 'padEnd', 'charAt', 'repeat', 'at', 'reverse', 'flat', 'sort']);
-const CALLBACK_METHODS = new Set(['map', 'flatMap', 'filter']);
+const CALLBACK_METHODS = new Set(['map', 'flatMap', 'filter', 'find']);
 const MAX_DEPTH = 40;
 const MAX_STEPS = 20_000;
 
@@ -96,7 +96,13 @@ export class StaticReader {
     if (ts.isObjectLiteralExpression(node)) return this.object(node, env, depth);
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return { fn: node, env };
     if (ts.isIdentifier(node)) return this.identifier(node, node.text, env, depth);
-    if (ts.isPropertyAccessExpression(node)) return member(next(node.expression), node.name.text);
+    if (ts.isPropertyAccessExpression(node)) {
+      const owner = next(node.expression);
+      // The two zod accessors a tool builder uses to reuse one member of a schema.
+      if (isZod(owner) && node.name.text === 'shape') return owner.properties;
+      if (isZod(owner) && node.name.text === 'options') return owner.anyOf;
+      return member(owner, node.name.text);
+    }
     if (ts.isElementAccessExpression(node)) {
       const key = next(node.argumentExpression);
       return typeof key === 'string' || typeof key === 'number' ? member(next(node.expression), String(key)) : UNKNOWN;
@@ -110,6 +116,10 @@ export class StaticReader {
     const left = next(node.left);
     if (operator === ts.SyntaxKind.QuestionQuestionToken || operator === ts.SyntaxKind.BarBarToken) {
       return left === UNKNOWN || left === undefined || left === null || left === '' ? next(node.right) : left;
+    }
+    if (operator === ts.SyntaxKind.EqualsEqualsEqualsToken) {
+      const right = next(node.right);
+      return left === UNKNOWN || right === UNKNOWN ? UNKNOWN : left === right;
     }
     if (operator !== ts.SyntaxKind.PlusToken) return UNKNOWN;
     const right = next(node.right);
@@ -159,6 +169,7 @@ export class StaticReader {
         const callback = node.arguments[0] && next(node.arguments[0]);
         if (!isClosure(callback)) return UNKNOWN;
         if (calleeName === 'filter') return receiver;
+        if (calleeName === 'find') return receiver.find((item, index) => this.apply(callback, [item, index], depth) === true) ?? UNKNOWN;
         const mapped = receiver.map((item, index) => this.apply(callback, [item, index], depth));
         return calleeName === 'flatMap' ? mapped.flat() : mapped;
       }
@@ -190,11 +201,17 @@ export class StaticReader {
         return { $zod: true, anyOf: node.arguments[1] ? next(node.arguments[1]) : argument };
       }
       if (/^(?:optional|nullable)$/.test(method) && isZod(argument)) return argument;
+      if (method === 'literal') return { $zod: true, value: argument };
       return { $zod: true };
     }
     const receiver = next(callee.expression);
     if (!isZod(receiver)) return UNKNOWN;
     if (method === 'describe' && first) return { ...receiver, description: next(first) };
+    if (method === 'omit' && first) {
+      const dropped = Object.keys(next(first) as object);
+      return { ...receiver, properties: Object.fromEntries(Object.entries(receiver.properties as object ?? {})
+        .filter(([name]) => !dropped.includes(name))) };
+    }
     if ((method === 'extend' || method === 'merge') && first) {
       const added = next(first);
       const extra = isZod(added) ? added.properties : added;
