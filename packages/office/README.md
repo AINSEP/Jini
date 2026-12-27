@@ -436,8 +436,19 @@ Limit errors use `invalid-range` and name the setting and its configured value.
 ## Spreadsheet page
 
 `@jini-ai/office/spreadsheets/univer` mounts the grid with sort, filter, find and replace, links, comments, notes, conditional formats,
-validation, pictures, tables and row and column highlighting. Import `spreadsheets/univer.css` and `spreadsheets/styles.css`, and supply
-the `--jini-*` theme tokens.
+validation, pictures, tables and row and column highlighting. Import the required engine stylesheet
+`@jini-ai/office/spreadsheets/univer.css` before mounting. Use
+`@jini-ai/office/spreadsheets/styles.css` for the optional page chrome.
+
+Give the mount container the `jini-office-spreadsheets__surface` class. If your host places grid popups
+in a separate portal, add `data-office-spreadsheets-portal` to that portal's root and give it the same
+`data-color-scheme` and `--jini-*` theme tokens as the grid surface.
+
+Use `grid.csv()` to export UTF-8 CSV bytes for the active tab, with committed on-screen edits and
+display formatting. Call `await grid.finishEditing({})` first to include an edit still in progress.
+The CSV omits hidden rows and columns and escapes text that could be interpreted as a formula.
+Keep `grid.capture()` and pass it as the `restore` option on the next mount to recover unsaved work.
+The mounted grid's `xlsxStylesOmitted` flag reports when imported cell styles were left out.
 
 `@jini-ai/office/spreadsheets/react` draws the File, Edit and Insert menu row (`SheetMenuRow`, or `mountSheetMenuRow` for a page without
 React). Pass the grid's `run` and only the actions the host can perform: `exportXlsx`, `exportCsv`, `importFile`, `rename`, `duplicate`,

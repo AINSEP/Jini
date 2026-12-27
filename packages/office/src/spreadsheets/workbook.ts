@@ -115,7 +115,12 @@ function mergedCells(base: Partial<IWorksheetData>, tab: Worksheet) {
   return data;
 }
 
-export function restoreWorkbook(document: SheetDocument, name: string): Partial<IWorkbookData> {
+export function restoreWorkbook(document: SheetDocument, name: string, capture?: string): Partial<IWorkbookData> {
+  // A retained capture already describes the workbook. Overlaying saved cells would discard unsaved edits.
+  if (capture !== undefined) {
+    const { id: _id, ...captured } = workbookGrid(capture);
+    return { ...captured, name };
+  }
   if (!document.grid) return initialWorkbook({ name, worksheets: document.worksheets });
   const previous = workbookGrid(document.grid);
   const order = worksheetIds(document.worksheets, previous);

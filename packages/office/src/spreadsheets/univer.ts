@@ -41,6 +41,8 @@ import crosshairEn from '@univerjs/sheets-crosshair-highlight/locale/en-US';
 import crosshairEs from '@univerjs/sheets-crosshair-highlight/locale/es-ES';
 import { CommandType, createUniver, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, ICommandService, IContextService, LocaleType, mergeLocales, type IRange, type IWorksheetData } from '@univerjs/presets';
 import { xlsxExportWarnings } from './features.js';
+import { gridCsv } from './grid-csv.js';
+import { compactGridStyles } from './grid-styles.js';
 import { diffGrid } from './grid-diff.js';
 import type { SheetGridSpan, SheetPatch } from './model.js';
 import { followGridFocus } from './grid-focus.js';
@@ -86,6 +88,8 @@ type Selection = { sheet: string; range?: string | undefined };
 
 type GridOptions = {
   container: HTMLElement; name: string; document: SheetDocument; onChange?: () => void;
+  /** A retained capture to show after remounting with unsaved changes. */
+  restore?: string;
   onEditing?: () => void; onSelection?: (selection: Selection) => void; initialSelection?: Selection; full?: boolean; dark?: boolean; locale?: string;
 };
 
@@ -157,6 +161,10 @@ const spanMutations: ReadonlyMap<string, Pick<SheetGridSpan, 'axis' | 'action'>>
   [RemoveColMutation.id, { axis: 'column', action: 'delete' }],
 ]);
 
+function serializeCapture(snapshot: ReturnType<FWorkbook['save']>) {
+  return JSON.stringify(compactGridStyles(structuredClone(snapshot)));
+}
+
 function gridCapture(workbook: FWorkbook) {
   let saved = structuredClone(workbook.save());
   let spans: SheetGridSpan[] = [];
@@ -176,7 +184,7 @@ function gridCapture(workbook: FWorkbook) {
       const count = spans.length;
       const pending = incremental ? spans.slice(0, count) : [];
       const delta = incremental ? diffGrid(saved, snapshot, pending) : undefined;
-      const whole = (): SheetPatch => ({ op: 'sheet.capture', grid: JSON.stringify(snapshot), ...(pending.length && { spans: pending }) });
+      const whole = (): SheetPatch => ({ op: 'sheet.capture', grid: serializeCapture(snapshot), ...(pending.length && { spans: pending }) });
       const patch: SheetPatch = delta ?? whole();
       // Keep the baseline until the host acknowledges this exact revision. An incremental patch also offers
       // the whole grid, for a host that refuses the patch.
@@ -254,7 +262,7 @@ function bindEditing(univerAPI: UniverApi, onEditing: GridOptions['onEditing'], 
   return { dispose: () => { started.dispose(); ended.dispose(); } };
 }
 
-export function mountSheetGrid({ container, name, document, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
+export function mountSheetGrid({ container, name, document, restore, onChange, onEditing, onSelection, initialSelection, full = false, dark = false, locale = 'en' }: GridOptions) {
   container.dataset.colorScheme = dark ? 'dark' : 'light';
   const { univer, univerAPI } = createUniver({
     locale: gridLocale(locale), locales: { [LocaleType.EN_US]: mergeLocales(enUS, sortEn, filterEn, findReplaceEn, hyperLinkEn, threadCommentEn, noteEn, conditionalFormattingEn, dataValidationEn, drawingEn, tableEn, crosshairEn),
@@ -262,7 +270,8 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
     presets: [gridPreset(container, full), ...featurePresets()], plugins: full ? [UniverSheetsCrosshairHighlightPlugin] : [],
   });
   try {
-    const workbook = univerAPI.createWorkbook(restoreWorkbook(document, name));
+    const data = restoreWorkbook(document, name, restore);
+    const workbook = univerAPI.createWorkbook(data);
     restoreSelection(workbook, initialSelection);
     const capture = full ? gridCapture(workbook) : undefined;
     const changes = bindGridChanges(workbook, univerAPI, onChange, capture);
@@ -294,7 +303,10 @@ export function mountSheetGrid({ container, name, document, onChange, onEditing,
       },
       activeSheet: () => workbook.getActiveSheet().getSheetName(),
       editing: () => workbook.isCellEditing(),
-      capture: () => JSON.stringify(workbook.save()),
+      /** UTF-8 CSV of the active tab's visible values, including committed edits. */
+      csv: () => gridCsv(workbook.getActiveSheet()),
+      xlsxStylesOmitted: data.custom?.xlsxStylesOmitted === true,
+      capture: () => serializeCapture(workbook.save()),
       ...(capture && { captureChange: capture.change }),
       finishEditing,
       edits: async ({ since = document.worksheets }: { since?: Worksheet[] }) => {
