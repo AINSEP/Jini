@@ -65,7 +65,8 @@ const DEFAULT_WAIT_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** Only a remote server can carry `authMode` (`manifest.ts`); a stdio entry never needs a sign-in. */
 function isOAuthServer(config: McpServerConfig): config is RemoteMcpServerConfig {
-  return config.type !== "stdio" && config.authMode === "oauth";
+  // A proxy excluded by this host must not compete with a direct OAuth sign-in.
+  return !config.loginProxy && config.type !== "stdio" && config.authMode === "oauth";
 }
 
 /**
@@ -165,8 +166,11 @@ async function connectWithoutOAuth(
   },
   { saveToken, ...optional }: AgentPluginConnectOptions = {},
 ): Promise<AgentPluginConnectResult> {
-  const tokens = Object.entries(servers).filter((entry): entry is [string, RemoteMcpServerConfig] =>
+  const declared = Object.entries(servers).filter((entry): entry is [string, RemoteMcpServerConfig] =>
     entry[1].type !== "stdio" && entry[1].tokenAuth !== undefined);
+  const direct = declared.filter(([, config]) => !config.loginProxy);
+  // A proxy-only declaration still goes through the token owner for its explicit refusal.
+  const tokens = direct.length ? direct : declared;
   if (tokens.length === 0) return connectDeclaredApiConnectionOrRefuse(routeDeps, surfaces, ctx, pluginId, optional);
   if (tokens.length > 1) throw new ToolInputError({ message: routeDeps.host.messages.multipleTokenServers({ pluginId }) });
   const [serverKey, config] = tokens[0]!;

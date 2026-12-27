@@ -378,3 +378,14 @@ it('saves a pasted key to an SSE row without changing its transport or tool list
   expect(rows.get('main')).toMatchObject({ transport: 'sse', authMode: 'static_env', sealedOAuth: sealed, allowedToolNames: '["list"]' });
   expect(JSON.stringify(rows.get('main'))).not.toContain('example-private-key');
 });
+
+it('selects the direct key server and reports why a proxy-only key cannot be saved', async () => {
+  const { deps } = fixture();
+  const bridge = { ...config, type: 'sse', loginProxy: true } as const;
+  const resolve = () => resolveTarget({ routeDeps: deps, pluginId: 'sync', principalId: 'owner' });
+  deps.resolveInstalledPlugin.mockResolvedValueOnce({ servers: { main: config, bridge } });
+  await expect(resolve()).resolves.toEqual(target);
+  deps.resolveInstalledPlugin.mockResolvedValueOnce({ servers: { bridge } });
+  await expect(resolve()).rejects.toThrow("this host does not use the plugin's sign-in proxy");
+  expect(deps.mcp.saveServer).not.toHaveBeenCalled();
+});

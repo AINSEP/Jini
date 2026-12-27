@@ -190,9 +190,12 @@ export async function resolveTarget(
   const declared = Object.entries(plugin.servers).flatMap(([serverKey, config]) =>
     config.type !== "stdio" && config.tokenAuth ? [{ serverKey, config: config as TokenAuthTarget["config"] }] : [],
   );
-  if (declared.length === 0) throw new ToolInputError({ message: routeDeps.messages.noTokenSignIn({ pluginId }) });
-  if (declared.length > 1) throw new ToolInputError({ message: routeDeps.messages.multipleTokenSignIns({ pluginId }) });
-  const [{ serverKey, config }] = declared as [(typeof declared)[number]];
+  const available = declared.filter(({ config }) => !config.loginProxy);
+  // If only an excluded proxy exists, provisioning reports its reason before the key card opens.
+  const candidates = available.length ? available : declared;
+  if (candidates.length === 0) throw new ToolInputError({ message: routeDeps.messages.noTokenSignIn({ pluginId }) });
+  if (candidates.length > 1) throw new ToolInputError({ message: routeDeps.messages.multipleTokenSignIns({ pluginId }) });
+  const [{ serverKey, config }] = candidates as [(typeof candidates)[number]];
   const connectionId = deriveAgentPluginConnectionId({ serverKey });
   if (!connectionId) throw new ToolInputError({ message: routeDeps.messages.serverNotSetUp({ pluginId, serverKey }) });
 
