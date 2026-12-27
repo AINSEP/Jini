@@ -9,7 +9,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import type { GeneratedImageBytes, ImageGenerationCredential, ImageGenerationPorts, MediaToolStoragePorts } from "@jini-ai/core/contracts/site/media-tool-ports";
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/media-generation";
-import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, ToolInputError, type AgentToolSideEffect, type ToolContributor, type ToolExecutionContext, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
 import { buildMediaGenerationAgentToolCatalog } from "./agent-tools.js";
 import { adaptLegacyAuthorize } from "@jini-ai/core";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
