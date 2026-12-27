@@ -1,3 +1,4 @@
+import type { Kysely } from 'kysely';
 import { assertFencedTable } from './migration.js';
 import type { FencedSqlKernel, RunOwnedTransaction } from './session.js';
 
@@ -23,21 +24,27 @@ export function createSqlFencedOutboxRetention({ kernel, runOwnedTransaction, di
       return runOwnedTransaction(async () => {
         // Match the worker's lock on Postgres, including replays and retries for this scope.
         await kernel.lockKey(JSON.stringify(['fenced-outbox', disposableTable, scope]));
-        return kernel.run(async (db) => {
-          const typed = db.withTables<Record<string, TerminalRow>>();
-          const expired = typed.selectFrom(disposableTable).select('id').where('scope', '=', scope)
-            .where('status', 'in', ['delivered', 'denied', 'failed'])
-            // A fenced worker only settles a row before its lease expires.
-            .where('lease_expires_at', '<', cutoff).where('next_attempt_at', '<', cutoff)
-            .where('resolved_at', 'is', null).where('evidence_id', 'is', null).where('unresolved_attempt', 'is', null);
-          if (dryRun) {
-            const count = await expired.clearSelect().select(eb => eb.fn.countAll().as('count')).executeTakeFirstOrThrow();
-            return Number(count.count);
-          }
-          const result = await typed.deleteFrom(disposableTable).where('id', 'in', expired).executeTakeFirst();
-          return Number(result.numDeletedRows);
-        });
+        return kernel.run(db => purge({ db, table: disposableTable, scope, cutoff, dryRun }));
       });
     },
   };
+}
+
+
+async function purge({ db, table, scope, cutoff, dryRun }: {
+  db: Kysely<unknown>; table: string; scope: string; cutoff: string; dryRun: boolean;
+}): Promise<number> {
+  const typed = db.withTables<Record<string, TerminalRow>>();
+  const expired = typed.selectFrom(table).select('id').where('scope', '=', scope)
+    .where('status', 'in', ['delivered', 'denied', 'failed'])
+    // A fenced worker only settles a row before its lease expires.
+    .where('lease_expires_at', '<', cutoff).where('next_attempt_at', '<', cutoff)
+    .where('resolved_at', 'is', null).where('evidence_id', 'is', null).where('unresolved_attempt', 'is', null);
+  // Measure through the same cutoff and status query as the sweep.
+  if (dryRun) {
+    const count = await expired.clearSelect().select(eb => eb.fn.countAll().as('count')).executeTakeFirstOrThrow();
+    return Number(count.count);
+  }
+  const result = await typed.deleteFrom(table).where('id', 'in', expired).executeTakeFirst();
+  return Number(result.numDeletedRows);
 }
