@@ -2,7 +2,7 @@ import { declinedConfirmationResult } from "../approval.js";
 import { adaptLegacyAuthorize, ForbiddenError as PermissionDeniedError, requireToolPermission } from "../tool-permissions.js";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler } from "../tool-registry.js";
 import type { JsonValue } from "../primitives/index.js";
-import { AGENT_WRITE_CONFIRMATION_SETTINGS, AGENT_WRITE_DENIED_SETTINGS, findAgentWriteRule, type AgentSettingWriteRule } from "./agent-write-denylist.js";
+import { AGENT_WRITE_CONFIRMATION_SETTINGS, AGENT_WRITE_DENIED_SETTINGS, AGENT_WRITE_LOCKED_CONFIRMATION_SETTINGS, findAgentWriteRule, type AgentSettingWriteRule } from "./agent-write-denylist.js";
 import { DefinitionNotFoundError, DefinitionTombstonedError, ForbiddenError, ScopeNotAllowedError, SettingsRevisionConflictError, ValueValidationFailedError } from "./errors.js";
 import { getEffective, resolveDefinitionRaw, validateValueAgainstSchema } from "./settings.js";
 import type { SettingsToolDeps } from "./tool-registrations.js";
@@ -133,7 +133,7 @@ function writePolicy(deps: SettingsToolDeps, toolId: SettingsValueWriteToolId, t
     if (rule) throw new ToolInputError({ message: `${toolId}: '${coordinate.namespace}.${coordinate.key}' can't be changed by the assistant: ${rule.reason}. The owner can change it in Settings.` });
   }
   for (const coordinate of targets) {
-    const rule = findAgentWriteRule({ rules: confirmation, target: coordinate });
+    const rule = findAgentWriteRule({ rules: [...AGENT_WRITE_LOCKED_CONFIRMATION_SETTINGS, ...confirmation], target: coordinate });
     if (rule) return { ...rule, namespace: coordinate.namespace, key: coordinate.key };
   }
   return undefined;

@@ -646,8 +646,10 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   readonly readAgentBehavior?: (input: { runId: string }) => Promise<import('@jini-ai/core/settings').AgentBehaviorSettings>;
   /**
    * Hold native delete requests for the host's answer during an owner turn. When the agent supports
-   * this but its live session does not start, the run goes one-shot with no delete card, under the
-   * CLI's usual permissions, and says so with a `native_delete_approval_unsupported` status.
+   * this but its live session does not start, the run is refused (`DELETE_APPROVAL_UNAVAILABLE`).
+   * Only if `readAgentBehavior` reports the user's `allowDeleteWithoutApproval` switch as on does it
+   * go one-shot with no delete card, under the CLI's usual permissions, and say so with a
+   * `native_delete_approval_unsupported` status.
    */
   readonly nativeDeleteApproval?: import('@jini-ai/core/contracts/agents/live-chat-session').DeleteApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */

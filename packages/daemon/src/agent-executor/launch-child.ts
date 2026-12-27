@@ -14,7 +14,7 @@ import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';
-import { unaskedDeletesStatus, unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
+import { deleteCardRefusalMessage, unaskedDeletesStatus, unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
 
 /**
  * Resolves once `child` emits `'spawn'`, or rejects on `'error'`. Replicates
@@ -188,8 +188,23 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
   const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
   if (kept || (!scope.options.personalToolApproval && !scope.options.nativeDeleteApproval)) return kept;
   const turn = await warm.singleTurn(admission);
-  if (!turn) requireBrowserHook(scope, admission.staged);
+  if (!turn) {
+    requireDeleteCard(scope, admission.staged);
+    requireBrowserHook(scope, admission.staged);
+  }
   return turn;
+}
+
+/** Whether this run's agent could hold its deletes for a card the host asked for. */
+function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
+  return !!scope.options.nativeDeleteApproval
+    && scope.agentRuntime.strategies.for({ def: prepared.admitted.def }).liveChatWire?.nativeDeleteApproval === 'supported';
+}
+
+/** Without the card nothing stops a delete, so only the user's own setting lets such a run start. */
+function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch) {
+  if (!holdsDeletes(scope, staged) || staged.prepared.admitted.input.agentBehavior?.allowDeleteWithoutApproval === true) return;
+  throw new LiveChatLaunchError(deleteCardRefusalMessage({ agentName: staged.prepared.admitted.def.name }), 'DELETE_APPROVAL_UNAVAILABLE');
 }
 
 // A plain one-shot process cannot hold a native action for a card.
@@ -201,9 +216,8 @@ function requireBrowserHook(scope: ExecutorScope, staged: StagedLaunch) {
 
 /** A one-shot run of an agent that could have held its deletes says that nothing holds them now. */
 async function reportUnaskedDeletes({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
-  const { input: { runId }, def } = staged.prepared.admitted;
-  if (turn || !scope.options.nativeDeleteApproval
-    || scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'supported') return;
+  const { input: { runId } } = staged.prepared.admitted;
+  if (turn || !holdsDeletes(scope, staged)) return;
   await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedDeletesStatus() } });
 }
 
