@@ -1,5 +1,6 @@
 /** Browser activity shared by the page recorder, browser port and same-origin ingress. */
 import { settleTracker } from '@jini-ai/core/errors/idioms';
+import { exportSafeName, exportSafeRoute } from '@jini-ai/core/redaction';
 const kinds = ['click', 'page', 'request', 'tool'] as const;
 type ActivityKind = typeof kinds[number];
 
@@ -12,12 +13,18 @@ export interface BrowserActivityStep {
 
 const MAX_STEPS = 12;
 const MAX_AGE_MS = 60_000;
-const labelShape = /^[A-Za-z][\w.:-]{0,63}$/;
-const routeShape = /^\/(?:[A-Za-z0-9_:.-]+(?:\/[A-Za-z0-9_:.-]+)*\/?)?$/;
+function safeActivityLabel(kind: ActivityKind, value: string): boolean {
+  if (value.length > 64) return false;
+  if (kind === 'page' || kind === 'request') {
+    // Use the shared route policy and reject protocol-relative addresses as well.
+    return !value.startsWith('//') && exportSafeRoute(value) === value;
+  }
+  if (kind === 'tool') return value.split('/').every(segment => exportSafeName(segment) === segment);
+  return exportSafeName(value) === value;
+}
 
 export function activityLabels(labels: BrowserActivityLabels = {}): (kind: ActivityKind, label: string) => boolean {
-  const allowed = new Map(kinds.map(kind => [kind, new Set(labels[kind]?.filter(value =>
-    (kind === 'page' || kind === 'request' ? routeShape : labelShape).test(value) && value.length <= 64))]));
+  const allowed = new Map(kinds.map(kind => [kind, new Set(labels[kind]?.filter(value => safeActivityLabel(kind, value)))]));
   return (kind, label) => allowed.get(kind)?.has(label) ?? false;
 }
 

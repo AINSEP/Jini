@@ -9,14 +9,14 @@ it('takes an ordered snapshot of page, tool and request labels at error time', a
     return new Response();
   });
   const activity = createBrowserActivity({
-    labels: { page: ['/items', '/items/:id'], click: ['save'], request: ['/api/items/:id'], tool: ['items.save'] },
+    labels: { page: ['/items', '/items/:id'], click: ['save'], request: ['/api/items/:id'], tool: ['items/save'] },
   }, { now: () => 100 });
   const port = createBrowserObservabilityPort({ path: '/ingest' }, { fetch, activity });
   const recording = recordPage({ page: '/items', observability: port }, { activity });
   activity.record({ kind: 'click', label: 'save' });
   activity.record({ kind: 'click', label: 'typed-text' });
   recording.moved({ page: '/items/:id' });
-  port.trackOperation({ name: 'items.save' });
+  port.trackOperation({ name: 'items/save' });
   port.trackRequest({ method: 'GET', path: '/api/items/private' }).end({ routePattern: '/api/items/:id', statusCode: 500 });
   void port.reportError({ error: new Error('Failed'), context: { operation: 'test.save' } });
   activity.record({ kind: 'click', label: 'save' });
@@ -24,7 +24,7 @@ it('takes an ordered snapshot of page, tool and request labels at error time', a
   const error = sent.find(event => event.type === 'error');
   expect(error?.activity).toEqual([
     { kind: 'page', label: '/items', ageMs: 0 }, { kind: 'click', label: 'save', ageMs: 0 },
-    { kind: 'page', label: '/items/:id', ageMs: 0 }, { kind: 'tool', label: 'items.save', ageMs: 0 },
+    { kind: 'page', label: '/items/:id', ageMs: 0 }, { kind: 'tool', label: 'items/save', ageMs: 0 },
     { kind: 'request', label: '/api/items/:id', ageMs: 0 },
   ]);
   expect(JSON.stringify(sent)).not.toContain('private');
