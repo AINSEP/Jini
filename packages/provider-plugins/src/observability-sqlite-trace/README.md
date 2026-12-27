@@ -867,3 +867,17 @@ also cover product events. Remote analytics uses its existing consent settings.
 Set `recordAiCost: true` to store and read known US-dollar costs from model
 turns and completed runs. The default leaves these fields out of local writes
 and reads. The setting does not change remote export.
+
+### Declared records and SQLite scheduling
+
+Run one writer process per trace file. Inside it, use one store for observability and AI traces.
+Read-only readers may open a compatible file while its writer runs. The reader and recorder return
+promises, and the underlying SQLite calls execute on the main thread.
+
+Run `node --import tsx packages/provider-plugins/scripts/measure-trace-stall.ts` from the workspace
+after building dependencies. It fills a temporary trace to at least 250 MiB, opens it with the
+250 MiB retention limit, reads the overview 60 times while recording 240 operation spans, and
+reports the longest gap measured by a 1 ms event-loop monitor.
+
+One Cloud run measured a longest gap of 1,749.025 ms at 262,397,952 file bytes, with repository
+checks also running on the machine. The gap includes scheduling delay on the host.
