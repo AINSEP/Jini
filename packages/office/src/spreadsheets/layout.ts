@@ -1,6 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import type { SheetPatch, WorkbookContent } from './model.js';
+import { duplicateSheet, setSheetHidden, setTabColor } from './arrange-patches.js';
 import { dropSheetFeatures } from './features.js';
 import { captureWorkbook, restoreWorkbook } from './workbook.js';
 
@@ -36,6 +37,8 @@ const styleFields = {
   verticalAlign: value => ({ vt: ['top', 'middle', 'bottom'].indexOf(String(value)) + 1 }),
   // The grid's wrap strategies: 1 lets text overflow, 3 wraps it.
   wrap: value => ({ tb: value ? 3 : 1 }),
+  // The grid turns text clockwise for a positive angle; a request counts counter-clockwise, as Excel does.
+  rotation: value => ({ tr: value === 'vertical' ? { a: 0, v: 1 } : { a: -Number(value) } }),
 } satisfies Record<keyof NonNullable<FormatPatch['style']>, (value: unknown) => object>;
 
 function styleCells(required: { grid: Grid; tab: Tab; area: CellArea; style: NonNullable<FormatPatch['style']> }) {
@@ -223,9 +226,16 @@ export function manageSheet(content: WorkbookContent, patch: SheetsPatch) {
   // A chart without a sheet means the first one, which these operations can change.
   for (const chart of content.charts) chart.sheet ??= first;
   const sheet = patch.sheet ?? first;
-  if (patch.action === 'rename') renameSheet(content, grid, sheet, patch.name);
-  else if (patch.action === 'delete') deleteSheet(content, grid, sheet);
-  else moveSheet(grid, sheet, patch.position);
+  const actions: Record<SheetsPatch['action'], () => void> = {
+    rename: () => renameSheet(content, grid, sheet, patch.name),
+    delete: () => deleteSheet(content, grid, sheet),
+    move: () => moveSheet(grid, sheet, patch.position),
+    duplicate: () => duplicateSheet(content, grid, sheet, patch.name),
+    hide: () => setSheetHidden(grid, sheet, true),
+    show: () => setSheetHidden(grid, sheet, false),
+    color: () => setTabColor(grid, sheet, patch.color),
+  };
+  actions[patch.action]();
   content.workbook = captureWorkbook(JSON.stringify(grid), content.workbook.format);
   return content;
 }
