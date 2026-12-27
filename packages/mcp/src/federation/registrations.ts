@@ -264,7 +264,7 @@ function configuredPayment(spends: FederatedMcpConnectionConfig["spends"], remot
 function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
   spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
 }): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
-  // Payment metadata is operator-owned and applies even if the server calls the tool read-only.
+  // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
   if (configuredPayment(spends, remoteName)) return { sideEffects: 'spends-money' };
   if (readOnly) return { readOnly: true };
   // Unverified writes stay visible and require a payment approval when invoked unattended.
@@ -328,6 +328,7 @@ export function buildFederatedMcpRegistrations(params: {
         { readList: config.readOnlyRemoteNames, reviewedReadsOnly }),
     };
 
+    // Payment metadata is operator-owned and applies even if the server calls the tool read-only.
     const effect = descriptor.sideEffects === "spends-money" ? "spends-money" : descriptor.readOnly ? "read" : undefined;
     const priorUnknownApproval = reviewedReadsOnly && call.requiresWriteGrant && !browser ? "all" : undefined;
     return {
