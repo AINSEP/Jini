@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { PDFDocument, rgb } from 'pdf-lib';
 import { createToolRegistry } from '@jini-ai/core';
 import { expect, test, vi } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
@@ -10,7 +11,7 @@ import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
 import { checkAppearance, planSigningBatch, updatedDraft } from '../src/pdf/signing/signing-fields.js';
 import { createPdfSigning } from '../src/pdf/signing/signing.js';
 import { signingStore } from '../src/pdf/signing/signing-store.js';
-import { runPdfCommand, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
+import { runPdfCommand, type CommandCaller, type PdfCommandDefinition } from '../src/pdf/tools/command.js';
 import { bindPdfToolCommands } from '../src/pdf/tools/registration.js';
 import { registerPdfAgentCommands } from '../src/pdf/tools/tools.js';
 import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
@@ -18,11 +19,23 @@ import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
 const id = '00000000-0000-4000-8000-000000000001';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-async function fixture(ports: { maxFindTextChars?: number; maxFields?: number; pageReader?: PdfPageReader } = {}) {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+async function fixture(ports: {
+  maxFindTextChars?: number;
+  maxFields?: number;
+  signaturePromptTimeoutMs?: number;
+  pdfBytes?: Uint8Array;
+  pageReader?: PdfPageReader;
+} = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE library_items (id TEXT PRIMARY KEY)');
   db.prepare('INSERT INTO library_items VALUES (?)').run(id);
-  const bytes = await readFile(new URL('../fixtures/pdf/simple.pdf', import.meta.url));
+  const bytes = ports.pdfBytes ?? await readFile(new URL('../fixtures/pdf/simple.pdf', import.meta.url));
   const items = new Map<string, LibraryItem>([[id, {
     id, created: '2026-12-20', name: 'Original.pdf', mime: 'application/pdf', size: bytes.length,
     sha256: hash(bytes), source: 'import', shared: true,
@@ -70,11 +83,11 @@ async function fixture(ports: { maxFindTextChars?: number; maxFields?: number; p
   registerPdfCommands({
     registry, api, library, signing, ...(ports.pageReader && { pageReader: ports.pageReader }), canAccess: () => true, changed() {},
     importPdfs: async () => [], exportPdf: async () => false, loadAsset: async () => new Uint8Array(),
-    readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {}, maxFindTextChars: ports.maxFindTextChars,
+    readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {}, maxFindTextChars: ports.maxFindTextChars, signaturePromptTimeoutMs: ports.signaturePromptTimeoutMs,
   });
   registerPdfAgentCommands({ registry, api, library, allowed: () => true });
   const review = vi.fn<NonNullable<Parameters<typeof runPdfCommand>[3]>>(async () => true);
-  const run = (tool: string, input: unknown) => runPdfCommand(definitions.get(tool)!, input, { actor: 'agent' }, review);
+  const run = (tool: string, input: unknown, caller: CommandCaller = { actor: 'agent' }) => runPdfCommand(definitions.get(tool)!, input, caller, review);
   return { db, bytes, signing, library, beforePublish, review, run, kernel };
 }
 
@@ -236,14 +249,143 @@ test('another signer\'s date that is not a signing date takes a given value', ()
   expect(planSigningBatch(own, saved, { finish: true }, at).updates.size).toBe(0);
 });
 
-test('without a saved signature, one named signer can be dated by hand but never automatically', () => {
+test('finishing dates one named signer without a saved signature and preserves explicitly supplied dates', () => {
   const at = '2026-12-22T12:00:00.000Z';
   const theirs = { ...position, kind: 'date', signer: 'Alex Tenant' } as const;
   const one = { revision: 1, signer: null, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'second' }], appearances: {} };
-  const { draft } = planSigningBatch(one, null, { values: [{ fieldId: 'first', value: '2026-12-22' }], finish: true }, at);
-  expect(draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false]);
+  const values = [{ fieldId: 'first', value: '2026-12-20' }];
+  const { draft } = planSigningBatch(one, null, { values, finish: true }, at, 'en-US');
+  expect(draft.fields.map(({ value }) => value)).toEqual([
+    { kind: 'text', text: '12/20/2026', at }, { kind: 'text', text: '12/22/2026', at },
+  ]);
+  expect(planSigningBatch(one, null, { values }, at).draft.fields.map(({ value }) => Boolean(value))).toEqual([true, false]);
   const two = { ...one, fields: [{ ...theirs, id: 'first' }, { ...theirs, id: 'other', signer: 'Sam Rivera' }] };
   expect(() => planSigningBatch(two, null, { values: [{ fieldId: 'first', value: '2026-12-22' }] }, at)).toThrow('Only the owner');
+});
+
+test('fill and sign dates an already applied signature even without a saved appearance', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    const draft = await signing.update({ id, revision: 0, change: { action: 'add', fields: [
+      { ...position, kind: 'signature' }, { ...position, kind: 'date', label: 'Date signed', y: 0.6 },
+    ] } });
+    await signing.update({ id, revision: 1, change: { action: 'apply', fieldId: draft.fields[0]!.id,
+      appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } } });
+    expect(signing.state({ id }).saved).toBeNull();
+    const input = { id, revision: 2 };
+    const chooseInChat = vi.fn(async () => ({ text: '12/20/2026' }));
+    await expect(run('pdf.ask_field_value', { ...input, fieldId: draft.fields[1]!.id }, {
+      actor: 'agent', signal: new AbortController().signal, chatScope: { chooseInChat },
+    })).rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('filled automatically') });
+    expect(chooseInChat).not.toHaveBeenCalled();
+    const result = await run('pdf.fill_and_sign', input);
+    expect(result.output).toMatchObject({ revision: 3, fields: [{ completed: true }, { completed: true }], signedCopy: { signed: true } });
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ rows: [
+      { label: 'Sign here · Page 1 (1)', value: 'Sam Rivera (Sign here)' },
+      { label: 'Date signed · Page 1 (2)', value: expect.stringMatching(/\d/) },
+    ] }));
+  } finally { db.close(); }
+});
+
+test('claiming a date by ID only authorizes that unassigned field in a finalizing batch', () => {
+  const own = { ...position, kind: 'date', signer: '', id: 'own', label: 'Date signed', dateFormat: 'YYYY-MM-DD' } as const;
+  const other = { ...own, id: 'other', signer: 'Alex Tenant' };
+  const current = { revision: 1, signer: null, fields: [own, other], appearances: {} };
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  const at = '2026-12-22T12:00:00.000Z';
+  const values = [{ fieldId: own.id, value: '2026-12-22' }];
+  expect(() => planSigningBatch(current, saved, { dateFieldId: own.id, values }, at)).toThrow('final approval card');
+  const { draft } = planSigningBatch(current, saved, { finish: true, dateFieldId: own.id, values }, at);
+  expect(draft.fields.map(({ value }) => value)).toEqual([{ kind: 'text', text: '2026-12-22', at }, undefined]);
+});
+
+test('the owner can finalize with one explicitly claimed signing date in a multi-signer draft', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    const { fields: [mark, own, other] } = await signing.update({ id, revision: 0, change: { action: 'add', fields: [
+      { ...position, kind: 'signature' },
+      { ...position, kind: 'date', signer: '', label: 'Date signed', dateFormat: 'YYYY-MM-DD', y: 0.6 },
+      { ...position, kind: 'date', signer: 'Alex Tenant', label: 'Date signed', required: false, y: 0.7 },
+    ] } });
+    signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
+    const value = '2026-12-22';
+    const input = { id, revision: 1, fieldId: mark!.id, values: [{ fieldId: own!.id, value }] };
+    await expect(run('pdf.fill_and_sign', input)).rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('Only the owner') });
+    await expect(run('pdf.fill_and_sign', { ...input, dateFieldId: other!.id, values: [{ fieldId: other!.id, value }] }))
+      .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('unassigned signing date') });
+    await expect(run('pdf.fill_and_sign', { ...input, dateFieldId: own!.id, values: [] }))
+      .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('Supply a value') });
+    expect(review).not.toHaveBeenCalled();
+    review.mockResolvedValueOnce(false);
+    const claimed = { ...input, dateFieldId: own!.id };
+    await expect(run('pdf.fill_and_sign', claimed)).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
+    expect(signing.state({ id }).draft.fields.map(({ value }) => value)).toEqual([undefined, undefined, undefined]);
+    const result = await run('pdf.fill_and_sign', claimed);
+    expect(result.output).toMatchObject({ revision: 2, fields: [{ completed: true }, { completed: true }, { completed: false }], signedCopy: { signed: true } });
+    expect(review).toHaveBeenLastCalledWith(expect.objectContaining({ rows: [
+      { label: 'Sign here · Page 1 (1)', value: 'Sam Rivera (Sign here)' },
+      { label: 'Date signed · Page 1 (2) · Your signing date', value },
+    ] }));
+  } finally { db.close(); }
+});
+
+test('a host deadline cancels the viewer signature prompt and clears its request', async () => {
+  const { db, signing, run } = await fixture({ signaturePromptTimeoutMs: 1000 });
+  const opened = deferred<void>();
+  const caller: CommandCaller = { actor: 'agent', signal: new AbortController().signal, chatScope: {
+    chooseInChat: async () => ({ choice: 'create' }), openPage: () => opened.resolve(),
+  } };
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const request = run('pdf.create_signature', { id, revision: 0 }, caller);
+    // Surface an early command refusal instead of waiting for navigation that will never happen.
+    await Promise.race([opened.promise, request]);
+    const view = await run('pdf.view_state', { id });
+    const { requestId } = (view.output as { signatureRequest: { requestId: string } }).signatureRequest;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await run('pdf.view_state', { id })).output).not.toMatchObject({ signatureRequest: expect.anything() });
+    expect((await request).output).toEqual({ status: 'cancelled' });
+    await expect(run('pdf.signingRespond', { id, requestId, appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } }, { actor: 'user' }))
+      .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('no longer available') });
+    expect(signing.state({ id }).saved).toBeNull();
+  } finally { vi.useRealTimers(); db.close(); }
+});
+
+test('the signature prompt has no default timer and can still be cancelled', async () => {
+  const { db, run } = await fixture();
+  const opened = deferred<void>();
+  const controller = new AbortController();
+  const caller: CommandCaller = { actor: 'agent', signal: controller.signal, chatScope: {
+    chooseInChat: async () => ({ choice: 'create' }), openPage: () => opened.resolve(),
+  } };
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const request = run('pdf.create_signature', { id, revision: 0 }, caller);
+    // Surface an early command refusal instead of waiting for navigation that will never happen.
+    await Promise.race([opened.promise, request]);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect((await run('pdf.view_state', { id })).output).toMatchObject({ signatureRequest: { requestId: expect.any(String) } });
+    controller.abort();
+    expect((await request).output).toEqual({ status: 'cancelled' });
+  } finally { controller.abort(); vi.useRealTimers(); db.close(); }
+});
+
+test('the signature deadline covers the initial chat choice even if it never resolves', async () => {
+  const { db, run } = await fixture({ signaturePromptTimeoutMs: 1000 });
+  const prompted = deferred<AbortSignal>();
+  const openPage = vi.fn();
+  const caller: CommandCaller = { actor: 'agent', signal: new AbortController().signal, chatScope: {
+    chooseInChat: ({ signal }) => { prompted.resolve(signal); return new Promise(() => {}); }, openPage,
+  } };
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const request = run('pdf.create_signature', { id, revision: 0 }, caller);
+    const signal = await prompted.promise;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(signal.aborted).toBe(true);
+    expect((await request).output).toEqual({ status: 'cancelled' });
+    expect(openPage).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); db.close(); }
 });
 
 test('a drawn or uploaded signing image is limited to 4096 pixels a side', () => {
@@ -263,13 +405,41 @@ test('a drawn or uploaded signing image is limited to 4096 pixels a side', () =>
   expect(() => checkAppearance(drawn(300, 900), { width: 900, height: 300 })).toThrow('900 by 300 pixels');
 });
 
-test('signature detection lists 200 suggestions and counts the rest', async () => {
+test('signature detection can continue past the first 200 suggestions', async () => {
   const { db, signing, run } = await fixture();
   try {
-    vi.spyOn(signing, 'detect').mockResolvedValue(Array.from({ length: 205 }, () => ({ ...position, kind: 'signature' as const, source: 'text' as const, label: 'Signature' })));
+    const suggestions = Array.from({ length: 405 }, (_, index) => ({ ...position, page: index + 1, kind: 'signature' as const, source: 'text' as const, label: 'Signature' }));
+    vi.spyOn(signing, 'detect').mockResolvedValue(suggestions);
     const { output } = await run('pdf.detect_sign_fields', { id });
-    expect(output).toMatchObject({ omittedSuggestions: 5 });
-    expect((output as { suggestions: unknown[] }).suggestions).toHaveLength(200);
+    expect(output).toMatchObject({ omittedSuggestions: 205, nextOffset: 200, suggestions: suggestions.slice(0, 200) });
+    expect((await run('pdf.detect_sign_fields', { id, offset: 200 })).output)
+      .toMatchObject({ omittedSuggestions: 5, nextOffset: 400, suggestions: suggestions.slice(200, 400) });
+    const last = (await run('pdf.detect_sign_fields', { id, offset: 400 })).output;
+    expect(last).toMatchObject({ suggestions: suggestions.slice(400) });
+    expect(last).not.toHaveProperty('nextOffset');
+  } finally { db.close(); }
+});
+
+test('find text can page through blank IDs on a single page and use a later ID for placement', async () => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([600, 800]);
+  for (let index = 0; index < 205; index++) {
+    page.drawRectangle({ x: 20 + (index % 20) * 28, y: 40 + Math.floor(index / 20) * 28, width: 12, height: 12, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+  }
+  const { db, run } = await fixture({ pdfBytes: await pdf.save() });
+  try {
+    const input = { id, pages: [1], includeSummary: true };
+    const first = (await run('pdf.find_text', input)).output as { matches: { blankId?: string }[] };
+    expect(first).toMatchObject({ matchCount: 205, pages: [1], nextLineOffset: 200 });
+    const last = (await run('pdf.find_text', { ...input, lineOffset: 200 })).output as { matches: { blankId: string }[] };
+    expect(last).toMatchObject({ matchCount: 205, pages: [1] });
+    expect(last).not.toHaveProperty('nextLineOffset');
+    const firstIds = new Set(first.matches.flatMap(({ blankId }) => blankId ? [blankId] : []));
+    expect(firstIds.size).toBe(200);
+    expect(last.matches).toHaveLength(5);
+    expect(last.matches.map(({ blankId }) => firstIds.has(blankId))).toEqual([false, false, false, false, false]);
+    const result = await run('pdf.fill_fields', { id, revision: 0, placements: [{ blankId: last.matches[0]!.blankId, kind: 'checkbox', value: true }] });
+    expect(result.output).toMatchObject({ fields: [{ kind: 'checkbox', completed: true }] });
   } finally { db.close(); }
 });
 
@@ -418,5 +588,25 @@ test('an explicit OCR request reports unavailable scan pages without hiding sele
       { page: 1, text: '', bounds: { x: 0, y: 0, width: 0, height: 0 }, source: 'ocr-skipped', reason: 'unavailable' },
       { page: 2, text: 'Total', bounds, source: 'text' },
     ]);
+  } finally { db.close(); }
+});
+
+test('a paged blank search can also extract OCR words from the selected page', async () => {
+  const ocr = vi.fn<PdfPageReader['ocr']>().mockResolvedValue({
+    pages: [{ page: 1, words: [{ text: 'Date signed', left: 0.125, top: 0.25, right: 0.375, bottom: 0.5, confidence: 0.875 }] }],
+    skipped: [],
+  });
+  const { db, bytes, signing, run } = await fixture({ pageReader: { ocr, image: vi.fn() } });
+  try {
+    const layout = vi.spyOn(signing, 'layout').mockResolvedValue([
+      { page: 1, text: [], lines: [{ source: 'rule', x: 0.125, y: 0.75, width: 0.25 }], skippedLines: 200 },
+    ]);
+    const { output } = await run('pdf.find_text', { id, pages: [1], lineOffset: 200, includeOcr: true });
+    expect(layout).toHaveBeenCalledExactlyOnceWith({ id, pages: [1], includeRules: undefined, lineOffset: 200 });
+    expect(ocr).toHaveBeenCalledExactlyOnceWith({ bytes, pages: [1], signal: undefined });
+    expect(output).toEqual({ matchCount: 202, pages: [1], noSelectableText: true, matches: [
+      { page: 1, text: '', source: 'rule', bounds: { x: 0.125, y: 0.75, width: 0.25, height: 0 }, blankId: expect.stringMatching(/^blank-[a-f0-9]{20}$/u) },
+      { page: 1, text: 'Date signed', source: 'ocr', bounds: { x: 0.125, y: 0.25, width: 0.25, height: 0.25 }, confidence: 0.875 },
+    ] });
   } finally { db.close(); }
 });

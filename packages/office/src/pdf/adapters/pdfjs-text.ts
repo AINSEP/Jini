@@ -71,7 +71,7 @@ export function createPdfJsText({ load, imageOperators, pathOperators, readText 
       if (invalid) return invalid;
       const value = [];
       for (const page of pages) value.push(await readPageLayout({ page: await doc.getPage(page), ops: input.includeRules === false ? undefined : pathOperators,
-        forSigning: input.forSigning }));
+        forSigning: input.forSigning, lineOffset: input.lineOffset }));
       return { kind: 'ok', value };
     } }),
     signatureLines: (input) => withText({ input, load, action: async ({ doc }) => {
