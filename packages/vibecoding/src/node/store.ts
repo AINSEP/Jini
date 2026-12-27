@@ -143,7 +143,8 @@ export function createProjectStore({ root, stateDir, paths, limits, filesystem }
   const objectPath = (hash: string) => { assertHash(hash); return resolve(stateDir, 'objects', hash); };
   const manifestPath = (hash: string) => { assertHash(hash); return resolve(stateDir, 'manifests', `${hash}.json`); };
   const checkpoint = async (step: StoreCheckpoint) => { await options.checkpoint?.({ step }); };
-  const metadataLimit = limits.maxFiles * 1024 + 4096;
+  // One entry is a path of at most PATH_MAX bytes plus its hash or fingerprint.
+  const metadataLimit = limits.maxFiles * 8192 + 4096;
 
   const retainLimit = Math.min(options.historyLimit ?? 50, MAX_RETAINED_REVISIONS);
   const context: StoreContext = { root, stateDir, paths, limits, filesystem, currentPath, objectPath, manifestPath, checkpoint, metadataLimit, retainLimit };
@@ -242,7 +243,7 @@ async function scan(context: StoreContext, { current, metadataOnly }: { current:
   // Host-disallowed files remain unmanaged; malformed allowed names are refused rather than hidden:
   // each is left out and reported, so one stray asset cannot make the whole project unusable.
   const { names, skipped } = splitWritablePaths({ paths: listed.files.filter(relativePath => paths.allows({ relativePath })),
-    maxDepth: limits.maxDepth });
+    ...paths.bounds });
   assertCandidatePaths({ paths: names });
   const base = current ? await manifest(context, { revisionId: current.revision }) : { files: [] };
   const previous = new Map(base.files.map(file => [file.path, file]));

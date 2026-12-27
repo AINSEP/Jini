@@ -13,21 +13,34 @@ test.each(['../x', '/absolute', 'a/../b', 'C:/x', '\\\\server\\share', 'a\\b', '
   'refuses nonportable path %j', relativePath => {
     const segment = relativePath === '../x' || relativePath === 'a/../b' ? '..'
       : relativePath === '/absolute' || relativePath === 'a//b' ? '' : relativePath.split('/')[0];
-    const message = relativePath.includes('\\') ? 'use a relative slash-separated path of at most 200 characters'
+    const message = relativePath.includes('\\') ? 'use a relative slash-separated path'
       : `nonportable path segment: ${segment}`;
     expect(() => canonicalPath({ relativePath, maxDepth: 32 })).toThrow(message);
   },
 );
 test('enforces path length and depth while preserving Unicode filename spelling', () => {
-  expect(canonicalPath({ relativePath: 'a'.repeat(200), maxDepth: 32 })).toBe('a'.repeat(200));
-  expect(() => canonicalPath({ relativePath: 'a'.repeat(201), maxDepth: 32 })).toThrow(/200/);
+  expect(canonicalPath({ relativePath: 'a'.repeat(200), maxDepth: 32, maxPathLength: 200 })).toBe('a'.repeat(200));
+  expect(() => canonicalPath({ relativePath: 'a'.repeat(201), maxDepth: 32, maxPathLength: 200 })).toThrow(/200-character/);
   expect(() => canonicalPath({ relativePath: 'a/b/c', maxDepth: 2 })).toThrow(/depth/);
   expect(canonicalPath({ relativePath: 'e\u0301.ts', maxDepth: 32 })).toBe('e\u0301.ts');
 });
 test('an empty path cannot address the whole project root', () => {
   expect(() => canonicalPath({ relativePath: '', maxDepth: 32 })).toThrow(
-    'use a relative slash-separated path of at most 200 characters',
+    'use a relative slash-separated path',
   );
+});
+test('paths and depth are unrestricted by default but stay within filesystem limits', async () => {
+  const base = await fs.mkdtemp(join(tmpdir(), 'vibe-long-')); roots.push(base);
+  const root = join(base, 'app'), stateDir = join(base, 'state');
+  const project = await openFileTreeProject({ root, stateDir, policy: { allows: () => true } });
+  const deep = `${Array.from({ length: 40 }, () => 'folder-name').join('/')}/${'f'.repeat(205)}`;
+  const create = async (relativePath: string) => project.applyTurn({ expectedRevision: await project.getRevision(),
+    changes: [{ op: 'create', relativePath, content: 'x' }] });
+  await expect(create(deep)).resolves.toMatchObject({ status: 'committed' });
+  expect(await fs.readFile(join(root, deep), 'utf8')).toBe('x');
+  await expect(create('é'.repeat(103))).rejects.toMatchObject({ code: 'INVALID_PATH', message: expect.stringContaining('205 bytes') });
+  await expect(create(`${'d'.repeat(200)}/`.repeat(21) + 'x')).rejects.toMatchObject({ code: 'INVALID_PATH', message: 'path is too long for this filesystem' });
+  await project.close();
 });
 test.each([['A.ts', 'a.ts'], ['é.ts', 'e\u0301.ts'], ['Src/a', 'src/b'], ['a', 'a/b']])(
   'refuses candidate collision %j / %j', (left, right) => {

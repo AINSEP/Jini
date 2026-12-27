@@ -248,10 +248,11 @@ The validator runs once outside the shared lock. Refusal returns bounded diagnos
 100-character codes, 2000-character messages); exception/timeout/cancellation throws. Generation
 and working-tree drift are checked again under the lock before selection. No compiler is supplied.
 
-Defaults: 2000 files, 2 MiB/file, 64 MiB/tree, depth 32, 100 changes/turn, 30 seconds validation,
+Defaults: 2000 files, 2 MiB/file, 64 MiB/tree, no depth or path-length limit, 100 changes/turn, 30 seconds validation,
 and 50 history entries. Limits must be positive safe integers, or
 `Number.POSITIVE_INFINITY` for no limit. Overflow refuses without truncation.
-Portable names have a 200-code-unit relative-path cap; Windows devices (including extensions),
+Hosts may set `maxDepth` and `maxPathLength`. Filesystem limits always apply (205 bytes per name, leaving
+room for the atomic writer's temporary file, and the platform's absolute path length); Windows devices (including extensions),
 controls, reserved punctuation, trailing dots/spaces, traversal, drive/UNC and backslash spellings
 are refused. Case/NFC collisions include directory prefixes and are checked on the final candidate,
 so a delete/create case-only rename is valid. Unicode filename spelling is preserved; NFC is used for collision comparison. Platform's guarded reader owns containment, deny folding and

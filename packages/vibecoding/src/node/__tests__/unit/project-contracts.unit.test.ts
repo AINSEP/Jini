@@ -86,10 +86,10 @@ it('bounds diagnostics, defaults empty refusals and does not publish rejected by
   const { input, project } = await fixture({ validator: { validate: async () => ({ ok: false, ...(diagnostics === undefined ? {} : { diagnostics }) }) } });
   const turn = { expectedRevision: await project.getRevision(), changes: [{ op: 'replace' as const, id: 'index.txt', content: 'bad' }] };
   expect((await project.applyTurn(turn)).diagnostics).toEqual([{ code: 'VALIDATION', message: 'candidate refused by validator' }]);
-  diagnostics = Array.from({ length: 101 }, (_, index) => ({ code: 'C'.repeat(101), message: 'm'.repeat(2001), ...(index ? {} : { relativePath: 'p'.repeat(201) }) }));
+  diagnostics = Array.from({ length: 101 }, (_, index) => ({ code: 'C'.repeat(101), message: 'm'.repeat(2001), ...(index ? {} : { relativePath: 'p'.repeat(4097) }) }));
   const result = await project.applyTurn(turn);
   expect(result.diagnostics).toHaveLength(100);
-  expect(result.diagnostics[0]).toEqual({ code: 'C'.repeat(100), message: 'm'.repeat(2000), relativePath: 'p'.repeat(200) });
+  expect(result.diagnostics[0]).toEqual({ code: 'C'.repeat(100), message: 'm'.repeat(2000), relativePath: 'p'.repeat(4096) });
   expect(result.diagnostics[1]).toEqual({ code: 'C'.repeat(100), message: 'm'.repeat(2000) });
   expect(await fs.readFile(join(input.root, 'index.txt'), 'utf8')).toBe('before');
 });

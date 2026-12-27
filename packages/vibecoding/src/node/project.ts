@@ -101,7 +101,7 @@ function candidateView({ files }: { files: ReadonlyMap<string, Uint8Array> }): P
 /** Bound host diagnostics before retaining or sending them back to a model. */
 function diagnosticsFor(input: readonly ProjectDiagnostic[] = []): readonly ProjectDiagnostic[] {
   return input.slice(0, 100).map(item => ({ code: item.code.slice(0, 100), message: item.message.slice(0, 2000),
-    ...(item.relativePath === undefined ? {} : { relativePath: item.relativePath.slice(0, 200) }) }));
+    ...(item.relativePath === undefined ? {} : { relativePath: item.relativePath.slice(0, 4096) }) }));
 }
 /** Timeout/cancellation races the validator, even when an adapter ignores its AbortSignal.
  * @complexity O(candidate bytes) only in the adapter; this wrapper uses O(1) resources.

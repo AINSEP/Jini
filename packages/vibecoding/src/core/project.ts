@@ -48,7 +48,10 @@ export interface ProjectLimits {
   /** Bytes per binary change, default 2 MiB. */
   readonly maxBinaryBytes?: number;
   readonly maxTreeBytes: number;
+  /** Path segments per file, unrestricted by default. */
   readonly maxDepth: number;
+  /** UTF-16 code units per relative path, unrestricted by default. Filesystem limits still apply. */
+  readonly maxPathLength?: number;
   readonly maxChanges: number;
   readonly validationTimeoutMs: number;
 }
