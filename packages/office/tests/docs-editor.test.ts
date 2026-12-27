@@ -3,6 +3,7 @@ import { act, createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { WordProcessor, type WordProcessorHandle } from '../src/docs/editor/document.js';
+import { useWordEditor, type EditorProps } from '../src/docs/editor/word-editor.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -152,4 +153,110 @@ it.each([
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(message));
   await act(async () => root.unmount());
   host.remove();
+});
+
+
+const finalBlocks = [
+  ['code block', '<pre><code>const answer = 42;</code></pre>', 'pre'],
+  ['table', '<table><tbody><tr><td><p>Cell</p></td></tr></tbody></table>', 'table'],
+  ['list', '<ul><li><p>Item</p></li></ul>', 'ul'],
+  ['blockquote', '<blockquote><p>Quote</p></blockquote>', 'blockquote'],
+  ['heading', '<h2>Heading</h2>', 'h2'],
+  ['image', '<img src="data:image/png;base64,iVBORw0KGgo=" alt="Map">', 'img'],
+  ['page break', '<div data-page-break="true"></div>', '[data-page-break]'],
+] as const;
+
+async function openForEditing(html: string) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // jsdom cannot measure floating tools or selection scrolling.
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const handle = createRef<WordProcessorHandle>();
+  const onChange = vi.fn<(html: string) => void>();
+  let live: ReturnType<typeof useWordEditor> = null;
+  function useLiveEditor(props: EditorProps) {
+    live = useWordEditor(props);
+    return live;
+  }
+  const load = async (content: string) => {
+    await act(async () => root.render(createElement(WordProcessor, {
+      html: content, label: 'Draft', handle, Glyph: () => null, onChange, onSelection: vi.fn(), useWordEditorHook: useLiveEditor,
+    })));
+  };
+  try {
+    await load(html);
+    // TipTap fires extension create handlers from a deferred callback.
+    await vi.waitFor(() => expect(live?.isInitialized).toBe(true));
+  } catch (error) {
+    await act(async () => root.unmount());
+    host.remove();
+    throw error;
+  }
+  return { onChange, editor: live!, read: () => handle.current!.read().html, load,
+    close: async () => { await act(async () => root.unmount()); host.remove(); } };
+}
+
+it.each(finalBlocks)('opens a document with a final %s without reporting an edit', async (_name, block, selector) => {
+  const document = await openForEditing(`<p>Start</p>${block}`);
+  try {
+    expect(document.editor.view.dom.querySelector(selector)).not.toBeNull();
+    expect(document.onChange).not.toHaveBeenCalled();
+    const saved = new DOMParser().parseFromString(document.read(), 'text/html');
+    const last = saved.body.lastElementChild!;
+    expect(last.matches(selector) || last.querySelector(selector) !== null).toBe(true);
+    await act(async () => {
+      document.editor.view.dom.focus();
+      document.editor.commands.setTextSelection(3);
+      document.editor.view.dom.blur();
+    });
+    expect(document.onChange).not.toHaveBeenCalled();
+
+    await document.load(`<p>Reloaded</p>${block}`);
+    expect(document.read()).toContain('<p>Reloaded</p>');
+    expect(document.read()).not.toMatch(/<p><\/p>$/u);
+    expect(document.onChange).not.toHaveBeenCalled();
+  } finally {
+    await document.close();
+  }
+});
+
+it('reports an edit before a final block and leaves the caret available after it', async () => {
+  const block = '<pre><code>sample</code></pre>';
+  const document = await openForEditing(`<p>Start</p>${block}`);
+  try {
+    const { editor, onChange } = document;
+    await act(async () => editor.view.dispatch(editor.state.tr.insertText('!', 6)));
+    expect(onChange.mock.calls).toEqual([[`<p>Start!</p>${block}`]]);
+    await document.load(onChange.mock.lastCall![0]);
+
+    await act(async () => editor.commands.setTextSelection(editor.state.doc.content.size - 1));
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    await act(async () => editor.view.dispatch(editor.state.tr.insertText('After')));
+    expect(onChange.mock.lastCall).toEqual([`<p>Start!</p>${block}<p>After</p>`]);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  } finally {
+    await document.close();
+  }
+});
+
+it.each([true, false])('preserves an authored empty paragraph (loaded: %s)', async loaded => {
+  const block = '<pre><code>sample</code></pre>';
+  const document = await openForEditing(`${block}${loaded ? '<p></p>' : ''}`);
+  try {
+    const { editor, onChange } = document;
+    if (!loaded) {
+      await act(async () => {
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+        editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+      expect(onChange.mock.calls).toEqual([[`${block}<p></p>`]]);
+    }
+    await act(async () => editor.view.dispatch(editor.state.tr.insertText('!', 7)));
+    expect(document.read()).toBe('<pre><code>sample!</code></pre><p></p>');
+    expect(onChange.mock.lastCall).toEqual([document.read()]);
+  } finally {
+    await document.close();
+  }
 });

@@ -1,4 +1,5 @@
 import { createRef } from 'react';
+import type { Editor } from '@tiptap/react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RichTextEditor, WordProcessor, type WordProcessorHandle } from './index.js';
@@ -187,4 +188,100 @@ describe('document editor', () => {
     expect(handle.current!.update(handle.current!.read().revision, '<p>Blocked</p>')).toBe(false);
     expect(handle.current!.read().html).toBe('<p>Second</p>');
   });
+});
+
+
+function liveEditor(label: string) {
+  return (screen.getByRole('textbox', { name: label }) as HTMLElement & { editor: Editor }).editor;
+}
+
+it.each([
+  ['code block', '<pre><code>sample</code></pre>', 'pre'],
+  ['table', '<table><tbody><tr><td><p>Cell</p></td></tr></tbody></table>', 'table'],
+  ['list', '<ul><li><p>Item</p></li></ul>', 'ul'],
+  ['blockquote', '<blockquote><p>Quote</p></blockquote>', 'blockquote'],
+  ['heading', '<h2>Heading</h2>', 'h2'],
+  ['image', '<img src="data:image/png;base64,iVBORw0KGgo=" alt="Map">', 'img'],
+  ['page break', '<div data-page-break="true"></div>', '[data-page-break]'],
+])('opens and reloads HTML with a final %s without reporting an edit', async (_name, block, selector) => {
+  stubResizeObserver();
+  const handle = createRef<WordProcessorHandle>();
+  const onChange = vi.fn();
+  const props = { label: 'Draft', handle, Glyph: () => null, onChange, onSelection: vi.fn() };
+  const view = render(<WordProcessor {...props} html={`<p>Start</p>${block}`} />);
+  await waitFor(() => expect(liveEditor('Draft').isInitialized).toBe(true));
+  const saved = new DOMParser().parseFromString(handle.current!.read().html, 'text/html');
+  const last = saved.body.lastElementChild!;
+  expect(last.matches(selector) || last.querySelector(selector) !== null).toBe(true);
+  expect(onChange).not.toHaveBeenCalled();
+
+  const editor = liveEditor('Draft');
+  await act(async () => {
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(3);
+    editor.view.dom.blur();
+  });
+  expect(onChange).not.toHaveBeenCalled();
+
+  view.rerender(<WordProcessor {...props} html={`<p>Reloaded</p>${block}`} />);
+  const reloaded = handle.current!.read().html;
+  expect(reloaded).toContain('<p>Reloaded</p>');
+  expect(reloaded).not.toMatch(/<p><\/p>$/u);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('reports HTML edits before and after a final block without saving a spare paragraph', async () => {
+  stubResizeObserver();
+  const handle = createRef<WordProcessorHandle>();
+  const onChange = vi.fn();
+  const props = { label: 'Draft', handle, Glyph: () => null, onChange, onSelection: vi.fn() };
+  const block = '<pre><code>sample</code></pre>';
+  const view = render(<WordProcessor {...props} html={block} />);
+  await waitFor(() => expect(liveEditor('Draft').isInitialized).toBe(true));
+  expect(handle.current!.read().html).toBe(block);
+  expect(onChange).not.toHaveBeenCalled();
+
+  const editor = liveEditor('Draft');
+  await act(async () => {
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(3);
+    editor.view.dom.blur();
+  });
+  expect(onChange).not.toHaveBeenCalled();
+
+  const updated = `<p>Replacement</p>${block}`;
+  view.rerender(<WordProcessor {...props} html={updated} />);
+  expect(handle.current!.read().html).toBe(updated);
+  expect(onChange).not.toHaveBeenCalled();
+
+  await act(async () => editor.view.dispatch(editor.state.tr.insertText('!', 12)));
+  expect(onChange.mock.calls).toEqual([[`<p>Replacement!</p>${block}`]]);
+  await act(async () => {
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+    editor.view.dispatch(editor.state.tr.insertText('After'));
+  });
+  expect(onChange.mock.lastCall).toEqual([`<p>Replacement!</p>${block}<p>After</p>`]);
+  expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a final Markdown heading silent through focus and selection and reports typing below it', async () => {
+  const onChange = vi.fn();
+  render(<RichTextEditor initialMarkdown="# Heading" onChange={onChange} />);
+  const heading = await screen.findByRole('heading', { name: 'Heading' });
+  expect(heading).toBeVisible();
+  const editor = liveEditor('Document content');
+  await act(async () => {
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(3);
+    editor.view.dom.blur();
+  });
+  expect(onChange).not.toHaveBeenCalled();
+
+  await act(async () => {
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+    editor.view.dispatch(editor.state.tr.insertText('After'));
+  });
+  expect(onChange.mock.calls).toEqual([[{ markdown: '# Heading\n\nAfter' }]]);
 });
