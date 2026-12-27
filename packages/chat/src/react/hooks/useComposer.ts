@@ -36,13 +36,11 @@ import { draftOriginAfterWrite, type ChatInputProvenance, type ChatMessageOrigin
 import { useComposerHistory, type ComposerHistoryController } from './useComposerHistory.hooks.js';
 import {
   readCachedFolders,
-  readCachedDraft,
-  readCachedDraftOrigin,
-  readCachedDraftProvenance,
   rememberCachedDraft,
   writeCachedAttachments,
   writeCachedDraft,
 } from './composer-draft-cache.js';
+import { readConversationDraft, readInitialDraft, writeTrustedDraft, type TrustedComposerDraftStorage } from './composer-draft-storage.js';
 import { usePersistComposerAttachments, useRestoreComposerAttachments } from './composer-attachment-draft.hooks.js';
 import { preserveOpeningComposer, type OpeningComposerDraft } from './opening-composer-draft.js';
 import { rememberOpeningText, restoreSwitchFolders, useAdoptOpeningDraft, useConsumeOpeningDraft, useOpeningAttachments, writeOpeningAwareFolders, writeOpeningAwareText } from './opening-composer-draft.hooks.js';
@@ -74,6 +72,8 @@ export interface UseComposerOptions {
   project?: ProjectContextValue;
   composerSlots?: ComposerSlots;
   persistence?: ComposerDraftPersistence;
+  /** Optional host-verified durable storage for draft text and authorship marks. */
+  draftStorage?: TrustedComposerDraftStorage;
   /**
    * The active conversation, used to key the per-conversation draft cache (see this module's doc).
    * `null`/absent (an untitled, not-yet-created conversation) opts out of caching entirely — there is
@@ -300,16 +300,6 @@ function useComposerFolders({ conversationId, openingDraft }: {
   return { folders, setFolders, addFolders, removeFolder, rememberFolders: remember };
 }
 
-/** The draft to open with. Only text this composer cached as typed by the person keeps `'composer'`. */
-function readInitialDraft({ options }: { options: UseComposerOptions }): { draft: string; origin: ChatMessageOrigin; typed: string } {
-  const { conversationId, openingDraft } = options;
-  if (openingDraft?.text) return openingDraft.text;
-  const stored = options.initialDraft ?? options.persistence?.read() ?? readCachedDraft({ conversationId }) ?? '';
-  const recorded = options.initialDraft === undefined && readCachedDraft({ conversationId }) === stored;
-  const written = recorded ? readCachedDraftOrigin({ conversationId }) : 'programmatic';
-  return { draft: stored, origin: draftOriginAfterWrite({ next: stored, written }), typed: recorded ? readCachedDraftProvenance({ conversationId }) : '' };
-}
-
 function useComposerDraftActions({ options, draft: renderedDraft, setDraftState, originRef, typedRef, deferredWrite }: {
   options: UseComposerOptions;
   draft: string;
@@ -318,7 +308,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   typedRef: RefObject<string>;
   deferredWrite: ReturnType<typeof useDeferredDraftWrite>;
 }) {
-  const { persistence, conversationId, openingDraft } = options;
+  const { persistence, conversationId, openingDraft, draftStorage } = options;
   const [draftBaseline] = useState(() => options.initialDraft ?? persistence?.read() ?? '');
   const editedDraft = useRef(false);
   // Also updated on each write, so two writes in one tick still see an emptied composer.
@@ -336,6 +326,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
       const write = () => {
         persistence?.write(next);
         writeOpeningAwareText(conversationId, openingDraft, { draft: next, origin, typed });
+        writeTrustedDraft(conversationId, draftStorage, { draft: next, origin, typed });
       };
       // A cleared draft (send, reset) is written at once and drops any pending write, so a stale
       // timer can never put the sent text back.
@@ -346,7 +337,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
       }
       deferredWrite.schedule(write);
     },
-    [persistence, conversationId, deferredWrite, setDraftState, openingDraft, draftBaseline],
+    [persistence, conversationId, deferredWrite, setDraftState, openingDraft, draftBaseline, draftStorage],
   );
 
   const setRecalledDraft = useCallback((next: string) => {
@@ -389,19 +380,20 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   }, [commitDraft, history.edit, originRef, typedRef]);
   const readDraftProvenance = useCallback(() => draftProvenance(latestDraftRef.current, typedRef.current), [typedRef]);
   const readDraftOrigin = useCallback(() => originRef.current, [originRef]);
-  const markDraftProgrammatic = useCallback(() => { originRef.current = 'programmatic'; typedRef.current = ''; }, [originRef, typedRef]);
+  const markDraftProgrammatic = useCallback(() => commitDraft(latestDraftRef.current, 'programmatic', ''), [commitDraft]);
 
   return { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft };
 }
 
 function useComposerConversationSwitch({
-  conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, keepDraftOnInitialRestore, openingDraft,
+  conversationId, draft, draftStorage, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, keepDraftOnInitialRestore, openingDraft,
 }: {
   editedDraft: RefObject<boolean>;
   keepDraftOnInitialRestore: boolean | undefined;
   originRef: RefObject<ChatMessageOrigin>;
   typedRef: RefObject<string>;
   conversationId: UseComposerOptions['conversationId'];
+  draftStorage: TrustedComposerDraftStorage | undefined;
   draft: string;
   openingDraft: OpeningComposerDraft | undefined;
   folders: readonly string[];
@@ -428,7 +420,7 @@ function useComposerConversationSwitch({
     previousConversationIdRef.current = conversationId;
     // The pending write closed over the conversation being left, so this lands under its id.
     deferredWrite.flush();
-    const restored = readCachedDraft({ conversationId: conversationId });
+    const restored = readConversationDraft(conversationId, draftStorage);
 
     // An id arriving where there was none is NOT a switch between two conversations — it is the one
     // the operator is already looking at finally getting a key (a new chat created server-side
@@ -442,17 +434,19 @@ function useComposerConversationSwitch({
     const opening = previousConversationId == null && conversationId != null;
     const local = preserveOpeningComposer({
       opening, keepDraftOnInitialRestore,
-      edited: openingDraft ? openingDraft.text !== undefined : editedDraft.current, restored, draft: draftRef.current,
+      edited: openingDraft ? openingDraft.text !== undefined : editedDraft.current, restored: restored?.draft ?? null, draft: draftRef.current,
     });
     restoreSwitchFolders({ conversationId, opening, openingDraft, folders, setFolders });
     if (local.keepDraft) {
-      writeCachedDraft({ conversationId, draft: draftRef.current }, { origin: originRef.current, typed: typedRef.current });
+      const snapshot = { draft: draftRef.current, origin: originRef.current, typed: typedRef.current };
+      writeCachedDraft({ conversationId, draft: snapshot.draft }, snapshot);
+      writeTrustedDraft(conversationId, draftStorage, snapshot);
       return;
     }
 
-    originRef.current = restored === null ? 'composer' : readCachedDraftOrigin({ conversationId });
-    typedRef.current = readCachedDraftProvenance({ conversationId });
-    setDraftState(restored ?? '');
+    originRef.current = restored?.origin ?? 'composer';
+    typedRef.current = restored?.typed ?? '';
+    setDraftState(restored?.draft ?? '');
     if (!local.keepAttachments) setAttachments([]);
     setMention(EMPTY_MENTION);
   }, [conversationId, deferredWrite]);
@@ -583,12 +577,13 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     // Without the host's liveness validator, a remount deliberately does not restore files.
     const filesSaved = canReleaseAttachments({ conversationId: conversationId ?? openingDraft?.storageId, attachments, validateAttachments,
       hydratedFor: attachmentsHydratedForRef.current });
-    return textSaved && foldersSaved && filesSaved;
+    const provenanceSaved = writeTrustedDraft(conversationId, options.draftStorage, { draft, origin: originRef.current, typed: typedRef.current });
+    return (textSaved || (conversationId != null && options.draftStorage !== undefined)) && provenanceSaved && foldersSaved && filesSaved;
   });
   const { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft } =
     useComposerDraftActions({ options, draft, setDraftState, originRef, typedRef, deferredWrite });
   useAdoptOpeningDraft({ conversationId, openingDraft, flushDraft: deferredWrite.flush });
-  useComposerConversationSwitch({ conversationId, draft, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, openingDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
+  useComposerConversationSwitch({ conversationId, draft, draftStorage: options.draftStorage, originRef, typedRef, folders, deferredWrite, setDraftState, setFolders, setAttachments, setMention, editedDraft, openingDraft, keepDraftOnInitialRestore: options.keepDraftOnInitialRestore });
   useRestoreComposerAttachments({ conversationId, setAttachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft, openingUploadCount, attachmentsRef, onSavedOpeningBatch });
   usePersistComposerAttachments({ conversationId, attachments, validateAttachmentsRef, attachmentsHydratedForRef, openingDraft });
   useConsumeOpeningDraft({ conversationId, openingDraft, attachmentsReady: attachmentsHydratedForRef,

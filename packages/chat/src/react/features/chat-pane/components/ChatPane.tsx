@@ -185,6 +185,7 @@ function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }
     onSelectionChange: p.onSelectionChange,
     runContext: p.runContext,
     initialDraft: p.initialDraft,
+    draftStorage: p.draftStorage,
     composerHistoryScope: p.composerHistoryScope,
     composerHistoryStorage: p.composerHistoryStorage,
     queueStorage: p.queueStorage,

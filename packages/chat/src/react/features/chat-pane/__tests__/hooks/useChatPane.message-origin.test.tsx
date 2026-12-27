@@ -127,3 +127,56 @@ it('keeps a typed command distinct from pasted text through queue storage and a 
   // Recovery from storage restores the words, never the claims.
   expect(contexts.at(-1)).toMatchObject({ prompt: '/review reference', leadingCommandTyped: false, allTextOwn: false });
 });
+
+it('restores trusted drafts per conversation and delivers their original authorship to run context', async () => {
+  const transport = createFakeChatTransport();
+  const contexts: unknown[] = [];
+  const saved = new Map<string, import('../../../../hooks/composer-draft-storage.js').ComposerDraftSnapshot>();
+  const options = {
+    transport,
+    agents,
+    draftStorage: {
+      read: ({ conversationId }: { conversationId: string }) => saved.get(conversationId) ?? null,
+      write: ({ conversationId, value }: Parameters<import('../../../../hooks/composer-draft-storage.js').TrustedComposerDraftStorage['write']>[0]) => {
+        if (value === null) saved.delete(conversationId);
+        else saved.set(conversationId, structuredClone(value));
+      },
+    },
+    runContext: (input: unknown) => { contexts.push(input); return {}; },
+  };
+  const open = (conversationId: string) => renderHook(({ id }) => useChatPane({ ...options, conversationId: id }), {
+    initialProps: { id: conversationId },
+  });
+
+  const first = open('first');
+  act(() => {
+    first.result.current.composer.typeDraft!('/review ');
+    first.result.current.composer.typeDraft!('/review reference', { source: 'external', caret: 17, editStart: 8 });
+  });
+  first.rerender({ id: 'second' });
+  act(() => first.result.current.composer.typeDraft!('/review again'));
+  first.unmount();
+  __resetComposerDraftCacheForTests({ keepStorage: true });
+
+  const second = open('second');
+  expect(second.result.current.composer.draft).toBe('/review again');
+  second.rerender({ id: 'first' });
+  await act(() => second.result.current.send());
+  expect(contexts.at(-1)).toMatchObject({ prompt: '/review reference', leadingCommandTyped: true, allTextOwn: false });
+  expect(saved.has('first')).toBe(false);
+  second.unmount();
+
+  const third = open('second');
+  await act(() => third.result.current.send());
+  expect(contexts.at(-1)).toMatchObject({ prompt: '/review again', leadingCommandTyped: true, allTextOwn: true });
+});
+
+it('preserves the text of an invalid trusted mask without granting either provenance claim', () => {
+  const transport = createFakeChatTransport();
+  const { result } = renderHook(() => useChatPane({
+    transport, agents, conversationId: 'bad-mask',
+    draftStorage: { read: () => ({ draft: '/go', origin: 'composer', typed: 'bad' }), write: () => {} },
+  }));
+  expect(result.current.composer.draft).toBe('/go');
+  expect(result.current.composer.readDraftProvenance!()).toEqual({ leadingCommandTyped: false, allTextOwn: false });
+});
