@@ -22,7 +22,7 @@ export function DeckFindDialog({ ui, t, editor, write, run, close }: Pick<DeckIn
     await write({ type: 'replace_text', id: deck.id, revision: deck.revision, ...query, replace });
     close();
   });
-  return <SlideModal ui={ui} title={title} onClose={close}>
+  return <SlideModal ui={ui} title={title} onClose={close} closeDisabled={pending}>
     <h2>{title}</h2>
     <form className="jini-office-slide-find" onSubmit={(event) => { event.preventDefault(); void replaceAll(); }}>
       <label>{t('Find')}<input value={find} maxLength={500} onChange={(event) => setFind(event.currentTarget.value)} /></label>
@@ -34,7 +34,7 @@ export function DeckFindDialog({ ui, t, editor, write, run, close }: Pick<DeckIn
       </div>
     </form>
     {error && <p role="alert">{t(error)}</p>}
-    <p role="status">{find && t('{count} matching text passages', { count: matches.length })}</p>
+    <p role="status">{find && t('Matching text passages: {count}', { count: matches.length })}</p>
     <ol className="jini-office-slide-find-results">
       {matches.slice(0, 200).map(({ slideId, slide, text }, index) => <li key={index}>
         <button type="button" className="jini-office-button is-tonal" disabled={locked}

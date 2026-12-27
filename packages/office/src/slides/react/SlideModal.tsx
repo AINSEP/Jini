@@ -17,6 +17,10 @@ export function SlideModal({ ui, title, onClose, children, onKeyDown, className 
     return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
   }, []);
   return <dialog ref={dialog} aria-label={title} className={`jini-office-slide-modal ${className}`} onClose={onClose}
+    onCancel={(event) => {
+      // Escape otherwise closes the native dialog while a mutation is still in flight.
+      if (closeDisabled) event.preventDefault();
+    }}
     onKeyDown={(event) => {
       if (event.key === 'Escape') event.stopPropagation();
       onKeyDown?.(event);

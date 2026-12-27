@@ -68,6 +68,7 @@ export function blankSlide(layout: SlideLayout, title = '', notes = ''): SlideCo
 
 export type DeckSlide = { id: string; content: SlideContent };
 export type DeckDraft = { title: string; theme: DeckTheme; slides: DeckSlide[]; style?: DeckStyle };
+export type DeckVersion = { title: string; slides: { id: string; title: string; layout: SlideLayout; notes: string }[] };
 export type DeckTarget = { id: string; revision: number };
 export type SlideDeck = DeckDraft & DeckTarget & { slug?: string; canUndo: boolean };
 export type DeckSummary = DeckTarget & { slug?: string; title: string; slideCount: number; theme: DeckTheme };
@@ -143,7 +144,7 @@ export type DeckEditRequest = Extract<DeckRequest, { type: 'add_slide' | 'update
 export type DeckDownload = { name: string; bytes: Uint8Array };
 export type SlideScreenshot = { dataUrl: string; width: number; height: number };
 type DeckReplies = {
-  list: DeckSummary[]; history: DeckDraft[]; chart: ChartData; image: Uint8Array; preview: string; export: SlideDeck | DeckDownload;
+  list: DeckSummary[]; history: DeckVersion[]; chart: ChartData; image: Uint8Array; preview: string; export: SlideDeck | DeckDownload;
 };
 type DeckReply<C extends DeckRequest> = C extends { type: infer T }
   ? T extends keyof DeckReplies ? DeckReplies[T] : SlideDeck : never;

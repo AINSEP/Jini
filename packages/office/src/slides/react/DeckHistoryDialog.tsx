@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { DeckDraft, SlideDeck } from '../../slides.js';
+import type { DeckVersion, SlideDeck } from '../../slides.js';
 import { slideError } from './live-decks.js';
 import type { OfficeBridge, Translate } from './ports.js';
 import { layoutLabels } from './slide-design.js';
@@ -7,7 +7,7 @@ import { SlideModal } from './SlideModal.js';
 import type { DeckEditorApi, DeckInternals } from './useDeckEditor.js';
 
 function useDeckHistory(bridge: OfficeBridge['decks'], { id, revision }: SlideDeck) {
-  const [result, setResult] = useState<{ revision: number; versions?: DeckDraft[]; error?: string }>();
+  const [result, setResult] = useState<{ revision: number; versions?: DeckVersion[]; error?: string }>();
   useEffect(() => {
     let active = true;
     void bridge.request({ type: 'history', id, revision }).then((versions) => {
@@ -21,18 +21,18 @@ function useDeckHistory(bridge: OfficeBridge['decks'], { id, revision }: SlideDe
   return result?.revision === revision ? result : undefined;
 }
 
-function VersionOutline({ version, t }: { version: DeckDraft; t: Translate }) {
+function VersionOutline({ version, t }: { version: DeckVersion; t: Translate }) {
   return <section aria-label={t('Version outline')}>
     <h3>{version.title}</h3>
-    <ol>{version.slides.map(({ id, content }) => <li key={id}>
-      <strong>{content.title || t('Untitled slide')}</strong> · {t(layoutLabels[content.layout])}
-      {content.notes && <p>{content.notes}</p>}
+    <ol>{version.slides.map(({ id, title, layout, notes }) => <li key={id}>
+      <strong>{title || t('Untitled slide')}</strong> · {t(layoutLabels[layout])}
+      {notes && <p>{notes}</p>}
     </li>)}</ol>
   </section>;
 }
 
 function Versions({ versions, t, busy, restore }: {
-  versions: DeckDraft[]; t: Translate; busy: boolean; restore(version: number): void;
+  versions: DeckVersion[]; t: Translate; busy: boolean; restore(version: number): void;
 }) {
   const [selected, setSelected] = useState(0);
   if (!versions.length) return <p>{t('No earlier versions.')}</p>;
@@ -58,7 +58,7 @@ export function DeckHistoryDialog({ ui, t, bridge, write, run, editor, close, us
     await write({ type: 'restore', id: deck.id, revision: deck.revision, version });
     close();
   });
-  return <SlideModal ui={ui} title={title} onClose={close}>
+  return <SlideModal ui={ui} title={title} onClose={close} closeDisabled={pending}>
     <h2>{title}</h2>
     {!history && <p role="status">{t('Loading earlier versions…')}</p>}
     {history?.error && <p role="alert">{t(history.error)}</p>}

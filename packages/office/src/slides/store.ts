@@ -2,7 +2,7 @@ import { OfficeError } from '../core/errors.js';
 import type { z } from 'zod';
 import {
   blankSlide, defaultDeckStyle, deckStyle, slideContent, type deckCreate, type DeckDraft, type DeckEditRequest, type DeckSlide,
-  type DeckStyle, type DeckSummary, type DeckTarget, type SlideDeck, type SlidePatch, type deckStylePatch,
+  type DeckStyle, type DeckSummary, type DeckVersion, type DeckTarget, type SlideDeck, type SlidePatch, type deckStylePatch,
 } from './schema.js';
 import { replaceText } from './text-search.js';
 
@@ -120,7 +120,7 @@ function nextDraft(newId: () => string, { sanitizeSlide, sanitizeStyle }: DeckSa
 
 function restoreDraft(history: DeckDraft[], version: number) {
   // Positions match the newest-first history list and are meaningful only at the checked revision.
-  const draft = history.at(-1 - version);
+  const draft = history[history.length - 1 - version];
   if (!draft) throw new OfficeError('invalid-data', 'This earlier version is unavailable.');
   return draft;
 }
@@ -175,7 +175,13 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     return reply(id, read({ id }));
   };
   const get = ({ id }: { id: string }) => reply(id, read({ id }));
-  const history = (target: DeckTarget) => [...checkedRecord(read(target), target.revision).history].reverse();
+  const history = (target: DeckTarget): DeckVersion[] => {
+    const { history } = checkedRecord(read(target), target.revision);
+    // The editor needs an outline. Full slide bodies stay in storage until a version is restored.
+    return history.toReversed().map(({ title, slides }) => ({
+      title, slides: slides.map(({ id, content: { title, layout, notes } }) => ({ id, title, layout, notes })),
+    }));
+  };
   const edit = (change: DeckEdit, authorize?: (next: DeckDraft, previous: DeckDraft) => void) => {
     const record = checkedRecord(read(change), change.revision);
     const { draft, history, revision } = record;

@@ -51,7 +51,9 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
       return copy;
     }
     const deck = decks.get(input.id)!;
-    if (input.type === 'history') return history.get(deck.id) ?? [];
+    if (input.type === 'history') return (history.get(deck.id) ?? []).map(({ title, slides }) => ({
+      title, slides: slides.map(({ id, content: { title, layout, notes } }) => ({ id, title, layout, notes })),
+    }));
     if (input.type === 'restore') {
       const version = history.get(deck.id)![input.version]!;
       const next = { ...version, revision: deck.revision + 1 };
@@ -1065,9 +1067,9 @@ it('finds passages across slides and replaces them in one undoable edit', async 
   await chooseMenu('Edit', 'Find and replace');
   const inputs = dialog().querySelectorAll('input');
   await type(inputs[0]!, 'Plan');
-  expect(dialog().querySelector('[role="status"]')?.textContent).toBe('2 matching text passages');
+  expect(dialog().querySelector('[role="status"]')?.textContent).toBe('Matching text passages: 2');
   await press(inputs[2]!);
-  expect(dialog().querySelector('[role="status"]')?.textContent).toBe('1 matching text passages');
+  expect(dialog().querySelector('[role="status"]')?.textContent).toBe('Matching text passages: 1');
   await type(inputs[1]!, 'Schedule');
   await press(dialogButton('Replace all'));
   expect(thumbnails().map((item) => item.getAttribute('aria-label'))).toEqual([

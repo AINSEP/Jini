@@ -41,7 +41,7 @@ export const slidesEs = {
   'Replace with': 'Reemplazar con',
   'Match case': 'Distinguir mayúsculas y minúsculas',
   'Replace all': 'Reemplazar todo',
-  '{count} matching text passages': 'Pasajes de texto coincidentes: {count}',
+  'Matching text passages: {count}': 'Pasajes de texto coincidentes: {count}',
   'Emoji': 'Emoji',
   'Special characters': 'Caracteres especiales',
   'Insert into slide body': 'Insertar en el cuerpo de la diapositiva',

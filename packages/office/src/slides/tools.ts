@@ -351,7 +351,7 @@ function registerDeckHistory({ registry, store, assets }: Ports & { registry: Sl
   registry.register(command({
     id: 'deck.history', description: describe('Read earlier snapshots of a saved deck for the editor.',
       'The editor opens version history.', 'Reading the current deck, use deck.get.',
-      'id and the current saved revision.', 'Earlier deck drafts, newest first.', 'None (read-only).',
+      'id and the current saved revision.', 'Earlier deck outlines with titles, layouts and speaker notes, newest first.', 'None (read-only).',
       'the deck or revision is unavailable.', 'slide deck version history', '"Show earlier versions"'),
     input: deckUndo, ...nativeOutput, risk: 'read', apply: (target) => store.history(target),
   }));
