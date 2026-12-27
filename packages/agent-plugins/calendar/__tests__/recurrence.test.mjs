@@ -111,12 +111,14 @@ test('the master bounds the first start, ranges are half open and timed duration
 
 test('floating dates remain exclusive and dense rules produce one event per local day', () => {
   const floating = {
-    ...event, allDay: true, start: '2026-03-06', end: '2026-03-08',
+    ...event, allDay: true, start: '2026-03-06', end: '2026-03-08', timeZone: 'Asia/Tokyo',
     recurrence: { timing: cron('* * * * *'), timeZone: 'Asia/Kolkata' },
   };
   const local = { ...range, end: '2026-03-09T07:00:00Z' };
-  assert.deepEqual(expandOccurrences({ event: floating, range: local }).map(e => [e.start, e.end]), [
-    ['2026-03-06', '2026-03-08'], ['2026-03-07', '2026-03-09'], ['2026-03-08', '2026-03-10'],
+  assert.deepEqual(expandOccurrences({ event: floating, range: local }).map(e => [e.start, e.end, e.timeZone]), [
+    ['2026-03-06', '2026-03-08', 'Asia/Tokyo'],
+    ['2026-03-07', '2026-03-09', 'Asia/Tokyo'],
+    ['2026-03-08', '2026-03-10', 'Asia/Tokyo'],
   ]);
 });
 
@@ -162,7 +164,7 @@ test('the shipped recurrence API excludes test-only scheduling helpers', async (
   assert.equal(Object.hasOwn(api, 'cronExpressionForTiming'), false);
 });
 
-test('occurrences inherit the series zone only while timed and omit exception metadata', () => {
+test('timed and all-day occurrences inherit the series zone and omit exception metadata', () => {
   const master = { ...event, timeZone: zone };
   const originalStart = event.start;
   assert.deepEqual(getOccurrence({ event: master, originalStart }), {
@@ -172,7 +174,7 @@ test('occurrences inherit the series zone only while timed and omit exception me
   const change = { kind: 'moved', originalStart, allDay: true, start: '2026-03-08', end: '2026-03-09' };
   const exceptions = [change];
   assert.deepEqual(getOccurrence({ event: { ...master, exceptions }, originalStart }), {
-    ...event, exceptions, allDay: true, start: change.start, end: change.end,
+    ...master, exceptions, allDay: true, start: change.start, end: change.end,
     originalStart: '2026-03-07T17:00:00.000Z',
   });
 });

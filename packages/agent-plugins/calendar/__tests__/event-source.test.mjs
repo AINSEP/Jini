@@ -8,7 +8,7 @@ import { installedCalendar, workspace, range, zone } from './calendar-harness.mj
 test('installed provider uses the existing loader and only exposes source fields', async (t) => {
   const { lifecycle, workspaceId } = await installedCalendar(t);
   const { store } = workspace();
-  const event = { title: 'Holiday', start: '2026-03-08', end: '2026-03-09', allDay: true };
+  const event = { title: 'Holiday', start: '2026-03-08', end: '2026-03-09', allDay: true, timeZone: 'Asia/Tokyo' };
   const { id } = await store.create({ event });
   const definition = calendarSourceContribution({ defineProviderContribution, store });
   const loaded = await lifecycle.loadPluginContributions({ workspaceId, definition });
