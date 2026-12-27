@@ -1,5 +1,10 @@
 import type { PostSchemaToolNames } from "./post-tool-schemas.js";
 
+const NO_SNIPPET_SCHEMA = {
+  type: "boolean",
+  description: "Exclude this block from search result snippets when true. Defaults to false.",
+} as const;
+
 export const BLOCK_NODE_REF = "#/$defs/blockNode" as const;
 
 /** Strict content-only containers differ only in their node name, child reference and help text. */
@@ -9,7 +14,11 @@ function blockContainerNode<Name extends string, ItemRef extends string, Descrip
 ) {
   return {
     type: "object", additionalProperties: false, required: ["type", "content"],
-    properties: { type: { const: name }, content: { type: "array", items: { $ref: itemRef } } },
+    properties: {
+      type: { const: name },
+      attrs: { type: "object", additionalProperties: false, properties: { noSnippet: NO_SNIPPET_SCHEMA } },
+      content: { type: "array", items: { $ref: itemRef } },
+    },
     description,
   } as const;
 }
@@ -25,8 +34,7 @@ const PLAIN_BLOCK_NODES = [
       attrs: {
         type: "object",
         additionalProperties: false,
-        properties: { textAlign: { $ref: "#/$defs/textAlignValue" } },
-        description: "Omit entirely for the default (left).",
+        properties: { textAlign: { $ref: "#/$defs/textAlignValue" }, noSnippet: NO_SNIPPET_SCHEMA },
       },
       content: { $ref: "#/$defs/inlineContent" },
     },
@@ -47,6 +55,7 @@ const PLAIN_BLOCK_NODES = [
         properties: {
           level: { type: "integer", minimum: 1, maximum: 6, description: "Heading level 1-6 (h1-h6). Defaults to 2 if attrs/level is omitted entirely." },
           textAlign: { $ref: "#/$defs/textAlignValue" },
+          noSnippet: NO_SNIPPET_SCHEMA,
         },
       },
       content: { $ref: "#/$defs/inlineContent" },
@@ -79,6 +88,7 @@ const PLAIN_BLOCK_NODES = [
         type: "object",
         additionalProperties: false,
         properties: {
+          noSnippet: NO_SNIPPET_SCHEMA,
           language: {
             type: "string",
             pattern: "^[a-zA-Z0-9-]{1,32}$",
@@ -98,8 +108,11 @@ const PLAIN_BLOCK_NODES = [
     type: "object",
     additionalProperties: false,
     required: ["type"],
-    properties: { type: { const: "horizontalRule" } },
-    description: "A horizontal rule. Renders as <hr/>. Carries no content or attrs.",
+    properties: {
+      type: { const: "horizontalRule" },
+      attrs: { type: "object", additionalProperties: false, properties: { noSnippet: NO_SNIPPET_SCHEMA } },
+    },
+    description: "A horizontal rule. Renders as <hr/>. Carries no content.",
   },
   blockContainerNode({
     name: "table", itemRef: "#/$defs/tableRowNode",
@@ -136,6 +149,7 @@ function mediaBlockAttributes({ tools }: { tools: PostSchemaToolNames }) {
     additionalProperties: false,
     required: ["assetId", "transformName"],
     properties: {
+      noSnippet: NO_SNIPPET_SCHEMA,
       assetId: {
         type: "string",
         minLength: 1,
@@ -189,6 +203,7 @@ const YOUTUBE_BLOCK_NODE = (
         additionalProperties: false,
         required: ["src"],
         properties: {
+          noSnippet: NO_SNIPPET_SCHEMA,
           src: {
             type: "string",
             description:
@@ -221,6 +236,7 @@ function widgetEmbedBlockNode({ tools }: { tools: PostSchemaToolNames }, _option
           additionalProperties: false,
           required: ["placementId"],
           properties: {
+            noSnippet: NO_SNIPPET_SCHEMA,
             placementId: { type: "string", description: `An existing embed placement id, as returned by ${tools.widgetInsertEmbed}.` },
             // B190: the admin editor stamps this on every embed it inserts; without it listed here,
             // strict validation made a model strip it and the post lost which widget it shows.

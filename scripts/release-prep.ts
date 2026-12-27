@@ -13,6 +13,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TABLE_FILE, writeCapabilityTable } from './generate-capability-table.js';
 import { agentPluginPackages, AGENT_PLUGINS_ROOT, changesAgentPluginPayload } from './lib/agent-plugin-packages.js';
+import { screenKitRequirements } from '../packages/admin/src/core/screen-kit-manifest.js';
+import { describeScreenKitChanges, parseScreenKitManifest } from './lib/screen-kit-release.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { discoverJiniPackages } from './lib/pack-jini-packages.js';
 import {
@@ -27,6 +29,8 @@ const PLUGIN_CATALOG = 'packages/plugin-catalog/catalog.json';
 const PROVIDER_CATALOG = 'packages/provider-plugins/catalog.json';
 /** Its version is the release version. */
 const VERSION_SOURCE = 'packages/core/package.json';
+const ADMIN_PACKAGE = '@jini-ai/admin';
+const SCREEN_KIT_MANIFEST = 'packages/admin/src/core/screen-kit-manifest.ts';
 
 /** Order matters: the builds embed the new plugin versions (the Spreadsheets server bundle among
  * them), and the plugin catalog hashes what they wrote. The provider build also writes its catalog. */
@@ -48,6 +52,7 @@ interface Plan {
   folded: Changeset[];
   manual: Changeset[];
   stale: number;
+  hostSteps: string[];
   bumps: { id: string; from: string; to: string }[];
   edits: FileEdit[];
 }
@@ -112,8 +117,15 @@ function pluginEdits(bumps: Plan['bumps']): FileEdit[] {
   }));
 }
 
-function changelogEdits(changesets: readonly Changeset[], version: string, directories: ReadonlyMap<string, string>): FileEdit[] {
-  return [...entriesByPackage(changesets)].flatMap(([name, entries]) => {
+function changelogEdits({ changesets, version, directories, hostSteps }: {
+  changesets: readonly Changeset[]; version: string; directories: ReadonlyMap<string, string>; hostSteps: readonly string[];
+}): FileEdit[] {
+  const grouped = entriesByPackage(changesets);
+  // A host kit change can need release notes even when the package has no pending changeset.
+  if (hostSteps.length > 0 && directories.has(ADMIN_PACKAGE)) {
+    grouped.set(ADMIN_PACKAGE, [...(grouped.get(ADMIN_PACKAGE) ?? []), ...hostSteps.map(step => `- ${step}`)]);
+  }
+  return [...grouped].flatMap(([name, entries]) => {
     const path = `${directories.get(name)}/CHANGELOG.md`;
     const text = existsSync(join(repoRoot, path)) ? read(path) : '# Changelog\n';
     const content = foldChangelog({ text, version, entries });
@@ -140,14 +152,16 @@ function buildPlan(next: string): Plan {
   // The provider catalog's version changes only when a release is prepared.
   const releaseBase = introducedBy(PROVIDER_CATALOG, current);
   const bumps = planPluginBumps(pluginStates(releaseBase, sourceChangedPlugins(releaseBase)));
+  const previousKit = parseScreenKitManifest(show(releaseBase, SCREEN_KIT_MANIFEST));
+  const hostSteps = describeScreenKitChanges(previousKit, screenKitRequirements);
   const edits = [
     ...bumpEdits(members, { current, next, lockstep }),
-    ...changelogEdits(foldable, next, directories),
+    ...changelogEdits({ changesets: foldable, version: next, directories, hostSteps }),
     ...foldable.map(item => ({ path: item.file, content: null, reason: 'folded' })),
     ...pluginEdits(bumps),
   ];
   return { current, next, releaseBase, lockstep, others, manifests: manifests.map(item => item.path),
-    folded: foldable, manual, stale, bumps, edits };
+    folded: foldable, manual, stale, hostSteps, bumps, edits };
 }
 
 function printPlan(plan: Plan): void {
@@ -158,6 +172,7 @@ function printPlan(plan: Plan): void {
   for (const item of plan.manual) console.log(`MANUAL: ${item.file} names a package outside the lockstep set`);
   console.log(`\nFiles to change (${plan.edits.length}):`);
   for (const edit of plan.edits) console.log(`  ${edit.content === null ? 'delete' : 'edit  '} ${edit.path}  (${edit.reason})`);
+  for (const instruction of plan.hostSteps) console.log(instruction);
   console.log('\nThen rebuild, which regenerates:');
   console.log(`  ${PLUGIN_CATALOG}\n  ${PROVIDER_CATALOG}`);
   console.log(`  ${TABLE_FILE} (rows not yet released get ${plan.next})`);

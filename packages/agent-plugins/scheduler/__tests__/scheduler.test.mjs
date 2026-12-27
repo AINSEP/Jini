@@ -147,3 +147,28 @@ test('only deleting is destructive, and stopping a run cannot delete a schedule'
   const tool = cancel.withWorkspace({ scheduler: { cancel: assert.fail } });
   assert.equal((await tool.invoke({ input: { id: 'job' } })).error, 'ROUTINE_RUN_ID_REQUIRED');
 });
+
+test('new-match agent runs request a structured report and keep a stable key across different titles', async () => {
+  let title = 'First title';
+  const handler = createAgentRunHandler({ startRun: ({ input }) => {
+    assert.match(input.prompt, /Return a final JSON object/);
+    return { completion: Promise.resolve({ text: JSON.stringify({ text: 'Found a match', matches: [{ title, key: 'stable-id' }] }) }) };
+  } });
+  const context = { routine: { delivery: { notify: 'new-match' } }, input: { prompt: 'Check for updates', notifyWhen: 'always' } };
+  const first = await handler.start(context).completion;
+  title = 'Changed title';
+  const next = await handler.start(context).completion;
+  assert.equal(first.status, 'succeeded');
+  assert.match(first.matches[0].key, /^[a-f0-9]{64}$/);
+  assert.deepEqual(next.matches, [{ key: first.matches[0].key, title }]);
+  assert.equal(context.input.prompt, 'Check for updates');
+});
+
+test('a malformed match report fails and a provider failure keeps its notice', async () => {
+  const context = { routine: { delivery: { notify: 'new-match' } }, input: { prompt: 'Check for updates', notifyWhen: 'always' } };
+  const malformed = createAgentRunHandler({ startRun: () => ({ completion: Promise.resolve({ text: '{}' }) }) });
+  assert.equal((await malformed.start(context).completion).errorCode, 'ROUTINE_MATCHES_INVALID');
+  const failure = { status: 'failed', notify: { text: 'Could not check for updates' } };
+  const failed = createAgentRunHandler({ startRun: () => ({ completion: Promise.resolve(failure) }) });
+  assert.deepEqual(await failed.start(context).completion, failure);
+});

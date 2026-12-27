@@ -14,7 +14,8 @@ function git(cwd: string, ...args: string[]): string {
 function manifest(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
   try {
     return manifestFindings(path, '{}', content, matcher);
-  } catch {
+  } catch (error) {
+    if (!(error instanceof SyntaxError || error instanceof TypeError)) throw error;
     return [{ path, rule: 'dependency', message: `${path}: could not be read as a package manifest. Fix its JSON so its dependencies can be checked.` }];
   }
 }

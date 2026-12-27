@@ -87,6 +87,7 @@ function RuntimeTrigger(props: RuntimeTriggerProps): ReactNode {
 }
 
 interface RuntimePopoverProps {
+  popoverContainer: HTMLElement | null | undefined;
   useOverlayContainerHook?: typeof useOverlayContainer;
   base: string | undefined;
   picker: UseAgentRuntimePickerResult;
@@ -104,19 +105,20 @@ interface RuntimePopoverProps {
   t: (key: string) => string;
 }
 
-function RuntimePopover({ useOverlayContainerHook = useOverlayContainer, ...props }: RuntimePopoverProps): ReactNode {
+function RuntimePopover({ useOverlayContainerHook = useOverlayContainer, popoverContainer, ...props }: RuntimePopoverProps): ReactNode {
   const overlay = useOverlayContainerHook({});
   const trigger = props.picker.triggerRef.current;
   // Keep native-dialog ownership, the overlay's nullable destination and the originating page.
-  const container = trigger?.closest('dialog') ?? overlay;
-  const page = trigger?.closest('[data-agent-page]')?.getAttribute('data-agent-page') ?? undefined;
+  // Native dialogs need their own portal for focus and top-layer rendering.
+  const container = trigger?.closest('dialog') ?? popoverContainer ?? overlay;
+  const page = trigger?.closest('[data-agent-page]')?.getAttribute('data-agent-page');
   if (!props.picker.open || !props.picker.position || !container) return null;
   return createPortal(<RuntimePopoverContent {...props} page={page} />, container);
 }
 
 function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanning, daemonOnline,
   executionMode, apiModeAvailable, onExecutionModeChange, byokRuntime, onByokModelChange, agentIconBasePath, t, page,
-}: Omit<RuntimePopoverProps, 'useOverlayContainerHook'> & { page: string | undefined }): ReactNode {
+}: Omit<RuntimePopoverProps, 'useOverlayContainerHook' | 'popoverContainer'> & { page: string | null | undefined }): ReactNode {
   const isApi = executionMode === 'api';
   return (
     <div
@@ -179,6 +181,7 @@ export function AgentRuntimePicker({
   // bundled icon set" — see AgentIcon.tsx's BUNDLED_ICON_URLS. A host that still wants to vendor
   // its own asset directory can pass this explicitly, same as before.
   agentIconBasePath,
+  popoverContainer,
   modelMenuFooter,
   effortMenuFooter,
 }: AgentRuntimePickerProps & { useAgentHandleHook?: typeof useAgentHandle; useAgentRuntimePickerHook?: typeof useAgentRuntimePicker; useTHook?: typeof useT; useOverlayContainerHook?: typeof useOverlayContainer }) {
@@ -204,7 +207,7 @@ export function AgentRuntimePicker({
       )}
       <NativeToolPolicyWarning agent={picker.selectedAgent} policy={nativeToolPolicy} isApi={isApi} t={t} />
 
-      <RuntimePopover base={base} picker={picker} value={value} onChange={onChange} onRescan={onRescan}
+      <RuntimePopover popoverContainer={popoverContainer} base={base} picker={picker} value={value} onChange={onChange} onRescan={onRescan}
         scanning={scanning} daemonOnline={daemonOnline} executionMode={executionMode} apiModeAvailable={apiModeAvailable}
         onExecutionModeChange={onExecutionModeChange} byokRuntime={byokRuntime} onByokModelChange={onByokModelChange}
         agentIconBasePath={agentIconBasePath} t={t} {...definedProps({ source: { useOverlayContainerHook } })} />

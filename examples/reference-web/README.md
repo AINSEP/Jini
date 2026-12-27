@@ -32,3 +32,17 @@ To open the same renderer in Chrome and Electron together:
 ```sh
 pnpm playground
 ```
+
+## Browser checks
+
+On a runner with Playwright and a system Chromium, use the installed browser. This avoids
+downloading a second Chromium and installing system dependencies during the run.
+
+```sh
+browser_path="$(command -v chromium)" || exit 1
+CHROMIUM_PATH="$browser_path" JINI_REQUIRE_BROWSER_TESTS=1 npm test
+```
+
+Set `CHROMIUM_PATH` to the runner's compatible Chromium binary if its command has a different
+name. `JINI_REQUIRE_BROWSER_TESTS=1` makes a missing browser or Playwright installation fail the
+suite.

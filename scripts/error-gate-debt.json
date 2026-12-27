@@ -15,6 +15,21 @@
     "value": 2
   },
   {
+    "file": "packages/admin/src/browser/react-root-errors.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/admin/src/browser/server-reconnect.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/browser/settings-events.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/admin/src/browser/telemetry.ts",
     "rule": "catch-reads-error",
     "value": 4
@@ -26,13 +41,23 @@
   },
   {
     "file": "packages/admin/src/core/transport/http.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/deployment/deployment-i18n/deployment-candidate-gap.ts",
+    "rule": "no-generic-failure-text",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/forms/conformance/forms-api.conformance.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/admin/src/core/transport/http.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
+    "file": "packages/admin/src/forms/react/hooks/use-form-editor-parts.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 3
   },
   {
     "file": "packages/admin/src/forms/react/hooks/use-form-submissions.hooks.ts",
@@ -45,23 +70,18 @@
     "value": 1
   },
   {
+    "file": "packages/admin/src/media/adapters/http.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/admin/src/media/conformance/media-api.conformance.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/admin/src/media/controllers/edit-media.controller.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
     "file": "packages/admin/src/media/controllers/library.controller.ts",
     "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/admin/src/media/controllers/library.controller.ts",
-    "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
@@ -75,13 +95,48 @@
     "value": 1
   },
   {
-    "file": "packages/admin/src/media/react/hooks/UploadButton.hooks.ts",
-    "rule": "failure-text-from-catalog",
+    "file": "packages/admin/src/media/rules.ts",
+    "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/admin/src/media/rules.ts",
+    "file": "packages/admin/src/pages/hooks/page-editor-preview.hooks.ts",
     "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/pages/hooks/page-editor-workspace.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/pages/hooks/use-theme-pages.hooks.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 3
+  },
+  {
+    "file": "packages/admin/src/react/components/sidebar-commands.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/react/components/use-sidebar-customization.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/react/entities/contribution.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/react/entities/FailureNotice.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/react/entities/FailureNotice.tsx",
+    "rule": "no-generic-failure-text",
     "value": 1
   },
   {
@@ -95,8 +150,23 @@
     "value": 2
   },
   {
+    "file": "packages/admin/src/react/kit-dialog-defaults.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/recovery/hooks/use-recovery.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/admin/src/redirects/adapters/memory.ts",
     "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/redirects/conformance/redirects-api.conformance.ts",
+    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -115,6 +185,156 @@
     "value": 1
   },
   {
+    "file": "packages/admin/src/roles/hooks/roles-row-actions.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/auth/hooks/use-login.hooks.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/collections/hooks/use-collection-entry-editor.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/admin/src/screens/collections/hooks/use-collections.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/collections/hooks/use-edit-fields-dialog.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/collections/hooks/use-new-content-type-dialog.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/content-analysis/hooks/use-content-analysis.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/dashboard/hooks/use-dashboard.hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/database/hooks/use-migrate-forward-section.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/admin/src/screens/email/email-tabs-i18n.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/email/hooks/email-load.hooks.ts",
+    "rule": "no-generic-failure-text",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/fs-files/use-folder-drop.hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/media/hooks/use-edit-media-panel.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/media/hooks/use-media-grid-size.hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/media/hooks/use-media-selection.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/media/hooks/use-media.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/media/media-providers-port.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/plugins/AgentPluginUninstall.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/plugins/hooks/use-admin-surface-frame.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/plugins/hooks/use-plugin-provider-settings.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/plugins/hooks/use-plugins.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/providers/hooks/use-always-allow.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/routines/routines-api.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/sites/use-local-sites.hooks.ts",
+    "rule": "no-generic-failure-text",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/taxonomy/hooks/use-new-taxonomy-form.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/taxonomy/hooks/use-new-term-form.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/taxonomy/hooks/use-term-picker.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/screens/themes/ThemeFileEditor.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/themes/ThemeFileEditor.tsx",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/screens/webmcp/browser-agent-settings.hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
     "file": "packages/admin/src/security/conformance/security-api.conformance.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -127,27 +347,122 @@
   {
     "file": "packages/admin/src/security/controllers/access-tokens.controller.ts",
     "rule": "failure-text-from-catalog",
-    "value": 2
+    "value": 1
   },
   {
     "file": "packages/admin/src/security/controllers/other-credentials.controller.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
     "file": "packages/admin/src/security/controllers/other-credentials.controller.ts",
     "rule": "failure-text-from-catalog",
-    "value": 2
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/security/controllers/root-key-reveal.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/admin/src/security/controllers/root-key.controller.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 2
   },
   {
     "file": "packages/admin/src/security/controllers/root-key.controller.ts",
     "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/security/controllers/shared-keys.controller.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/security/controllers/shared-keys.controller.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/security/credential-failure.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/security/host/hooks/access-token-actions.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/security/host/hooks/access-token-actions.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/security/host/hooks/access-token-refresh.hooks.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/security/host/hooks/access-token-store-operations.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/security/host/hooks/other-credential-store-operations.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/security/host/hooks/other-credential-store-operations.ts",
+    "rule": "no-generic-failure-text",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/security/host/hooks/use-copy-keys.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/security/host/SiteKeyTab.hooks.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/security/i18n/security-dict-1.ts",
+    "rule": "no-generic-failure-text",
+    "value": 7
+  },
+  {
+    "file": "packages/admin/src/security/i18n/security-dict-2.ts",
+    "rule": "no-generic-failure-text",
+    "value": 4
+  },
+  {
+    "file": "packages/admin/src/security/i18n/security-dict-3.ts",
+    "rule": "no-generic-failure-text",
     "value": 3
+  },
+  {
+    "file": "packages/admin/src/security/i18n/security-dict-4.ts",
+    "rule": "no-generic-failure-text",
+    "value": 3
+  },
+  {
+    "file": "packages/admin/src/security/i18n/security-dict-5.ts",
+    "rule": "no-generic-failure-text",
+    "value": 3
+  },
+  {
+    "file": "packages/admin/src/security/i18n/security-dict-6.ts",
+    "rule": "no-generic-failure-text",
+    "value": 3
+  },
+  {
+    "file": "packages/admin/src/security/rules.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/admin/src/seo/conformance/seo-api.conformance.ts",
@@ -165,12 +480,67 @@
     "value": 1
   },
   {
-    "file": "packages/admin/src/seo/react/hooks/MediaPickerBridge.hooks.ts",
+    "file": "packages/admin/src/seo/rules.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/shell/components/AssistantDock/hooks/agents-inventory.hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/shell/components/AssistantDock/hooks/assistant-transport.hooks.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
-    "file": "packages/admin/src/seo/rules.ts",
+    "file": "packages/admin/src/shell/components/AssistantDock/hooks/byok-runtime.hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/shell/components/AssistantDock/hooks/chat-package-kind.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/shell/components/AssistantDock/hooks/use-chat-display-preferences.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/shell/components/MailStatusBanner/hooks/use-mail-status-banner.hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/shell/hooks/use-conversation-deep-link.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/shell/lib/admin-frontend-session.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/shell/lib/admin-http/request.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/shell/lib/browser-working-directory-access.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/admin/src/shell/lib/queued-daemon-start.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/shell/lib/shell-failure-log.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -190,8 +560,63 @@
     "value": 2
   },
   {
+    "file": "packages/admin/src/source-control/source-control-i18n/source-control-es-to-ko.ts",
+    "rule": "no-generic-failure-text",
+    "value": 11
+  },
+  {
+    "file": "packages/admin/src/source-control/source-control-i18n/source-control-pl-to-bn.ts",
+    "rule": "no-generic-failure-text",
+    "value": 10
+  },
+  {
+    "file": "packages/admin/src/widgets/conformance/widgets-api.conformance.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/admin/src/widgets/controllers/region-editor.controller.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-door/src/assistant-host.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-door/src/browser.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-door/src/phone/emulator.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-door/src/phone/exec.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-door/src/read.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-door/src/session.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/agent-plugins/src/admin-surfaces/external-links.ts",
     "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/admin-surfaces/installed-file.ts",
+    "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
@@ -220,6 +645,11 @@
     "value": 1
   },
   {
+    "file": "packages/agent-plugins/src/connect/new-site-agent-plugin-tokens.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
     "file": "packages/agent-plugins/src/connect/plugin-credential-card.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -232,10 +662,20 @@
   {
     "file": "packages/agent-plugins/src/connect/token-sign-in.ts",
     "rule": "catch-reads-error",
-    "value": 1
+    "value": 2
   },
   {
     "file": "packages/agent-plugins/src/contracts/admin-surface-action-schema.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/core/plugin-ui/scope-css.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/ffmpeg-transcode/adapter.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -255,7 +695,17 @@
     "value": 1
   },
   {
-    "file": "packages/agent-plugins/src/lifecycle/activation.ts",
+    "file": "packages/agent-plugins/src/html-fragment.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/html-fragment.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/activation-atomic-write.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -277,7 +727,7 @@
   {
     "file": "packages/agent-plugins/src/lifecycle/capability-projection.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 4
   },
   {
     "file": "packages/agent-plugins/src/lifecycle/fetch-archive.ts",
@@ -307,7 +757,7 @@
   {
     "file": "packages/agent-plugins/src/lifecycle/install.ts",
     "rule": "catch-reads-error",
-    "value": 5
+    "value": 4
   },
   {
     "file": "packages/agent-plugins/src/lifecycle/install.ts",
@@ -315,14 +765,14 @@
     "value": 1
   },
   {
-    "file": "packages/agent-plugins/src/lifecycle/installed-package-index.ts",
-    "rule": "failure-text-from-catalog",
+    "file": "packages/agent-plugins/src/lifecycle/installed-index-cache.ts",
+    "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/agent-plugins/src/lifecycle/installed-package-roots.ts",
-    "rule": "catch-reads-error",
-    "value": 2
+    "file": "packages/agent-plugins/src/lifecycle/installed-package-index.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
   },
   {
     "file": "packages/agent-plugins/src/lifecycle/mail/adapter-descriptors.ts",
@@ -335,7 +785,42 @@
     "value": 2
   },
   {
+    "file": "packages/agent-plugins/src/lifecycle/plugin-stdio-server.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/plugin-stdio-server.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/plugin-stdio-server.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/plugin-stdio.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/plugin-stdio.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/plugin-stdio.ts",
+    "rule": "no-generic-failure-text",
+    "value": 2
+  },
+  {
     "file": "packages/agent-plugins/src/lifecycle/provider-contribution.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/prune-superseded-bundled.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
@@ -345,9 +830,29 @@
     "value": 3
   },
   {
+    "file": "packages/agent-plugins/src/lifecycle/resolve-agent-plugin-refs.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/scope-activation.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/agent-plugins/src/lifecycle/seed-bundled.ts",
     "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/seed-record.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/service-contribution.ts",
+    "rule": "catch-reads-error",
+    "value": 3
   },
   {
     "file": "packages/agent-plugins/src/lifecycle/set-enabled.ts",
@@ -363,6 +868,11 @@
     "file": "packages/agent-plugins/src/lifecycle/tools/capabilities.ts",
     "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/agent-plugins/src/lifecycle/tools/projection.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
   },
   {
     "file": "packages/agent-plugins/src/lifecycle/uninstall.ts",
@@ -385,24 +895,94 @@
     "value": 1
   },
   {
+    "file": "packages/agent-plugins/src/site/bundled-id-upgrade.ts",
+    "rule": "catch-reads-error",
+    "value": 6
+  },
+  {
+    "file": "packages/agent-plugins/src/site/exports/runtime.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/agent-plugins/src/site/exports/source.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/site/host-plugin-guidance.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/site/host-signals.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/agent-plugins/src/site/install-upload.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/site/provider-plugin-link.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/site/soon-lock.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-plugins/src/site/supersession.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/agent-runtime/src/agent-protocol/acp/models.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/agent-runtime/src/agent-protocol/acp/session.ts",
+    "file": "packages/agent-runtime/src/agent-protocol/acp/session-permission.ts",
     "rule": "catch-reads-error",
-    "value": 6
+    "value": 3
   },
   {
-    "file": "packages/agent-runtime/src/agent-protocol/core/json-line-stream.ts",
+    "file": "packages/agent-runtime/src/agent-protocol/acp/session-run.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/agent-runtime/src/agent-protocol/acp/session.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/agent-protocol/live-process-session.ts",
+    "rule": "catch-reads-error",
+    "value": 3
   },
   {
     "file": "packages/agent-runtime/src/agent-protocol/pi-rpc/session.ts",
     "rule": "catch-reads-error",
     "value": 3
+  },
+  {
+    "file": "packages/agent-runtime/src/amr-model-cache.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/anthropic-live-models.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/capability-probe-failure.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
   },
   {
     "file": "packages/agent-runtime/src/claude-code-models.ts",
@@ -415,6 +995,21 @@
     "value": 2
   },
   {
+    "file": "packages/agent-runtime/src/claude-stream-handler.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/cli-attachments.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/cli-probe-cache.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/agent-runtime/src/defs/amr/executable-resolution.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -425,9 +1020,79 @@
     "value": 1
   },
   {
+    "file": "packages/agent-runtime/src/defs/claude/browser-approval.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/claude/config-dir.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/claude/live-chat-session.ts",
+    "rule": "catch-reads-error",
+    "value": 9
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/claude/mcp-config.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/claude/mcp-delivery.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/claude/mcp-json.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/codex/home-config.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/codex/home-staging.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/codex/isolation.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/codex/isolation.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/agent-runtime/src/defs/codex/launch.ts",
     "rule": "catch-reads-error",
     "value": 6
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/codex/live-chat-session.ts",
+    "rule": "catch-reads-error",
+    "value": 10
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/codex/personal-tool-approval.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/codex/rollout-aliases.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/agent-runtime/src/defs/opencode/model-listing.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/agent-runtime/src/defs/pi/index.ts",
@@ -435,12 +1100,72 @@
     "value": 1
   },
   {
+    "file": "packages/agent-runtime/src/delete-approval.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/delete-approval.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-runtime/src/detection-capabilities.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/agent-runtime/src/detection.ts",
     "rule": "catch-reads-error",
-    "value": 4
+    "value": 7
+  },
+  {
+    "file": "packages/agent-runtime/src/discovery-policy.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-runtime/src/eval/evidence.ts",
+    "rule": "catch-reads-error",
+    "value": 5
+  },
+  {
+    "file": "packages/agent-runtime/src/eval/fake-mcp.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/eval/fake-mcp.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/eval/scenario.ts",
+    "rule": "catch-reads-error",
+    "value": 3
   },
   {
     "file": "packages/agent-runtime/src/executables.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/external-driver/mailbox.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/inventory/index.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/json-event-stream-shared.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/mmd-routes.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -452,10 +1177,25 @@
   {
     "file": "packages/agent-runtime/src/model-discovery.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 3
   },
   {
-    "file": "packages/agent-runtime/src/providers/aihubmix.ts",
+    "file": "packages/agent-runtime/src/native-delete-hook.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/opencode-log.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/agent-runtime/src/probe-tree.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/provider-env.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -467,6 +1207,21 @@
   {
     "file": "packages/agent-runtime/src/providers/connection-test.ts",
     "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agent-runtime/src/providers/external-driver-http.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/providers/model-broker-admission.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agent-runtime/src/providers/model-broker-stream.ts",
+    "rule": "fallback-observes-error",
     "value": 2
   },
   {
@@ -502,10 +1257,40 @@
   {
     "file": "packages/agent-runtime/src/qoder-stream.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
+  },
+  {
+    "file": "packages/agentic/src/core/dom/dom-page-interactions.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/agentic/src/core/dom/dom-page-interactions.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 3
+  },
+  {
+    "file": "packages/agentic/src/core/saved-charts.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/agentic/src/core/site-guide/site-guide.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/agentic/src/core/watch-action.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/agentic/src/core/webmcp.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/agentic/src/react/skills/use-skills.hooks.ts",
     "rule": "catch-reads-error",
     "value": 3
   },
@@ -515,14 +1300,29 @@
     "value": 1
   },
   {
+    "file": "packages/agentic/src/skills/install/validation.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agentic/src/skills/site/layout.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/agentic/src/skills/site/layout.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/analytics/src/diagnostics.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
     "file": "packages/analytics/src/forwarding.ts",
     "rule": "catch-reads-error",
     "value": 3
-  },
-  {
-    "file": "packages/analytics/src/product/fanout.ts",
-    "rule": "catch-reads-error",
-    "value": 2
   },
   {
     "file": "packages/analytics/src/product/index.ts",
@@ -530,13 +1330,143 @@
     "value": 6
   },
   {
+    "file": "packages/analytics/src/public-http/routes/analytics-ingest.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/analytics/src/site/forwarding.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/analytics/src/site/visitor-analytics.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
     "file": "packages/artifacts/src/manifest.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/chat/src/core/agent-plugin-chat-state.ts",
+    "file": "packages/artifacts/src/node/stub-guard.ts",
     "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/canvas/src/adapters/excalidraw/fonts.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/canvas/src/adapters/excalidraw/fonts.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/canvas/src/board/board-hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/board/layout-sync.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/canvas/src/commands/board.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/commands/lint.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/canvas/src/document-editor/simple-controls.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/html-editor/react/hooks/useInteractiveHtmlEditor.ts",
+    "rule": "catch-reads-error",
+    "value": 5
+  },
+  {
+    "file": "packages/canvas/src/panels/ComponentPanel.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/panels/GuidesPanel.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/panels/InspectPanel.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/panels/LayoutPanel.tsx",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/canvas/src/panels/LintPanel.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/prototype/matches.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/prototype/PrototypePlayer.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/prototype/transitions.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/canvas/src/sketch-editor/react/hooks/useSketchSaveWorkflow.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/canvas/src/sketch-editor/rules.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/canvas/src/views/use-canvas-page.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/capability-providers/src/adapters/jwt-auth/index.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/capability-providers/src/adapters/ws/index.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/core/ag-ui/resume.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/core/agent-plugin-chat-state.ts",
+    "rule": "fallback-observes-error",
     "value": 2
   },
   {
@@ -545,17 +1475,42 @@
     "value": 1
   },
   {
-    "file": "packages/chat/src/core/assistant-client/durable-run-subscription.ts",
+    "file": "packages/chat/src/core/assistant-client/ag-ui-confirmation-session.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 2
   },
   {
-    "file": "packages/chat/src/core/assistant-client/transport.ts",
+    "file": "packages/chat/src/core/assistant-client/ag-ui-live-turn.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/core/assistant-client/ag-ui-transport.ts",
+    "rule": "catch-reads-error",
+    "value": 7
+  },
+  {
+    "file": "packages/chat/src/core/assistant-client/attachment-liveness.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/core/assistant-client/transport-run.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/core/assistant-client/transport-stream.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/chat/src/core/partial-json.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/core/run-events/display-diagnostic.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -566,18 +1521,28 @@
   },
   {
     "file": "packages/chat/src/core/tool-call-detail.ts",
-    "rule": "catch-reads-error",
-    "value": 1
+    "rule": "fallback-observes-error",
+    "value": 2
   },
   {
     "file": "packages/chat/src/core/tool-output.ts",
-    "rule": "catch-reads-error",
+    "rule": "fallback-observes-error",
     "value": 1
+  },
+  {
+    "file": "packages/chat/src/embed-widget/browser/agent-inventory.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/embed-widget/browser/frontend-invocation-handler.ts",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/chat/src/embed-widget/browser/frontend-session-bridge.ts",
     "rule": "catch-reads-error",
-    "value": 4
+    "value": 2
   },
   {
     "file": "packages/chat/src/embed-widget/browser/lazy-loader.ts",
@@ -585,13 +1550,48 @@
     "value": 1
   },
   {
-    "file": "packages/chat/src/embed-widget/browser/session-store.ts",
+    "file": "packages/chat/src/embed-widget/transports/fetch-sse.ts",
     "rule": "catch-reads-error",
-    "value": 4
+    "value": 6
+  },
+  {
+    "file": "packages/chat/src/react/agent-bridge/create-frontend-session-bridge.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/react/components/A2uiSurfaceCard.receipt.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/react/components/ApprovalCard.tsx",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/chat/src/react/components/AttachmentPreviewModal.hooks.ts",
     "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/react/components/declined-result.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/react/components/ExtEventErrorBoundary.tsx",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/react/components/PersonalCliToolsSwitch.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/react/components/PersonalCliToolsSwitch.hooks.ts",
+    "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
@@ -600,9 +1600,19 @@
     "value": 2
   },
   {
+    "file": "packages/chat/src/react/features/chat-pane/components/ChatPaneLayout.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/chat/src/react/features/chat-pane/create-daemon-attachment-uploader.ts",
     "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/chat/src/react/features/chat-pane/create-daemon-runtime-access.ts",
+    "rule": "catch-reads-error",
+    "value": 3
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/create-mcp-ui-tool-caller.ts",
@@ -620,24 +1630,44 @@
     "value": 2
   },
   {
-    "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPane.hooks.ts",
+    "file": "packages/chat/src/react/features/chat-pane/hooks/chat-pane-turns.hooks.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneAgentControl.hooks.ts",
+    "file": "packages/chat/src/react/features/chat-pane/hooks/queue-storage.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 4
+  },
+  {
+    "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneAgentControl.hooks.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/react/features/conversations/conversation-controller.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/chat/src/react/hooks/assistant-chats.ts",
     "rule": "catch-reads-error",
-    "value": 5
+    "value": 4
+  },
+  {
+    "file": "packages/chat/src/react/hooks/background-run-finish.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/react/hooks/composer-attachment-draft.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/chat/src/react/hooks/composer-draft-cache.ts",
     "rule": "catch-reads-error",
-    "value": 5
+    "value": 6
   },
   {
     "file": "packages/chat/src/react/hooks/composer-history-storage.ts",
@@ -650,6 +1680,16 @@
     "value": 2
   },
   {
+    "file": "packages/chat/src/react/hooks/fork-from-message.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/react/hooks/fork-from-message.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/chat/src/react/hooks/last-conversation-store.ts",
     "rule": "catch-reads-error",
     "value": 3
@@ -657,17 +1697,22 @@
   {
     "file": "packages/chat/src/react/hooks/useComposer.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 2
   },
   {
     "file": "packages/chat/src/react/hooks/useComposerHistory.hooks.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
     "file": "packages/chat/src/react/hooks/useCopyToClipboard.ts",
     "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/chat/src/react/hooks/usePinnedTodos.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/chat/src/react/hooks/useSurfaceRecovery.ts",
@@ -682,7 +1727,32 @@
   {
     "file": "packages/chat/src/server/durable-runs/recover.ts",
     "rule": "catch-reads-error",
-    "value": 5
+    "value": 6
+  },
+  {
+    "file": "packages/chat/src/server/run-finalizer/bounded-follow.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/chat/src/server/run-finalizer/run-timing.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/store/assistant-reply-redaction.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/store/runtime/run-ledger.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/chat/src/store/sql/bulk-deletion.ts",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/cli/src/errors.ts",
@@ -693,6 +1763,71 @@
     "file": "packages/cli/src/http.ts",
     "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/cli/src/run-command.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/http/media.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/http/publish-content.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/external-mcp/delete.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/media/byte-size.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/media/byte-size.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/pages/get-by-id.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/plugins/provider-settings.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/publish-content/export.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/redirects/update.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/system/publish-site/preview.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/themes/preview.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/admin-http/routes/widgets/agent-tools-diagnose.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
   },
   {
     "file": "packages/cms/src/comments/express/submit-handler.ts",
@@ -713,6 +1848,16 @@
     "file": "packages/cms/src/comments/hooks.ts",
     "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/cms/src/comments/site/ip-hash-salt.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/comments/site/provider-selection.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
   },
   {
     "file": "packages/cms/src/core/form-collection.ts",
@@ -750,6 +1895,16 @@
     "value": 1
   },
   {
+    "file": "packages/cms/src/forms/destinations/deliver.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/forms/destinations/port.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/cms/src/forms/express/handler.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -762,7 +1917,7 @@
   {
     "file": "packages/cms/src/forms/notify-subscriber.ts",
     "rule": "catch-reads-error",
-    "value": 1
+    "value": 2
   },
   {
     "file": "packages/cms/src/forms/reconcile-attachments.ts",
@@ -775,13 +1930,43 @@
     "value": 1
   },
   {
-    "file": "packages/cms/src/forms/submit-service.ts",
+    "file": "packages/cms/src/forms/site/protect-existing-files.ts",
     "rule": "catch-reads-error",
-    "value": 4
+    "value": 1
   },
   {
-    "file": "packages/cms/src/forms/write-service.ts",
+    "file": "packages/cms/src/forms/site/submission-ip-expiry-sweep.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/forms/submit-service.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/cms/src/html/site/export-html-policy.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/automatic-description.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/automatic-description.ts",
     "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/disk-space.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/document-ingress.ts",
+    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -790,17 +1975,232 @@
     "value": 1
   },
   {
+    "file": "packages/cms/src/media/media-service.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/cms/src/media/plugins/document-text/unpdf.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/provenance.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/provenance.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/site-generation/media-provider-registry.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/site-import/download-tools.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/site/analytics.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/site/chat-preview.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/site/content-type-resolution.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/site/rendition-access.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/media/site/view-image-tool.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
     "file": "packages/cms/src/media/video-frames.ffmpeg.ts",
     "rule": "catch-reads-error",
+    "value": 6
+  },
+  {
+    "file": "packages/cms/src/media/video-frames.ffmpeg.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/posts/agent-tools.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/posts/go-live-sweep.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/posts/revision-thinning.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/posts/sql/revision-thinning.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/presentation/page-head.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/public-http/http/site/member-auth-script.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/public-http/routes/agent-plugin-surfaces/file-response.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/public-http/routes/content/posts/get-by-slug.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/public-http/routes/site/comments-submit.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/public-http/routes/site/media-rendition.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/public-http/routes/site/media-rendition.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/public-http/routes/site/media-rendition.ts",
+    "rule": "no-generic-failure-text",
+    "value": 2
+  },
+  {
+    "file": "packages/cms/src/public-http/routes/site/product-checkout.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/content/composite-blob-source.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/content/connect-destination.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/cms/src/publish/content/peer-http.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/content/peer-registry.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/content/peer-registry.ts",
+    "rule": "failure-text-from-catalog",
     "value": 3
   },
   {
+    "file": "packages/cms/src/publish/content/peer-transport.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/content/publish-tool.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/content/raw-file-contributor.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/content/raw-row-contributor.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/cms/src/publish/content/seed-hash.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/cms/src/publish/content/ui/publish-order.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/trust/handshake-client.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/publish/trust/keys.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/react/media/hooks/use-grid-pages.hooks.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/react/media/hooks/use-media-writes.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/react/media/use-remote-image-import.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/cms/src/react/pages/hooks/page-editor-save.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/react/posts/editor/notices/PostEditorNotices.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/cms/src/redirects/hit-sink.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/redirects/host-config/index.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -820,6 +2220,31 @@
     "value": 2
   },
   {
+    "file": "packages/cms/src/settings/site/visitor-tools-write.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/taxonomy/content-deletion-cleanup.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/themes/files/original-source.node.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/themes/preview/refresh.node.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cms/src/themes/preview/roster.node.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/cms/src/trash/sweeper.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -830,9 +2255,9 @@
     "value": 1
   },
   {
-    "file": "packages/cms/src/widgets/embed-service.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 2
+    "file": "packages/cms/src/widgets/date-label.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
   },
   {
     "file": "packages/cms/src/widgets/html/plugin-export.ts",
@@ -840,12 +2265,12 @@
     "value": 1
   },
   {
-    "file": "packages/cms/src/widgets/read-service.ts",
+    "file": "packages/cms/src/widgets/page-widget-resolution.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/cms/src/widgets/page-widget-resolution.ts",
+    "file": "packages/cms/src/widgets/read-service.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -876,6 +2301,11 @@
   },
   {
     "file": "packages/commerce/src/catalog/checkout.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/commerce/src/catalog/checkout.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
   },
@@ -886,8 +2316,8 @@
   },
   {
     "file": "packages/commerce/src/http/payments-webhook.ts",
-    "rule": "catch-reads-error",
-    "value": 2
+    "rule": "fallback-observes-error",
+    "value": 1
   },
   {
     "file": "packages/commerce/src/http/payments-webhook.ts",
@@ -896,11 +2326,6 @@
   },
   {
     "file": "packages/commerce/src/payments/accounting/apply-evidence.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/commerce/src/payments/ingest/outbox-relay.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -921,11 +2346,71 @@
   },
   {
     "file": "packages/commerce/src/payments/ops/reconciler.ts",
-    "rule": "catch-reads-error",
+    "rule": "fallback-observes-error",
     "value": 1
   },
   {
     "file": "packages/commerce/src/payments/provider-contexts.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/computer-use/src/cua/website-login.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/connectors/src/catalog/registry-client.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/connectors/src/catalog/registry-response.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/connectors/src/folder/index.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/connectors/src/mcp/auth-probe.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/connectors/src/mcp/store.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/connectors/src/react/AddConnector.tsx",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/connectors/src/react/CardIcon.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/connectors/src/react/ConnectorGrid.tsx",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/connectors/src/react/hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/connectors/src/react/InstalledList.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/connectors/src/tools/approval.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -942,7 +2427,7 @@
   {
     "file": "packages/cookie-consent/src/client/runtime.ts",
     "rule": "catch-reads-error",
-    "value": 7
+    "value": 6
   },
   {
     "file": "packages/cookie-consent/src/contracts/plugins.ts",
@@ -970,6 +2455,76 @@
     "value": 1
   },
   {
+    "file": "packages/cookie-consent/src/site/document-state.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/cookie-consent/src/site/http-decisions.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cookie-consent/src/site/http.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/cookie-consent/src/site/request.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/cookie-consent/src/site/request.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/cookie-consent/src/site/runtime-mount.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/approval-precondition.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/command-lifecycle.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/core/src/config/env-schema.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/contracts/ai-trace/capture.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/contracts/ai-trace/sinks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/contracts/charts.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/contracts/runtime/startup-timing.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/core/src/contracts/server/json-route.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/core/src/contracts/server/request-body.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -980,9 +2535,29 @@
     "value": 1
   },
   {
-    "file": "packages/core/src/fetch/cache.ts",
+    "file": "packages/core/src/contracts/storage/sqlite-observability.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/contracts/telemetry-attributes.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/core/src/errors/code-locations.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/errors/error-evidence.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/failure-record.ts",
+    "rule": "catch-reads-error",
+    "value": 3
   },
   {
     "file": "packages/core/src/fetch/cache.ts",
@@ -990,7 +2565,27 @@
     "value": 1
   },
   {
+    "file": "packages/core/src/format-error-for-log.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/core/src/object-store.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/operator-locale.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/provider-entry/invoke.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/provider-entry/select.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1000,52 +2595,82 @@
     "value": 1
   },
   {
-    "file": "packages/core/src/format-error-for-log.ts",
+    "file": "packages/core/src/redact.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/http-kit/src/settings/http-request.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/http-kit/src/settings/shared.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/http-kit/src/settings/stream.ts",
+    "file": "packages/core/src/redaction-error-chain.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/daemon/src/agent-executor/claude/config-dir.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/daemon/src/agent-executor/claude/mcp-config.ts",
+    "file": "packages/core/src/redaction-error-text.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/daemon/src/agent-executor/claude/mcp-delivery.ts",
+    "file": "packages/core/src/redaction-turns.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/daemon/src/agent-executor/codex/isolation.ts",
-    "rule": "catch-reads-error",
-    "value": 2
+    "file": "packages/core/src/registration-kit.ts",
+    "rule": "fallback-observes-error",
+    "value": 4
   },
   {
-    "file": "packages/daemon/src/agent-executor/codex/isolation.ts",
+    "file": "packages/core/src/routine-schedule/timezone.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/core/src/settings/browser-settings.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/settings/browser-settings.ts",
     "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/core/src/stale-chunk.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/tool-approval-presentation.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/core/src/tool-command-examples.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/core/src/tool-command-validation.ts",
+    "rule": "fallback-observes-error",
+    "value": 6
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/argv-prompt-variants.ts",
+    "rule": "catch-reads-error",
     "value": 1
   },
   {
     "file": "packages/daemon/src/agent-executor/child-stream-events.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/child-stream-events.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/cli-isolation.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1055,12 +2680,62 @@
     "value": 2
   },
   {
+    "file": "packages/daemon/src/agent-executor/event-cleanup.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/external-driver.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
     "file": "packages/daemon/src/agent-executor/http-mcp.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
+    "file": "packages/daemon/src/agent-executor/launch-arguments.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/launch-configuration.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/launch-configuration.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/launch-mcp.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
     "file": "packages/daemon/src/agent-executor/launch.ts",
+    "rule": "catch-reads-error",
+    "value": 7
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/live-chat/chat-attachments.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/live-chat/mailbox.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/live-chat/peer-relay.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/live-chat/registry.ts",
     "rule": "catch-reads-error",
     "value": 3
   },
@@ -1070,14 +2745,14 @@
     "value": 2
   },
   {
-    "file": "packages/daemon/src/agent-executor/opencode/mcp-config.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/daemon/src/agent-executor/run-output.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/daemon/src/agent-executor/startup-timing.ts",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/daemon/src/ai-trace-lifecycle.ts",
@@ -1085,9 +2760,49 @@
     "value": 2
   },
   {
+    "file": "packages/daemon/src/byok-meta-tool-result.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/close-status.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/command-lifecycle.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/command-lifecycle.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
     "file": "packages/daemon/src/core/tool-gaps.ts",
     "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/daemon/src/core/tool-incident.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/credential-codec.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/delegated-result-correlation.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/event-log.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/daemon/src/frontend-session-registry.ts",
@@ -1095,9 +2810,34 @@
     "value": 1
   },
   {
-    "file": "packages/daemon/src/http/attachments.ts",
+    "file": "packages/daemon/src/host/store/sql/sqlite-import.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/daemon/src/host/store/sql/sqlite-import.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/host/store/sql/sqlite-queries.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/host/store/sql/sqlite-queries.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/host/store/sql/sqlite-validation.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/http/attachment-owner-read.ts",
+    "rule": "catch-reads-error",
+    "value": 4
   },
   {
     "file": "packages/daemon/src/http/attachment-persistence.ts",
@@ -1105,19 +2845,24 @@
     "value": 4
   },
   {
-    "file": "packages/daemon/src/http/disk-attachment-store.ts",
+    "file": "packages/daemon/src/http/attachments.ts",
     "rule": "catch-reads-error",
-    "value": 2
+    "value": 1
   },
   {
-    "file": "packages/daemon/src/http/daemon-status.ts",
+    "file": "packages/daemon/src/http/cancel-owned-runs.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
     "file": "packages/daemon/src/http/delegated-tools.ts",
     "rule": "catch-reads-error",
-    "value": 1
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/http/disk-attachment-store.ts",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/daemon/src/http/frontend-control.ts",
@@ -1125,7 +2870,7 @@
     "value": 2
   },
   {
-    "file": "packages/daemon/src/http/frontend-guest-scope.ts",
+    "file": "packages/daemon/src/http/frontend-sessions.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1133,6 +2878,31 @@
     "file": "packages/daemon/src/http/host-tools.ts",
     "rule": "catch-reads-error",
     "value": 4
+  },
+  {
+    "file": "packages/daemon/src/http/media.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/http/memory.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/http/remote-run-events.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/http/research-entry.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/http/research-entry.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
   },
   {
     "file": "packages/daemon/src/http/research-tavily.adapter.ts",
@@ -1150,6 +2920,16 @@
     "value": 1
   },
   {
+    "file": "packages/daemon/src/http/tool-execution-stream.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/legacy-data-migration.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
     "file": "packages/daemon/src/remote-attachment-lookup.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1160,14 +2940,74 @@
     "value": 1
   },
   {
-    "file": "packages/daemon/src/routines/schedule.ts",
+    "file": "packages/daemon/src/routines/action-gate.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/routines/approval-observer.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/routines/commands.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/routines/daily-job.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/daemon/src/routines/scheduler.ts",
+    "file": "packages/daemon/src/routines/durable-scheduler.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/routines/generic-runner.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/routines/host-lifecycle.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/daemon/src/routines/run-handler.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/daemon/src/routines/scheduler.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/daemon/src/routines/scheduler.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/routines/sql/routine-store.sqlite.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/routines/sql/routine-store.sqlite.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/routines/wake-receiver.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/run-approval-timing.ts",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/daemon/src/run-credentials.ts",
@@ -1180,6 +3020,11 @@
     "value": 1
   },
   {
+    "file": "packages/daemon/src/run-lifecycle-registration.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/daemon/src/run-lifecycle-registry.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1187,7 +3032,17 @@
   {
     "file": "packages/daemon/src/run-lifecycle-timers.ts",
     "rule": "no-generic-failure-text",
-    "value": 6
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/run-log-lines.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/run-watchdog.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/daemon/src/session-coordination.ts",
@@ -1202,7 +3057,7 @@
   {
     "file": "packages/daemon/src/surface-exchanges.ts",
     "rule": "catch-reads-error",
-    "value": 1
+    "value": 3
   },
   {
     "file": "packages/daemon/src/terminal-session.ts",
@@ -1215,6 +3070,11 @@
     "value": 3
   },
   {
+    "file": "packages/daemon/src/tool-command-validation.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/daemon/src/tool-executor-approval.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1225,22 +3085,47 @@
     "value": 1
   },
   {
+    "file": "packages/daemon/src/tool-executor-invocation.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/tool-executor-output.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/daemon/src/tool-recovery/analytics.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/tool-recovery/approval-evidence.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/tool-recovery/observability.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/tool-recovery/observability.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/daemon/src/tool-recovery/recovery.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/daemon/src/tool-recovery/redaction.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/daemon/src/tool-result-diagnostics.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/daemon/src/tool-result-media.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/daemon/src/window-exchange-delivery.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1255,7 +3140,17 @@
     "value": 1
   },
   {
+    "file": "packages/db/src/data-modules/migration-journal.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/db/src/data-modules/snapshot.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/events/outbox-repo.sql.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1270,6 +3165,16 @@
     "value": 2
   },
   {
+    "file": "packages/db/src/kernel/sqlite/ops.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/db/src/kernel/sqlite/ops.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
     "file": "packages/db/src/pglite/owner.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -1277,12 +3182,52 @@
   {
     "file": "packages/db/src/pglite/socket-server.ts",
     "rule": "catch-reads-error",
-    "value": 1
+    "value": 2
   },
   {
     "file": "packages/db/src/recovery/restore-hooks.ts",
     "rule": "no-generic-failure-text",
     "value": 1
+  },
+  {
+    "file": "packages/db/src/sql-query/process.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/sql-query/read-child.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/sql-query/read-child.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 3
+  },
+  {
+    "file": "packages/db/src/sql-write/index.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/sql-write/snapshots.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/sql-write/write-child.ts",
+    "rule": "catch-reads-error",
+    "value": 5
+  },
+  {
+    "file": "packages/db/src/sql-write/write-child.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 6
+  },
+  {
+    "file": "packages/db/src/sqlite/copy-coordinator.ts",
+    "rule": "catch-reads-error",
+    "value": 4
   },
   {
     "file": "packages/db/src/sqlite/db-ops.ts",
@@ -1295,6 +3240,31 @@
     "value": 2
   },
   {
+    "file": "packages/db/src/sqlite/node-sqlite.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/sqlite/open.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/sqlite/stopped.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/tools/sql-query.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/db/src/tools/sql-write.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/db/src/tools/transfer-tools.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1305,13 +3275,28 @@
     "value": 1
   },
   {
+    "file": "packages/db/src/transfer/destination-store.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/db/src/transfer/postgres-target.ts",
     "rule": "no-generic-failure-text",
     "value": 1
   },
   {
-    "file": "packages/desktop-host/src/electron/electron-shell.ts",
+    "file": "packages/desktop-host/src/config.ts",
     "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/electron/app-version.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/electron/electron-shell.ts",
+    "rule": "fallback-observes-error",
     "value": 1
   },
   {
@@ -1323,6 +3308,11 @@
     "file": "packages/desktop-host/src/electron/electron-url-capture.ts",
     "rule": "failure-text-from-catalog",
     "value": 2
+  },
+  {
+    "file": "packages/desktop-host/src/electron/memory-sampler.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
   },
   {
     "file": "packages/desktop-host/src/electron/navigation-policy/webview-guest-policy.ts",
@@ -1335,14 +3325,59 @@
     "value": 1
   },
   {
-    "file": "packages/desktop-host/src/electron/updates/instance-presence.ts",
+    "file": "packages/desktop-host/src/electron/partitions/cache-maintenance.ts",
+    "rule": "catch-reads-error",
+    "value": 7
+  },
+  {
+    "file": "packages/desktop-host/src/electron/partitions/holder-registry.ts",
     "rule": "catch-reads-error",
     "value": 3
   },
   {
-    "file": "packages/desktop-host/src/electron/usability/window-bounds-store.ts",
+    "file": "packages/desktop-host/src/electron/partitions/maintenance-marker.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/electron/partitions/partition-pass.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/desktop-host/src/electron/partitions/partition-root.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/electron/partitions/profile-interlock.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/desktop-host/src/electron/updates/instance-presence.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/desktop-host/src/electron/updates/update-check-now.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/desktop-host/src/electron/usability/window-bounds-store.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/logging.ts",
+    "rule": "catch-reads-error",
+    "value": 5
+  },
+  {
+    "file": "packages/desktop-host/src/logging.ts",
+    "rule": "fallback-observes-error",
+    "value": 5
   },
   {
     "file": "packages/desktop-host/src/node-toolchain/index.ts",
@@ -1355,6 +3390,21 @@
     "value": 1
   },
   {
+    "file": "packages/desktop-host/src/preview-scheduler.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/protocol.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/protocol.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
     "file": "packages/desktop-host/src/render-bridge.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1362,6 +3412,26 @@
   {
     "file": "packages/desktop-host/src/render-bridge.ts",
     "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/desktop-host/src/render-bridge.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/shutdown/storage-flush.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/tauri/tauri-shell.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/desktop-host/src/tauri/tauri-sidecar.ts",
+    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -1370,13 +3440,238 @@
     "value": 1
   },
   {
-    "file": "packages/devops/src/deploy/ops-runner.ts",
+    "file": "packages/devops/src/backup/site/archive-media.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/backup-service.plan.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/bundled-export-file-policy.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/import-backend-steps.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/import-index/mode.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/import-index/open.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/import-registry.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/backup/site/import-restore-placement.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/share-backend.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
+    "file": "packages/devops/src/backup/site/share-hosting.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/backup/site/share-preparation-steps.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/share-registry.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/share-service.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/share-service.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/source-diagnostics.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/site/sources.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/backup/site/static-download-layout.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/backup/site/static-export-selection.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/backup/upload.node.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/bin/check-package-lock.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/deploy/ops-runner.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/devops/src/deploy/ops-runner.ts",
     "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/react/HistoryTab.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/react/hooks/publish-credential-selection.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/react/hooks/publish-credential-selection.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/react/hooks/publish-credential-writes.ts",
+    "rule": "no-generic-failure-text",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/deploy/react/hooks/use-dockerfile-source.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/deploy/react/hooks/use-publish-credentials.hooks.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/react/hooks/use-static-export.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/react/hooks/use-static-export.hooks.ts",
+    "rule": "no-generic-failure-text",
+    "value": 3
+  },
+  {
+    "file": "packages/devops/src/deploy/site-update/run-site-update.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/deploy/site/deploy-config-registry.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/devops/src/deploy/site/deploy-ops/agent-tools.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/deploy-ops/registry.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/devops/src/deploy/site/deploy-targets/host-kit.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/publish-credentials/store-resolution.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/publish-credentials/store-validation.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/publish-credentials/store.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/publish-credentials/store.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/publish-tool-credential.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/publish-tool-execution.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/static-publish/adapter-export.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/static-publish/adapter.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/static-publish/domain-publish-tool.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 4
+  },
+  {
+    "file": "packages/devops/src/deploy/site/static-publish/inspection.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/static-publish/publish-run.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/deploy/site/static-publish/verify.ts",
+    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -1386,6 +3681,26 @@
   },
   {
     "file": "packages/devops/src/dns/node/resolver.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/host-checks/cli.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/host-checks/index.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/devops/src/host-checks/index.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/jini-first/allowlist.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1410,9 +3725,19 @@
     "value": 1
   },
   {
+    "file": "packages/devops/src/packaging/electron/tree-fingerprint.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/devops/src/source-control/commit.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/devops/src/source-control/react/hooks/use-source-control-credentials.hooks.ts",
+    "rule": "no-generic-failure-text",
+    "value": 2
   },
   {
     "file": "packages/devops/src/source-control/repository-path.ts",
@@ -1420,54 +3745,99 @@
     "value": 2
   },
   {
+    "file": "packages/devops/src/source-control/site/bundled-provider-registry.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/source-control/site/store.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/devops/src/source-control/site/store.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/source-control/site/tool-registrations.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/static-export/asset-crawl.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/static-export/site/public-origin-policy.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/devops/src/static-export/site/site-exporter.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/devops/src/static-export/transforms.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/observability/src/delivery.ts",
+    "file": "packages/file-processor/src/base/content.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/file-processor/src/base/content.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/file-processor/src/base/tool.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/file-processor/src/isolated/process.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/observability/src/fanout.ts",
+    "file": "packages/file-processor/src/metadata/lossless/apng.ts",
     "rule": "catch-reads-error",
-    "value": 7
+    "value": 1
   },
   {
-    "file": "packages/observability/src/tracker.ts",
+    "file": "packages/file-processor/src/read/docx-html.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/file-processor/src/read/pdf-text-metrics.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/file-processor/src/read/pdf-viewer.ts",
     "rule": "catch-reads-error",
     "value": 3
   },
   {
-    "file": "packages/observability/src/web-evidence/lazy-browser.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/observability/src/web-evidence/page-work-budget.ts",
+    "file": "packages/file-processor/src/write/pdf-forms.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/observability/src/web-evidence/playwright-runtime.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/observability/src/web-evidence/public-page.ts",
-    "rule": "catch-reads-error",
+    "file": "packages/file-processor/src/write/pdf-forms.ts",
+    "rule": "failure-text-from-catalog",
     "value": 2
   },
   {
-    "file": "packages/observability/src/web-evidence/render-page.ts",
+    "file": "packages/http-kit/src/agent-plugin-pages.ts",
     "rule": "catch-reads-error",
-    "value": 5
-  },
-  {
-    "file": "packages/observability/src/web-evidence/request-guard.ts",
-    "rule": "catch-reads-error",
-    "value": 5
+    "value": 2
   },
   {
     "file": "packages/http-kit/src/html-response.ts",
@@ -1485,9 +3855,39 @@
     "value": 1
   },
   {
-    "file": "packages/infra/src/events/outbox/drainer.ts",
+    "file": "packages/http-kit/src/node-body-refusal.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/http-kit/src/node-body.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/http-kit/src/node-bridge.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/http-kit/src/node-response.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/http-kit/src/settings/stream.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/infra/src/events/domain-outbox.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/infra/src/events/outbox/drainer.ts",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/infra/src/events/outbox/fenced-conformance.ts",
@@ -1500,9 +3900,19 @@
     "value": 1
   },
   {
+    "file": "packages/infra/src/events/outbox/processed-event-guard.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/infra/src/events/outbox/worker.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 2
+  },
+  {
+    "file": "packages/infra/src/subject-erasure/index.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/integrations/src/api-connections/byo-client.ts",
@@ -1515,8 +3925,53 @@
     "value": 1
   },
   {
+    "file": "packages/integrations/src/api-connections/hosted-mcp/legacy-issuance-discovery.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/integrations/src/api-connections/hosted-mcp/oauth-row-writes.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/api-connections/hosted-mcp/sign-in.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/api-connections/hosted-mcp/sqlite-vault.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/integrations/src/api-connections/hosted-mcp/transactional-grant-writer.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/api-connections/vault-stores.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/integrations/src/credentialed-http/credentialed-request.ts",
     "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/integrations/src/credentialed-http/strict-request.ts",
+    "rule": "catch-reads-error",
+    "value": 8
+  },
+  {
+    "file": "packages/integrations/src/credentialed-http/strict-request.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/credentialed-http/tools/index.ts",
+    "rule": "fallback-observes-error",
     "value": 2
   },
   {
@@ -1525,19 +3980,89 @@
     "value": 2
   },
   {
-    "file": "packages/integrations/src/media-providers/dispatch/providers/aihubmix-shared.ts",
+    "file": "packages/integrations/src/custom-credentials/credential-recovery.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/media-providers/dispatch/image-batch.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/integrations/src/media-providers/dispatch/providers/aihubmix.ts",
+    "file": "packages/integrations/src/media-providers/dispatch/operation-runtime.ts",
     "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/integrations/src/media-providers/dispatch/provider-error.ts",
+    "rule": "no-generic-failure-text",
     "value": 1
   },
   {
     "file": "packages/integrations/src/media-providers/dispatch/ssrf-guard.ts",
     "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/integrations/src/media-providers/staging.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/integrations/src/media-providers/staging.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/react/site-key/hooks/use-site-key.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/react/webhooks/hooks/use-integrations.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/integrations/src/saved-requests/execute.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/integrations/src/saved-requests/projection.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/saved-requests/projection.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/saved-requests/validation.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/integrations/src/saved-requests/validation.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/web-screenshot/capture-retention.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/integrations/src/webhooks/text-notification.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/integrations/src/webhooks/worker.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/mcp/src/agent-install/install.ts",
@@ -1550,22 +4075,42 @@
     "value": 1
   },
   {
+    "file": "packages/mcp/src/bin/door.adapter.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/bin/serve.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/bin/serve.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/mcp/src/core/config-shared.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
     "file": "packages/mcp/src/core/config.ts",
-    "rule": "catch-reads-error",
-    "value": 2
+    "rule": "fallback-observes-error",
+    "value": 1
   },
   {
     "file": "packages/mcp/src/core/opencode/config.ts",
-    "rule": "catch-reads-error",
+    "rule": "fallback-observes-error",
     "value": 1
   },
   {
     "file": "packages/mcp/src/core/tokens.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/external/tool-registrations.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1600,7 +4145,32 @@
     "value": 1
   },
   {
+    "file": "packages/mcp/src/federation/frozen-grants.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
     "file": "packages/mcp/src/federation/hosted/connection-gate.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/federation/hosted/connection-gate.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/federation/hosted/probe-stdio.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/mcp/src/federation/hosted/probe.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/federation/hosted/store-config.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1635,8 +4205,18 @@
     "value": 1
   },
   {
+    "file": "packages/mcp/src/federation/idle-session.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/mcp/src/federation/reload.ts",
     "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/federation/roster-change.ts",
+    "rule": "fallback-observes-error",
     "value": 1
   },
   {
@@ -1655,17 +4235,47 @@
     "value": 1
   },
   {
+    "file": "packages/mcp/src/react/external-mcp/hooks/external-mcp-source-actions.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/mcp/src/server/adapters/mcp-http-handler.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/server/adapters/mcp-http-handler.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/mcp/src/server/command-surface-snapshot.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/mcp/src/server/command-surface.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/mcp/src/server/http-tool-server.adapter.ts",
     "rule": "catch-reads-error",
     "value": 4
   },
   {
     "file": "packages/mcp/src/server/http-tool-server.adapter.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
+    "rule": "fallback-observes-error",
+    "value": 2
   },
   {
     "file": "packages/mcp/src/server/message-relay.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/mcp/src/server/run-tool-host.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1675,12 +4285,22 @@
     "value": 1
   },
   {
+    "file": "packages/mcp/src/server/tool-protocol.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/mcp/src/server/tool-server.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/memory/src/extraction-log.ts",
+    "file": "packages/mcp/src/server/tool-server.ts",
+    "rule": "fallback-observes-error",
+    "value": 4
+  },
+  {
+    "file": "packages/memory/src/extract-facts.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1692,7 +4312,7 @@
   {
     "file": "packages/memory/src/llm-provider.ts",
     "rule": "catch-reads-error",
-    "value": 4
+    "value": 1
   },
   {
     "file": "packages/memory/src/llm-provider.ts",
@@ -1705,12 +4325,17 @@
     "value": 1
   },
   {
-    "file": "packages/memory/src/note-store.ts",
+    "file": "packages/memory/src/log-buffer.ts",
     "rule": "catch-reads-error",
-    "value": 8
+    "value": 1
   },
   {
-    "file": "packages/memory/src/verify.ts",
+    "file": "packages/memory/src/note-store-files.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/memory/src/note-store.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1722,11 +4347,6 @@
   {
     "file": "packages/oauth/src/authorization-code.ts",
     "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/oauth/src/bounded-json.ts",
-    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -1741,6 +4361,11 @@
   },
   {
     "file": "packages/oauth/src/endpoint-safety.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/oauth/src/file-registration-cache.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -1765,657 +4390,147 @@
     "value": 1
   },
   {
+    "file": "packages/oauth/src/revocation.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/oauth/src/sealed-state.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/platform/src/asset-cache.ts",
+    "file": "packages/oauth/src/token-endpoint.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
-    "file": "packages/platform/src/child-environment.ts",
+    "file": "packages/observability/src/browser-attributes.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/platform/src/child-environment.ts",
-    "rule": "failure-text-from-catalog",
+    "file": "packages/observability/src/browser-diagnostics.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/observability/src/browser.ts",
+    "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/platform/src/fetch-with-timeout.ts",
+    "file": "packages/observability/src/client/index.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/observability/src/delivery.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/platform/src/fs/atomic-write.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/platform/src/fs/boot-identity.ts",
-    "rule": "catch-reads-error",
+    "file": "packages/observability/src/error-events.ts",
+    "rule": "no-generic-failure-text",
     "value": 1
   },
   {
-    "file": "packages/platform/src/fs/directory-sync.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/fs/directory-user-config.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/fs/durable-json.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/fs/file-lock.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/platform/src/fs/guarded-reader.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/platform/src/fs/guarded-reader.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 3
-  },
-  {
-    "file": "packages/platform/src/fs/reviewed-file.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/platform/src/mail/delivery-wrapper.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/platform/src/mail/domain-read.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/mail/feedback-setup.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/mail/resolve-mailer.ts",
-    "rule": "catch-reads-error",
-    "value": 7
-  },
-  {
-    "file": "packages/platform/src/mail/sender-domain-verification.ts",
+    "file": "packages/observability/src/fanout.ts",
     "rule": "catch-reads-error",
     "value": 5
   },
   {
-    "file": "packages/platform/src/process-probes.ts",
+    "file": "packages/observability/src/local-error.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/observability/src/log-file.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/platform/src/process.ts",
+    "file": "packages/observability/src/redacted-error.ts",
     "rule": "catch-reads-error",
     "value": 3
   },
   {
-    "file": "packages/platform/src/proxy-env.ts",
+    "file": "packages/observability/src/redaction/repo-secret-scan.node.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/platform/src/secrets/credential-sets/vault-archive.ts",
+    "file": "packages/observability/src/renderer-fault.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/platform/src/secrets/credential-token.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/secrets/legacy-owner.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/secrets/passphrase-envelope.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/secrets/passphrase-envelope.ts",
+    "file": "packages/observability/src/routes/browser-ingest.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
-    "file": "packages/platform/src/terminal.ts",
-    "rule": "catch-reads-error",
-    "value": 6
-  },
-  {
-    "file": "packages/platform/src/toolchain.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/activation.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/node/browser-provider-assets.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/node/install.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/plugins/src/host/node/loader.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/plugins/src/host/node/module-snapshot.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/node/package-files.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/node/runtime-core.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/node/source-drafts.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/provider-revision-watch.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/quarantine.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/host/tools/install.ts",
+    "file": "packages/observability/src/routes/index.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
-    "file": "packages/plugins/src/host/tools/management.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/plugins/src/host/tools/source.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/plugins/src/runtime/lower-tool-access.ts",
+    "file": "packages/observability/src/routes/respond.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/protocol/src/a2ui/json-pointer.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/protocol/src/delegated-result.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/protocol/src/errors.ts",
-    "rule": "no-generic-failure-text",
-    "value": 2
-  },
-  {
-    "file": "packages/provider-plugins/src/analytics-posthog/consent-adapter.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/provider-plugins/src/analytics-posthog/posthog.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/provider-plugins/src/observability-opentelemetry/opentelemetry.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/provider-plugins/src/observability-opentelemetry/otel-port.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/provider-plugins/src/observability-sentry/sentry.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/provider-plugins/src/payments-stripe/http.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/provider-plugins/src/telemetry-reporter.ts",
+    "file": "packages/observability/src/runaway/warnings.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/sandbox/src/node-worker.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/search/src/indexer-write.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/search/src/service.ts",
+    "file": "packages/observability/src/safe-error-summary.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/search/src/testkit/conformance.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/server/src/builtin-features.ts",
+    "file": "packages/observability/src/server/export/index.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/server/src/create-local-node-daemon.ts",
+    "file": "packages/observability/src/server/export/pipeline.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/server/src/kernel-base.ts",
+    "file": "packages/observability/src/server/export/port.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/sidecar/src/json-file.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/sidecar/src/port.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/sidecar/src/supervision/supervisor-node.ts",
+    "file": "packages/observability/src/server/index.ts",
     "rule": "catch-reads-error",
     "value": 5
   },
   {
-    "file": "packages/sidecar/src/supervision/supervisor.ts",
+    "file": "packages/observability/src/server/runaway.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/observability/src/server/self-test.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/ui-kit/src/react/confirm/ConfirmDialog.hooks.ts",
+    "file": "packages/observability/src/server/startup-steps.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/observability/src/server/warnings.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/about/react/components/AboutTab.tsx",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/browser-chrome/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/charts/browser.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/command-palette/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/execution/react/hooks/use-execution-credential.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/canvas/src/html-editor/react/hooks/useInteractiveHtmlEditor.ts",
-    "rule": "catch-reads-error",
-    "value": 5
-  },
-  {
-    "file": "packages/ui/src/features/integrations/react/hooks/useCodexInstallToggle.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/mcp-ui/secret-card.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/mcp-ui/sign-in-card.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/memory/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/memory/dependencies.ts",
-    "rule": "no-generic-failure-text",
-    "value": 4
-  },
-  {
-    "file": "packages/ui/src/features/memory/formatters.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/panel-kit/failure-channel.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/panel-kit/helpers/standing-draft-local-backup.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/ui/src/features/panel-kit/hooks/use-settings-slice-refresh.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/panel-kit/hooks/use-settings-slice-save.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/panel-kit/hooks/use-standing-draft-recovery.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/panel-kit/hooks/use-standing-draft-state.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/panel-kit/hooks/use-standing-draft-state.hooks.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/canvas/src/sketch-editor/rules.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/source-config-list/react/hooks/useSourceConfigList.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/viewer-shell/rules.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/react/components/ExportDiagnosticsButton.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/react/components/KitErrorBoundary.tsx",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/react/components/remixicon-font-recovery.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/react/components/TooltipLayer.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/renderers/preview-modal-shell/react/components/PreviewModalShell.tsx",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/renderers/preview-modal-shell/react/hooks/usePreviewModalShell.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/utils/copy-to-clipboard.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/ui/src/utils/markdown-scroll-sync.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/utils/notifications.ts",
-    "rule": "catch-reads-error",
-    "value": 9
-  },
-  {
-    "file": "packages/ui/src/utils/timezone.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/utils/visual-stability.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/admin/people.rules.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/react/auth/passkey-browser.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 2
-  },
-  {
-    "file": "packages/user-management/src/react/auth/TotpSettings.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/react/members/hooks/use-members.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/user-management/src/react/users/hooks/use-users-roster.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/server/hasher.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/server/login-providers.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/server/mfa/passkey-service.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/cms/src/media/site/chat-preview.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/cms/src/media/site/content-type-resolution.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/admin/src/screens/email/email-tabs-i18n.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/admin/src/screens/email/hooks/email-load.hooks.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/agentic/src/skills/site/layout.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/agentic/src/skills/site/layout.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/mail/sql/retention.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/platform/src/mail/test-send.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/mail/use-readiness.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/admin/src/react/entities/contribution.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/agent-runtime/src/opencode-log.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/artifacts/src/node/stub-guard.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/capability-providers/src/adapters/jwt-auth/index.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/chat/src/embed-widget/transports/fetch-sse.ts",
-    "rule": "catch-reads-error",
-    "value": 5
-  },
-  {
-    "file": "packages/chat/src/react/hooks/usePinnedTodos.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/cms/src/redirects/host-config/index.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/cms/src/taxonomy/content-deletion-cleanup.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/daemon/src/http/cancel-owned-runs.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/daemon/src/http/remote-run-events.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/daemon/src/legacy-data-migration.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/daemon/src/tool-recovery/analytics.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/desktop-host/src/config.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/desktop-host/src/logging.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/desktop-host/src/tauri/tauri-shell.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/desktop-host/src/tauri/tauri-sidecar.ts",
+    "file": "packages/observability/src/stall-watchdog.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -2425,47 +4540,152 @@
     "value": 2
   },
   {
-    "file": "packages/integrations/src/media-providers/staging.ts",
+    "file": "packages/observability/src/telemetry-test.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/observability/src/timing-tools.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/observability/src/tracker.ts",
     "rule": "catch-reads-error",
     "value": 3
   },
   {
-    "file": "packages/integrations/src/media-providers/staging.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/integrations/src/saved-requests/execute.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 2
-  },
-  {
-    "file": "packages/integrations/src/saved-requests/projection.ts",
+    "file": "packages/observability/src/web-evidence/bounded-body.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/integrations/src/saved-requests/projection.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/integrations/src/saved-requests/validation.ts",
+    "file": "packages/observability/src/web-evidence/lazy-browser.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
-    "file": "packages/integrations/src/saved-requests/validation.ts",
+    "file": "packages/observability/src/web-evidence/live-url.ts",
     "rule": "failure-text-from-catalog",
-    "value": 1
+    "value": 2
   },
   {
-    "file": "packages/oauth/src/file-registration-cache.ts",
+    "file": "packages/observability/src/web-evidence/playwright-runtime.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/oauth/src/revocation.ts",
+    "file": "packages/observability/src/web-evidence/public-page.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/observability/src/web-evidence/render-page.ts",
+    "rule": "catch-reads-error",
+    "value": 5
+  },
+  {
+    "file": "packages/observability/src/web-evidence/request-guard.ts",
+    "rule": "catch-reads-error",
+    "value": 5
+  },
+  {
+    "file": "packages/office/src/notes/react/useNoteSaving.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/office/src/pdf/adapters/browser.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/office/src/pdf/adapters/node.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/pdf/adapters/pdf-lib-load.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/office/src/pdf/adapters/pdf-lib.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/office/src/pdf/adapters/pdfjs-text.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/pdf/adapters/raster.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/pdf/signing/signing-async.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/pdf/signing/signing-fields.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/pdf/signing/signing.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/pdf/tools/command.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/slides/react/fullscreen.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/slides/reference-access.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/spreadsheets/sqlite-worker.adapter.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/office/src/spreadsheets/tools.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/storage/sql/artifacts.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/office/src/storage/sql/blobs.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/asset-cache-disk.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/platform/src/asset-cache.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/asset-cache.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
   },
@@ -2480,9 +4700,14 @@
     "value": 4
   },
   {
-    "file": "packages/platform/src/download.ts",
+    "file": "packages/platform/src/child-environment.ts",
     "rule": "catch-reads-error",
-    "value": 3
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/child-environment.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
   },
   {
     "file": "packages/platform/src/download-lock.ts",
@@ -2515,9 +4740,184 @@
     "value": 3
   },
   {
+    "file": "packages/platform/src/download.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/fetch-with-timeout.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
     "file": "packages/platform/src/fs.ts",
     "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/fs/atomic-write.ts",
+    "rule": "catch-reads-error",
     "value": 2
+  },
+  {
+    "file": "packages/platform/src/fs/boot-identity.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/fs/directory-delete-guard.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/fs/directory-registry.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/fs/directory-relocation.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/fs/directory-sync.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/fs/directory-user-config.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/fs/durable-json.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/fs/file-lock.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/platform/src/fs/guarded-reader.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/fs/guarded-reader.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/fs/resolve-directory-target.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/platform/src/fs/reviewed-file.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/platform/src/http/guarded/client.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/installer/download.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/platform/src/installer/index.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/installer/index.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/mail/delivery-wrapper.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/platform/src/mail/email-template-operations.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/mail/feedback-setup.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/mail/resolve-mailer.ts",
+    "rule": "catch-reads-error",
+    "value": 7
+  },
+  {
+    "file": "packages/platform/src/mail/sql/retention.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/platform/src/mail/test-send.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/mail/use-readiness.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/net/local-http-probe.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/open-browser.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/process-probes.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/platform/src/process.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/process/bounded.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/process/child-stop.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/process/supervisor.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/process/tree.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/proxy-env.ts",
+    "rule": "catch-reads-error",
+    "value": 1
   },
   {
     "file": "packages/platform/src/resource-paths.ts",
@@ -2525,12 +4925,447 @@
     "value": 1
   },
   {
+    "file": "packages/platform/src/retention/measure-tree.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/retention/runner.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
     "file": "packages/platform/src/sandbox-env.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
+    "file": "packages/platform/src/sandbox/confined.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/sandbox/guards.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/platform/src/sandbox/macos.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/platform/src/sandbox/staging-scope.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/sandbox/staging-scope.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/secrets/credential-sets/vault-archive.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/secrets/credential-token.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/secrets/legacy-owner.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/secrets/passphrase-envelope.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/secrets/passphrase-envelope.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/secrets/root-key/files.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/secrets/root-key/material.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/secrets/sealer-contract.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/platform/src/shell-bytes.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/platform/src/terminal.ts",
+    "rule": "catch-reads-error",
+    "value": 6
+  },
+  {
+    "file": "packages/platform/src/toolchain.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/activation-polling.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/activation.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/node/browser-provider-assets.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/node/discovery.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 3
+  },
+  {
+    "file": "packages/plugins/src/host/node/install.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/plugins/src/host/node/install.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/node/loader.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/plugins/src/host/node/module-snapshot.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/node/package-files.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/node/packaged-provider.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/node/publisher-change.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/node/runtime-state.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/plugins/src/host/node/source-drafts.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/node/source-drafts.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/plugins/src/host/quarantine.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/tools/install.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/host/tools/management.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/plugins/src/host/tools/source.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/react/PluginProviderSettingsDialog.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/plugins/src/runtime/lower-tool-access.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/protocol/src/a2ui/json-pointer.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/protocol/src/delegated-result.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/ai-trace-langfuse/langfuse.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/provider-plugins/src/analytics-posthog/consent-adapter.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/provider-plugins/src/analytics-posthog/posthog.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-opentelemetry/exporter.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-opentelemetry/exporter.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-opentelemetry/opentelemetry.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-opentelemetry/otel-port.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sentry/sentry.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/crash-files.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/crash-record.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/default.ts",
+    "rule": "catch-reads-error",
+    "value": 6
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/evidence-masking.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/failures.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/failures.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/failures.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/launch.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/load.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/node-database.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/resource-sampler.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/schema.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/store.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/store.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/withheld-evidence.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/withheld-schema.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/observability-sqlite-trace/write-queue.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/provider-plugins/src/payments-stripe/http.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/provider-plugins/src/telemetry-reporter.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/provider-plugins/src/xai/routes.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/provider-plugins/src/xai/routes.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/registry/src/tool-catalog-builder/declared-keywords.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/registry/src/tool-catalog/sqlite.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/registry/src/trust-certificates.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/rn-app-modules/src/settings/core/policy.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/sandbox/src/browser-worker/index.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/sandbox/src/node-worker.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/search/src/indexer-write.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/search/src/service.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/search/src/site/access.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/search/src/testkit/conformance.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/server/src/builtin-features.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/server/src/create-local-node-daemon.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/server/src/host-bootstrap.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/server/src/kernel-base.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/server/src/kernel-base.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/server/src/observability/providers.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/server/src/personal-cli-tools.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/server/src/shutdown/idle-park.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/server/src/sqlite-durability.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -2540,14 +5375,104 @@
     "value": 1
   },
   {
+    "file": "packages/sidecar/src/json-file.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/sidecar/src/json-ipc.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/sidecar/src/json-ipc.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
     "file": "packages/sidecar/src/json-ipc.ts",
     "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/sidecar/src/port.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/sidecar/src/supervision/child-orphans.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/sidecar/src/supervision/child-process-inspection.ts",
+    "rule": "fallback-observes-error",
     "value": 3
+  },
+  {
+    "file": "packages/sidecar/src/supervision/supervisor-node.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/sidecar/src/supervision/supervisor-node.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/sidecar/src/supervision/supervisor.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/sidecar/src/supervision/supervisor.ts",
+    "rule": "fallback-observes-error",
+    "value": 2
+  },
+  {
+    "file": "packages/theming/src/react/files.ts",
+    "rule": "fallback-observes-error",
+    "value": 3
+  },
+  {
+    "file": "packages/ui-kit/src/react/confirm/ConfirmDialog.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/browser/mount-recovering-renderer.tsx",
+    "rule": "fallback-observes-error",
+    "value": 1
   },
   {
     "file": "packages/ui/src/features/asset-grid/dependencies.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/browser-chrome/dependencies.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/ui/src/features/build-identity/use-build-identity.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/charts/browser.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/code-editor/index.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/command-palette/dependencies.ts",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/ui/src/features/connectors/dependencies.ts",
@@ -2560,19 +5485,69 @@
     "value": 2
   },
   {
-    "file": "packages/ui/src/features/connectors/hooks/useConnectorCatalog.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/ui/src/features/connectors/hooks/useConnectorDetail.ts",
     "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/diagrams/browser.ts",
+    "rule": "fallback-observes-error",
     "value": 1
   },
   {
     "file": "packages/ui/src/features/file-dropzone/react/hooks/useFileDropzonePreviews.ts",
     "rule": "catch-reads-error",
     "value": 6
+  },
+  {
+    "file": "packages/ui/src/features/find/find-target.ts",
+    "rule": "fallback-observes-error",
+    "value": 4
+  },
+  {
+    "file": "packages/ui/src/features/integrations/react/hooks/useCodexInstallToggle.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/live-views/live-views.ts",
+    "rule": "fallback-observes-error",
+    "value": 5
+  },
+  {
+    "file": "packages/ui/src/features/mcp-ui/secret-card.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/ui/src/features/mcp-ui/sign-in-card.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/memory/dependencies.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/ui/src/features/memory/dependencies.ts",
+    "rule": "no-generic-failure-text",
+    "value": 4
+  },
+  {
+    "file": "packages/ui/src/features/memory/formatters.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/memory/react/hooks/useMemoryConnectors.parts.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/ui/src/features/memory/react/hooks/useMemoryConnectors.parts.hooks.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 3
   },
   {
     "file": "packages/ui/src/features/memory/react/hooks/useMemoryEntries.hooks.ts",
@@ -2595,6 +5570,41 @@
     "value": 2
   },
   {
+    "file": "packages/ui/src/features/observability/white-screen.ts",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/panel-kit/failure-channel.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/panel-kit/helpers/standing-draft-local-backup.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/ui/src/features/panel-kit/hooks/use-settings-slice-refresh.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/panel-kit/hooks/use-standing-draft-recovery.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/ui/src/features/panel-kit/hooks/use-standing-draft-state.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/panel-kit/hooks/use-standing-draft-state.hooks.ts",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
     "file": "packages/ui/src/features/resource-dashboard/dependencies.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -2615,7 +5625,27 @@
     "value": 2
   },
   {
+    "file": "packages/ui/src/features/site-card/use-site-preview.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/skills/react/hooks/useSkillsTab.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/source-config-list/react/components/SourceConfigList.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/ui/src/features/tab-strip/dependencies.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/version-manager/react/hooks/useVersionManager.state.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -2625,12 +5655,57 @@
     "value": 1
   },
   {
+    "file": "packages/ui/src/features/viewer-shell/rules.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/features/zoom/use-zoom.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/ui/src/react/components/ExportDiagnosticsButton.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/react/components/KitErrorBoundary.tsx",
+    "rule": "fallback-observes-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/react/components/KitErrorBoundary.tsx",
+    "rule": "no-generic-failure-text",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/react/components/remixicon-font-recovery.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/ui/src/react/components/TooltipLayer.tsx",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
     "file": "packages/ui/src/react/hooks/useBrandFonts.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
+    "file": "packages/ui/src/react/hooks/usePersistedDisclosure.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
     "file": "packages/ui/src/react/hooks/useResizableSplitPane.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/ui/src/renderers/preview-modal-shell/react/hooks/usePreviewModalShell.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
@@ -2645,6 +5720,36 @@
     "value": 1
   },
   {
+    "file": "packages/ui/src/utils/copy-to-clipboard.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/ui/src/utils/markdown-scroll-sync.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/ui/src/utils/notifications.ts",
+    "rule": "catch-reads-error",
+    "value": 9
+  },
+  {
+    "file": "packages/ui/src/utils/timezone.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/ui/src/utils/visual-stability.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/admin-http/routes/users/create.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
     "file": "packages/user-management/src/admin/conformance/index.ts",
     "rule": "catch-reads-error",
     "value": 6
@@ -2655,23 +5760,113 @@
     "value": 1
   },
   {
+    "file": "packages/user-management/src/admin/people.rules.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/identity/api-key-secret.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/identity/delete-user-service.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/identity/tool-registrations.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/mail/status/provider-operations.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/mail/status/provider-tool-registrations.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/mail/status/tool-registrations.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/member-login/credentials.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/member-login/oidc-login.ts",
+    "rule": "catch-reads-error",
+    "value": 4
+  },
+  {
+    "file": "packages/user-management/src/member-login/unlink-identity.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/newsletter/tool-registrations.write.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/react/auth/passkey-browser.ts",
+    "rule": "failure-text-from-catalog",
+    "value": 2
+  },
+  {
+    "file": "packages/user-management/src/react/auth/TotpSettings.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/react/members/hooks/use-members.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/react/users/hooks/use-users-roster.hooks.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/server/hasher.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/server/login-providers.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/user-management/src/server/mfa/passkey-service.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
     "file": "packages/vibecoding/src/core/history.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/vibecoding/src/node/project.ts",
+    "file": "packages/vibecoding/src/node/native-evidence.ts",
     "rule": "catch-reads-error",
     "value": 1
+  },
+  {
+    "file": "packages/vibecoding/src/node/project.ts",
+    "rule": "catch-reads-error",
+    "value": 2
   },
   {
     "file": "packages/vibecoding/src/node/project.ts",
     "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/react/components/VibecodingWorkbench.tsx",
-    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -2680,12 +5875,27 @@
     "value": 1
   },
   {
-    "file": "packages/admin/src/forms/conformance/forms-api.conformance.ts",
+    "file": "packages/voice/src/macos/mac-on-device-transcriber.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
   {
-    "file": "packages/admin/src/redirects/conformance/redirects-api.conformance.ts",
+    "file": "packages/voice/src/macos/native-mac-transcriber.ts",
+    "rule": "catch-reads-error",
+    "value": 1
+  },
+  {
+    "file": "packages/voice/src/providers/deepgram.ts",
+    "rule": "catch-reads-error",
+    "value": 2
+  },
+  {
+    "file": "packages/voice/src/providers/openai.ts",
+    "rule": "catch-reads-error",
+    "value": 3
+  },
+  {
+    "file": "packages/voice/src/whisper/index.ts",
     "rule": "catch-reads-error",
     "value": 1
   }

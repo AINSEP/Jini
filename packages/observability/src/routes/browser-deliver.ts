@@ -2,7 +2,7 @@
  * work, with names and attributes that match a server-side tracker's, so both group together. */
 import {
   recordFinishedOperation, type AgentRunStatus, type ErrorOrigin, type FinishedOperation, type ObservabilityPort,
-  type OperationAttributes,
+  type OperationAttributes, type readTestRunHeaders,
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import { rebuiltError } from '../browser-error.js';
@@ -15,6 +15,7 @@ export interface BrowserDeliveryPorts {
   readonly signals?: ObservabilitySignalSink | undefined;
   readonly errorOrigin: ErrorOrigin;
   readonly now: () => number;
+  readonly testRun?: ReturnType<typeof readTestRunHeaders>;
 }
 
 /** The IDs of one stored browser error. `errorId` is the incident ID the port was given. */
@@ -112,17 +113,23 @@ function deliverUntimed({ observability: port }: BrowserDeliveryPorts, event: Ti
 function deliverTimed(ports: BrowserDeliveryPorts, event: TimedBrowserEvent & { timing?: BrowserTiming }): void {
   // Calling a tracker's start and end here would time the delivery, not the work the page measured.
   if (!event.timing) return deliverUntimed(ports, event);
-  recordFinishedOperation({ port: ports.observability, operation: { ...work(event), ...event.timing } });
+  // The per-test transport supplies the owner for every measured browser operation.
+  const testParent = traceparentOf(ports.testRun?.traceparent);
+  recordFinishedOperation({ port: ports.observability, operation: { ...work(event), ...event.timing, ...testParent } });
 }
 
-async function deliverError({ observability, errorOrigin }: BrowserDeliveryPorts, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
+async function deliverError({ observability, errorOrigin, testRun }: BrowserDeliveryPorts, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
   const { operation, attributes, level, incidentId } = event.context;
   const errorId = incidentId ?? newErrorId();
-  const saved = event.error.causesCut ? { ...attributes, 'error.causes_cut': 'true' } : attributes;
+  const activity = Object.fromEntries((event.activity ?? []).map(({ kind, label, ageMs }, index) => [
+    `activity.${index + 1}`, `${kind} ${label} (${ageMs} ms before)`,
+  ]));
+  const saved = { ...attributes, ...activity, ...(event.error.causesCut ? { 'error.causes_cut': 'true' } : {}) };
   // A page can send any ID, so its report never replaces what is already saved under one.
   const admitted = await observability.reportError({
     error: rebuiltError(event.error),
-    context: { operation, attributes: saved, incidentId: errorId, keepExisting: true, origin: errorOrigin, ...(level === undefined ? {} : { level }) },
+    context: { operation, attributes: saved, incidentId: errorId, keepExisting: true, origin: errorOrigin,
+      ...(testRun === undefined ? {} : { trace: testRun.trace }), ...(level === undefined ? {} : { level }) },
   });
   // A refused report was not stored, so there is no incident to hand back.
   return admitted === false ? undefined : { ingressId: globalThis.crypto.randomUUID(), errorId };

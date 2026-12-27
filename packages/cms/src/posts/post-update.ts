@@ -45,6 +45,7 @@ export interface UpdatePostInput {
   publishAt?: string | null;
   /** Same tri-state as {@link UpdatePostInput.publishAt}, for {@link PostRecord.featuredMediaId}. */
   featuredMediaId?: string | null;
+  featured?: boolean;
   /** Omit to keep the stored credit; null or an empty string clears it. */
   author?: string | null;
   /** Omit to keep the stored toggle; false explicitly hides the byline. */
@@ -183,7 +184,7 @@ function buildUpdatedPost(
       featuredMediaId: input.featuredMediaId === undefined ? existing.featuredMediaId : normalizeFeaturedMediaId({ value: input.featuredMediaId }),
     }),
     ...(input.author !== undefined ? { author: normalizePostAuthor({ author: input.author }) } : {}),
-    ...withoutUndefined({ source: { showAuthor: normalizeShowPostAuthor({ showAuthor: input.showAuthor }) } }),
+    ...withoutUndefined({ source: { featured: input.featured, showAuthor: normalizeShowPostAuthor({ showAuthor: input.showAuthor }) } }),
     title: fields.title,
     slug: fields.slug,
     // SPEC-047/ADR-056 CIC-3 — forced explicitly rather than left to `...carriedOver`, for the same
@@ -272,6 +273,7 @@ export async function updatePost(
   normalizeFeaturedMediaId({ value: input.featuredMediaId });
   normalizePostAuthor({ author: input.author });
   normalizeShowPostAuthor({ showAuthor: input.showAuthor });
+  assertOptionalBoolean({ value: input.featured, name: "featured" });
   if (await followsTitleSlug({ repo: deps.repo, input, existing, title })) {
     slug = (await availablePostSlug({ repo: deps.repo, workspaceId: input.workspaceId, title, kind: existing.kind, selfId: existing.id, reservedSegments: deps.reservedSegments })).slug;
   }

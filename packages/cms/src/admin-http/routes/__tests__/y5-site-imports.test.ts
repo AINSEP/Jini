@@ -13,7 +13,7 @@ class HistoryUnavailable extends Error {
 
 function fixture() {
   const mounted = new Map<string, Parameters<Parameters<typeof registerSiteImportRoutes>[0]["mount"]>[0]["handle"]>();
-  const backend = { get: vi.fn(), upload: vi.fn(), completeOwner: vi.fn(), importBackup: vi.fn(), listPage: vi.fn() };
+  const backend = { get: vi.fn(), upload: vi.fn(), completeOwner: vi.fn(), importBackup: vi.fn(), listPage: vi.fn(), stageCopyUpdate: vi.fn() };
   const backendBinding = vi.fn((): typeof backend | undefined => backend);
   const mapHistoryError = vi.fn((_error: unknown) => {});
   const deadlineHandle = { unref: vi.fn() };
@@ -33,6 +33,29 @@ function fixture() {
   };
   return { mounted, request, backend, backendBinding, parseInput: vi.mocked(config.parseInput), mapHistoryError, deadline, deadlineHandle, cancelDeadline };
 }
+
+it("stages a site copy update only after the session, origin and publish permission checks", async () => {
+  const f = fixture();
+  const post = f.mounted.get("post /api/admin/v1/workspaces/:workspaceId/site-imports/:importId/update")!;
+  await post(f.request);
+  expect(f.request.authorize).not.toHaveBeenCalled();
+  f.request.requireSession.mockReturnValue(true);
+  f.request.authorize.mockResolvedValue(true);
+  f.request.origin.mockReturnValueOnce("https://other.example");
+  await post(f.request);
+  expect(f.request.json).toHaveBeenLastCalledWith({ code: "FORBIDDEN", message: "same origin required" }, 403);
+  f.request.authorize.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await post(f.request);
+  expect(f.backend.stageCopyUpdate).not.toHaveBeenCalled();
+  const staged = { bundleId: "bundle-update", expiresAt: "2026-01-01T00:00:00Z" };
+  f.backend.stageCopyUpdate.mockResolvedValue(staged);
+  await post(f.request);
+  expect(f.request.authorize).toHaveBeenLastCalledWith({ principalId: "owner", workspaceId: "ws", permission: "publish_content.apply", entityType: "publish-content" });
+  expect(f.backend.stageCopyUpdate).toHaveBeenCalledExactlyOnceWith(
+    { principalId: "owner", workspaceId: "ws", importId: "import" }, { signal: expect.any(AbortSignal) },
+  );
+  expect(f.request.json).toHaveBeenLastCalledWith(staged, 201);
+});
 
 describe("site import admission and lifetime", () => {
   it("releases an interrupted upload on close so the next authorized request can acquire the lane", () => {

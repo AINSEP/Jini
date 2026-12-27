@@ -41,7 +41,7 @@ const kitMembers = {
     Button: 'component', IconButton: 'component', TextField: 'component', TextArea: 'component',
     Select: 'component', Switch: 'component', Dialog: 'component', ConfirmDialog: 'component', Tabs: 'component',
     Menu: 'component', Notice: 'component', Spinner: 'component', Badge: 'component', InfoTip: 'component',
-    Lightbox: 'component', WidgetSelect: 'component', TabBar: 'component', HtmlEditor: 'component',
+    Lightbox: 'component', WidgetSelect: 'component', TabBar: 'component', HtmlEditor: { optional: 'component' },
     ErrorNotice: 'component', Icon: 'component', RemixIcon: 'component', Toast: 'component',
     I18nProvider: 'component', SettingsDialogShell: 'component', CodeWithLines: 'component', CodeWrapToggle: 'component',
     PreviewModalShell: 'component', SecretInput: 'component', SeeMore: 'component', SearchableModelSelect: 'component',
@@ -272,4 +272,31 @@ export function scopeAdminKit(kit: AdminKit, components: Partial<AdminKit['compo
   throwForIssues(issues);
   const scoped = withOverrides(kit.components as unknown as Record<string, unknown>, components);
   return withOverrides(kit as unknown as Record<string, unknown>, { components: scoped }) as unknown as AdminKit;
+}
+
+function inspectScreenSection({ value, section, names, issues }: {
+  value: unknown; section: string; names: readonly string[]; issues: AdminKitIssue[];
+}): void {
+  const schema = (kitMembers as Members)[section];
+  // Screen declarations name immediate members of a kit section.
+  if (typeof schema !== 'object' || !('members' in schema)) throw new Error(`Unknown kit section ${section}`);
+  const binding = { value };
+  const provided = isNonArrayRecord(binding) ? binding.value : undefined;
+  for (const name of names) {
+    const member = schema.members[name];
+    // A new declaration must have a matching validation rule.
+    if (!member) throw new Error(`Unknown kit member ${section}.${name}`);
+    inspectMember(provided?.[name], member, `${section}.${name}`, issues);
+  }
+}
+
+/** Validate only the declared bindings and list missing leaves even when a section is absent. */
+export function validateScreenKit(input: unknown, requirements: Readonly<Record<string, readonly string[]>>): readonly AdminKitIssue[] {
+  const root = { value: input };
+  const kit = isNonArrayRecord(root) ? root.value : undefined;
+  const issues: AdminKitIssue[] = [];
+  for (const [section, names] of Object.entries(requirements)) {
+    inspectScreenSection({ value: kit?.[section], section, names, issues });
+  }
+  return issues;
 }

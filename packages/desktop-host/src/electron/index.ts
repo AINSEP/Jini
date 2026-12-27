@@ -22,3 +22,5 @@ export * from './testing.js';
 export * from '../core/ipc-boundary.js';
 
 export { startElectronLocalCrashCapture } from './local-crash-capture.js';
+
+export type { ElectronProcessCrashOptions } from './process-crashes.js';

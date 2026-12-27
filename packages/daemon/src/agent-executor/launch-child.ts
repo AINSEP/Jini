@@ -89,7 +89,7 @@ export async function confirmChildSpawned({ input, deps }: { readonly input: { r
   } catch (err) {
     await deps.releaseStagedResources();
     await deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: failed to spawn agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: failed to spawn agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -114,7 +114,7 @@ async function failWarmLaunch({ scope, staged, error }: {
     await scope.lifecycle.finish({ runId: input.runId, status: 'cancelled', code: null, signal: null, resumable: false });
     return;
   }
-  return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED',
+  return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: error,
     message: error instanceof LiveChatLaunchError ? `${error.message} (${error.code})`
       : `The agent could not keep this chat open with the requested tool permissions: ${error instanceof Error ? error.message : String(error)}. Check the agent CLI and send your message again. (LIVE_CHAT_LAUNCH_FAILED)` });
 }
@@ -262,7 +262,7 @@ async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
   if (spawnResult.kind === 'error') {
     await releaseStagedResources();
     await scope.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: spawn threw synchronously for agent "${def.id}": ${errorMessageOf({ error: spawnResult.error })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: spawnResult.error, message: `AgentExecutor: spawn threw synchronously for agent "${def.id}": ${errorMessageOf({ error: spawnResult.error })}` },
     );
     return;
   }

@@ -35,6 +35,8 @@ const es = {
   'Duplicate {title}': 'Duplicar {title}',
   'Move {title} to Trash': 'Mover {title} a la papelera',
   'Restore {title}': 'Restaurar {title}',
+  'Folders': 'Carpetas', 'Add': 'Añadir', 'Close file': 'Cerrar archivo',
+  'Import files': 'Importar archivos', 'Files could not be imported.': 'No se pudieron importar los archivos.',
   'Import file': 'Importar archivo', 'Choose a Word, Markdown or text file': 'Elige un archivo de Word, Markdown o texto',
   'The Office file command failed.': 'No se pudo completar la operación con el archivo.',
 };

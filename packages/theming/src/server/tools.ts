@@ -7,6 +7,10 @@ const empty = { type: 'object', additionalProperties: false } as const;
 const string = { type: 'string' } as const;
 const settings = { ...empty, properties: { theme: string, mode: { enum: ['light', 'dark', 'system'] },
   font: string, rememberThemeOverrides: { type: 'boolean' }, resetThemeOverrides: { type: 'boolean' }, accent: { type: ['string', 'null'] } } } as const;
+const tokenPatch = { ...empty, required: ['themeId', 'tokens'], properties: {
+  themeId: string, mode: { enum: ['light', 'dark'] },
+  tokens: { oneOf: [{ type: 'object', additionalProperties: { type: ['string', 'null'] } }, { type: 'null' }] },
+}, if: { properties: { tokens: { type: 'object' } } }, then: { required: ['mode'] }, else: { not: { required: ['mode'] } } } as const;
 const importInput = { ...empty, properties: { name: string, css: string, package: {
   ...empty, required: ['manifest', 'css'], properties: {
     manifest: { type: 'object' }, css: string, fonts: { type: 'object', additionalProperties: string },
@@ -31,10 +35,10 @@ function appearanceSettingsTools(appearance: AppearanceService): ToolDefinition[
       purpose: 'Read current appearance settings and list available themes.',
       description:
         'Read appearance settings and list available themes.\n' +
-        'Use when: You need the active theme, color mode, font or accent color, or the list of built-in and imported theme IDs before changing or exporting appearance.\n' +
+        'Use when: You need the active theme, color mode, font or accent color, or saved token overrides, or the list of built-in and imported theme IDs before changing or exporting appearance.\n' +
         'Don\'t use when: You want to change theme, mode, font or accent — use appearance.set instead. To export the active theme\'s CSS and fonts, use appearance.export; to add a new theme, use appearance.import.\n' +
         'Arguments: None. Pass {} or omit input.\n' +
-        'Returns: AppearanceState ({ theme, mode, font, accent, imported, themes }), where themes lists each built-in and imported theme card (id, name, builtIn, optional description and preview).\n' +
+        'Returns: AppearanceState ({ theme, mode, font, accent, imported, themes, tokenOverrides }), where themes lists each built-in and imported theme card (id, name, builtIn, optional description and preview).\n' +
         'Side effects: None — read-only; reads stored appearance settings without modifying files.\n' +
         'Fails when: The underlying appearance store fails to read settings (the store error propagates).',
       metadata: {
@@ -53,7 +57,7 @@ function appearanceSettingsTools(appearance: AppearanceService): ToolDefinition[
         'Set theme, color mode, font or accent. Set rememberThemeOverrides to toggle separate font and accent overrides, or resetThemeOverrides to reset them for the selected theme.\n' +
         'Use when: The user wants to switch themes, change between light/dark/system mode, pick an allowed font, set or reset the accent color, or manage per-theme overrides.\n' +
         'Don\'t use when: You need to see available theme IDs first — use appearance.get instead. To install new CSS or a theme package, use appearance.import; to download the active theme, use appearance.export.\n' +
-        'Arguments: Optional theme (a built-in or imported theme id from appearance.get), mode (light, dark or system), font (theme or an allowed host font choice id) and accent (hex color such as #c6de4a, or null to reset). rememberThemeOverrides (boolean) controls whether font and accent follow the theme. resetThemeOverrides (true) restores both theme defaults; omit font and accent when resetting.\n' +
+        'Arguments: Optional theme (a built-in or imported theme id from appearance.get), mode (light, dark or system), font (theme or an allowed host font choice id) and accent (hex color such as #c6de4a, or null to reset). rememberThemeOverrides (boolean) controls whether font and accent follow the theme. resetThemeOverrides (true) restores both theme defaults; omit font and accent when resetting. For a token patch, send only themeId, mode (light or dark), and tokens (CSS values keyed by --token; use null for a token to reset it). To clear both modes, send only themeId and tokens: null.\n' +
         'Returns: Updated AppearanceState ({ theme, mode, font, accent, imported, themes }).\n' +
         'Side effects: Persists the updated install-local appearance settings to appearance.json. Does not import or delete themes.\n' +
         'Fails when: Throws ToolInputError with code package-invalid (input is not an object), theme-not-found (unknown theme id), mode-invalid (mode not light/dark/system), font-not-available (disallowed font id) or accent-invalid (invalid hex color); aborts or storage write errors propagate.',
@@ -63,7 +67,7 @@ function appearanceSettingsTools(appearance: AppearanceService): ToolDefinition[
           queries: ['Switch the app to dark mode.', 'Change the accent color to blue or reset it.'],
         },
       },
-      readOnly: false, sideEffects: 'mutates-durable-state', inputSchema: settings,
+      readOnly: false, sideEffects: 'mutates-durable-state', inputSchema: { oneOf: [settings, tokenPatch] },
     },
       handler: ctx => appearance.set(appearanceInput(ctx.input), { signal: ctx.signal }) },
   ];

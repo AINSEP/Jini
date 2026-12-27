@@ -1,6 +1,6 @@
 import { topicMatches } from "../topic-matches.js";
 import type { AssertVersionedWritePort } from "@jini-ai/core/optimistic-concurrency";
-import type { Insertable, Kysely, Selectable } from "kysely";
+import type { ExpressionBuilder, Insertable, Kysely, Selectable } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { CREATOR_KINDS, type CreatorKind } from "@jini-ai/core/primitives";
 
@@ -371,6 +371,31 @@ export class SqlWebhookDeliveryRepo implements WebhookDeliveryRepoPort, Delivery
         .$if(claimedAttempts !== undefined, (qb) => qb.where("attempts", "=", claimedAttempts!))
         .execute()
     );
+  }
+
+  /** Purge terminal delivery attempts for a workspace after its replay window. */
+  async purgeTerminal({ workspaceId, before, dryRun = false }: {
+    workspaceId: string; before: number; dryRun?: boolean;
+  }): Promise<number> {
+    const cutoff = new Date(before).toISOString();
+    const table = this.tables.webhookDeliveries;
+    // Repeat the predicate on the delete itself so a competing write cannot change eligibility.
+    const expired = (eb: ExpressionBuilder<Record<string, WebhookDeliveriesTable>, string>) => eb.or([
+      eb.and([eb('status', '=', 'delivered'), eb('delivered_at', '<', cutoff)]),
+      eb.and([eb('status', '=', 'dead'), eb('dead_at', '<', cutoff)]),
+    ]);
+    return this.kernel.run(async (db) => {
+      const scoped = this.table(db);
+      // Measurements use only terminal rows with a known finish time, just like the sweep.
+      if (dryRun) {
+        const count = await scoped.selectFrom(table).select(eb => eb.fn.countAll().as('count'))
+          .where('workspace_id', '=', workspaceId).where(expired).executeTakeFirstOrThrow();
+        return Number(count.count);
+      }
+      const deleted = await scoped.deleteFrom(table).where('workspace_id', '=', workspaceId)
+        .where(expired).executeTakeFirst();
+      return Number(deleted.numDeletedRows);
+    });
   }
 
   async findById(required: {

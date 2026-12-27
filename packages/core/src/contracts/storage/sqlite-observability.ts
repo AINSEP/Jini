@@ -1,6 +1,6 @@
 import type { DbQueryTrackingOutcome, ObservabilityPort } from '../observability.js';
 import { runInTracker, settleTracker, startTrackedLifecycle } from '../../errors/idioms.js';
-import { sqliteQueryLabel, type SqliteQueryLabel } from './sqlite-query-label.js';
+import { sqliteObservedQueryLabel, type SqliteQueryLabel } from './sqlite-query-label.js';
 import type { SqliteDb, SqliteSyncTransaction } from './sqlite.js';
 
 // Registered globally: two installed copies of this package must still recognise each other's wrapper.
@@ -134,7 +134,7 @@ export function observeNativeSqlite(
     get(target, property) {
       if (property === OBSERVED_SQLITE) return true;
       if (property === 'prepare') return (source: string) => {
-        const label = sqliteQueryLabel({ source, tables });
+        const label = sqliteObservedQueryLabel({ source, tables });
         const statement = target.prepare(source);
         return observedStatement({ statement, label, observe: observeStatement, observeRows });
       };

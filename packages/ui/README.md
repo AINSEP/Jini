@@ -593,3 +593,10 @@ separate from general tool dispatch.
 The [confirmation host fixture](src/react/mcp-ui/__tests__/confirmation-host.fixture.tsx)
 shows the resource, isolated sandbox binding, and one-time answer handler together. It uses an
 in-memory exchange for the test.
+
+### Loading Settings translations
+
+Pass `settingsDialogFallback` as `I18nProvider.dictionaries` and
+`settingsDialogLoaders` as `I18nProvider.dictionaryLoaders` to load English and
+the selected Settings language. Locale changes load translations as needed.
+The provider also accepts host-supplied loaders indexed by locale.

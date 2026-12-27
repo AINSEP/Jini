@@ -4,7 +4,7 @@ import { observed, orFallback } from '@jini-ai/core/errors/idioms';
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { pickDefined } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isTerminalRunState } from '@jini-ai/protocol';
-import type { AgentExecutor } from '../agent-executor/index.js';
+import { AgentExecutorError, type AgentExecutor } from '../agent-executor/index.js';
 import type { RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import { assistantHostError, type AssistantHostRequired, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';
@@ -149,7 +149,9 @@ async function recoverStart<Scope>(
   _optional: Pad = {},
 ): Promise<string> {
   revokeRun({ state, run });
-  const requestId = recordFailureReference({ error, step: 'Start assistant turn', operation: 'assistant-host.start' }, { reporter });
+  // A pre-spawn rejection can already carry the incident published on the run stream.
+  const recorded = error instanceof AgentExecutorError ? error.requestId : undefined;
+  const requestId = recorded ?? recordFailureReference({ error, step: 'Start assistant turn', operation: 'assistant-host.start' }, { reporter });
   const { lifecycle } = state;
   const runId = run.id;
   const settled = await orFallback({ step: 'Read failed assistant turn status', fallback: false, work: async () => {

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { ALLOW_FILE } from './allowlist.js';
 import { baselineFindings, isTestFile, manifestFindings, reviewedSourceFindings, signalFindings, sourceFinding, type Finding } from './findings.js';
-import { GUARD_FILE, parseGuardPolicy } from './guard-policy.js';
+import { GUARD_FILE, parseGuardPolicy, type GuardPolicy } from './guard-policy.js';
 import { actualImports } from './imports.js';
 import type { CapabilityMatcher } from './index.js';
 import { GAP_FILE, newAllowEntries, newGapEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
@@ -51,6 +51,22 @@ function changedFindings({ path, before, after, added }: Change, matcher: Capabi
   ];
 }
 
+function sourceLines(text: string): number {
+  return text.split(/\r?\n/).filter(line => line.trim() !== '').length;
+}
+
+function copyGrowth({ path, before, after }: Change, policy: GuardPolicy): Finding[] {
+  // Tests can still grow to cover behavior while the implementation is being replaced.
+  if (!policy.freezeCopies || !SOURCE.test(path) || isTestFile(path)) return [];
+  const copied = policy.copies.some(entry => {
+    const scope = entry.replace(/\/$/, '');
+    return path === scope || path.startsWith(`${scope}/`);
+  });
+  // A separate check for each file keeps shrinkage in one copy from funding growth in another.
+  if (!copied || sourceLines(after) <= sourceLines(before)) return [];
+  return [{ path, rule: 'baseline', message: `${path}: copied source grew. Use the shared implementation before adding more source here.` }];
+}
+
 function newImports({ path, before, after }: Change): string[] {
   if (!SOURCE.test(path) || isTestFile(path)) return [];
   const prior = actualImports(path, before);
@@ -70,6 +86,10 @@ function trailerFindings(root: string, base: string, changes: Change[]): Finding
     .map(name => ({ path: 'HEAD', rule: 'trailer', message: `Jini-Check: ${name} needs an added import in the PR diff` }));
 }
 
+function changesFrozenScope(base: GuardPolicy, head: GuardPolicy): boolean {
+  return base.freezeCopies && (!head.freezeCopies || base.copies.some(path => !head.copies.includes(path)));
+}
+
 function exceptionFindings(root: string, base: string, mergeBase: string, approved: boolean): Finding[] {
   const before = (path: string) => optionalBlob(root, mergeBase, path);
   const after = (path: string) => optionalBlob(root, 'HEAD', path);
@@ -81,10 +101,11 @@ function exceptionFindings(root: string, base: string, mergeBase: string, approv
   if (approved) return [];
   const addedBaseline = headPolicy.baseline.some(path => !basePolicy.baseline.includes(path));
   const addedCopies = headPolicy.copies.some(path => !basePolicy.copies.includes(path));
+  const changedFreeze = changesFrozenScope(basePolicy, headPolicy);
   return [
     ...(addsAllow ? [requiresOwner(ALLOW_FILE)] : []),
     ...(addsGap ? [requiresOwner(GAP_FILE)] : []),
-    ...(addedBaseline || addedCopies ? [requiresOwner(GUARD_FILE)] : []),
+    ...(addedBaseline || addedCopies || changedFreeze ? [requiresOwner(GUARD_FILE)] : []),
   ];
 }
 
@@ -97,7 +118,10 @@ export function check(cwd: string, baseRef: string, matcher: CapabilityMatcher, 
   const approved = ownerApproved(events, policy.ownerIds);
   const changes = changesSince(root, mergeBase);
   const baseline = new Set([...policy.baseline, ...policy.copies]);
-  const findings = changes.flatMap(change => changedFindings(change, matcher, baseline));
+  const findings = changes.flatMap(change => [
+    ...changedFindings(change, matcher, baseline),
+    ...copyGrowth(change, policy),
+  ]);
   return [
     ...exceptionFindings(root, base, mergeBase, approved),
     ...trailerFindings(root, mergeBase, changes),

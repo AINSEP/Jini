@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createToolRegistry } from '@jini-ai/core';
 import { expect, test, vi } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
+import type { PdfPageReader } from '../src/pdf/core/pdf-page-reader.js';
 import type { DocumentLibrary, LibraryItem } from '../src/pdf/core/library-ports.js';
 import { createPdfLibrary } from '../src/pdf/core/pdf-library.js';
 import { checkAppearance, planSigningBatch, updatedDraft } from '../src/pdf/signing/signing-fields.js';
@@ -17,7 +18,7 @@ import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
 const id = '00000000-0000-4000-8000-000000000001';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-async function fixture(ports: { maxFindTextChars?: number; maxFields?: number } = {}) {
+async function fixture(ports: { maxFindTextChars?: number; maxFields?: number; pageReader?: PdfPageReader } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE library_items (id TEXT PRIMARY KEY)');
   db.prepare('INSERT INTO library_items VALUES (?)').run(id);
@@ -67,7 +68,7 @@ async function fixture(ports: { maxFindTextChars?: number; maxFields?: number } 
     },
   };
   registerPdfCommands({
-    registry, api, library, signing, canAccess: () => true, changed() {},
+    registry, api, library, signing, ...(ports.pageReader && { pageReader: ports.pageReader }), canAccess: () => true, changed() {},
     importPdfs: async () => [], exportPdf: async () => false, loadAsset: async () => new Uint8Array(),
     readPdf: async () => ({ bytes, name: 'Original.pdf' }), invokeAsUser: async () => {}, maxFindTextChars: ports.maxFindTextChars,
   });
@@ -374,6 +375,48 @@ test('a host find_text limit cuts for agents and people and says how much', asyn
   } finally { db.close(); }
 });
 
+test('PDF extraction can include OCR words with their source bounds and confidence', async () => {
+  const ocr = vi.fn<PdfPageReader['ocr']>().mockResolvedValue({
+    pages: [{ page: 1, words: [{ text: 'Total', left: 0.125, top: 0.25, right: 0.375, bottom: 0.5, confidence: 0.875 }] }],
+    skipped: [{ page: 2, reason: 'timeout' }],
+  });
+  const { db, bytes, signing, run } = await fixture({ pageReader: { ocr, image: vi.fn() } });
+  try {
+    vi.spyOn(signing, 'layout').mockResolvedValue([
+      { page: 1, text: [], lines: [] },
+      { page: 2, text: [], lines: [] },
+    ]);
+    expect((await run('pdf.find_text', { id })).output).toEqual([]);
+    expect((await run('pdf.find_text', { id, query: 'Total', includeOcr: false })).output).toEqual([]);
+    expect(ocr).not.toHaveBeenCalled();
+
+    const { output } = await run('pdf.find_text', { id, pages: [1, 2], includeOcr: true });
+    expect(ocr).toHaveBeenCalledExactlyOnceWith({ bytes, pages: [1, 2], signal: undefined });
+    expect(output).toEqual([
+      { page: 1, text: 'Total', bounds: { x: 0.125, y: 0.25, width: 0.25, height: 0.25 }, confidence: 0.875, source: 'ocr' },
+      { page: 2, text: '', bounds: { x: 0, y: 0, width: 0, height: 0 }, source: 'ocr-skipped', reason: 'timeout' },
+    ]);
+    const summary = await run('pdf.find_text', { id, pages: [1, 2], includeOcr: true, limit: 1 });
+    expect(summary.output).toEqual({ matches: output, matchCount: 1, pages: [1], noSelectableText: true });
+  } finally { db.close(); }
+});
+
 test('an unusable find_text limit is refused when commands are registered', async () => {
   await expect(fixture({ maxFindTextChars: 0 })).rejects.toThrow('maxFindTextChars must be a positive whole number');
+});
+
+test('an explicit OCR request reports unavailable scan pages without hiding selectable text', async () => {
+  const { db, signing, run } = await fixture();
+  try {
+    const bounds = { x: 0, y: 0, width: 1, height: 1 };
+    vi.spyOn(signing, 'layout').mockResolvedValue([
+      { page: 1, text: [], lines: [] },
+      { page: 2, text: [{ text: 'Total', ...bounds }], lines: [] },
+    ]);
+    const { output } = await run('pdf.find_text', { id, includeOcr: true });
+    expect(output).toEqual([
+      { page: 1, text: '', bounds: { x: 0, y: 0, width: 0, height: 0 }, source: 'ocr-skipped', reason: 'unavailable' },
+      { page: 2, text: 'Total', bounds, source: 'text' },
+    ]);
+  } finally { db.close(); }
 });

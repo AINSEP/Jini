@@ -10,6 +10,15 @@ import type { RunawayCallKind, RunawayCause } from './runaway.js';
 
 export type { ErrorOrigin };
 
+/** Anonymous product event counts in the requested time range. */
+export interface ProductUsageRow {
+  readonly name: string;
+  readonly count: number;
+  readonly firstSeenAt: number;
+  readonly lastSeenAt: number;
+  readonly sampled: boolean;
+}
+
 /** Which AI did the work. */
 export interface AiIdentity {
   /** The agent or command-line tool that ran, for example a local coding agent's id. */
@@ -28,6 +37,8 @@ export interface AiRunRow extends AiIdentity {
   readonly endedAt: number | null;
   readonly outcome: AiRunOutcome | null;
   readonly usage: AiTokenUsage | null;
+  /** Known US-dollar cost. Omitted when the host kept cost recording off. */
+  readonly costUsd?: number | null;
   readonly waitedMs: number | null;
   readonly firstReplyMs: number | null;
   /** From the run's start to its first thinking, text or tool event. Absent or `null` when unknown. */
@@ -54,6 +65,8 @@ export interface AiTotalsRow extends AiIdentity {
   /** Counts, percentiles and reasons are from the newest sample when this is true. */
   readonly sampled?: true;
   readonly usage: AiTokenUsage;
+  /** Sum of the available costs across these runs. */
+  readonly costUsd?: number | null;
   readonly retries: number | null;
   /** Runs with a first-text measurement. Absent on older readers. */
   readonly firstReplySamples?: number;
@@ -270,6 +283,8 @@ export interface PagePaintTotalsRow {
 /** One crash, however many copies of it were saved. The error's own facts are `null` or empty for a
  * crash whose handler never ran, such as a killed process. */
 export interface ProcessCrashRow extends ProcessCrashSignal {
+  /** From the associated launch, when the trace could identify its computer model. */
+  readonly computerModel?: string | null;
   readonly errorType: string | null;
   readonly errorCode: string | null;
   /** Innermost first, a bounded number of them. */

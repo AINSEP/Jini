@@ -423,6 +423,7 @@ const CODEX_USAGE_FIELDS: UsageFields = [
   ['output_tokens', 'output_tokens'],
   ['reasoning_output_tokens', 'thought_tokens'],
   ['cached_input_tokens', 'cached_read_tokens'],
+  ['total_tokens', 'total_tokens'],
 ];
 
 function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {

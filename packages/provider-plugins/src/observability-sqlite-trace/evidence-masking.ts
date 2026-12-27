@@ -8,7 +8,7 @@ import type { Statement } from './statements.js';
 // paints and process samples lack a trace link. Fixed state labels and the protected join keys
 // remain usable.
 export const TEXT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  spans: ['kind', 'name', 'outcome', 'attributes', 'error_type', 'error_message'],
+  spans: ['kind', 'name', 'outcome', 'attributes', 'error_type', 'error_message', 'test_run_name'],
   errors: ['operation', 'label', 'level', 'code', 'message', 'stack', 'details', 'attributes', 'diagnostic_message'],
   runs: ['agent_id', 'provider', 'model', 'input_text', 'error_message', 'diagnostic_message', 'error_code', 'tags'],
   turns: ['model', 'input_text', 'output_text', 'reasoning_text', 'error_message', 'diagnostic_message', 'error_code', 'stop_reason', 'cost_source'],
@@ -29,7 +29,7 @@ export type EvidenceRule = readonly string[] | null | undefined;
 export function blankEvidence(column: string): string | null {
   if (column === 'tags' || column === 'locations') return '[]';
   if (column === 'attributes') return '{}';
-  if (TOOL_LINKS.has(column)) return null;
+  if (TOOL_LINKS.has(column) || column === 'test_run_name') return null;
   return '';
 }
 

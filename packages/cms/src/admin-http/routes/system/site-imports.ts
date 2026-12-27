@@ -220,10 +220,14 @@ export function answerSiteImportFailure({ error: caught, step, request, required
   request.failure(error, importIncident({ step }));
 }
 
+interface SiteCopyUpdateBackend {
+  stageCopyUpdate?(required: { workspaceId: string; principalId: string; importId: string }, optional: { signal: AbortSignal }): Promise<{ bundleId: string; expiresAt: string }>;
+}
+
 export function registerSiteImportRoutes(required: {
   workspaceId: string;
   mount(required: { method: "get" | "post"; path: string; handle: (request: SiteImportRequestFacts) => Promise<void> }): void;
-  backend: () => (Parameters<typeof importSiteBackup>[0]["backend"] & { get: (required: { principalId: string; importId: string }) => SiteImportView } & NonNullable<ReturnType<Parameters<typeof completeSiteImportOwner>[0]["backend"]>> & SiteImportListRouteDeps & { upload(required: { principalId: string; archive: Uint8Array }): Promise<unknown> }) | undefined;
+  backend: () => (Parameters<typeof importSiteBackup>[0]["backend"] & { get: (required: { principalId: string; importId: string }) => SiteImportView } & NonNullable<ReturnType<Parameters<typeof completeSiteImportOwner>[0]["backend"]>> & SiteImportListRouteDeps & SiteCopyUpdateBackend & { upload(required: { principalId: string; archive: Uint8Array }): Promise<unknown> }) | undefined;
   parseInput: Parameters<typeof importSiteBackup>[0]["parseInput"];
   refusal: Parameters<typeof completeSiteImportOwner>[0]["refusal"];
   mapHistoryError: (error: unknown) => void;
@@ -238,6 +242,7 @@ export function registerSiteImportRoutes(required: {
   registerListAndImportRoutes(required);
   registerUploadRoute(required, lane);
   registerOwnerRoutes(required);
+  registerCopyUpdateRoute(required);
 }
 
 /** Common headers, workspace match, authorization and backend-availability gate; returns the backend or `false` after answering. */
@@ -330,12 +335,44 @@ function registerOwnerRoutes(required: Parameters<typeof registerSiteImportRoute
   } });
 }
 
+const copyUpdateStep = "Site update preparation";
+
+/** A signed-in operator stages the verified archive for the workspace in the URL. Normal publish
+ * planning, conflict review and confirmation operate on the returned bundle ID. */
+function registerCopyUpdateRoute(required: Parameters<typeof registerSiteImportRoutes>[0]): void {
+  required.mount({ method: "post", path: siteImportListRouteSpec.path + "/:importId/update", handle: async request => {
+    try {
+      if (!request.requireSession({ message: required.ownerSessionMessage, permission: "publish_content.apply" })) return;
+      const backend = await gateImport({ required, request, step: copyUpdateStep, permission: "system.write" });
+      if (!backend) return;
+      // Staging uses the operator's session, so its request needs the same origin as the import screen.
+      if (request.origin() !== request.protocol() + "://" + request.host()) {
+        request.json({ code: "FORBIDDEN", message: required.originRefusalMessage }, 403);
+        return;
+      }
+      const principalId = request.principalId();
+      const authorization = { principalId, workspaceId: required.workspaceId, permission: "publish_content.apply", entityType: "publish-content" };
+      if (!await request.authorize(authorization)) return;
+      // Hosts without a snapshot-to-content projection cannot stage a site update.
+      if (!backend.stageCopyUpdate) {
+        request.json({ code: "UNAVAILABLE", message: "Site copy updates are unavailable in this workspace." }, 503);
+        return;
+      }
+      const result = await backend.stageCopyUpdate({ principalId, workspaceId: required.workspaceId, importId: request.importId() }, { signal: requestSignal(request) });
+      request.json(result, 201);
+    } catch (error) {
+      answerSiteImportFailure({ required, request, error, step: copyUpdateStep });
+    }
+  } });
+}
+
 const STEPS: Readonly<Record<string, string>> = {
   "GET ": "Import history",
   "POST ": "Archive verification",
   "POST /uploads": "ZIP upload",
   "GET /:importId/owner": "Import owner setup",
   "POST /:importId/owner": "Imported site creation",
+  "POST /:importId/update": copyUpdateStep,
 };
 
 /**

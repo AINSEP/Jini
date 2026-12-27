@@ -55,6 +55,16 @@ publishes no changes: refresh an open page afterwards.
    writes return `{event}` or `{deleted:true}`, and refusals return `{error}`.
    A list also returns `skipped`, the ids of saved events that could not be read.
    Deleting an event or a series also returns its `etag` and `deletedAt`.
+   To expose display preferences, add a workspace-bound `sourcePreferences`
+   to that same context. Its `get({signal})` returns an array of
+   `{id, name, color?, visible}` including the `workspace` source.
+   `setVisible({sourceId,visible,signal})` atomically updates one source in the
+   host's preference store and returns the saved array, or `undefined` for an
+   unknown source. Use the same store for the page's initial `hiddenSources`
+   and persist changes reported via `onChange`. A host can relay a saved tool
+   change to a mounted page with `setSourceVisible`. Unset sources are visible.
+   Hosts with no preference store return `SOURCE_PREFERENCES_UNAVAILABLE` from
+   these two tools.
 2. Import `calendarSourceContribution` from `lib/event-source.mjs` and pass
    `{defineProviderContribution,store,onOmitted}` with the lifecycle owner and
    an optional safe diagnostic callback. Load that definition through the

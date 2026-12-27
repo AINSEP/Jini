@@ -32,6 +32,9 @@ export interface Page<Item, Ref = OfficeRef<'row'>> {
 export interface HistoryEntry<Snapshot = unknown> {
   readonly revision: number;
   readonly snapshot: Snapshot;
+  /** Older entries may have no reliable save time. */
+  readonly savedAt?: number;
+  readonly name?: string;
 }
 
 export interface RevisionedStore<Row, Ref = OfficeRef<'row'>> {
@@ -95,3 +98,9 @@ export interface OfficeBlobStore {
 
 export { OfficeError } from './core/errors.js';
 export type { OfficeErrorCode } from './core/errors.js';
+
+export {
+  defaultHistoryRetention, previewHistoryRetention,
+  historyRetentionNamespace, historyRetentionDefinitions, historyRetentionConfirmation,
+  type HistoryRetentionPolicy,
+} from './core/history-retention.js';

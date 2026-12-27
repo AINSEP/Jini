@@ -80,7 +80,7 @@ const SORT_COLUMNS: ReadonlyMap<TraceTimingSort, string> = new Map<TraceTimingSo
 const ATTRIBUTES = `CASE WHEN json_valid(attributes) THEN attributes ELSE '{}' END`;
 // A request's stored name holds the raw path, which would make one group per id. Group by the route.
 // Every query is stored under one name, so group them by operation and table instead.
-const SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
+export const TIMING_SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
     coalesce(json_extract(${ATTRIBUTES}, '$."http.method"') || ' ', '') || coalesce(json_extract(${ATTRIBUTES}, '$."http.route"'), '(unmatched)')
   WHEN kind = 'db.query' THEN coalesce(nullif(trim(coalesce(json_extract(${ATTRIBUTES}, '$."db.operation"'), '') || ' '
     || coalesce(json_extract(${ATTRIBUTES}, '$."db.table"'), '')), ''), name)
@@ -94,10 +94,12 @@ interface FileShape {
   indexedStarts: ReadonlySet<string>;
 }
 
-function boundedCandidates(indexedStarts: ReadonlySet<string>) {
+function boundedCandidates(indexedStarts: ReadonlySet<string>, only: string) {
   const scan = (table: TimingTable) => {
     // Old trace files lack some time indexes. Walking rowids avoids a full sort on those files.
-    const window = indexedStarts.has(table + '_by_started') ? `WHERE ${IN_WINDOW} ORDER BY started_at DESC, rowid DESC` : 'ORDER BY rowid DESC';
+    // Apply the release filter before the scan limit so unrelated releases cannot fill the sample.
+    const window = indexedStarts.has(table + '_by_started')
+      ? `WHERE ${IN_WINDOW}${only} ORDER BY started_at DESC, rowid DESC` : `WHERE 1${only} ORDER BY rowid DESC`;
     return `scan_${table}(id) AS (SELECT rowid FROM ${table} ${window} LIMIT ${MAX_SOURCE_ROWS + 1})`;
   };
   return {
@@ -126,6 +128,17 @@ function launchFilter(filter: TraceLaunchFilter, { hasLaunches }: FileShape): { 
   };
 }
 
+function timingReleaseFilter(query: TraceTimingsQuery & { commit?: string }, shape: FileShape) {
+  const launches = launchFilter(query, shape);
+  if (query.commit === undefined) return launches;
+  // Bind the commit once, for all of the timing sources and their candidate scans.
+  return {
+    cte: launches.cte + 'picked_commit(value) AS (VALUES (?)), ',
+    only: launches.only + ' AND "commit" = (SELECT value FROM picked_commit)',
+    params: [...launches.params, query.commit],
+  };
+}
+
 /** Every finished, timed piece of work in the window. A budget row marks a cut, not work, so it has no
  * duration. Binds the window's two ends first, then the launch filter's values. */
 function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, launches: { cte: string; only: string },
@@ -141,7 +154,7 @@ function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, lau
   const repeated = (path: string, single: string) => `coalesce(json_extract(${ATTRIBUTES}, '$."${path}"'), ${single})`;
   const elapsed = 'max(ended_at - started_at, 0)';
   return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}${candidates?.definitions ?? ''}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id, calls, spent) AS (
-    SELECT kind, ${SPAN_NAME}, started_at, ${elapsed}, failed, outcome, attributes, trace_id,
+    SELECT kind, ${TIMING_SPAN_NAME}, started_at, ${elapsed}, failed, outcome, attributes, trace_id,
       coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id,
       ${repeated('repeat.count', '1')}, ${repeated('repeat.total_ms', elapsed)}
       FROM spans WHERE ${selected('spans')} AND kind <> 'budget'
@@ -259,48 +272,52 @@ function timingGroups(active: boolean, sort: string) {
  * or the window held more rows than one report ranks (the newest are kept).
  * @complexity O(n log n) in SQLite over the window's rows; at most `limit` rows reach the process.
  */
-export async function readTraceTimings(source: TraceTimingSource, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
-  const { now } = source;
-  const maxSamples = Math.min(source.maxSamples ?? MAX_SAMPLES, MAX_SAMPLES);
+export function readTraceTimings(source: TraceTimingSource, query: TraceTimingsQuery = {}): Promise<TraceTimingsReport> {
+  return withTraceFile(source, (run, shape) => timingReportInSnapshot(run, shape, query, source));
+}
+
+export function timingReportInSnapshot(
+  run: Query, shape: FileShape, query: TraceTimingsQuery & { commit?: string },
+  { now, maxSamples: requestedSamples }: Pick<TraceTimingSource, 'now' | 'maxSamples'>,
+  { includeFailures = true }: { includeFailures?: boolean } = {},
+): TraceTimingsReport {
+  const maxSamples = Math.min(requestedSamples ?? MAX_SAMPLES, MAX_SAMPLES);
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_GROUPS, max: MAX_GROUPS });
   const minCount = minimumCount(query);
   const groups = timingGroups(query.activeFailures === true, sortColumn(query));
   const where = conditions(query);
   const window = windowOf(query, now);
-  const { found, failures } = await withTraceFile(source, (run, shape) => {
-    const launches = launchFilter(query, shape);
-    const candidates = boundedCandidates(shape.indexedStarts);
-    const common = samples(shape, launches, candidates);
-    const found = run(`WITH ${common}, eligible AS (SELECT * FROM samples ${where.sql}),
-    ${groups.newest} recent AS (
-      SELECT * FROM eligible ORDER BY ${SAMPLE_ORDER} LIMIT ?
-    ), ranked AS (
-      SELECT kind, name, started_at, duration, failed, calls, spent, typical,
-        sum(calls) OVER (PARTITION BY kind, name ORDER BY typical) AS position,
-        sum(calls) OVER (PARTITION BY kind, name) AS total
-      FROM (SELECT *, CASE WHEN calls = 1 THEN duration ELSE CAST(round(spent * 1.0 / calls) AS INTEGER) END AS typical
-        FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
-    ), grouped AS (
-      SELECT kind, name, sum(calls) AS total_count, sum(failed) AS failed_count,
-        ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
-        max(duration) AS max_ms, sum(spent) AS total_ms, max(started_at) AS last_seen
-      FROM ranked GROUP BY kind, name HAVING sum(calls) >= ?
-    ), groups AS (
-      SELECT grouped.*${groups.age} FROM grouped ${groups.join} ORDER BY ${groups.order} LIMIT ?
-    )
-    SELECT sampled, ${candidates.cut} AS scan_cut, groups.* FROM (SELECT count(*) AS sampled FROM recent)
-    LEFT JOIN groups ON 1 ORDER BY ${groups.order}`,
-    [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
-    const selected = found.slice(0, limit).filter(row => Number(row.failed_count) > 0)
-      .map(row => [String(row.kind), String(row.name)] as const);
-    const failures = selected.length > 0 ? readFailureFacts({
-      query: run, hasLaunches: shape.hasLaunches, window, decisions: 'settled', groups: selected,
-      params: [...window, ...launches.params, ...where.params, maxSamples],
-      seen: `${common}, settled AS (SELECT * FROM samples ${where.sql}),
-        seen AS (SELECT *, started_at AS at FROM settled ORDER BY ${SAMPLE_ORDER} LIMIT ?)`,
-    }) : undefined;
-    return { found, failures };
-  });
+  const launches = timingReleaseFilter(query, shape);
+  const candidates = boundedCandidates(shape.indexedStarts, launches.only);
+  const common = samples(shape, launches, candidates);
+  const found = run(`WITH ${common}, eligible AS (SELECT * FROM samples ${where.sql}),
+  ${groups.newest} recent AS (
+    SELECT * FROM eligible ORDER BY ${SAMPLE_ORDER} LIMIT ?
+  ), ranked AS (
+    SELECT kind, name, started_at, duration, failed, calls, spent, typical,
+      sum(calls) OVER (PARTITION BY kind, name ORDER BY typical) AS position,
+      sum(calls) OVER (PARTITION BY kind, name) AS total
+    FROM (SELECT *, CASE WHEN calls = 1 THEN duration ELSE CAST(round(spent * 1.0 / calls) AS INTEGER) END AS typical
+      FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
+  ), grouped AS (
+    SELECT kind, name, sum(calls) AS total_count, sum(failed) AS failed_count,
+      ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
+      max(duration) AS max_ms, sum(spent) AS total_ms, max(started_at) AS last_seen
+    FROM ranked GROUP BY kind, name HAVING sum(calls) >= ?
+  ), groups AS (
+    SELECT grouped.*${groups.age} FROM grouped ${groups.join} ORDER BY ${groups.order} LIMIT ?
+  )
+  SELECT sampled, ${candidates.cut} AS scan_cut, groups.* FROM (SELECT count(*) AS sampled FROM recent)
+  LEFT JOIN groups ON 1 ORDER BY ${groups.order}`,
+  [...window, ...launches.params, ...where.params, maxSamples + 1, maxSamples, minCount, limit + 1]);
+  const selected = found.slice(0, limit).filter(row => Number(row.failed_count) > 0)
+    .map(row => [String(row.kind), String(row.name)] as const);
+  const failures = includeFailures && selected.length > 0 ? readFailureFacts({
+    query: run, hasLaunches: shape.hasLaunches, window, decisions: 'settled', groups: selected,
+    params: [...window, ...launches.params, ...where.params, maxSamples],
+    seen: `${common}, settled AS (SELECT * FROM samples ${where.sql}),
+      seen AS (SELECT *, started_at AS at FROM settled ORDER BY ${SAMPLE_ORDER} LIMIT ?)`,
+  }) : undefined;
   const sampled = Number(found[0]?.sampled) > maxSamples || Number(found[0]?.scan_cut) === 1;
   return {
     // A window with no group still answers one row, which carries only the sample count.
@@ -314,7 +331,7 @@ function withFailure(row: TraceTimingRow, failures: ReadonlyMap<string, FailureF
   return failure === undefined ? row : { ...row, failure };
 }
 
-const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${SPAN_NAME} AS name, started_at,
+const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${TIMING_SPAN_NAME} AS name, started_at,
   CASE WHEN ended_at IS NULL THEN NULL ELSE max(ended_at - started_at, 0) END AS duration, failed, attributes`;
 
 function timedSpan(row: SqliteTraceRow): TimedTraceSpan {
@@ -323,6 +340,7 @@ function timedSpan(row: SqliteTraceRow): TimedTraceSpan {
     kind: String(row.kind), name: String(row.name), startedAt: Number(row.started_at),
     durationMs: row.duration === null ? null : Number(row.duration), failed: Number(row.failed) === 1,
     ...requestDatabaseWork(attributesOf(row.attributes)),
+    ...repeatCounts(attributesOf(row.attributes)),
   };
 }
 
@@ -363,6 +381,14 @@ function slowTrace(query: Query, root: SqliteTraceRow): SlowTrace {
     traceId: root.trace_id === null ? null : String(root.trace_id), span: timedSpan(root),
     children: children.slice(0, MAX_CHILDREN).map(timedSpan), childrenTruncated: children.length > MAX_CHILDREN,
   };
+}
+
+function repeatCounts(attributes: OperationAttributes): Pick<TimedTraceSpan, 'dbRepeatedShapes' | 'dbMaxQueriesPerShape'> {
+  const shapes = attributes['db.repeated_query_shape_count'];
+  const max = attributes['db.max_query_shape_count'];
+  // Older rows have neither attribute.
+  if (typeof shapes !== 'number' || typeof max !== 'number') return {};
+  return { dbRepeatedShapes: shapes, dbMaxQueriesPerShape: max };
 }
 
 function attributesOf(text: unknown): OperationAttributes {

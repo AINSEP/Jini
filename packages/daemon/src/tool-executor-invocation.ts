@@ -135,6 +135,14 @@ async function confirmCommand({ call, commandInvocation, commandScope, confirmGa
   return completedCommand(await commandInvocation.commit(key, binding, controller.signal), executionId, appendEvent);
 }
 
+function journalFailureClass(error: unknown): Error {
+  // These built-in classes describe distinct failures without reading arbitrary driver fields.
+  if (error instanceof TypeError) return new TypeError('Invalid journal operation.');
+  if (error instanceof SyntaxError) return new SyntaxError('Invalid journal encoding.');
+  if (error instanceof RangeError) return new RangeError('Journal operation exceeded a limit.');
+  return new Error('Journal operation was rejected.');
+}
+
 async function settleCommand(args: Parameters<typeof confirmCommand>[0], cleanup: () => void, failureResult: ReturnType<typeof createExecutionFailureResult>): Promise<ToolExecutionResult> {
   const { executionId } = args.call;
   try {
@@ -146,7 +154,8 @@ async function settleCommand(args: Parameters<typeof confirmCommand>[0], cleanup
       throw error;
     }
     // Storage errors can contain private transaction data. Keep it out of tool audit and reporting.
-    const err = new Error('Command journal operation failed.');
+    // Capture only the failure class from the driver.
+    const err = new Error('Command journal operation failed.', { cause: journalFailureClass(error) });
     return failureResult({ executionId, err, timedOut: false, aborted: false });
   } finally {
     cleanup();

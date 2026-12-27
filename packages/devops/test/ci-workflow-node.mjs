@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inspectWorkflow } from '../dist/ci-workflow/workflow.js';
-import deploymentRunners from '../workflow-policy/deployment-runners.json' with { type: 'json' };
 
 const file = '.github/workflows/check.yml';
 const runAfterFailure = '!cancelled()';
@@ -90,8 +89,8 @@ for (const run of ['npm publish', 'pnpm exec changeset publish', 'pnpm deploy', 
   });
 }
 
-for (const runner of deploymentRunners) {
-  test(`requires success for the packaged deploy runner ${runner}`, () => {
+for (const runner of ['site-tool', './scripts/site-tool.sh']) {
+  test(`requires success for the deploy runner ${runner}`, () => {
     for (const prefix of ['', 'npx ', 'pnpm exec ', 'npm exec ']) {
       const run = `${prefix}${runner} deploy`;
       assert.equal(fixture([lint, step(run, runAfterFailure)])[0].rule, 'release-after-failure');
@@ -99,6 +98,12 @@ for (const runner of deploymentRunners) {
     }
   });
 }
+
+test('distinguishes deployment from similarly named commands and shell output', () => {
+  assert.equal(fixture([lint, step('CI=1 site-tool deploy', runAfterFailure)])[0].rule, 'release-after-failure');
+  assert.deepEqual(fixture([lint, step('site-tool deploy-preview', runAfterFailure)]), []);
+  assert.deepEqual(fixture([lint, step('echo deploy', runAfterFailure)]), []);
+});
 
 test('requires a success gate on deploy actions that run after checks', () => {
   const deploy = `      - uses: actions/deploy-pages@v4

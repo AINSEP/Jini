@@ -171,12 +171,13 @@ export async function guardWindowsCommandLineBudget({ input, deps }: { readonly 
 export async function prepareRunCommand({ command, args, env, runId }: { command: string; args: string[]; env: NodeJS.ProcessEnv; runId: string }, {
   createInvocation, release, failBeforeSpawn,
 }: { createInvocation: ReturnType<typeof createCommandPlanner>; release: () => Promise<void>; failBeforeSpawn: FailBeforeSpawn }): Promise<CommandInvocation> {
+  let cause: unknown;
   const invocation = orFallbackSync({
     step: 'Prepare agent command',
     fallback: undefined,
     work: () => createInvocation({ command, args, env }),
-  });
+  }, { observe: ({ error }) => { cause = error; } });
   if (invocation !== undefined) return invocation;
   await release();
-  return failBeforeSpawn({ runId, code: 'AGENT_SPAWN_FAILED', message: 'AgentExecutor: could not prepare agent command' });
+  return failBeforeSpawn({ runId, code: 'AGENT_SPAWN_FAILED', cause, message: 'AgentExecutor: could not prepare agent command' });
 }

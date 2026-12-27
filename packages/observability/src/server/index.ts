@@ -7,11 +7,11 @@
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { noopAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
-  createNoopObservabilityPort, type ObservabilityPort, type TraceClearRequest, type TraceClearResult,
+  createNoopObservabilityPort, type ObservabilityPort, type ProductAnalyticsPort, type TraceClearRequest, type TraceClearResult,
 } from '@jini-ai/core/contracts/observability';
 import type {
   FatalCrashReporter, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityLosses,
-  ObservabilityProcessRole, ObservabilityReader, ObservabilitySignalSink, ObservabilityStore,
+  ObservabilityProcessRole, ObservabilitySignalSink, ObservabilityStore,
   ObservabilityStoreOpener, ObservabilityStoreOptions, RunawaySettings, StoredErrorText,
 } from '@jini-ai/core/contracts/observability-module';
 import { createServerExport, type ServerExport } from './export/index.js';
@@ -25,6 +25,8 @@ import type { ObservabilityWarningOptions, ServerRunaway } from './runaway.js';
 import { createServerWarnings, type ServerWarnings } from './warnings.js';
 import { runObservabilitySelfTest } from './self-test.js';
 import type { ObservabilitySelfTestResult } from '../self-test-result.js';
+
+export { readRecorderHealthSignals } from './health-signals.js';
 
 export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from '../self-test-result.js';
 
@@ -70,6 +72,8 @@ export interface ObservabilityServerOptions {
 export interface ObservabilityRecorder extends ObservabilitySignalSink {
   readonly observability: ObservabilityPort;
   readonly aiTraceSink: AiTraceSink;
+  /** Present when the local store enables anonymous product events. */
+  readonly productAnalytics?: ProductAnalyticsPort;
   /** Runs `work`; if it blocks the process, the saved freeze carries `operation`. */
   measure<T>(input: { readonly operation: string; readonly work: () => T }): T;
 }
@@ -78,7 +82,7 @@ export interface ObservabilityServer {
   /** `false` until the store has opened, if it cannot open, and once closing begins. */
   readonly recording: boolean;
   readonly recorder: ObservabilityRecorder;
-  readonly reader: ObservabilityReader;
+  readonly reader: NonNullable<ObservabilityStore['timings']>;
   /** Absent when the store cannot save a crash before returning. */
   readonly fatal?: FatalCrashReporter;
   /** Saves a made-up error, reads it back and checks it was masked. It sends nothing outside. Absent
@@ -216,6 +220,8 @@ function recorderOver(
     },
     countLost,
     measure: input => watch.measure(input),
+    // Hosts capture named events through the local store independently of export.
+    ...(store?.productAnalytics === undefined ? {} : { productAnalytics: store.productAnalytics }),
   };
 }
 

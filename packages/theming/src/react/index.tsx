@@ -6,6 +6,7 @@ import { asRecord, swatchKeys, type Scheme } from '../manifest.js';
 import type { ExportedTheme, ThemePackageUpload } from '../package.js';
 import { appearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides, type ResolvedAppearanceCopy } from './copy.js';
 import { downloadTheme, readThemeUpload } from './files.js';
+import { TokenControls } from './token-controls.js';
 import { ThemeFileTools } from './theme-file-tools.js';
 import { placeTabs, Tabs, type AppearanceHostTab, type AppearanceTab, type AppearanceTabControl } from './tabs.js';
 
@@ -89,7 +90,7 @@ function initialAccent(state: AppearanceState, scheme: Scheme): string {
 }
 
 function Controls({ state, resolvedScheme, fontChoices, busy, copy, set }: {
-  state: AppearanceState; resolvedScheme: Scheme; fontChoices: readonly FontChoice[]; busy: boolean; copy: AppearanceCopy; set: (patch: AppearancePatch) => void;
+  state: AppearanceState; resolvedScheme: Scheme; fontChoices: readonly FontChoice[]; busy: boolean; copy: ResolvedAppearanceCopy; set: (patch: AppearancePatch) => void;
 }): ReactElement {
   return <fieldset className="jini-appearance-controls" disabled={busy}>
     <legend>{copy.optionsLabel}</legend>
@@ -102,6 +103,7 @@ function Controls({ state, resolvedScheme, fontChoices, busy, copy, set }: {
     </select></label>
     <label>{copy.accentLabel} <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set({ accent: event.currentTarget.value })} /></label>
     {state.rememberThemeOverrides !== undefined && <ThemeOverrideControls state={state} copy={copy} set={set} />}
+    {state.tokenOverrides && <TokenControls key={state.theme} state={state} scheme={resolvedScheme} copy={copy} set={set} />}
     <button type="button" disabled={state.accent === null} onClick={() => set({ accent: null })}>{copy.resetAccent}</button>
   </fieldset>;
 }

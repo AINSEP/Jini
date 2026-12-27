@@ -39,10 +39,12 @@ export interface PostSettingsDialogProps extends Omit<PostPublishAtFieldProps, "
   setAuthor: (value: string) => void;
   showAuthor: boolean;
   setShowAuthor: (value: boolean) => void;
+  featured?: boolean;
+  setFeatured?: (value: boolean) => void;
   t: Translate;
 }
 
-export function PostSettingsDialog({ dialog, kindLabel, author, setAuthor, showAuthor, setShowAuthor, t, hooks, resolveTabBarTabIndex, ...publishing }: PostSettingsDialogProps) {
+export function PostSettingsDialog({ dialog, kindLabel, author, setAuthor, showAuthor, setShowAuthor, featured, setFeatured, t, hooks, resolveTabBarTabIndex, ...publishing }: PostSettingsDialogProps) {
   const { onKeyDown } = hooks.useTabBarKeyboard({ tabs: TABS, activeId: dialog.tab, onChange: (id) => dialog.setTab(id as PostSettingsTab) });
   if (!dialog.open) return null;
   return (
@@ -71,7 +73,15 @@ export function PostSettingsDialog({ dialog, kindLabel, author, setAuthor, showA
         {dialog.tab === "author" ? (
           <PostAuthorFields author={author} setAuthor={setAuthor} showAuthor={showAuthor} setShowAuthor={setShowAuthor} t={t} agentHandle={agentHandle} />
         ) : null}
-        {dialog.tab === "publish" ? <PostPublishAtField {...publishing} t={t} agentHandle={agentHandle} /> : null}
+        {dialog.tab === "publish" ? <>
+          <PostPublishAtField {...publishing} t={t} agentHandle={agentHandle} />
+          {/* The host supplies the setter when its posts support this setting. */}
+          {kindLabel === "post" && setFeatured && <label className="jini-post-publishing__field">
+            <input type="checkbox" checked={featured ?? false} onChange={event => setFeatured(event.target.checked)}
+              {...agentHandle({ handle: "post-featured" }, { role: "field", label: "Feature this post in published lists" })} />
+            <span className="jini-field-label">{t("Feature this post")}</span>
+          </label>}
+        </> : null}
       </div>
       <div className="jini-post-settings-dialog__footer">
         <span className="jini-post-settings-dialog__actions">

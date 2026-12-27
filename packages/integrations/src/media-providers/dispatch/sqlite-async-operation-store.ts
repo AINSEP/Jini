@@ -117,6 +117,7 @@ function rowToOperation(row: OperationRow): AsyncOperationRecord {
 /** An `AsyncOperationStore` backed by a `better-sqlite3` database, plus a `close()` to release the file handle. */
 export interface SqliteAsyncOperationStore extends AsyncOperationStore {
   close(): Promise<void>;
+  purgeTerminal(input: { before: number; dryRun?: boolean }): Promise<number>;
 }
 
 /**
@@ -169,6 +170,7 @@ function initializeAsyncOperationSchema(db: ReturnType<SqliteSyncOpener>) {
 
     CREATE INDEX IF NOT EXISTS idx_jini_async_operations_owner ON jini_async_operations (owner_ref);
     CREATE INDEX IF NOT EXISTS idx_jini_async_operations_claim ON jini_async_operations (status, next_poll_at);
+    CREATE INDEX IF NOT EXISTS idx_jini_async_operations_retention ON jini_async_operations (status, updated_at);
   `);
 }
 
@@ -294,6 +296,7 @@ function createAsyncOperationMethods(
 ): SqliteAsyncOperationStore {
   const { getStmt, listByOwnerStmt, releaseLeaseStmt } = statements;
   const { createTxn, updateTxn, claimDueTxn, reconcileTxn } = transactions;
+  const purgeTerminal = bindPurgeTerminal(db);
   return {
     async create(required: RequiredArgs<AsyncOperationCreateInput>, optional: OptionalArgs<AsyncOperationCreateInput> = {}): Promise<AsyncOperationRecord> {
       const input = { ...required, ...optional };
@@ -326,8 +329,23 @@ function createAsyncOperationMethods(
       return reconcileTxn(options);
     },
 
+    purgeTerminal,
+
     async close(): Promise<void> {
       db.close();
     },
+  };
+}
+
+
+function bindPurgeTerminal(db: ReturnType<SqliteSyncOpener>): SqliteAsyncOperationStore['purgeTerminal'] {
+  // Keep unknown outcomes for reconciliation. Only settled success and failure rows age out.
+  const eligible = "WHERE status IN ('succeeded', 'failed') AND updated_at < ? AND lease_owner IS NULL";
+  const count = db.prepare<[number], { count: number }>(`SELECT count(*) AS count FROM jini_async_operations ${eligible}`);
+  const remove = db.prepare<[number]>(`DELETE FROM jini_async_operations ${eligible}`);
+  return async ({ before, dryRun = false }) => {
+    // A malformed cutoff must never be treated as permission to purge the whole queue.
+    if (!Number.isSafeInteger(before)) throw new RangeError('Async operation cleanup requires a valid epoch-millisecond cutoff.');
+    return dryRun ? count.get(before)!.count : Number(remove.run(before).changes);
   };
 }

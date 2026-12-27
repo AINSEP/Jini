@@ -1,7 +1,7 @@
 /** The fixed labels a database query is recorded under. SQL text and values never leave this module. */
 import type { DbQueryTrackingOutcome } from '../observability.js';
 
-export type SqliteQueryLabel = Pick<DbQueryTrackingOutcome, 'operation' | 'table'>;
+export type SqliteQueryLabel = Pick<DbQueryTrackingOutcome, 'operation' | 'table' | 'shape'>;
 
 // One alternative per token kind, each written so it never backtracks: a scan is linear in the length.
 // Groups: skipped space or comment, "quoted", `quoted`, [quoted], bare word, any other character.
@@ -89,4 +89,38 @@ export function sqliteQueryLabel({ source, tables }: { source: string; tables: r
   const operation = verb.toLowerCase();
   const table = tables.length > 0 ? targetTable(tokens, verb)?.toLowerCase() : undefined;
   return table !== undefined && tables.includes(table) ? { operation, table } : { operation };
+}
+
+// Keep token boundaries so differently structured statements do not merge when spaces are removed.
+const SHAPE_TOKEN = /\s+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|[xX]?'(?:[^']|'')*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|\?\d*|[:@$][\w$]+|0[xX][\da-fA-F_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?|[a-zA-Z_\u0080-\uffff][\w$\u0080-\uffff]*|[^\s]/g;
+const SKIP_SHAPE = /^(?:\s|--|\/\*|;$)/;
+const VALUE_TOKEN = /^(?:[xX]?'|\?|[:@$][\w$]|\d|\.\d|NULL$|TRUE$|FALSE$)/i;
+
+function shapeToken(token: string): string {
+  // Quoted identifiers matter to the shape. Their spelling stays inside the in-memory fingerprint.
+  if (VALUE_TOKEN.test(token)) return '?';
+  return token.toLowerCase();
+}
+
+/** Only the fingerprint goes to the timing port. Bind values are never inspected. */
+export function sqliteStatementShape(source: string): string | undefined {
+  // Bound the cost for statements with generated value lists.
+  if (source.length > 16_384) return undefined;
+  let first = 0x811c9dc5;
+  let second = 0x9e3779b9;
+  for (const [token] of source.matchAll(SHAPE_TOKEN)) {
+    // Comments and formatting do not change the query's shape.
+    if (SKIP_SHAPE.test(token)) continue;
+    for (const character of shapeToken(token) + '\0') {
+      const code = character.codePointAt(0)!;
+      first = Math.imul(first ^ code, 0x01000193);
+      second = Math.imul(second ^ code, 0x85ebca6b);
+    }
+  }
+  return (first >>> 0).toString(16).padStart(8, '0') + (second >>> 0).toString(16).padStart(8, '0');
+}
+
+export function sqliteObservedQueryLabel(input: Parameters<typeof sqliteQueryLabel>[0]): SqliteQueryLabel {
+  const shape = sqliteStatementShape(input.source);
+  return { ...sqliteQueryLabel(input), ...(shape === undefined ? {} : { shape }) };
 }

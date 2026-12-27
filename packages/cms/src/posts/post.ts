@@ -165,6 +165,8 @@ export interface PostRecord {
   /** Featured image (2026-10-05, `posts.featured_media_id`) — a media asset id, or `null`/absent.
    *  Resolved to a URL only at render time; a trashed/missing asset renders as "no image". */
   featuredMediaId?: string | null;
+  /** Give this post priority in published lists that opt in. Defaults to false. */
+  featured?: boolean;
   /** Editable display credit; independent of creator identity and permissions. */
   author?: string | null;
   /** Explicit opt-in to showing the byline; legacy rows default to false. */

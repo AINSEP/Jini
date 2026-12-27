@@ -64,3 +64,21 @@ const beforeWrite = () => { state = markIndexedWrite({ state, clock, writeState,
 ```
 
 - **Must never import**: a host product, Express, a native SQLite driver (the opener is injected), or another package's implementation files.
+
+### Update an existing copy
+
+A share records a portable copy UUID. A new-site restore preserves it while the host
+continues to allocate the local installation ID separately. Older archives can still
+create a site and need a fresh export to identify an existing copy.
+
+Bind `copyUpdates` on the site import backend to resolve the existing workspace and
+pack the verified snapshot and media into a publish-content bundle. Check the signed-in
+principal's access to the destination when resolving it. Use
+`stageAuthorizedPublishBundle` for the projected content and stage verified blobs
+through the existing blob store. The copy UUID establishes lineage for the selected
+destination. Bundle staging uses the authenticated principal for baseline lookup.
+
+After archive verification, the host can post to the import's `/update` route in the
+selected workspace. Send the returned bundle ID through publish-content plan, confirm
+and execute. The plan reports conflicts when there is no baseline for a changed entity.
+Never restore archive files, saved keys or a whole database over the existing site.

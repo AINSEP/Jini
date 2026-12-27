@@ -52,7 +52,7 @@ async function setup(db: DatabaseSync) {
     clock: { nowMs: () => 100 }, random: () => 0.5,
     scheduler: createNodeOutboxScheduler({}), logger: { error: () => {} },
   };
-  return { ports, sent, setMinute: (value: number) => { minute = value; }, service: createDesktopNotifications(ports) };
+  return { store, ports, sent, setMinute: (value: number) => { minute = value; }, service: createDesktopNotifications(ports) };
 }
 
 test('rolls back inbox and delivery rows with the producer and deduplicates committed events', async () => {
@@ -146,6 +146,24 @@ test('applies trigger changes before dispatch and permits explicitly requested n
   expect(sent).toEqual([{ deliveryId: 'delivery-2', event: next }]);
 });
 
+test('purges old read notices only after every delivery settles', async () => {
+  using db = new DatabaseSync(':memory:');
+  const { ports, store, service } = await setup(db);
+  const channel = 'desktop';
+  store.record({ event: { ...event, id: 'waiting' }, channels: [channel, 'secondary'], now: 100 });
+  service.enqueue({ event: { ...event, id: 'unread' } });
+  service.enqueue({ event });
+  for (let sent = 0; sent < 3; sent++) expect(await service.drain({ channel })).toBe(1);
+  expect(service.markRead({ channel, id: 'waiting' })).toBe(true);
+  expect(service.markRead({ channel, id: event.id })).toBe(true);
+  const before = 86_400_000;
+  expect(store.purgeTerminal({ before, dryRun: true })).toBe(1);
+  expect(service.inbox({ channel, limit: 10 }).entries).toHaveLength(3);
+  expect(store.purgeTerminal({ before })).toBe(1);
+  expect(service.inbox({ channel, limit: 10 }).entries.map(({ event }) => event.id).sort()).toEqual(['unread', 'waiting']);
+  expect(store.find({ channel: 'secondary', id: 'waiting' })).toBeDefined();
+});
+
 const legacyOutboxDdl = `
   CREATE TABLE notifications_outbox (
     id TEXT PRIMARY KEY,
@@ -180,7 +198,7 @@ test('adopts the unledgered inbox without changing read state, preferences or de
   const required = { kernel, ledgerTable: 'notification_migrations', steps };
   const options = { atomicity: 'batch', historyCheck: 'ordered-prefix' } as const;
   expect((await migrate(required, options)).applied).toEqual([
-    '0001_inbox', '0002_fenced_outbox', '0003_fenced_uncertainty', '0004_legacy_deliveries', '0005_adopt_legacy_deliveries',
+    '0001_inbox', '0002_fenced_outbox', '0003_fenced_uncertainty', '0004_legacy_deliveries', '0005_adopt_legacy_deliveries', '0006_delivery_event_index',
   ]);
   expect((await migrate(required, options)).applied).toEqual([]);
 
@@ -200,6 +218,10 @@ test('adopts the unledgered inbox without changing read state, preferences or de
     attempts: 2, attempts_before_retry: 5, unresolved_attempt: 2, suppressed: 0, evidence_id: null, resolved_at: null,
   }]);
   expect(db.prepare('SELECT id, attempts FROM notifications_outbox').all()).toEqual([{ id: 'original-id', attempts: 7 }]);
+  db.prepare(`UPDATE ${notificationOutboxTable} SET status = 'delivered', unresolved_attempt = NULL`).run();
+  expect(store.purgeTerminal({ before: 86_400_000, dryRun: true })).toBe(0);
+  expect(store.purgeTerminal({ before: 86_400_000 })).toBe(0);
+  expect(store.find({ channel: 'desktop', id: event.id })).toEqual(normalizedEvent);
 });
 
 test('honors existing ledger pins and copies deliveries from a recreated legacy table', async () => {
@@ -208,7 +230,7 @@ test('honors existing ledger pins and copies deliveries from a recreated legacy 
   const required = { kernel, ledgerTable: 'notification_migrations' };
   const standard = createNotificationMigrations({ executeDdl, sourceChecksum });
   // Install the schema left by the earlier runtime, with independently pinned ledger entries.
-  const prior = await migrate({ ...required, steps: standard });
+  const prior = await migrate({ ...required, steps: standard.slice(0, -1) });
   expect(prior.applied).toEqual(['0001_inbox', '0002_fenced_outbox', '0003_fenced_uncertainty', '0004_retry_attempts']);
   db.exec(`
     UPDATE notification_migrations
@@ -230,7 +252,7 @@ test('honors existing ledger pins and copies deliveries from a recreated legacy 
 
   const steps = createNotificationMigrations({ executeDdl, sourceChecksum }, { history: 'legacy' });
   const options = { historyCheck: 'ordered-prefix' } as const;
-  expect((await migrate({ ...required, steps }, options)).applied).toEqual(['0005_adopt_legacy_deliveries']);
+  expect((await migrate({ ...required, steps }, options)).applied).toEqual(['0005_adopt_legacy_deliveries', '0006_delivery_event_index']);
   expect(headers.all().slice(0, 4)).toEqual(recorded);
   expect(db.prepare(`SELECT id, scope, status, attempts, claim_token, lease_expires_at, next_attempt_at
     FROM ${notificationOutboxTable} ORDER BY id`).all()).toEqual([

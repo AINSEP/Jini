@@ -49,7 +49,7 @@ it('observes one project read and one routine transaction without passing SQL or
   try {
     const projects = storage.openDatabase({ projectRoot: scratch(), open: (file, options) => new Database(file, options) });
     expect(listProjects({ db: projects })).toEqual([]);
-    expect(observability.end.mock.calls).toEqual([[{ operation: 'select', table: 'projects' }]]);
+    expect(observability.end.mock.calls).toEqual([[{ operation: 'select', table: 'projects', shape: expect.stringMatching(/^[0-9a-f]{16}$/) }]]);
     await migrateJiniRoutines({ kernel: sqliteKernel<unknown>({ source: db }), runMigrations });
     const { store } = createSqliteRoutineStore({ db, scope: 'private-scope-canary' }, { observability });
     observability.end.mockClear();

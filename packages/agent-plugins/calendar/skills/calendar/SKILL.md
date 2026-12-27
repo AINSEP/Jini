@@ -32,3 +32,5 @@ the original start, even after a move. For the whole series use scope `series`
 without an occurrenceStart. Never substitute a series edit for a single exception. See [recurrence](references/recurrence.md).
 
 The event source is read-only. See [source fields](references/event-source.md).
+
+To change what appears on the calendar, read the source names and visibility with `calendar_get_source_visibility`. Use `calendar_set_source_visibility` to show or hide one source when asked. A display preference leaves the events and source connection intact.

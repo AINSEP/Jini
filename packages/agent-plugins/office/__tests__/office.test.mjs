@@ -393,3 +393,36 @@ test('holds the window while a page that was left is still saving', async t => {
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(refusesClose(window), false);
 });
+
+test('the shared file row keeps a bounded tab history and opens imported PDFs as separate tabs', async t => {
+  let imported;
+  const invoke = async () => [];
+  const { root, office } = mountEmptyOffice({ html, subpages: page.subpages, invoke, options: {
+    importFiles: { pdf: { accept: '.pdf', async import(files) {
+      imported = files.map(file => file.name);
+      return imported.map(name => ({ ref: name, title: name }));
+    } } },
+  } });
+  t.after(office.destroy);
+  await office.ready;
+  for (let n = 1; n <= 31; n++) {
+    assert.equal(await office.view({ piece: 'docs', ref: String(n), title: `Document ${n}` }), true);
+  }
+  assert.equal(office.openFiles().length, 30);
+  assert.equal(office.openFiles()[0].ref, '2');
+  assert.equal(office.openFiles().at(-1).active, true);
+  root.querySelector('.jini-office-tabs button:nth-child(2)').click();
+  const { File, Event } = root.ownerDocument.defaultView;
+  const picker = root.querySelector('input[type=file]');
+  assert.equal(picker.multiple, true);
+  Object.defineProperty(picker, 'files', { value: [new File([], 'one.pdf'), new File([], 'two.pdf')] });
+  picker.dispatchEvent(new Event('change'));
+  await Promise.resolve();
+  assert.deepEqual(imported, ['one.pdf', 'two.pdf']);
+  assert.deepEqual(office.openFiles().slice(-2).map(({ ref, active }) => ({ ref, active })), [
+    { ref: 'one.pdf', active: false }, { ref: 'two.pdf', active: true },
+  ]);
+  assert.deepEqual([...root.querySelector('.jini-office-tabs').children].slice(0, 2).map(el => el.textContent), ['Folders', 'Add']);
+  root.querySelector('.jini-office-tabs button:last-child').click();
+  assert.equal(office.openFiles().some(file => file.ref === 'two.pdf'), false);
+});

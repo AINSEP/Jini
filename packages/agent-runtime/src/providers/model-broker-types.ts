@@ -49,6 +49,8 @@ export interface TokenEvidence {
   /** Input includes cache reads and writes. Output includes reasoning. A null is missing evidence. */
   readonly inputTokens: number | null;
   readonly outputTokens: number | null;
+  /** Provider-reported total. Null means unreported; older ledger records may omit it. */
+  readonly totalTokens?: number | null;
   readonly cachedReadTokens: number;
   readonly cacheWrite5mTokens: number;
   readonly cacheWrite1hTokens: number;

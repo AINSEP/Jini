@@ -56,7 +56,8 @@ function readPosition(value: unknown, key: string, where: string): [number, numb
   if (!isPosition(value)) unexpected(key, where, expected);
   try {
     checkCoordinates(value[0], value[1]);
-  } catch {
+  } catch (error) {
+    if (!(error instanceof OfficeError && error.code === 'invalid-range')) throw error;
     unexpected(key, where, expected);
   }
   return value;

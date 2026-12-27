@@ -114,6 +114,7 @@ const POST_FIELD_DISPOSITIONS: Record<keyof PostRecord, "transferred" | "provena
   // Unset bylines keep historical hashes; importing that absence clears the destination's byline.
   author: "transferred",
   showAuthor: "transferred",
+  featured: "transferred",
 
   // Authorship PROVENANCE (Task 15) — packed and applied, but NOT hashed. The source is the
   // authority on who wrote a post and when, so an import copies both rather than re-stamping every
@@ -160,7 +161,7 @@ const POST_FIELD_DISPOSITIONS: Record<keyof PostRecord, "transferred" | "provena
 
 /** Transferred fields left off the wire (and out of the hash) when the row has no value for them,
  *  so adding them did not move the hash of any row that never set them. */
-const OMIT_WHEN_ABSENT: ReadonlySet<keyof PostRecord> = new Set(["publishAt", "featuredMediaId", "author", "showAuthor"]);
+const OMIT_WHEN_ABSENT: ReadonlySet<keyof PostRecord> = new Set(["publishAt", "featuredMediaId", "author", "showAuthor", "featured"]);
 
 /** The keys {@link toPublishableState} puts on the wire: `"transferred"` plus `"provenance"`.
  *  Derived from {@link POST_FIELD_DISPOSITIONS} rather than re-listed, so the two cannot drift. */
@@ -174,6 +175,14 @@ const PACKED_POST_FIELDS = Object.freeze(
  *  Named so `pack`, `inspect` and `apply` read one contract instead of three hand-listed field sets
  *  that can drift apart. */
 export type PublishablePostState = Pick<PostRecord, (typeof PACKED_POST_FIELDS)[number]>;
+
+/** Keep hashes stable for posts that still use the presentation defaults. */
+function omitDefaultPostField(post: PostRecord, field: keyof PostRecord): boolean {
+  const absent = OMIT_WHEN_ABSENT.has(field) && post[field] === undefined;
+  const defaultValue = (field === "author" && post.author === null)
+    || ((field === "showAuthor" || field === "featured") && post[field] === false);
+  return absent || defaultValue;
+}
 
 /**
  * Projects a `PostRecord` onto {@link PublishablePostState} — the ONE row projection behind the
@@ -195,17 +204,22 @@ export type PublishablePostState = Pick<PostRecord, (typeof PACKED_POST_FIELDS)[
 export function toPublishableState(post: PostRecord, _optional: Record<string, never> = {}): Record<string, unknown> {
   const state: Record<string, unknown> = {};
   for (const field of PACKED_POST_FIELDS) {
-    const absent = OMIT_WHEN_ABSENT.has(field) && post[field] === undefined;
-    const defaultValue = (field === "author" && post.author === null) || (field === "showAuthor" && post.showAuthor === false);
-    if (absent || defaultValue) continue;
+    if (omitDefaultPostField(post, field)) continue;
     state[field] = post[field] ?? null;
   }
   return state;
 }
 
+/** Write the default only when the destination already has a stored value to clear. */
+function importedFeatured({ packed, existing }: { packed: Partial<PostRecord>; existing: PostRecord | null }): Pick<PostRecord, "featured"> {
+  // Only an explicit true from the package can turn on priority.
+  if (packed.featured === true) return { featured: true };
+  return existing?.featured === undefined ? {} : { featured: false };
+}
+
 /** Source absence clears destination presentation fields instead of inheriting them. */
 function importedPresentationFields(
-  { packed }: { packed: Partial<PostRecord> },
+  { packed, existing }: { packed: Partial<PostRecord>; existing: PostRecord | null },
   _options: Record<string, never> = {}
 ) {
   return {
@@ -214,6 +228,8 @@ function importedPresentationFields(
     ...presentScheduleFields({ publishAt: packed.publishAt ?? null, featuredMediaId: packed.featuredMediaId ?? null }),
     author: packed.author ?? null,
     showAuthor: packed.showAuthor ?? false,
+    // A source with no setting clears existing priority without requiring the column on older hosts.
+    ...importedFeatured({ packed, existing }),
   };
 }
 
@@ -269,7 +285,7 @@ function toImportableRecord(
   }
   return {
     ...(wire as unknown as PublishablePostState),
-    ...importedPresentationFields({ packed }),
+    ...importedPresentationFields({ packed, existing }),
     id,
     workspaceId,
     ...importedLocalFields({ existing, wire }),
@@ -296,10 +312,10 @@ export type PostPorts = PostBag["post"] & { readonly term?: TaxonomyPublishPorts
  * @throws Taxonomy repository failures propagate before a publish write.
  * @complexity One indexed term read plus O(t log t) time/O(t) space for t assigned terms.
  */
-/** Drops the SQL `null`/`false` byline defaults so they never reach the wire or the content hash. @complexity O(1). */
-function omitBylineDefaults({ row }: { row: PostRecord }, _optional: Record<string, never> = {}): PostRecord {
-  const { author, showAuthor, ...rest } = row;
-  return { ...rest, ...(author == null ? {} : { author }), ...(showAuthor ? { showAuthor } : {}) };
+/** Drops the SQL `null`/`false` presentation defaults so they never reach the wire or the content hash. @complexity O(1). */
+function omitPresentationDefaults({ row }: { row: PostRecord }, _optional: Record<string, never> = {}): PostRecord {
+  const { author, showAuthor, featured, ...rest } = row;
+  return { ...rest, ...(author == null ? {} : { author }), ...(showAuthor ? { showAuthor } : {}), ...(featured ? { featured } : {}) };
 }
 
 async function withTerms({ termPorts, row, readTermIds }: { termPorts: TaxonomyPublishPorts | undefined; row: PostRecord; readTermIds: typeof ReadTermIds }, _optional: Record<string, never> = {}): Promise<PostRow> {
@@ -420,7 +436,7 @@ function contributePostKind(required: {
       const rows = (await p.repo.list({ workspaceId })).filter((row) => row.kind === kind && !isTrashed(row));
       // SQL supplies null/false defaults for older rows. Omit those defaults from the wire/hash;
       // import still clears a destination's old byline when the source leaves these fields absent.
-      return Promise.all(rows.map((row) => withTerms({ termPorts: p.term, row: omitBylineDefaults({ row }), readTermIds: required.readTermIds })));
+      return Promise.all(rows.map((row) => withTerms({ termPorts: p.term, row: omitPresentationDefaults({ row }), readTermIds: required.readTermIds })));
     },
     find: async ({ ports: p, workspaceId, id }, _optional = {}) => {
       const row = await p.repo.findById({ workspaceId, id });

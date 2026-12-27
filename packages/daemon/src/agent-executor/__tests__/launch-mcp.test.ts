@@ -14,7 +14,8 @@ it('awaits staged-resource cleanup before reporting a safe personal MCP staging 
   const { fileLock, writer } = runtimeFixture();
   const resources = { preparedHttpMcp: null, preparedPersonalMcp: null };
   const personalServers = { personal: { command: 'fixture-tool' } };
-  const stage = vi.fn(async () => { throw new Error('private config path'); });
+  const cause = new Error('private config path');
+  const stage = vi.fn(async () => { throw cause; });
   const mcpConfigFile = { ...boundMcpConfigFile().mcpConfigFile!, personal: { read: async () => personalServers, stage } };
   const effects: string[] = [];
   const failure = new Error('launch refused');
@@ -27,7 +28,7 @@ it('awaits staged-resource cleanup before reporting a safe personal MCP staging 
   } })).rejects.toBe(failure);
   expect(stage).toHaveBeenCalledExactlyOnceWith({ cwd: input.cwd, personalServers }, {});
   expect(effects).toEqual(['cleanup', 'fail']);
-  expect(failBeforeSpawn).toHaveBeenCalledExactlyOnceWith({ runId: run.id, code: 'AGENT_SPAWN_FAILED',
+  expect(failBeforeSpawn).toHaveBeenCalledExactlyOnceWith({ runId: run.id, code: 'AGENT_SPAWN_FAILED', cause,
     message: 'AgentExecutor: could not create a private MCP file for the selected personal servers.',
   });
   expect(resources).toEqual({ preparedHttpMcp: null, preparedPersonalMcp: null });

@@ -167,12 +167,31 @@ function handleOpenCodeError(obj: JsonObject, onEvent: StreamEventHandler): bool
   return true;
 }
 
+function handleOpenCodeRetry(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+  const attempt = obj.attempt;
+  // The upstream error can contain provider details. Retry is progress, so retain only the attempt count.
+  const detail = typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0
+    ? `Attempt ${attempt}`
+    : undefined;
+  onEvent({ type: 'status', label: 'Retrying', ...(detail === undefined ? {} : { detail }) });
+  return true;
+}
+
+function handleOpenCodeBackgroundWait(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+  // Job titles originate in the upstream process and can contain task text. The count is enough for progress.
+  const detail = Array.isArray(obj.jobs) ? `${obj.jobs.length} pending` : undefined;
+  onEvent({ type: 'status', label: 'Waiting for background work', ...(detail === undefined ? {} : { detail }) });
+  return true;
+}
+
 const OPENCODE_FRAME_HANDLERS: ReadonlyMap<unknown, FrameHandler> = new Map<unknown, FrameHandler>([
   ['step_start', handleOpenCodeStepStart],
   ['text', handleOpenCodeText],
   ['tool_use', handleOpenCodeToolUse],
   ['step_finish', handleOpenCodeStepFinish],
   ['error', handleOpenCodeError],
+  ['retry', handleOpenCodeRetry],
+  ['background_wait', handleOpenCodeBackgroundWait],
 ]);
 
 export function handleOpenCodeEvent(

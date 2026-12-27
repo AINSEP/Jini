@@ -117,7 +117,10 @@ function listFormula(formula: string) {
   try {
     const parsed: unknown = JSON.parse(formula);
     if (Array.isArray(parsed)) values = parsed.map(String);
-  } catch { /* A comma-separated list, the grid's older form. */ }
+  } catch (error) {
+    // A comma-separated list, the grid's older form.
+    if (!(error instanceof SyntaxError)) throw error;
+  }
   return quoted(values.join(','));
 }
 

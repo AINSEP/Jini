@@ -68,6 +68,8 @@ export interface DocumentsUi extends SlideExportControls {
     onActiveChange(active: boolean): void; children: ReactNode;
   }>;
   createDeck(title: string): Promise<SlideDeck>;
+  /** Open a deck in the host file frame. Standalone pages follow the deck link. */
+  openDeck?(ref: string, title: string): void;
   editDeck(request: DeckEditRequest): Promise<SlideDeck>;
   invoke<Key extends keyof Actions>(key: Key, input: Actions[Key][0]): Promise<Actions[Key][1]>;
   useT(): Translate;
