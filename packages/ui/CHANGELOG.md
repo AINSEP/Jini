@@ -1,3 +1,7 @@
+## 0.7.59
+
+- A source list row drops its old status message when a refresh or trust change returns none.
+
 ## 0.7.58
 
 - The composer keeps a saved model that was typed in by hand or saved as an alias: detection now states `supportsCustomModel` for every agent, and a saved alias resolves to its model. Model lists name two models that share a label by their ids as well.

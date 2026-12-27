@@ -1,3 +1,13 @@
+## 0.7.59
+
+- Expose host-owned calendar source visibility through read and partial-update tools.
+
+- Allow hosts to raise the folder ZIP entry limit for exports. Both encoders still default to 4,096 entries and enforce the non-ZIP64 format limits.
+
+- Add a shared file tab row, host-backed file import actions, and assistant tools for reading and opening tabs in a connected workspace view.
+
+- Page through PDF signing suggestions and through blank IDs on a dense page. The Office viewer follows suggestion pages, and painted rule and checkbox processing yields on dense PDFs.
+
 ## 0.7.58
 
 - Cap the enabled-plugin startup note at 12 KiB and point to installed-plugin search when the rest of the list is omitted.

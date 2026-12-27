@@ -1,3 +1,7 @@
+## 0.7.59
+
+- Direct assistants to the run-local message tool and avoid repeated delegated calls when the tool is unavailable.
+
 ## 0.7.58
 
 - Refresh IP address handling in the HTTP SDK dependency tree. Hosts with pinned resolutions should refresh their lockfile to pick up ip-address 10.7.4 or later in the 10.x line.

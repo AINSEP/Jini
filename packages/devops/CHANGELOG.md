@@ -1,3 +1,7 @@
+## 0.7.59
+
+- Let owners explicitly identify one unassigned signing-date field when finalizing a PDF. Review the claimed field and supplied date on the signing approval card.
+
 ## 0.7.58
 
 - `jini-host-checks duplicate-tools` (and `findDuplicateTools` in `@jini-ai/devops/host-checks`) fails an app's CI when it declares its own command for something Jini already ships, listing every duplicate. Exceptions need a reason.

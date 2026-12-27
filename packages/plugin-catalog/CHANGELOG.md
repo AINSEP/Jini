@@ -1,3 +1,7 @@
+## 0.7.59
+
+- Page through PDF signing suggestions and through blank IDs on a dense page. The Office viewer follows suggestion pages, and painted rule and checkbox processing yields on dense PDFs.
+
 ## 0.7.58
 
 - A saved Cloudflare token without an Account ID now looks up the one account it reaches.

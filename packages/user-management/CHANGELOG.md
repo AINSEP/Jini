@@ -1,3 +1,7 @@
+## 0.7.59
+
+- Creating or importing a newsletter subscription now says when the mail provider refused the confirmation message (`delivered: false` / `undelivered`, with the provider's error code).
+
 ## 0.7.58
 
 - Keep memory controls, consent script paths, observability actions, and user forms usable in narrow admin views.

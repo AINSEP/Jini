@@ -1,3 +1,85 @@
+## 0.7.59
+
+- Keep the Agent Plugins, Observability and Integrations screens mounted when the language changes.
+
+- For Dashboard, supply `components.Icon` in the host kit.
+
+- For Dashboard, supply `query.useFetchQuery` in the host kit.
+
+- For Dashboard, supply `query.useInvalidate` in the host kit.
+
+- For Database, supply `components.Icon` in the host kit.
+
+- For Database, supply `components.TabBar` in the host kit.
+
+- For Database, supply `query.useFetchMutation` in the host kit.
+
+- For Database, supply `query.useFetchQuery` in the host kit.
+
+- For Database, supply `query.useInvalidate` in the host kit.
+
+- For Import/Export, supply `components.Icon` in the host kit.
+
+- For Import/Export, supply `components.TabBar` in the host kit.
+
+- For Import/Export, supply `query.useFetchQuery` in the host kit.
+
+- For Library, supply `components.FileDropzone` in the host kit.
+
+- For Library, supply `components.Icon` in the host kit.
+
+- For Library, supply `components.TabBar` in the host kit.
+
+- For Library, supply `components.Toast` in the host kit.
+
+- For Library, supply `hooks.useSettlementGeneration` in the host kit.
+
+- For Library, supply `query.useFetchMutation` in the host kit.
+
+- For Library, supply `query.useFetchQuery` in the host kit.
+
+- For Library, supply `query.useInvalidate` in the host kit.
+
+- For Sites, supply `components.Icon` in the host kit.
+
+- For Sites, supply `hooks.useConfirmController` in the host kit.
+
+- For Sites, supply `hooks.useFocusTrap` in the host kit.
+
+- For Sites, supply `hooks.useNativeDialog` in the host kit.
+
+- For Sites, supply `query.useFetchQuery` in the host kit.
+
+- For Sites, supply `query.useInvalidate` in the host kit.
+
+- For Skills, supply `components.ErrorNotice` in the host kit.
+
+- For Skills, supply `components.Icon` in the host kit.
+
+- For Skills, supply `components.SettingsDialogShell` in the host kit.
+
+- For Skills, supply `hooks.useFocusTrap` in the host kit.
+
+- For Trash, supply `components.InfoTip` in the host kit.
+
+- For Trash, supply `hooks.useConfirmController` in the host kit.
+
+- For Trash, supply `hooks.useFocusTrap` in the host kit.
+
+- For Trash, supply `hooks.useNativeDialog` in the host kit.
+
+- For Trash, supply `hooks.useSettlementGeneration` in the host kit.
+
+- For Trash, supply `query.useFetchQuery` in the host kit.
+
+- For Trash, supply `query.useInvalidate` in the host kit.
+
+- For Workspace, supply `query.useCachedLoader` in the host kit.
+
+- For Workspace, supply `query.useFetchMutation` in the host kit.
+
+- For Workspace, supply `query.useFetchQuery` in the host kit.
+
 ## 0.7.58
 
 - Let hosts supply the shared chat client's offscreen run completion port through the admin conversation hook.

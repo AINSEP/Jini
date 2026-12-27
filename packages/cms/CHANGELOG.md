@@ -1,3 +1,9 @@
+## 0.7.59
+
+- Creating or importing a newsletter subscription now says when the mail provider refused the confirmation message (`delivered: false` / `undelivered`, with the provider's error code).
+
+- Tool search reads "isn't", "isn’t" and "isnt" as the same word, so catalogs no longer need both spellings.
+
 ## 0.7.58
 
 - Saving a content type without changes no longer bumps its version.
