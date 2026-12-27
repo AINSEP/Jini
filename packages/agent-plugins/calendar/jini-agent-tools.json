@@ -648,7 +648,8 @@
           "keywords": "free busy availability occupied open times calendar workspace",
           "queries": [
             "When am I free on Monday?",
-            "Show the busy blocks in my workspace calendar tomorrow."
+            "Show the busy blocks in my workspace calendar tomorrow.",
+            "Check free and busy intervals on the workspace calendar this week."
           ]
         }
       }
@@ -725,7 +726,8 @@
           "keywords": "find time availability meeting slot duration free workspace calendar",
           "queries": [
             "Find an open half hour Tuesday afternoon.",
-            "Find a time for a one-hour focus block tomorrow."
+            "Find a time for a one-hour focus block tomorrow.",
+            "Find a 45-minute time slot on my workspace calendar."
           ]
         }
       }
