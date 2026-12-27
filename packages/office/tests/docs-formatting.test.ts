@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDocCommands, patchDocument } from '../src/docs.js';
-import { readFormatting } from '../src/docs/patches.js';
+import { createDocCommands, patchDocument, readFormatting } from '../src/docs.js';
 import type { DocumentPatch } from '../src/docs/types.js';
 
 const picture = '<img src="data:image/png;base64,aGk=" alt="Chart">';
