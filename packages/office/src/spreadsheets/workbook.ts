@@ -1,7 +1,6 @@
 import { OfficeError } from '../core/errors.js';
 import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import { checkCoordinates, checkSheetSize } from './limits.js';
-import { assertVisible } from './merges.js';
 import { offsetFormula } from './references.js';
 import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
 
@@ -122,7 +121,12 @@ export function restoreWorkbook(document: SheetDocument, name: string, capture?:
     const { id: _id, ...captured } = workbookGrid(capture);
     return { ...captured, name };
   }
-  if (!document.grid) return initialWorkbook({ name, worksheets: document.worksheets });
+  if (!document.grid) {
+    const initial = initialWorkbook({ name, worksheets: document.worksheets });
+    // Keep the omission notice when a values-only import later produces its first screen capture.
+    if (document.xlsxStylesOmitted) initial.custom = { xlsxStylesOmitted: true };
+    return initial;
+  }
   const previous = workbookGrid(document.grid);
   const order = worksheetIds(document.worksheets, previous);
   const sheets = Object.fromEntries(document.worksheets.map((tab, index) => {
@@ -149,8 +153,6 @@ function projectedWorksheet(source: Partial<IWorksheetData>): Worksheet {
   const name = source.name;
   if (typeof name !== 'string' || !name.trim()) throw new OfficeError('invalid-data', 'Enter a worksheet name.');
   const cells = projectCells(source);
-  // A native capture can keep value data that the grid no longer shows under a merge.
-  if (source.mergeData?.length) assertVisible(source.mergeData, cells);
   const rows = cells.reduce((max, cell) => Math.max(max, cell.row + 1), 0);
   const columns = cells.reduce((max, cell) => Math.max(max, cell.column + 1), 0);
   checkSheetSize({ rows, columns });

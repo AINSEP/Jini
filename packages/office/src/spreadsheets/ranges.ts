@@ -1,9 +1,9 @@
 import { OfficeError } from '../core/errors.js';
 import { checkCoordinates, checkLimit, checkSheetSize, checkWorksheets, gridSize, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
-import { applyNumberFormat, captureWorkbook } from './workbook.js';
+import { applyNumberFormat, captureWorkbook, workbookGrid } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
-import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
+import { assertGridVisibility, assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, repaint, type FormatPatch } from './layout.js';
 import { fitEditedGrid } from './grid-budget.js';
 import { applyGridChanges, capturedCharts } from './grid-changes.js';
@@ -332,6 +332,7 @@ function captureNative(next: WorkbookContent, { grid, spans }: Extract<SheetPatc
   const previous = next.workbook;
   const savedGrid = previous.format === 'xlsx' ? captureNamedRangeDeletions(grid, previous.grid, spans) : grid;
   const workbook = captureWorkbook(savedGrid, previous.format);
+  assertGridVisibility(workbookGrid(savedGrid), workbook.worksheets);
   next.charts = capturedCharts(next.charts, spans ?? [], previous, workbook);
   next.workbook = workbook;
   return next;

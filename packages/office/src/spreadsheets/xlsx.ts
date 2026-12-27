@@ -154,7 +154,9 @@ export async function importXlsx(
   importSizes(grid, source);
   const plain = structuredClone(grid);
   // The values remain usable even when the template's basic layout is too large for the editor.
-  if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) return document;
+  if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) {
+    return { ...document, xlsxStylesOmitted: true };
+  }
   const features = await featureWorkbook({ bytes });
   importFeatures(grid, features.workbook, features.skipValidation ? ['validation'] : []);
   // Add-on data that does not fit, such as large pictures, stays in the original file only.

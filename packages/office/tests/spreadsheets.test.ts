@@ -450,7 +450,9 @@ it('saves a style-only edit on a workbook larger than a capture and refuses a st
   expect(sheetPatchSchema.safeParse(delta).success).toBe(true);
   const saved = await port.edit({ ref, expectedRevision: initial.revision, patch: delta });
   const savedGrid = workbookGrid(saved.workbook.grid);
-  expect(savedGrid.sheets!['sheet-0']!.cellData![0]![0]!.s).toEqual({ bl: 1 });
+  const savedStyle = savedGrid.sheets!['sheet-0']!.cellData![0]![0]!.s;
+  expect(typeof savedStyle).toBe('string');
+  expect(savedGrid.styles?.[String(savedStyle)]).toEqual({ bl: 1 });
   expect(saved.workbook.worksheets).toEqual(worksheets);
   expect(Buffer.byteLength(saved.workbook.grid!)).toBeLessThanOrEqual(6_000_000);
   await expect(port.edit({ ref, expectedRevision: initial.revision, patch: delta })).rejects.toMatchObject({ code: 'stale-revision' });

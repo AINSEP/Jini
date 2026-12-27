@@ -126,14 +126,31 @@ it('opens values and exports original layout when even the basic layout is over 
   const original = await template();
   const workbook = await load(original, 1);
   expect(workbook.grid).toBeUndefined();
+  expect(workbook.xlsxStylesOmitted).toBe(true);
   expect(workbook.worksheets[0]?.cells).toContainEqual(expect.objectContaining({ value: 42 }));
+  const { bytes } = await encodeWorkbook(processor)({
+    format: 'xlsx', original, content: { kind: 'Spreadsheet', charts: [], workbook },
+  });
+  expect(bytes).toEqual(original);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(new Uint8Array(bytes).buffer);
+  const sheet = book.getWorksheet('Data')!;
+  expect(sheet.getCell('A1')).toMatchObject({ value: 42, font: { color: { argb: 'FF123456' } } });
+  expect(sheet.getCell('B2').master.address).toBe('A2');
+  expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: true });
+});
+
+it('keeps template styles and widths when exporting a changed value after a values-only import', async () => {
+  const original = await template();
+  const workbook = await load(original, 1);
+  workbook.worksheets[0]!.cells[0]!.value = 52;
   const { bytes } = await encodeWorkbook(processor)({
     format: 'xlsx', original, content: { kind: 'Spreadsheet', charts: [], workbook },
   });
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(new Uint8Array(bytes).buffer);
   const sheet = book.getWorksheet('Data')!;
-  expect(sheet.getCell('A1')).toMatchObject({ value: 42, font: { color: { argb: 'FF123456' } } });
+  expect(sheet.getCell('A1')).toMatchObject({ value: 52, font: { color: { argb: 'FF123456' } } });
   expect(sheet.getCell('B2').master.address).toBe('A2');
   expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: true });
 });
@@ -144,6 +161,8 @@ it.each([
   ['rgb(18 52 86 / 50%)', '80123456'],
   ['123456', 'FF123456'],
   ['12345680', '80123456'],
+  ['1a4', 'FF11AA44'],
+  ['1a48', '8811AA44'],
 ])('exports the grid color %s as %s', async (rgb, argb) => {
   const original = await template();
   const grid = workbookGrid((await load(original)).grid);
@@ -161,8 +180,8 @@ it('checks file, archive and worksheet budgets on open and import', async () => 
     [{ expandedZipBytes: 10 }, /expanded XLSX size/u],
     [{ tabs: 0 }, /worksheet tabs/u],
   ] as const) {
-    await expect(codec.open({ format: 'xlsx', bytes, limits })).rejects.toMatchObject({ code: 'invalid-range', message });
-    await expect(codec.importWorkbook!({ bytes, name: 'Data', limits })).rejects.toMatchObject({ code: 'invalid-range', message });
+    await expect(codec.open({ format: 'xlsx', bytes, limits })).rejects.toMatchObject({ code: 'invalid-range', message: expect.stringMatching(message) });
+    await expect(codec.importWorkbook!({ bytes, name: 'Data', limits })).rejects.toMatchObject({ code: 'invalid-range', message: expect.stringMatching(message) });
   }
   await expect(codec.open({ format: 'xlsx', bytes, limits: { fileBytes: bytes.length, tabs: 1 } })).resolves.toHaveLength(1);
 });

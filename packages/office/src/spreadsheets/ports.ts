@@ -17,7 +17,13 @@ export interface Worksheet {
   cells: SheetCell[];
 }
 
-export type SheetDocument = { format: SheetFormat; worksheets: Worksheet[]; grid?: string };
+export type SheetDocument = {
+  format: SheetFormat;
+  worksheets: Worksheet[];
+  grid?: string;
+  /** An import may have left out the grid entirely, so there is no custom marker to read. */
+  xlsxStylesOmitted?: true;
+};
 
 export interface SheetEdit extends SheetCell {
   sheet: string;

@@ -48,8 +48,8 @@ function rewriteTab(tab: Partial<IWorksheetData>, intern: (style: Style) => Styl
     for (const entry of Object.values(axis ?? {})) rewriteStyle(entry, 's', intern);
   }
   for (const row of Object.values(tab.cellData ?? {})) {
-    for (const cell of Object.values(row)) {
-      if (cell) rewriteStyle(cell, 's', intern);
+    for (const cell of Object.values<ICellData>(row)) {
+      if (cell?.s !== undefined) cell.s = intern(cell.s);
     }
   }
 }

@@ -10,7 +10,7 @@ async function entryText(zip: ZipFile, entry: Entry) {
 }
 
 function attribute(tag: string, name: string) {
-  return new RegExp('\\b' + name + '\\s*=\\s*(["\'])(.*?)\\1', 'u').exec(tag)?.[2];
+  return new RegExp(String.raw`\b${name}\s*=\s*(["'])(.*?)\1`, 'u').exec(tag)?.[2];
 }
 
 function chartPaths(types: string) {

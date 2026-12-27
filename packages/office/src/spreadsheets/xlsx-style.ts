@@ -18,11 +18,17 @@ function gridColor(color?: Partial<Color>): IColorStyle | undefined {
 
 function excelColor(color?: IColorStyle | null | void): Partial<Color> | undefined {
   const rgb = color?.rgb?.trim() ?? '';
-  const hex = /^#?([\da-f]{6})([\da-f]{2})?$/iu.exec(rgb);
+  const hex = hexColor(rgb);
   // CSS hex writes alpha last, while Excel writes alpha first.
-  if (hex) return { argb: ((hex[2] ?? 'FF') + hex[1]).toUpperCase() };
+  if (hex) return { argb: ((hex.slice(6) || 'FF') + hex.slice(0, 6)).toUpperCase() };
   const argb = functionalColor(rgb);
   return argb === undefined ? undefined : { argb };
+}
+
+function hexColor(color: string) {
+  const hex = color.replace(/^#/u, '');
+  if (/^[\da-f]{3,4}$/iu.test(hex)) return [...hex].map(digit => digit + digit).join('');
+  if (/^[\da-f]{6}(?:[\da-f]{2})?$/iu.test(hex)) return hex;
 }
 
 function colorByte(value: number) {
@@ -30,7 +36,7 @@ function colorByte(value: number) {
 }
 
 function colorComponent(component: string, scale: number) {
-  return component.endsWith('%') ? Number(component.slice(0, -1)) * (255 / 100) : Number(component) * scale;
+  return component.endsWith('%') ? (Number(component.slice(0, -1)) / 100) * 255 : Number(component) * scale;
 }
 
 function functionalColor(rgb: string) {
