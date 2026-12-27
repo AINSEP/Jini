@@ -17,6 +17,6 @@ export function describeScreenKitChanges(before: ScreenKitManifest, after: Scree
     const published = new Set(memberPaths(before[screen] ?? {}));
     return memberPaths(sections)
       .filter(path => !published.has(path))
-      .map(path => `Host kit: ensure ${path} is supplied for ${screen}.`);
+      .map(path => `For ${screen}, supply \`${path}\` in the host kit.`);
   });
 }

@@ -14,9 +14,9 @@ type Entry<S extends Screen, K extends Section<S>> =
   (typeof requirements)[S][K] extends readonly (infer Name)[] ? Name : never;
 
 /** The bindings a host must provide for a screen and its built-in collaborators. */
-export type AdminScreenKit<S extends Screen> = {
+export type AdminScreenKit<S extends Screen> = S extends Screen ? {
   [K in Section<S>]: Pick<AdminKit[K], Entry<S, K> & keyof AdminKit[K]>;
-};
+} : never;
 
 export function validateAdminScreenKit(screen: Screen, input: unknown): readonly AdminKitIssue[] {
   return validateScreenKit(input, requirements[screen]);
