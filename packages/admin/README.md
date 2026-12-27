@@ -32,6 +32,43 @@ so a `window` reference in core fails loudly instead of passing quietly.
 React and react-dom are **optional** peer dependencies (`peerDependenciesMeta`), so a consumer
 importing only `/core` is not asked to install them.
 
+## Use the default admin kit
+
+Import the browser preset from `@jini-ai/admin/react/kit/default`. Install its optional peers
+(`@jini-ai/ui`, `@jini-ai/ui-kit`, `@jini-ai/canvas`, `@jini-ai/chat`, `@jini-ai/agent-plugins`,
+and `@jini-ai/plugins`) in the host. Pass the result to the regular provider.
+
+```tsx
+import { AdminKitProvider } from '@jini-ai/admin/react/kit';
+import { createDefaultAdminKit } from '@jini-ai/admin/react/kit/default';
+import { UiKitProvider } from '@jini-ai/ui/react-kit';
+import { FetchQueryProvider } from '@jini-ai/ui/fetch-query';
+import { uiKit } from '@jini-ai/ui-kit/react/ui-binding';
+import '@jini-ai/ui-kit/react/native/styles.css';
+import '@jini-ai/ui/admin-widgets.css';
+
+const kit = createDefaultAdminKit({
+  hooks: { useAdminLocale },
+  chat: { ConversationList: HostConversationList },
+});
+
+function AdminRoot() {
+  return (
+    <UiKitProvider kit={uiKit}>
+      <FetchQueryProvider>
+        <AdminKitProvider kit={kit}><AdminApp /></AdminKitProvider>
+      </FetchQueryProvider>
+    </UiKitProvider>
+  );
+}
+```
+
+Use `createDefaultAdminKit()` for the stock bindings. Leave out overrides that the host does
+not need. Import whichever shell and feature styles the host uses. Set `chat: false` or
+`mediaProviders: false` when those screens are absent. The visual HTML editor is optional.
+To include the stock visual editor, bind `components.HtmlEditor` to `InteractiveHtmlEditor`
+from `@jini-ai/canvas/adapters/grapesjs`. Screen transports and data ports still belong to the host.
+
 ## A panel
 
 ```ts

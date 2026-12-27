@@ -1627,7 +1627,7 @@
    "AdminFileTreeProps": "interface:3fb59648c4",
    "AdminKit": "interface:8e41cb58f5",
    "AdminKitChat": "interface:a5237b55eb",
-   "AdminKitComponents": "interface:35cac3e0ea",
+   "AdminKitComponents": "interface:3bd2736388",
    "AdminKitHooks": "interface:b212e9abbd",
    "AdminKitProvider": "function:94b9894e57",
    "AdminKitValues": "interface:8de268b538",
@@ -1738,7 +1738,7 @@
    "FileDropzoneProps": "interface:080ee18a82",
    "FolderPathDropPort": "interface:d9f895901a",
    "FrontendSessionBridge": "interface:413a0d41be",
-   "HtmlEditor": "variable:5d01e2d6ec",
+   "HtmlEditor": "variable:3da6a104aa",
    "HtmlEditorProps": "interface:98fc40bf68",
    "HtmlEditorTarget": "interface:8fbd7f7e24",
    "HtmlPreviewPort": "type:7878a2fbec",
@@ -1940,6 +1940,13 @@
    "useSettlementGeneration": "variable:0f33290eb3",
    "useT": "function:f1bed169bd",
    "useTabBarKeyboard": "variable:7e4087b3b6"
+  }
+ },
+ "./react/kit/default": {
+  "types": "./dist/react/default-kit.d.ts",
+  "symbols": {
+   "DefaultAdminKitOverrides": "type:d40c1ce527",
+   "createDefaultAdminKit": "function:9e9609207f"
   }
  },
  "./react/overlays": {
