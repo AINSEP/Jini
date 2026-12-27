@@ -17,11 +17,11 @@ const origins = {
 } as const;
 
 export type DevelopmentFault = keyof typeof origins;
-type FaultInput = { signal: AbortSignal; report: (error: unknown) => ReturnType<ObservabilityPort['reportError']> };
+export type DevelopmentFaultInput = { signal: AbortSignal; report: (error: unknown) => ReturnType<ObservabilityPort['reportError']> };
 
 /** Each adapter exercises an isolated fixture and reports at the boundary that sees the fault.
  * The reporter carries the same correlation and local-only marker as the saved-error self-test. */
-export type DevelopmentFaultPort = Readonly<Partial<Record<DevelopmentFault, (input: FaultInput) => Promise<void>>>>;
+export type DevelopmentFaultPort = Readonly<Partial<Record<DevelopmentFault, (input: DevelopmentFaultInput) => Promise<void>>>>;
 
 interface Dependencies {
   faults: DevelopmentFaultPort;

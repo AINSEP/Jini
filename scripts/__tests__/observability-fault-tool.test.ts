@@ -45,3 +45,22 @@ describe('development fault registration', () => {
     expect(run).not.toHaveBeenCalled();
   });
 });
+
+it('exercises all isolated fault fixtures without a live service', async () => {
+  const { createIsolatedFaultFixtures } = await import('../testing/observability-fault-fixtures.js');
+  const fixtures = createIsolatedFaultFixtures();
+  const reported = new Map<DevelopmentFault, unknown>();
+  await Promise.all(Object.entries(fixtures).map(async ([key, run]) => {
+    await run({
+      signal: new AbortController().signal,
+      report: error => { reported.set(key as DevelopmentFault, error); },
+    });
+  }));
+  expect([...reported.keys()].sort()).toEqual(Object.keys(fixtures).sort());
+  expect(reported.get('model_stream_cut')).toMatchObject({ message: expect.stringContaining('transport') });
+  expect(reported.get('launch_failure')).toMatchObject({ code: expect.stringMatching(/ENOTDIR|ENOENT/) });
+  expect(reported.get('child_crash')).toMatchObject({ code: 17 });
+  expect(reported.get('database_full')).toMatchObject({ errcode: 13 });
+  expect(reported.get('export_down')).toMatchObject({ status: 503 });
+  expect(reported.get('browser_error')).toBeInstanceOf(TypeError);
+});
