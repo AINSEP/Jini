@@ -1,6 +1,6 @@
 import { createDeclaredRecordReader } from './record-reads.js';
 import { prepareRecordKinds } from './record-writer.js';
-import type { RecordKind } from '@jini-ai/core/contracts/observability-module';
+import type { RecordInput, RecordKind } from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityBaselineWriter, VersionBaselineRequest } from '@jini-ai/core/contracts/observability-module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -309,6 +309,7 @@ export type AppTraceOptions = Omit<TraceSettingsOptions, 'retention'> & HostDriv
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
 export interface AppTrace extends ObservabilityAdapter {
   aiTraceSink: AiTraceSink;
+  record?: (kind: string, input: RecordInput) => Promise<void>;
   productAnalytics?: ProductAnalyticsPort | undefined;
   /** Empties the trace file, or what is from before a time, and returns the space. The current launch
    * stays recorded. A trace that is off removes nothing; a file that cannot be written rejects. */
@@ -353,6 +354,7 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
   return {
     port: trace.observability,
     aiTraceSink: trace.aiTraceSink,
+    ...(trace.record === undefined ? {} : { record: trace.record }),
     clear: (request = {}) => trace.clear(request),
     timings: trace.timings,
     productAnalytics: trace.productAnalytics,
