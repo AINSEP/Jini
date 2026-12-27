@@ -105,14 +105,12 @@ export function createElectronDesktopHost(
   } = {},
 ): DesktopHost {
   if (overrides.localCrashCapture) startElectronLocalCrashCapture(overrides.localCrashCapture);
-  const unbindCrashes = overrides.processCrashes && recordElectronProcessCrashes(overrides.processCrashes);
   const storage = createStorageFlush();
   const createBrowserWindow: ElectronBrowserWindowFactory = (required, options) => {
     const window = surfaces.createBrowserWindow(required, options);
     storage.add({ session: window.webContents.session });
     return window;
   };
-  surfaces.app.onWillQuit?.({ listener: () => { unbindCrashes?.(); storage.flush(); } });
   const createAppWindow = bindAppWindowWaits({ app: surfaces.app, createBrowserWindow }, overrides);
   const ports: DesktopHostPorts = {
     singleInstance: overrides.singleInstance ?? createElectronSingleInstanceLockPort({ app: surfaces.app }),
@@ -122,5 +120,7 @@ export function createElectronDesktopHost(
     renderService: overrides.renderService ?? createElectronRenderService({ createBrowserWindow, capturePool: surfaces.capturePool }, overrides.captureObservation),
     shell: overrides.shell ?? createElectronShellPort({ shell: surfaces.shell, app: surfaces.app, dialog: surfaces.dialog }),
   };
+  const unbindCrashes = recordElectronProcessCrashes(overrides.processCrashes);
+  surfaces.app.onWillQuit?.({ listener: () => { unbindCrashes(); storage.flush(); } });
   return { backend: 'electron', ports };
 }

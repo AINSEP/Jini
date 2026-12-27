@@ -423,9 +423,9 @@ wrote the file. The support bundle's own rules for user folders and sensitive ke
   into a name. The code that builds them needs tests for that.
 - Masking catches keys, email addresses, phone numbers and home folder paths. A library that quotes user
   input inside its own error message would still have that input sent.
-- The module reports tokens and no cost. The older `AiTraceTotals.costUsd` and agent-run `costUsd` types are
-  unchanged; the browser route and the SQLite trace no longer keep them, and the trace's `cost_usd` and
-  `cost_source` columns stay empty. The Langfuse adapter is the exception: it still sends cost.
+- Token metrics are available by default. A host can set `store.recordAiCost: true` to keep known model
+  costs in its local SQLite trace and show them with AI run metrics. The browser route discards cost.
+  Langfuse still handles costs under its own configuration.
 - The largest item shown, the interaction delay and the layout shift of a page are recorded only where the
   browser reports them.
 - Approval waiting time is not measured yet either. The approval code knows which runs are waiting, but keeps no

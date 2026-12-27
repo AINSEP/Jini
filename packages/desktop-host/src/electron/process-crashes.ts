@@ -22,7 +22,10 @@ export interface ElectronProcessCrashOptions {
 }
 
 /** Keep live Electron process exits in the same local trace as other process crashes. */
-export function recordElectronProcessCrashes({ app, signals, appVersion }: ElectronProcessCrashOptions): () => void {
+export function recordElectronProcessCrashes(options?: ElectronProcessCrashOptions): () => void {
+  // Hosts without a local crash sink have no observer to release.
+  if (options === undefined) return () => {};
+  const { app, signals, appVersion } = options;
   const record = (role: 'electron-renderer' | 'electron-helper', { reason, exitCode }: ElectronProcessExit): void => {
     // A clean exit is emitted during normal window and helper teardown.
     if (reason === 'clean-exit') return;

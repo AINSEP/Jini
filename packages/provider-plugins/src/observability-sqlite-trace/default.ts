@@ -173,6 +173,11 @@ function errorOptions({ errorText, exactSecrets, homeDir, appRoot, minifiedOrigi
   };
 }
 
+function productPort(store: { productAnalytics: ProductAnalyticsPort }, enabled: boolean | undefined) {
+  // The low-level store always has a writer. Hosts see its port only when they enable recording.
+  return enabled === true ? { productAnalytics: store.productAnalytics } : {};
+}
+
 function openLocalTrace(
   { appName, dataDir }: { appName: string; dataDir: string },
   options: DefaultSqliteTraceOptions,
@@ -235,7 +240,7 @@ function openLocalTrace(
       // For a crash handler; see `FatalCrashReporter`.
       ...fatalOf(store),
       timings,
-      ...(options.localProductAnalytics === true ? { productAnalytics: store.productAnalytics } : {}),
+      ...productPort(store, options.localProductAnalytics),
       signals: store.signals,
       droppedWrites: () => store.droppedWrites({}),
       storedLosses: () => store.storedLosses({}),
