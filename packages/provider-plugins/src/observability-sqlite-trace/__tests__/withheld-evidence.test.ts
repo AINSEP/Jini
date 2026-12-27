@@ -31,7 +31,8 @@ function inFile(work: (path: string) => Promise<void>) {
 
 function writer(path: string, exactSecrets: readonly string[] = []) {
   const connection = openTestTraceDatabase(path);
-  const store = createSqliteTraceStore({ open: () => connection.db, path, tags, exactSecrets });
+  // Exercise masking even when this fixture explicitly opts in to storing AI text.
+  const store = createSqliteTraceStore({ open: () => connection.db, path, tags, exactSecrets, capture: 'full' });
   return { ...connection, store };
 }
 
