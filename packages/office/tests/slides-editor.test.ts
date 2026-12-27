@@ -330,7 +330,9 @@ it('presents with one exit, named controls and the slide focused', async () => {
 
 it('closes the New deck pop-up from its named X button', async () => {
   await render(slidesPage(fakeHost()));
-  expect(button('New deck').textContent).toContain('New deck');
+  expect(button('New deck').textContent).toBe('');
+  expect(button('New deck').title).toBe('New deck');
+  expect(button('New deck').querySelector('svg')).not.toBeNull();
   await press(button('New deck'));
   const close = host.querySelector('dialog')!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!;
   expect(close.textContent).toBe('');
@@ -814,7 +816,6 @@ it('runs a chosen file import with the controls a host gets by default, and repo
   await render(createElement(SlidesPage, { ui, bridge: { ...bridge, importPresentation } }));
   const list = host.querySelector('.jini-office-deck-list')!;
   expect(list.querySelector('.jini-office-deck-drop')).toBeNull();
-  expect(list.querySelector('button[aria-label="New deck"]')?.textContent).toBe('');
   const drag = new window.Event('dragover', { bubbles: true, cancelable: true });
   Object.defineProperty(drag, 'dataTransfer', { value: { types: ['Files'] } });
   await act(async () => { list.dispatchEvent(drag); });
