@@ -227,15 +227,25 @@ function measureSidebarRows(): () => void {
   return () => geometry.mockRestore();
 }
 
+function dispatchMousePointer(target: HTMLElement | Document, type: 'pointerdown' | 'pointermove' | 'pointerup', clientY: number) {
+  const init = { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: 20, clientY };
+  const pointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
+  // Older DOM environments lack PointerEvent. MouseEvent still supplies the coordinates and buttons.
+  const event = typeof PointerEvent === 'undefined'
+    ? Object.assign(new MouseEvent(type, init), pointer)
+    : new PointerEvent(type, { ...init, ...pointer });
+  fireEvent(target, event);
+}
+
 async function mouseDrag(row: HTMLElement, fromY: number, toY: number, over: string): Promise<void> {
   const removeListener = vi.spyOn(document, 'removeEventListener');
   try {
-    fireEvent.mouseDown(row, { button: 0, buttons: 1, clientX: 20, clientY: fromY });
-    fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: fromY + 8 });
+    dispatchMousePointer(row, 'pointerdown', fromY);
+    dispatchMousePointer(document, 'pointermove', fromY + 8);
     await waitFor(() => expect(row.closest('[data-part="root"]')).toHaveAttribute('data-dragging'));
-    fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: toY });
+    dispatchMousePointer(document, 'pointermove', toY);
     expect(await screen.findByText(over)).toBeInTheDocument();
-    fireEvent.mouseUp(document, { button: 0, clientX: 20, clientY: toY });
+    dispatchMousePointer(document, 'pointerup', toY);
     await waitFor(() => expect(screen.getByRole('group', { name: 'Sidebar order' })).not.toHaveAttribute('data-dragging'));
     // The mouse sensor suppresses the trailing click after a drop. Wait for it to restore clicks
     // before opening the disclosure and using its checkbox.
