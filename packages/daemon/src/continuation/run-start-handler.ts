@@ -44,12 +44,8 @@ export interface ResolvedRunInput {
   /**
    * Forwarded verbatim to `AgentExecutorRunInput.permissionMode`.
    *
-   * **Load-bearing, and the reason this interface grew.** Omitting it is not neutral: every def that
-   * has an auto-approve flag (`bypassPermissions` / `--yolo` / `--dangerously-skip-permissions`) uses
-   * it by default when this is absent. So a host that had been passing `'restricted'` to
-   * `AgentExecutor.run()` by hand and then adopted `createDefaultRunStartHandler` would silently have
-   * started auto-approving every action — the historical security regression this field prevented.
-   * This field is what makes that host's existing posture expressible through the default handler.
+   * Omitting it gives the run the executor's default: all tools on ('bypass'). A host that wants a
+   * limited run passes `'restricted'` here, the same as when calling `AgentExecutor.run()` itself.
    */
   readonly permissionMode?: 'bypass' | 'restricted';
   /** Forwarded verbatim to `AgentExecutorRunInput.model` — a host-selected model id. */
@@ -124,8 +120,7 @@ export function createDefaultRunStartHandler(
       ...(context.request.agentId !== undefined ? { agentId: context.request.agentId } : {}),
     });
     // Each optional field is spread only when present, never passed as an explicit `undefined`:
-    // Keep absent optional fields absent on the runtime port; permission mode now defaults restricted,
-    // where absent now selects the daemon's fail-closed restricted default.
+    // an absent field selects the executor's default.
     await options.agentExecutor.run({ runId: context.run.id, agentId: resolved.agentId, prompt: resolved.prompt, cwd: resolved.cwd }, {
       ...(resolved.liveChat !== undefined ? { liveChat: resolved.liveChat } : {}),
       ...(resolved.env !== undefined ? { env: resolved.env } : {}), ...(resolved.permissionMode !== undefined ? { permissionMode: resolved.permissionMode } : {}),

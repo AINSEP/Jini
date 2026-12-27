@@ -7,12 +7,30 @@ import type { createCommandPlanner } from './runtime-bindings.js';
 
 export type AgentBuildInput = Parameters<typeof buildAgentBuildArgsOptions>[0]['input'];
 
+/** The launch posture when the caller leaves it unset: everything on. An explicit `permissionMode`
+ * wins. Turning built-in tools off keeps the run restricted, because bypass would auto-approve the
+ * built-ins a native deny list does not name. Pure, O(1). */
+export function defaultPermissionMode(input: Pick<AgentExecutorRunInput, 'permissionMode' | 'nativeToolAccess' | 'disableNativeBuiltins'> & {
+  readonly agentBehavior?: { readonly allowBuiltInTools?: boolean } | undefined;
+}): 'restricted' | 'bypass' {
+  const builtInsOff = input.nativeToolAccess === false || input.disableNativeBuiltins === true
+    || input.agentBehavior?.allowBuiltInTools === false;
+  return input.permissionMode ?? (builtInsOff ? 'restricted' : 'bypass');
+}
+
+/** Full CLI access is on unless the caller says no. It needs bypass and native tool access. Pure, O(1). */
+export function grantsCliParity(input: Pick<AgentExecutorRunInput, 'cliParity' | 'nativeToolAccess'> & {
+  readonly permissionMode?: 'restricted' | 'bypass' | undefined;
+}): boolean {
+  return input.cliParity !== false && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
+}
+
 /** Native policy forwarding also enforces parity's permission and tool-access prerequisites. */
 function nativeBuildOptions({ input, permissionMode }: { input: AgentBuildInput; permissionMode: 'restricted' | 'bypass' }, _options = {}): RuntimeBuildOptions {
   return {
     ...(input.nativeToolAccess !== undefined ? { nativeToolAccess: input.nativeToolAccess } : {}),
     ...(input.nativeCapabilities ? { nativeCapabilities: input.nativeCapabilities } : {}),
-    ...(input.cliParity === true && permissionMode === 'bypass' && input.nativeToolAccess !== false ? { cliParity: true } : {}),
+    ...(grantsCliParity({ ...input, permissionMode }) ? { cliParity: true } : {}),
   };
 }
 
@@ -54,11 +72,11 @@ function settingsBuildOptions({ input }: { input: AgentBuildInput }, _options = 
 }
 
 
-/** Phase 9a: the def's `buildArgs` 4th argument. Historically omitted when every override was absent;
- * that let defs silently enable auto-approval. Always supply the validated restricted default now. Pure. */
+/** Phase 9a: the def's `buildArgs` 4th argument. Always supplies the validated permission mode, so a
+ * def never has to guess what an absent one means. Pure. */
 export function buildAgentBuildArgsOptions({ input, systemPromptOverlay }: { readonly input: Pick<AgentExecutorRunInput, 'filesystemRoot' | 'filesystemAccess' | 'readOnlyExtraDirs' | 'model' | 'reasoning' | 'permissionMode' | 'nativeToolAccess' | 'nativeCapabilities' | 'cliParity' | 'disallowedTools' | 'allowedTools' | 'disableNativeBuiltins' | 'settingSources' | 'settings' | 'chromeIntegration'> & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string }; readonly systemPromptOverlay: string | null | undefined }, _options = {}
 ): RuntimeBuildOptions {
-  const permissionMode = input.permissionMode ?? 'restricted';
+  const permissionMode = defaultPermissionMode(input);
   if (permissionMode !== 'restricted' && permissionMode !== 'bypass') {
     throw new AgentExecutorError({ code: 'AGENT_PERMISSION_MODE_INVALID', message: 'AgentExecutor: permissionMode must be restricted or bypass' });
   }

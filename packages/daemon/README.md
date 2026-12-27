@@ -152,6 +152,14 @@ const start = localDayStart({ timezone: 'Asia/Kathmandu', atUtc: new Date('2026-
 // 2025-12-31T18:15:00.000Z
 ```
 
+## Default tool access
+
+A run that says nothing about permissions gets all its tools: `AgentExecutor` uses
+`permissionMode: 'bypass'` with full CLI access. Approval cards still ask. A run stays limited when
+it passes `permissionMode: 'restricted'`, `nativeToolAccess: false` or `disableNativeBuiltins`, or
+when the person turned built-in tools off. `cliParity: false` turns off full CLI access alone.
+Passing `cliParity: true` also keeps the CLI's own default model and tool loading.
+
 ## What's swappable
 
 `EventLog` and `RunLifecycle` are consumed as ports — this package ships the reference in-memory

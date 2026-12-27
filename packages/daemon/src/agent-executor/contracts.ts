@@ -217,12 +217,11 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   /** Optional host-selected reasoning effort, forwarded to runtime argv builders. */
   readonly reasoning?: string;
   /**
-   * Forwarded verbatim to `RuntimeBuildOptions.permissionMode` (see `@jini-ai/agent-runtime`'s
-   * `types.ts`). Every def that has an auto-approve flag (`bypassPermissions` / `--yolo` /
-   * `--dangerously-skip-permissions`) historically enabled it when omitted because a spawned
-   * subprocess has no TTY for interactive approval. That rationale explains the old behavior;
-   * the daemon now fails closed with 'restricted'. A host must explicitly select 'bypass' to
-   * delegate auto-approval, and any unknown mode is rejected before launching a process.
+   * Forwarded to `RuntimeBuildOptions.permissionMode`. Omitted means 'bypass', so the assistant
+   * has all its tools: a spawned subprocess has no TTY to answer a CLI's own prompt, and app approval
+   * cards use hooks and protocol requests that still ask under bypass. It is 'restricted' when
+   * omitted only if built-in tools are off (`nativeToolAccess: false`, `disableNativeBuiltins`, or the
+   * person's own preference). Pass 'restricted' to limit a run. An unknown mode is rejected before launch.
    */
   readonly permissionMode?: 'bypass' | 'restricted';
   /** Host-authorized native shell/edit grant; unsupported restricted providers fail before spawn. */
@@ -231,7 +230,11 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities>;
   /** Approved parent plugin IDs and short instructions for native child startup. */
   readonly subagentStartContext?: { ids: readonly string[]; instructions: string };
-  /** Trusted-host CLI parity; never derived from prompt/context fields. */
+  /**
+   * Full CLI access. Omitted means on for a bypass run with native tool access; `false` turns it off.
+   * Passing `true` also keeps the CLI's own default model and tool loading; omission does not change
+   * those. Never derived from prompt/context fields.
+   */
   readonly cliParity?: boolean;
   /**
    * Host-validated image files. How each one actually reaches the model

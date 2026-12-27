@@ -45,7 +45,7 @@ import {
   type ConfirmedAgentLaunchResolution,
   type ResolvedDefAndFormat,
 } from './launch-admission.js';
-import { resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
+import { defaultPermissionMode, grantsCliParity, resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
 import { handoffLaunch } from './launch-child.js';
@@ -224,19 +224,21 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { agentBehavior?: AgentBehaviorSettings; cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { agentBehavior?: AgentBehaviorSettings; keepCliDefaults?: boolean; cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
   requiredArgs: Parameters<AgentExecutor['run']>[0]; optionalArgs: NonNullable<Parameters<AgentExecutor['run']>[1]>;
 }, _options = {}): Promise<ResolvedDefAndFormat & { input: MutableRunInput }> {
-  const input: MutableRunInput = { ...requiredArgs, ...optionalArgs, permissionMode: optionalArgs.permissionMode ?? 'restricted' };
-  if (input.permissionMode !== 'restricted' && input.permissionMode !== 'bypass') {
+  const input: MutableRunInput = { ...requiredArgs, ...optionalArgs };
+  if (input.permissionMode !== undefined && input.permissionMode !== 'restricted' && input.permissionMode !== 'bypass') {
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_PERMISSION_MODE_INVALID', message: 'AgentExecutor: permissionMode must be restricted or bypass' });
   }
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
   await loadAgentBehavior({ scope, input });
+  // Resolved after the person's preferences load, so their "no built-in tools" keeps the run restricted.
+  input.permissionMode = defaultPermissionMode(input);
   // Previous launch rule: Install the default before launch staging so it follows the same path as explicit liveChat.
   // The default is gone because only the host knows which principal owns the process.
   return { input, ...resolved };
@@ -262,7 +264,10 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   }
   // Never silently ignore a host's locked native-tool policy on another CLI.
   // Parity cannot override an explicit lock or a restricted run.
-  input.cliParity = input.cliParity === true && input.permissionMode === 'bypass' && input.nativeToolAccess !== false;
+  const fullAccess = grantsCliParity(input);
+  // Omission grants access only. Keeping the CLI's own model and tool-loading defaults stays an explicit request.
+  input.keepCliDefaults = fullAccess && input.cliParity === true;
+  input.cliParity = fullAccess;
   // Hosts show ASK as an owner card before calling the executor. This backstop must
   // run before HTTP preparation or environment inheritance can mint/expose a run token.
   const isolatedConfigHome = planRuntimeConfigHome({ scope, input, def });
@@ -350,7 +355,7 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
   // spawn silently dropped it. Declared by the def itself, so it never widens SEC-001's allowlist.
   const defaults = { ...(def.env ?? {}) };
   // Eager loading was cheap only for the isolated bridge. Let the user's CLI decide in parity.
-  if (input.cliParity) delete defaults.ENABLE_TOOL_SEARCH;
+  if (input.keepCliDefaults) delete defaults.ENABLE_TOOL_SEARCH;
   const resolvedEnv = { ...defaults, ...resolveRunEnv({ input: input, hostEnv: scope.hostEnv }) };
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
