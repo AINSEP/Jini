@@ -6,6 +6,8 @@ type Empty = Record<string, never>;
 const MAX_BATCH_ITEMS = 32;
 const MAX_CHOICES = 4;
 const MAX_TEXT_CHARS = 512;
+// A full review can contain 48,000 characters of two UTF-16 units each.
+const MAX_DETAIL_UNITS = 96_000;
 export const APPROVAL_CARD_REOPEN_TTL_MS = 5 * 60_000;
 const id = z.string().max(128).refine(value => value.trim().length > 0);
 const text = z.string().max(MAX_TEXT_CHARS).refine(value => value.trim().length > 0);
@@ -22,6 +24,7 @@ const presentationShape = {
   toolId: id.optional(),
   title: text.optional(),
   summary: text.optional(),
+  detail: z.strictObject({ label: text, value: z.string().max(MAX_DETAIL_UNITS) }).optional(),
   facts: z.array(z.strictObject({ label: text, value: text })).max(8).readonly().optional(),
 };
 const cardSchema = z.discriminatedUnion('kind', [
