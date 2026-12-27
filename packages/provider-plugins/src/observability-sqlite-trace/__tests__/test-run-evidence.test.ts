@@ -26,7 +26,8 @@ it('isolates concurrent request, database, tool and error records in one read pe
       await Promise.resolve();
       const query = port.trackDbQuery({ system: 'sqlite' });
       query.end({ operation: 'select', table: name });
-      const parentTrace = port.activeTraceIds({})!;
+      const parentTrace = port.activeTraceIds?.({});
+      if (parentTrace === undefined) throw new Error('Test request did not establish a trace.');
       store.recordAiTrace({ event: {
         kind: 'run_started', traceId: `ai-${name}`, runId: name, at: 20, agentId: 'agent', provider: null,
         model: null, sessionId: null, input: null, tags: [], parentTrace,
