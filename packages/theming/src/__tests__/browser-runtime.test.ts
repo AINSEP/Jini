@@ -156,4 +156,12 @@ describe('appearance browser runtime', () => {
     await runtime.set({ theme: 'plain' });
     expect(sheets()[1]?.textContent).not.toContain('@font-face');
   });
+
+  it('exports an older built-in registration whose manifest omits fonts', async () => {
+    const legacy = { id: 'legacy', manifest: JSON.parse('{"name":"Legacy","schemes":["light","dark"]}'), css };
+    const server = createAppearance(memoryStore(), { themes: [legacy] });
+    const exported = await server.exportActive();
+    expect(exported.manifest.fonts).toEqual([]);
+    expect(exported.fonts).toEqual({});
+  });
 });

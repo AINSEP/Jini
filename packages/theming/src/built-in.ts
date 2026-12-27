@@ -31,7 +31,7 @@ export function defineBuiltInTheme(id: string, folder: ThemeFolder, policy: Them
 
 /** Older registrations may name font faces that the host loads separately. */
 export function builtInFontFiles(theme: BuiltInTheme | undefined): (ThemeFont & { data: Uint8Array })[] {
-  return theme?.manifest.fonts.flatMap(font => {
+  return theme?.manifest.fonts?.flatMap(font => {
     const data = theme.fonts?.[font.file];
     return data && isWoff2(data, data.byteLength) ? [{ ...font, data }] : [];
   }) ?? [];
