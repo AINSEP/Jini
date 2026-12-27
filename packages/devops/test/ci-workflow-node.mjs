@@ -221,7 +221,8 @@ test('the CLI aggregates violations across YAML files and exits nonzero', t => {
 test('allows checks to depend on a shell step explicitly marked as setup', () => {
   const setup = '      - id: prepare\n        run: bash ./prepare.sh # ci-guard-setup: build shared prerequisites';
   const check = step('pnpm test', "!cancelled() && steps.prepare.outcome == 'success'");
-  assert.deepEqual(fixture([setup, lint, check]), []);
+  assert.deepEqual(fixture([setup, check]), []);
+  assert.equal(fixture([setup, step('pnpm test')])[0].rule, 'check-skipped');
   assert.equal(fixture([setup.replace('build shared prerequisites', ''), check])[0].rule, 'check-skipped');
 });
 
