@@ -601,7 +601,11 @@ async function* streamChunks(body: ReadableStream<Uint8Array>): AsyncGenerator<U
   try {
     for (;;) { const next = await reader.read(); if (next.done) { return; }
       yield next.value; }
-  } finally { await reader.cancel().catch(() => undefined); reader.releaseLock(); }
+  } finally {
+    // A failed stream can reconnect without waiting for upstream cleanup.
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
 }
 
 /** Transport bounds differ from executor output truncation: keep the envelope valid JSON. */

@@ -925,7 +925,7 @@ describe('createJsonEventStreamHandler (gemini)', () => {
       {
         type: 'result',
         status: 'ok',
-        stats: { input_tokens: 10, output_tokens: 4, cached: 2, duration_ms: 120 },
+        stats: { input_tokens: 10, output_tokens: 4, total_tokens: 16, cached: 2, duration_ms: 120 },
       },
     ]);
 
@@ -936,7 +936,7 @@ describe('createJsonEventStreamHandler (gemini)', () => {
     expect(events[3]).toEqual({ type: 'tool_result', toolUseId: 'tool_1', content: 'file contents', isError: false });
     expect(events[4]).toMatchObject({
       type: 'usage',
-      usage: { input_tokens: 10, output_tokens: 4, cached_read_tokens: 2 },
+      usage: { input_tokens: 10, output_tokens: 4, total_tokens: 16, cached_read_tokens: 2 },
       durationMs: 120,
     });
   });

@@ -2,7 +2,7 @@ import type { ModelPricing, TokenEvidence } from './model-broker-types.js';
 import { record, type WireRecord } from './model-broker-validate.js';
 
 export const emptyEvidence: TokenEvidence = Object.freeze({
-  inputTokens: null, outputTokens: null, cachedReadTokens: 0,
+  inputTokens: null, outputTokens: null, totalTokens: null, cachedReadTokens: 0,
   cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, unpriceable: false,
 });
 
@@ -25,7 +25,8 @@ export function openAiUsage(usage: WireRecord): TokenEvidence {
   const reasoning = optionalCount(completion?.reasoning_tokens);
   const output = count(usage.completion_tokens);
   return {
-    ...emptyEvidence, inputTokens: count(usage.prompt_tokens), outputTokens: output, cachedReadTokens: cached ?? 0,
+    ...emptyEvidence, inputTokens: count(usage.prompt_tokens), outputTokens: output,
+    totalTokens: count(usage.total_tokens), cachedReadTokens: cached ?? 0,
     unpriceable: unpriceableOpenAi({ usage, cached, reasoning, output }),
   };
 }
@@ -60,7 +61,7 @@ export function googleUsage(usage: WireRecord): TokenEvidence {
   const thoughts = optionalCount(usage.thoughtsTokenCount);
   const cached = optionalCount(usage.cachedContentTokenCount);
   return {
-    ...emptyEvidence, inputTokens: count(usage.promptTokenCount),
+    ...emptyEvidence, inputTokens: count(usage.promptTokenCount), totalTokens: count(usage.totalTokenCount),
     // Gemini reports thoughts independently from visible candidate output.
     outputTokens: candidates === null || thoughts === null ? null : candidates + thoughts,
     cachedReadTokens: cached ?? 0,

@@ -22,6 +22,8 @@ export interface HumanConfirmSpec {
   /** Resource ids in `access` whose facts the card's own `details` already state: left out of the rows, never out of the approval. */
   readonly accessRowsStatedInDetails?: readonly string[];
   readonly danger?: boolean;
+  /** Require a fresh visible card answered by the person. */
+  readonly humanOnly?: boolean;
   readonly confirmLabel: string;
   readonly cancelLabel?: string;
   /**

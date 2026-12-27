@@ -149,6 +149,18 @@ host delete action for `doc.trash` with `trashed: true`. That action owns the
 approval and revision check. Restore runs through the ordinary catalog binding. Artifact publication receives the
 source revision precondition alongside the rendered files.
 
+For a host command that permanently deletes saved rows, use
+`bindPermanentRowDelete` from
+`@jini-ai/agent-plugins/office/tools/permanent-row-delete.mjs`. Bind a
+workspace-scoped `RevisionedStore` with transaction deletion and stable refs
+that are never reused. Supply the registered `toolId`, a `labelRow` function,
+the host's `authorize` check, and `requestApproval` connected to the visible
+human confirmation card. The host authorization check throws on refusal and
+runs before the card and again after the signed-in person confirms. Pass the
+host-attributed approval outcome and the invocation's trusted abort signal.
+The command takes `{ ref, expectedRevision }` and uses that exact revision
+to delete the row and history in one storage transaction.
+
 The optional `importInto` hook receives a Word (`.doc`, `.docx`), Markdown (`.md`)
 or plain text (`.txt`) file and the target revision. `importWord` from
 `@jini-ai/office/docs/docx` reads all four; text files must be UTF-8. The

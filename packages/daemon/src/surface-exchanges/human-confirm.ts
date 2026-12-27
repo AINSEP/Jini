@@ -25,16 +25,18 @@ export type HumanConfirmOutcome = { confirmed: true; choice?: string; respondedB
 
 /** An access grant or a card that offers a choice needs the person's own answer every time. */
 function answeredBySchedule({ ctx, spec }: { ctx: ToolExecutionContext; spec: HumanConfirmSpec }): boolean {
-  if (ctx.signal.aborted || spec.access || spec.alternatives?.length) return false;
+  if (spec.humanOnly || ctx.signal.aborted || spec.access || spec.alternatives?.length) return false;
   return approvedWithSchedule({ run: ctx.run, executionId: ctx.executionId, toolId: spec.toolId, input: ctx.input });
 }
 
 /** Carries the chosen alternative only when the card really offered it. O(alternatives). */
-function confirmedOutcome({ answer, alternatives }: { answer: Extract<SurfaceMessage, { status: "received" }>; alternatives: readonly HumanConfirmAlternative[] }): HumanConfirmOutcome {
+function confirmedOutcome({ answer, spec }: { answer: Extract<SurfaceMessage, { status: "received" }>; spec: HumanConfirmSpec }): HumanConfirmOutcome {
+  // The exchange marks agent responses explicitly and uses the signed-in person as its default.
+  if (spec.humanOnly && answer.respondedBy === "agent") return { confirmed: false, reason: "declined" };
   const choice = answer.params[HUMAN_CONFIRM_CHOICE_PARAM];
-  const offered = alternatives.some((alternative) => alternative.choice === choice);
-  return { confirmed: true, ...(offered && typeof choice === "string" && { choice }),
-    ...(answer.respondedBy && { respondedBy: answer.respondedBy }) };
+  const offered = spec.alternatives?.some(alternative => alternative.choice === choice);
+  const respondedBy = spec.humanOnly ? "human" : answer.respondedBy;
+  return { confirmed: true, ...(offered && typeof choice === "string" && { choice }), ...(respondedBy && { respondedBy }) };
 }
 
 /**
@@ -72,7 +74,7 @@ export async function requireHumanConfirm(
     await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
     // A revoke while the human reads the card takes effect before the domain effect resumes.
     await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
-    return confirmedOutcome({ answer, alternatives });
+    return confirmedOutcome({ answer, spec });
   } finally {
     ctx.signal.removeEventListener("abort", closeOnAbort);
   }
