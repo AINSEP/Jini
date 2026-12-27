@@ -71,8 +71,8 @@ function unavailable(sheet: string): never {
   throw new OfficeError('invalid-range', `The change touches protected cells, rows, columns or tab settings on "${sheet}".`);
 }
 
-function spansFor(patch: SheetPatch, first: string): Span[] {
-  switch (patch.op) {
+function spansFor(patch: SheetPatch | undefined, first: string): Span[] {
+  switch (patch?.op) {
     case 'sheet.grid':
     case 'sheet.capture': return patch.spans ?? [];
     case 'sheet.insert_rows':
@@ -122,7 +122,7 @@ function chartsOn({ charts, workbook }: WorkbookContent, name: string) {
 }
 
 function movesWorksheet({ patch, before }: ProtectionCheck, name: string) {
-  return patch.op === 'sheet.manage_sheet' && patch.action === 'move' && (patch.sheet ?? before.workbook.worksheets[0]?.name) === name;
+  return patch?.op === 'sheet.manage_sheet' && patch.action === 'move' && (patch.sheet ?? before.workbook.worksheets[0]?.name) === name;
 }
 
 function protectsWholeTab(input: ProtectionCheck, grids: { old: Grid; next: Grid }, id: string) {
@@ -136,7 +136,7 @@ function protectsWholeTab(input: ProtectionCheck, grids: { old: Grid; next: Grid
     || different(chartsOn(before, name), chartsOn(after, name));
 }
 
-type ProtectionCheck = { before: WorkbookContent; after: WorkbookContent; patch: SheetPatch; protection: Protection };
+type ProtectionCheck = { before: WorkbookContent; after: WorkbookContent; patch?: SheetPatch; protection: Protection };
 
 function tabLabel(grid: Grid, id: string) {
   return grid.sheets?.[id]?.name ?? id;
@@ -178,4 +178,10 @@ export function enforceSheetProtection(input: ProtectionCheck) {
     if (sheet && protectsWholeTab(input, { old, next }, id)) unavailable(tabLabel(old, id));
     if (ranges.length) checkProtectedTab(spans, { old, next }, id, ranges);
   }
+}
+
+export function checkHistoryProtection(before: WorkbookContent, after: WorkbookContent) {
+  const protection = savedSheetProtection(before.workbook.grid);
+  // History can restore a revision from before the current rules were added.
+  if (protection.size) enforceSheetProtection({ before, after, protection });
 }

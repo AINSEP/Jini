@@ -430,6 +430,10 @@ editor bridge and supply a lazy grid loader for editing. Library selection, file
 delivery, chart rendering, assistant focus, localization, and appearance are
 injected through the page's mount options.
 
+Saved grid protection rules apply to spreadsheet edits and history restores. Checks cover
+the affected worksheet, cells, and row or column operations. Headless commands use the
+saved rules as read-only restrictions because they have no live editor collaborator grant.
+
 Spreadsheet hosts can pass `sheetLimits` to `createWorkbookPort` (editor
 workbooks), `createSheets` (file and query operations), and
 `SpreadsheetToolHost` (tool range reads). Defaults support

@@ -72,3 +72,18 @@ it('refuses a full grid save that drops existing protection', async () => {
   await expect(patchWorkbook(workbook(), { op: 'sheet.capture', grid: JSON.stringify(updated) }))
     .rejects.toThrow('protected');
 });
+
+it('checks history restores against the current rules and allows unrelated undo and redo', async () => {
+  const store = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets');
+  const port = createWorkbookPort(store);
+  const ref = 'sheet' as WorkbookRef;
+  const unprotected = captureWorkbook(JSON.stringify({ ...grid(), resources: [] }), 'xlsx');
+  await port.create({ ref, title: 'Book', workbook: unprotected });
+  await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: JSON.stringify(grid()) } });
+  await expect(port.undo({ ref, expectedRevision: 2 })).rejects.toThrow('protected');
+  await port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.set_range', range: 'A1', values: [[9]] } });
+  await expect(port.undo({ ref, expectedRevision: 3 })).resolves.toMatchObject({ revision: 4 });
+  await expect(port.readRange({ ref, range: 'A1' })).resolves.toMatchObject({ values: [[null]] });
+  await expect(port.redo!({ ref, expectedRevision: 4 })).resolves.toMatchObject({ revision: 5 });
+  await expect(port.readRange({ ref, range: 'A1' })).resolves.toMatchObject({ values: [[9]] });
+});
