@@ -39,7 +39,7 @@ export interface RunToolViews<Scope> {
 }
 
 type Required<Scope> = {
-  localRegistry: Pick<ToolRegistry, 'list' | 'has'>;
+  localRegistry: Pick<ToolRegistry, 'list' | 'has' | 'listForModel'>;
   localExecutor: ToolExecutor & { execute: ExecutorExecute };
   attemptAudit?: RunToolAttemptAudit;
   prepareRun?: PrepareRunTools<Scope>;
@@ -161,8 +161,12 @@ async function makeView<Scope>(
     descriptors: prepared?.descriptors ?? [], review: deps.reviewFederatedApproval, run: args,
   });
   // Reject all collisions instead of allowing a remote site to shadow desktop authority.
+  // A hidden local tool still reserves its id so a remote cannot shadow it.
+  const localIds = new Set(deps.localRegistry.list({}).map(tool => tool.id));
+  for (const tool of remote) {
+    if (localIds.has(tool.id)) throw new Error(`run tool collision: ${tool.id}`);
+  }
   const descriptors = snapshotToolDescriptors({ descriptors: [...local, ...remote] });
-  const localIds = new Set(local.map(tool => tool.id));
   const fullRegistry = descriptorRegistry({ descriptors });
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
   const registry = modelRunRegistry({ descriptors, authoritativeCatalog: runCatalog });
@@ -214,7 +218,8 @@ async function prepareView<Scope>(
   }, _optional: Pad = {},
 ): Promise<void> {
   // The run's discovery snapshot is detached. Compact here while the original example still has provenance.
-  const local = snapshotToolDescriptors({ descriptors: deps.localRegistry.list({}).map(descriptor => compactCommandDescription({ descriptor })) });
+  const visible = await (deps.localRegistry.listForModel?.({ principal: args.principal }) ?? deps.localRegistry.list({}));
+  const local = snapshotToolDescriptors({ descriptors: visible.map(descriptor => compactCommandDescription({ descriptor })) });
   const prepared = await prepareRun?.(args, { signal: entry.controller.signal });
   if (entry.controller.signal.aborted) {
     await prepared?.release?.({});

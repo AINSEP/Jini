@@ -408,10 +408,16 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
             // The local daemon serves one principal, so it declares its catalog unscoped; the routes
             // refuse a host that neither scopes the catalog nor says this.
             mountBuiltinRoutes({ app, context: services.context, routes: toolCatalogRoutes({ deps: {
-                unscoped: true,
-                catalog: {
-                  search: ({ query }, optionalArgs) => searchToolCatalog({ db: sqlite.connection, query }, optionalArgs),
-                  describe: ({ id }: { id: string }) => describeLocalToolCatalogEntry({ context: services.context, db: sqlite.connection, id }),
+                catalogFor: async () => {
+                  const { registry } = services.context.kernel;
+                  const principal = options.terminal?.principal ?? LOCAL_DAEMON_PRINCIPAL;
+                  const visible = await (registry.listForModel?.({ principal }) ?? registry.list({}));
+                  const ids = new Set(visible.map(tool => tool.id));
+                  return {
+                    search: ({ query }, optionalArgs) => searchToolCatalog({ db: sqlite.connection, query }, optionalArgs)
+                      .filter(hit => ids.has(hit.id)),
+                    describe: ({ id }) => ids.has(id) ? describeLocalToolCatalogEntry({ context: services.context, db: sqlite.connection, id }) : null,
+                  };
                 },
               }, host: services.context.routeHost }) }),
         }),

@@ -199,6 +199,8 @@ export interface CreateLocalNodeDaemonConfig<
   resolveWorkspaceRoot?: WorkspaceRootResolver;
   /** Opt into PTYs with `() => loadRealSpawnPty({})` from `@jini-ai/server/adapters/node-pty`. */
   loadTerminalSpawnPty?: TerminalFeatureOptions['loadSpawnPty'];
+  /** Terminal discovery and authorization use the shared settings, unless the host overrides them. */
+  terminal?: Pick<TerminalFeatureOptions, 'settings' | 'policy' | 'exposeToModel'>;
   /**
    * Optional product/capability route registrars. They run after the host's security middleware
    * and locked route packs, before caller packs and daemon-status routes.
@@ -322,6 +324,7 @@ function localFeatureOptions(
       ...(config.resolveWorkspaceRoot === undefined ? {} : { resolveWorkspaceRoot: config.resolveWorkspaceRoot }),
     },
     terminal: {
+      ...config.terminal,
       ...(config.loadTerminalSpawnPty === undefined ? {} : { loadSpawnPty: config.loadTerminalSpawnPty }),
       ...(config.resolveWorkspaceRoot === undefined ? {} : { resolveWorkspaceRoot: config.resolveWorkspaceRoot }),
     },

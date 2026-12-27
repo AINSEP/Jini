@@ -1,3 +1,4 @@
+import { readAgentBehaviorSettings, type SettingsRepoPort } from '@jini-ai/core/settings';
 /**
  * @module terminal-session
  *
@@ -58,6 +59,11 @@ import {
 
 
 /** The `ToolRegistry` id `terminal.create` executes through — see module doc §2. */
+export interface TerminalToolSettings {
+  readonly repo: SettingsRepoPort;
+  readonly workspaceId: string;
+}
+
 export const TERMINAL_CREATE_TOOL_ID = 'terminal.create';
 
 /**
@@ -313,12 +319,14 @@ export function createTerminalSessionManager({ terminalService }: CreateTerminal
 
 export interface CreateTerminalToolRegistrationsOptions {
   readonly manager: TerminalSessionManager;
-  /** @default {@link denyAllTerminalCreatePolicy} — see its doc for why a permissive default was rejected. */
+  /** Explicit host authorization overrides the user setting. */
   readonly policy?: ToolPolicy;
+  /** Shared assistant settings for this host workspace. Without it the tool defaults off. */
+  readonly settings?: TerminalToolSettings;
   readonly requiresConfirmation?: boolean;
   readonly timeoutMs?: number;
   /** Include this registration in model discovery. Authorization still applies. */
-  readonly exposeToModel?: true;
+  readonly exposeToModel?: boolean;
 }
 
 export interface TerminalToolRegistrations {
@@ -337,7 +345,15 @@ export interface TerminalToolRegistrations {
 export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTerminalToolRegistrationsOptions, "manager">, optionalArgs: Omit<CreateTerminalToolRegistrationsOptions, "manager"> = {}
 ): TerminalToolRegistrations {
   const { manager } = requiredArgs;
-  const { policy = denyAllTerminalCreatePolicy, requiresConfirmation, timeoutMs, exposeToModel } = optionalArgs;
+  const { settings, requiresConfirmation, timeoutMs, exposeToModel } = optionalArgs;
+  const enabled = async ({ principal }: { principal: Principal }) => {
+    // A registration without a settings binding retains the original deny-by-default policy.
+    if (!settings) return false;
+    const behavior = await readAgentBehaviorSettings({ repo: settings.repo,
+      scopeContext: { workspaceId: settings.workspaceId, principalId: principal.id } });
+    return behavior.allowTerminalTool;
+  };
+  const policy = optionalArgs.policy ?? { authorize: async ({ principal }) => await enabled({ principal }) ? 'allow' : 'deny' } satisfies ToolPolicy;
   const descriptorExtras = withoutUndefined({ source: { requiresConfirmation, timeoutMs } });
 
   return {
@@ -351,7 +367,7 @@ Don't use when: Sending input to, resizing, attaching to, or killing an already-
 Arguments: Pass cwd (required non-empty resolved workspace directory path authorized by the host); optionally pass resourceRef (opaque scoping string or null), cols and rows (terminal dimensions as numbers), and shell (shell executable path or null).
 Returns: TerminalSessionInfo {id, resourceRef, cwd, shell, cols, rows, status, createdAt, updatedAt, exitCode, signal}; use id for subsequent session operations.
 Side effects: Spawns a live OS shell process in the PTY service and records principal ownership metadata in memory; subsequent write/resize/kill calls against the returned id are validated by principal ownership rather than re-gated through this tool.
-Fails when: The ToolPolicy denies execution (default denyAllTerminalCreatePolicy rejects all callers unless the host supplies a permissive policy), input.cwd is missing or empty (Error: "terminal.create: input.cwd must be a non-empty string"), or the underlying TerminalService fails to spawn the PTY.
+Fails when: The terminal setting or the host policy denies execution, input.cwd is missing or empty (Error: "terminal.create: input.cwd must be a non-empty string"), or the underlying TerminalService fails to spawn the PTY.
 Keywords: open terminal, start shell session, create pty. Example requests: "Start a new terminal session in the workspace directory." "Open an interactive shell for this project."`,
         inputSchema: {
           type: 'object', additionalProperties: false, required: ['cwd'],
@@ -364,10 +380,11 @@ Keywords: open terminal, start shell session, create pty. Example requests: "Sta
           },
         },
         inputExample: { cwd: '/path/to/workspace' },
-        ...(exposeToModel === true ? {} : { metadata: { callerScope: 'host-only' } }),
+        ...(exposeToModel === true || settings ? {} : { metadata: { callerScope: 'host-only' } }),
         ...descriptorExtras,
       },
       policy,
+      visibleToModel: ({ principal }) => exposeToModel ?? enabled({ principal }),
       handler: async (ctx) => {
         const input = { value: ctx.input };
         const record = isNonArrayRecord(input) ? input.value : {};
