@@ -3,13 +3,15 @@ import type { OAuthDiscoveryDeps, DiscoverAuthorizationServerInput } from '@jini
 export type { OAuthDiscoveryDeps, DiscoverAuthorizationServerInput } from '@jini-ai/core/contracts/oauth';
 import type { DiscoveredAuthorizationServer, DiscoveredOAuthConfiguration } from '@jini-ai/core/contracts/oauth';
 export type { DiscoveredAuthorizationServer, DiscoveredOAuthConfiguration } from '@jini-ai/core/contracts/oauth';
-import { discovery, None, allowInsecureRequests, customFetch } from 'openid-client';
+import { discovery, None, allowInsecureRequests, customFetch, ClientError } from 'openid-client';
 import { resourceDiscoveryRequest, processResourceDiscoveryResponse,
     // @ts-expect-error Upstream exports its skip-check sentinel at runtime but omits its public type.
     _nodiscoverycheck,
-    customFetch as resourceCustomFetch, allowInsecureRequests as allowInsecureResourceRequests } from 'oauth4webapi';
+    customFetch as resourceCustomFetch, allowInsecureRequests as allowInsecureResourceRequests,
+    INVALID_RESPONSE, PARSE_ERROR, RESPONSE_IS_NOT_JSON, OperationProcessingError } from 'oauth4webapi';
 import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { MAX_OAUTH_RESPONSE_BYTES, readOptionalString, readStringArray } from './bounded-json.js';
 import { createIssuerBoundDiscoveryPolicy, type OAuthDiscoveryPolicy } from './discovery-policy.js';
 import { assertOAuthResponseNotRedirect } from './endpoint-safety.js';
@@ -46,6 +48,15 @@ async function describeRejectedMetadata(response: Response): Promise<FailureReco
 
 /** Refusals that mean a location answered with something other than a metadata document. */
 const notMetadata = new WeakSet<OAuthError>();
+
+function isNonMetadataAnswer(error: unknown): boolean {
+    if (!(error instanceof ClientError)) return false;
+    if (error.code === PARSE_ERROR || error.code === RESPONSE_IS_NOT_JSON) return true;
+    // The upstream invalid-response code also covers invalid fields in a JSON object.
+    if (error.code !== INVALID_RESPONSE || !(error.cause instanceof OperationProcessingError)) return false;
+    const cause = { value: error.cause.cause };
+    return isNonArrayRecord(cause) && Object.hasOwn(cause.value, 'body') && !isNonArrayRecord({ value: cause.value.body });
+}
 
 /** Upstream owns document processing; the host selects candidates and binds the original issuer. */
 async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
@@ -85,13 +96,14 @@ async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
         });
         // Direct-document discovery leaves comparison to the exact/custom/none host policy.
         return { ...config.serverMetadata() };
-    } catch {
+    } catch (error) {
         if (fetch.failure) throw fetch.failure.error;
         // Upstream causes can retain arbitrary provider data; expose only facade copy.
         const refusal = new OAuthError({ code: 'OAUTH_MALFORMED_RESPONSE',
             message: 'the OAuth metadata endpoint did not return a JSON object',
             operatorAction: 'Check that this server publishes OAuth metadata, or type its endpoints by hand.' });
-        notMetadata.add(refusal);
+        // A malformed metadata object must still stop authorization server discovery.
+        if (resource || isNonMetadataAnswer(error)) notMetadata.add(refusal);
         throw refusal;
     }
 }
@@ -155,12 +167,15 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
     const issuer = requiredArgs.guard.assertSafeUrl({ raw: requiredArgs.issuer, label: 'authorization server issuer' });
     const policy = optionalArgs.metadataPolicy ?? createIssuerBoundDiscoveryPolicy({});
     let failure: FailureRecord | undefined;
+    let nonMetadataAnswer: OAuthError | undefined;
     for (const candidate of authorizationServerMetadataCandidates({ issuer }, optionalArgs)) {
         let document: Record<string, unknown>;
         try {
             document = await fetchMetadataDocument({ deps: requiredArgs, candidate, timeoutMs: optionalArgs.timeoutMs ?? DISCOVERY_TIMEOUT_MS });
         } catch (error) {
-            failure = discoveryFailure(error, failure);
+            // A catch-all response can cover one well-known path while another serves metadata.
+            if (error instanceof OAuthError && notMetadata.has(error)) nonMetadataAnswer = error;
+            else failure = discoveryFailure(error, failure);
             continue;
         }
         // A policy failure is terminal and sees the unmodified document, before facade narrowing.
@@ -168,7 +183,7 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
         const server = projectAuthorizationServerMetadata({ document, requiredArgs });
         if (server !== null) return server;
     }
-    throw noMetadataError(issuer.host, failure);
+    throw nonMetadataAnswer ?? noMetadataError(issuer.host, failure);
 }
 export async function discoverProtectedResourceMetadata(requiredArgs: OAuthDiscoveryDeps & {
     readonly resourceUrl: string;
