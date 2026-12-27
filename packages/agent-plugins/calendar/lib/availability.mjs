@@ -22,7 +22,9 @@ export async function workspaceAvailability({ store, range, signal }) {
   const window = { start: Date.parse(range.start), end: Date.parse(range.end) };
   const midnight = localMidnight(range.timeZone);
   const spans = [];
-  for (const event of await store.listByRange({ ...range, signal, onSkipped })) {
+  const events = await store.listByRange({ ...range, signal, onSkipped });
+  signal?.throwIfAborted();
+  for (const event of events) {
     const rows = expandOccurrences({ event, range, signal, maxOccurrences: defaultMaxOccurrences + 1 });
     // Probe for truncation so a densely repeating series cannot create a false opening.
     if (rows.length > defaultMaxOccurrences) complete = false;

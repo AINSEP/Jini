@@ -367,3 +367,18 @@ test('does not suggest openings when the store skips a record or expansion is in
   assert.equal(availability.complete, false);
   assert.deepEqual(availability.free, []);
 });
+
+test('find-a-time honors cancellation when an empty store read completes', async () => {
+  const controller = new AbortController();
+  const store = { async listByRange({ signal }) {
+    assert.equal(signal, controller.signal);
+    controller.abort();
+    return [];
+  } };
+  const tool = modules.get('calendar_find_time').withWorkspace({ store, timeZone: 'UTC' });
+  const result = await tool.invoke({
+    input: { range: { start: '2026-03-07T00:00:00Z', end: '2026-03-08T00:00:00Z' }, durationMinutes: 20 },
+    signal: controller.signal,
+  });
+  assert.deepEqual(result, { error: 'ABORTED' });
+});
