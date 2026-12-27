@@ -96,7 +96,7 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
   ];
   const tabs: readonly ModuleTab[] = [
     { id: 'overview', label: translate('Overview'), description: 'See recent failures, slow operations and how much was recorded.', panels: overview },
-    { id: 'comparison', label: translate('Compare releases'), panels: [
+    { id: 'comparison', label: translate('Compare releases'), description: 'Compare timings and errors across releases.', panels: [
       panel('releases', 'Compare releases', 'readVersionComparison', CompareVersions),
     ] },
     { id: 'pages', label: translate('Pages'), description: 'See how quickly pages load and respond.', panels: [
@@ -135,7 +135,7 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
       ...(warningLimits ? [{ id: 'limits', title: translate('Warning limits'), Panel: WarningSettingsPanel }] : []),
     ] },
     { id: 'startup', label: translate('Start-up'), description: 'See which start-up steps took time or failed.', panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
-    { id: 'product-usage', label: translate('Product usage'), panels: [
+    { id: 'product-usage', label: translate('Product usage'), description: 'See recorded product event counts.', panels: [
       panel('events', 'Events', 'readProductUsage', ProductUsage),
     ] },
     { id: 'export', label: translate('Export'), description: 'Review how recorded data is sent to other services.', panels: [
