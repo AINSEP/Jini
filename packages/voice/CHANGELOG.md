@@ -1,3 +1,9 @@
+## 0.7.58
+
+- Prefer a local speech playback voice that matches the browser language when no voice is selected.
+
+- Report browser microphone permission and on-device recognition language errors with specific codes.
+
 ## 0.7.55
 
 - Distinguish browser speech recognition permission and language failures. Prefer a local playback voice that matches the browser language when the caller leaves the voice unset.

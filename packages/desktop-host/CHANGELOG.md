@@ -1,3 +1,7 @@
+## 0.7.58
+
+- Leave the error reference out of a message when no incident was recorded, instead of quoting the all-zero placeholder.
+
 ## 0.7.49
 
 - Let desktop hosts opt in to bounded, redacted error messages in their file logger. Console and other error descriptions retain their existing output.

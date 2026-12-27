@@ -1,3 +1,13 @@
+## 0.7.58
+
+- Move a screen element before, after, or inside another handled element using the current board revision. Add unique handles to existing markup through the parse5 adapter.
+
+- Refresh Mermaid to 11.16.1 for the optional diagram rendering integration. Hosts with pinned resolutions should refresh the diagram dependency in their lockfile.
+
+- Support host-owned Canvas root IDs and expose a custom view store and tools that validate separate approved bindings and preserve approvals during revision-checked rebases.
+
+- Refresh `es-toolkit` to 1.53.1 in the bundled chart provider. Hosts using the optional diagram integration should refresh their lockfile to pick up `es-toolkit` 1.53.1 or later in the 1.x line through Mermaid.
+
 ## 0.7.50
 
 - Adding a note, arrow or box now accepts as much text as editing one does. It was capped at 240 characters.
