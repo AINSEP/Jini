@@ -35,7 +35,7 @@ function markers(body, boundary) {
 // Child ranges end before the line break that belongs to the following delimiter.
 function childRanges(body, boundary) {
   const found = markers(body, boundary);
-  const close = found.findIndex(line => line.marker.endsWith(boundary + '--'));
+  const close = found.findIndex(line => line.marker === '--' + boundary + '--');
   if (close < 1) throw new MailError(unreadable);
   return found.slice(0, close).map((line, index) => {
     const start = line.index + line.length + /^\r?\n/.exec(body.slice(line.index + line.length))?.[0].length;
