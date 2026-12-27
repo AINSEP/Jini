@@ -173,14 +173,18 @@ function isDefaultAdminKitPeer({ pkg, owner, target, spec, sourcePath }: LayerEd
   return sourcePath === 'src/react/default-kit.ts' && defaultAdminKitLayerSpecs.has(spec);
 }
 
+function isAllowedIntegration(edge: LayerEdge): boolean {
+  const peer = isIntegrationPeer(edge);
+  return isDefaultAdminKitPeer(edge, peer) || isReactIntegration(edge, peer)
+    || isAdminIntegration(edge, peer) || isReviewedLeaf(edge) || isPayloadPeerDeclaration(edge);
+}
+
 function isAllowedLayerEdge(edge: LayerEdge, ownerLayer: number, targetLayer: number): boolean {
   // Platform/process owns process supervision and environment reads. Desktop host can
   // declare the package for installation and use that exact entry across its layer.
   if (edge.owner === 'desktop-host' && edge.target === 'platform'
     && (edge.sourcePath === undefined || edge.spec === '@jini-ai/platform/process')) return true;
-  const integrationPeer = isIntegrationPeer(edge);
-  return targetLayer < ownerLayer || sameLayerEdges.has(`${edge.owner}→${edge.target}`)
-    || isDefaultAdminKitPeer(edge, integrationPeer) || isReactIntegration(edge, integrationPeer) || isAdminIntegration(edge, integrationPeer) || isReviewedLeaf(edge) || isPayloadPeerDeclaration(edge);
+  return targetLayer < ownerLayer || sameLayerEdges.has(`${edge.owner}→${edge.target}`) || isAllowedIntegration(edge);
 }
 
 function isMcpOauthEdge(owner: string, target: string): boolean {

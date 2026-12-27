@@ -45,6 +45,26 @@ describe('integration-tests workspace', () => {
   });
 });
 
+it('permits optional admin kit bindings only in the preset', () => {
+  manifest('canvas');
+  manifest('admin', {
+    peerDependencies: { '@jini-ai/canvas': '*' },
+    peerDependenciesMeta: { '@jini-ai/canvas': { optional: true } },
+  });
+  const kitFile = 'packages/admin/src/react/default-kit.ts';
+  const normalFile = 'packages/admin/src/react/kit.ts';
+  const source = "import { isEditorSourceError } from '@jini-ai/canvas/html-editor'; export { isEditorSourceError };";
+  put('scripts/injection-exceptions.json', { exceptions: [
+    { owner: 'admin', target: 'canvas', specGlob: '@jini-ai/canvas', kind: 'manifest-peer', file: 'packages/admin/package.json' },
+    { owner: 'admin', target: 'canvas', specGlob: '@jini-ai/canvas/html-editor', kind: 'import', file: kitFile },
+  ] });
+  put(kitFile, source);
+  expect(gate()).toEqual([]);
+
+  put(normalFile, source);
+  expect(gate()).toEqual([`L1-layer-edge ${normalFile}`, `${L5} ${normalFile}`]);
+});
+
 describe('L5-injected-edge', () => {
   beforeEach(() => manifest('daemon', { dependencies: { '@jini-ai/core': '*', '@jini-ai/protocol': '*' } }));
 
