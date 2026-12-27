@@ -101,6 +101,16 @@ function lostFormatting(html: string, patch: DocumentPatch, selection?: DocSelec
   return { formattingLost: listed.slice(0, 30), ...(listed.length > 30 && { formattingLostMore: listed.length - 30 }) };
 }
 
+async function savedRevision(host: DocCommandHost, snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {
+  const active = await liveSnapshot(host, snapshot, signal);
+  checkRevision(input.revision, snapshot.revision, active?.draft.revision);
+  if (!active?.draft.dirty) return snapshot.revision;
+  if (host.ownsDraft && !host.ownsDraft(snapshot.target, active.draft)) {
+    throw new OfficeError('stale-revision', 'The document has unsaved changes. Save them in the editor, then retry.');
+  }
+  return saveLive({ ...active, snapshot, signal });
+}
+
 export function createDocCommands(host: DocCommandHost) {
   async function open(input: WireTarget) {
     if (input.officeId && input.node) throw new OfficeError('invalid-data', 'Choose either an Office ID or an embedded editor node.');
@@ -158,24 +168,14 @@ export function createDocCommands(host: DocCommandHost) {
     signal.throwIfAborted();
     const snapshot = await open(input);
     // Saving first makes the current draft the latest edit and leaves the editor clean when undo publishes.
-    const expectedRevision = await savedRevision(snapshot, input, signal);
+    const expectedRevision = await savedRevision(host, snapshot, input, signal);
     signal.throwIfAborted();
     return editResult(await host.docs.undo({ ...snapshot.target, expectedRevision }));
   }
 
-  async function savedRevision(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {
-    const active = await liveSnapshot(host, snapshot, signal);
-    checkRevision(input.revision, snapshot.revision, active?.draft.revision);
-    if (!active?.draft.dirty) return snapshot.revision;
-    if (host.ownsDraft && !host.ownsDraft(snapshot.target, active.draft)) {
-      throw new OfficeError('stale-revision', 'The document has unsaved changes. Save them in the editor, then retry.');
-    }
-    return saveLive({ ...active, snapshot, signal });
-  }
-
   async function save(input: WireTarget, signal: AbortSignal) {
     const snapshot = await open(input);
-    const expectedRevision = await savedRevision(snapshot, input, signal);
+    const expectedRevision = await savedRevision(host, snapshot, input, signal);
     const saved = await host.docs.save({ ...snapshot.target, expectedRevision });
     return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: saved.pending,
       title: saved.title, ...host.describe?.(saved.target) };
@@ -183,7 +183,7 @@ export function createDocCommands(host: DocCommandHost) {
 
   async function exportDocument(input: WireTarget & ({ format: DocExport['format'] } | { formats: DocExport['format'][] }), signal: AbortSignal) {
     const snapshot = await open(input);
-    const expectedRevision = await savedRevision(snapshot, input, signal);
+    const expectedRevision = await savedRevision(host, snapshot, input, signal);
     const target = snapshot.target;
     const formats = 'format' in input ? [input.format] : [...new Set(input.formats)];
     const output = await Promise.all(formats.map(format => host.docs.export({ ...target, expectedRevision, format })));
