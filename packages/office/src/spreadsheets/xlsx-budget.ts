@@ -13,13 +13,18 @@ function attribute(tag: string, name: string) {
   return new RegExp(String.raw`\b${name}\s*=\s*(["'])(.*?)\1`, 'u').exec(tag)?.[2];
 }
 
+const chartPartTypes = new Set([
+  'application/vnd.ms-office.chartex+xml',
+  'application/vnd.openxmlformats-officedocument.drawingml.chart+xml',
+]);
+
 function chartPaths(types: string) {
   const paths = new Set<string>();
   for (const [tag] of types.matchAll(/<(?:[\w.-]+:)?Override\b[^>]*>/gu)) {
     const type = attribute(tag, 'ContentType');
     const part = attribute(tag, 'PartName');
     // Chart parts can use other filenames. Style and color parts are separate content types.
-    if (part && /^application\/vnd\.ms-office\.chartex\+xml$|^application\/vnd\.openxmlformats-officedocument\.drawingml\.chart\+xml$/u.test(type ?? '')) {
+    if (part && type && chartPartTypes.has(type)) {
       paths.add(part.replace(/^\//u, ''));
     }
   }
@@ -31,8 +36,18 @@ function chartRowBudget(xml: string, limits: SheetLimits) {
     checkLimit(limits, 'chartRows', Number(attribute(tag, 'val') ?? attribute(tag, 'ptCount') ?? 0));
   }
   // A series can reference more worksheet rows than it has cached points.
-  for (const [, first, last] of xml.matchAll(/![\s$]*[A-Z]{0,3}\$?(\d+):\$?[A-Z]{0,3}\$?(\d+)/giu)) {
+  for (const [, formula] of xml.matchAll(/<(?:[\w.-]+:)?f\b[^>]*>([^<]*)<\//gu)) {
+    checkChartReferences(formula!, limits);
+  }
+}
+
+function checkChartReferences(formula: string, limits: SheetLimits) {
+  for (const [, first, last = first] of formula.matchAll(/!\$?(?:[A-Z]{1,3}\$?)?(\d+)(?::\$?(?:[A-Z]{1,3}\$?)?(\d+))?(?=[\s,);]|$)/giu)) {
     checkLimit(limits, 'chartRows', Math.abs(Number(last) - Number(first)) + 1);
+  }
+  // An uncached whole-column reference can cover every Excel row.
+  if (/!\$?[A-Z]{1,3}:\$?[A-Z]{1,3}(?=[\s,);]|$)/iu.test(formula)) {
+    checkLimit(limits, 'chartRows', 1_048_576);
   }
 }
 

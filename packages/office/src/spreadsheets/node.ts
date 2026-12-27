@@ -3,7 +3,6 @@ import { checkCoordinates, checkLimit, checkWorksheets } from './limits.js';
 import type { SheetCodec, SheetEdit, Worksheet } from './ports.js';
 import { encodeResult, exportCsv, readCsv, saveCsv } from './csv.js';
 import { exportXlsx, importXlsx, readXlsx, saveXlsx, type WorkbookFileProcessor } from './xlsx.js';
-import { checkXlsxBudget } from './xlsx-budget.js';
 import { numberFormats, workbookGrid } from './workbook.js';
 import { addXlsxCharts } from './xlsx-charts.js';
 import { worksheet } from './ranges.js';
@@ -58,13 +57,7 @@ async function saveCopy(input: Parameters<SheetCodec['save']>[0], processor: Wor
     checkLimit(limits, 'fileBytes', bytes.byteLength);
     return bytes;
   }
-  // Validate the source before opening it for writes. Sheet count does not change in a file copy.
-  if (limits.tabs !== undefined) await readXlsx(input, processor.readXlsx);
-  else await checkXlsxBudget(input.bytes, limits);
-  if (!input.edits.length) return input.bytes;
-  const bytes = await saveXlsx(input);
-  await checkXlsxBudget(bytes, limits);
-  return bytes;
+  return saveXlsx(input);
 }
 
 function sameCells(first: Worksheet, second: Worksheet | undefined) {

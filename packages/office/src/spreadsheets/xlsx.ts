@@ -5,7 +5,7 @@ import type { CellValue, Worksheet as ExcelSheet } from 'exceljs';
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
 import type { IWorkbookData } from '@univerjs/core';
 import { fitTabName, idFor, initialWorkbook, type NumberFormat } from './workbook.js';
-import { checkWorksheets, sheetLimits, type SheetLimits } from './limits.js';
+import { checkLimit, checkWorksheets, sheetLimits, type SheetLimits } from './limits.js';
 import { checkXlsxBudget } from './xlsx-budget.js';
 import { applySheetFeatures, importFeatures } from './xlsx-features.js';
 import { parsePoint } from './references.js';
@@ -211,13 +211,22 @@ function applyEdits({ workbook, edits }: { workbook: ExcelJS.Workbook; edits: Sh
   }
 }
 
-export async function saveXlsx({ bytes, edits }: { bytes: Uint8Array; edits: SheetEdit[] }) {
+export async function saveXlsx({ bytes, edits, limits = {} }: {
+  bytes: Uint8Array; edits: SheetEdit[]; limits?: SheetLimits | undefined;
+}) {
+  await checkXlsxBudget(bytes, limits);
+  // A no-op copy needs to decode the workbook only when it must check the number of tabs.
+  if (!edits.length && limits.tabs === undefined) return bytes;
   const workbook = await workbookFrom({ bytes });
+  checkLimit(limits, 'tabs', workbook.worksheets.length);
+  if (!edits.length) return bytes;
   readSheets({ workbook });
   clearFormulaCaches({ workbook });
   applyEdits({ workbook, edits });
   readSheets({ workbook });
-  return new Uint8Array(await workbook.xlsx.writeBuffer());
+  const output = new Uint8Array(await workbook.xlsx.writeBuffer());
+  await checkXlsxBudget(output, limits);
+  return output;
 }
 
 export async function exportXlsx(
