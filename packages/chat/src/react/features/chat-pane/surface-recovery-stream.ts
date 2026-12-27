@@ -9,11 +9,12 @@ export async function readSurfaceFrames({ response, onFrame }: {
 }, _options = {}): Promise<void> {
   const reader = response.body?.getReader();
   if (!reader) throw new Error('The interactive page response stream is unavailable.');
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
   let buffer = '';
   const accept = (text: string) => {
-    if (!text.trim()) return;
+    // Blank frames still count toward the line limit before trimming.
     if (text.length > 5 * 1024 * 1024) throw new Error('The interactive card is too large.');
+    if (!text.trim()) return;
     const frame: unknown = JSON.parse(text);
     if (!frame || typeof frame !== 'object' || Array.isArray(frame)) throw new Error('The interactive response contains an invalid frame.');
     onFrame(frame as Record<string, unknown>);
@@ -29,7 +30,11 @@ export async function readSurfaceFrames({ response, onFrame }: {
       if (chunk.done) break;
     }
     accept(buffer);
-  } finally { await reader.cancel(); reader.releaseLock(); }
+  } finally {
+    // Cancellation must not delay release or hide the framing failure.
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
 }
 
 /** Restore cards through the same bounded stream reader used by runless frontend requests.
