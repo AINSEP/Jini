@@ -80,7 +80,7 @@ describe("MCP picker transport and draft lifecycle", () => {
     act(() => result.current.setMayWrite("read", true));
     expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "read, write" });
     act(() => result.current.setEnabled("erase", true));
-    expect(result.current.rows.find((row) => row.remoteName === "erase")?.enabled).toBe(false);
+    expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write, erase", writeAllowedToolNames: "read, write" });
     act(() => result.current.reset());
     expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "write" });
     expect(result.current.dirty).toBe(false);
@@ -148,12 +148,12 @@ describe("MCP picker transport and draft lifecycle", () => {
       await refresh.promise;
     });
     await waitFor(() => expect(result.current.refreshing).toBe(false));
-    // A refresh must preserve the edit on read, but the newly destructive write
-    // tool must refuse both setters, as INV-003/D-1 requires for destructive rows.
+    // Keep the draft while refreshing the declaration. The approval applies when the tool is called.
+    expect(result.current.rows.find(row => row.remoteName === "write")).toMatchObject({ destructiveDeclared: true, enabled: false, mayWrite: false });
     expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read", writeAllowedToolNames: "read" });
     act(() => result.current.setEnabled("write", true));
     act(() => result.current.setMayWrite("write", true));
-    expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read", writeAllowedToolNames: "read" });
+    expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "read, write" });
     expect(probe.mock.calls).toEqual([[{ serverId: "atlas" }], [{ serverId: "atlas" }]]);
   });
 

@@ -368,16 +368,54 @@ describe('toolCatalog', () => {
 });
 
 describe('the families the standalone daemon never wired', () => {
+  // At the time of the profile split:
   // `memory`/`media`/`frontendSessions` were exported from the HTTP package but called by
   // no shipped composition — so a developer reading the reference integration would reasonably
   // assume they were live. They are now declared, capability-gated features: off by default in both
   // profiles (their capabilities are in no grant set), and mountable in one line.
+  // Configured memory and media now start by default when their capabilities are granted.
   const fakeMemoryDeps = {
     notes: {} as never,
     extractions: {} as never,
     verifications: {} as never,
     dataDir: '/tmp/jini-memory',
   };
+
+  const everydayFeatures = {
+    memory: { ...fakeMemoryDeps, notes: { ...{} as import('@jini-ai/daemon/http').MemoryNoteStore, createEntry: vi.fn() } },
+    media: { engine: {} as never, taskStore: {} as never },
+    routines: { store: {} as never, scheduler: {} as never },
+    research: egressFeatureOptions.research,
+  };
+  const everydayGrants = {
+    'memory:store': true, 'media:generate': true, 'routines:schedule': true, 'net:egress': true,
+  };
+  const everydayRoutes = [
+    ['memory', '/api/memory'],
+    ['media', '/api/media/generate'],
+    ['routines', '/api/routines'],
+    ['research', '/api/research/search'],
+  ] as const;
+
+  it.each([
+    { state: 'default', features: {}, capabilities: everydayGrants },
+    { state: 'opt-out', features: { memory: false, media: false, routines: false, research: false }, capabilities: everydayGrants },
+    { state: 'capability-denied', features: {}, capabilities: {} },
+  ])('uses $state selection for configured everyday features', async ({ state, features, capabilities }) => {
+    const { app, kernel } = await boot({
+      security: { mode: 'host' }, osPorts: nodeOsPorts, storage: { kind: 'memory' },
+      profile: 'agent-core-v1', capabilities, features, featureOptions: everydayFeatures,
+    });
+    const selected = state === 'default';
+    const records = selected ? kernel.activation.active : kernel.activation.inactive;
+    const routePaths = getRouteRegistrationInventory({ app }).map(route => route.path);
+    const toolIds = kernel.base.registry.list({}).map(tool => tool.id);
+    expect(toolIds.includes('memory_remember')).toBe(selected);
+    for (const [id, path] of everydayRoutes) {
+      expect(records).toContainEqual(expect.objectContaining({ id, reason: state }));
+      expect(routePaths.includes(path)).toBe(selected);
+    }
+  });
 
   it('memory mounts when its capability is granted and it is named', async () => {
     const { app, kernel } = await boot({ security: { mode: 'host' },

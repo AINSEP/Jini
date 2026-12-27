@@ -80,6 +80,20 @@ describe('clicks that need an approval card are refused, and control continues',
     }
   });
 
+  it.each(['Delete', 'Empty'])('refuses %s and keeps ordinary controls usable in a Bin window', async (label) => {
+    const context = await reading([
+      fakeElement('text', 'AXStaticText', 'Trash items are shown here'),
+      fakeElement('action', 'AXButton', label),
+      fakeElement('sort', 'AXButton', 'Sort by name'),
+    ], 'Recycle Bin');
+    await expect(click(context, 'action')).rejects.toThrow(new RegExp(`"${label}".*delete.*approval card`, 'u'));
+    expect(context.driver.actions()).toEqual([]);
+    expect(context.service.state().active).toBe(true);
+    await context.run('snapshot');
+    await expect(click(context, 'sort')).resolves.toEqual({ status: 'performed' });
+    expect(context.driver.actions()).toEqual(sent('sort'));
+  });
+
   it('reads the description as well as the label', async () => {
     const context = await reading([fakeElement('e', 'AXButton', 'OK', { description: 'Delete the file' })]);
     await expect(click(context, 'e')).rejects.toThrow('delete');
@@ -154,7 +168,7 @@ describe('protected screens still end control', () => {
     ['a secure field', fakeElement('p', 'AXTextField', 'Key', { protected: true })],
     ['a password button', fakeElement('p', 'AXButton', 'Show password')],
     ['a system settings menu item', fakeElement('p', 'AXMenuItem', 'System Settings')],
-    ['delete text outside a control', fakeElement('p', 'AXGroup', 'Delete this account')],
+    ['password text outside a control', fakeElement('p', 'AXGroup', 'Enter your password')],
   ])('for %s', async (_what, other) => {
     const context = await reading([fakeElement('e', 'AXButton', 'Bold')]);
     context.driver.screen.elements.push(other);

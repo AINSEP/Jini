@@ -48,7 +48,9 @@ export async function addSource({ input, deps, port, locale, lastKnown, setResta
   try {
     const { server } = await port.saveExternalMcpServer({
       serverId,
-      body: toWriteBody({ fields: input.fields, enabled: true, deps }, { ...(input.fields.label !== undefined && { label: input.fields.label }) }),
+      // The add form can be stale if another tab just registered this id.
+      body: { ...toWriteBody({ fields: input.fields, enabled: true, deps }, { ...(input.fields.label !== undefined && { label: input.fields.label }) }),
+        expectedVersion: 0 },
     });
     setRestartRequired(true);
     const item = toItem({ server, deps }, { locale });

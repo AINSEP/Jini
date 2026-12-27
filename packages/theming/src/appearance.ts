@@ -8,6 +8,8 @@ export type BuiltInTheme = {
   id: string; manifest: PackageManifest; css: string;
   /** Bytes of the pictures manifest.backdrop names, keyed `images/…`, so that an export can carry them. */
   images?: Readonly<Record<string, Uint8Array>>;
+  /** Bytes of the WOFF2 files manifest.fonts names, keyed by package path. */
+  fonts?: Readonly<Record<string, Uint8Array>>;
 };
 export type ImportedTheme = {
   id: string; name: string; base: string; css: string;

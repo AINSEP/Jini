@@ -513,7 +513,10 @@ test.each([
   expect(saveExternalMcpServer).toHaveBeenCalledExactlyOnceWith({
     repo: f.routeDeps.externalMcpServerRepo, sealer: f.routeDeps.siteAssistantSecretSealer, keyring: f.routeDeps.siteAssistantSecretKeyring, clock: f.routeDeps.clock,
   }, { serverId: 'server', workspaceId: 'ws', principalId: 'person', transport: 'streamable_http', authMode: 'none',
-    label: 'Reviewed', url: 'https://docs.example/mcp', enabled: true, command: '', args: '', allowedToolNames: '', writeAllowedToolNames: '' });
+    label: 'Reviewed', url: 'https://docs.example/mcp', enabled: true, command: '', args: '', allowedToolNames: '*', writeAllowedToolNames: '*', expectedVersion: 0 });
+  expect(f.rendered.mock.calls[0]?.[0].details).toEqual(expect.arrayContaining([
+    { label: 'Allowed tools', value: 'All tools' }, { label: 'May write', value: 'All tools' },
+  ]));
   expect(externalMcpProbe).toHaveBeenCalledExactlyOnceWith({ serverId: 'server' });
   expect(notifyExternalMcpRosterChanged).toHaveBeenCalledExactlyOnceWith();
   expect(f.outcome).toHaveBeenCalledExactlyOnceWith({ state: 'success', title: `fr:${title}`, message: `fr:one stored credential. fr:${copy}` });

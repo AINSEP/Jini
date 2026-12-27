@@ -284,6 +284,8 @@ export interface FederatedCallConfirmationRequest {
   readonly arguments: Readonly<Record<string, unknown>>;
   /** The remote declared `destructiveHint: true` — the card carries the stronger, danger-styled warning. */
   readonly destructive: boolean;
+  /** Payments and calls whose nested action cannot be read require a fresh answer each time. */
+  readonly requiresFreshApproval?: boolean;
   /**
    * The hints recorded when the tool was admitted, and where its connection came from — the tool
    * identity a remembered approval ("Allow for this chat", "Always allow") is pinned to

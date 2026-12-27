@@ -2,7 +2,7 @@ import { isAccent, isMode, type AppearanceSettings, type AppearanceState, type B
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
 import { readBackdrop, readLayout, type ThemeLayout } from '../images.js';
 import { asRecord, isThemeFont, readPreview, type ThemeFont } from '../manifest.js';
-import { readTokenOverrides } from './token-overrides.js';
+import { readTokenOverrides } from '../token-overrides.js';
 import { themeExists } from './storage-rules.js';
 export { refuse, themeExists } from './storage-rules.js';
 import { previewFromCss } from '../package.js';

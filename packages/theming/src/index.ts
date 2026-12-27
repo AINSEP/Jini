@@ -8,4 +8,5 @@ export { backdropSchemes, isThemeImage, isThemeImagePath, type ThemeBackdrop, ty
 export { applyThemeLook, themeLook, type ThemeLook, type ThemeLookInput } from './look.js';
 export { checkThemePackage, composeThemeCss, effectiveTokens, exportPackage, previewFromCss, readThemeTokens, resolveToken, toBase64,
   type CheckedPackage, type ExportedTheme, type LookOptions, type ThemePackage, type ThemePackageUpload } from './package.js';
+export { defineBuiltInTheme } from './built-in.js';
 export { maxPackageImageBytes, type ThemePackageLimits } from './package-limits.js';

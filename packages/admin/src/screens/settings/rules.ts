@@ -162,25 +162,8 @@ export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = iden
     specs.push({ key: "url", label: t("URL"), kind: "text", required: true, placeholder: t("https://…") });
   }
 
-  specs.push({
-    key: "allowedToolNames",
-    label: t("Allowed tools"),
-    kind: "text",
-    placeholder: t("Comma-separated. The assistant can call only these tools."),
-  });
-
-  // Unconditional, same as `allowedToolNames` immediately above: `trust.ts` R2/R3 apply this pair
-  // regardless of transport or auth mode — a remote tool declaring `readOnlyHint: false` is refused
-  // unless the operator has named it here, and that check does not care how the connection is
-  // reached or authenticated. See `mergeSourceUpdate`'s neighboring header comment and this
-  // module's own top-of-section note for why the spec array itself (not a hidden/disabled flag) is
-  // how a field is shown or withheld here.
-  specs.push({
-    key: "writeAllowedToolNames",
-    label: t("Allowed to make changes"),
-    kind: "text",
-    placeholder: t("comma-separated — a tool can change or create things only if it's listed both here and in Allowed tools above"),
-  });
+  // New servers start with all tools. Only a saved server has per-tool settings to edit.
+  if (editing) specs.push(...externalMcpToolGrantFields(t));
 
   if (isStdio) {
     specs.push({
@@ -194,6 +177,30 @@ export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = iden
   if (isOAuth) specs.push(...buildOAuthFieldSpecs({ isStdio, t }, { editing }));
 
   return specs;
+}
+
+function externalMcpToolGrantFields(t: Translate): SourceFieldSpec[] {
+  return [
+    {
+      key: "allowedToolNames",
+      label: t("Allowed tools"),
+      kind: "text",
+      placeholder: t("Comma-separated. The assistant can call only these tools."),
+    },
+
+    // Unconditional, same as `allowedToolNames` immediately above: `trust.ts` R2/R3 apply this pair
+    // regardless of transport or auth mode — a remote tool declaring `readOnlyHint: false` is refused
+    // unless the operator has named it here, and that check does not care how the connection is
+    // reached or authenticated. See `mergeSourceUpdate`'s neighboring header comment and this
+    // module's own top-of-section note for why the spec array itself (not a hidden/disabled flag) is
+    // how a field is shown or withheld here.
+    {
+      key: "writeAllowedToolNames",
+      label: t("Allowed to make changes"),
+      kind: "text",
+      placeholder: t("comma-separated — a tool can change or create things only if it's listed both here and in Allowed tools above"),
+    },
+  ];
 }
 
 /**

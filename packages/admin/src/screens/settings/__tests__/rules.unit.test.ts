@@ -265,7 +265,7 @@ describe("buildExternalMcpFieldSpecs — the reactive show/hide + required contr
     }
   });
 
-  it("always includes writeAllowedToolNames, immediately after allowedToolNames, for every transport/authMode combination", () => {
+  it("each edit includes writeAllowedToolNames immediately after allowedToolNames and adds use the default for every transport/authMode combination", () => {
     // Unconditional per trust.ts R2/R3 — the write-grant check doesn't key off transport or auth
     // mode, so unlike oauthClientId/oauthTokenEnvName above, no combination here may omit it. This
     // is what would fail if the field spec were accidentally gated onto only one arm (e.g. stdio-only,
@@ -280,7 +280,9 @@ describe("buildExternalMcpFieldSpecs — the reactive show/hide + required contr
       { transport: "streamable_http", authMode: "oauth" },
     ];
     for (const values of combinations) {
-      const keys = keysOf(values);
+      expect(keysOf(values)).not.toContain("allowedToolNames");
+      expect(keysOf(values)).not.toContain("writeAllowedToolNames");
+      const keys = buildExternalMcpFieldSpecs(values, { editing: true }).map(spec => spec.key);
       const allowedIndex = keys.indexOf("allowedToolNames");
       const writeIndex = keys.indexOf("writeAllowedToolNames");
       expect(allowedIndex).toBeGreaterThanOrEqual(0);
@@ -289,7 +291,7 @@ describe("buildExternalMcpFieldSpecs — the reactive show/hide + required contr
   });
 
   it("writeAllowedToolNames is optional (not required) and never disabled/hidden by required:false being mistaken for absence", () => {
-    const spec = buildExternalMcpFieldSpecs({}).find((s) => s.key === "writeAllowedToolNames");
+    const spec = buildExternalMcpFieldSpecs({}, { editing: true }).find((s) => s.key === "writeAllowedToolNames");
     expect(spec).toBeDefined();
     expect(spec?.required).toBeFalsy();
     expect(spec?.kind).toBe("text");
@@ -377,7 +379,7 @@ describe("buildExternalMcpFieldSpecs — exhaustive coverage of the PUT route's 
     ];
     const keys = new Set<string>();
     for (const values of combos) {
-      for (const spec of buildExternalMcpFieldSpecs(values)) keys.add(spec.key);
+      for (const spec of buildExternalMcpFieldSpecs(values, { editing: true })) keys.add(spec.key);
     }
     return keys;
   }

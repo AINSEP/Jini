@@ -176,6 +176,15 @@ function controllerPorts() {
   };
 }
 
+test("a wildcard displays all tools enabled without probing", () => {
+  const { collaborators, dependencies, source, probe } = panelFixture();
+  source.fields.allowedToolNames = "*";
+  const Bound = bindExternalMcpSettingsPanel(collaborators);
+  render(<Bound dependencies={dependencies} />);
+  expect(screen.getByRole("button", { name: "Open tool permissions for Saved server — All enabled" }).textContent).toContain("All");
+  expect(probe).not.toHaveBeenCalled();
+});
+
 test("a hosted add preserves the sealed-token boundary, warns on failed probe and becomes a versioned edit", async () => {
   const ports = controllerPorts();
   const accessTokenHint = { last4: "1234", length: 12 };
@@ -201,7 +210,7 @@ test("a hosted add preserves the sealed-token boundary, warns on failed probe an
   });
   expect(ports.saveExternalMcpServer).toHaveBeenNthCalledWith(1, { serverId: "hosted", body: {
     label: "Remote", transport: "streamable_http", enabled: true, command: "", url: "https://example.test/mcp",
-    args: "", allowedToolNames: "read", writeAllowedToolNames: "", authMode: "static_env", accessToken: "test-token",
+    args: "", allowedToolNames: "read", expectedVersion: 0, authMode: "static_env", accessToken: "test-token",
   } });
   expect(ports.probeExternalMcpServer).toHaveBeenCalledExactlyOnceWith({ serverId: "hosted" });
   expect(result.current.restartRequired).toBe(true);

@@ -92,7 +92,10 @@ it('accepts only bounded, catalogued browser activity and attaches it to the err
   await deliver(port, batchCheck(() => 0, 'browser', { click: ['save'], request: ['/items/:id'] })(body, 'events'));
   expect(calls.reportError).toHaveBeenCalledWith(expect.objectContaining({
     context: expect.objectContaining({
-      attributes: { 'activity.1': 'click save (20 ms before)', 'activity.2': 'request /items/:id (15 ms before)' },
+      attributes: {
+        'activity.1.kind': 'click', 'activity.1.label': 'save', 'activity.1.age_ms': 20,
+        'activity.2.kind': 'request', 'activity.2.label': '/items/:id', 'activity.2.age_ms': 15,
+      },
     }),
   }));
 });

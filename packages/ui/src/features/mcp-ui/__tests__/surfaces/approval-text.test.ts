@@ -85,10 +85,10 @@ describe('message text on approval cards', () => {
   });
 
   it('adds what the host left out after its own rows', () => {
-    const body = 'Hi Sam,\nplease pay today.';
-    const host = [{ label: 'Recipient', value: 'sam@example.com' }];
-    expect(approve({ to: 'sam@example.com', subject: 'Invoice', cc: 'kim@example.com', body }, host).details).toEqual([
-      ...host, { label: 'Body', value: body }, { label: 'Not shown above', value: 'subject, cc' },
+    const body = 'Hello,\nplease pay today.';
+    const host = [{ label: 'Recipient', value: 'recipient@example.test' }];
+    expect(approve({ to: 'recipient@example.test', subject: 'Invoice', cc: 'copy@example.test', body }, host).details).toEqual([
+      ...host, { label: 'Subject', value: 'Invoice' }, { label: 'Cc', value: 'copy@example.test' }, { label: 'Body', value: body },
     ]);
   });
 

@@ -1080,3 +1080,40 @@ test("an SSE key save keeps sealed request headers and adds the bearer credentia
   expect(result.failures).toEqual([]);
   expect(result.configs[0]?.target).toEqual({ kind: "sse", url: input.url, headers: { "x-workspace": "team-workspace", authorization: `Bearer ${key}` } });
 });
+
+test("new hosted servers default to all tools and explicit empty grants stay empty", async () => {
+  const deps = setupStore();
+  const { allowedToolNames: _allowed, writeAllowedToolNames: _write, ...input } = hostedInput;
+  const created = await entry.saveExternalMcpServer(deps, { ...input, authMode: "none" });
+  expect(created).toMatchObject({ allowedToolNames: ["*"], writeAllowedToolNames: ["*"] });
+  expect(await deps.repo.findByServerId(input)).toMatchObject({ allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]' });
+
+  await entry.applyExternalMcpAccess({ repo: deps.repo, clock, workspaceId: input.workspaceId, serverId: input.serverId,
+    principalId: input.principalId, expected: entry.externalMcpAccessSnapshot({ record: (await deps.repo.findByServerId(input))! }),
+    access: { enabled: true, allowedToolNames: [], writeAllowedToolNames: [] } });
+  const edited = await entry.saveExternalMcpServer(deps, { ...input, label: "Renamed" });
+  expect(edited).toMatchObject({ allowedToolNames: [], writeAllowedToolNames: [] });
+
+  const denied = await entry.saveExternalMcpServer(deps, { ...input, serverId: "denied", authMode: "none",
+    allowedToolNames: "", writeAllowedToolNames: "" });
+  expect(denied).toMatchObject({ allowedToolNames: [], writeAllowedToolNames: [] });
+});
+
+test.each([
+  { before: { allowedToolNames: "[]", writeAllowedToolNames: "[]" }, after: { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } },
+  { before: { allowedToolNames: "[]", writeAllowedToolNames: null }, after: { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } },
+  { before: { allowedToolNames: '["read"]', writeAllowedToolNames: "[]" }, after: { allowedToolNames: ["read"], writeAllowedToolNames: [] } },
+  { before: { allowedToolNames: "invalid", writeAllowedToolNames: "[]" }, after: { allowedToolNames: [], writeAllowedToolNames: [] } },
+])("hosted admission and an omitted-list edit resolve saved grants as $after", async ({ before, after }) => {
+  const deps = setupStore();
+  const { allowedToolNames: _allowed, writeAllowedToolNames: _write, ...input } = hostedInput;
+  await entry.saveExternalMcpServer(deps, { ...input, authMode: "none" });
+  const record = (await deps.repo.findByServerId(input))!;
+  await deps.repo.upsert({ ...record, ...before });
+  const { configs, failures } = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: input.workspaceId });
+  expect(failures).toEqual([]);
+  expect(configs).toMatchObject([after]);
+  const edited = await entry.saveExternalMcpServer(deps, { ...input, label: "Renamed" });
+  expect(edited).toMatchObject(after);
+  expect(await deps.repo.findByServerId(input)).toMatchObject(before);
+});
