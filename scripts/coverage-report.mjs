@@ -198,7 +198,7 @@ export function renderReports({ merged, statuses, warnings, revision }) {
     summary: `${header}\nWorst 40 files (lowest L/B/F first, then lowest sum, then path):\n\n${table({ rows: worst })}\n` };
 }
 
-/** Write diagnostic artifacts even when missing or failed shards make the report incomplete. */
+/** Report generation is independent of the test exit codes and never reruns or adjusts a coverage gate. */
 export function writeReport({ root, input, output, revision }, { summaryFile } = {}) {
   const expected = coverageMatrix({ root }).include;
   const { inputs, statuses, warnings } = readShardInputs({ input, expected });

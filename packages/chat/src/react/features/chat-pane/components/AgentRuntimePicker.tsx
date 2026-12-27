@@ -108,6 +108,7 @@ interface RuntimePopoverProps {
 function RuntimePopover({ useOverlayContainerHook = useOverlayContainer, popoverContainer, ...props }: RuntimePopoverProps): ReactNode {
   const overlay = useOverlayContainerHook({});
   const trigger = props.picker.triggerRef.current;
+  // Keep native-dialog ownership, the overlay's nullable destination and the originating page.
   // Native dialogs need their own portal for focus and top-layer rendering.
   const container = trigger?.closest('dialog') ?? popoverContainer ?? overlay;
   const page = trigger?.closest('[data-agent-page]')?.getAttribute('data-agent-page') ?? undefined;
