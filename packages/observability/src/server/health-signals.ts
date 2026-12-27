@@ -1,28 +1,42 @@
+import type { ObservabilityReader } from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityServer } from './index.js';
 import type { HealthSignals } from '../node-monitor.js';
 
 type RecorderHealthSource = Pick<ObservabilityServer, 'recording' | 'reader' | 'readLosses'>;
+type ErrorWindow = Awaited<ReturnType<NonNullable<ObservabilityReader['readErrorGroups']>>>;
+type HealthSample = { server: RecorderHealthSource; until: number; windowMs: number };
 
-/** Report only counts; a host can pass this through its authenticated monitoring transport. */
-export async function readRecorderHealthSignals(
-  { server, until, windowMs }: { server: RecorderHealthSource; until: number; windowMs: number },
-): Promise<HealthSignals> {
-  const read = server.reader.readErrorGroups?.bind(server.reader);
-  const loss = server.readLosses();
+function countWindow(result: ErrorWindow): number | undefined {
+  // A partial window cannot be compared as an exact count.
+  if (result.recording === false || result.truncated) return undefined;
+  return result.rows.reduce((sum, row) => sum + row.count, 0);
+}
+
+async function countErrors({ server, until, windowMs }: HealthSample): Promise<HealthSignals['errors']> {
+  const { reader } = server;
+  // An inactive recorder has no observations for this poll.
+  if (!server.recording || reader.readErrorGroups === undefined) return undefined;
   // Ranges include both endpoints. Give the boundary millisecond only to the recent window.
-  const recent = read?.({ since: until - windowMs + 1, until, limit: 500 });
-  const previous = read?.({ since: until - windowMs * 2 + 1, until: until - windowMs, limit: 500 });
-  const [current, baseline, losses] = await Promise.all([recent, previous, loss]);
-  const lostRecords = losses.inStoreUnread === true ? undefined : losses.inStore ?? losses.notSaved;
-  const counts = lostRecords === undefined ? {} : { lostRecords };
-  // A partial baseline can fabricate a spike; an incomplete read also cannot reset an active alert.
-  if (!server.recording || current?.recording === false || baseline?.recording === false ||
-    current === undefined || baseline === undefined || current.truncated || baseline.truncated) return counts;
+  const [current, previous] = await Promise.all([
+    reader.readErrorGroups({ since: until - windowMs + 1, until, limit: 500 }).then(countWindow),
+    reader.readErrorGroups({ since: until - windowMs * 2 + 1, until: until - windowMs, limit: 500 }).then(countWindow),
+  ]);
+  // A partial baseline can fabricate a spike, and a missing sample cannot clear one.
+  if (current === undefined || previous === undefined) return undefined;
+  return { current, previous };
+}
+
+async function countLosses(server: RecorderHealthSource): Promise<number | undefined> {
+  const losses = await server.readLosses();
+  // Do not substitute a process counter when a configured persistent counter is temporarily unreadable.
+  return losses.inStoreUnread === true ? undefined : losses.inStore ?? losses.notSaved;
+}
+
+/** Report only counts. A host can pass these through its authenticated monitoring transport. */
+export async function readRecorderHealthSignals(sample: HealthSample): Promise<HealthSignals> {
+  const [errors, lostRecords] = await Promise.all([countErrors(sample), countLosses(sample.server)]);
   return {
-    ...counts,
-    errors: {
-      current: current.rows.reduce((sum, row) => sum + row.count, 0),
-      previous: baseline.rows.reduce((sum, row) => sum + row.count, 0),
-    },
+    ...(errors === undefined ? {} : { errors }),
+    ...(lostRecords === undefined ? {} : { lostRecords }),
   };
 }
