@@ -1,0 +1,1 @@
+{"name": "Pages editor", "summary": "The pages list and the page editor with its live preview.", "viewsFrom": {"file": "../posts/view-tabs.ts", "export": "VIEWS"}}

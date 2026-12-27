@@ -275,3 +275,19 @@ test('token rejection requires an authoritative response; outage and malformed d
   } });
   assert.deepEqual(await workers.verifyCredential({ credential: { token: credential.token }, kit: f.kit }), { ok: true });
 });
+
+test('a saved token without an Account ID publishes to the one account it reaches', async () => {
+  const f = fixture({ respond: ({ url, init }) => {
+    if (url.pathname.endsWith('/client/v4/accounts')) return json([{ id: 'account' }]);
+    return routes(pagesHosting)({ url, init });
+  } });
+  const result = await pages.create({ credential: { token: credential.token }, config: {}, kit: f.kit }).publish({ files, projectName: 'demo' });
+  assert.equal(result.providerMetadata.accountId, 'account');
+  assert.equal(f.calls.filter(call => new URL(call.url).pathname.endsWith('/client/v4/accounts')).length, 1);
+});
+
+for (const accounts of [[], [{ id: 'one' }, { id: 'two' }]]) test(`a token reaching ${accounts.length} accounts asks for the Account ID and writes nothing`, async () => {
+  const f = fixture({ respond: () => json(accounts) });
+  await assert.rejects(pages.preview({ credential: { token: credential.token }, config: {}, kit: f.kit, projectName: 'demo' }), /CLOUDFLARE_CREDENTIAL_REQUIRED.*Account ID/);
+  assert.equal(f.calls.length, 1);
+});

@@ -202,3 +202,12 @@ it.each([false, true])('jumps in both directions with the motion preference resp
     expect(matchMedia.mock.calls).toEqual([['(prefers-reduced-motion: reduce)'], ['(prefers-reduced-motion: reduce)']]);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('keeps the floating jump button clear of a queued message\'s actions', () => {
+  const px = (selector: string, pattern: RegExp) => Number(pattern.exec(ruleBody(CHAT_PANE_STYLES, selector))![1]);
+  const reserved = px('.jini-chat-pane__body .jini-message-list:has(> .jini-message-user--queued)',
+    /padding-bottom: calc\(var\(--jini-chat-controls-height, 240px\) \+ (\d+)px\)/);
+  const offset = px('.jini-chat-pane__body .jini-message-list__jump', /240px\) \+ (\d+)px\)/);
+  const height = px('.jini-message-list__jump-btn', /height: (\d+)px/);
+  expect(reserved).toBeGreaterThanOrEqual(offset + height);
+});

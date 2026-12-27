@@ -234,6 +234,7 @@ export const PT_BR: ChatDictionary = {
   "This question expired": "Esta pergunta expirou",
   "The server restarted before the run finished.": "O servidor reiniciou antes de a execução terminar.",
   "This turn failed.": "Este turno falhou.",
+  "Changes made before this were saved.": "As alterações feitas antes disso foram salvas.",
   "Todos": "Tarefas",
   "Tool call": "Chamada de ferramenta",
   "Turn every capability below on or off at once.": "Ative ou desative todos os recursos abaixo de uma vez.",

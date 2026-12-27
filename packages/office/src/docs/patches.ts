@@ -3,6 +3,7 @@ import { OfficeError } from '../core/errors.js';
 import type { DocSelection, DocumentContent, DocumentPatch, DocumentRead } from './types.js';
 import { documentImageData } from './asset-ref.js';
 import { cleanDocument, fromMarkdown, legalStyle } from './transforms.js';
+import { captureSelection, carryFormatting, describeFormatting, textBlocks, textRange, type Preserve } from './formatting.js';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';
 
@@ -33,13 +34,18 @@ export function readDocument({ html }: DocumentContent, selection?: DocSelection
   return { text, truncated: false, sections, selection: selection?.text };
 }
 
+/** Formatting and pictures for doc.read, optionally for one numbered section. */
+export function readFormatting({ html }: DocumentContent, section?: number) {
+  return describeFormatting(htmlRoot(html), section);
+}
+
 function fragment(root: HTMLElement, markdown: string) {
   const template = root.ownerDocument!.createElement('template');
   template.innerHTML = fromMarkdown(markdown);
   return template.content;
 }
 
-function insert(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.insert' | 'doc.replace_section' }>) {
+function insert(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.insert' | 'doc.replace_section' }>, report: Preserve['report']) {
   const content = fragment(root, patch.markdown);
   if (!content.childNodes.length) throw new OfficeError('invalid-range', 'Supply document text.');
   if (patch.op === 'doc.insert') {
@@ -49,7 +55,9 @@ function insert(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.inse
     return;
   }
   const [heading, ...blocks] = sectionBlocks(root, patch.section);
-  if (content.firstElementChild?.matches(headingSelector)) heading!.replaceWith(content);
+  const newHeading = content.firstElementChild?.matches(headingSelector);
+  carryFormatting(newHeading ? [heading!, ...blocks] : blocks, content, { keep: patch.keepFormatting !== false, report });
+  if (newHeading) heading!.replaceWith(content);
   else heading!.after(content);
   for (const block of blocks) block.remove();
 }
@@ -76,23 +84,7 @@ function locateText(block: Element, expected: string) {
   if (start < 0) return [];
   const end = start + expected.length;
   if (content.includes(expected, start + 1)) throw new OfficeError('invalid-range', 'The selection matches more than one location.');
-  return [textRange(block, start, end)];
-}
-
-// Offsets are UTF-16 offsets into a block's text, independent of editor positions.
-function textRange(block: Element, start: number, end: number) {
-  const walker = block.ownerDocument!.createTreeWalker(block, 4);
-  const slices: { text: Text; from: number; to: number }[] = [];
-  let offset = 0;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node as Text;
-    const next = offset + text.data.length;
-    if (start < next && end > offset) {
-      slices.push({ text, from: Math.max(0, start - offset), to: Math.min(text.data.length, end - offset) });
-    }
-    offset = next;
-  }
-  return slices;
+  return [{ block, start, slices: textRange(block, start, end) }];
 }
 
 function insertionAnchor(first: Text, last: Text): Node {
@@ -143,7 +135,8 @@ function replaceRange(slices: ReturnType<typeof textRange>, replacement: readonl
   anchor.parentNode!.insertBefore(frag, anchor.nextSibling);
 }
 
-function rewrite(root: HTMLElement, expected: string, markdown: string, selection?: DocSelection) {
+function rewrite(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.rewrite_selection' }>, report: Preserve['report'], selection?: DocSelection) {
+  const { expected, markdown } = patch;
   // The editor's positions are opaque here. Require a noncollapsed selection and exact text.
   if (!selection?.text || selection.from >= selection.to) {
     throw new OfficeError('invalid-range', 'Select text in the editor before rewriting it.');
@@ -156,11 +149,15 @@ function rewrite(root: HTMLElement, expected: string, markdown: string, selectio
   const content = fragment(root, markdown);
   const elements = Array.from(content.children);
   if (elements.length !== 1 || elements[0]!.tagName !== 'P') throw new OfficeError('invalid-range', 'Use a single Markdown paragraph for the selection.');
-  replaceRange(matches[0]!, Array.from(elements[0]!.childNodes));
+  const { block, start, slices } = matches[0]!;
+  const restore = captureSelection(block, start, start + expected.length);
+  const replacement = Array.from(elements[0]!.childNodes);
+  replaceRange(slices, replacement);
+  restore(replacement, { keep: patch.keepFormatting !== false, report });
+  dropEmptyMarks(block);
 }
 
 // Literal find and replace inside each text block, like the editor's own Find; a match may span bold or italic runs.
-const textBlocks = 'p,h1,h2,h3,h4,h5,h6,pre,li,td,th';
 
 function blockMatches(block: Element, find: string) {
   const content = block.textContent ?? '';
@@ -289,14 +286,17 @@ function format(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.form
   }
 }
 
-export function patchDocument(content: DocumentContent, patch: DocumentPatch, selection?: DocSelection): DocumentContent {
+/** `report` receives each piece of formatting or content a section or selection rewrite could not keep. */
+export function patchDocument(
+  content: DocumentContent, patch: DocumentPatch, selection?: DocSelection, report: Preserve['report'] = () => {},
+): DocumentContent {
   if (patch.op === 'doc.edit') return { ...content, html: cleanDocument(patch.html) };
   const root = htmlRoot(content.html);
   switch (patch.op) {
     case 'doc.insert_image': insertImage(root, patch); break;
     case 'doc.insert':
-    case 'doc.replace_section': insert(root, patch); break;
-    case 'doc.rewrite_selection': rewrite(root, patch.expected, patch.markdown, selection); break;
+    case 'doc.replace_section': insert(root, patch, report); break;
+    case 'doc.rewrite_selection': rewrite(root, patch, report, selection); break;
     case 'doc.replace_text': replaceText(root, patch); break;
     case 'doc.format': format(root, patch); break;
   }

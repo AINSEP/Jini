@@ -5,7 +5,7 @@ Existing site history, credential IDs/ciphertext/defaults, environment variables
 `jini-<project>` names retain their meanings. Use Pages again when history/bindings say Pages, or
 when explicitly requested. A rename alone never migrates infrastructure or broadens `worksFor`.
 
-The account credential needs `token` and `accountId`; optional `zoneId` is a default selection.
+The account credential needs `token`; `accountId` may be left out when the token reaches exactly one account. Optional `zoneId` is a default selection.
 Environment fallback still reads `CLOUDFLARE_TOKEN` / `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` only in the existing allowed execution modes.
 

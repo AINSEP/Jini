@@ -215,6 +215,19 @@ editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
 
+### Formatting and pictures
+
+Document text returned by `doc.read` is plain. Pass `formatting: true` for a list of styled blocks
+(fonts, sizes, colors, highlight, bold, italic, underline, strike, alignment, spacing, indent and
+picture descriptions). The list is bounded; `formattingTruncated` says when entries were left out,
+and `section` narrows it to one numbered section.
+
+`doc.replace_section` and `doc.rewrite_selection` carry pictures, fonts, sizes, colors, highlight,
+underline and, for a section, alignment, spacing and indent into the new content wherever it does not
+set its own. Blocks are matched by identical text, then by position among blocks of the same kind.
+The command result lists what could not be kept in `formattingLost`. `keepFormatting: false` keeps
+none of it. `patchDocument` takes a fourth `report` callback for hosts that apply patches themselves.
+
 ## PDF
 
 Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.
@@ -328,6 +341,33 @@ integers and direct projections return booleans. The adapter honors the caller's
 row limit and abort signal. Hosts can set `sheetLimits.queryRows`, `sheetLimits.saveRows`,
 and `sheetLimits.sqlChars` on `createSheets`. Each limit defaults to unlimited.
 A missing peer produces `missing-better-sqlite3` with installation instructions.
+
+### Converting grids saved by an earlier adapter
+
+`convertSavedGrid({ grid, keys }, { original })` turns the JSON of a grid engine `IWorkbookData`
+saved by a host's own earlier adapter into a Jini grid. The host names its own `custom` keys:
+
+```ts
+const grid = convertSavedGrid({ grid: saved, keys: {
+  layout: 'acmeLayout', stylesOmitted: 'acmeStylesOmitted', origin: 'acmeOrigin',
+} });
+```
+
+| Saved input | Jini grid |
+| --- | --- |
+| workbook `custom[layout]: true` | `custom.xlsxLayout: 1`, `custom.xlsxResidual` |
+| workbook `custom[stylesOmitted]: true` | `custom.xlsxStylesOmitted: true` |
+| cell `custom[origin]: [row, column]` (zero-based source position) | `cell.custom.xlsx: [row, column, residualId]` |
+
+Cell styles (`cell.s`, shared id or inline), `styles`, `columnData`, `rowData`, `mergeData`,
+worksheet ids, resources and unknown keys are kept as they are. A grid with none of the host keys is
+returned unchanged, so converting twice is safe. A host key with an unexpected value throws
+`invalid-data` naming the key, tab and cell.
+
+XLSX export from the original file reads borders, theme colors and other properties the grid cannot
+show from that file, by tab name. To keep them when a tab is renamed later, pass the loaded ExcelJS
+workbook of the original file as `original`. Properties the grid can show (font, fill color,
+alignment, wrap and number format) always come from the saved `cell.s`.
 
 The Office plugin's spreadsheet fragment is available at
 `@jini-ai/agent-plugins/office/spreadsheets`. Mount it with the host's authenticated

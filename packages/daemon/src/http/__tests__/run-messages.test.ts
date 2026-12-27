@@ -41,9 +41,14 @@ describe('POST /api/runs/:runId/messages — a message sent while the run is goi
   });
 
   it('rejects malformed attachment lists instead of accepting their text alone', () => {
-    for (const attachmentIds of ['attachment:1', [1], [''], ['../secret'], Array(11).fill('attachment:1')]) {
+    for (const attachmentIds of ['attachment:1', [1], [''], ['../secret']]) {
       expect(runMessageRoute.parse({ body: { text: 'see screenshot', attachmentIds }, query: {}, params: { runId: 'r' } } as never).ok).toBe(false);
     }
+  });
+
+  it('accepts more than 10 refs and leaves the count to the attachment store', () => {
+    const attachmentIds = Array(11).fill('attachment:1');
+    expect(runMessageRoute.parse({ body: { text: 'see screenshot', attachmentIds }, query: {}, params: { runId: 'r' } } as never).ok).toBe(true);
   });
 
   it('202_returns_id matching the queued message', async () => {

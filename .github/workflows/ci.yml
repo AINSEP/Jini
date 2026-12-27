@@ -155,6 +155,16 @@ jobs:
           node --test scripts/__tests__/clean-local-artifacts.test.mjs || failed=1
           exit "$failed"
 
+      # The capability table is generated at release, so pull requests check only what a release needs
+      # from them: a declaration beside every screen.
+      - name: screen declarations
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node --import tsx scripts/check-screen-declarations.ts
+
+      - name: capability table generator tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm exec vitest run scripts/__tests__/capability-table.test.ts
+
       - name: guard (strict)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: guard

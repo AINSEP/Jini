@@ -32,9 +32,8 @@ const INSTRUCTIONS =
   'When steps are known up front, send them as one batch; break out only to look at a result before branching. ' +
   'For saved oversized tool results, call read_tool_result with the resultId and follow nextOffset. ' +
   'For attachments, use the host attachment/image tool first or a native Read/image tool on the supplied path. ' +
-  'Never use Bash, shell commands or scripts to inspect attachments or saved tool results. ' +
   'Between background job polls, honor poll_after_seconds with wait_for({seconds: <interval up to 60>}); repeat for longer intervals. ' +
-  'Never use Bash or shell sleep between polls. A provider wait tool is optional: describe its live schema before calling it.';
+  'A provider wait tool is optional: describe its live schema before calling it.';
 
 export interface RunToolHostInput {
   readonly runId: string;

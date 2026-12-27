@@ -48,7 +48,7 @@ it('masks a legacy prompt without inventing a user message or modifying its conv
 });
 
 it.each([
-  ['not an array', '/workspace'], ['null', null], ['too many', Array.from({ length: 11 }, (_, i) => `/folder/${i}`)],
+  ['not an array', '/workspace'], ['null', null],
   ['empty path', ['/valid', '']], ['nonstring path', ['/valid', 7]],
 ])('refuses accepted folders that are %s before saving any part of the turn', async (_label, folders) => {
   await expect(acceptWith({ userMessage: { id: 'u1', role: 'user', content: 'inspect', folders } }))
@@ -57,8 +57,8 @@ it.each([
   expect(f.rows('SELECT message_id FROM assistant_run_attempts')).toEqual([]);
 });
 
-it('accepts the ten-folder boundary and both file and image references without changing their order', async () => {
-  const folders = Array.from({ length: 10 }, (_, i) => `/Folder ${i}/é`);
+it('accepts more than ten folders and both file and image references without changing their order', async () => {
+  const folders = Array.from({ length: 25 }, (_, i) => `/Folder ${i}/é`);
   const attachments = [{ path: '/file', name: 'file', kind: 'file' }, { path: '/image', name: 'image', kind: 'image' }];
   const { run } = await acceptWith({ userMessage: { id: 'u1', role: 'user', content: 'inspect', folders, attachments } });
   expect(run?.transcript.find(message => message.id === 'u1')).toMatchObject({ content: 'inspect', folders, attachments });

@@ -2,7 +2,7 @@
 
 | Code/result | Plain explanation | Next step |
 |---|---|---|
-| `CLOUDFLARE_CREDENTIAL_REQUIRED` | The connection lacks a token or Account ID. | Update it in the secure connection form. |
+| `CLOUDFLARE_CREDENTIAL_REQUIRED` | The connection lacks a token, or has no Account ID and its token does not reach exactly one account. | Update it in the secure connection form. |
 | `CLOUDFLARE_API_ERROR` HTTP 401/403 | The named account/zone/project operation was denied. | Check that operation's checkboxes and account/zone scope; keep the same connection ID. |
 | `CLOUDFLARE_API_ERROR` HTTP 429 | Cloudflare is limiting requests. | Wait and preview again. Do not replace a working token. |
 | `CLOUDFLARE_UNREACHABLE` / `CLOUDFLARE_INVALID_RESPONSE` | The provider or network did not return usable data. | Check the connection and Cloudflare status, then retry. |
