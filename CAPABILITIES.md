@@ -123,6 +123,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Serve an agent plugin over stdio | `@jini-ai/agent-plugins/lifecycle` | `servePluginStdio` |
 | Queue a fenced delivery in a synchronous SQLite transaction | `@jini-ai/infra/events/outbox/sql` | `createSyncSqliteFencedEnqueue` writes to the same table as the fenced worker. |
 | Keep a desktop notification inbox | `@jini-ai/infra/notifications` | `createDesktopNotifications` and `createSqliteNotificationStore` preserve read state, honor quiet hours, and give each delivery a stable ID. There is no Electron system-notification channel or click callback yet: the host shows the alert and opens the page. Search for desktop notification or alert. |
+| Share notification contracts with browser code | `@jini-ai/infra/notifications/types` | `NotificationEvent`, `NotificationPreferences`, `NotificationStore`, `notificationSeverities` |
 | Keep legacy plugin stdio error responses | `@jini-ai/agent-plugins/lifecycle` | Pass `legacyErrors: true` to `servePluginStdio`. |
 | Render a page heading with optional context, description and actions | `@jini-ai/admin/react/shell` | `PageHeader`, `PageHeaderProps` |
 | Discover browser drivers by their declared plugin capability | `@jini-ai/agent-plugins/lifecycle` | `providesBrowserDriver` |

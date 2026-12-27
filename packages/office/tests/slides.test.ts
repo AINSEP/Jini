@@ -524,6 +524,23 @@ describe('Optional slide limits', () => {
     expect(limited.edit({ type: 'rename', id: deck.id, revision: 1, title: 'Renamed' }).revision).toBe(2);
   });
 
+  it('reports a stalled screenshot with its slide number and starts cleanup once', async () => {
+    const stalled = new Promise<never>(() => {});
+    const close = vi.fn(() => stalled);
+    const renderer = createSlideRenderer({ timeoutMs: 20, open: async () => ({
+      load: async () => {},
+      captureScreenshot: () => stalled,
+      print: async () => new Uint8Array(),
+      close,
+    }) });
+    const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
+      slides: [{ id: 'one', content: blankSlide('title') }] };
+
+    await expect(renderer.render(deck, async () => '<p>Slide</p>', 'png', 0))
+      .rejects.toThrow('Slide capture step "screenshot" on slide 1 timed out after 20 ms.');
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('refuses an export larger than the host allows', async () => {
     const renderer = createSlideRenderer({ maxExportBytes: 2, open: async () => ({ load: async () => {},
       captureScreenshot: async () => ({ bytes: new Uint8Array([1, 2, 3]), mime: 'image/png', width: 1920, height: 1080 }),

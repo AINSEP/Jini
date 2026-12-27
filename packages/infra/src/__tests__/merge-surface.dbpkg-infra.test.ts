@@ -13,7 +13,7 @@ test('the package pins its public event, notification, and erasure entries witho
   const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   expect(Object.keys(manifest.exports)).toEqual([
     './events/outbox', './events/outbox/sql', './events/memory-bus', './events/domain-outbox',
-    './events/outbox-trace-parent', './subject-erasure', './notifications',
+    './events/outbox-trace-parent', './subject-erasure', './notifications', './notifications/types',
   ]);
   expect(manifest.exports['./events/outbox']).toEqual({
     types: './dist/events/outbox/index.d.ts', import: './dist/events/outbox/index.js', default: './dist/events/outbox/index.js',
@@ -33,6 +33,10 @@ test('the package pins its public event, notification, and erasure entries witho
   expect(manifest.exports['./notifications']).toEqual({
     types: './dist/notifications/index.d.ts', import: './dist/notifications/index.js', default: './dist/notifications/index.js',
   });
+  expect(manifest.exports['./notifications/types']).toEqual({
+    types: './dist/notifications/types.d.ts', import: './dist/notifications/types.js', default: './dist/notifications/types.js',
+  });
+  expect(manifest.jini.entries['./notifications/types']).toBe('universal');
   expect(manifest.typesVersions).toEqual({ '*': {
     'events/outbox': ['./dist/events/outbox/index.d.ts'],
     'events/outbox/sql': ['./dist/events/outbox/sql/index.d.ts'],
@@ -41,6 +45,7 @@ test('the package pins its public event, notification, and erasure entries witho
     'events/outbox-trace-parent': ['./dist/events/outbox-trace-parent.d.ts'],
     'subject-erasure': ['./dist/subject-erasure/index.d.ts'],
     'notifications': ['./dist/notifications/index.d.ts'],
+    'notifications/types': ['./dist/notifications/types.d.ts'],
   } });
   expect(manifest.private).not.toBe(true);
   expect(manifest.publishConfig.access).toBe('public');

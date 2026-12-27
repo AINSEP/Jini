@@ -1,6 +1,7 @@
 {
   "id": "charts-recharts",
   "name": "Recharts",
+  "description": "Draws charts with Recharts.",
   "version": "0.6.19",
   "sdkRange": "^0.1.0 || ^1.0.0",
   "engine": 1,

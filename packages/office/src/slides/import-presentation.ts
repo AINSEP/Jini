@@ -133,9 +133,9 @@ function templates(source: PresentationSource, slide: Slide) {
 
 type Scene = { image(path: string): string | undefined; omitted: DeckImportCounts; scale: number; width: number; height: number };
 
-function slideFrame(body: string, scene: Scene) {
+function slideFrame(body: string, scene: Scene, font?: string) {
   const positionCss = position({ x: (100 - scene.width) / 2, y: (100 - scene.height) / 2, width: scene.width, height: scene.height });
-  return '<div style="' + positionCss + '">' + body + '</div>';
+  return '<div style="' + positionCss + ';font-size:24px;' + face(font) + '">' + body + '</div>';
 }
 
 function shapePicture(scene: Scene, shape: Shape) {
@@ -177,15 +177,23 @@ function renderLayer(scene: Scene, shapes: readonly Shape[]) {
   return positioned.join('') + (stacked.length ? '<div style="position:absolute;left:5%;top:5%;width:90%">' + stacked.join('') + '</div>' : '');
 }
 
-function slideContent(scene: Scene, source: PresentationSource, slide: Slide): SlideContent {
+function slideTitle(shapes: readonly Shape[], number: number) {
+  const read = (shape: Shape) => shape.text.join(' ').trim();
+  const heading = shapes.filter(shape => shape.placeholder === 'title').map(read).find(Boolean);
+  // Some files leave the title placeholder blank or use a regular text box as the heading.
+  const firstText = shapes.flatMap(shape => shape.text).map(text => text.trim()).find(Boolean);
+  return (heading ?? firstText ?? `Slide ${number}`).slice(0, 120);
+}
+
+function slideContent(scene: Scene, source: PresentationSource, slide: Slide, number: number): SlideContent {
   const { theme, layout } = templates(source, slide);
   const backing = [slide, layout, theme].find(surface => surface?.background || surface?.backgroundImage);
   const seen = new Map<string, number>();
   const templateShapes = [theme, layout].flatMap(surface => surface?.shapes.filter(shape => !shape.placeholder) ?? []);
   const ownShapes = slide.shapes.map(shape => inheritedShape(shape, theme, layout, seen));
-  const html = slideFrame(renderBackground(scene, backing) + renderLayer(scene, [...templateShapes, ...ownShapes]), scene);
+  const html = slideFrame(renderBackground(scene, backing) + renderLayer(scene, [...templateShapes, ...ownShapes]), scene, theme?.fonts.body);
   if (html.length > maxSlideHtml) throw new OfficeError('invalid-data', 'An imported slide exceeds the slide size limit.');
-  const title = slide.shapes.find(shape => shape.placeholder === 'title')?.text.join(' ').slice(0, 120) ?? '';
+  const title = slideTitle(slide.shapes, number);
   return { layout: 'html', html, title, notes: slide.notes.join('\n').slice(0, 6000), chrome: false, footnote: '', section: '' };
 }
 
@@ -205,7 +213,7 @@ export function convertPresentation(source: PresentationSource, references: Read
   const scale = Math.min(slideSize.width / width, slideSize.height / height);
   if (!Number.isFinite(scale) || !(width > 0 && height > 0)) throw new OfficeError('bad-format', 'The presentation has an invalid slide size.');
   const scene = { image, omitted, scale, width: scale * width / slideSize.width * 100, height: scale * height / slideSize.height * 100 };
-  const slides = source.slides.map(slide => slideContent(scene, source, slide));
+  const slides = source.slides.map((slide, index) => slideContent(scene, source, slide, index + 1));
   const hiddenSlides = source.slides.filter(slide => slide.hidden).length;
   if (hiddenSlides) omitted.hiddenSlides = hiddenSlides;
   return { slides, omitted, pictures: source.images.filter(({ path }) => used.has(path)) };

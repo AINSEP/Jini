@@ -3,7 +3,7 @@ import { OfficeError } from '../core/errors.js';
 import { PDFDocument } from 'pdf-lib';
 import PptxGenJS from 'pptxgenjs';
 import { slideSize, type SlideDeck } from '../slides.js';
-import { onSlide, SlideCaptureTimeout } from './capture-timeout.js';
+import { type CaptureStep, defaultStepTimeoutMs, onSlide, SlideCaptureTimeout, stepLimit } from './capture-timeout.js';
 import { addSlideText, writePptx } from './pptx-text.js';
 import type { SlideFailure as DocumentFailure } from './slide-ports.js';
 import type { OpenSlideCapture, PdfMerger, SlideCapture, SlideDocuments, SlideRenderOptions, SlideRenderer } from './slide-ports.js';
@@ -88,42 +88,75 @@ function captureFailure(error: unknown): OfficeError {
   return error instanceof OfficeError ? error : new OfficeError('io-failed', 'Could not render the slide.', { cause: error });
 }
 
-export function createSlideRenderer({ open, merge = pdfMerger, report, maxExportBytes }: {
+function closePage(page: SlideCapture, report?: DocumentFailure) {
+  return Promise.resolve().then(() => page.close()).catch((error: unknown) => {
+    report?.({ operation: 'deck.capture', error });
+  });
+}
+
+function openPage(open: OpenSlideCapture, scale: number, timeoutMs: number, signal?: AbortSignal, report?: DocumentFailure) {
+  const deadline = new AbortController();
+  const active = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+  const limit = stepLimit(timeoutMs, async () => deadline.abort());
+  return limit('open', async () => {
+    const page = await open({ scale, signal: active });
+    // Hosts can return a capture after the caller has already received the deadline error.
+    if (deadline.signal.aborted) void closePage(page, report);
+    return page;
+  });
+}
+
+function boundedCapture(page: SlideCapture, close: SlideCapture['close'], timeoutMs: number, signal?: AbortSignal): SlideCapture {
+  const limit = stepLimit(timeoutMs, close);
+  const check = async <T>(step: CaptureStep, work: () => Promise<T>) => {
+    assertCaptureActive(signal);
+    const value = await limit(step, work);
+    assertCaptureActive(signal);
+    return value;
+  };
+  const separateText = page.separateText && (() => check('read-text', () => page.separateText!()));
+  return {
+    load: (html) => check('load', () => page.load(html)),
+    captureScreenshot: (...args) => check('screenshot', () => page.captureScreenshot(...args)),
+    print: () => check('print', () => page.print()),
+    ...(separateText && { separateText }),
+    close,
+  };
+}
+
+export function createSlideRenderer({ open, merge = pdfMerger, report, maxExportBytes, timeoutMs = defaultStepTimeoutMs }: {
   open: OpenSlideCapture; merge?: PdfMerger; report?: DocumentFailure;
   /** The largest file `render` hands back; defaults to 64 MiB. */
   maxExportBytes?: number | undefined;
+  /** The longest open, load, screenshot, print or text read may take, in milliseconds. */
+  timeoutMs?: number;
 }): SlideRenderer {
   const withPage = async <T>(scale: number, signal: AbortSignal | undefined, work: (page: SlideCapture) => Promise<T>) => {
     assertCaptureActive(signal);
-    const page = await open({ scale, signal }).catch((error: unknown) => {
+    const page = await openPage(open, scale, timeoutMs, signal, report).catch((error: unknown) => {
       assertCaptureActive(signal);
       throw captureFailure(error);
     });
     let closing: Promise<void> | undefined;
     // Cancellation and normal completion can race to close the same capture page.
-    const close = () => closing ??= page.close().catch((error: unknown) => { report?.({ operation: 'deck.capture', error }); });
+    const close = () => closing ??= closePage(page, report);
+    let timedOut = false;
     const abort = () => { void close(); };
     signal?.addEventListener('abort', abort, { once: true });
-    const check = async <R>(operation: () => Promise<R>) => {
+    try {
       assertCaptureActive(signal);
-      const value = await operation();
+      const value = await work(boundedCapture(page, close, timeoutMs, signal));
       assertCaptureActive(signal);
       return value;
-    };
-    try {
-      return await check(() => work({
-        load: (html) => check(() => page.load(html)),
-        captureScreenshot: (...args) => check(() => page.captureScreenshot(...args)),
-        print: () => check(() => page.print()),
-        ...(page.separateText && { separateText: () => check(() => page.separateText!()) }),
-        close,
-      }));
     } catch (error) {
+      timedOut = error instanceof SlideCaptureTimeout;
       assertCaptureActive(signal);
       throw captureFailure(error);
     } finally {
       signal?.removeEventListener('abort', abort);
-      await close();
+      const cleanup = close();
+      // Cleanup still starts, but an unresponsive host must not delay the timeout.
+      if (!timedOut) await cleanup;
     }
   };
   return {

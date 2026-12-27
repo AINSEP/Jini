@@ -82,3 +82,15 @@ it('names a damaged or foreign file in plain words, not the archive reader words
     port: { open: vi.fn(), read, savePictures: vi.fn() } })).rejects.toMatchObject({
     code: 'bad-format', message: 'This is not a PowerPoint file, or the file is damaged.' });
 });
+
+it('gives unsized text a 24px base and inherits the body font outside placeholders', () => {
+  const source = fixture();
+  const slide = { ...source.slides[0]!, shapes: [
+    { kind: 'shape' as const, placeholder: 'title', text: ['  '] },
+    { kind: 'shape' as const, text: ['Quarterly milestones'] },
+  ] };
+  const { slides } = convertPresentation({ ...source, slides: [slide, { ...slide, shapes: [] }] });
+  expect(slides.map(({ title }) => title)).toEqual(['Quarterly milestones', 'Slide 2']);
+  expect(slides[0]).toMatchObject({ html: expect.stringContaining('font-size:24px;font-family:Serif') });
+  expect(slides[0]).toMatchObject({ html: expect.stringContaining('>Quarterly milestones</p>') });
+});

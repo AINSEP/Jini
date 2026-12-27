@@ -12,7 +12,7 @@ export type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, Standin
  * changed identity between renders would break React's hook order (same rule as fetch-query's
  * FetchQueryBinding, "keep the adapter fixed for this provider's lifetime").
  */
-import { createContext, forwardRef, useContext, useState } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useState } from 'react';
 import type { ComponentProps, ComponentType, CSSProperties, Dispatch, KeyboardEvent as ReactKeyboardEvent, MouseEvent,
   ReactNode, RefObject, SetStateAction, SyntheticEvent } from 'react';
 import type { FetchQueryAdapter } from '@jini-ai/core/fetch';
@@ -484,6 +484,19 @@ export function AdminScreenKitProvider({ components, children, useAdminKitHook =
 
 /** For a slot with a built-in fallback: null instead of a throw when nothing provides a kit. */
 export function useOptionalAdminKit(): AdminKit | null { return useContext(AdminKitContext); }
+
+/**
+ * Keeps the surrounding `I18nProvider` on the screen's locale without remounting the screen, which
+ * `key={locale}` did, dropping every open tab and unsaved field. Mount inside the provider.
+ * Renders nothing.
+ */
+export function LocaleSync({ locale, useAdminKitHook = useAdminKit }: { locale: string; useAdminKitHook?: typeof useAdminKit }) {
+  const { locale: activeLocale, setLocale } = useAdminKitHook().hooks.useI18n();
+  useEffect(() => {
+    if (activeLocale !== locale) setLocale(locale);
+  }, [locale, activeLocale, setLocale]);
+  return null;
+}
 
 /* ---------- same-name facades: moved/repointed code changes only its import line ---------- */
 type RequiredSlot = Exclude<keyof AdminKitComponents, 'LoadFailureNotice'>;

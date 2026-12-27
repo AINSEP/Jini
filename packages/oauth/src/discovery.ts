@@ -102,7 +102,11 @@ function authorizationServerMetadataCandidates({ issuer }: { issuer: URL }, { al
     if (suffix) paths.push(`${suffix}/.well-known/openid-configuration`);
     // Tenant-scoped discovery must exhaust its candidates before an explicitly permitted origin fallback.
     if (suffix && allowOriginFallback === true) paths.push('/.well-known/oauth-authorization-server', '/.well-known/openid-configuration');
-    return paths.map(path => new URL(path, issuer));
+    return paths.map(path => {
+        const candidate = new URL('/', issuer);
+        candidate.pathname = path;
+        return candidate;
+    });
 }
 function readDiscoveredEndpoint(document: Record<string, unknown>, key: string, guard: OAuthUrlGuard): string | null {
     const endpoint = readOptionalString({ value: document[key] });

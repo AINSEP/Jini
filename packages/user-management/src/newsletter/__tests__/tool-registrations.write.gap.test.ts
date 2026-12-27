@@ -88,6 +88,16 @@ it("newsletter_create_list and newsletter_archive_list manage list rows", async 
   await expect(call({ deps, id: "newsletter_archive_list", input: { listId: "default" } })).rejects.toThrow(/^NEWSLETTER_DEFAULT_LIST_PROTECTED:/);
 });
 
+it("newsletter_create_subscription says when the provider refused the confirmation and logs why", async () => {
+  const { deps, send } = wired({ lists: [listRow("list-1")] });
+  send.mockResolvedValue({ ok: false, retryable: false, errorCode: "BLOCKED", message: "person-a@example.test" } as never);
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const out = await call({ deps, id: "newsletter_create_subscription", input: { listId: "list-1", subscriberId: "person-a" } });
+  expect(out).toMatchObject({ delivered: false, refusal: { errorCode: "BLOCKED", retryable: false } });
+  expect(log).toHaveBeenCalledWith("[newsletter] The mail provider refused a newsletter confirmation message (BLOCKED, not retryable). Check mail configuration.");
+  log.mockRestore();
+});
+
 it("newsletter_create_subscription defaults the source to admin and mails a confirmation", async () => {
   const { deps, send } = wired({ lists: [listRow("list-1")] });
   const out = await call({ deps, id: "newsletter_create_subscription", input: { listId: "list-1", subscriberId: "person-a" } }) as { subscription: Record<string, unknown> };

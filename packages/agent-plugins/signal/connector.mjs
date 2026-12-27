@@ -17,6 +17,8 @@ function validBearer(value) {
   return typeof value === 'string' && /^[\w.~+/=-]{1,2048}$/u.test(value);
 }
 
+export class InvalidChannelCredential extends Error {}
+
 export function parseCredential(value) {
   try {
     const { baseUrl, number, bearerToken } = JSON.parse(value);
@@ -26,7 +28,7 @@ export function parseCredential(value) {
     return { origin: endpoint(baseUrl), number: number.toLowerCase(), bearerToken };
   } catch {
     // A URL parser may include the supplied credential in its error.
-    throw new Error('Enter a valid bridge origin and linked account credential.');
+    throw new InvalidChannelCredential('Enter a valid bridge origin and linked account credential.');
   }
 }
 

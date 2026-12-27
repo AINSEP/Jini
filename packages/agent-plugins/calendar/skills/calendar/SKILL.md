@@ -4,6 +4,10 @@ description: Find, create, reschedule and delete workspace calendar events, incl
 ---
 
 Use calendar_list_events to check the requested interval. Omit the range for today.
+Use calendar_free_busy to see busy and free intervals on the workspace calendar.
+Use calendar_find_time with a range and durationMinutes for appointment options.
+If complete is false, tell the user that availability could not be verified.
+
 Supply the user's time zone and explicit offsets for both range boundaries.
 For a request like “this week,” use the calendar's configured first weekday if
 available, or the user's locale. Use the start of that local day and the start of

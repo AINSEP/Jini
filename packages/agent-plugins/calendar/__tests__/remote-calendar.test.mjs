@@ -64,6 +64,34 @@ test('merges overlaps and clips busy times when calculating common availability'
   assert.deepEqual(result.free, [{ start: '2026-12-19T11:15:00-08:00', end: timeMax, minutes: 105 }]);
 });
 
+test('formats remote event and availability responses in a fixed offset', async () => {
+  const timeZone = '+02:00';
+  const listed = await listEvents({ ...window, timeZone }, { token, fetch: async url => {
+    assert.equal(url.searchParams.get('timeZone'), 'UTC');
+    return respond({ timeZone: 'UTC', items: [event] });
+  } });
+  assert.equal(listed.timeZone, timeZone);
+  assert.equal(listed.events[0].start, '2026-12-19T19:00:00+02:00');
+
+  const available = await freeBusy({ ...window, timeZone }, { token, fetch: async (_url, options) => {
+    assert.equal(JSON.parse(options.body).timeZone, 'UTC');
+    return respond({ calendars: { primary: { busy: [] } } });
+  } });
+  assert.deepEqual(available.free, [{ start: '2026-12-19T19:00:00+02:00', end: '2026-12-19T23:00:00+02:00', minutes: 240 }]);
+});
+
+test('writes fixed offsets as explicit timestamps in the provider request', async () => {
+  const timeZone = '-08:00';
+  const result = await createEvent({
+    calendarId: 'primary', eventId: 'abcde', title: 'Review', start: timeMin, end: timeMax, timeZone, sendUpdates: 'none',
+  }, { token, fetch: async (_url, options) => {
+    const { start, end } = JSON.parse(options.body);
+    assert.deepEqual({ start, end }, { start: { dateTime: timeMin }, end: { dateTime: timeMax } });
+    return respond(event);
+  } });
+  assert.equal(result.status, 'created');
+});
+
 test('never reports availability for missing, expanded group, or malformed calendars', async () => {
   const result = await freeBusy({ ...window, calendarIds: ['missing', 'group', 'broken'] }, {
     token, fetch: async () => respond({

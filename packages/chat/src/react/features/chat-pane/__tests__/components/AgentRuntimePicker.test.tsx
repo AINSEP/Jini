@@ -271,7 +271,7 @@ describe('AgentRuntimePicker', () => {
     expect(screen.queryByText('Suggested models')).not.toBeInTheDocument();
   });
 
-  it('emits agent, model, and reasoning selections without closing the agent menu', async () => {
+  it('closes after an agent selection and keeps model and reasoning available', async () => {
     const onChange = vi.fn();
     render(
       <AgentRuntimePicker
@@ -280,10 +280,12 @@ describe('AgentRuntimePicker', () => {
         onChange={onChange}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+    const trigger = screen.getByRole('button', { name: 'Choose agent' });
+    await userEvent.click(trigger);
     await userEvent.click(screen.getByRole('radio', { name: /Claude Code/ }));
     expect(onChange).toHaveBeenCalledWith({ agentId: 'claude', model: 'claude-sonnet-5' });
-    expect(screen.getByRole('dialog', { name: 'Choose agent' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Choose agent' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
 
     await userEvent.click(screen.getByRole('button', { name: /^Model:/ }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'GPT-6.1 Sol' }));

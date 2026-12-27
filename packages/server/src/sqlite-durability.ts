@@ -1,5 +1,6 @@
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createSqliteOwnerSettings } from '@jini-ai/core/settings/sqlite';
 import type { SqliteDurabilitySettings } from '@jini-ai/daemon/chat-settings';
 
@@ -23,9 +24,21 @@ export function createSqliteDurabilitySetting(
   apply(get().synchronous);
   return {
     get,
+    // All or nothing: a refused pragma or write leaves every connection on the stored level.
     async set({ synchronous }) {
-      apply(synchronous);
-      storage.set({ ...key, value: synchronous });
+      const previous = get().synchronous;
+      let stored = false;
+      try {
+        apply(synchronous);
+        storage.set({ ...key, value: synchronous });
+        stored = true;
+      } finally {
+        // The first failure is the one to report; the next open re-applies the stored level anyway.
+        if (!stored) {
+          // The connection that refused the change may refuse this too.
+          orFallbackSync({ work: () => apply(previous), fallback: undefined, step: 'Restore the SQLite durability level' });
+        }
+      }
       return { synchronous };
     },
   };
