@@ -306,3 +306,31 @@ test("sanitizeGoogleSchema resolves other local pointers and keeps the fields of
     c: { type: "object", properties: { y: { type: "number" }, x: { type: "string" } }, required: ["x", "y"] },
   } });
 });
+
+test("sanitizeGoogleSchema stops expanding a type that contains itself through allOf", () => {
+  const out: any = sanitizeGoogleSchema({ schema: {
+    $defs: { node: { type: "object", properties: { child: { allOf: [{ $ref: "#/$defs/node" }] } } } },
+    type: "object",
+    properties: { root: { $ref: "#/$defs/node" } },
+  } });
+  assert.match(JSON.stringify(out), /further nesting simplified/);
+});
+
+test("sanitizeGoogleSchema keeps the fields of an allOf member that is an alias or has its own siblings", () => {
+  const out: any = sanitizeGoogleSchema({ schema: {
+    $defs: {
+      base: { type: "object", properties: { x: { type: "string" } }, required: ["x"] },
+      alias: { $ref: "#/$defs/base" },
+    },
+    allOf: [{ $ref: "#/$defs/alias", properties: { y: { type: "number" } }, required: ["y"] }],
+  } });
+  assert.deepEqual(Object.keys(out.properties).sort(), ["x", "y"]);
+  assert.deepEqual([...out.required].sort(), ["x", "y"]);
+});
+
+test("sanitizeGoogleSchema keeps both members' constraints on a property they share", () => {
+  const out: any = sanitizeGoogleSchema({ schema: {
+    allOf: [{ properties: { x: { type: "string" } } }, { properties: { x: { maxLength: 5 } } }],
+  } });
+  assert.deepEqual(out.properties.x, { type: "string", maxLength: 5 });
+});
