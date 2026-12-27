@@ -58,7 +58,7 @@ export function isHtml({ value }: { value: string }, _options = {}): boolean {
 
 /** Classifies content for a disclosure, preserving the original text bytes in the body. */
 // Only content that is clearly code may stay closed; anything that could be a message is shown.
-function codeKind({ value, path, format }: { value: string; path: string; format?: SurfaceDetail['format'] }, _options = {}): string | undefined {
+export function codeKind({ value, path, format }: { value: string; path: string; format?: SurfaceDetail['format'] }, _options = {}): string | undefined {
   if (/css$/i.test(path) || isStylesheet({ value })) return 'CSS';
   if (isHtml({ value })) return 'HTML';
   if (isJson({ value })) return 'JSON';

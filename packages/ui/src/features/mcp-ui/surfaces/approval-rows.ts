@@ -2,7 +2,7 @@
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
 import { approvalArgumentKind } from '@jini-ai/core';
-import { isHtml, surfaceDetailLabel } from './structured-details.js';
+import { codeKind, isHtml, surfaceDetailLabel } from './structured-details.js';
 
 const MAX_ROWS = 12;
 const ENTITIES: Readonly<Record<string, string>> = { '&nbsp;': ' ', '&amp;': '&', '&quot;': '"', '&#39;': "'" };
@@ -22,6 +22,15 @@ function shownText({ value }: { value: unknown }, _options = {}): string {
 
 function isLongText({ text }: { text: string }, _options = {}): boolean {
   return text.length > 80 || /[\r\n]/.test(text);
+}
+
+function isLongCode(path: string, value: unknown, format?: SurfaceDetail['format']): boolean {
+  if (typeof value !== 'string' || !isLongText({ text: value })) return false;
+  // A message or recipient stays readable even if its text happens to resemble code.
+  if (approvalArgumentKind({ path })) return false;
+  const words = path.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return codeKind({ value, path, ...(format === undefined ? {} : { format }) }) !== undefined
+    || /\b(?:scripts?|code|command|sql|stylesheet)\b/.test(words.replaceAll('_', ' '));
 }
 
 function isShortScalar(item: unknown): boolean {
@@ -100,8 +109,8 @@ function detailTexts(value: unknown): string[] {
   return [shownText({ value })];
 }
 
-/** The host's rows, then any long text they left out, then the names of short arguments they left out.
- * A host that says its rows are complete gets no names; long text is still shown. */
+/** The host's rows, then omitted message, routing and long prose, then the names of other omissions.
+ * A host that says its rows are complete gets no names. */
 function afterHostRows(
   { all, details, labels, locale }: { all: readonly Field[]; details: readonly SurfaceDetail[]; labels: Labels; locale: string },
   { detailsAreComplete = false }: { detailsAreComplete?: boolean } = {},
@@ -112,12 +121,13 @@ function afterHostRows(
     ? texts.some((text) => text.includes(part))
     : texts.some((text) => containsWord({ text, word: part }));
   const missing = all.filter((field) => !field.parts.every(isShown));
-  const long = missing.filter((field) => isHtmlBody(field.path, field.value) || field.parts.some((text) => isLongText({ text })));
+  const needed = new Set(missing.filter(field => approvalArgumentKind({ path: field.path })
+    || field.parts.some(text => isLongText({ text }))));
   const names = detailsAreComplete ? []
-    : missing.filter((field) => !long.includes(field)).map((field) => field.path || approvalText({ locale, key: 'Input' }));
+    : missing.filter(field => !needed.has(field)).map(field => field.path || approvalText({ locale, key: 'Input' }));
   return [
     ...details.flatMap(detail => bodyRows(detail, bodyValues.has(detail.value) ? 'body' : detail.label)),
-    ...long.flatMap((field) => fieldRows({ field, labels, locale })),
+    ...[...needed].flatMap(field => fieldRows({ field, labels, locale })),
     ...(names.length ? [{ label: approvalText({ locale, key: 'Not shown above' }), value: names.join(', ') }] : []),
   ];
 }
@@ -138,11 +148,22 @@ function pickFields({ all }: { all: readonly Field[] }, _options = {}): Field[] 
  * @complexity O(n * (depth + d)) for n input bytes and d host detail texts. */
 export function approvalRows(
   { input, details, labels, locale }: { input: unknown; details: readonly SurfaceDetail[]; labels: Labels; locale: string },
-  options: { detailsAreComplete?: boolean } = {},
-): { details: readonly SurfaceDetail[]; more?: string } {
+  options: { detailsAreComplete?: boolean; hasSummary?: boolean } = {},
+): { details: readonly SurfaceDetail[]; deferred?: readonly SurfaceDetail[]; more?: string } {
   const all = fields({ value: input });
-  if (details.length) return { details: afterHostRows({ all, details, labels, locale }, options) };
-  const picked = pickFields({ all });
+  // Longer code needs a full disclosure when the host already supplies readable context.
+  const withheld = new Set(options.hasSummary || details.length ? all.filter(field => isLongCode(field.path, field.value)) : []);
+  const code = new Set([...withheld].map(field => field.value));
+  const readable = all.filter(field => !withheld.has(field));
+  // Use the original detail count so a host that only supplied code still has its complete-rows flag honored.
+  if (details.length) {
+    const closed = new Set(details.filter(row => code.has(row.value) || isLongCode(row.label, row.value, row.format)));
+    return {
+      details: afterHostRows({ all: readable, details: details.filter(row => !closed.has(row)), labels, locale }, options),
+      deferred: [...closed].filter(row => !code.has(row.value)),
+    };
+  }
+  const picked = pickFields({ all: readable });
   const rest = all.length - picked.length;
   return {
     details: picked.flatMap((field) => fieldRows({ field, labels, locale })),

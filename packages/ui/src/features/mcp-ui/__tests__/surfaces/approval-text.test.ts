@@ -88,7 +88,7 @@ describe('message text on approval cards', () => {
     const body = 'Hi Sam,\nplease pay today.';
     const host = [{ label: 'Recipient', value: 'sam@example.com' }];
     expect(approve({ to: 'sam@example.com', subject: 'Invoice', cc: 'kim@example.com', body }, host).details).toEqual([
-      ...host, { label: 'Body', value: body }, { label: 'Not shown above', value: 'subject, cc' },
+      ...host, { label: 'Subject', value: 'Invoice' }, { label: 'Cc', value: 'kim@example.com' }, { label: 'Body', value: body },
     ]);
   });
 

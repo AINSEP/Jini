@@ -67,7 +67,8 @@ export function toolApprovalConfirmation({ descriptor, input, locale, details = 
   const toolId = descriptor.id;
   const presentation = toolApprovalPresentation({ descriptor }, { text: ({ key }) => approvalText({ locale, key }) });
   const shown = redactApprovalInput({ value: input, locale });
-  const rows = approvalRows({ input: shown, details, labels: presentation.labels, locale }, { detailsAreComplete });
+  const hasSummary = presentation.summary !== undefined;
+  const rows = approvalRows({ input: shown, details, labels: presentation.labels, locale }, { detailsAreComplete, hasSummary });
   const detailsLabel = approvalText({ locale, key: 'Details' });
   const spec: HumanConfirmSpec = {
     toolId, errorCode: 'TOOL_APPROVAL', title: presentation.title,
@@ -76,8 +77,15 @@ export function toolApprovalConfirmation({ descriptor, input, locale, details = 
     detailDisclosure: { label: rows.more ? `${detailsLabel} (${rows.more})` : detailsLabel, details: [
       { label: approvalText({ locale, key: 'Input' }), value: shown ?? {}, labels: presentation.labels,
         description: `${approvalText({ locale, key: 'Technical name' })}: ${toolId}` },
+      ...(rows.deferred ?? []),
     ] },
     confirmLabel: presentation.confirmLabel, cancelLabel: approvalText({ locale, key: 'Cancel' }),
   };
-  return applyAssistantApprovalCopy({ spec, input, assistantApproval }, { locale });
+  const decorated = applyAssistantApprovalCopy({ spec, input, assistantApproval }, { locale });
+  // The assistant copy adds an Input row between Technical name and Action. With host context,
+  // use the open rows already prepared above so that this extra copy cannot expose deferred code.
+  if (decorated !== spec && (hasSummary || details.length)) {
+    return { ...decorated, details: decorated.details.filter((_, index) => index !== 1) };
+  }
+  return decorated;
 }
