@@ -1,3 +1,61 @@
+## 0.7.58
+
+- Give unstructured ACP run failures the stable code `ACP_AGENT_FAILED` and retain the agent's message.
+
+- Supply the whole Agent permissions (Full CLI access) connection. `@jini-ai/agent-runtime/agent-permissions` holds the switches, their all-on default and the run options they mean, and `useAgentPermissions` in `@jini-ai/chat/react` connects a host's `load`/`save` store to the chat settings dialog. `createAgentPermissionApprovals` in `@jini-ai/mcp/federation/approvals` turns on both approval cards over a host's confirmation-card port: personal tools that spend, post, send or delete, and native deletes. A run can now carry its own approval cards (`approvals` on `AgentExecutor.run`), or say it is `'unattended'`: it then takes no live session for a card and does not get the person's own tools. The eight switch names are exported as `AGENT_PERMISSION_LABELS`.
+
+- A declined confirmation in BYOK mode is now reported as a denial, not as a mode that cannot ask.
+
+- On Windows, a Claude Code install launched through a `.cmd` shim now gets a live session, so the delete approval card is shown instead of the run being refused. The shim quoting also keeps backslashes that come before a `"` or `%`.
+
+- When boot closes an interrupted run, the configured reporter records the interruption and the run keeps its reference. The chat shows a plain interruption notice and keeps the reference in the diagnostic details.
+
+- Live chat reuse requires a trusted chat identity. A CLI session ID on its own no longer counts as a live chat principal. Pass liveChat or its legacy warmChat alias to opt in.
+
+- A slow or failed CLI `--help` check no longer marks flags as missing and blocks every reply. The flags stay unknown, the next run checks again (15 s limit), and the live session is still started with the delete approval card. A run is still refused when the card can not be wired and `allowDeleteWithoutApproval` is off, and the refusal now states the real cause.
+
+- Allow hosts to record a timing summary on completed runs. Assistant replies keep the summary alongside the saved transcript.
+
+- Return `replaced: true` in the response when POST /api/memory explicitly replaces an existing note.
+
+- A mid-run message no longer refuses more than 10 attachments itself; the attachment store's `maxAttachments` decides.
+
+- A run that can not show the native delete approval card is still refused, now with a message that says why (`DELETE_APPROVAL_UNAVAILABLE`). A new agent behavior switch, `allowDeleteWithoutApproval` (off by default), lets the user run it one-shot instead; the chat then shows a `native_delete_approval_unsupported` notice. The assistant can change the switch only through the user's confirmation card. A host that builds `AgentBehaviorSettings` itself must add the new key.
+
+- Retain masked native failure diagnostics, observed child-thread outcomes, and the reason a watchdog or host shutdown ended a run.
+
+- A `page.batch` call with a failed step is now flagged as a failed batch instead of showing as done.
+
+- `page.batch` no longer stops at 10 steps. Hosts can set `maxBatchSteps`.
+
+- Let hosts opt in to recording a Stop request in the run event stream.
+
+- Keep explicit provider token totals in saved replies and model traces. An ambiguous zero from a runtime that uses it for missing prices remains unknown.
+
+- Let a scheduled command approval distinguish a decline from an expired approval.
+
+- A run that passes an approval port as `undefined` keeps the executor's own port, as documented.
+
+- A host can set `federationRefresh` so the stdio tool bridge picks up federated tools its run may call after it started, and sends `tools/list_changed`. It is off by default.
+
+- Add an opt-in, run-credential-only route that names the federated tools a run may already call, so its tool bridge can notice servers connected mid-run.
+
+- Scheduled actions can bind a tool and destination while allowing selected content fields to change, up to an approved call limit per run. The shared schedule form shows the content setting, which defaults to on. Turning it off makes changed input require approval again. Scheduled payments with these grants require a spending cap and separate approval for each payment.
+
+  Host steps
+
+  1. Pass `routineToolContentPolicies` to `RoutineService` for each eligible tool. Supply its explicit destination fields in `targetFields` and its content-only fields in `contentFields`. Include a tool only if its destination is determined by the fixed inputs across all approved calls.
+  2. Show the shared schedule form or bind your schedule editor to `grants.allowContentChanges`. Treat an absent value as on. Preserve the value when editing other grants.
+  3. Propose `varyingContent: { fields, maxCallsPerRun }` on each eligible approved action alongside the tool ID and complete reference input. Show the fixed destination, fields that may vary and the call limit before granting approval. Forward the same `actionGate` and `spendGate` on the scheduled run's `RunRef` for each call, including delegated calls and legacy run handlers. Supply a spend ledger for durable payment caps.
+
+- Agent instructions no longer forbid Bash, shell commands or scripts for attachments, saved tool results or waiting.
+
+- SQLite databases that Jini opens now run at `synchronous = FULL`, so the last commits survive a power cut or an OS crash (better-sqlite3 runs WAL at NORMAL). It costs about 0.3 ms per commit on a laptop SSD. The local daemon stores the level as an app setting, `GET`/`PUT /api/settings/sqlite-durability`, and `createSqliteDurabilityRegistrations` gives the agent the same switch.
+
+- An agent that cannot receive images, including Antigravity, is now told that attached images were not delivered.
+
+- A tool result with audio or a resource link now leaves a short note for the model instead of looking empty.
+
 ## 0.7.55
 
 - Report `ACP_AGENT_FAILED` for ACP errors that have neither a structured code nor process evidence. Keep the agent’s message and the usual failure redaction.

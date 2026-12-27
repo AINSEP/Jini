@@ -1,3 +1,15 @@
+## 0.7.58
+
+- Allow hosts to record a timing summary on completed runs. Assistant replies keep the summary alongside the saved transcript.
+
+- Retain masked native failure diagnostics, observed child-thread outcomes, and the reason a watchdog or host shutdown ended a run.
+
+- Support host-owned Canvas root IDs and expose a custom view store and tools that validate separate approved bindings and preserve approvals during revision-checked rebases.
+
+- Let hosts opt in to recording a Stop request in the run event stream.
+
+- Keep explicit provider token totals in saved replies and model traces. An ambiguous zero from a runtime that uses it for missing prices remains unknown.
+
 ## 0.7.54
 
 - Restore only recent and unfinished runs at start-up. A restart used to read and parse every stored event of every run the log had ever seen, then forget the ones past the retention window. The SQLite event logs now offer `listRunIdsToRestore({ endedBefore })`, and `rehydrate` uses it to leave those runs unread. Nothing is deleted, and a log without the method works as before.

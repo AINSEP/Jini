@@ -1,3 +1,15 @@
+## 0.7.58
+
+- Add an opt-in browser reader for bounded page context from explicitly published page regions and dialogs.
+
+- Route navigation is no longer limited to 20 calls per run by default. Hosts can set `maxNavigations`.
+
+- A refused entity navigation now names the screen, the entity type asked for, the types the screen opens and what to do next.
+
+- Browser tool and plugin file errors no longer show an all-zero error reference when no incident was recorded.
+
+- Edit saved chart metadata and adapt an existing chart store in place with revision-checked undo that preserves chart IDs, exact specs and host links.
+
 ## 0.7.50
 
 - `resolvePageNavigation` no longer adds the screen path's own query string (such as `?tab=`) to an entity route on a different path. It is still kept when the entity opens on the screen's own path, and when opening the screen itself. A host that relied on the old behaviour must return those values from its entity lookup's `query` (and list them in `allowedQueryParams`).

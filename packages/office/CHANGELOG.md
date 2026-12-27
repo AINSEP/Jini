@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.58
+
+- Document commands for what a person can do in the editor. `doc.format` styles a single phrase and adds strikethrough, superscript, subscript, code, links, clearing formatting, heading level, title style, indent and columns; the office plugin's `doc_format` now offers size, color, highlight and spacing too. New commands set the page, header and footer (`doc_page`), insert comments, footnotes, a table of contents and breaks (`doc_insert_element`), edit table rows, columns and merged cells (`doc_edit_table`), move sections (`doc_move_section`), and remove any of these after approval (`doc_remove_element`).
+
+- The assistant can now see document formatting: `doc.read` accepts `formatting: true`. Replacing a section or selection keeps pictures, fonts, sizes, colors, highlight, underline and alignment the new content does not set, lists what it could not keep in `formattingLost`, and accepts `keepFormatting: false`.
+
+- A new look for the Docs, Sheets and Slides editors: a menu row, a one-row toolbar with "More tools", and pages that follow the host's `--jini-*` tokens. Docs gains free TipTap add-ons and Sheets gains free Univer presets, each an optional peer dependency. Hosts wire their own file actions; see the package README.
+
+- Add host-set PDF limits, off by default: `imageLimits.bytes` for signature images, `maxFields` per signing document and `maxFindTextChars` for `pdf.find_text`. A cut search result now says how many characters were left out. `imageLimits.width` and `height` are now optional.
+
+- Spreadsheet text cells no longer show a leading apostrophe in the formula bar and cell editor. Text that pressing Enter would turn into a formula, number or boolean still keeps it.
+
+- Add `convertSavedGrid` to `@jini-ai/office/spreadsheets`, which turns spreadsheet grids saved by a host's earlier adapter into Jini grids.
+
+- Spreadsheet commands for what a person can do in the editor: cell borders, text rotation, custom number formats and decimal places, copy, move and drag-fill, sorting by several columns, choosing filter values, duplicating, hiding, showing and coloring tabs, reading formatting back, and charts with several series, more chart types, edit and removal. XLSX export keeps borders, rotation, tab color, hidden tabs and charts. Moving, filling and borders run on the grid engine, so the host needs the `@univerjs` spreadsheet packages installed for those three. The office agent plugin now offers the spreadsheet editing commands (`sheet_read_range`, `sheet_format` and others) once the host binds them with `bindSpreadsheetTools`.
+
+- Slide commands to copy a whole deck (`deck.duplicate`) and to find (`deck.find`) and replace (`deck.replace_text`) text across every slide, in one undoable edit that never changes HTML tags or styles.
+
+- Label the new deck button and show the outlined presentation drop area before dragging a file.
+
 ## 0.7.52
 
 - The optional peers accept more versions, so a host no longer gets an install warning for them: `parse5` is now `^8.0.0` (was exactly `8.1.1`) and `electron` also allows 44 and 45.

@@ -1,3 +1,21 @@
+## 0.7.58
+
+- Keep first-token timing with content capture off, record startup stages through the configured trace port, and surface standalone tool failures on their run's trace. The AI run result also indicates when a successful reply had tool failures.
+
+- Close gaps in credential redaction: custom auth headers, quoted Digest parameters and URL userinfo in local diagnostics, more field name aliases, camel-case activation code parameters, keys joined by an underscore, and a slow scan of long dashed text. A mail address answering a field that only mentions a credential is kept.
+
+- Let hosts customize retained child-output lines with an optional `formatTailLine` callback.
+
+- Preserve span, release and environment metadata when capturing and writing log records.
+
+- Local redaction (`redactText`, `redactLocalText`, `redactJsonValue`) now masks every value held in a list, object or cookie pair under a secret name, not only a plain `name=value`. `redactSecrets` takes `containersOnly: true` for that subset of its rules.
+
+- Better masking of session values. A name that is `session` or ends in `session` (including `_session` and `-session`), followed by `=` or `:`, now has its value masked, quoted or not and whatever its length. This applies to the page message redactor, which keeps the name and separator readable, and to the shared secret-only rules. Prose written as `session: word` is masked too.
+
+- A tool call now reaches the local AI trace when it is asked for, with no end time, so a call waiting on a person is visible while the run is still live. Sinks opt in with the new `toolStarted` method.
+
+- Keep the retained child-output tail empty when its configured length is zero.
+
 ## 0.7.56
 
 - Keep ordinary text such as “Training session: 5 sets” and “session: morning” readable in chat history and page messages. A bare session label triggers masking for token-shaped values of at least 16 characters that contain both letters and digits. Explicit credential labels, quoted session keys, and cookie headers retain their existing masking.

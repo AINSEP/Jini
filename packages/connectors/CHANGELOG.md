@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.58
+
+- Use an icon for the Add connector close button while keeping its translated tooltip and accessible name.
+
+- Style connector sign-in links as actions in cards and the Add connector dialog.
+
 ## 0.7.54
 
 - The connector Sign in link now looks like the button beside it, on the card and in the Add connector window.

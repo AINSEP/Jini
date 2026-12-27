@@ -1,5 +1,11 @@
 # @jini-ai/sandbox
 
+## 0.7.58
+
+- Refresh the archive dependency used by the optional remote sandbox adapter. Hosts using the adapter should refresh their lockfile to resolve both `e2b` 2.68.0 or later in the 2.x line and its `tar` dependency at 8.2.0 or later in the 8.x line.
+
+- Add `createQueuedWorkerCapacity`, an opt-in capacity that makes extra worker calls wait in first-in order (bounded by `maxQueued`, cancellable with an `AbortSignal`) instead of failing. The per-call runner accepts a `capacity` and a per-call `signal`. `createWorkerCapacity` is unchanged.
+
 ## 0.7.6
 
 ### Changes
