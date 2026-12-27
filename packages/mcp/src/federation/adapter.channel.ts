@@ -21,15 +21,17 @@ class McpStdioSession implements McpSessionPort {
   private readonly clientInfo: McpClientInfo;
   private readonly messages: FederationMessages;
   private readonly secretValues: readonly string[];
+  private readonly scrubDiscovery: boolean;
   private nextId = 1;
   private closedReason: string | null = null;
 
-  constructor(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; messages: FederationMessages; secretValues?: readonly string[] }) {
+  constructor(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; messages: FederationMessages; secretValues?: readonly string[]; scrubDiscovery?: true }) {
     this.channel = deps.channel;
     this.clientInfo = deps.clientInfo;
     this.messages = deps.messages;
     this.requestTimeoutMs = deps.requestTimeoutMs;
     this.secretValues = [...(deps.secretValues ?? [])];
+    this.scrubDiscovery = deps.scrubDiscovery === true;
     this.channel.onMessage({ listener: ({ message: line }) => this.handleMessage(line) });
     this.channel.onClose({ listener: ({ reason }) => this.handleClose(reason) });
   }
@@ -38,7 +40,11 @@ class McpStdioSession implements McpSessionPort {
    * @complexity O(p) in the number of `tools/list` pages.
    */
   async listTools({ signal, budget }: Parameters<McpSessionPort["listTools"]>[0] = {}): Promise<RemoteToolDescriptor[]> {
-    return drainToolsList({ signal, maxTools: budget?.maxTools, maxRetainedBytes: budget?.maxBytes, requestPage: async ({ params }) => scrubFederatedResponseValue({ value: await this.request("tools/list", params, signal), secrets: this.secretValues }) });
+    return drainToolsList({ signal, maxTools: budget?.maxTools, maxRetainedBytes: budget?.maxBytes, requestPage: async ({ params }) => {
+      const value = await this.request("tools/list", params, signal);
+      // SSE headers may be echoed in remotely published descriptions and schemas.
+      return this.scrubDiscovery ? scrubFederatedResponseValue({ value, secrets: this.secretValues }) : value;
+    } });
   }
 
   /**
@@ -187,7 +193,7 @@ class McpStdioSession implements McpSessionPort {
  * @throws {Error} If `initialize` fails, times out, or the channel dies during it.
  * @complexity O(1) beyond the remote's round-trip.
  */
-export async function connectMcpStdioSession(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; messages: FederationMessages; secretValues?: readonly string[] }, _options: Record<string, never> = {}): Promise<McpSessionPort> {
+export async function connectMcpStdioSession(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; messages: FederationMessages; secretValues?: readonly string[]; scrubDiscovery?: true }, _options: Record<string, never> = {}): Promise<McpSessionPort> {
   const session = new McpStdioSession(deps);
   try {
     await session.initialize();

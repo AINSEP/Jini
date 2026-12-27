@@ -221,7 +221,7 @@ function classifyAgentPluginMcpServerForFederation(
   const connectionId = deriveAgentPluginConnectionId({ serverKey });
   if (connectionId === null) return { kind: "skip", reason: `server key '${serverKey}' has no valid characters to derive a connection id from` };
   // A host's explicit approval requirement must prevent automatic provisioning.
-  if (classifyTrust(config) === "requires-confirmation") {
+  if (classifyTrust({ type: config.type }) === "requires-confirmation") {
     return { kind: "skip", reason: "host policy requires separate confirmation for this MCP server" };
   }
   // The previous planning guard documented the need for credential storage:

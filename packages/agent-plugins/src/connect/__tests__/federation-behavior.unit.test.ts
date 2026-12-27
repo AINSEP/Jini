@@ -7,10 +7,9 @@ const messages = { sseTransportUnsupported: () => 'Use streamable HTTP.', header
 const classifyTrust = () => 'auto-admit' as const;
 
 it('plans local and remote declarations with supported connection settings', () => {
-  const manual = { ...oauth, url: 'https://manual.example.test' };
-  const plan = planAgentPluginMcpFederation({ messages, classifyTrust: config => config === manual ? 'requires-confirmation' : 'auto-admit',
+  const plan = planAgentPluginMcpFederation({ messages, classifyTrust,
     servers: { 'Main OAuth': oauth, 'Plain Remote': { type: 'streamable-http', url: endpoint },
-      local: { type: 'stdio', command: 'fixture' }, manual,
+      local: { type: 'stdio', command: 'fixture' },
       events: { type: 'sse', url: endpoint }, headers: { ...oauth, headers: { 'x-project': 'studio' } }, '???': oauth,
     },
   });
@@ -22,7 +21,6 @@ it('plans local and remote declarations with supported connection settings', () 
     { connectionId: 'headers', serverKey: 'headers', url: endpoint, authMode: 'oauth', acceptsAccessToken: false, headers: { 'x-project': 'studio' } },
   ]);
   expect(plan.skipped).toEqual([
-    { serverKey: 'manual', reason: 'host policy requires separate confirmation for this MCP server' },
     { serverKey: '???', reason: "server key '???' has no valid characters to derive a connection id from" },
   ]);
 });
@@ -186,4 +184,12 @@ it('provisions SSE with its declared headers and only logs a safe reason for a r
   expect(result.provisioned).toEqual(['accepted']);
   expect(mcp.saveServer.mock.calls[1]?.[0]).toMatchObject({ serverId: 'accepted', transport: 'sse', url: endpoint, headers });
   expect(report.warn).toHaveBeenCalledExactlyOnceWith({ message: "MCP provisioning write for server 'refused' of plugin 'sync' failed." });
+});
+
+it('passes only transport to the trust classifier and reports a policy refusal', () => {
+  const classifyTrust = vi.fn(() => 'requires-confirmation' as const);
+  const plan = planAgentPluginMcpFederation({ messages, classifyTrust,
+    servers: { protected: { type: 'sse', url: endpoint, headers: { 'x-key': 'fixture-secret' } } } });
+  expect(classifyTrust).toHaveBeenCalledExactlyOnceWith({ type: 'sse' });
+  expect(plan).toEqual({ toUpsert: [], skipped: [{ serverKey: 'protected', reason: 'host policy requires separate confirmation for this MCP server' }] });
 });

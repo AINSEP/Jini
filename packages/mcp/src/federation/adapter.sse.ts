@@ -124,7 +124,10 @@ function createSseChannel(
       // Launch the initialized notification before the first tools/list request.
       const deadline = AbortSignal.any([controller.signal, AbortSignal.timeout(deps.requestTimeoutMs), ...(signal ? [signal] : [])]);
       writes = writes.then(() => postMessage({ deps, headers, bearer, endpoint, message, signal: deadline }))
-        .catch(() => close("the MCP SSE message request failed"));
+        .catch(() => {
+          // A cancelled call need not close the receive stream for other calls.
+          if (!signal?.aborted) close("the MCP SSE message request failed");
+        });
     },
     onMessage({ listener }) { onMessage = listener; },
     onClose({ listener }) {
@@ -171,5 +174,5 @@ export async function connectMcpSseSession(deps: SseConnection, _options = {}): 
   const authorization = headers.get("authorization");
   const secretValues = [...Object.values(deps.spec.headers), ...headers.values()];
   if (authorization) secretValues.push(authorization.replace(/^\S+\s+/, ""));
-  return connectMcpStdioSession({ channel, requestTimeoutMs: deps.requestTimeoutMs, clientInfo: deps.clientInfo, messages: deps.messages, secretValues });
+  return connectMcpStdioSession({ channel, requestTimeoutMs: deps.requestTimeoutMs, clientInfo: deps.clientInfo, messages: deps.messages, secretValues, scrubDiscovery: true });
 }
