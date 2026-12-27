@@ -17,8 +17,8 @@ they have seen the picker. Give key-creation steps only after they choose **Ente
 or if the picker tool is unavailable. The new-key card instructions below apply only then.
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
 
-The in-app assistant uses tools, never Bash or a Render CLI. Reuse an existing,
-already-configured server service. Do not create paid resources, change billing,
+Prefer the deployment tools; a shell or the Render CLI is fine where the host
+provides one. Reuse an existing, already-configured server service. Do not create paid resources, change billing,
 scale services or provision disks. Static sites and cron jobs are unsupported.
 Deploying ships code, not site content. Keep one server instance when its state
 lives on the persistent disk (SQLite), and configure that disk before deployment.
