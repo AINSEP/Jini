@@ -12,6 +12,7 @@ import { armHandoffWatcher } from './handoff.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
+import { withProbeCause } from './live-chat/delete-card-cause.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';
 import { deleteCardRefusalMessage, unaskedDeletesStatus, unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
@@ -190,9 +191,10 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
   const warm = scope.warm!;
   const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
   if (kept || (!scope.options.personalToolApproval && !scope.options.nativeDeleteApproval)) return kept;
-  const turn = await warm.singleTurn(admission);
+  let cause: string | undefined;
+  const turn = await warm.singleTurn({ ...admission, refuse: reason => { cause = reason; } });
   if (!turn) {
-    requireDeleteCard(scope, admission.staged);
+    requireDeleteCard(scope, admission.staged, cause);
     requireBrowserHook(scope, admission.staged);
   }
   return turn;
@@ -205,9 +207,10 @@ function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
 }
 
 /** Without the card nothing stops a delete, so only the user's own setting lets such a run start. */
-function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch) {
+function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch, cause = 'the agent did not open a live session') {
   if (!holdsDeletes(scope, staged) || staged.prepared.admitted.input.agentBehavior?.allowDeleteWithoutApproval === true) return;
-  throw new LiveChatLaunchError(deleteCardRefusalMessage({ agentName: staged.prepared.admitted.def.name }), 'DELETE_APPROVAL_UNAVAILABLE');
+  const { id: defId, name: agentName } = staged.prepared.admitted.def;
+  throw new LiveChatLaunchError(deleteCardRefusalMessage({ agentName, cause: withProbeCause({ scope, defId, cause }) }), 'DELETE_APPROVAL_UNAVAILABLE');
 }
 
 // A plain one-shot process cannot hold a native action for a card.

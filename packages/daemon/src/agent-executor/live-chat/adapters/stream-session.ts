@@ -5,9 +5,14 @@ import { bindChildIoReporter, observeChildIo, terminateChildTreeBestEffort } fro
 import type { ExecutorScope, StagedLaunch } from '../../launch.js';
 import { defaultReadMcpJsonFile, JINI_MCP_SERVER_KEY } from '../../mcp-json-file.js';
 import { LiveChatLaunchError } from '../errors.js';
-import { chatPeerIdentity, type LiveChatIdentity } from '../identity.js';
+import { chatPeerIdentity } from '../identity.js';
 import { policyDigest } from '../policy-digest.js';
 import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts, LiveWirePorts } from '../session.js';
+
+type StreamLaunchInput = Parameters<LiveChatAdapter['launch']>[0] & { refuse: (cause: string) => void };
+
+const ONE_SHOT_ONLY = 'this launch needs its own one-time process (a run lock, continuation driver, private configuration folder or command wrapper is in use)';
+const FORMAT_UNSUPPORTED = 'this agent has no live session for this output format';
 
 function canReuseProcess({ scope, staged, needsToolGate, holdsDeletes }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean; holdsDeletes: boolean }) {
   const { prepared: { resources, admitted: { input }, lock, mcpBridge }, invocation } = staged;
@@ -27,15 +32,15 @@ function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: str
 }
 
 /** Run-home sessions rotate staged configuration without the owner-marker directory. */
-function runHomeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): LiveLaunch | undefined {
+function runHomeLiveLaunch({ scope, staged, chat, refuse }: StreamLaunchInput): LiveLaunch | undefined {
   const { prepared: { admitted: { input, def, overlay, streamFormat, imageDelivery }, resources, lock }, invocation, childEnv } = staged;
   const { liveChatLaunch, liveChatWire } = scope.agentRuntime.strategies.for({ def });
   // Keep launches with a separate lock or continuation driver on their established path.
-  if (lock.hold || scope.options.continuation || invocation.windowsVerbatimArguments) return;
-  if (!liveChatWire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return;
+  if (lock.hold || scope.options.continuation || invocation.windowsVerbatimArguments) return void refuse(ONE_SHOT_ONLY);
+  if (!liveChatWire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return void refuse(FORMAT_UNSUPPORTED);
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   const warm = liveChatLaunch?.({ command: invocation.command, argv: invocation.args, name,
-    runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined });
+    runtimeTemp: undefined, capabilities: undefined, mcpPath: undefined, refuse });
   if (!warm) {
     scope.logger.warn({ message: 'The runtime could not translate the launch arguments for a live session. Using its per-turn command (LIVE_CHAT_ARGUMENTS_UNSUPPORTED).' });
     return;
@@ -50,19 +55,20 @@ function runHomeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; stag
 
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
-async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
+async function streamLiveLaunch({ scope, staged, chat, refuse }: StreamLaunchInput): Promise<LiveLaunch | undefined> {
   const { prepared: { admitted: { input, def, overlay, streamFormat } }, cli, childEnv } = staged;
   const strategies = scope.agentRuntime.strategies.for({ def });
   const prepare = strategies.liveChatLaunch ?? strategies[legacyWarmLaunchSlot];
   const wire = strategies.liveChatWire;
   // A definition can use a different resolved format for a particular run; the adapter must accept it.
-  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat }) || !canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only', holdsDeletes: wire.nativeDeleteApproval === 'supported' })) return;
+  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return void refuse(FORMAT_UNSUPPORTED);
+  if (!canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only', holdsDeletes: wire.nativeDeleteApproval === 'supported' })) return void refuse(ONE_SHOT_ONLY);
   const { bridgeRequired, path } = liveMcpPath(staged);
-  if (bridgeRequired && !path) return;
+  if (bridgeRequired && !path) return void refuse('the private tool configuration for this answer is missing');
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   // The unwrapped CLI: behind a `.cmd` shim the flags to rewrite sit inside one `cmd.exe` string.
   const warm = prepare({ command: cli.command, argv: [...cli.args], name,
-    runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
+    runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path, refuse });
   if (!warm) return;
   const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
   // Bind the isolation mode even when a partial adapter has identical argv in both modes.
@@ -118,8 +124,9 @@ export const streamSessionAdapter: LiveChatAdapter = {
   launch(input) {
     const { def } = input.staged.prepared.admitted;
     const wire = input.scope.agentRuntime.strategies.for({ def }).liveChatWire;
+    const launch = { ...input, refuse: input.refuse ?? (() => {}) };
     return wire?.launchStaging === 'run-home'
-      ? Promise.resolve(runHomeLiveLaunch(input)) : streamLiveLaunch(input);
+      ? Promise.resolve(runHomeLiveLaunch(launch)) : streamLiveLaunch(launch);
   },
   createSession(ports) {
     // Registry callers may supply a different adapter, but this adapter only admits launches with a factory.
