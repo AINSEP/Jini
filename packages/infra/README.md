@@ -81,7 +81,13 @@ It still checks authority before each attempt, and the dispatcher gets the stabl
   A retry's no-effect result does not clear the earliest unresolved send. Read-back sees its
   `unresolvedAttempt` and must establish an outcome for the original send before releasing it.
 
-## Notification migrations
+## Notifications
+
+Browser code can import notification types and `notificationSeverities` from
+`@jini-ai/infra/notifications/types`. Use `@jini-ai/infra/notifications` for the
+SQLite store, migrations and delivery service.
+
+### Notification migrations
 
 Use `createNotificationMigrations({ executeDdl, sourceChecksum })` from
 `@jini-ai/infra/notifications` for new inboxes and for ledgers ending in
