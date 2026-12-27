@@ -303,6 +303,20 @@ when composing its page port. The adapter rejects stale or cancelled captures an
 
 ## Vector snapshot contract
 
+The optional `@jini-ai/canvas/adapters/paper` entry supplies headless path operations on Node
+22.22.0 or later with `paper@1.0.0-rc.2`. Bind it as `pathOps` for vector commands.
+
+```ts
+import { createPaperPathOps } from '@jini-ai/canvas/adapters/paper';
+const pathOps = createPaperPathOps({ timeoutMs: 2_000 });
+const { path, bounds } = await pathOps.normalize({
+  d: 'M 10 10 L 30 10 L 30 30 L 10 30 Z',
+  fillRule: 'nonzero',
+});
+```
+
+Each operation runs in a disposable worker and returns a path local to its geometric bounds.
+
 Boards can persist `CanvasVectorItem` records in `items`. Each vector carries a closed,
 absolute M/L/C/Z path, a fill rule, local view dimensions, and solid fill and stroke paints.
 Paths can contain multiple closed contours, including holes. Vectors have a separate 250-item

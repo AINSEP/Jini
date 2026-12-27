@@ -10,6 +10,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, `createBrowserSvg` for screen snapshot SVG, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
 | `/adapters/axe` | `createAxeAudit` binds the optional axe-core browser engine |
+| `/adapters/paper` | `createPaperPathOps` supplies optional headless path geometry on Node |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -40,6 +41,13 @@ your own ports. The Canvas root does not load any editor peers.
 | `CapturePageScreenshot` | Resolve an authorized offline page and verify its revision before returning bounded PNG bytes. |
 
 ### Vector records
+
+`createPaperPathOps({ timeoutMs? })` implements `CanvasPathOpsPort` using `paper@1.0.0-rc.2`.
+It normalizes closed absolute M/L/C/Z paths and supports union, subtraction, intersection and XOR.
+Combine applies each operand's board frame on both axes. The result contains geometric bounds
+and a rebased compound path. Each operation accepts an abort signal and terminates its worker
+before settling. The default deadline is 2,000 ms. Empty results have code `canvas.vector.empty`,
+and operations that exceed the deadline have code `canvas.vector.timeout`.
 
 `CanvasBoardItem` discriminates `kind: 'vector'` from existing items. A vector requires
 `path: { d, fillRule, viewWidth, viewHeight }`, `fill`, and `stroke`. Paint is six-digit hex

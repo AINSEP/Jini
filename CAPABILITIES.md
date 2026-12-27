@@ -966,6 +966,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas` | Store closed compound vector paths with solid paint in board snapshots and checkpoints. Defines an optional headless geometry port. | `CanvasVectorItem`, `CanvasVectorPath`, `CanvasPathOpsPort`, `CanvasPathOperation` |
 | `@jini-ai/canvas/board` | Render saved compound vector paths as SVG cards in standard and overlay boards and persist card resizes. | `BoardCanvas`, `BoardSceneElement`, `projectBoard` |
 | `@jini-ai/canvas/adapters/parse5` | Inspect parsed HTML fragments with source locations and recovery diagnostics. Bind this analyzer with the handled source scan for HTML component writes. | `createSourceAnalysis` |
+| `@jini-ai/canvas/adapters/paper` | Normalize closed paths and combine filled regions in disposable Node workers. | `createPaperPathOps` |
 | `@jini-ai/canvas/document-editor` | Edit Markdown and paged rich text with formatting, source mode, host-resolved images and revision-checked HTML updates. | `RichTextEditor`, `RichTextEditorProps`, `EditorImage`, `EditorImageSource`, `EditorIcon`, `EditorTranslate`, `WordProcessor`, `WordProcessorHandle`, `ToolMenu`, `MenuAction` |
 | `@jini-ai/canvas/document-editor/style.css` | Style the editor toolbar and document content. | |
 | `@jini-ai/canvas/board` | Calculate one-axis snaps, project screen guides and balance adjacent gaps in board units. | `CanvasSnapPort`, `snapAxis`, `projectGuideAnchors`, `equalGap` |
