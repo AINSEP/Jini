@@ -9,6 +9,7 @@ The root exposes design commands and compiles without DOM types. It loads withou
 | `/panels` | `ComponentPanel`, `InspectPanel`, `GuidesPanel`, `LayoutPanel`, `LintPanel` and their props |
 | `/sql` | `createSqlCanvasStore`, `createSqlBoardStore`, `canvasMigrations` over an injected SQLite or PostgreSQL kernel |
 | `/adapters/browser-capture` | `createBrowserMeasure` for offline geometry, `createBrowserLint` for contrast, `createBrowserSvg` for screen snapshot SVG, and `createBrowserCapture` and `createBrowserCaptureScreenshot` for isolated PNG capture |
+| `/adapters/axe` | `createAxeAudit` binds the optional axe-core browser engine |
 | `/sketch-editor` | `SketchEditor` with explicit `dependencies.engine`, scene contracts and save/export hooks |
 | `/annotation-canvas` | `AnnotationCanvas`, mark/drawing contracts and host capture/submission port |
 | `/html-editor` | `InteractiveHtmlEditor` with explicit `dependencies`, the HTML lifecycle hook, parser-indexed source helpers and integrity errors |
@@ -356,7 +357,7 @@ dangling hotspots and unambiguous inline token drift. Missing alt/name and token
 suggestions are heuristic warnings. Source coverage is `full` with source analysis,
 `handled` with a scan-only port or `unsafe` when source recovery limits confidence.
 The optional `CanvasLintPort.check({ board, principal, screenId }, { signal })`
-returns `{ contrast, samples }`. Each sample has a unique handle and either a ratio
+returns `{ contrast, samples, audit? }`. Each sample has a unique handle and either a ratio
 from 1 through 21 with `largeText`, or `ratio: 'unknown'`. The port returns at
 most 500 samples, and an unchecked screen returns an empty array. The tool checks
 the board pin around the call and skips browser checks for unsafe source.
@@ -369,7 +370,13 @@ compositing yield `canvas.lint.contrast-unknown`. The calculation covers ancesto
 paint and excludes overlapping elements and generated content. Ratios below 4.5
 for ordinary text or below 3 for large text yield `canvas.lint.contrast`. Large
 text is at least 24 CSS pixels, or at least 14 points at weight 700 or above.
-The tool compares the original ratio before formatting. `audit` is false.
+The tool compares the original ratio before formatting.
+
+`createBrowserLint` can run `BrowserAuditPort.run({ document, signal })` in the same frame and deadline.
+The optional port returns at most 500 `{ rule, handle? }` rows, one per failing node. A missing array
+records unavailable audit coverage. An empty array records a completed audit without violations.
+The tool validates handles against pinned source and issues `canvas.lint.audit.<rule>` findings without
+source snippets.
 
 ### Authored screen layout
 

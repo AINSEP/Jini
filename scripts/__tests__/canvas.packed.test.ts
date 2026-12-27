@@ -140,6 +140,7 @@ describe('packed Canvas consumers', () => {
         assert.equal(canvas.createBrowserCapture, undefined);
         assert.equal(canvas.createBrowserMeasure, undefined);
         assert.equal(canvas.createBrowserLint, undefined);
+        assert.throws(() => import.meta.resolve('axe-core'), { code: 'ERR_MODULE_NOT_FOUND' });
         assert.equal(canvas.createBrowserSvg, undefined);
         assert.equal(canvas.PrototypePlayer, undefined);
       `);
@@ -175,6 +176,16 @@ describe('packed Canvas consumers', () => {
         assert.equal(typeof createBrowserSvg, 'function');
       `);
       expect(optional.status, optional.stderr || optional.stdout).toBe(0);
+
+      const missingAxe = run(dir, "import '@jini-ai/canvas/adapters/axe';");
+      expect(missingAxe.stderr).toContain("Cannot find package 'axe-core'");
+      copyRuntimeTree(dir, 'axe-core', join(packages, 'canvas', 'node_modules', 'axe-core'));
+      const audit = run(dir, `
+        import assert from 'node:assert/strict';
+        import { createAxeAudit } from '@jini-ai/canvas/adapters/axe';
+        assert.equal(typeof createAxeAudit().run, 'function');
+      `);
+      expect(audit.status, audit.stderr || audit.stdout).toBe(0);
 
       const missingSnap = run(dir, "import '@jini-ai/canvas/adapters/grida-snap';");
       expect(missingSnap.status).not.toBe(0);
@@ -238,7 +249,7 @@ describe('packed Canvas consumers', () => {
       const installed = join(dir, 'node_modules', '@jini-ai', 'canvas');
       const manifest = readManifest(installed);
       expect(Object.keys(manifest.exports).sort()).toEqual([
-        '.', './adapters/browser-capture', './adapters/excalidraw', './adapters/excalidraw/fonts', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
+        '.', './adapters/axe', './adapters/browser-capture', './adapters/excalidraw', './adapters/excalidraw/fonts', './adapters/grapesjs', './adapters/grida-snap', './adapters/parse5', './annotation-canvas',
         './board', './document-editor', './document-editor/style.css', './html-editor', './panels', './prototype', './settings-form', './sketch-editor', './sql', './views', './views/core',
       ]);
       for (const target of Object.values(manifest.exports)) {

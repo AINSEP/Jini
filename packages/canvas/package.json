@@ -25,6 +25,7 @@
       "./panels": "browser",
       "./prototype": "browser",
       "./adapters/browser-capture": "browser",
+      "./adapters/axe": "browser",
       "./sql": "node",
       "./views": "browser",
       "./views/core": "universal",
@@ -62,6 +63,7 @@
         "./document-editor"
       ],
       "html2canvas-pro": ["./adapters/browser-capture"],
+      "axe-core": ["./adapters/axe"],
       "kysely": ["./sql"],
       "@tiptap/core": ["./document-editor"],
       "@tiptap/pm": ["./document-editor"],
@@ -80,6 +82,7 @@
       "react": "opt-in: react canvas editor and inspection panel; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/adapters/grapesjs, import @jini-ai/canvas/annotation-canvas, import @jini-ai/canvas/board, import @jini-ai/canvas/panels, import @jini-ai/canvas/prototype, import @jini-ai/canvas/html-editor, import @jini-ai/canvas/views, import @jini-ai/canvas/settings-form, import @jini-ai/canvas/sketch-editor, import @jini-ai/canvas/document-editor — React Canvas editor could not load react. Install react to enable this entry.",
       "react-dom": "opt-in: annotation overlay portal and sketch engine; import @jini-ai/canvas/adapters/excalidraw, import @jini-ai/canvas/annotation-canvas, import @jini-ai/canvas/document-editor — Install react-dom to render the annotation overlay.",
       "html2canvas-pro": "opt-in: browser screenshot rasterizer; import @jini-ai/canvas/adapters/browser-capture — Browser screenshot rasterizer could not load html2canvas-pro. Install html2canvas-pro to enable this entry.",
+      "axe-core": "opt-in: offline accessibility audit; import @jini-ai/canvas/adapters/axe — Install axe-core to use this entry.",
       "kysely": "opt-in: SQL canvas storage; import @jini-ai/canvas/sql — SQL canvas storage could not load kysely. Install kysely to enable this entry.",
       "@tiptap/core": "opt-in: rich text editor; import @jini-ai/canvas/document-editor — Install @tiptap/core to edit Markdown documents.",
       "@tiptap/pm": "opt-in: rich text editor; import @jini-ai/canvas/document-editor — Install @tiptap/pm to edit Markdown documents.",
@@ -104,10 +107,13 @@
         "./adapters/grapesjs": "html-editor",
         "./adapters/grida-snap": "board",
         "./adapters/parse5": "parse5",
+        "./adapters/axe": "axe",
         "./panels": "panels",
         "./prototype": "prototype"
       },
       "forbidden": {
+        "./adapters/axe": ["react", "react-dom", "@jini-ai/ui", "html2canvas-pro", "@excalidraw/excalidraw", "grapesjs"],
+        "./adapters/browser-capture": ["axe-core"],
         "./panels": ["react-dom", "@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "parse5", "html2canvas-pro", "kysely", "@jini-ai/db", "@grida/cmath"],
         "./settings-form": ["react-dom", "@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "parse5", "html2canvas-pro", "kysely", "@jini-ai/db", "@grida/cmath"],
         "./adapters/parse5": ["react", "react-dom", "@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "html2canvas-pro", "kysely", "@jini-ai/db"],
@@ -121,7 +127,8 @@
           "html2canvas-pro",
           "@jini-ai/db",
           "kysely",
-          "@grida/cmath"
+          "@grida/cmath",
+          "axe-core"
         ],
         "./sketch-editor": [
           "@excalidraw/excalidraw",
@@ -146,7 +153,8 @@
           "grapesjs",
           "parse5",
           "html2canvas-pro",
-          "@grida/cmath"
+          "@grida/cmath",
+          "axe-core"
         ],
         "./prototype": ["@jini-ai/ui", "@excalidraw/excalidraw", "grapesjs", "parse5", "html2canvas-pro", "kysely", "@jini-ai/db", "@grida/cmath"],
         "./views/core": [
@@ -159,7 +167,8 @@
           "html2canvas-pro",
           "kysely",
           "@jini-ai/db",
-          "@grida/cmath"
+          "@grida/cmath",
+          "axe-core"
         ],
         "./views": [
           "@excalidraw/excalidraw",
@@ -250,6 +259,11 @@
       "import": "./dist/adapters/browser-capture/index.js",
       "default": "./dist/adapters/browser-capture/index.js"
     },
+    "./adapters/axe": {
+      "types": "./dist/adapters/axe/index.d.ts",
+      "import": "./dist/adapters/axe/index.js",
+      "default": "./dist/adapters/axe/index.js"
+    },
     "./sql": {
       "types": "./dist/sql/index.d.ts",
       "import": "./dist/sql/index.js",
@@ -329,6 +343,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@jini-ai/db": "workspace:^",
+    "axe-core": "4.14.1",
     "html2canvas-pro": "^1.6.1",
     "@electric-sql/pglite": "0.5.8",
     "better-sqlite3": "13.0.3",
@@ -352,6 +367,7 @@
     "grapesjs": "0.23.4",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
+    "axe-core": "4.14.1",
     "html2canvas-pro": "^1.6.1 || ^2.0.0",
     "kysely": "^0.29.6",
     "@tiptap/core": "3.35.1",
@@ -378,6 +394,9 @@
       "optional": true
     },
     "react-dom": {
+      "optional": true
+    },
+    "axe-core": {
       "optional": true
     },
     "html2canvas-pro": {
