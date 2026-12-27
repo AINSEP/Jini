@@ -698,6 +698,18 @@ it('shows a typed daemon input refusal in its own words without recording an inc
   expect(reports).toHaveLength(0);
 });
 
+it('keeps a daemon refusal incident id beside its own words', async () => {
+  const requestId = 'ERR-0100-0000-0000-0000';
+  const tool = createExecuteDelegatedToolTool({ runId: 'run-1' }, { generateToolUseId: () => 'call-1' });
+  const fetchImpl = async (): Promise<Response> => Response.json({
+    error: { code: 'BAD_REQUEST', message: 'PAGE_NOT_FOUND: no such page.', requestId },
+  }, { status: 400 });
+  const result = await handleToolCall({ name: tool.name, tools: buildToolIndex({ tools: [tool] }),
+    ctx: { ...ctx, fetchImpl },
+  }, { rawArgs: { toolId: 'probe', input: {} } });
+  expect(result.content).toEqual([{ type: 'text', text: `PAGE_NOT_FOUND: no such page. (error ${requestId})` }]);
+});
+
 it('reports a local fault once and preserves an authenticated daemon incident without reporting it again', async () => {
   const localId = 'ERR-0100-0000-0000-0000';
   const upstreamId = 'ERR-0200-0000-0000-0000';

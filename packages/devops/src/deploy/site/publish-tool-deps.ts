@@ -84,6 +84,8 @@ export interface StaticPublishToolDeps extends OperatorLocaleDeps {
   readonly pluginExportHosts?: StaticPublishDeps["pluginExportHosts"];
   /** `RouteDeps.formDestination`: the site's forms and receiver key, for a host that receives submissions. */
   readonly formDestination?: StaticPublishDeps["formDestination"];
+  /** The host's HTML editor, so a publish can turn off forms that no server will receive. */
+  readonly formSourceEdits?: StaticPublishDeps["formSourceEdits"];
   readonly ownerPrincipalId?: Promise<string>;
   readonly authorize: AuthorizeFn;
   readonly workspaceId: string;
@@ -134,17 +136,18 @@ export interface StaticPublishToolDeps extends OperatorLocaleDeps {
   readonly tracker?: import("@jini-ai/core/contracts/site/diagnostics-observability").Tracker;
 }
 
-type OptionalPublishPorts = Pick<StaticPublishDeps, "tracker" | "observability" | "hostKit" | "formDestination" | "publicPageSecurityHeaders" | "pluginExportHosts" | "buildTarget">;
+type OptionalPublishPorts = Pick<StaticPublishDeps, "tracker" | "observability" | "hostKit" | "formDestination" | "formSourceEdits" | "publicPageSecurityHeaders" | "pluginExportHosts" | "buildTarget">;
 
 /** The tool deps' optional static-publish ports, each present only when the host supplied it
  * (exact optional properties forbid passing an explicit `undefined`). O(1). */
 export function optionalPublishPorts(required: { deps: Pick<StaticPublishToolDeps, keyof OptionalPublishPorts> }, _optional: Record<string, never> = {}): OptionalPublishPorts {
-  const { tracker, observability, hostKit, formDestination, publicPageSecurityHeaders, pluginExportHosts, buildTarget } = required.deps;
+  const { tracker, observability, hostKit, formDestination, formSourceEdits, publicPageSecurityHeaders, pluginExportHosts, buildTarget } = required.deps;
   return {
     ...(tracker === undefined ? {} : { tracker }),
     ...(observability === undefined ? {} : { observability }),
     ...(hostKit === undefined ? {} : { hostKit }),
     ...(formDestination === undefined ? {} : { formDestination }),
+    ...(formSourceEdits === undefined ? {} : { formSourceEdits }),
     ...(publicPageSecurityHeaders === undefined ? {} : { publicPageSecurityHeaders }),
     ...(pluginExportHosts === undefined ? {} : { pluginExportHosts }),
     ...(buildTarget === undefined ? {} : { buildTarget }),

@@ -157,6 +157,9 @@ export interface SecretRedactionOptions {
   diagnosticToolIds?: readonly string[];
   /** Conservative by default; aggressive masks opaque runs; exact-only replaces only supplied secrets. */
   policy?: 'conservative' | 'aggressive' | 'exact-only';
+  /** Mask only the strings held in lists, objects and flat cookie pairs under a secret name. For a caller
+   * whose own rules already handle the plain `name=value` form and must leave everything else readable. */
+  containersOnly?: boolean;
   /** Literal replacement under exact-only. Defaults to '[REDACTED:exact_secret]'; ignored otherwise. */
   marker?: string;
   exactSecrets?: ReadonlyArray<string | undefined | null>;

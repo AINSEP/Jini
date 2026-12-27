@@ -16,6 +16,7 @@ import {
 } from '@jini-ai/core/contracts/agents';
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { dispatchExternalDriver } from './external-driver.js';
+import { applyUnattendedPolicy, scopeForRunApprovals } from './run-approvals.js';
 import { overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
@@ -428,6 +429,7 @@ async function admitLaunch({ scope, context }: {
   }
   await resolveCliIsolation(scope, input);
   applyCliIsolationPolicy(scope, input, def);
+  applyUnattendedPolicy({ scope, input, def });
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def, isolatedConfigHome }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv });
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
@@ -701,7 +703,8 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
       try {
         const context = await prepareRunContext({ scope, requiredArgs, optionalArgs });
         const startupTrace = selectTrace({ record: context.def.recordStartupTimings === true });
-        const runScope = startupTrace ? { ...scope, startupTrace } : scope;
+        const approvalScope = scopeForRunApprovals({ scope, input: context.input, def: context.def });
+        const runScope = startupTrace ? { ...approvalScope, startupTrace } : approvalScope;
         const admitted = await admitLaunch({ scope: runScope, context });
         if (!admitted) return;
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
