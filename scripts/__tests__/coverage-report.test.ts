@@ -141,7 +141,6 @@ it('writes both artifacts and appends the same summary even when every shard is 
   expect(readFileSync(summaryFile, 'utf8')).toBe(`Earlier step\n${summary}`);
 });
 
-
 it('fails the report command when a shard crashes after producing coverage', () => {
   const root = temporaryRoot({ prefix: 'coverage-completeness-' });
   const input = join(root, 'input');
@@ -154,9 +153,9 @@ it('fails the report command when a shard crashes after producing coverage', () 
   const argv = ['report', input, output];
   writeJson({ root: input, file: statusFile, value: { id: 'group-1', buildOutcome: 'success', testOutcome: 'failure' } });
 
-  expect(main({ argv, root })).toBe(1);
+  expect(main({ argv, root, env: {} })).toBe(1);
   expect(readFileSync(join(output, 'coverage-report.md'), 'utf8')).toContain('**PARTIAL REPORT:');
 
   writeJson({ root: input, file: statusFile, value: { id: 'group-1', buildOutcome: 'success', testOutcome: 'success' } });
-  expect(main({ argv, root })).toBe(0);
+  expect(main({ argv, root, env: {} })).toBe(0);
 });

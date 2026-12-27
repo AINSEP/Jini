@@ -212,15 +212,15 @@ export function writeReport({ root, input, output, revision }, { summaryFile } =
   return completeReport({ statuses, warnings });
 }
 
-export function main({ argv, root }) {
+export function main({ argv, root, env = process.env }) {
   if (argv[0] === 'matrix') {
     process.stdout.write(`matrix=${JSON.stringify(coverageMatrix({ root }))}\n`);
     return 0;
   }
   if (argv[0] !== 'report') throw new Error('Usage: coverage-report.mjs matrix | report [input] [output]');
   const complete = writeReport({ root, input: resolve(argv[1] ?? 'coverage-shards'), output: resolve(argv[2] ?? 'coverage-output'),
-    revision: `${process.env.GITHUB_SHA ?? 'local'} (${process.env.GITHUB_REF_NAME ?? 'local'})` },
-  { summaryFile: process.env.GITHUB_STEP_SUMMARY });
+    revision: `${env.GITHUB_SHA ?? 'local'} (${env.GITHUB_REF_NAME ?? 'local'})` },
+  { summaryFile: env.GITHUB_STEP_SUMMARY });
   // The workflow still uploads the diagnostic report after this step fails.
   if (!complete) console.error('Coverage is incomplete. See the report for missing or failed shards.');
   return complete ? 0 : 1;
