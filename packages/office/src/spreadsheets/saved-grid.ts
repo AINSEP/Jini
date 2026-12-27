@@ -150,9 +150,9 @@ function convertFlags(custom: Custom, keys: SavedGridKeys) {
 
 function convertWorkbook(grid: Partial<IWorkbookData>, keys: SavedGridKeys, original: OriginalWorkbook | undefined) {
   const custom: Custom = { ...grid.custom };
+  const legacyOmission = keys.stylesOmitted !== 'xlsxStylesOmitted' && custom[keys.stylesOmitted] === true;
   const layout = convertFlags(custom, keys);
-  const legacy = layout || keys.stylesOmitted !== 'xlsxStylesOmitted' && custom.xlsxStylesOmitted === true;
-  const residual = convertCells(grid, keys.origin, original, legacy) ?? (layout ? [{}] : undefined);
+  const residual = convertCells(grid, keys.origin, original, layout || legacyOmission) ?? (layout ? [{}] : undefined);
   if (residual) {
     if (Object.hasOwn(custom, 'xlsxResidual')) unexpected('xlsxResidual', 'on the workbook', 'no Jini style list in a grid that still has host keys');
     custom.xlsxResidual = residual;

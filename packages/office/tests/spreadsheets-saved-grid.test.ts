@@ -134,6 +134,15 @@ describe('saved grid conversion', () => {
     expect(convertSavedGrid({ grid, keys }, { original })).toBe(grid);
   });
 
+  it('keeps an explicit Hide on a grid that has already been converted', () => {
+    const original = new ExcelJS.Workbook();
+    original.addWorksheet('Budget', { state: 'veryHidden' });
+    const ready = JSON.parse(convert(saved({ acmeStylesOmitted: true })));
+    ready.sheets['sheet-0'].hidden = 1;
+    const grid = JSON.stringify(ready);
+    expect(convertSavedGrid({ grid, keys }, { original })).toBe(grid);
+  });
+
   it('finds a tab renamed before conversion by its first-import id', async () => {
     const source = new ExcelJS.Workbook();
     await source.xlsx.load((await originalFile()).slice().buffer);
