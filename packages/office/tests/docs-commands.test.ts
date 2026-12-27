@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createDocCommands, OfficeError, patchDocument } from '../src/docs.js';
-import type { DocCommandHost, DocPort, DocRef, DocSnapshot } from '../src/docs.js';
+import type { DocCommandHost, DocPort, DocRef, DocSnapshot, LiveDocRequest } from '../src/docs.js';
 
 it.each([false, true])('saves and exports current text with suggestions enabled: %s', async (suggestAgentEdits) => {
   const pending = Number(suggestAgentEdits);
@@ -63,14 +63,36 @@ it('does not save or export typed text that is not the caller\'s to save', async
   const live = vi.fn(async () => ({ revision: 2, storedRevision: 1, dirty: true, html: '<p>Half a sentence</p>' }));
   const write = vi.fn();
   const commands = createDocCommands({
-    docs: { open: async () => stored, save: write, export: write } as unknown as DocPort,
+    docs: { open: async () => stored, save: write, export: write, undo: write } as unknown as DocPort,
     resolve: () => target, live: () => live, ownsDraft: () => false, publish: write,
   });
   const signal = new AbortController().signal;
   await expect(commands.save({}, signal)).rejects.toThrow('unsaved changes');
   await expect(commands.export({ format: 'docx' }, signal)).rejects.toThrow('unsaved changes');
+  await expect(commands.undo({ revision: 2 }, signal)).rejects.toThrow('unsaved changes');
   expect(write).not.toHaveBeenCalled();
   expect(live).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'save' }), signal);
+});
+
+it.each([false, true])('uses the stored revision for undo with dirty editor: %s', async dirty => {
+  const target = { ref: 'document' as DocRef };
+  const stored: DocSnapshot = { kind: 'Document', target, html: '<p>Report</p>', title: 'Report',
+    revision: 1, acceptedRevision: 1, pending: 0, canUndo: true };
+  const draft = { ...stored, revision: 10, storedRevision: 1, dirty, html: '<p>Updated report</p>' };
+  const live = vi.fn<LiveDocRequest>().mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ ...draft, storedRevision: 2, dirty: false });
+  const undo = vi.fn<DocPort['undo']>().mockResolvedValue({ ...stored, revision: 3 });
+  const commands = createDocCommands({
+    docs: { open: async () => stored, undo } as unknown as DocPort,
+    resolve: () => target, live: () => live, publish: vi.fn(),
+  });
+  const signal = new AbortController().signal;
+  await expect(commands.undo({ revision: 10 }, signal)).resolves.toMatchObject({ revision: 3, undoable: true });
+  expect(live.mock.calls).toEqual(dirty
+    ? [[{ type: 'read', address: target }, signal], [{ type: 'save', address: target, storedRevision: 1, revision: 10 }, signal]]
+    : [[{ type: 'read', address: target }, signal]]);
+  expect(live.mock.invocationCallOrder.at(-1)).toBeLessThan(undo.mock.invocationCallOrder[0]!);
+  expect(undo).toHaveBeenCalledExactlyOnceWith({ ...target, expectedRevision: dirty ? 2 : 1 });
 });
 
 it('opens granted image bytes, inserts after a named section and records the normal undo', async () => {

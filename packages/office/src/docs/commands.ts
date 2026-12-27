@@ -150,9 +150,13 @@ export function createDocCommands(host: DocCommandHost) {
     return applyPatch(snapshot, revision, patch, signal);
   }
 
-  async function undo(input: WireTarget & { revision: number }) {
+  async function undo(input: WireTarget & { revision: number }, signal = new AbortController().signal) {
+    signal.throwIfAborted();
     const snapshot = await open(input);
-    return editResult(await host.docs.undo({ ...snapshot.target, expectedRevision: input.revision }));
+    // Saving first makes the current draft the latest edit and leaves the editor clean when undo publishes.
+    const expectedRevision = await savedRevision(snapshot, input, signal);
+    signal.throwIfAborted();
+    return editResult(await host.docs.undo({ ...snapshot.target, expectedRevision }));
   }
 
   async function savedRevision(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {
