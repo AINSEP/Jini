@@ -18,8 +18,8 @@ or if the picker tool is unavailable. The new-key card instructions below apply 
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
 
 Prefer the deployment tools; a shell or the Render CLI is fine where the host
-provides one. Reuse an existing, already-configured server service. Do not create paid resources, change billing,
-scale services or provision disks. Static sites and cron jobs are unsupported.
+provides one. Reuse an existing, already-configured server service. Before creating paid resources, changing billing,
+scaling services or provisioning disks, ask for approval with an approval card. Static sites and cron jobs are unsupported.
 Deploying ships code, not site content. Keep one server instance when its state
 lives on the persistent disk (SQLite), and configure that disk before deployment.
 Follow the host guidance first: it names how this host generates `render.yaml`.
