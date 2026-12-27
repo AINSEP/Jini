@@ -176,6 +176,16 @@ async function captureWithDeadline(
   }
 }
 
+function captureOperation({ req, capture, renderPdf }: {
+  req: IncomingMessage; capture: UrlCapturePort; renderPdf: DesktopPdfCapture | undefined;
+}): { work(signal: AbortSignal): Promise<CaptureReply>; timeoutMs: number } {
+  // Only an admitted PDF route can reach the native printer.
+  if (req.url === PDF_PATH && renderPdf) {
+    return { work: signal => capturePdf({ req, renderPdf, signal }), timeoutMs: PDF_TIMEOUT_MS };
+  }
+  return { work: signal => captureUrl({ req, capture, signal }), timeoutMs: URL_CAPTURE_TIMEOUT_MS };
+}
+
 function isAdmittedCapture({ req, token, pdfAvailable }: {
   req: IncomingMessage; token: string; pdfAvailable: boolean;
 }): boolean {
@@ -211,12 +221,8 @@ export async function startRenderBridge(
     const controller = new AbortController();
     active = controller;
     try {
-      const pdf = req.url === PDF_PATH ? renderPdf : undefined;
-      const work = pdf
-        ? (signal: AbortSignal) => capturePdf({ req, renderPdf: pdf, signal })
-        : (signal: AbortSignal) => captureUrl({ req, capture, signal });
-      const reply = await captureWithDeadline({ work, req, res, controller, timers,
-        timeoutMs: pdf ? PDF_TIMEOUT_MS : URL_CAPTURE_TIMEOUT_MS }, options);
+      const operation = captureOperation({ req, capture, renderPdf });
+      const reply = await captureWithDeadline({ ...operation, req, res, controller, timers }, options);
       writeCaptureReply({ res, reply }, options);
     } finally {
       active = undefined;
@@ -275,6 +281,18 @@ async function readCaptureResponse({ response }: { response: Response }, _option
   return { ...data, png };
 }
 
+function readBridgeSettings({ env }: { env: Record<string, string | undefined> }): { url: URL; token: string } | null {
+  const endpoint = env[RENDER_BRIDGE_URL_ENV];
+  const token = env[RENDER_BRIDGE_TOKEN_ENV];
+  if (endpoint === undefined && token === undefined) return null;
+  let url: URL;
+  try { url = new URL(endpoint ?? ''); } catch { throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid desktop capture channel' }); }
+  if (!isPrivateCaptureEndpoint({ url }) || token === undefined || !/^[a-f0-9]{64}$/.test(token)) {
+    throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid desktop capture channel' });
+  }
+  return { url, token };
+}
+
 /** Detect a complete private bridge contract; a partial/invalid contract fails closed.
  * No bridge returns null so hosts retain their current browser fallback.
  * @example const capture = renderBridgeFromEnv({ env: privateStartupConfiguration });
@@ -283,14 +301,9 @@ async function readCaptureResponse({ response }: { response: Response }, _option
 export function renderBridgeFromEnv(
   { env }: { env: Record<string, string | undefined> }, { fetch: send = globalThis.fetch }: { fetch?: typeof globalThis.fetch } = {},
 ): (UrlCapturePort & { allowedLocalOrigins(): Promise<readonly string[]>; renderPdf?: DesktopPdfCapture }) | null {
-  const endpoint = env[RENDER_BRIDGE_URL_ENV];
-  const token = env[RENDER_BRIDGE_TOKEN_ENV];
-  if (endpoint === undefined && token === undefined) return null;
-  let url: URL;
-  try { url = new URL(endpoint ?? ''); } catch { throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid desktop capture channel' }); }
-  if (!isPrivateCaptureEndpoint({ url }) || !/^[a-f0-9]{64}$/.test(token ?? '')) {
-    throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid desktop capture channel' });
-  }
+  const settings = readBridgeSettings({ env });
+  if (!settings) return null;
+  const { url, token } = settings;
   async function allowedLocalOrigins(): Promise<readonly string[]> {
     try {
       const response = await send(`${url.href}/origins`, { method: 'GET', redirect: 'error',
@@ -305,7 +318,7 @@ export function renderBridgeFromEnv(
     }
     throw new RenderServiceError({ code: LOAD_FAILED, message: 'The desktop returned an invalid site list. Update the desktop app and retry.' });
   }
-  const channel = { send, url, token: token! };
+  const channel = { send, url, token };
   return {
     allowedLocalOrigins,
     async captureUrl(request, { signal } = {}): Promise<UrlCaptureResult> {
@@ -325,7 +338,9 @@ async function readPdfResponse({ response }: { response: Response }): Promise<Ui
   if (!response.body || response.headers.get('content-type') !== 'application/pdf') {
     throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid desktop PDF response' });
   }
-  return readBody({ stream: response.body as unknown as AsyncIterable<Uint8Array>, limit: PDF_MAX_BYTES });
+  const body = await readBody({ stream: response.body as unknown as AsyncIterable<Uint8Array>, limit: PDF_MAX_BYTES });
+  if (body.byteLength === 0) throw new RenderServiceError({ code: LOAD_FAILED, message: 'empty desktop PDF response' });
+  return body;
 }
 
 async function postCapture<Result>(

@@ -54,7 +54,7 @@ it('prints through the optional native capture without opening the browser', asy
     },
   });
   const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
-    slides: [{ id: 'one', content: blankSlide('One') }, { id: 'two', content: blankSlide('Two') }] };
+    slides: [{ id: 'one', content: blankSlide('title') }, { id: 'two', content: blankSlide('title') }] };
   await expect(renderer.render(deck, async (_deck, index) => `<p>${index}</p>`, 'pdf', 0, signal)).resolves.toEqual(new Uint8Array([1]));
   expect(printPdfPage).toHaveBeenNthCalledWith(1, { html: '<p>0</p>' }, { signal });
   expect(printPdfPage).toHaveBeenNthCalledWith(2, { html: '<p>1</p>' }, { signal });
