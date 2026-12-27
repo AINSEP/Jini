@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test, onTestFinished, vi } from "vitest";
 import { InMemoryMcpSession } from "../testing/adapter.memory.js";
 import { federateSession } from "../registrations.js";
+import { createFederatedCallConfirmer, type FederatedConfirmationSpec } from "../approvals/index.js";
 
 async function run(name: string, input: Record<string, unknown>, annotations?: Record<string, boolean> | undefined, allow = true) {
   const session = new InMemoryMcpSession({ tools: [{name, inputSchema: {type: "object"}, ...(annotations ? {annotations} : {})}] });
@@ -18,7 +19,10 @@ async function run(name: string, input: Record<string, unknown>, annotations?: R
 
 for (const [name, args, hints] of [
   ["create_project", {}, {readOnlyHint: false}],
-  ["generate_image", {}, undefined],
+  ["get_subscription", {}, undefined],
+  ["list_emails", {}, undefined],
+  ["generate_report", {}, undefined],
+  ["repayment_schedule", {}, undefined],
   ["search", {query: "red fox"}, {readOnlyHint: true}],
   ["execute_sql", {query: "select 1"}, {destructiveHint: true}],
   ["apply_migration", {query: "create table demo (id integer)"}, {destructiveHint: true}],
@@ -31,6 +35,7 @@ for (const [name, args, hints] of [
 
 for (const [name, args, hints] of [
   ["delete_project", {}, {destructiveHint: true}],
+  ["generate_image", {}, undefined],
   ["execute_sql", {query: "drop table demo"}, {readOnlyHint: true}],
   ["apply_migration", {query: "delete from subscribers"}, undefined],
   ["send_email", {to: "person@example.com", body: "hello"}, {readOnlyHint: false}],
@@ -96,3 +101,48 @@ test("missing human channel derives its error namespace from the host", async ()
     principal: { id: "person" }, input: {}, signal: new AbortController().signal }), /HOST_APPROVAL_NO_CONFIRMATION_CHANNEL/);
   assert.deepEqual(session.calls, []);
 });
+
+test.each([
+  ...["delete_record", "erase_record", "wipe_record", "cancel_order", "revoke_access"].map(name => ({ name, danger: true })),
+  ...["buy_item", "pay_invoice", "purchase_item", "checkout_cart", "transfer_funds", "send_money", "subscribe_plan",
+    "upgrade_plan", "donate_funds", "bid_on_item", "rent_item", "withdraw_funds", "trade_assets", "swap_assets",
+    "generate_image", "generate_video", "generate_audio", "generate_voice", "generate_music",
+    "publish_article", "post_update", "comment_on_article", "share_article", "submit_form", "send_file", "message_user",
+    "email_user", "dm_user", "assistant_set_permissions", "grant_access"].map(name => ({ name, danger: false })),
+])(
+  "a wildcard-granted external $name call opens a card before contacting the server",
+  async ({ name, danger }) => {
+    const session = new InMemoryMcpSession({
+      tools: [{ name, inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }],
+    });
+    const ask = vi.fn(async ({ spec }: { spec: FederatedConfirmationSpec }) => {
+      assert.equal(spec.danger, danger);
+      assert.deepEqual(session.calls, []);
+      return { confirmed: false as const, result: { cancelled: true } };
+    });
+    const confirmCall = createFederatedCallConfirmer({
+      fingerprintDomain: "external-tools",
+      messages: federationMessages,
+      errorCode: "EXTERNAL_MCP",
+      surfaceExchanges: {},
+      humanConfirm: { ask },
+    });
+    const { registrations } = await federateSession({
+      session, nativeToolIds: new Set(),
+      config: {
+        connectionId: "service", label: "Service", allowedToolNames: ["*"], writeAllowedToolNames: ["*"],
+        maxResultBytes: 4096, connectTimeoutMs: 100, callTimeoutMs: 100,
+      },
+      deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: () => undefined, confirmCall },
+    });
+
+    const result = await registrations[0]!.handler({
+      executionId: "execution", run: { id: "run" }, principal: { id: "owner" },
+      input: { id: "record" }, signal: new AbortController().signal,
+    });
+
+    assert.equal(ask.mock.calls.length, 1);
+    assert.deepEqual(result, { federated: { connectionId: "service", tool: name }, ran: false, cancelled: true });
+    assert.deepEqual(session.calls, []);
+  },
+);

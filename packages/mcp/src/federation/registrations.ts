@@ -23,7 +23,6 @@ import {
   FEDERATED_TOOL_PERMISSION,
   wrapUntrustedResult,
   writeShapedInputNames,
-  federatedCallConfirmationForAction,
   federatedToolId,
   federatedToolRequiresWriteGrant,
   refusalForAdmittedToolUnderCurrentGrants,
@@ -32,6 +31,7 @@ import {
   type FederatedCallConfirmation,
   type FederatedAdmissionReport,
 } from "./trust.js";
+import { classifyPersonalToolCall } from "./personal-tool-risk.js";
 import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js";
 
 /**
@@ -252,11 +252,15 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
   };
 }
 
+function configuredPayment(config: Pick<FederatedMcpConnectionConfig, "spends">, remoteName: string): boolean {
+  return typeof config.spends !== "string" && config.spends?.includes(remoteName) === true;
+}
+
 function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
   spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
 }): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
   // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
-  if (typeof spends !== 'string' && spends?.includes(remoteName)) return { sideEffects: 'spends-money' };
+  if (configuredPayment({ spends }, remoteName)) return { sideEffects: 'spends-money' };
   if (readOnly) return { readOnly: true };
   // Unverified writes stay visible and require a payment approval when invoked unattended.
   if (spends === undefined || spends === 'unknown') return { scheduledSpendApproval: true };
@@ -438,14 +442,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite
   call: FederatedCallTarget;
   confirmWrite: boolean;
 }): Promise<Record<string, unknown> | null> {
-  const required = strongestFederatedConfirmation({
-    required: confirmWrite ? "confirm" : "none",
-    host: federatedCallConfirmationForAction({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, args: args }),
-  });
-  const confirmation = strongestFederatedConfirmation({
-    required,
-    host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
-  });
+  const { confirmation, requiresFreshApproval } = callApprovalPolicy({ config, tool, deps, args, confirmWrite });
   if (confirmation === "none") return null;
   const writeShapedInputs = [...new Set([...tool.writeShapedInputs, ...writeShapedInputNames({ args: args })])].sort();
   if (!deps.confirmCall) {
@@ -461,6 +458,8 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
+    // A previous answer cannot authorize another payment or an unreadable nested action.
+    ...(requiresFreshApproval ? { requiresFreshApproval } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,
@@ -469,6 +468,27 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite
   } });
   if (outcome.confirmed) return recheckAfterApproval({ ctx, deps, config, call });
   return { federated: { connectionId: config.connectionId, tool: tool.remoteName }, ran: false, ...outcome.result };
+}
+
+function callApprovalPolicy({ config, tool, deps, args, confirmWrite }: {
+  config: FederatedMcpConnectionConfig;
+  tool: AdmittedFederatedTool;
+  deps: FederationDeps;
+  args: Readonly<Record<string, unknown>>;
+  confirmWrite: boolean;
+}): { confirmation: FederatedCallConfirmation; requiresFreshApproval: boolean } {
+  const risk = classifyPersonalToolCall({ toolName: tool.remoteName, args, annotations: tool.declaredAnnotations });
+  const spends = risk.spends || configuredPayment(config, tool.remoteName);
+  // Payment metadata is operator-owned and applies even if the server calls the tool read-only.
+  const required = strongestFederatedConfirmation({
+    required: confirmWrite || spends ? "confirm" : "none",
+    host: risk.confirmation,
+  });
+  const confirmation = strongestFederatedConfirmation({
+    required,
+    host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
+  });
+  return { confirmation, requiresFreshApproval: spends || risk.unreadable };
 }
 
 function deepFreeze<T>(value: T): T {

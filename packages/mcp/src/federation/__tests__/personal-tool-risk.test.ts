@@ -4,7 +4,7 @@ import { classifyPersonalToolCall } from "../personal-tool-risk.js";
 
 const risk = (toolName: string, args: Record<string, unknown> = {}) => classifyPersonalToolCall({ toolName, args });
 
-test.each(["get_post", "list_posts", "search_purchases", "get_transfer_status", "slack_get_post", "getOrder", "update_order", "cancel_order", "create_issue", "opaque"])(
+test.each(["get_post", "list_posts", "search_purchases", "get_transfer_status", "slack_get_post", "getOrder", "update_order", "create_issue", "opaque"])(
   "%s runs without a card", name => { assert.equal(risk(name).confirmation, "none"); });
 
 test.each(["create_post", "publish_post", "place_order", "send_email", "gmail_send_message", "delete_file", "get_and_send", "purchase"])(
@@ -41,4 +41,8 @@ test("an executor's method or operation names the action, but a bare HTTP POST d
   assert.equal(confirmation({ method: "messages.send" }), "confirm");
   assert.equal(confirmation({ operation: "send_email" }), "confirm");
   assert.equal(confirmation({ method: "POST" }), "none");
+});
+
+test("cancel_order requires destructive confirmation without annotations", () => {
+  assert.equal(risk("cancel_order").confirmation, "confirm-destructive");
 });

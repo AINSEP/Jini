@@ -19,8 +19,9 @@ export interface PersonalToolRisk {
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
 const READ = words("get list read search describe find fetch lookup show view check count");
-const SPEND = words("pay payment payout charge buy purchase checkout refund transfer");
-const OUTWARD = words("post publish tweet retweet send deliver reply forward broadcast invite");
+const SPEND = words("pay payment payout charge buy purchase checkout refund transfer subscribe upgrade donate bid rent withdraw trade swap");
+const PAID_MEDIA = words("image video audio voice music");
+const OUTWARD = words("post publish comment share submit tweet retweet send message email dm deliver reply forward broadcast invite");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
 const ORDERING = words("place submit create confirm make");
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
@@ -46,7 +47,13 @@ function ordersAt(parts: readonly string[], index: number): boolean {
   return parts[index] === "order" && (index === 0 || ORDERING.has(parts[index - 1]!));
 }
 
-const spendsAt = (parts: readonly string[], index: number): boolean => SPEND.has(parts[index]!) || ordersAt(parts, index);
+function spendsAt(parts: readonly string[], index: number): boolean {
+  // Sending money is a payment; sending a message only uses the delivery rule.
+  const sendsMoney = parts[index] === "send" && parts[index + 1] === "money";
+  // Only media generation is a paid action by name; report generation is an ordinary call.
+  const generatesMedia = parts[index] === "generate" && PAID_MEDIA.has(parts[index + 1]!);
+  return SPEND.has(parts[index]!) || ordersAt(parts, index) || sendsMoney || generatesMedia;
+}
 const actsAt = (parts: readonly string[], index: number): boolean => OUTWARD.has(parts[index]!) || spendsAt(parts, index);
 
 /** A name whose read verb comes before any acting word: `get_post`, `get_transfer_status`. */
