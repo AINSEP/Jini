@@ -117,11 +117,12 @@ function sourceSignals(path: string, content: string, signals: ReadonlyMap<strin
   const counts = new Map<string, number>();
   const continuations = content.includes('${') ? templateContinuations(path, content) : undefined;
   // The scanner skips comments, so an example in a comment cannot trigger a finding.
-  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+  while (scanner.scan() !== ts.SyntaxKind.EndOfFileToken) {
     // After a substitution, scan the remaining template text as a literal again.
-    if (token === ts.SyntaxKind.CloseBraceToken && continuations?.has(scanner.getTokenStart())) {
-      token = scanner.reScanTemplateToken(false);
+    if (scanner.getToken() === ts.SyntaxKind.CloseBraceToken && continuations?.has(scanner.getTokenStart())) {
+      scanner.reScanTemplateToken(false);
     }
+    const token = scanner.getToken();
     for (const signal of signals.keys()) {
       if (guardedToken(scanner, token, signal)) counts.set(signal, (counts.get(signal) ?? 0) + 1);
     }
