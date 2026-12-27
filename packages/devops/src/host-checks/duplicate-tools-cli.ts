@@ -25,7 +25,8 @@ export async function runDuplicateToolsCli(argv: readonly string[]): Promise<num
     const { declarations, allow } = readArgs(argv)
     declared = (await Promise.all(declarations.map(async file => parseDeclaredTools(await readFile(file, 'utf8'))))).flat()
     report = findDuplicateTools({ declared }, { allow: allow ? parseAllowedDuplicates(await readFile(allow, 'utf8')) : [] })
-  } catch {
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
     // The cause can quote file contents or paths, so only the fixed advice is printed.
     process.stderr.write('host checks: duplicate-tools: could not read the input. Check that each file exists and holds a JSON list of tools.\n'
       + duplicateToolsUsage)
