@@ -552,6 +552,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/infra/events/outbox` | Schedule event delivery, retries and draining. | `processOutbox`, `startOutboxDrainer`, `createNodeOutboxScheduler` |
+| `@jini-ai/infra/events/outbox/sql` | Schedule initial delivery, select due scopes, recover leases explicitly and journal attempts in the transition transaction. | `createSqlFencedOutboxAttemptJournalMigration` |
+| `@jini-ai/infra/events/outbox` | Process one fenced delivery with bounded host settlement and a typed receipt. | `processSingleFencedOutbox`, `SingleFencedOutboxWorkerArgs`, `SingleFencedOutboxReceipt` |
 
 | Prefix | Subpaths |
 |---|---|
