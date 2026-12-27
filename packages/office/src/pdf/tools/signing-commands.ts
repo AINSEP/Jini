@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { PdfSigningField } from '../index.js';
 import { revisionBinding, CommandRefusal, recordedInverse, withCommandUndo } from './command.js';
 import { jsonOutput, command } from './command.js';
@@ -12,9 +13,13 @@ import { requirePdfEntry } from '../core/pdf-library.js';
 import { resolveBlank } from './signing-placements.js';
 import { publicDraft, registerSigningBatchCommands } from './signing-batch-commands.js';
 
-function cappedSuggestions<T>(all: readonly T[]) {
-  const suggestions = all.slice(0, 200);
-  return { suggestions, ...(all.length > suggestions.length && { omittedSuggestions: all.length - suggestions.length }) };
+const detectInput = pdfFileInput.extend({ offset: z.number().int().nonnegative().optional()
+  .describe('Zero-based suggestion offset. Use nextOffset from the preceding response.') });
+
+function pagedSuggestions<T>(all: readonly T[], offset: number) {
+  const suggestions = all.slice(offset, offset + 200);
+  const nextOffset = offset + suggestions.length;
+  return { suggestions, ...(nextOffset < all.length && { omittedSuggestions: all.length - nextOffset, nextOffset }) };
 }
 
 function editableField(fields: PdfSigningField[], fieldId: string) {
@@ -127,15 +132,15 @@ function registerSigningDetails({ registry, signing, library, requireAccess }: P
     },
   }));
   registry.register(command({ output: jsonOutput,
-    id: 'pdf.detect_sign_fields', input: pdfFileInput, risk: 'read',
-    description: 'Detect candidate signature and signing-date locations from PDF text labels and AcroForm widgets.\nUse when: finding clear writing areas on a PDF (including rows without ruled lines) to place new signing fields.\nDon\'t use when: reading already-placed signing fields and completion status — use pdf.signing_state instead; or searching for specific text or ruled blanks — use pdf.find_text instead.\nArguments: id (PDF Library ID).\nReturns: {documentName, ...publicDraft, suggestions} where each suggestion has kind and normalized bounds ready for pdf.add_fields, alongside current fields and draft revision. At most 200 suggestions are listed; omittedSuggestions counts any left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or id is invalid (INPUT), or command is unavailable (UNAVAILABLE).\nKeywords: find signature lines, detect sign spots, auto-locate signature.\nExamples: "Find where I need to sign on this PDF"; "Detect the signature and date areas in this form."',
-    apply: async ({ id }, caller) => {
+    id: 'pdf.detect_sign_fields', input: detectInput, risk: 'read',
+    description: 'Detect candidate signature and signing-date locations from PDF text labels and AcroForm widgets.\nUse when: finding clear writing areas on a PDF (including rows without ruled lines) to place new signing fields.\nDon\'t use when: reading already-placed signing fields and completion status — use pdf.signing_state instead; or searching for specific text or ruled blanks — use pdf.find_text instead.\nArguments: id (PDF Library ID); optional offset (zero-based suggestion offset; use nextOffset from the preceding result).\nReturns: {documentName, ...publicDraft, suggestions} where each suggestion has kind and normalized bounds ready for pdf.add_fields, alongside current fields and draft revision. Each response lists up to 200 suggestions. When more remain, omittedSuggestions counts them and nextOffset continues the list.\nSide effects: None; read-only.\nFails when: PDF access is denied or id is invalid (INPUT), or command is unavailable (UNAVAILABLE).\nKeywords: find signature lines, detect sign spots, auto-locate signature.\nExamples: "Find where I need to sign on this PDF"; "Detect the signature and date areas in this form."',
+    apply: async ({ id, offset = 0 }, caller) => {
       await requireAccess(id, caller);
       const suggestions = await signing.detect({ id });
       const { name } = await requirePdfEntry(library, id);
       const { draft } = await signing.state({ id });
       await requireAccess(id, caller);
-      return { documentName: name, ...publicDraft(draft), ...cappedSuggestions(suggestions) };
+      return { documentName: name, ...publicDraft(draft), ...pagedSuggestions(suggestions, offset) };
     },
   }));
   registry.register(command({ output: jsonOutput,

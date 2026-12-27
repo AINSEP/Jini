@@ -1,5 +1,7 @@
 import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
 import { closestOnRow } from '../signing-placement.js';
+import { pdfLinePageSize } from '../form-types.js';
+import { lineWorkBatch, orderPageLines, yieldLineWork } from './page-line-order.js';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { PdfLayoutLine, PdfLayoutText, PdfPageLayout, PdfSigningRect } from '../index.js';
 
@@ -21,7 +23,6 @@ const multiply = (m: Matrix, n: Matrix): Matrix => [
 const apply = (m: Matrix, x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] as const;
 const round = (value: number) => Math.round(value * 10_000) / 10_000;
 const maxText = 400;
-const maxLines = 200;
 
 type TextRun = PdfLayoutText & { fontFamily?: string | undefined };
 
@@ -89,11 +90,12 @@ async function pageText(page: PDFPageProxy, limit: number): Promise<TextRun[]> {
 function underscoreLines(runs: readonly TextRun[]): PdfLayoutLine[] {
   const lines: PdfLayoutLine[] = [];
   for (const run of runs) {
+    let blankIndex = 0;
     for (const match of run.text.matchAll(/_{3,}/gu)) {
       const start = advanceByIndex(run, match.index ?? 0);
       const end = advanceByIndex(run, (match.index ?? 0) + match[0].length);
       lines.push({ source: 'underscore', x: round(run.x + start), y: round(run.y + run.height),
-        width: round(end - start), blank: match[0], near: run.text.slice(0, 80) });
+        width: round(end - start), blank: match[0], blankIndex: blankIndex++, near: run.text.slice(0, 80) });
     }
   }
   return lines;
@@ -150,6 +152,8 @@ async function ruleLines({ page, ops }: { page: PDFPageProxy; ops: PdfPathOperat
   let ctm = identity;
   const lines: PdfLayoutLine[] = [];
   for (let index = 0; index < fnArray.length; index++) {
+    // Painted pages can contain far more operators than the output window can show.
+    if (index > 0 && index % lineWorkBatch === 0) await yieldLineWork();
     const fn = fnArray[index];
     const args = argsArray[index] as unknown[];
     if (fn === ops.save) stack.push(ctm);
@@ -160,22 +164,26 @@ async function ruleLines({ page, ops }: { page: PDFPageProxy; ops: PdfPathOperat
   return lines;
 }
 
-function cappedLines(lines: PdfLayoutLine[]) {
-  return { lines: lines.slice(0, maxLines), ...(lines.length > maxLines && { omittedLines: lines.length - maxLines }) };
+function lineWindow(lines: PdfLayoutLine[], offset: number) {
+  const skippedLines = Math.min(lines.length, offset);
+  const visible = lines.slice(skippedLines, skippedLines + pdfLinePageSize);
+  const omittedLines = lines.length - skippedLines - visible.length;
+  return { lines: visible, ...(skippedLines && { skippedLines }), ...(omittedLines && { omittedLines }) };
 }
 
-export async function readPageLayout({ page, ops, forSigning }: { page: PDFPageProxy; ops?: PdfPathOperators | undefined; forSigning?: boolean | undefined }): Promise<PdfPageLayout> {
+export async function readPageLayout({ page, ops, forSigning, lineOffset = 0 }: {
+  page: PDFPageProxy; ops?: PdfPathOperators | undefined; forSigning?: boolean | undefined; lineOffset?: number | undefined;
+}): Promise<PdfPageLayout> {
   const runs = await pageText(page, forSigning ? Infinity : maxText);
   const text = runs.slice(0, maxText);
   const painted = ops ? await ruleLines({ page, ops }) : [];
   const { width, height } = page.getViewport({ scale: 1 });
   // A box can be painted twice (fill, then outline). Keep one of each position.
-  const lines = new Map([...underscoreLines(text), ...painted, ...glyphBoxes(text, height / width)]
-    .map((line) => [`${line.source} ${line.x} ${line.y} ${line.width}`, line]));
-  const capped = cappedLines([...lines.values()].sort((a, b) => a.y - b.y || a.x - b.x));
-  // Painted boxes are unlimited until the cap, so only the listed ones are searched for a label.
-  const labelled = capped.lines.map((line) => line.source === 'checkbox' && line.near === undefined ? { ...line, ...besideText(line, text) } : line);
+  const lines = await orderPageLines([underscoreLines(runs), painted, glyphBoxes(runs, height / width)]);
+  const window = lineWindow(lines, lineOffset);
+  // Painted boxes are unlimited until the window, so only the listed ones are searched for a label.
+  const labelled = window.lines.map((line) => line.source === 'checkbox' && line.near === undefined ? { ...line, ...besideText(line, text) } : line);
   return { page: page.pageNumber, height, text: text.map(({ fontFamily: _family, ...run }) => run),
-    ...capped, lines: labelled,
+    ...window, lines: labelled,
     ...(forSigning && { placementText: runs.flatMap(printedBoxes) }) };
 }

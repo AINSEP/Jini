@@ -46,7 +46,9 @@ export interface PdfInspection extends PdfStructure {
 export interface PdfRange { readonly start: number; readonly end: number }
 export interface PdfPageText { readonly page: number; readonly text: string }
 export interface PdfTextInput extends PdfBytes { readonly pages?: readonly number[] | undefined }
-export interface PdfLayoutInput extends PdfTextInput { readonly includeRules?: boolean | undefined; readonly forSigning?: boolean }
+export interface PdfLayoutInput extends PdfTextInput { readonly includeRules?: boolean | undefined; readonly forSigning?: boolean;
+  /** Skip this many blank lines on each selected page. */
+  readonly lineOffset?: number | undefined }
 export interface PdfFillInput extends PdfBytes {
   readonly values: Readonly<Record<string, PdfValue>>;
   readonly flatten?: boolean | undefined;

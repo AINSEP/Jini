@@ -1,5 +1,7 @@
 import { PDFDocument, rgb } from 'pdf-lib';
 import { expect, test } from 'vitest';
+import type { PDFPageProxy } from 'pdfjs-dist';
+import { readPageLayout } from '../src/pdf/adapters/page-layout.js';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
 import { blankId, createBlankCache } from '../src/pdf/signing/signing-blanks.js';
 import { planSigningBatch, updatedDraft } from '../src/pdf/signing/signing-fields.js';
@@ -39,6 +41,44 @@ test('a page with too many blanks lists 200 and counts the rest', async () => {
   if (layout.kind !== 'ok') throw new Error('layout failed');
   expect(layout.value[0]!.lines).toHaveLength(200);
   expect(layout.value[0]!.omittedLines).toBe(5);
+});
+
+test('dense painted rules let a pending desktop task run and keep sorted, deduplicated lines', async () => {
+  const count = 4200;
+  const points = Array.from({ length: count }, (_, index) => [10, count - index, 80, count - index]);
+  points.push(points[0]!, points.at(-1)!);
+  const ops = { save: 0, restore: 1, transform: 2, constructPath: 3, endPath: 4 };
+  const page = {
+    pageNumber: 1,
+    getViewport: () => ({ width: 100, height: 10_000, convertToViewportPoint: (x: number, y: number) => [x, y] }),
+    getTextContent: async () => ({ items: [], styles: {} }),
+    getOperatorList: async () => ({ fnArray: points.map(() => ops.constructPath), argsArray: points.map(box => [5, null, box]) }),
+  } as unknown as PDFPageProxy;
+  let serviced = false;
+  const timer = setTimeout(() => { serviced = true; }, 0);
+  try {
+    const layout = await readPageLayout({ page, ops });
+    expect(serviced).toBe(true);
+    expect(layout.lines.map(({ y }) => y)).toEqual(Array.from({ length: 200 }, (_, index) => (index + 1) / 10_000));
+    expect(layout.omittedLines).toBe(4000);
+    const last = await readPageLayout({ page, ops, lineOffset: 4100 });
+    expect(last.lines.map(({ y }) => y)).toEqual(Array.from({ length: 100 }, (_, index) => (4101 + index) / 10_000));
+    expect(last.skippedLines).toBe(4100);
+    expect(last).not.toHaveProperty('omittedLines');
+  } finally { clearTimeout(timer); }
+});
+
+test('a later blank keeps its own printed caption across layout windows', async () => {
+  const document = await PDFDocument.create();
+  document.addPage([600, 800]).drawText('Date of birth: __________ Date signed: __________', { x: 60, y: 700, size: 10 });
+  const layout = await createNodePdf().layout({ bytes: await document.save(), lineOffset: 1, forSigning: true });
+  if (layout.kind !== 'ok') throw new Error('layout failed');
+  const blanks = createBlankCache();
+  blanks.remember('file', layout.value);
+  const signing = { blank: blanks.read } as unknown as Parameters<typeof resolveBlank>[0];
+  const line = layout.value[0]!.lines[0]!;
+  expect(layout.value[0]!.lines).toHaveLength(1);
+  expect(blankCaption(signing, 'file', blankId('file', 1, line))).toBe('Date signed:');
 });
 
 test('a date placed on a blank without a label is judged by the text printed beside it', async () => {

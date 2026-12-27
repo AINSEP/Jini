@@ -42,7 +42,7 @@ export type PdfViewState = { page: number; zoom: number; panel: PdfViewerTab; pa
   focusedFieldId: string | null; focusedFormField: PdfFormTarget | null; signatureRequest?: PdfSignatureRequest | undefined };
 export type PdfViewChanges = Partial<Omit<PdfViewState, 'signatureRequest' | 'pageNavigation'>>;
 export const initialPdfView: PdfViewState = { page: 1, zoom: 100, panel: 'fields', panelOpen: false, sheetHeight: viewerSheetSizing.initial, pageNavigation: 0, guided: false, findOpen: false, focusedFieldId: null, focusedFormField: null };
-export type PdfFindInput = { id: string; query?: string; pages?: number[]; includeLines?: boolean; limit?: number; includeSummary?: boolean };
+export type PdfFindInput = { id: string; query?: string; pages?: number[]; includeLines?: boolean; limit?: number; includeSummary?: boolean; lineOffset?: number };
 /** `ocr` matches come from reading an image-only page and carry a 0 to 1 `confidence`. `ocr-skipped` marks a page OCR did not read, with the `reason` (`limit`, `timeout` or `failed`). `lines-skipped` says more blank lines exist than are listed, and its `reason` is a sentence saying how many. */
 export type PdfFindMatch = { page: number; text: string; bounds: PdfSigningRect; source: 'text' | 'underscore' | 'rule' | 'checkbox' | 'ocr' | 'ocr-skipped' | 'lines-skipped' | 'text-truncated'; near?: string | undefined; blankId?: string;
   confidence?: number; reason?: string };
@@ -53,6 +53,8 @@ export type PdfFindResult = {
   matchCount: number;
   /** One-based pages with findings, including pages beyond the requested limit. */
   pages: number[];
+  /** Continue a single-page blank-line search at this offset when more lines remain. */
+  nextLineOffset?: number;
   /** True when the searched pages have no non-whitespace selectable text. */
   noSelectableText: boolean;
 };

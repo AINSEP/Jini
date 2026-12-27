@@ -6,6 +6,18 @@ export type PdfTransport = {
   onViewChanged(listener: () => void): () => void;
 };
 
+async function detectSigningFields(invoke: PdfTransport['invoke'], id: string) {
+  type Result = { suggestions: PdfSigningSuggestion[]; nextOffset?: number };
+  let page = await invoke<Result>('pdf.detect_sign_fields', { id });
+  const suggestions = [...page.suggestions];
+  // Older hosts omit nextOffset and return their full available list in the first response.
+  while (page.nextOffset !== undefined) {
+    page = await invoke<Result>('pdf.detect_sign_fields', { id, offset: page.nextOffset });
+    suggestions.push(...page.suggestions);
+  }
+  return suggestions;
+}
+
 export function createPdfBridge({ invoke, onChanged, onViewChanged }: PdfTransport): PdfBridge {
   return {
     open: (input) => invoke('pdf.open', input),
@@ -29,10 +41,7 @@ export function createPdfBridge({ invoke, onChanged, onViewChanged }: PdfTranspo
     loadAsset: (input) => invoke('pdf.viewerAsset', input),
     signing: {
       state: (input) => invoke('pdf.signingState', input),
-      detect: async (input) => {
-        const { suggestions } = await invoke<{ suggestions: PdfSigningSuggestion[] }>('pdf.detect_sign_fields', input);
-        return suggestions;
-      },
+      detect: ({ id }) => detectSigningFields(invoke, id),
       update: (input) => invoke('pdf.signingEdit', input),
       adopt: async (input) => { await invoke('pdf.signingAdopt', input); },
       finish: async (input) => {

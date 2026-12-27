@@ -15,7 +15,7 @@ export type PdfSigningService = Pick<PdfSigningBridge, 'update'> & {
   pageCount(id: string): Promise<number | null>;
   summary(input: { id: string }): { fields: number; pending: number; signedCopyId?: string };
   detect(input: { id: string }): Promise<PdfSigningSuggestion[]>;
-  layout(input: { id: string; pages?: number[] | undefined; includeRules?: boolean | undefined }): Promise<PdfPageLayout[]>;
+  layout(input: { id: string; pages?: number[] | undefined; includeRules?: boolean | undefined; lineOffset?: number | undefined }): Promise<PdfPageLayout[]>;
   finish(input: Parameters<PdfSigningBridge['finish']>[0] & { chatId?: string | undefined }, actor: 'user' | 'agent', signal?: AbortSignal): Promise<PdfSigningDraft>;
   newDraft(input: PdfSigningTarget): { draft: PdfSigningDraft; undo: () => void };
   blank(id: string, blankId: string): { position: Pick<PdfSigningFieldInput, 'page' | 'x' | 'y' | 'width' | 'height' | 'blank'>; page: PdfPageLayout; checkbox: boolean; caption?: string | undefined } | undefined;

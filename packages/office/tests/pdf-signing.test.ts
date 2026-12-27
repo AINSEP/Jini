@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { PDFDocument, rgb } from 'pdf-lib';
 import { createToolRegistry } from '@jini-ai/core';
 import { expect, test, vi } from 'vitest';
 import { createNodePdf } from '../src/pdf/adapters/node.js';
@@ -17,11 +18,11 @@ import { registerPdfCommands } from '../src/pdf/tools/viewer-tools.js';
 const id = '00000000-0000-4000-8000-000000000001';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-async function fixture(ports: { maxFindTextChars?: number; maxFields?: number; signaturePromptTimeoutMs?: number } = {}) {
+async function fixture(ports: { maxFindTextChars?: number; maxFields?: number; signaturePromptTimeoutMs?: number; pdfBytes?: Uint8Array } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE library_items (id TEXT PRIMARY KEY)');
   db.prepare('INSERT INTO library_items VALUES (?)').run(id);
-  const bytes = await readFile(new URL('../fixtures/pdf/simple.pdf', import.meta.url));
+  const bytes = ports.pdfBytes ?? await readFile(new URL('../fixtures/pdf/simple.pdf', import.meta.url));
   const items = new Map<string, LibraryItem>([[id, {
     id, created: '2026-12-20', name: 'Original.pdf', mime: 'application/pdf', size: bytes.length,
     sha256: hash(bytes), source: 'import', shared: true,
@@ -324,7 +325,8 @@ test('a host deadline cancels the viewer signature prompt and clears its request
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
     const request = run('pdf.create_signature', { id, revision: 0 }, caller);
-    await opened.promise;
+    // Surface an early command refusal instead of waiting for navigation that will never happen.
+    await Promise.race([opened.promise, request]);
     const view = await run('pdf.view_state', { id });
     const { requestId } = (view.output as { signatureRequest: { requestId: string } }).signatureRequest;
     await vi.advanceTimersByTimeAsync(1000);
@@ -346,7 +348,8 @@ test('the signature prompt has no default timer and can still be cancelled', asy
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
     const request = run('pdf.create_signature', { id, revision: 0 }, caller);
-    await opened.promise;
+    // Surface an early command refusal instead of waiting for navigation that will never happen.
+    await Promise.race([opened.promise, request]);
     await vi.advanceTimersByTimeAsync(3_600_000);
     expect((await run('pdf.view_state', { id })).output).toMatchObject({ signatureRequest: { requestId: expect.any(String) } });
     controller.abort();
@@ -389,13 +392,41 @@ test('a drawn or uploaded signing image is limited to 4096 pixels a side', () =>
   expect(() => checkAppearance(drawn(300, 900), { width: 900, height: 300 })).toThrow('900 by 300 pixels');
 });
 
-test('signature detection lists 200 suggestions and counts the rest', async () => {
+test('signature detection can continue past the first 200 suggestions', async () => {
   const { db, signing, run } = await fixture();
   try {
-    vi.spyOn(signing, 'detect').mockResolvedValue(Array.from({ length: 205 }, () => ({ ...position, kind: 'signature' as const, source: 'text' as const, label: 'Signature' })));
+    const suggestions = Array.from({ length: 405 }, (_, index) => ({ ...position, page: index + 1, kind: 'signature' as const, source: 'text' as const, label: 'Signature' }));
+    vi.spyOn(signing, 'detect').mockResolvedValue(suggestions);
     const { output } = await run('pdf.detect_sign_fields', { id });
-    expect(output).toMatchObject({ omittedSuggestions: 5 });
-    expect((output as { suggestions: unknown[] }).suggestions).toHaveLength(200);
+    expect(output).toMatchObject({ omittedSuggestions: 205, nextOffset: 200, suggestions: suggestions.slice(0, 200) });
+    expect((await run('pdf.detect_sign_fields', { id, offset: 200 })).output)
+      .toMatchObject({ omittedSuggestions: 5, nextOffset: 400, suggestions: suggestions.slice(200, 400) });
+    const last = (await run('pdf.detect_sign_fields', { id, offset: 400 })).output;
+    expect(last).toMatchObject({ suggestions: suggestions.slice(400) });
+    expect(last).not.toHaveProperty('nextOffset');
+  } finally { db.close(); }
+});
+
+test('find text can page through blank IDs on a single page and use a later ID for placement', async () => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([600, 800]);
+  for (let index = 0; index < 205; index++) {
+    page.drawRectangle({ x: 20 + (index % 20) * 28, y: 40 + Math.floor(index / 20) * 28, width: 12, height: 12, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+  }
+  const { db, run } = await fixture({ pdfBytes: await pdf.save() });
+  try {
+    const input = { id, pages: [1], includeSummary: true };
+    const first = (await run('pdf.find_text', input)).output as { matches: { blankId?: string }[] };
+    expect(first).toMatchObject({ matchCount: 205, pages: [1], nextLineOffset: 200 });
+    const last = (await run('pdf.find_text', { ...input, lineOffset: 200 })).output as { matches: { blankId: string }[] };
+    expect(last).toMatchObject({ matchCount: 205, pages: [1] });
+    expect(last).not.toHaveProperty('nextLineOffset');
+    const firstIds = new Set(first.matches.flatMap(({ blankId }) => blankId ? [blankId] : []));
+    expect(firstIds.size).toBe(200);
+    expect(last.matches).toHaveLength(5);
+    expect(last.matches.map(({ blankId }) => firstIds.has(blankId))).toEqual([false, false, false, false, false]);
+    const result = await run('pdf.fill_fields', { id, revision: 0, placements: [{ blankId: last.matches[0]!.blankId, kind: 'checkbox', value: true }] });
+    expect(result.output).toMatchObject({ fields: [{ kind: 'checkbox', completed: true }] });
   } finally { db.close(); }
 });
 
