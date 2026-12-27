@@ -72,6 +72,9 @@ it('is read only in viewing mode', async () => {
   await editor.unmount();
 });
 
+// jsdom has no layout, which the editor asks for when it scrolls an insert into view.
+for (const type of [Range, Text]) Object.assign(type.prototype, { getClientRects: () => [], getBoundingClientRect: () => new DOMRect() });
+
 it('keeps an inserted video when something else is inserted after it', async () => {
   const editor = await mount({});
   const submit = async (entry: string, label: string, value: string) => {

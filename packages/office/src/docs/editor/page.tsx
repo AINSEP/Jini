@@ -27,8 +27,10 @@ function useMargins(page: HTMLElement | null, zoom: number, setup: string) {
 }
 
 /** Display only: the margins come from page setup. */
-export function Rulers({ page, zoom, setup }: { page: HTMLElement | null; zoom: number; setup: string }) {
-  const margins = useMargins(page, zoom, setup);
+export function Rulers({ page, zoom, setup, useMarginsHook = useMargins }: {
+  page: HTMLElement | null; zoom: number; setup: string; useMarginsHook?: typeof useMargins;
+}) {
+  const margins = useMarginsHook(page, zoom, setup);
   if (!margins?.width) return null;
   const { width, height, top, right, bottom, left } = margins;
   const scale = zoom / 100;

@@ -176,20 +176,29 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
 
   // The editor draws the menu row. Each action is offered only when it can run now.
   function chrome() {
-    const files = !controls.print.disabled;
-    const own = hooks.fileActions;
+    return { status: status.textContent, ...editChrome(), ...fileChrome(), ...hostChrome() };
+  }
+
+  function editChrome() {
     return {
-      status: status.textContent,
       ...(!controls.undo.hidden && !controls.undo.disabled && { undoSaved: () => controls.undo.click() }),
       ...(!controls.save.disabled && { save: () => controls.save.click() }),
       ...(!controls.review.disabled && { suggestion: { pressed: controls.reviewing(), toggle: () => { controls.review.click(); update(); } } }),
+    };
+  }
+
+  function fileChrome() {
+    const files = !controls.print.disabled;
+    return {
       ...(files && hooks.delivery && { exportFile: format => void run(() => download(format)) }),
       ...(files && controls.printAction && { printPreview: () => controls.print.click() }),
       ...(!controls.importWord.disabled && hooks.importInto && { importFile: file => void run(() => importWord(file)) }),
-      ...(own?.rename && { rename: () => void run(() => own.rename(target, state.snapshot)) }),
-      ...(own?.duplicate && { duplicate: () => void run(() => own.duplicate(target, state.snapshot)) }),
-      ...(own?.trash && { trash: () => void run(() => own.trash(target, state.snapshot)) }),
     };
+  }
+
+  function hostChrome() {
+    const offered = ['rename', 'duplicate', 'trash'].filter(name => hooks.fileActions?.[name]);
+    return Object.fromEntries(offered.map(name => [name, () => void run(() => hooks.fileActions[name](target, state.snapshot))]));
   }
 
   function replace(next) {

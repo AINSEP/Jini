@@ -52,34 +52,48 @@ function collapsibles(document: Document) {
   }
 }
 
+function codeFor(document: Document, latex: string, block: boolean) {
+  const code = document.createElement('code');
+  code.textContent = latex;
+  if (!block) return code;
+  const pre = document.createElement('pre');
+  pre.append(code);
+  return pre;
+}
+
+/** Stands a marker in for an equation, so the Markdown converter cannot escape its backslashes. */
+function markerFor(document: Document, block: boolean, index: number) {
+  const text = `JINIMATH${index}END`;
+  if (!block) return document.createTextNode(text);
+  const paragraph = document.createElement('p');
+  paragraph.textContent = text;
+  return paragraph;
+}
+
+function equationFallbacks(document: Document, target: FallbackTarget) {
+  const equations: string[] = [];
+  for (const node of Array.from(document.body.querySelectorAll('[data-latex]'))) {
+    const latex = node.getAttribute('data-latex') ?? '';
+    const block = node.getAttribute('data-type') === 'block-math';
+    if (target === 'page') node.textContent = latex;
+    else if (target === 'writer') node.replaceWith(codeFor(document, latex, block));
+    else {
+      node.replaceWith(markerFor(document, block, equations.length));
+      equations.push(block ? `$$${latex}$$` : `$${latex}$`);
+    }
+  }
+  return equations;
+}
+
 /**
  * Turns content a format cannot hold into something it can: a link for a video or sound, the source for an
  * equation, a bold title and its text for a collapsible section. Nothing is dropped silently.
  * Markdown equations are returned apart, because the converter would escape their backslashes.
  */
 export function fallbackHtml(html: string, target: FallbackTarget) {
-  const equations: string[] = [];
-  if (!newContent.test(html)) return { html, equations };
+  if (!newContent.test(html)) return { html, equations: [] as string[] };
   const document = parse(html);
-  for (const node of Array.from(document.body.querySelectorAll('[data-latex]'))) {
-    const latex = node.getAttribute('data-latex') ?? '';
-    const block = node.getAttribute('data-type') === 'block-math';
-    if (target === 'page') { node.textContent = latex; continue; }
-    if (target === 'markdown') {
-      const token = document.createElement(block ? 'p' : 'span');
-      token.textContent = `JINIMATH${equations.length}END`;
-      equations.push(block ? `$$${latex}$$` : `$${latex}$`);
-      node.replaceWith(token);
-      if (!block) token.replaceWith(...Array.from(token.childNodes));
-      continue;
-    }
-    const code = document.createElement('code');
-    code.textContent = latex;
-    if (!block) { node.replaceWith(code); continue; }
-    const pre = document.createElement('pre');
-    pre.append(code);
-    node.replaceWith(pre);
-  }
+  const equations = equationFallbacks(document, target);
   if (target !== 'page') {
     videos(document);
     collapsibles(document);

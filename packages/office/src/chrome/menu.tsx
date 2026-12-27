@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { menuShift, visibleBox, watchVisibleBox } from '../core/menu-fit.js';
 
 export type ChromeItem =
@@ -36,13 +36,18 @@ function useOnScreen(open: boolean, watched: unknown) {
 
 const focusable = '[role^="menuitem"]:not(:disabled)';
 
+const steps: Readonly<Record<string, (at: number, count: number) => number>> = {
+  Home: () => 0,
+  End: (_at, count) => count - 1,
+  ArrowDown: (at, count) => (at + 1) % count,
+  ArrowUp: (at, count) => (at <= 0 ? count : at) - 1,
+};
+
 function move(panel: HTMLElement, key: string) {
   const items = Array.from(panel.querySelectorAll<HTMLElement>(focusable));
   if (!items.length) return;
   const at = items.indexOf(panel.ownerDocument.activeElement as HTMLElement);
-  const next = key === 'Home' ? 0 : key === 'End' ? items.length - 1
-    : key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length : at) - 1;
-  items[next]!.focus();
+  items[steps[key]!(at, items.length)]!.focus();
 }
 
 export type ChromeMenuProps = {
@@ -56,17 +61,37 @@ export type ChromeMenuProps = {
   backLabel?: string;
 };
 
-/** A button that opens a keyboard accessible popup menu. */
-export function ChromeMenu({ label, trigger, items, children, className = 'jini-office-chrome-icon', disabled, backLabel = 'Back' }: ChromeMenuProps) {
-  const id = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<string>();
-  const panel = useOnScreen(open, form);
-  const close = () => { setOpen(false); setForm(undefined); };
-  const dismiss = () => { close(); button.current?.focus(); };
-  const show = () => { setForm(undefined); setOpen(true); };
+type Checkable = Extract<ChromeItem, { label: string }>;
+
+function MenuEntry({ item, choose }: { item: ChromeItem; choose: (item: Checkable) => void }) {
+  if ('separator' in item) return <hr />;
+  if ('caption' in item) return <div className="jini-office-chrome-caption" role="presentation">{item.caption}</div>;
+  return <button type="button" className="jini-office-chrome-item" tabIndex={-1} disabled={item.disabled}
+    role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked}
+    onMouseDown={event => event.preventDefault()} onClick={() => choose(item)}>
+    <span className="jini-office-chrome-item-icon" aria-hidden="true">{item.checked ? '✓' : item.icon}</span>
+    <span className="jini-office-chrome-item-label">{item.label}</span>
+    {item.shortcut && <span className="jini-office-chrome-shortcut" aria-hidden="true">{item.shortcut}</span>}
+  </button>;
+}
+
+function ItemForm({ item, backLabel, back, done }: { item: Checkable; backLabel: string; back: () => void; done: () => void }) {
+  return <>
+    <button type="button" className="jini-office-chrome-item" onClick={back}>‹ {backLabel}</button>
+    <div className="jini-office-chrome-caption">{item.label}</div>
+    {item.panel!(done)}
+  </>;
+}
+
+const movingKeys = Object.keys(steps);
+
+function formItem(items: readonly ChromeItem[] | undefined, key: string | undefined) {
+  const found = items?.find(item => item.key === key);
+  return found && 'panel' in found ? found : undefined;
+}
+
+/** A click outside the menu closes it. */
+function useOutsideClose(root: RefObject<HTMLDivElement | null>, open: boolean, close: () => void) {
   useEffect(() => {
     const owner = root.current?.ownerDocument;
     if (!open || !owner) return;
@@ -74,52 +99,68 @@ export function ChromeMenu({ label, trigger, items, children, className = 'jini-
     owner.addEventListener('pointerdown', outside);
     return () => owner.removeEventListener('pointerdown', outside);
   }, [open]);
+}
+
+/** Open state, keyboard handling and focus for one popup menu. */
+function useMenu(items: ChromeMenuProps['items'], useOnScreenHook = useOnScreen) {
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<string>();
+  const panel = useOnScreenHook(open, form);
+  const close = () => { setOpen(false); setForm(undefined); };
+  const dismiss = () => { close(); button.current?.focus(); };
+  const show = () => { setForm(undefined); setOpen(true); };
+  useOutsideClose(root, open, close);
+  const arrowsApply = (event: KeyboardEvent) => open && !form && movingKeys.includes(event.key) && Boolean(panel.current?.contains(event.target as Node));
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); dismiss(); return; }
-    if (event.key === 'Tab') { close(); return; }
-    if (!open || !panel.current || !panel.current.contains(event.target as Node) || form) return;
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    if (event.key === 'Tab') return close();
+    if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); return dismiss(); }
+    if (!arrowsApply(event)) return;
     event.preventDefault();
-    move(panel.current, event.key);
+    move(panel.current!, event.key);
   };
-  const active = items?.find(item => item.key === form);
-  const formItem = active && 'panel' in active ? active : undefined;
-  return <div ref={root} className="jini-office-chrome-menu" onKeyDown={onKeyDown}>
-    <button ref={button} type="button" className={className} title={label} aria-label={label} disabled={disabled}
-      aria-haspopup={items ? 'menu' : 'dialog'} aria-expanded={open} aria-controls={open ? id : undefined}
-      onMouseDown={event => event.preventDefault()} onClick={() => open ? close() : show()}
-      onKeyDown={event => {
-        if (event.key !== 'ArrowDown') return;
-        event.preventDefault();
-        show();
-        const view = event.currentTarget.ownerDocument.defaultView!;
-        view.requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`${focusable}, button:not(:disabled), input, select`)?.focus());
-      }}>{trigger}</button>
-    {open && <div ref={panel} id={id} data-menu-panel className="jini-office-chrome-panel" role={items && !formItem ? 'menu' : 'group'} aria-label={label}
-      onClick={event => { if (event.target instanceof Element && event.target.closest('[data-close-menu]')) close(); }}>
-      {formItem ? <>
-        <button type="button" className="jini-office-chrome-item" onClick={() => setForm(undefined)}>‹ {backLabel}</button>
-        <div className="jini-office-chrome-caption">{formItem.label}</div>
-        {formItem.panel!(dismiss)}
-      </> : items?.map(item => {
-        if ('separator' in item) return <hr key={item.key} />;
-        if ('caption' in item) return <div key={item.key} className="jini-office-chrome-caption" role="presentation">{item.caption}</div>;
-        return <button key={item.key} type="button" className="jini-office-chrome-item" tabIndex={-1} disabled={item.disabled}
-          role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked}
-          onMouseDown={event => event.preventDefault()}
-          onClick={() => {
-            if (item.panel) { setForm(item.key); return; }
-            // A keyboard user has focus on the item about to go, so it returns to the button. A
-            // mouse press never moved focus here, and the editor keeps its selection.
-            if (panel.current?.contains(panel.current.ownerDocument.activeElement)) dismiss(); else close();
-            item.run?.();
-          }}>
-          <span className="jini-office-chrome-item-icon" aria-hidden="true">{item.checked ? '✓' : item.icon}</span>
-          <span className="jini-office-chrome-item-label">{item.label}</span>
-          {item.shortcut && <span className="jini-office-chrome-shortcut" aria-hidden="true">{item.shortcut}</span>}
-        </button>;
-      })}
-      {!formItem && children}
-    </div>}
+  const choose = (item: Checkable) => {
+    if (item.panel) return setForm(item.key);
+    // A keyboard user has focus on the item about to go, so it returns to the button. A
+    // mouse press never moved focus here, and the editor keeps its selection.
+    if (panel.current?.contains(panel.current.ownerDocument.activeElement)) dismiss(); else close();
+    item.run?.();
+  };
+  const openFromKeyboard = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    show();
+    const view = event.currentTarget.ownerDocument.defaultView!;
+    view.requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`${focusable}, button:not(:disabled), input, select`)?.focus());
+  };
+  return { root, button, panel, open, close, dismiss, show, onKeyDown, choose, openFromKeyboard,
+    form: formItem(items, form), back: () => setForm(undefined) };
+}
+
+function MenuPanel({ id, label, items, menu, backLabel, children }: {
+  id: string; label: string; items: ChromeMenuProps['items']; menu: ReturnType<typeof useMenu>; backLabel: string; children: ReactNode;
+}) {
+  const role = items && !menu.form ? 'menu' : 'group';
+  return <div ref={menu.panel} id={id} data-menu-panel className="jini-office-chrome-panel" role={role} aria-label={label}
+    onClick={event => { if (event.target instanceof Element && event.target.closest('[data-close-menu]')) menu.close(); }}>
+    {menu.form ? <ItemForm item={menu.form} backLabel={backLabel} back={menu.back} done={menu.dismiss} /> : <>
+      {items?.map(item => <MenuEntry key={item.key} item={item} choose={menu.choose} />)}
+      {children}
+    </>}
+  </div>;
+}
+
+/** A button that opens a keyboard accessible popup menu. */
+export function ChromeMenu({ label, trigger, items, children, className = 'jini-office-chrome-icon', disabled, backLabel = 'Back',
+  useMenuHook = useMenu }: ChromeMenuProps & { useMenuHook?: typeof useMenu }) {
+  const id = useId();
+  const menu = useMenuHook(items);
+  const popup = items ? 'menu' : 'dialog';
+  return <div ref={menu.root} className="jini-office-chrome-menu" onKeyDown={menu.onKeyDown}>
+    <button ref={menu.button} type="button" className={className} title={label} aria-label={label} disabled={disabled}
+      aria-haspopup={popup} aria-expanded={menu.open} aria-controls={menu.open ? id : undefined}
+      onMouseDown={event => event.preventDefault()} onClick={menu.open ? menu.close : menu.show} onKeyDown={menu.openFromKeyboard}>{trigger}</button>
+    {menu.open && <MenuPanel id={id} label={label} items={items} menu={menu} backLabel={backLabel}>{children}</MenuPanel>}
   </div>;
 }

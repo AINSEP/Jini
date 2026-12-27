@@ -49,7 +49,7 @@ export function ToolRow({ items, label, moreLabel, moreIcon = '⋯' }: { items: 
   useEffect(() => {
     const element = row.current;
     const Resize = element?.ownerDocument.defaultView?.ResizeObserver;
-    // Embedded DOM environments may omit resize observation. Keep every tool in the row.
+    // Embedded DOM environments may omit resize observation. Keep the full toolbar available.
     if (!element || !Resize) return;
     const observer = new Resize(([entry]) => setAvailable(entry?.contentRect.width || Number.POSITIVE_INFINITY));
     observer.observe(element);

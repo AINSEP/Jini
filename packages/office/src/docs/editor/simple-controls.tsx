@@ -100,7 +100,7 @@ function FontSizeButtons({ editor, Glyph, useEditorStateHook = useEditorState }:
   </>;
 }
 
-function useBlockState(editor: Editor, useEditorStateHook: typeof useEditorState) {
+function useBlockState(editor: Editor, useEditorStateHook: typeof useEditorState = useEditorState) {
   return useEditorStateHook({ editor, selector: ({ editor: current }) => ({
     font: current.getAttributes('typeface')['font'] as string | null,
     size: current.getAttributes('typeface')['size'] as string | null,
@@ -110,8 +110,8 @@ function useBlockState(editor: Editor, useEditorStateHook: typeof useEditorState
   }) });
 }
 
-function FontMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
-  const state = useBlockState(editor, useEditorStateHook);
+function FontMenu({ editor, Glyph, useBlockStateHook = useBlockState }: { editor: Editor; Glyph: EditorIcon; useBlockStateHook?: typeof useBlockState }) {
+  const state = useBlockStateHook(editor);
   const t = useContext(EditorCopy);
   return <ToolMenu label="Font and size" icon={<span className="jini-office-docs-font-icon">Aa</span>}>
     <div className="jini-office-docs-simple-fields">
@@ -126,8 +126,8 @@ function FontMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { edit
   </ToolMenu>;
 }
 
-function AlignMenu({ editor, useEditorStateHook = useEditorState }: { editor: Editor; useEditorStateHook?: typeof useEditorState }) {
-  const state = useBlockState(editor, useEditorStateHook);
+function AlignMenu({ editor, useBlockStateHook = useBlockState }: { editor: Editor; useBlockStateHook?: typeof useBlockState }) {
+  const state = useBlockStateHook(editor);
   const t = useContext(EditorCopy);
   return <ToolMenu label="Alignment" icon={<AlignLeftIcon />}>
     {aligns.map(([align, Icon]) => <button key={align} type="button" data-close-menu aria-pressed={(state.align ?? 'left') === align}
@@ -137,8 +137,8 @@ function AlignMenu({ editor, useEditorStateHook = useEditorState }: { editor: Ed
   </ToolMenu>;
 }
 
-function SpacingMenu({ editor, Glyph, useEditorStateHook = useEditorState }: { editor: Editor; Glyph: EditorIcon; useEditorStateHook?: typeof useEditorState }) {
-  const state = useBlockState(editor, useEditorStateHook);
+function SpacingMenu({ editor, Glyph, useBlockStateHook = useBlockState }: { editor: Editor; Glyph: EditorIcon; useBlockStateHook?: typeof useBlockState }) {
+  const state = useBlockStateHook(editor);
   const update = (attributes: Record<string, string | number>) =>
     editor.chain().focus().updateAttributes('paragraph', attributes).updateAttributes('heading', attributes).run();
   return <ToolMenu label="Line spacing and indentation" icon={<Glyph name="line-height" />}>

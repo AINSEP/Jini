@@ -2,6 +2,9 @@ import type { SuggestionProps, SuggestionKeyDownProps } from '@tiptap/suggestion
 
 export type SuggestItem = { label: string; value: string };
 
+const steps: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
+const choosing: readonly string[] = ['Enter', 'Tab'];
+
 /** A small listbox at the caret, for names and emoji typed in the text. */
 export function suggestionList(label: () => string) {
   let box: HTMLDivElement | undefined;
@@ -39,15 +42,12 @@ export function suggestionList(label: () => string) {
     },
     onUpdate(props: SuggestionProps<SuggestItem>) { current = props; index = 0; draw(); },
     onKeyDown({ event }: SuggestionKeyDownProps) {
-      const count = current?.items.length ?? 0;
       if (event.key === 'Escape') { close(); return true; }
-      if (!box || !count) return false;
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        index = (index + (event.key === 'ArrowDown' ? 1 : count - 1)) % count;
-        draw();
-        return true;
-      }
-      if (event.key !== 'Enter' && event.key !== 'Tab') return false;
+      const count = box ? current?.items.length ?? 0 : 0;
+      if (!count) return false;
+      const step = steps[event.key];
+      if (step) { index = (index + count + step) % count; draw(); return true; }
+      if (!choosing.includes(event.key)) return false;
       current!.command(current!.items[index]!);
       return true;
     },
