@@ -1,7 +1,7 @@
 # Memory
 
 Memory keeps private notes, preferences, locations, entities, procedures and chat summaries. The
-plugin is enabled by default when the host installs it. It borrows the host's existing synchronous
+plugin is enabled by default when the host installs it. It borrows a host-owned synchronous
 SQLite connection with FTS5. Keep that database and its sidecars in private runtime data outside
 app exports, publishing and project sync. Memory migrations use `mem_migrations` and keep the
 host's SQLite schema version intact.
@@ -10,7 +10,8 @@ host's SQLite schema version intact.
 
 Bind the enabled plugin's `createMemoryPlugin` from
 `@jini-ai/agent-plugins/agent-memory/dist/recall.js` in application composition. Supply the host's
-better-sqlite3 connection, its IANA time zone and the authenticated owner. Omit the binding when
+SQLite connection, its IANA time zone and the authenticated owner. The shared `openNodeSqlite`
+from `@jini-ai/db/sqlite` and a `better-sqlite3` connection both satisfy the storage contract. Omit the binding when
 the plugin is absent or disabled. Disabling it removes the runtime contributions and leaves the
 data available if the plugin is re-enabled.
 
