@@ -180,3 +180,22 @@ it('preserves the text of an invalid trusted mask without granting either proven
   expect(result.current.composer.draft).toBe('/go');
   expect(result.current.composer.readDraftProvenance!()).toEqual({ leadingCommandTyped: false, allTextOwn: false });
 });
+
+it('clears trusted claims when a scripted submit leaves a draft behind', () => {
+  const transport = createFakeChatTransport();
+  const value = { draft: '/go', origin: 'composer', typed: '111' } as const;
+  const write = vi.fn();
+  const { result } = renderHook(() => useChatPane({
+    transport, agents, conversationId: 'scripted',
+    draftStorage: { read: () => value, write },
+  }));
+  act(() => {
+    result.current.composer.markDraftProgrammatic!();
+    result.current.composer.flushDraft!();
+  });
+  expect(result.current.composer.readDraftOrigin!()).toBe('programmatic');
+  expect(result.current.composer.readDraftProvenance!()).toEqual({ leadingCommandTyped: false, allTextOwn: false });
+  expect(write).toHaveBeenCalledWith({
+    conversationId: 'scripted', value: { draft: '/go', origin: 'programmatic', typed: '' },
+  });
+});

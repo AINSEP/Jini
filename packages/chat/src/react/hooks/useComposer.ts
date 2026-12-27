@@ -381,7 +381,13 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
   }, [commitDraft, history.edit, originRef, typedRef]);
   const readDraftProvenance = useCallback(() => draftProvenance(latestDraftRef.current, typedRef.current), [typedRef]);
   const readDraftOrigin = useCallback(() => originRef.current, [originRef]);
-  const markDraftProgrammatic = useCallback(() => commitDraft(latestDraftRef.current, 'programmatic', ''), [commitDraft]);
+  const markDraftProgrammatic = useCallback(() => {
+    const draft = latestDraftRef.current;
+    // If a scripted submit is refused, its durable draft must lose the old claims too.
+    if (draftStorage && draft.trim()) commitDraft(draft, 'programmatic', '');
+    originRef.current = 'programmatic';
+    typedRef.current = '';
+  }, [commitDraft, draftStorage, originRef, typedRef]);
 
   return { history, setDraft, typeDraft, restoreDraft, readDraftProvenance, readDraftOrigin, markDraftProgrammatic, editedDraft };
 }
