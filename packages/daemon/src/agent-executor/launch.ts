@@ -136,6 +136,8 @@ export interface StagedLaunch {
   readonly prepared: PreparedLaunch;
   readonly childEnv: NodeJS.ProcessEnv;
   readonly invocation: CommandInvocation;
+  /** The CLI and its own arguments, before a Windows `.cmd` shim wraps them into `invocation`. */
+  readonly cli: { readonly command: string; readonly args: readonly string[] };
   /** Set when the CLI was told to ask before these servers' tools; it asks over ACP. */
   readonly personalServers?: readonly AcpPersonalServer[] | undefined;
 }

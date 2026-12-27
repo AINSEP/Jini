@@ -1,5 +1,5 @@
 import { rmSync, writeFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { posix, win32 } from 'node:path';
 
 function withoutStaticMcp(argv: readonly string[], mcpPath: string | undefined): string[] | undefined {
   const args = [...argv];
@@ -64,6 +64,12 @@ function guardedArgs({ argv, mcpPath, guardHook }: {
   return args;
 }
 
+/** An npm install on Windows names the CLI through a shim (`openclaude.cmd`). */
+function isOpenClaude(command: string, platform: NodeJS.Platform): boolean {
+  if (platform !== 'win32') return posix.basename(command) === 'openclaude';
+  return win32.basename(command).replace(/\.(?:exe|cmd|bat)$/i, '').toLowerCase() === 'openclaude';
+}
+
 /** Keep an independent deny gate in the launch settings. It is already closed before the
  * SDK hook handshake, and remains closed if an idle hook callback times out. Only the
  * executor's canonical private temp base may enter the shell command. */
@@ -71,7 +77,7 @@ export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, nam
   command: string; argv: readonly string[]; capabilities: Record<string, boolean> | undefined;
   runtimeTemp: string | undefined; name: string; mcpPath: string | undefined;
 }, { platform = process.platform }: { platform?: NodeJS.Platform } = {}) {
-  if (!capabilities?.sessionName || !capabilities.replayUserMessages || basename(command) === 'openclaude'
+  if (!capabilities?.sessionName || !capabilities.replayUserMessages || isOpenClaude(command, platform)
     || !runtimeTemp || !canonicalRuntimeTemp(runtimeTemp, platform)) return;
   const marker = runtimeTemp + '/owner-turn';
   const args = guardedArgs({ argv, mcpPath, guardHook: ownerGuard(marker, platform) });

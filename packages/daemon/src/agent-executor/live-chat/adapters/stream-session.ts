@@ -9,9 +9,10 @@ import { chatPeerIdentity, type LiveChatIdentity } from '../identity.js';
 import { policyDigest } from '../policy-digest.js';
 import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts, LiveWirePorts } from '../session.js';
 
-function canReuseProcess({ scope, staged, needsToolGate }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean }) {
+function canReuseProcess({ scope, staged, needsToolGate, holdsDeletes }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean; holdsDeletes: boolean }) {
   const { prepared: { resources, admitted: { input }, lock, mcpBridge }, invocation } = staged;
-  return !invocation.windowsVerbatimArguments && !resources.preparedConfigDir && !resources.preparedRunHome
+  // A Windows `.cmd` shim takes a live process only where the delete approval card depends on one.
+  return (!invocation.windowsVerbatimArguments || holdsDeletes) && !resources.preparedConfigDir && !resources.preparedRunHome
     && !lock.hold && (!mcpBridge || 'mcpJsonPath' in mcpBridge) && !scope.options.continuation
     && (!needsToolGate || !!input.filesystemRuntimeTempBase);
 }
@@ -50,25 +51,26 @@ function runHomeLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; stag
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function streamLiveLaunch({ scope, staged, chat }: { scope: ExecutorScope; staged: StagedLaunch; chat: LiveChatIdentity }): Promise<LiveLaunch | undefined> {
-  const { prepared: { admitted: { input, def, overlay, streamFormat } }, invocation, childEnv } = staged;
+  const { prepared: { admitted: { input, def, overlay, streamFormat } }, cli, childEnv } = staged;
   const strategies = scope.agentRuntime.strategies.for({ def });
   const prepare = strategies.liveChatLaunch ?? strategies[legacyWarmLaunchSlot];
   const wire = strategies.liveChatWire;
   // A definition can use a different resolved format for a particular run; the adapter must accept it.
-  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat }) || !canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only' })) return;
+  if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat }) || !canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only', holdsDeletes: wire.nativeDeleteApproval === 'supported' })) return;
   const { bridgeRequired, path } = liveMcpPath(staged);
   if (bridgeRequired && !path) return;
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
-  const warm = prepare({ command: invocation.command, argv: invocation.args, name,
+  // The unwrapped CLI: behind a `.cmd` shim the flags to rewrite sit inside one `cmd.exe` string.
+  const warm = prepare({ command: cli.command, argv: [...cli.args], name,
     runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path });
   if (!warm) return;
   const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
   // Bind the isolation mode even when a partial adapter has identical argv in both modes.
-  const config = JSON.stringify([input.cliIsolation, invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
+  const config = JSON.stringify([input.cliIsolation, cli.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
   const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];
-  return { key, name, config: policyDigest({ config, paths }), invocation: { ...invocation, args: warm.args }, servers, setOwner: warm.setOwner, createSession: wire.createSession };
+  return { key, name, config: policyDigest({ config, paths }), invocation: { command: cli.command, args: warm.args }, servers, setOwner: warm.setOwner, createSession: wire.createSession };
 }
 
 /** The run's MCP servers, split into the jini bridge and the owner's own. `required`: the bridge must be there. */
