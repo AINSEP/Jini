@@ -163,6 +163,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm exec vitest run scripts/__tests__/capability-table.test.ts
 
+      # Release preparation runs the generator, so a tool declaration it cannot read must fail here.
+      - name: capability table covers every tool declaration
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node --import tsx scripts/generate-capability-table.ts
+
       - name: guard (strict)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: guard

@@ -47,6 +47,7 @@ export const WITHOUT_ID: Readonly<Record<string, { count: number; reason: 'host'
   'packages/agentic/src/skills/tools/installed-skill-tools.ts': { count: 1, reason: 'host' },
   'packages/chat/src/react/features/chat-pane/hooks/useChatPaneAgentControl.hooks.ts': { count: 1, reason: 'projection' },
   'packages/cli/src/introspection.ts': { count: 1, reason: 'projection' },
+  'packages/computer-use/src/tools.ts': { count: 1, reason: 'projection' },
   'packages/core/src/tool-command-contract.ts': { count: 1, reason: 'projection' },
   'packages/daemon/src/frontend-capability-tools.ts': { count: 1, reason: 'projection' },
   'packages/daemon/src/host/review-queue.ts': { count: 1, reason: 'host' },
