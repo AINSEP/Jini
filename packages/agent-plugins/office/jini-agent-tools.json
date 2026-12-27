@@ -1793,7 +1793,7 @@
       "module": "tools/open-files.mjs",
       "inputSchema": { "type": "object", "additionalProperties": false, "examples": [{}] },
       "purpose": "Read the workspace's open Office file tabs.",
-      "metadata": { "title": "Get open Office files", "search": { "keywords": "office file tabs active open", "queries": ["What files do I have open?"] } }
+      "metadata": { "title": "Get open Office files", "search": { "keywords": "office file tabs active open list editor viewer current", "queries": ["Which Office file tabs do I have open?", "List open file tabs in the Office workspace.", "Which Office file tab is active?"] } }
     },
     {
       "name": "files_view",
@@ -1811,7 +1811,7 @@
         "examples": [{ "piece": "docs", "ref": "meeting-notes" }]
       },
       "purpose": "Open a selected file in the connected Office view.",
-      "metadata": { "title": "View an Office file", "search": { "keywords": "office file open view show tab", "queries": ["Open the file on screen."] } }
+      "metadata": { "title": "View an Office file", "search": { "keywords": "office file open view show tab navigate display editor", "queries": ["Open a specific Office file on screen.", "Show this workspace file in its Office editor.", "Navigate the Office view to this file reference."] } }
     }
   ]
 }
