@@ -100,10 +100,17 @@ function remainingAlignment(alignment: Partial<Alignment> = {}) {
   };
 }
 
+/** The borders the grid does not draw: all of them for a grid imported before it showed any. */
+function remainingBorder(border: Style['border'] | undefined, gridHasBorders: boolean) {
+  if (!gridHasBorders) return border ?? {};
+  const { top: _top, right: _right, bottom: _bottom, left: _left, ...rest } = border ?? {};
+  return rest;
+}
+
 /** Keep the properties the grid cannot represent, including on copies without a template. */
-export function remainingStyle(source: Partial<Style>): Partial<Style> {
+export function remainingStyle(source: Partial<Style>, gridHasBorders = true): Partial<Style> {
   const { numFmt: _numFmt, font, alignment, fill, border, ...rest } = source;
-  const { top: _top, right: _right, bottom: _bottom, left: _left, ...nextBorder } = border ?? {};
+  const nextBorder = remainingBorder(border as Style['border'] | undefined, gridHasBorders);
   const nextFont = remainingFont(font);
   const nextAlignment = remainingAlignment(alignment);
   return {

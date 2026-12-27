@@ -125,7 +125,7 @@ export function importStyles(grid: Grid, workbook: Workbook, remainingBytes: num
     if (remainingBytes < 0) return false;
   }
   grid.styles = Object.fromEntries(styles.entries.map((style, index) => ['xlsx-' + index, style]));
-  grid.custom = { ...grid.custom, xlsxLayout: 1, xlsxResidual: residual.entries };
+  grid.custom = { ...grid.custom, xlsxLayout: 1, xlsxBorders: true, xlsxResidual: residual.entries };
   return true;
 }
 
@@ -137,7 +137,7 @@ function readOrigin(custom: unknown): Origin | undefined {
 function styleAtOrigin(grid: Grid, sheet: Worksheet, [row, column, residualId]: Origin) {
   checkCoordinates(row, column);
   const original = sheet.findCell(row + 1, column + 1);
-  if (original) return remainingStyle(original.style);
+  if (original) return remainingStyle(original.style, grid.custom?.xlsxBorders === true);
   return (grid.custom?.xlsxResidual as Array<Partial<Style>> | undefined)?.[residualId] ?? {};
 }
 
