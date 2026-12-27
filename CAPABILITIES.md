@@ -8,6 +8,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Show tool audit activity and resolve person and tool names | `@jini-ai/ui` | Use `ActivityTable` and `createToolGapActivityReader` with the existing scoped audit reader and `@jini-ai/ui/styles/activity-table.css`. |
 | Show folders and file types in a grid | `@jini-ai/ui` | Use `FolderTile`, `FileTile`, or `FileTileIcon` for an AssetGrid thumbnail, with `@jini-ai/ui/styles/file-tiles.css`. |
 | Recover a browser tab after a deployment removes a lazy chunk | `@jini-ai/core/stale-chunk`, `@jini-ai/ui` | Classify dynamic-import errors with `isStaleChunkError` and call `reloadCurrentTab` when the person confirms; nothing reloads the tab by itself. `KitErrorBoundary` shows the Reload action for these errors. Admin page and tab bindings opt in automatically. For standalone React loaders, use `recoverableLazy` from `@jini-ai/ui-kit/react`. |
 | Warn that an open tab runs older code than its server (version skew after a deploy) | `@jini-ai/ui/build-identity` with `@jini-ai/http-kit/build-identity` | Serve an opaque build string with `buildIdentityRoute` or `defineBuildIdentityRoute` and mount `StaleBuildNotice`. It offers Reload and Dismiss and never reloads by itself. Search for stale tab, outdated client, new version available. |

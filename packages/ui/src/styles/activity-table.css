@@ -1,0 +1,45 @@
+.jini-activity {
+  color: var(--jini-text);
+  background: var(--jini-bg);
+}
+
+.jini-activity__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--jini-space-2);
+}
+
+.jini-activity__header button {
+  padding: var(--jini-space-2) var(--jini-space-3);
+  border: 1px solid var(--jini-border);
+  border-radius: var(--jini-radius-sm);
+  background: var(--jini-surface);
+  color: var(--jini-text);
+  font: inherit;
+}
+
+.jini-activity__header button:focus-visible {
+  outline: 2px solid var(--jini-primary);
+  outline-offset: 2px;
+}
+
+.jini-activity__table {
+  overflow-x: auto;
+}
+
+.jini-activity table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.jini-activity :is(th, td) {
+  padding: var(--jini-space-2) var(--jini-space-3);
+  text-align: start;
+  border-block-end: 1px solid var(--jini-border);
+}
+
+.jini-activity th {
+  background: var(--jini-surface);
+}
