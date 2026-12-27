@@ -30,7 +30,7 @@ describe('a failure on the page', () => {
     expect(screen.getByText('Still happening: the latest one failed.')).toBeDefined();
     expect(screen.getByText('disk full')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Copy details' })).toBeDefined();
-    expect(screen.queryByRole('link', { name: /Report a problem/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Preview .* report/ })).toBeNull();
   });
 
   it('says it has recovered and that nothing says why, and fills a report for the target', async () => {
@@ -40,7 +40,9 @@ describe('a failure on the page', () => {
     await openRow();
     expect(screen.getByText('Not happening now: one succeeded after the last failure.')).toBeDefined();
     expect(screen.getByText('Nothing recorded says why it failed.')).toBeDefined();
-    const link = screen.getByRole('link', { name: 'Report a problem' });
+    expect(screen.queryByRole('link', { name: 'Open email draft' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview email report' }));
+    const link = screen.getByRole('link', { name: 'Open email draft' });
     expect(link.getAttribute('href')).toMatch(/^mailto:help@example\.com\?subject=Failing%3A%20%2Fsave&body=/);
   });
 
@@ -110,8 +112,17 @@ describe('an opened error', () => {
     await screen.findByText('Copied');
     expect(copied[0]).toContain('Version: 2.1\nTimes: 3\nFirst seen: 1970-01-01T00:00:01.000Z');
     expect(copied[0]).toContain('at load');
-    expect(screen.getByRole('link', { name: 'Report a problem' }).getAttribute('href'))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview email report' }));
+    const preview = screen.getByRole('region', { name: 'Preview email report' });
+    const href = screen.getByRole<HTMLAnchorElement>('link', { name: 'Open email draft' }).href;
+    const draft = new URL(href);
+    expect(preview.querySelector('pre')?.textContent).toBe(
+      `${draft.searchParams.get('subject')}\n\n${draft.searchParams.get('body')}`,
+    );
+    expect(href)
       .toMatch(/^mailto:help@example\.com\?subject=Error%3A%20TypeError&body=/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('link', { name: 'Open email draft' })).toBeNull();
   });
 });
 
