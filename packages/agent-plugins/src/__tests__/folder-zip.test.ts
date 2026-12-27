@@ -126,3 +126,37 @@ test("the exact entry cap is accepted", async () => {
   const { view, bytes } = await archive({ files: Array(FOLDER_MAX_FILES).fill(picked({ name: "a" })), maxBytes: 1000000 });
   assert.equal(view.getUint16(bytes.length - 14, true), FOLDER_MAX_FILES);
 });
+
+test.each([10_000, 65_535])("a host cap of %i files is recorded in both end record counts", async (count) => {
+  const files = Array.from({ length: count }, (_, i) => picked({ name: `f${i}.txt` }));
+  const zip = await zipFolderFiles({ files, maxBytes: 10_000_000 }, { maxFiles: count });
+  const bytes = await zip.arrayBuffer();
+  const view = new DataView(bytes);
+  const end = bytes.byteLength - 22;
+  assert.equal(view.getUint32(end, true), 0x06054b50);
+  assert.equal(view.getUint16(end + 8, true), count);
+  assert.equal(view.getUint16(end + 10, true), count);
+  const centralOffset = view.getUint32(end + 16, true);
+  assert.equal(view.getUint32(centralOffset, true), 0x02014b50);
+  assert.equal(centralOffset + view.getUint32(end + 12, true), end);
+});
+
+test.each([
+  { requested: 10_000, applied: 10_000 },
+  { requested: 100_000, applied: 65_535 },
+])("refuses the next file above the applied cap of $applied", async ({ requested, applied }) => {
+  const file = picked({ name: "a" });
+  file.arrayBuffer = async () => { throw new Error("must not read"); };
+  const files = Array<File>(applied + 1).fill(file);
+  await assert.rejects(() => zipFolderFiles({ files, maxBytes: 10_000_000 }, { maxFiles: requested }),
+    new FolderZipError("too-many", `More than ${applied} files.`));
+});
+
+test("a folder whose raw size already exceeds the central directory offset limit is refused before reading", async () => {
+  const file = picked({ name: "a" });
+  // Model the metadata of a large selected file without allocating its payload.
+  Object.defineProperty(file, "size", { value: 2 ** 32 });
+  file.arrayBuffer = async () => { throw new Error("must not read"); };
+  await assert.rejects(() => zipFolderFiles({ files: [file], maxBytes: 2 ** 33 }),
+    new FolderZipError("too-large", "ZIP central directory offset exceeds the non-ZIP64 limit."));
+});
