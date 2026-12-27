@@ -6,6 +6,7 @@ import { validateThemeCss } from '../css.js';
 import { asRecord, readManifest, type ThemeFont } from '../manifest.js';
 import { imageMimeType, readBackdrop, type ThemeBackdrop } from '../images.js';
 import { checkThemePackage, exportPackage, toBase64, type CheckedPackage, type ExportedTheme, type LookOptions } from '../package.js';
+import { applyTokenPatch } from './token-overrides.js';
 import { decodeFonts, decodeImages, readFonts, readImages } from './font-data.js';
 import { appearanceState, awaitThemeReads, effectiveOverrides, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
   type AppearanceStore, type StoreContext, type Stored } from './storage.js';
@@ -61,6 +62,8 @@ function migrateModeAction({ mode }: Input): Change {
 }
 
 function patchSettings(stored: Stored, input: Input, context: StoreContext): void {
+  // The mode in a token patch identifies a layer and does not change the display mode.
+  if ('themeId' in input || 'tokens' in input) return applyTokenPatch(stored, input, context);
   const { theme, mode } = input;
   if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown theme. Use appearance.get to list them.', 'theme-not-found');
   if (mode !== undefined) chooseMode(stored, mode);
@@ -335,6 +338,7 @@ function removeAction(context: StoreContext, input: Input): Change {
     const restore = await deleteThemeFiles(context.store, removed);
     stored.imported.splice(index, 1);
     stored.overrides.delete(removed.id);
+    delete stored.tokenOverrides[removed.id];
     // Back to what it was layered on. A theme is only read while its base exists.
     if (stored.theme === removed.id) stored.theme = removed.base;
     return restore;

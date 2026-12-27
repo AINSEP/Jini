@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { createAppearance, createAppearanceFileStore, createAppearanceToolRegistrations } from '../server/index.js';
+import { effectiveTokens } from '../package.js';
 import { css, fontBytes, memoryStore, themeOptions, uploadWithFont } from './fixtures.js';
 
 it.each(themeOptions.themes)('exports and reimports bundled $id', async (theme) => {
@@ -263,4 +264,38 @@ it('applies the host theme limit and unique names to new imports only', async ()
   await expect(appearance.importTheme({ name: 'ocean', css })).rejects.toMatchObject({ code: 'theme-name-taken' });
   await appearance.importTheme({ name: 'Forest', css });
   await expect(appearance.importTheme({ name: 'Sand', css })).rejects.toMatchObject({ code: 'theme-limit' });
+});
+
+it('merges token patches per theme and scheme, survives restart and clears saved values', async () => {
+  const store = memoryStore();
+  const first = createAppearance(store, themeOptions);
+  await first.set({ themeId: 'glide', mode: 'light', tokens: { '--highlight': '#abcdef', '--shell-opacity': '0.4' } });
+  await first.set({ themeId: 'glide', mode: 'dark', tokens: { '--shell-opacity': '0.8' } });
+  await first.set({ themeId: 'mono', mode: 'light', tokens: { '--shell-opacity': '0.6' } });
+  const service = createAppearance(store, themeOptions);
+  await expect(service.set({ themeId: 'glide', mode: 'light', tokens: { '--highlight': null } })).resolves.toMatchObject({
+    theme: 'glide', mode: 'system', tokenOverrides: {
+      glide: { light: { '--shell-opacity': '0.4' }, dark: { '--shell-opacity': '0.8' } },
+      mono: { light: { '--shell-opacity': '0.6' } },
+    },
+  });
+  expect((await service.get()).tokenOverrides?.glide?.light).toEqual({ '--shell-opacity': '0.4' });
+  const { css } = await service.exportActive();
+  expect(effectiveTokens([css], 'light').get('--shell-opacity')).toBe('0.4');
+  expect(effectiveTokens([css], 'dark').get('--shell-opacity')).toBe('0.8');
+  await service.set({ themeId: 'glide', tokens: null });
+  const remaining = (await service.get()).tokenOverrides;
+  expect(Object.keys(remaining ?? {})).toEqual(['mono']);
+  expect(remaining?.mono?.light).toEqual({ '--shell-opacity': '0.6' });
+});
+
+it.each([
+  { '--jini-reserved': 'red' },
+  { '--highlight': 'red; --fg: black' },
+  { '--highlight': 'url(https://example.org/image.png)' },
+])('rejects invalid token patches without persisting them', async tokens => {
+  const store = memoryStore();
+  const service = createAppearance(store, themeOptions);
+  await expect(service.set({ themeId: 'glide', mode: 'dark', tokens })).rejects.toMatchObject({ code: 'css-invalid' });
+  expect(store.data.size).toBe(0);
 });
