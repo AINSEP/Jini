@@ -124,6 +124,16 @@ describe('saved grid conversion', () => {
     expect(sheet.getCell('A1').style).toMatchObject({ font: { color: { theme: 4 } }, border: { bottom: { style: 'thin' } } });
   });
 
+  it.each([[0, 0], [1, 2], [2, 2]])('converts legacy visibility %s to %s using the original worksheet', (hidden, expected) => {
+    const original = new ExcelJS.Workbook();
+    original.addWorksheet('Budget', { state: 'veryHidden' });
+    const input = saved();
+    Object.assign(input.sheets['sheet-0'], { name: 'Costs', hidden });
+    const grid = convert(input, original);
+    expect(JSON.parse(grid).sheets['sheet-0'].hidden).toBe(expected);
+    expect(convertSavedGrid({ grid, keys }, { original })).toBe(grid);
+  });
+
   it('finds a tab renamed before conversion by its first-import id', async () => {
     const source = new ExcelJS.Workbook();
     await source.xlsx.load((await originalFile()).slice().buffer);

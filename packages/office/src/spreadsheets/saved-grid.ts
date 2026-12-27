@@ -21,6 +21,7 @@ export interface OriginalWorkbook {
 }
 interface OriginalSheet {
   readonly name: string;
+  readonly state?: 'visible' | 'hidden' | 'veryHidden';
   findCell(row: number, column: number): { readonly style: Partial<Style> } | undefined;
 }
 
@@ -119,11 +120,20 @@ function convertTab(tab: Tab, conversion: Omit<Conversion, 'where'>) {
   return converted;
 }
 
-function convertCells(grid: Partial<IWorkbookData>, key: string, original: OriginalWorkbook | undefined) {
+function recoverVisibility(tab: Tab, sheet: OriginalSheet | undefined) {
+  // Earlier adapters represented both XLSX hiding levels with the single flag 1.
+  if (tab.hidden === 1 && sheet?.state === 'veryHidden') tab.hidden = 2;
+}
+
+function convertCells(grid: Partial<IWorkbookData>, key: string, original: OriginalWorkbook | undefined, legacyLayout: boolean) {
   const residual = residualTable();
   let converted = false;
   for (const [id, tab] of Object.entries(grid.sheets ?? {})) {
-    converted = convertTab(tab, { key, residual, sheet: originalSheet(original, id, tab) }) || converted;
+    const sheet = originalSheet(original, id, tab);
+    const changed = convertTab(tab, { key, residual, sheet });
+    // Recognized host metadata identifies a legacy grid, where the template can recover the missing state.
+    if (legacyLayout || changed) recoverVisibility(tab, sheet);
+    converted = changed || converted;
   }
   return converted ? residual.entries : undefined;
 }
@@ -141,7 +151,8 @@ function convertFlags(custom: Custom, keys: SavedGridKeys) {
 function convertWorkbook(grid: Partial<IWorkbookData>, keys: SavedGridKeys, original: OriginalWorkbook | undefined) {
   const custom: Custom = { ...grid.custom };
   const layout = convertFlags(custom, keys);
-  const residual = convertCells(grid, keys.origin, original) ?? (layout ? [{}] : undefined);
+  const legacy = layout || keys.stylesOmitted !== 'xlsxStylesOmitted' && custom.xlsxStylesOmitted === true;
+  const residual = convertCells(grid, keys.origin, original, legacy) ?? (layout ? [{}] : undefined);
   if (residual) {
     if (Object.hasOwn(custom, 'xlsxResidual')) unexpected('xlsxResidual', 'on the workbook', 'no Jini style list in a grid that still has host keys');
     custom.xlsxResidual = residual;
