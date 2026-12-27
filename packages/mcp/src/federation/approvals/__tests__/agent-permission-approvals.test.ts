@@ -33,6 +33,10 @@ it('allows ordinary unattended calls and refuses actions that would need a card'
     await expect(check({ ...call, toolName })).resolves.toMatchObject({ approved: false });
   }
   await expect(check({ ...call, toolName: 'click', browserOrigin: null })).resolves.toMatchObject({ approved: false });
+  await expect(check({ ...call, toolName: 'click', browserOrigin: null,
+    browserAction: { readOnly: false, actionHints: ['Open details'] } })).resolves.toEqual({ approved: true });
+  await expect(check({ ...call, toolName: 'click', browserOrigin: null,
+    browserAction: { readOnly: false, actionHints: ['Delete item'] } })).resolves.toMatchObject({ approved: false });
   expect(ask).not.toHaveBeenCalled();
   expect(contextFor).not.toHaveBeenCalled();
 });
