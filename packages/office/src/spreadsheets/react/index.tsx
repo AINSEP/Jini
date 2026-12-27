@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { ChromeItem } from '../../chrome/menu.js';
-import { IconButton, MenuRow, type ChromeMenuSpec } from '../../chrome/rows.js';
+import { IconButton, MenuRow, ToolRow, type ChromeMenuSpec, type ToolItem } from '../../chrome/rows.js';
 import { OfficeError } from '../../core/errors.js';
 import type { SheetGridCommand } from '../univer.js';
 import { sheetMenuCopy } from './copy.js';
@@ -97,6 +97,22 @@ function Glyph({ path }: { path: string }) {
   </svg>;
 }
 
+const quickTools = [
+  ['undo', 'Undo', 'M10 6 4 12l6 6M4 12h11a4 4 0 0 1 4 4v2'],
+  ['redo', 'Redo', 'm14 6 6 6-6 6m6-6H9a4 4 0 0 0-4 4v2'],
+  null,
+  ['filter', 'Filter', 'M3 5h18l-7 8v5l-4 2v-7z'],
+  ['find-replace', 'Find and replace', 'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0z'],
+] as const;
+
+function sheetTools(run: NonNullable<SheetChrome['run']>, t: (message: string) => string,
+  attempt: (work: () => unknown) => void): ToolItem[] {
+  return quickTools.map(entry => entry ? {
+    key: entry[0],
+    node: <IconButton label={t(entry[1])} onClick={() => attempt(() => run(entry[0]))}><Glyph path={entry[2]} /></IconButton>,
+  } : { key: 'separator', separator: true });
+}
+
 /** The sheet's menu row: File, Edit and Insert, the save status, then undo, file details and host buttons. */
 export function SheetMenuRow({ chrome, locale, t = message => sheetMenuCopy(locale, message), children }: SheetMenuRowProps) {
   const [failure, setFailure] = useState<string>();
@@ -120,6 +136,7 @@ export function SheetMenuRow({ chrome, locale, t = message => sheetMenuCopy(loca
     </IconButton>}
     {children}
   </MenuRow>
+  {chrome.run && <ToolRow label={t('Spreadsheet tools')} moreLabel={t('More tools')} items={sheetTools(chrome.run, t, attempt)} />}
   {failure && <p role="alert">{failure}</p>}
   </>;
 }

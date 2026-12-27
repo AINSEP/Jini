@@ -3771,6 +3771,8 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/office/spreadsheets/sqlite` | `createWorkbookSqliteAnalysis` | node | `better-sqlite3` |
 | `@jini-ai/office/spreadsheets/tools` | `buildSpreadsheetTools`, `registerSpreadsheetTools`, `editorAddress`, `sheetName`, `a1Range`, `chartInput`, `rangeInput`, `sheetPatchSchema`, `sheetRequest`, `spreadsheetToolDescription`, `SpreadsheetCaller`, `SpreadsheetToolHost`, `SpreadsheetTool` | universal | unscanned |
 | `@jini-ai/office/spreadsheets/univer-calc` | `calculateWorkbook` | node | unscanned |
+| `@jini-ai/office/editor-toolbar` | `ToolRow`, `ToolItem`, `ToolRowProps`, `IconButton`, `MenuRow`, `ChromeMenuSpec` | browser | — |
+| `@jini-ai/office/editor-toolbar.css` | stylesheet | browser | — |
 | `@jini-ai/office/spreadsheets/react` | `mountSheetMenuRow`, `sheetMenuCopy`, `SheetMenuRow`, `SheetChartStyle`, `SheetChrome`, `SheetMenuRowProps` | browser | unscanned |
 | `@jini-ai/office/spreadsheets/univer` | `mountSheetGrid`, `SheetGridCommand` | browser | unscanned |
 | `@jini-ai/office/spreadsheets/xlsx` | `createNodeSheetCodec`, `encodeWorkbook`, `WorkbookFileProcessor` | node | unscanned |

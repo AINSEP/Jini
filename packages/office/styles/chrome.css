@@ -7,7 +7,7 @@
 }
 .jini-office-chrome-toolbar {
   display: flex; flex-wrap: nowrap; align-items: center; height: 40px; padding: 0 8px; min-width: 0;
-  background: var(--jini-bg, Canvas); border-bottom: 1px solid var(--jini-border, color-mix(in srgb, CanvasText 14%, transparent));
+  background: color-mix(in srgb, var(--jini-accent-soft), var(--jini-bg)); border-bottom: 1px solid var(--jini-border);
 }
 .jini-office-chrome-spacer { flex: 1; }
 .jini-office-chrome-status { color: var(--jini-muted, GrayText); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; padding: 0 6px; }

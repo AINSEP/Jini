@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useToolbarFocus } from './roving.hooks.js';
 import { visibleCount } from './fit.js';
 import { ChromeMenu, type ChromeItem } from './menu.js';
 
@@ -23,25 +24,18 @@ export function MenuRow({ menus, status, children, label, backLabel }: {
 
 export type ToolItem = { key: string; node?: ReactNode; separator?: boolean };
 
-const moreWidth = 40;
-
-function arrows(event: KeyboardEvent<HTMLDivElement>) {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-  const view = event.currentTarget.ownerDocument.defaultView!;
-  if (!(event.target instanceof view.HTMLButtonElement) || event.target.closest('[data-menu-panel]')) return;
-  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
-    .filter(button => !button.closest('[data-menu-panel]'));
-  const at = buttons.indexOf(event.target);
-  if (at < 0) return;
-  const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
-    : (at + (event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length;
-  event.preventDefault();
-  buttons[next]!.focus();
+export interface ToolRowProps {
+  items: readonly ToolItem[];
+  label: string;
+  moreLabel: string;
+  moreIcon?: ReactNode;
 }
 
+const moreWidth = 40;
+
 /** A toolbar that never wraps. Tools that do not fit move, from the right, into "More tools". */
-export function ToolRow({ items, label, moreLabel, moreIcon = '⋯' }: { items: readonly ToolItem[]; label: string; moreLabel: string; moreIcon?: ReactNode }) {
-  const row = useRef<HTMLDivElement>(null);
+export function ToolRow({ items, label, moreLabel, moreIcon = '⋯' }: ToolRowProps) {
+  const { row, onFocus, onKeyDown } = useToolbarFocus();
   // A tool in "More tools" is not in the row to be measured, so each width is remembered.
   const widths = useRef(new Map<string, number>());
   const [available, setAvailable] = useState(Number.POSITIVE_INFINITY);
@@ -68,11 +62,11 @@ export function ToolRow({ items, label, moreLabel, moreIcon = '⋯' }: { items: 
   });
   const shown = visibleCount(items.map(item => ({ width: widths.current.get(item.key) ?? 0, separator: item.separator ?? false })), available, moreWidth);
   const draw = (item: ToolItem) => item.separator
-    ? <span key={item.key} data-tool={item.key} className="jini-office-chrome-separator" role="separator" />
+    ? <span key={item.key} data-tool={item.key} className="jini-office-chrome-separator" role="separator" aria-orientation="vertical" />
     : <span key={item.key} data-tool={item.key} className="jini-office-chrome-tool">{item.node}</span>;
   const rest = items.slice(shown);
   while (rest[0]?.separator) rest.shift();
-  return <div ref={row} className="jini-office-chrome-toolbar" role="toolbar" aria-label={label} onKeyDown={arrows}>
+  return <div ref={row} className="jini-office-chrome-toolbar" role="toolbar" aria-label={label} onKeyDown={onKeyDown} onFocus={onFocus}>
     {items.slice(0, shown).map(draw)}
     {rest.length > 0 && <span className="jini-office-chrome-more"><ChromeMenu label={moreLabel} trigger={moreIcon}>
       <div className="jini-office-chrome-overflow">{rest.map(draw)}</div>
