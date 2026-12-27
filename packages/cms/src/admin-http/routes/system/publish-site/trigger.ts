@@ -6,7 +6,8 @@ export interface PublishTriggerDeps<TConfig, TSnapshot extends { status: string 
   plan(required: { config: TConfig }): { ok: true } | { ok: false; message: string };
   hasCustomDomain(required: { config: TConfig }): boolean;
   domainConfirmationText: string;
-  deploymentCheck(required: { principalId: string }): Promise<Record<string, unknown> | undefined>;
+  /** @deprecated Consent readiness is advisory. */
+  deploymentCheck?(required: { principalId: string }): Promise<Record<string, unknown> | undefined>;
   snapshot(required: Record<string, never>): TSnapshot;
   start(required: { config: TConfig; projectName: string; principalId: string; credentialId?: string }): TSnapshot;
   onBlocked(required: { principalId: string; reasonClass: 'config' | 'consent' | 'busy' }): void;
@@ -68,7 +69,7 @@ export function createPublishTriggerRoute<TConfig, TSnapshot extends { status: s
     handle: async ({ input, deps, context, authorize }) => {
       await authorizePublish({ authorize, permission: 'system.publish' });
       if (!context) throw new Error('publish-site route has no authenticated principal');
-      const checked = await checkPublishPreconditions({ deps, principalId: context.id, body: input.body });
+      const checked = await checkPublishPreconditions({ deps, body: input.body });
       if (!checked.ok) {
         deps.onBlocked({ principalId: context.id, reasonClass: checked.reasonClass });
         return ok({ value: routeReply({ status: checked.status, body: checked.body }) });
@@ -96,9 +97,9 @@ export function createPublishTriggerRoute<TConfig, TSnapshot extends { status: s
 }
 
 /** Everything that can refuse a publish before the shared run slot is touched, in the order the refusals apply. */
-async function checkPublishPreconditions<TConfig, TSnapshot extends { status: string }>({ deps, principalId, body }: {
-  deps: PublishTriggerDeps<TConfig, TSnapshot>; principalId: string; body: unknown;
-}): Promise<{ ok: true; parsed: Extract<ReturnType<typeof parsePublishRequestBody>, { ok: true }>; config: TConfig } | { ok: false; status: number; body: Record<string, unknown>; reasonClass: 'config' | 'consent' }> {
+async function checkPublishPreconditions<TConfig, TSnapshot extends { status: string }>({ deps, body }: {
+  deps: PublishTriggerDeps<TConfig, TSnapshot>; body: unknown;
+}): Promise<{ ok: true; parsed: Extract<ReturnType<typeof parsePublishRequestBody>, { ok: true }>; config: TConfig } | { ok: false; status: number; body: Record<string, unknown>; reasonClass: 'config' }> {
   const parsed = parsePublishRequestBody({ body });
   if (!parsed.ok) return { ok: false, status: 400, body: { error: parsed.error }, reasonClass: 'config' };
   // Fails fast, before flipping the shared run slot to "running" or touching the
@@ -110,8 +111,6 @@ async function checkPublishPreconditions<TConfig, TSnapshot extends { status: st
   const plan = deps.plan({ config: read.config });
   if (!plan.ok) return { ok: false, status: 400, body: { error: plan.message }, reasonClass: 'config' };
   if (deps.hasCustomDomain({ config: read.config })) return { ok: false, status: 409, body: { code: 'DOMAIN_CONFIRMATION_REQUIRED', error: deps.domainConfirmationText }, reasonClass: 'config' };
-  const consent = await deps.deploymentCheck({ principalId });
-  if (consent) return { ok: false, status: 409, body: consent, reasonClass: 'consent' };
   return { ok: true, parsed, config: read.config };
 }
 
@@ -126,8 +125,10 @@ export function registerPublishTriggerRoute<TConfig extends { target: string; cu
   plan(required: { registry: TRegistry; config: TConfig }): { ok: true } | { ok: false; message: string };
   start(required: { principal: { id: string }; parsed: { projectName: string; credentialId?: unknown }; config: TConfig }): TSnapshot;
   snapshot: () => TSnapshot;
-  siteConsent: { deploymentCheck(required: { principalId: string; permission: string }): Promise<Record<string, unknown> | null | undefined> } | undefined;
-  consentUnavailable: () => Record<string, unknown>;
+  /** @deprecated Existing host bindings may still supply this port. */
+  siteConsent?: { deploymentCheck(required: { principalId: string; permission: string }): Promise<Record<string, unknown> | null | undefined> } | undefined;
+  /** @deprecated Existing host bindings may still supply this port. */
+  consentUnavailable?: () => Record<string, unknown>;
   domainConfirmationText: string;
   onBlocked: (required: { principalId: string; reasonClass: "config" | "consent" | "busy" | "auth" }) => void;
   operation: string;
@@ -140,7 +141,6 @@ export function registerPublishTriggerRoute<TConfig extends { target: string; cu
     plan: ({ config: read }) => required.plan({ registry: read.registry, config: read.config }),
     hasCustomDomain: ({ config: read }) => Boolean(read.config.customDomain),
     domainConfirmationText: required.domainConfirmationText,
-    deploymentCheck: async ({ principalId }) => (required.siteConsent ? await required.siteConsent.deploymentCheck({ principalId, permission: "system.publish" }) : required.consentUnavailable()) ?? undefined,
     snapshot: required.snapshot,
     start: ({ config: read, projectName, principalId, credentialId }) => required.start({ principal: { id: principalId }, config: read.config, parsed: { projectName, ...(credentialId === undefined ? {} : { credentialId }) } }),
     onBlocked: required.onBlocked,
