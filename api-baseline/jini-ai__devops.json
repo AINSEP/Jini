@@ -97,7 +97,7 @@
    "SiteBackupCall": "interface:e709a1782c",
    "SiteBackupPlan": "type:02a1e37075",
    "SiteBackupPushInput": "interface:11c0b2a2d8",
-   "SiteBackupRepositoryPlanContent": "interface:c47d7bd442",
+   "SiteBackupRepositoryPlanContent": "interface:94f633d037",
    "SiteBackupRequestDeps": "interface:9ab90ba8d4",
    "SiteBackupToolDeps": "interface:798bf0b46c",
    "createSiteBackupService": "function:247c2d1fd1",
@@ -403,7 +403,7 @@
   "types": "./dist/backup/site/push-content.d.ts",
   "symbols": {
    "BackupPushResult": "interface:4c8c39e145",
-   "BackupUploadPlan": "interface:cfd816011d",
+   "BackupUploadPlan": "interface:46a7f22391",
    "commitBackupPlan": "function:4ed49b4c1c",
    "initialPushProgress": "function:6a6fd47dc2",
    "uploadBackupPlan": "function:b5e3c09546"
@@ -617,7 +617,7 @@
    "SiteBackupManifestInput": "interface:ea261760ee",
    "SiteBackupScope": "type:f6430b4f70",
    "SiteBackupSourceDeps": "interface:63b067085f",
-   "SiteBackupSources": "interface:f39c015328",
+   "SiteBackupSources": "interface:df485dfc1c",
    "SiteBackupWalkFileSystem": "interface:590197912d",
    "SitePluginPackageListing": "interface:88259f8c45",
    "SkippedSiteBackupFile": "interface:63501c971f",
@@ -627,7 +627,7 @@
    "collectSiteBackupFiles": "function:ec4ae503e2",
    "formatByteSize": "function:e838c8214c",
    "readPlannedFile": "function:f09d128bde",
-   "skipOversizedFiles": "function:f8ab314da7"
+   "skipOversizedFiles": "function:ba6494eb26"
   }
  },
  "./backup/site/static-copy": {
@@ -654,7 +654,8 @@
    "HtmlAncestor": "interface:7b2d0cb774",
    "SourceRange": "interface:ad563323e9",
    "downloadDocumentBase": "function:48d188f2d2",
-   "downloadForms": "function:6330245aeb"
+   "downloadForms": "function:533dad3259",
+   "withoutExportPrefix": "function:71f5566d65"
   }
  },
  "./backup/site/static-download-landing": {
@@ -931,7 +932,7 @@
    "DeployPublishInput": "interface:5c9ad8abb9",
    "DeployPublishOptions": "interface:e8b70b4bcb",
    "DeployPublishProgress": "interface:3548b9aaf7",
-   "DeployPublishResult": "interface:6973dce29b",
+   "DeployPublishResult": "interface:ac3b2f528a",
    "DeployPublishToolInput": "interface:49b59d13ab",
    "DeployRequest": "interface:ec4e9f4af3",
    "DeployTarget": "interface:4b53e78b1f",
@@ -1102,7 +1103,7 @@
    "PublishRunResult": "function:c7b395cdb6",
    "StaticSiteTab": "function:c77ad12d9c",
    "StaticSiteTabBinding": "interface:ee72a2eb02",
-   "StaticSiteTabProps": "interface:8ef8cc8560",
+   "StaticSiteTabProps": "interface:1a222620ca",
    "bindStaticSiteTab": "function:f9b0bcdead",
    "createStaticSiteTabProps": "function:c5f88501d5",
    "useDeploymentOverview": "function:b25f987ee9"
@@ -1152,12 +1153,12 @@
  "./deploy/react/hooks/use-publish-credentials.hooks": {
   "types": "./dist/deploy/react/hooks/use-publish-credentials.hooks.d.ts",
   "symbols": {
-   "PublishCredentialRowState": "interface:83852418f6",
-   "PublishCredentialsController": "interface:bfc95e69d8",
-   "RowFormState": "interface:fd2528290a",
+   "PublishCredentialRowState": "interface:011a9671e3",
+   "PublishCredentialsController": "interface:fc707fa516",
+   "RowFormState": "interface:3ce1ac5b85",
    "SelectionState": "interface:18a13b9e78",
    "bindPublishCredentials": "function:34c63c3cfd",
-   "usePublishCredentials": "function:742c170fda"
+   "usePublishCredentials": "function:d7fba0ceb3"
   }
  },
  "./deploy/react/hooks/use-static-export.hooks": {
@@ -1198,16 +1199,17 @@
    "PUBLISH_CREDENTIAL_ROW_LABEL": "variable:6dfd8934ad",
    "PublishCredentialSubmitFailure": "type:f3eacad132",
    "StaticPublishProjectNameCopy": "interface:2a339bcf9a",
-   "buildCredentialConnectionInput": "function:4c1fc6a8c3",
+   "buildCredentialConnectionInput": "function:7c82fa9ff4",
+   "buildCredentialConnectionUpdate": "function:7d1068e855",
    "buildStaticPublishConfig": "function:06ea900c38",
    "credentialFieldHandleId": "function:1303b2f71d",
-   "credentialFormReadyToSave": "function:5a834b0b81",
+   "credentialFormReadyToSave": "function:a4a8d83ebc",
    "credentialNoun": "function:382f80e716",
    "credentialStepSubtitle": "function:1cd494a579",
    "credentialVerifyStatusClass": "function:d041cca195",
    "credentialsForProvider": "function:1bab7450a8",
    "daemonStatusLabelKey": "function:b6079698a9",
-   "declaredFieldValues": "function:18703fa401",
+   "declaredFieldValues": "function:121d9b80fb",
    "defaultCredentialForProvider": "function:a8110f1b70",
    "deploymentEnvVarNoteKey": "function:a9e19be43b",
    "envVarStatusLabelKey": "function:843508e0d5",
@@ -1216,12 +1218,13 @@
    "fieldLabelParts": "function:119fb71c8c",
    "fieldNameHandleSegment": "function:866902900c",
    "isEnvVarRowUnsafe": "function:734f4582ca",
+   "isRemovableCredentialField": "function:9f7f5c6e03",
    "ownerPasswordLabelKey": "function:7ef2a49eb1",
    "productionGateLabelKey": "function:0fcaa98b1d",
    "publishConfigFieldHandleId": "function:8b2e96e8d9",
    "publishRunStatusLabelKey": "function:baf8a0404d",
    "publishTargetById": "function:8b4f0ad90c",
-   "requiredFieldsFilled": "function:c06f96b341",
+   "requiredFieldsFilled": "function:7031386d37",
    "runStatusTone": "function:c13279a119",
    "runtimeModeLabelKey": "function:c73f36206d",
    "staticPublishFormReadyForPreview": "function:4f4fac37fc",
@@ -1243,7 +1246,7 @@
   "symbols": {
    "StaticSiteTab": "function:c77ad12d9c",
    "StaticSiteTabBinding": "interface:ee72a2eb02",
-   "StaticSiteTabProps": "interface:8ef8cc8560",
+   "StaticSiteTabProps": "interface:1a222620ca",
    "bindStaticSiteTab": "function:f9b0bcdead",
    "createStaticSiteTabProps": "function:c5f88501d5"
   }
@@ -1362,8 +1365,8 @@
   "symbols": {
    "ExportEngine": "type:6fca04723b",
    "ExportRunCounts": "interface:9466f113a8",
-   "ExportRunReportLike": "interface:03b0e58108",
-   "ExportRunSnapshot": "interface:238355b361",
+   "ExportRunReportLike": "interface:33a4a6d966",
+   "ExportRunSnapshot": "interface:d9ab96cddb",
    "ExportRunStatus": "type:40a5c173f5",
    "ExportRunner": "interface:865f74cc58",
    "createExportRunner": "function:8a5b9725bb"
@@ -1472,7 +1475,7 @@
   "types": "./dist/deploy/site/publish-tool-deps.d.ts",
   "symbols": {
    "HostGatewayDeps": "type:ac8a2f32a9",
-   "StaticPublishToolDeps": "interface:b10e9ba891",
+   "StaticPublishToolDeps": "interface:003da69532",
    "optionalPublishPorts": "function:8e87831963"
   }
  },
@@ -1487,7 +1490,7 @@
   "symbols": {
    "ExportSiteBoundFn": "type:c415958c22",
    "ResolvedPublishCredential": "type:95a6f4e318",
-   "StaticPublishDeps": "interface:0dffff3812",
+   "StaticPublishDeps": "interface:fdf631369d",
    "StaticPublishFormDestinationPort": "type:5153e5ac8e",
    "StaticPublishInput": "interface:e37397f8be",
    "StaticPublishPlan": "type:26290dc67b",
@@ -1581,7 +1584,7 @@
    "ResolvedPublishCredentialSuccess": "type:0225615dbc",
    "StaticPublishConfig": "interface:9d86e0a6b1",
    "StaticPublishFormsWarning": "interface:fabd47b489",
-   "StaticPublishOutcome": "type:62cca639da",
+   "StaticPublishOutcome": "type:d019082dea",
    "StaticPublishTargetId": "type:da0f649d10"
   }
  },
@@ -1822,9 +1825,12 @@
  "./host-checks": {
   "types": "./dist/host-checks/index.d.ts",
   "symbols": {
+   "AllowedDuplicate": "type:4105376788",
    "CheckId": "type:42f8710dce",
    "CheckResult": "type:0c6f1bdb71",
    "DebtBaseOptions": "interface:1ce8172c09",
+   "DeclaredTool": "type:3ec54099e9",
+   "DuplicateReport": "type:5d74a2f3a3",
    "Finding": "type:ce0ad352df",
    "FindingBaseline": "interface:74a59a643d",
    "FindingRow": "interface:8a75b4229d",
@@ -1839,9 +1845,12 @@
    "debtAtBase": "function:9277b499bf",
    "exactRenames": "function:8602cd17f4",
    "extractComments": "function:60ebe7065e",
+   "findDuplicateTools": "function:ccebfcf075",
    "findingBaseline": "function:dec7293541",
    "findingRows": "function:7987f005ff",
    "normalizeText": "function:8f02215cea",
+   "parseAllowedDuplicates": "function:1de3909f51",
+   "parseDeclaredTools": "function:e361b281f3",
    "parseFindingBaseline": "function:030e23ab4b",
    "parseHostProfile": "function:5e3ddfa3f2",
    "readFindingRows": "function:ac079ac082",
@@ -1849,7 +1858,8 @@
    "resolveTrustedDebtBase": "function:fdaafca56a",
    "runHostChecks": "function:391976b9c7",
    "scanGitRationale": "function:cdcf24f805",
-   "scanRationale": "function:6a4e7dd70f"
+   "scanRationale": "function:6a4e7dd70f",
+   "shippedToolIds": "variable:3458ba5822"
   }
  },
  "./host-checks/ast": {
@@ -2092,8 +2102,8 @@
  "./source-control/react/hooks/use-source-control-credentials.hooks": {
   "types": "./dist/source-control/react/hooks/use-source-control-credentials.hooks.d.ts",
   "symbols": {
-   "SourceControlCredentialRowState": "interface:dc92810d76",
-   "SourceControlCredentialsController": "interface:63f189a7d9",
+   "SourceControlCredentialRowState": "interface:79e5c520b2",
+   "SourceControlCredentialsController": "interface:5b80fecfd4",
    "useSourceControlCredentials": "function:88bc661b32"
   }
  },
@@ -2308,7 +2318,7 @@
    "ExportFetchPort": "type:6ef9c5e29c",
    "ExportOutputNotEmptyError": "class:738403f26f",
    "ExportPathError": "class:b441e19fd4",
-   "ExportReport": "interface:1a49d78914",
+   "ExportReport": "interface:0ba3f60acf",
    "ExportSiteArgs": "interface:2d83805662",
    "ExportSiteOptions": "interface:fe4485ba02",
    "ExportedAsset": "interface:13fd262a49",

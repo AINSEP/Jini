@@ -6,7 +6,8 @@ import { OfficeError } from '../core/errors.js';
 import type { SheetLimits } from './limits.js';
 import { bounds, readRange, unseenRows } from './ranges.js';
 import type { EditorTarget, WorkbookPort } from './repository.js';
-import type { SheetPatch } from './model.js';
+import { sheetChartStyles, type SheetPatch } from './model.js';
+import { describeFormatting, describeTab } from './formatting.js';
 import type { SheetEdit, SheetFormat } from './ports.js';
 import type { OfficeFile } from '../export.js';
 import { describeFeatures } from './features.js';
@@ -36,14 +37,16 @@ const edit = z.strictObject({
 });
 export const chartInput = z.strictObject({
   sheet: sheetName.optional(), range: a1Range, title: z.string().trim().min(1).max(120),
-  style: z.enum(['bar', 'line', 'area', 'pie']),
+  style: z.enum(sheetChartStyles),
 });
 export const rangeInput = z.strictObject({ sheet: sheetName.optional(), range: a1Range });
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/iu);
 const a1Cell = z.string().trim().regex(/^\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}$/iu).describe('One cell, such as B2.');
 const sheetRule = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('filter') }),
+  z.strictObject({ type: z.literal('filter'), column: z.string().regex(/^[A-Z]{1,3}$/iu).optional()
+    .describe('A column of the filter whose values to choose.'), values: z.array(z.string().max(32_767)).optional()
+    .describe('The only values that column shows. Omit to show them all again.') }),
   z.strictObject({ type: z.literal('conditional'), operator: z.enum(['greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual',
     'equal', 'notEqual', 'between', 'containsText', 'notContainsText', 'beginsWith', 'endsWith']),
     value: z.union([z.string().min(1).max(1_000), z.number()]), maximum: z.number().optional(),
@@ -56,9 +59,16 @@ const sheetRule = z.discriminatedUnion('type', [
 ]);
 const cellStyle = z.strictObject({
   bold: z.boolean(), italic: z.boolean(), underline: z.boolean(), strikethrough: z.boolean(),
+  script: z.enum(['superscript', 'subscript', 'normal']),
   fontSize: z.number().min(6).max(96), fontFamily: z.string().trim().min(1).max(80), color: hexColor, background: hexColor,
   align: z.enum(['left', 'center', 'right']), verticalAlign: z.enum(['top', 'middle', 'bottom']), wrap: z.boolean(),
+  rotation: z.union([z.number().min(-90).max(90), z.literal('vertical')]).describe('Text angle in degrees counter-clockwise, or vertical.'),
 }).partial();
+const borders = z.strictObject({
+  sides: z.enum(['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'horizontal', 'vertical']),
+  style: z.enum(['none', 'thin', 'hair', 'dotted', 'dashed', 'double', 'medium', 'thick']).describe('none removes these borders.'),
+  color: hexColor.optional().describe('Black when omitted.'),
+});
 
 const nativeIndex = z.number().int().min(0);
 const nativeRange = z.strictObject({ startRow: nativeIndex, endRow: nativeIndex, startColumn: nativeIndex, endColumn: nativeIndex });
@@ -88,7 +98,10 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
   chartInput.extend({ op: z.literal('sheet.add_chart') }),
   z.strictObject({ op: z.literal('sheet.format'), sheet: sheetName.optional(),
     range: z.union([a1Range, z.string().regex(/^[A-Z]{1,3}:[A-Z]{1,3}$/iu), z.string().regex(/^[1-9][0-9]{0,6}:[1-9][0-9]{0,6}$/u)]),
-    format: z.enum(['currency', 'number', 'percent', 'date', 'general']).optional(),
+    format: z.enum(['currency', 'number', 'percent', 'date', 'general', 'custom']).optional(),
+    pattern: z.string().min(1).max(255).optional().describe('The number format pattern for format custom, such as 0.000 or #,##0 "kg".'),
+    decimals: z.number().int().min(0).max(30).optional().describe('Decimal places for a number, currency or percent format.'),
+    borders: borders.optional(),
     currency: z.enum(['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD']).optional(),
     style: cellStyle.optional(),
     merge: z.boolean().optional(),
@@ -100,8 +113,14 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
     hideRows: z.boolean().optional(),
     freeze: z.strictObject({ rows: z.number().int().min(0).max(1_000), columns: z.number().int().min(0).max(1_000) }).optional(),
   }),
-  z.strictObject({ op: z.literal('sheet.manage_sheet'), action: z.enum(['rename', 'delete', 'move']), sheet: sheetName.optional(),
-    name: sheetName.optional(), position: z.number().int().min(0).optional() }),
+  z.strictObject({ op: z.literal('sheet.manage_sheet'), action: z.enum(['rename', 'delete', 'move', 'duplicate', 'hide', 'show', 'color']),
+    sheet: sheetName.optional(), name: sheetName.optional(), position: z.number().int().min(0).optional(),
+    color: hexColor.optional().describe('The tab color. Omit with action color to remove it.') }),
+  chartInput.partial().extend({ op: z.literal('sheet.update_chart'), chart: z.number().int().min(1).describe('The chart number from sheet.read_range.') }),
+  rangeInput.extend({ op: z.literal('sheet.copy_range'), to: a1Cell.describe('The top-left cell of the destination.'),
+    toSheet: sheetName.optional(), move: z.boolean().optional().describe('Cut and paste instead of copying.'),
+    valuesOnly: z.boolean().optional().describe('Paste only the shown values, without formulas or formatting.') }),
+  rangeInput.extend({ op: z.literal('sheet.fill'), target: a1Range.describe('The whole filled range, including the source range.') }),
   z.strictObject({ op: z.literal('sheet.delete_rows'), sheet: sheetName.optional(),
     rows: z.string().regex(/^[1-9][0-9]{0,6}:[1-9][0-9]{0,6}$/u).describe('Whole rows, first to last, such as 2:5 or 3:3.') }),
   z.strictObject({ op: z.literal('sheet.delete_columns'), sheet: sheetName.optional(),
@@ -112,7 +131,9 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('sheet.insert_columns'), sheet: sheetName.optional(), column: z.string().regex(/^[A-Z]{1,3}$/iu)
     .describe('The column letters to insert next to.'), count: z.number().int().min(1).max(1_000).optional(), position: z.enum(['left', 'right']) }),
   rangeInput.extend({ op: z.literal('sheet.sort_range'), column: z.string().regex(/^[A-Z]{1,3}$/iu).describe('The column to sort by.'),
-    descending: z.boolean().optional(), header: z.boolean().optional().describe('Keep the first row of the range in place.') }),
+    descending: z.boolean().optional(), header: z.boolean().optional().describe('Keep the first row of the range in place.'),
+    thenBy: z.array(z.strictObject({ column: z.string().regex(/^[A-Z]{1,3}$/iu), descending: z.boolean().optional() })).optional()
+      .describe('Further columns that order rows equal in the earlier ones.') }),
   z.strictObject({ op: z.literal('sheet.replace'), sheet: sheetName.optional().describe('Omit to replace in every worksheet.'),
     find: z.string().min(1).max(1_000), replace: z.string().max(10_000), matchCase: z.boolean().optional(), wholeCell: z.boolean().optional() }),
   rangeInput.extend({ op: z.literal('sheet.add_rule'), rule: sheetRule }),
@@ -122,7 +143,8 @@ export const sheetPatchSchema = z.discriminatedUnion('op', [
     data: z.string().max(2_700_000).describe('A base64 data URL of a PNG, JPEG or GIF picture, 2 MB at most.'),
     width: z.number().int().min(10).max(4_000).optional(), height: z.number().int().min(10).max(4_000).optional() }),
   z.strictObject({ op: z.literal('sheet.remove_feature'), sheet: sheetName.optional(),
-    feature: z.enum(['filter', 'conditional', 'validation', 'table', 'link', 'note', 'comment', 'image']), range: a1Range.optional() }),
+    feature: z.enum(['filter', 'conditional', 'validation', 'table', 'link', 'note', 'comment', 'image', 'chart']), range: a1Range.optional(),
+    chart: z.number().int().min(1).optional().describe('With feature chart, the chart number from sheet.read_range.') }),
 ]);
 
 const id = z.uuid();
@@ -204,10 +226,27 @@ function define<S extends z.ZodType>(id: string, description: string, schema: S,
 
 /** The filters, rules, notes and pictures of one tab, so that an assistant can name what to change or remove. */
 function featureSummary(snapshot: Awaited<ReturnType<WorkbookPort['open']>>, sheet: string | undefined) {
+  const found = findTab(snapshot, sheet);
+  return found && describeFeatures(found.grid, found.id);
+}
+
+function findTab(snapshot: Awaited<ReturnType<WorkbookPort['open']>>, sheet: string | undefined) {
   if (!snapshot.workbook.grid) return undefined;
   const grid = workbookGrid(snapshot.workbook.grid);
   const id = grid.sheetOrder?.find(value => grid.sheets?.[value]?.name === (sheet ?? snapshot.workbook.worksheets[0]?.name));
-  return id === undefined ? undefined : describeFeatures(grid, id);
+  return id === undefined ? undefined : { grid, id };
+}
+
+/** The formatting of the tab, and of the cells in the range that was read. */
+function formattingSummary(snapshot: Awaited<ReturnType<WorkbookPort['open']>>, sheet: string | undefined, range: string | undefined) {
+  const found = findTab(snapshot, sheet);
+  if (!found) return { cells: [] };
+  return { ...describeTab(found.grid, found.id), ...(range && { cells: describeFormatting(found.grid, found.id, bounds(range)) }) };
+}
+
+function chartList({ charts, workbook }: Awaited<ReturnType<WorkbookPort['open']>>) {
+  if (!charts.length) return undefined;
+  return charts.map((chart, index) => ({ chart: index + 1, ...chart, sheet: chart.sheet ?? workbook.worksheets[0]?.name }));
 }
 
 function replyTarget({ id, node }: Resolved) {
@@ -224,9 +263,10 @@ function rangeReply(workbook: Awaited<ReturnType<WorkbookPort['open']>>, data: {
 }
 
 function defaults(op: SheetPatch['op'], selected: Resolved) {
-  if (op === 'sheet.add_sheet' || op === 'sheet.recalc' || op === 'sheet.replace') return {};
+  // A chart change keeps the chart's own tab and range unless the request names others.
+  if (op === 'sheet.add_sheet' || op === 'sheet.recalc' || op === 'sheet.replace' || op === 'sheet.update_chart') return {};
   if (['sheet.add_rows', 'sheet.manage_sheet', 'sheet.delete_rows', 'sheet.delete_columns', 'sheet.insert_rows', 'sheet.insert_columns',
-    'sheet.annotate', 'sheet.add_image', 'sheet.remove_feature'].includes(op)) return { sheet: selected.sheet };
+    'sheet.annotate', 'sheet.add_image', 'sheet.remove_feature', 'sheet.fill'].includes(op)) return { sheet: selected.sheet };
   return { range: selected.range, sheet: selected.sheet };
 }
 
@@ -270,11 +310,13 @@ function addRowsTool(host: SpreadsheetToolHost): SpreadsheetTool {
 
 // Removing anything the grid's add-ons keep is one tool, so that every removal asks a person.
 function removeFeatureTool(host: SpreadsheetToolHost): SpreadsheetTool {
-  return { ...editTool(host, 'sheet.remove_feature', 'Remove a filter, conditional format, validation rule, table, link, note, comment or picture.'),
+  return { ...editTool(host, 'sheet.remove_feature', 'Remove a chart, filter, conditional format, validation rule, table, link, note, comment or picture.'),
     risk: 'destructive', approvalTitle: 'Remove from spreadsheet', summarizeApproval: ({ input }) => {
-      const data = z.looseObject({ feature: z.string(), sheet: z.string().optional(), range: z.string().optional(), revision: z.number() }).parse(input);
-      return { summary: 'Remove this from the spreadsheet.', facts: [{ label: 'Remove', value: data.feature },
-        { label: 'Worksheet', value: data.sheet ?? 'Active worksheet' }, { label: 'Range', value: data.range ?? 'Selection or whole sheet' },
+      const data = z.looseObject({ feature: z.string(), sheet: z.string().optional(), range: z.string().optional(), chart: z.number().optional(),
+        revision: z.number() }).parse(input);
+      const where = data.feature === 'chart' ? [{ label: 'Chart number', value: String(data.chart ?? 'Not given') }]
+        : [{ label: 'Worksheet', value: data.sheet ?? 'Active worksheet' }, { label: 'Range', value: data.range ?? 'Selection or whole sheet' }];
+      return { summary: 'Remove this from the spreadsheet.', facts: [{ label: 'Remove', value: data.feature }, ...where,
         { label: 'Revision', value: String(data.revision) }] };
     } };
 }
@@ -318,13 +360,19 @@ function exportTool(host: SpreadsheetToolHost, exportFile: NonNullable<Spreadshe
 function sheetTabTools(host: SpreadsheetToolHost): SpreadsheetTool[] {
   const manage = sheetPatchSchema.options.find(option => option.shape.op.value === 'sheet.manage_sheet')! as z.ZodObject;
   return [
-    editTool(host, 'sheet.manage_sheet', 'Rename or reorder a worksheet tab.',
-      { fields: manage.omit({ op: true }).extend({ action: z.enum(['rename', 'move']) }) }),
+    editTool(host, 'sheet.manage_sheet', 'Rename, reorder, copy, hide, show or color a worksheet tab.',
+      { fields: manage.omit({ op: true }).extend({ action: z.enum(['rename', 'move', 'duplicate', 'hide', 'show', 'color']) }) }),
     { ...editTool(host, 'sheet.manage_sheet', 'Delete a worksheet tab.',
       { id: 'sheet.delete_sheet', fields: z.strictObject({ sheet: sheetName }), fixed: { action: 'delete' } }),
       risk: 'destructive', summarizeApproval: summarizeSheetDeletion },
   ];
 }
+
+const summarizeTrash: ToolApprovalFormatter = ({ input }) => {
+  const data = z.looseObject({ id: z.string().optional(), officeId: z.string().optional(), trashed: z.boolean(), revision: z.number() }).parse(input);
+  return { summary: data.trashed ? 'Move this spreadsheet to the trash.' : 'Restore this spreadsheet from the trash.',
+    facts: [{ label: 'Spreadsheet', value: data.officeId ?? data.id ?? 'Open in the editor' }, { label: 'Revision', value: String(data.revision) }] };
+};
 
 const summarizeSheetDeletion: ToolApprovalFormatter = ({ input }) => {
   const { sheet, revision } = z.looseObject({ sheet: sheetName, revision: z.number() }).parse(input);
@@ -390,7 +438,8 @@ function catalogTools(host: SpreadsheetToolHost) {
     tool('open', officeOnly),
     tool('rename', officeRevision.extend({ title })),
     tool('duplicate', officeRevision),
-    { ...tool('trash', officeRevision.extend({ trashed: z.boolean() }), 'delete'), approvalTitle: 'Move spreadsheet to trash' },
+    { ...tool('trash', officeRevision.extend({ trashed: z.boolean() }), 'delete'), approvalTitle: 'Move spreadsheet to trash',
+      summarizeApproval: summarizeTrash },
   ];
 }
 
@@ -398,13 +447,17 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
   return [
     ...libraryTools(host), ...catalogTools(host),
     define('sheet.read_range', 'Read a workbook revision and its cells in an A1 range.',
-      officeTarget.extend(rangeInput.partial().shape), async (data, caller) => {
+      officeTarget.extend(rangeInput.partial().shape).extend({
+        formatting: z.boolean().optional().describe('Also return cell styles, number formats, borders, sizes and tab settings.') }), async (data, caller) => {
         const selected = await host.resolve(data, caller);
         const snapshot = await host.workbooks.open(selected);
         const sheets = snapshot.workbook.worksheets.map(({ name, rows, columns }) => ({ name, rows, columns }));
         const extras = featureSummary(snapshot, data.sheet ?? selected.sheet);
-        return { ...replyTarget(selected), revision: snapshot.revision, sheets, ...rangeReply(snapshot, data, selected, host.sheetLimits),
-          ...(extras && { features: extras }) };
+        const reply = rangeReply(snapshot, data, selected, host.sheetLimits);
+        const charts = chartList(snapshot);
+        return { ...replyTarget(selected), revision: snapshot.revision, sheets, ...reply, ...(extras && { features: extras }),
+          ...(charts && { charts }),
+          ...(data.formatting && { formatting: formattingSummary(snapshot, data.sheet ?? selected.sheet, 'range' in reply ? reply.range : undefined) }) };
       }),
     define('sheet.undo', 'Undo the latest spreadsheet edit.', versioned, async (data, caller) => {
       const selected = await host.resolve(data, caller);
@@ -413,14 +466,17 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
     editTool(host, 'sheet.set_range', 'Write values and formulas to a range.'),
     addRowsTool(host),
     editTool(host, 'sheet.add_sheet', 'Add a named worksheet tab.'),
-    editTool(host, 'sheet.add_chart', 'Plot two adjacent columns as a chart.'),
-    editTool(host, 'sheet.format', 'Format, style, merge, size, hide or freeze cells, rows and columns.'),
+    editTool(host, 'sheet.add_chart', 'Plot adjacent columns as a chart: labels first, then one column per series.'),
+    editTool(host, 'sheet.update_chart', 'Change the type, title or data range of a chart.'),
+    editTool(host, 'sheet.copy_range', 'Copy or move a range of cells with their formulas and formatting.'),
+    editTool(host, 'sheet.fill', 'Extend a series or repeat cells, as dragging the fill handle does.'),
+    editTool(host, 'sheet.format', 'Format, style, border, merge, size, hide or freeze cells, rows and columns.'),
     ...sheetTabTools(host),
     ...deleteSpanTools(host),
     editTool(host, 'sheet.recalc', 'Recalculate workbook formulas.'),
     editTool(host, 'sheet.insert_rows', 'Insert empty rows above or below a row.'),
     editTool(host, 'sheet.insert_columns', 'Insert empty columns left or right of a column.'),
-    editTool(host, 'sheet.sort_range', 'Sort the rows of a range by one column.'),
+    editTool(host, 'sheet.sort_range', 'Sort the rows of a range by one or more columns.'),
     editTool(host, 'sheet.replace', 'Find and replace typed cell values.'),
     editTool(host, 'sheet.add_rule', 'Add a filter, conditional format, checkbox, drop-down or table to a range.'),
     editTool(host, 'sheet.annotate', 'Add a link, note or comment to a cell.'),
@@ -432,7 +488,8 @@ export function buildSpreadsheetTools(host: SpreadsheetToolHost): SpreadsheetToo
   ];
 }
 
-function registryDescription(tool: SpreadsheetTool) {
+/** The description an agent sees for a sheet tool, wherever it is registered. */
+export function spreadsheetToolDescription(tool: Pick<SpreadsheetTool, 'id' | 'description'>) {
   return frozenDescriptions[tool.id] ?? [
     tool.description,
     'Use when: Working with this spreadsheet operation in the current workspace.',
@@ -450,7 +507,7 @@ export function registerSpreadsheetTools(registry: ToolRegistry, host: Spreadshe
     // UI-only commands stay on the page transport and never enter agent discovery.
     if (tool.uiOnly) continue;
     registry.register({
-      descriptor: defineTool({ id: tool.id, purpose: tool.description, description: registryDescription(tool),
+      descriptor: defineTool({ id: tool.id, purpose: tool.description, description: spreadsheetToolDescription(tool),
         inputSchema: tool.inputSchema, readOnly: tool.risk === 'read',
         ...((tool.risk === 'destructive' || tool.risk === 'delete') && { requiresConfirmation: true, sideEffects: 'mutates-durable-state' as const,
           metadata: { title: tool.approvalTitle ?? 'Delete worksheet', actionVerb: 'Delete', approval: { class: 'delete' as const, confirmation: 'plan' as const } } }) }),

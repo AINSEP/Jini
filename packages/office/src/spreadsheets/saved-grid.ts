@@ -101,7 +101,8 @@ function convertCell(cell: ICellData, { key, sheet, residual, where }: Conversio
   const { [key]: _origin, ...rest } = custom;
   if (Object.hasOwn(rest, 'xlsx')) unexpected('xlsx', where, `only one of "xlsx" and "${key}"`);
   const style = sheet?.findCell(row + 1, column + 1)?.style;
-  cell.custom = { ...rest, xlsx: [row, column, residual.intern(style ? remainingStyle(style) : {})] };
+  // An earlier adapter's grid holds no borders, so the file's own stay with the cell.
+  cell.custom = { ...rest, xlsx: [row, column, residual.intern(style ? remainingStyle(style, false) : {})] };
   return true;
 }
 

@@ -398,3 +398,22 @@ test('draws the menu row with only the actions that can run, and says what an XL
   assert.equal(removed, 1);
   window.close();
 });
+
+test('passes every series of a chart to the host renderer, named by the header row', async () => {
+  const { window } = new JSDOM(fragment);
+  const root = window.document.querySelector('section');
+  const values = [['Name', 'Q1', 'Q2'], ['Cara', 3, 4], ['Ada', 10, null]];
+  const cells = values.flatMap((line, row) => line.map((value, column) => ({ row, column, value })));
+  const spreadsheet = { title: 'Scores', revision: 1, pending: 0, canUndo: false,
+    workbook: { format: 'xlsx', worksheets: [{ name: 'Data', rows: 3, columns: 3, cells }] },
+    charts: [{ title: 'Quarters', sheet: 'Data', range: 'A1:C3', style: 'stacked-bar' }] };
+  const calls = [];
+  const app = mountOfficeSpreadsheets({ root, invoke: async () => spreadsheet }, {
+    mountChart: ({ container: _container, ...input }) => { calls.push(input); return () => {}; },
+  });
+  await app.ready;
+  assert.deepEqual(calls, [{ style: 'stacked-bar', series: ['Q1', 'Q2'],
+    rows: [{ name: 'Cara', value: 3, values: [3, 4] }, { name: 'Ada', value: 10, values: [10, null] }] }]);
+  app.destroy();
+  window.close();
+});

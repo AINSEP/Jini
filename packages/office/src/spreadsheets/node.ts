@@ -4,6 +4,7 @@ import type { SheetCodec, SheetEdit } from './ports.js';
 import { encodeResult, exportCsv, readCsv, saveCsv } from './csv.js';
 import { exportXlsx, importXlsx, readXlsx, saveXlsx, type WorkbookFileProcessor } from './xlsx.js';
 import { numberFormats, workbookGrid } from './workbook.js';
+import { addXlsxCharts } from './xlsx-charts.js';
 import { worksheet } from './ranges.js';
 import type { WorkbookAdapters } from './repository.js';
 
@@ -47,6 +48,7 @@ export const encodeWorkbook = (processor: WorkbookFileProcessor): NonNullable<Wo
   ({ content, format, sheet, original }) =>
   codecOperation(async () => {
     if (format === 'csv') return { bytes: exportCsv(worksheet(content, sheet)), mime: 'text/csv' };
-    return { bytes: await exportXlsx(content.workbook.worksheets, processor.writeXlsx, original, numberFormats(content.workbook), workbookGrid(content.workbook.grid)),
+    const bytes = await exportXlsx(content.workbook.worksheets, processor.writeXlsx, original, numberFormats(content.workbook), workbookGrid(content.workbook.grid));
+    return { bytes: await addXlsxCharts(bytes, content.charts, content.workbook.worksheets),
       mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
   }, `Could not export the spreadsheet as ${format.toUpperCase()}.`, 'io-failed');

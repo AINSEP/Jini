@@ -1,22 +1,16 @@
 import { OfficeError } from '../core/errors.js';
+import { columnName } from './column-name.js';
 import { checkCoordinates } from './limits.js';
 import type { SheetCell } from './ports.js';
 import { workbookGrid } from './workbook.js';
+
+export { columnName };
 
 type MergeRange = { startRow: number; endRow: number; startColumn: number; endColumn: number };
 
 export function mergedRanges(grid: string | undefined, sheet: string): MergeRange[] {
   const tab = Object.values(workbookGrid(grid).sheets ?? {}).find(({ name }) => name === sheet);
   return tab?.mergeData ?? [];
-}
-
-/** The letters of a zero-based column: 0 is A, 26 is AA. */
-export function columnName(column: number) {
-  let letters = '';
-  for (let index = column + 1; index > 0; index = Math.floor((index - 1) / 26)) {
-    letters = String.fromCharCode(65 + ((index - 1) % 26)) + letters;
-  }
-  return letters;
 }
 
 const address = (row: number, column: number) => `${columnName(column)}${row + 1}`;

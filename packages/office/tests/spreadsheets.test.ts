@@ -245,7 +245,7 @@ describe('spreadsheet compatibility', () => {
       readOnly: false, requiresConfirmation: true, metadata: { approval: { class: 'delete', confirmation: 'plan' } },
     });
     expect(registered('sheet.manage_sheet').descriptor.requiresConfirmation).toBeUndefined();
-    expect(registered('sheet.manage_sheet').descriptor.inputSchema.properties.action.enum).toEqual(['rename', 'move']);
+    expect(registered('sheet.manage_sheet').descriptor.inputSchema.properties.action.enum).toEqual(['rename', 'move', 'duplicate', 'hide', 'show', 'color']);
   });
 
   it('exposes the frozen IDs and applies a saved edit to the active selection', async () => {
@@ -265,7 +265,7 @@ describe('spreadsheet compatibility', () => {
       'sheet.inspect', 'sheet.list', 'sheet.listLocal', 'sheet.manage_sheet', 'sheet.open', 'sheet.openLocal', 'sheet.query', 'sheet.read_range',
       'sheet.recalc', 'sheet.rename', 'sheet.saveResult', 'sheet.setRange', 'sheet.set_range', 'sheet.trash', 'sheet.undo',
       'sheet.add_image', 'sheet.add_rule', 'sheet.annotate', 'sheet.find', 'sheet.insert_columns', 'sheet.insert_rows', 'sheet.redo',
-      'sheet.remove_feature', 'sheet.replace', 'sheet.sort_range',
+      'sheet.remove_feature', 'sheet.replace', 'sheet.sort_range', 'sheet.copy_range', 'sheet.fill', 'sheet.update_chart',
     ].sort());
     const caller = { runId: 'spreadsheet-test', signal: new AbortController().signal };
     const edit = tools.find(tool => tool.id === 'sheet.set_range')!;

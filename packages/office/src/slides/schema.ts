@@ -102,6 +102,10 @@ export const deckRename = z.strictObject({ ...target, title: deckTitle });
 export const deckMoveSlide = z.strictObject({ ...target, ...slideId, direction: z.enum(['up', 'down']) });
 export const deckRemoveSlide = z.strictObject({ ...target, ...slideId });
 export const deckDuplicateSlide = z.strictObject({ ...target, ...slideId });
+export const deckCopy = z.strictObject({ ...target, title: deckTitle.optional() });
+export const deckFindText = z.strictObject({ id, find: z.string().min(1).max(500), matchCase: z.boolean().optional() });
+export const deckReplaceText = z.strictObject({ ...target, find: z.string().min(1).max(500), replace: z.string().max(6000),
+  matchCase: z.boolean().optional() });
 export const deckMoveTo = z.strictObject({ ...target, ...slideId, position: z.number().int().min(1) });
 export const deckSetStyle = z.strictObject({ ...target, style: deckStylePatch });
 export const deckPreview = z.strictObject({ ...target, ...slideId, draft: slideContent.optional() });
