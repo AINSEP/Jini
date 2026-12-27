@@ -44,8 +44,8 @@ it('exports display text with hidden rows, hidden columns and merged followers l
   try {
     univer.registerPlugin(UniverSheetsPlugin);
     univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookGrid(JSON.stringify({
-      sheetOrder: ['tab'], sheets: { tab: {
-        name: 'Data', rowCount: 10, columnCount: 10,
+      id: 'book', sheetOrder: ['tab'], sheets: { tab: {
+        id: 'tab', name: 'Data', rowCount: 10, columnCount: 10,
         rowData: { 1: { hd: 1 } }, columnData: { 1: { hd: 1 } },
         mergeData: [{ startRow: 0, startColumn: 2, endRow: 0, endColumn: 3 }],
         cellData: {
@@ -56,7 +56,7 @@ it('exports display text with hidden rows, hidden columns and merged followers l
       } },
     })));
     const worksheet = FUniver.newAPI(univer).getActiveWorkbook()!.getActiveSheet();
-    worksheet.getRange('C1').setValue('updated');
+    worksheet.getSheet().getCellMatrix().setValue(0, 2, { v: 'updated' });
     expect(new TextDecoder().decode(gridCsv(worksheet))).toBe("'=1,updated,\nTRUE,\"quoted, value\",' +2\n");
   } finally {
     univer.dispose();
