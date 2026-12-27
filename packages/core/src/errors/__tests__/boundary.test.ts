@@ -182,7 +182,7 @@ describe('runOperation contains broken telemetry', () => {
     const broken: ErrorReporter = { describe: boom, record: boom };
     const result = await runOperation({ deps: { reporter: broken }, ...base, work: async () => { throw new Error('secret canary-XYZ'); } });
     expect(failureOf(result).failure).toEqual({ kind: 'incident', status: 500, error: {
-      code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${UNAVAILABLE_ERROR_ID})`, requestId: UNAVAILABLE_ERROR_ID } });
+      code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action}`, requestId: UNAVAILABLE_ERROR_ID } });
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });

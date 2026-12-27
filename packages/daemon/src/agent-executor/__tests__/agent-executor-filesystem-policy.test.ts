@@ -396,7 +396,7 @@ function expectStagedClaudePolicy(h: PolicyFixture) {
   const settings = JSON.parse(args[args.indexOf('--settings') + 1]!);
   expect(settings.permissions.blockReadsOutsideWorkingDirectories).toBe(true);
   expectSandboxPaths(h, settings.sandbox.filesystem, env, runtimeScratch.canonical);
-  expect(buildOptions?.filesystemRuntimeTempBase).toBe(process.platform === 'win32' ? undefined : env.CLAUDE_CODE_TMPDIR);
+  expect(buildOptions?.filesystemRuntimeTempBase).toBe(env.CLAUDE_CODE_TMPDIR);
   expect(settings.sandbox.enabled).toBe(process.platform !== 'win32');
   expect(settings.sandbox.failIfUnavailable).toBe(process.platform !== 'win32');
   expect(settings.sandbox.allowUnsandboxedCommands).toBe(process.platform === 'win32');

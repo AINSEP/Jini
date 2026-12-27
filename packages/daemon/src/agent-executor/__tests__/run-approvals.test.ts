@@ -32,6 +32,13 @@ describe('per-run approvals', () => {
     expect(scoped.options.nativeDeleteApproval).toBe(deletes);
   });
 
+  it('keeps the executor port for a property passed as undefined', () => {
+    const approvals = { personalToolApproval: undefined, nativeDeleteApproval: undefined } as unknown as MutableRunInput['approvals'];
+    const scoped = scopeForRunApprovals({ scope: scopeFor({}), input: runInput(approvals), def });
+    expect(scoped.options.personalToolApproval).toBe(port);
+    expect(scoped.options.nativeDeleteApproval).toBe(deletes);
+  });
+
   it('drops both cards and the personal servers for an unattended run that can', () => {
     const scope = scopeFor({ cliIsolation: { strictMcp: true } });
     const input = runInput('unattended');

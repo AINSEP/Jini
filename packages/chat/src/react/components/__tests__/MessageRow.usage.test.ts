@@ -25,7 +25,7 @@ const call = (id: string, isError: boolean) => [
 ];
 const turn = (...events: ReturnType<typeof call>) => ({ id: 'm', role: 'assistant' as const, content: '', events });
 
-it('says how many tool calls failed, counting a retried failure', () => {
+it('says how many tool calls failed when a different target succeeded after them', () => {
   expect(toolErrorEndLabel({ label: 'Done', message: turn(...call('a', true), ...call('b', false)) }))
     .toEqual({ key: 'Finished with 1 tool error' });
   expect(toolErrorEndLabel({ label: 'Done', message: turn(...call('a', true), ...call('b', true), ...call('c', false)) }))

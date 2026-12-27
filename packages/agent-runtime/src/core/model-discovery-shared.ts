@@ -60,7 +60,13 @@ export function concreteModelOptions({ models = [], supportsConcreteModelSelecti
   // A host may publish a resolved default outside its visible catalog. Preserve its concrete ID.
   const hiddenDefaultId = missingResolvedDefaultId({ choices }, { resolution: defaultModelResolution });
   if (hiddenDefaultId) options.unshift({ id: hiddenDefaultId, label: hiddenDefaultId, identityKind: 'concrete' });
-  return options;
+  return distinctLabels(options);
+}
+/** Two models can be published under one name (a provider or context variant). Name each by its id too. O(rows). */
+function distinctLabels(options: RuntimeModelOption[]): RuntimeModelOption[] {
+  const uses = new Map<string, number>();
+  for (const { label } of options) uses.set(label, (uses.get(label) ?? 0) + 1);
+  return options.map(row => uses.get(row.label)! > 1 && row.label !== row.id ? { ...row, label: `${row.label} (${row.id})` } : row);
 }
 /**
  * The effort levels every picker offers, in display order. The owner's rule (2026-12-14): show the

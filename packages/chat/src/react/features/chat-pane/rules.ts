@@ -36,15 +36,17 @@ export function isSelectableAgent(agent: ChatPaneAgent): boolean {
   return !agent.retiredReason && !isRetiredAgentId({ id: agent.id }) && agent.available !== false;
 }
 
-/** A concrete custom model passes through when the agent accepts one; anything else must be on the picker list. */
+/** A saved alias names its resolved model. A concrete custom model passes through when the agent
+ * accepts one; anything else must be on the picker list. */
 function resolveRequestedModel({ agent, requested, fallback }: {
   agent: ChatPaneAgent;
   requested: string | undefined;
   fallback: string | undefined;
 }): string | undefined {
+  const model = agent.models?.find(row => row.id === requested)?.resolvedId ?? requested;
   const acceptsCustom = agent.supportsCustomModel && agent.supportsConcreteModelSelection !== false;
-  if (requested && acceptsCustom && isConcretePickerModel({ id: requested })) return requested;
-  return validatedOptionId(concreteModelOptions(agent), requested, fallback);
+  if (model && acceptsCustom && isConcretePickerModel({ id: model })) return model;
+  return validatedOptionId(concreteModelOptions(agent), model, fallback);
 }
 
 export function defaultChatPaneSelection({ agent }: { agent: ChatPaneAgent }): ChatPaneAgentSelection {

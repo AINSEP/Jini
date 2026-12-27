@@ -22,6 +22,18 @@ async function readStore({ api, kind, signal }: { api: SecurityApiPort; kind: Cr
 function rememberVerification({ verifications, row }: { verifications: Readonly<Record<string, AdminPublishCredentialVerification>>; row: CredentialSummary }, _optional = {}) {
   return row.lastVerification ? { verifications: { ...verifications, [`${row.kind}:${row.id}`]: row.lastVerification } } : {};
 }
+/** A remembered verdict describes one token; once that token is replaced the verdict is about nothing saved. */
+function forgetVerification({ verifications, row }: { verifications: Readonly<Record<string, AdminPublishCredentialVerification>>; row: Pick<CredentialSummary, 'kind' | 'id'> }, _optional = {}) {
+  const { [`${row.kind}:${row.id}`]: _stale, ...rest } = verifications;
+  return rest;
+}
+/** A token replaced elsewhere shows only as a changed hint on the next read. */
+function forgetReplaced({ verifications, before, after }: { verifications: Readonly<Record<string, AdminPublishCredentialVerification>>; before: readonly CredentialSummary[]; after: readonly CredentialSummary[] }, _optional = {}) {
+  return after.reduce((kept, row) => {
+    const hint = before.find(r => r.kind === row.kind && r.id === row.id)?.tokenHint;
+    return hint && (hint.last4 !== row.tokenHint?.last4 || hint.length !== row.tokenHint?.length) ? forgetVerification({ verifications: kept, row }) : kept;
+  }, verifications);
+}
 /** Store-level facts a snapshot carries; an absent fact keeps the previous value. */
 function storeFacts({ facts: { executionMode, projectKeysAvailable } }: { facts: Omit<CredentialStoreSnapshot, 'rows'> }, _optional = {}) {
   return { ...(executionMode ? { executionMode } : {}), ...(projectKeysAvailable !== undefined ? { projectKeysAvailable } : {}) };
@@ -56,7 +68,7 @@ function createCredentialLoader(
     // Independent stores retain their own successful results; one unavailable store cannot hide the rest.
     const kinds = ['publish', 'source-control', 'custom'] as const;
     const tasks = kinds.map(async kind => {
-      try { const { rows, ...facts } = await readStore({ api, kind, signal: store.signal }); if (isCurrent(ticket)) { const errors = { ...store.getSnapshot().errors }; delete errors[kind]; store.set({ patch: { rows: Object.freeze([...store.getSnapshot().rows.filter(r => r.kind !== kind), ...rows]), errors, ...storeFacts({ facts }) } }); } }
+      try { const { rows, ...facts } = await readStore({ api, kind, signal: store.signal }); if (isCurrent(ticket)) { const errors = { ...store.getSnapshot().errors }; delete errors[kind]; store.set({ patch: { rows: Object.freeze([...store.getSnapshot().rows.filter(r => r.kind !== kind), ...rows]), verifications: forgetReplaced({ verifications: store.getSnapshot().verifications, before: store.getSnapshot().rows, after: rows }), errors, ...storeFacts({ facts }) } }); } }
       catch { if (isCurrent(ticket)) store.set({ patch: { errors: { ...store.getSnapshot().errors, [kind]: 'Credential store unavailable' } } }); }
     });
     // The two catalogs load independently: one failing leaves the other shown.
@@ -141,7 +153,8 @@ export function createAccessTokensController({ api, permissions = [] }: { api: S
     return mutate({ failure: 'Unable to save credential', secrets: [draft.token, ...Object.values(draft.values)], run: async () => {
       const row = draft.id ? await target.update({ id: draft.id, patch }, { signal: store.signal }) : await target.create(withStorage({ draft, patch: patch as CredentialInput, available: state.projectKeysAvailable }), { signal: store.signal });
       // Clear accepted secrets before any later read can fail. A successful save must never leave a saved secret visible.
-      store.set({ patch: { draft: null, rows: Object.freeze([...store.getSnapshot().rows.filter(r => !(r.kind === row.kind && r.id === row.id)), row]), ...rememberVerification({ verifications: store.getSnapshot().verifications, row }) } });
+      const verifications = 'connection' in patch ? forgetVerification({ verifications: store.getSnapshot().verifications, row }) : store.getSnapshot().verifications;
+      store.set({ patch: { draft: null, rows: Object.freeze([...store.getSnapshot().rows.filter(r => !(r.kind === row.kind && r.id === row.id)), row]), verifications, ...rememberVerification({ verifications, row }) } });
     } });
   }
   return {

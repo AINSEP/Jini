@@ -76,6 +76,11 @@ function batchTarget(input: unknown): string | undefined {
   return members.length === 1 ? target : `${target} +${members.length - 1}`;
 }
 
+/** A string argument names a target unless it is JSON: a saved argument string can hold the whole call. */
+function stringTarget(input: string): string | undefined {
+  return readable(input) && !/^\s*[[{]/.test(input) ? input : undefined;
+}
+
 /**
  * What a tool row names as its target, for a person, best first: an argument that names it (see
  * {@link SUMMARY_KEYS}: handle, title, slug, path, query…), the name the result returned, a shallow
@@ -88,7 +93,7 @@ function batchTarget(input: unknown): string | undefined {
  * @complexity O(k) in the argument and result key counts; one `JSON.parse` of the result.
  */
 export function toolRowTarget({ input, resultContent }: { input: unknown; resultContent?: string | undefined }): string | undefined {
-  if (typeof input === 'string') return readable(input) ? input : undefined;
+  if (typeof input === 'string') return stringTarget(input);
   if (input != null && typeof input !== 'object') return String(input);
   const args = (input ?? {}) as Record<string, unknown>;
   const named = firstReadable(args, SUMMARY_KEYS) ?? resultName(resultContent);
@@ -109,4 +114,23 @@ export function targetAtOffset({ target, offset, limit }: { target: string | und
   if (!target) return target;
   const window = [windowBound({ label: 'offset', value: offset }), windowBound({ label: 'limit', value: limit })].filter(Boolean);
   return window.length > 0 ? `${target} (${window.join(', ')})` : target;
+}
+
+/**
+ * A failed result as a person can read it on a collapsed row. Text comes back unchanged. A JSON
+ * envelope gives its own message, or `undefined` when it has none; the expanded detail keeps it whole.
+ * @complexity O(n) in the content length.
+ */
+export function readableFailure({ content }: { content: string }, _options = {}): string | undefined {
+  if (!/^\s*[[{]/.test(content)) return content;
+  let parsed: { error?: unknown; message?: unknown } | null;
+  try {
+    parsed = JSON.parse(content) as { error?: unknown; message?: unknown } | null;
+  } catch {
+    // Bracketed log lines and cut-off text are not an envelope.
+    return content;
+  }
+  const error = parsed?.error as { message?: unknown } | string | undefined;
+  return [typeof error === 'string' ? error : error?.message, parsed?.message]
+    .find((value): value is string => typeof value === 'string' && value !== '');
 }

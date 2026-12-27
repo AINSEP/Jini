@@ -49,7 +49,8 @@ export function useToolTimeline({ events }: { events: AgentEvent[] | undefined }
     for (const ev of deduped) {
       // Discovery is represented by the activity line without a separate tool row.
       if (ev.kind !== 'tool_use' || isDiscoveryCall(ev)) continue;
-      const result = deduped.find((r): r is ToolResultEvent => r.kind === 'tool_result' && r.toolUseId === ev.id);
+      // The final result, as the reply's end line counts it.
+      const result = deduped.findLast((r): r is ToolResultEvent => r.kind === 'tool_result' && r.toolUseId === ev.id);
       const status = deriveToolStatus({ result: result, runStreaming: runStreaming }, { runSucceeded: runSucceeded });
       out.push({
         id: ev.id,

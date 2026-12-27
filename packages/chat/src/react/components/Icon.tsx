@@ -32,7 +32,8 @@ export type IconName =
   | 'broom'
   | 'expand'
   | 'collapse'
-  | 'more';
+  | 'more'
+  | 'arrow-up';
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: IconName;
@@ -76,6 +77,8 @@ const ICON_GLYPHS: Record<IconName, ReactNode> = {
   collapse: <><path d="M20 10h-6V4" /><path d="m14 10 7-7" /><path d="M4 14h6v6" /><path d="m3 21 7-7" /></>,
   /** A conversation row's actions menu (ConversationRowMenu.tsx): three filled dots, so a thin stroke still shows them. */
   more: <g fill="currentColor"><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></g>,
+  /** A queued message's "Send now" (QueuedUserMessage.tsx). */
+  'arrow-up': <><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></>,
   /** "Clean up chats" in the chat settings (ChatCleanupPanel.tsx): a broom reads as tidying, not deleting. */
   broom: <><path d="m16 22-1-4" /><path d="M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1" /><path d="M5 14h14l1.97 6.77A1 1 0 0 1 20 22H4a1 1 0 0 1-.97-1.23z" /><path d="m8 22 1-4" /></>,
 };

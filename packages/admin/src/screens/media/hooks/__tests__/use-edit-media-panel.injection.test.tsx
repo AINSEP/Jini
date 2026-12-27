@@ -136,3 +136,21 @@ it("persists a nonblank description without trimming the operator's meaningful t
   expect(onSaved.mock.calls).toEqual([[]]);
   expect(onCancel.mock.calls).toEqual([]);
 });
+
+it("does not report a save that finishes after its editor closed", async () => {
+  const { result, unmount, updateMedia, onSaved } = await setupPanel();
+  let finish!: () => void;
+  const real = updateMedia.getMockImplementation()!;
+  updateMedia.mockImplementation(async (...args) => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    return real(...args);
+  });
+  act(() => result.current.setCssClass("slow"));
+  let saving!: Promise<void>;
+  act(() => { saving = result.current.save(); });
+  await waitFor(() => expect(updateMedia).toHaveBeenCalledOnce());
+  unmount();
+  finish();
+  await saving;
+  expect(onSaved).not.toHaveBeenCalled();
+});

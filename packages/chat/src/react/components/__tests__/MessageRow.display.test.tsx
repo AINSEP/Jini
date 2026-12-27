@@ -329,6 +329,19 @@ describe('MessageRow retried tool calls (f2: a failure the turn retried successf
     expect(cards[0]!.querySelector('.op-output')).toHaveTextContent('boom');
   });
 
+  it('the end line counts the same failures as the tool line', () => {
+    const finished = { ...retriedTurn, events: [...retriedTurn.events!, { kind: 'usage' as const, costUsd: 0.1 }] };
+    render(<MessageRow message={finished} runSucceeded toolCallDisplay="collapsed" />);
+    expect(screen.getByRole('button', { name: 'Used 3 tools · 1 failed' })).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('Finished with 1 tool error');
+  });
+
+  it('a call id that failed and then succeeded is not failed on its card either', () => {
+    const message = assistant('same-id', [use('a', 'alpha'), result('a', true), result('a')]);
+    render(<MessageRow message={message} runSucceeded toolCallDisplay="collapsed" />);
+    expect(screen.getByRole('button', { name: 'Used 1 tool' })).toBeInTheDocument();
+  });
+
   it('delegated wrapper calls match by their tool id, not the shared wrapper name', () => {
     const wrapper = (id: string, toolId: string): AgentEvent => ({ kind: 'tool_use', id, name: 'mcp__jini__execute_readonly_delegated_tool', input: { toolId, input: {} } });
     const wrapped = assistant('wrapped', [

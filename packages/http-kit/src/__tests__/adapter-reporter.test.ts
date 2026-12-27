@@ -95,7 +95,7 @@ describe('mountJsonRoute reporter mode', () => {
     expect(response.status).toBe(500);
     expect(((await response.json()) as { error: unknown }).error).toMatchObject({
       code: 'INTERNAL_ERROR', requestId: 'ERR-0000-0000-0000-0000',
-      message: expect.stringContaining('ERR-0000-0000-0000-0000'),
+      message: expect.not.stringContaining('ERR-'),
     });
     expect(handle).toHaveBeenCalledTimes(1);
     expect(record.mock.calls).toEqual([[{

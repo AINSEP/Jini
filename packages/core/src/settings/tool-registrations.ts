@@ -11,7 +11,7 @@ import { adaptLegacyAuthorize } from "../tool-permissions.js";
  */
 import type { LegacyToolAuthorizeFn as AuthorizeFn } from "../tool-permissions.js";
 import { agentWriteRules, buildSettingsValueWriteHandler, toWriteDeps, type SettingsWriteConfirmation } from "./agent-value-write-tools.js";
-import { findAgentWriteRule, type AgentSettingWriteRule } from "./agent-write-denylist.js";
+import { AGENT_WRITE_LOCKED_CONFIRMATION_SETTINGS, findAgentWriteRule, type AgentSettingWriteRule } from "./agent-write-denylist.js";
 import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireString, withSchemaOnRejection, type DerivedRiskByToolId } from "../registration-kit.js";
 import type { AgentToolSideEffect } from "../agent-tools.js";
 import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "../tool-registry.js";
@@ -171,7 +171,7 @@ async function describeDefinitionForAgent(
   const coordinates = resolved ? [def, resolved] : [def];
   const matchesAny = (list: readonly AgentSettingWriteRule[]) => coordinates.some((coordinate) => !!findAgentWriteRule({ rules: list, target: coordinate }));
   const denied = matchesAny(rules.denied);
-  const confirmationRequired = matchesAny(rules.confirmation);
+  const confirmationRequired = matchesAny([...AGENT_WRITE_LOCKED_CONFIRMATION_SETTINGS, ...rules.confirmation]);
   const scopes = resolved?.scopes ?? def.scopes;
   return { namespace: def.namespace, key: def.key, ownerKind: def.ownerKind, scopes, status: def.status, version: def.version,
     schema: resolved?.schema ?? def.schema,
