@@ -24,7 +24,11 @@ export function scopeForRunApprovals(
 ): ExecutorScope {
   const { approvals } = input;
   if (!approvals) return scope;
-  if (approvals !== 'unattended') return { ...scope, options: { ...scope.options, ...approvals } };
+  if (approvals !== 'unattended') {
+    // A property passed as undefined is an omitted port: it must not remove the executor's.
+    const given = Object.fromEntries(Object.entries(approvals).filter(([, port]) => port !== undefined));
+    return { ...scope, options: { ...scope.options, ...given } };
+  }
   // A chat's kept process holds the person's servers and its cards, so this run does not join it.
   input.liveChat = false;
   delete input.warmChat;

@@ -124,3 +124,10 @@ test("refuses to emit an enabled backend form when the editor loses its opening-
     name: "Error", message: "Static export form has no start tag location",
   });
 });
+
+test("downloadForms can leave sign-in links alone, for a publish that only turns off forms", () => {
+  const html = '<a href="/signin">Sign in</a><form action="/forms/contact/submit" method="post"></form>';
+  const result = downloadForms({ html, page: "/contact", sourceEdits }, { keepSignInLinks: true });
+  assert.match(result.html, /<a href="\/signin">Sign in<\/a><form  method="dialog">/);
+  assert.deepEqual(result.serverLinks, []);
+});

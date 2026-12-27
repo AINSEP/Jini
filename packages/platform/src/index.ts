@@ -6,6 +6,7 @@ export { waitForHttpOk, waitForHttpText } from "./http.js";
 export { createProcessStampArgs, isProcessAlive, listProcessSnapshots, readProcessCensus, listProcessUsage, matchesProcessStamp, matchesStampedProcess, readFlagValue, readProcessStamp, readProcessStampFromCommand, spawnBackgroundProcess, spawnLoggedProcess, spawnPipedProcess, stopProcesses, waitForProcessExit } from "./process.js";
 export type { SigV4Credentials, SignSigV4Input, SignSigV4Result } from "./aws-sigv4.js";
 export { signSigV4 } from './aws-sigv4.js';
+export { windowsSystemTool } from './windows-system-tools.js';
 
 export * from './download.js';
 export * from './download-types.js';

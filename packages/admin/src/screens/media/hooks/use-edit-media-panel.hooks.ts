@@ -1,6 +1,6 @@
 import { isEditConflict } from "../../../core/edit-conflict.js";
 import { VERSION_CONFLICT_MESSAGE } from "../../../shell/lib/version-conflict.js";
-import { useMemo, useRef, useState, type Dispatch, type SetStateAction, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type RefObject } from "react";
 import type { FetchQueryAdapter, MutationResult } from "@jini-ai/core/fetch";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { parseMediaHtmlAttributes } from "../../../media/html-attributes.js";
@@ -215,9 +215,9 @@ function settle<T>(sent: T) {
   return (current: T) => (current === sent ? undefined : current);
 }
 
-async function save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, onStored, saveMutation, item }: {
+async function save({ baselineRef, draft, editedCaptions, editedDescription, mountedRef, onCancel, onSaved, onStored, saveMutation, item }: {
     baselineRef: RefObject<AdminMedia>; draft: MediaDraft; editedCaptions: AdminMedia["captions"]; editedDescription: string | undefined;
-    onCancel: () => void; onSaved: () => void; onStored: (saved: AdminMedia) => void; item: AdminMedia;
+    mountedRef: RefObject<boolean>; onCancel: () => void; onSaved: () => void; onStored: (saved: AdminMedia) => void; item: AdminMedia;
     saveMutation: MutationResult<{ target: { id: string }; patch: MediaMetadataPatch }, { media: AdminMedia }>;
   }, _optional = {}) {
     const patch = withDescriptionPatch({ patch: diffMediaMetadata({ item: baselineRef.current, draft }), stored: baselineRef.current.description, edited: editedDescription });
@@ -230,7 +230,8 @@ async function save({ baselineRef, draft, editedCaptions, editedDescription, onC
       // The list can refresh while the dialog is open. Guard against the version that seeded the draft.
       const { media } = await saveMutation.mutate({ input: { target: { id: item.id }, patch: { ...patch, expectedVersion: baselineRef.current.version } } });
       onStored(media);
-      onSaved();
+      // `onSaved` closes whichever editor is open, so a closed editor must not call it. The list still reloads.
+      if (mountedRef.current) onSaved();
     } catch {
       // already surfaced through saveMutation.error -> error below
     }
@@ -275,6 +276,11 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   // reads its argument on the FIRST render, so this stays the value `draft` was seeded from even as
   // `props.item` keeps advancing underneath it. Only a successful save moves it. See this file's own header.
   const baselineRef = useRef<AdminMedia>(item);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   // `undefined` until the operator types, so an untouched field never reaches the patch.
   const [editedDescription, setEditedDescription] = useState<string | undefined>(undefined);
   const { captionTrack, editedCaptions, settleCaptions } = useMediaCaptionTrack({ hooks, port, baseline: baselineRef.current });
@@ -324,7 +330,7 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
     htmlAttributesError, saving: saveMutation.status === "pending", error, hashCopied, urlCopied, embedCopied, publicUrl, embedSnippet,
     copyHash: () => copyText({ text: item.sha256, setCopied: setHashCopied, deps }), copyUrl: () => copyText({ text: publicUrl, setCopied: setUrlCopied, deps }),
     copyEmbedCode: () => copyText({ text: embedSnippet, setCopied: setEmbedCopied, deps }), createdByLabel,
-    save: () => save({ baselineRef, draft, editedCaptions, editedDescription, onCancel, onSaved, onStored, saveMutation, item }),
+    save: () => save({ baselineRef, draft, editedCaptions, editedDescription, mountedRef, onCancel, onSaved, onStored, saveMutation, item }),
   };
 }
 
