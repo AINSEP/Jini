@@ -100,6 +100,8 @@ export interface KitChatSettingsDialogProps {
   agentHandle?: string;
   alwaysOn?: KitBehaviorSwitch & { on: boolean; locked?: boolean };
   historyCompaction?: KitBehaviorSwitch & { on: boolean };
+  /** The host saves this per conversation and applies it from that conversation's next message. */
+  memory?: KitBehaviorSwitch & { on: boolean };
   multipleAgents?: KitBehaviorSwitch & { on: boolean };
   stopOnExit?: KitBehaviorSwitch;
   /** A host control after the display groups (the dock mounts its chat cleanup here). */
