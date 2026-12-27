@@ -160,6 +160,19 @@ function isPayloadPeerDeclaration({ pkg, owner, target, sourcePath, declaredPeer
     && Boolean(manifest.jini.optionalPeers?.[name]);
 }
 
+const defaultAdminKitLayerSpecs = new Set([
+  '@jini-ai/canvas/adapters/parse5', '@jini-ai/canvas/html-editor',
+  '@jini-ai/ui', '@jini-ai/ui/core', '@jini-ai/ui/fetch-query', '@jini-ai/ui/mcp-ui/surfaces',
+  '@jini-ai/ui/renderers', '@jini-ai/ui/tab-strip', '@jini-ai/ui/theme', '@jini-ai/ui/visible-interval',
+]);
+
+function isDefaultAdminKitPeer({ pkg, owner, target, spec, sourcePath }: LayerEdge, integrationPeer: boolean): boolean {
+  // The host may opt into the browser preset. Its higher-layer helpers may only enter through that leaf.
+  if (owner !== 'admin' || !integrationPeer || !optionalPeer(pkg, `@jini-ai/${target}`)) return false;
+  if (sourcePath === undefined) return target === 'canvas' || target === 'ui';
+  return sourcePath === 'src/react/default-kit.ts' && defaultAdminKitLayerSpecs.has(spec);
+}
+
 function isAllowedLayerEdge(edge: LayerEdge, ownerLayer: number, targetLayer: number): boolean {
   // Platform/process owns process supervision and environment reads. Desktop host can
   // declare the package for installation and use that exact entry across its layer.
@@ -167,7 +180,7 @@ function isAllowedLayerEdge(edge: LayerEdge, ownerLayer: number, targetLayer: nu
     && (edge.sourcePath === undefined || edge.spec === '@jini-ai/platform/process')) return true;
   const integrationPeer = isIntegrationPeer(edge);
   return targetLayer < ownerLayer || sameLayerEdges.has(`${edge.owner}→${edge.target}`)
-    || isReactIntegration(edge, integrationPeer) || isAdminIntegration(edge, integrationPeer) || isReviewedLeaf(edge) || isPayloadPeerDeclaration(edge);
+    || isDefaultAdminKitPeer(edge, integrationPeer) || isReactIntegration(edge, integrationPeer) || isAdminIntegration(edge, integrationPeer) || isReviewedLeaf(edge) || isPayloadPeerDeclaration(edge);
 }
 
 function isMcpOauthEdge(owner: string, target: string): boolean {

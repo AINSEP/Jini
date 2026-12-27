@@ -96,6 +96,14 @@ function isAlwaysAllowed({ edge }: { edge: Edge }): boolean {
   return BASE_PACKAGES.has(edge.target) || (edge.owner === 'diagnostics' && edge.target === 'observability');
 }
 
+function matchesException({ item, edge }: { item: InjectionException; edge: Edge }): boolean {
+  // A scoped opt-in entry must leave all other production imports under the base-only rule.
+  return item.owner === edge.owner && item.target === edge.target
+    && (item.file === undefined || item.file === edge.file)
+    && (item.kind === undefined || item.kind === edge.kind)
+    && specMatches({ glob: item.specGlob, spec: edge.spec });
+}
+
 function l5Reason(required: { edge: Edge; exceptions: readonly InjectionException[]; presets: ReadonlySet<string>; adapters: ReadonlySet<string> }): string | undefined {
   const { edge, exceptions, presets, adapters } = required;
   if (isAlwaysAllowed({ edge })) return undefined;
@@ -109,9 +117,7 @@ function l5Reason(required: { edge: Edge; exceptions: readonly InjectionExceptio
   if (presets.has(edge.owner)) return undefined;
   const adapter = adapterReason({ edge, presets, adapters });
   if (adapter !== null) return adapter;
-  const excused = exceptions.some(item => item.owner === edge.owner && item.target === edge.target
-    && (item.kind === undefined || item.kind === edge.kind)
-    && specMatches({ glob: item.specGlob, spec: edge.spec }));
+  const excused = exceptions.some(item => matchesException({ item, edge }));
   return excused ? undefined : 'only @jini-ai/core and @jini-ai/protocol may be imported; inject the rest from the host';
 }
 
