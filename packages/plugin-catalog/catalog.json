@@ -1634,7 +1634,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-8f86f0863f9b1df69a63e0210d37855b3759d3a250a0d749accae2a938af8c2b"
+      "server/index.mjs": "sha256-39660f75ca09fe132888e610c5fcd79dfd1fbfb03c1b92d42c15a49389a09b18"
     }
   },
   {
