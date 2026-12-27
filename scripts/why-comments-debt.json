@@ -2,6 +2,10 @@
   "version": 1,
   "allow": [
     {
+      "id": "4ab1d78722c0",
+      "reason": "The route no longer caps attachment refs per message; the constant this sentence described was removed and the attachment store's maxAttachments decides."
+    },
+    {
       "id": "24dda48937c2",
       "reason": "Obsolete: the coverage diff no longer requires both tiers to report the same branch total, because V8 totals depend on which code ran. The helper that enforced it was removed."
     },
