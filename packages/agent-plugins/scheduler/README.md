@@ -23,3 +23,6 @@ without a notice. Failed runs keep their normal failure notice and leave the led
 The SQLite routine store retains the latest 2,000 reported keys per schedule. Older keys
 can be reported again once they fall out of that window. Each result can return at most
 200 matches with keys up to 512 characters. Delivery and channel selection remain host-owned.
+
+The provided agent-run handler asks for a final JSON match report when this mode is selected.
+It validates the report and hashes model-supplied keys before passing them to the ledger.

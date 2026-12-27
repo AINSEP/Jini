@@ -117,10 +117,7 @@ export class RoutineDelivery {
       throw error;
     } finally {
       this.inFlight.delete(run.id);
-      const next = this.pending.get(run.id);
-      // Match deliveries also wake anything queued behind this run.
-      if (matched) this.releaseMatchDelivery(run.routineId);
-      else if (next) this.arm(next);
+      this.continueDelivery(run, matched);
     }
   }
 
@@ -139,6 +136,14 @@ export class RoutineDelivery {
     if (receipt !== undefined && this.isAvailable()) {
       await this.finish(run, chosen, { ...publicRoutineRefs(run.refs), delivery: receipt.ref, ...(receipt.deliveredBy ? { deliveredBy: receipt.deliveredBy } : {}) });
     }
+  }
+
+  private continueDelivery(run: RoutineRun, matched: boolean): void {
+    // Match deliveries also wake anything queued behind this run.
+    if (matched) return this.releaseMatchDelivery(run.routineId);
+    const next = this.pending.get(run.id);
+    // A completed delivery removes its pending entry, while a scheduled retry keeps it.
+    if (next) this.arm(next);
   }
 
   private releaseMatchDelivery(routineId: string): void {
