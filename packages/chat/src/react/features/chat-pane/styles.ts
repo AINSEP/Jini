@@ -360,7 +360,9 @@ export const CHAT_PANE_STYLES = `
   background: none;
   border: 0;
   border-radius: 6px;
-  font-size: 20px;
+  /* An outline drawn inside the box: the reset above still beats a host's own border. */
+  box-shadow: inset 0 0 0 1px var(--jini-chat-border);
+  font-size: 13px;
   line-height: 1;
   font-weight: 400;
   cursor: pointer;
@@ -500,6 +502,7 @@ export const CHAT_PANE_STYLES = `
   overflow-wrap: anywhere;
   user-select: text;
 }
+.jini-chat-pane__error-hint { display: block; margin-top: 4px; font-size: 11px; opacity: .85; }
 .jini-chat-pane__error-action {
   padding: 0;
   color: inherit;
@@ -852,6 +855,10 @@ export const CHAT_PANE_STYLES = `
   .jini-chat-pane.jini-chat-pane .jini-composer-input { font-size: 16px; }
 }
 .jini-chat-pane .jini-composer-input::placeholder { color: var(--jini-chat-muted); opacity: 1; }
+/* A narrow screen gives the transcript the height: the input starts at one line and grows with what is typed. */
+@media (max-width: 640px) {
+  .jini-chat-pane .jini-composer-input { min-height: 44px; max-height: 40vh; field-sizing: content; }
+}
 /* In the default row the leading slot gives way first (below), then the model label
    truncates to keep the controls on one line. Unwrapped with no give-way, a picked-folder chip in the
    leading slot squeezed the model picker until send sat on its label (owner report, 2026-10-29).
@@ -1539,7 +1546,9 @@ export const CHAT_PANE_STYLES = `
   border-radius: 6px;
   font-weight: 700;
 }
-.jini-runtime-popover {
+/* This sheet loads after the host's, so the popover's palette must weigh nothing
+   for a host's single class to replace it. */
+:where(.jini-runtime-popover) {
   --jini-chat-panel: #fdfcfa;
   --jini-chat-text: #1a1916;
   --jini-chat-text-strong: #0d0c0a;
@@ -1548,6 +1557,8 @@ export const CHAT_PANE_STYLES = `
   --jini-chat-border: #e1e5eb;
   --jini-chat-border-soft: #edf0f4;
   --jini-chat-subtle: #f4f5f7;
+}
+.jini-runtime-popover {
   box-sizing: border-box;
   padding: 8px;
   color: var(--jini-chat-text);
@@ -1566,11 +1577,12 @@ export const CHAT_PANE_STYLES = `
   opacity: 1;
 }
 /* Both inline and portaled menus need local defaults because their light defaults
-   take precedence over inherited variables. Keep the selector weight at one class. */
+   take precedence over inherited variables. Keep the selector weight at one class
+   for the pane and at zero for the popover, matching each one's light defaults. */
 :where([data-color-scheme="dark"], [data-theme="dark"]) .jini-chat-pane,
-:where([data-color-scheme="dark"], [data-theme="dark"]) .jini-runtime-popover,
+:where([data-color-scheme="dark"], [data-theme="dark"]) :where(.jini-runtime-popover),
 .jini-chat-pane:where([data-color-scheme="dark"], [data-theme="dark"]),
-.jini-runtime-popover:where([data-color-scheme="dark"], [data-theme="dark"]) {
+:where(.jini-runtime-popover):where([data-color-scheme="dark"], [data-theme="dark"]) {
   color-scheme: dark;
   --jini-chat-bg: var(--jini-bg, #171717);
   --jini-chat-panel: var(--jini-bg-panel, #242424);
@@ -1840,6 +1852,9 @@ export const CHAT_PANE_STYLES = `
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* A failed call's output (ToolCard.tsx's ToolOutput). */
+.jini-chat-pane .op-output--error { border-color: var(--danger); }
+.jini-chat-pane .jini-op-error-caption { font-size: 12px; font-weight: 600; color: var(--danger); }
 /* The "Waiting for the result or answer…" / "Finished with no output." line in an expanded tool row (ToolCard.tsx's ToolCallDetail). */
 .jini-chat-pane .jini-op-detail-note { margin: 0; font-size: 12px; color: var(--jini-chat-muted); }
 .jini-chat-pane .jini-op-retry-call {
@@ -1890,7 +1905,9 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-tool-group__toggle:hover { color: inherit; }
 .jini-chat-pane .jini-tool-group__toggle:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 2px; border-radius: 4px; }
 .jini-chat-pane .jini-tool-group__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jini-chat-pane .jini-tool-group[data-failed="true"] .jini-tool-group__toggle { color: var(--danger); }
+/* Red on the failure itself: the "{count} failed" part, or the failure-only layout's own label. */
+.jini-chat-pane .jini-tool-group__failed,
+.jini-chat-pane .jini-tool-group[data-failed="true"] > .jini-tool-group__label { color: var(--danger); }
 /* showThinking (MessageRow.tsx's ThinkingBlock): the model's reasoning, folded, set apart from the answer. */
 .jini-chat-pane .jini-message-thinking { font-size: 12px; color: var(--jini-chat-muted); }
 .jini-chat-pane .jini-message-thinking > summary { cursor: pointer; width: fit-content; }

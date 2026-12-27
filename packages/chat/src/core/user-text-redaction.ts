@@ -28,11 +28,11 @@ const REDACTION_MARKER = /\[REDACTED:[^\[\]\r\n]+\]/g;
 /** A person's own template (`password={pwd}`) is read back as typed; logs and errors stay strict. */
 const chatPolicy = () => ({ additionalRules: CHAT_RULES, keepPlaceholders: true, wholeAccessKeyIds: true });
 const CHAT_RULES: readonly RedactionRule[] = [
-  { kind: 'chat_key', pattern: /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{16,}/g, replacement: () => INTERNAL_REMOVED },
+  { kind: 'chat_key', pattern: /(?<![A-Za-z0-9-])sk-[A-Za-z0-9_-]{16,}/g, replacement: () => INTERNAL_REMOVED },
   // Kept on top of the shared Slack rule: that rule refuses a token preceded by `-` (e.g. a URL path
   // segment `/-xoxb-…`), so without this rule such a token
   // would reach storage and model history. Only drop it once the shared rule covers that case.
-  { kind: 'chat_key', pattern: /(?<!\w)xox[baprs]-[A-Za-z0-9-]{16,}/g, replacement: () => INTERNAL_REMOVED },
+  { kind: 'chat_key', pattern: /(?<![A-Za-z0-9])xox[baprs]-[A-Za-z0-9-]{16,}/g, replacement: () => INTERNAL_REMOVED },
   // Explicit authorization syntax catches even short values. Exempt scheme descriptions in prose.
   { kind: 'chat_bearer', pattern: /\bBearer[ \t]+(?!\[REDACTED)(?!(?:token|tokens|authentication|authorization|auth|scheme|credentials?)(?![\w.~+\/=-]))[\w.~+\/=-]+/gi, replacement: () => 'Bearer ' + INTERNAL_REMOVED },
 ];

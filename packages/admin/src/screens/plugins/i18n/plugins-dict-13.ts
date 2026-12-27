@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_13: Record<string, Record<string, string>> = {
     "Move to trash": "Áthelyezés a Kukába",
     "This plugin is already in the Trash. Restore or delete it there first.": "Ez a bővítmény már a Kukában van. Előbb állítsa vissza vagy törölje onnan.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Ez eltávolítja a webhely összes munkaterületéről. A Kukából 60 napig visszaállíthatja.",
+    "Move \"{name}\" to trash?": "A(z) „{name}” áthelyezése a Kukába?",
     "Inspect package files": "Csomagfájlok megtekintése",
     Plugins: "Bővítmények",
     "Loading plugins…": "Bővítmények betöltése…",

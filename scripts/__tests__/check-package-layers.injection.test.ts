@@ -1,9 +1,10 @@
 /** Fixture tests for the injection rules (L5 base-only edges, L6 base purity, L7 CSS tokens) and the
  * debt ratchet. Each test builds one isolated fixture tree; none touches the real workspace. */
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkPackageLayers } from '../check-package-layers.js';
 import { loadThemeTokens } from '../lib/css-tokens.js';
@@ -423,12 +424,18 @@ describe('the real workspace baseline', () => {
     expect(loadDebt(scope).filter(entry => entry.rule === 'L7-css-tokens' && tokens.has(entry.spec))).toEqual([]);
   });
 
-  it('ships a parsable debt file and passes the gate with only reviewed exceptions', () => {
+  it('ships a parsable debt file and passes the gate with only reviewed exceptions', async () => {
     const entries = loadDebt({ root: REPO_ROOT });
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.every(entry => entry.count > 0 && entry.lane.length > 0)).toBe(true);
     expect(loadExceptions({ root: REPO_ROOT }).every(entry => entry.ownerQuestion && entry.approved)).toBe(true);
     expect(loadExceptions({ root: REPO_ROOT }).filter(entry => entry.target === 'file-processor')).toEqual([]);
-    expect(checkPackageLayers({ repoRoot: REPO_ROOT }, { warn: () => undefined })).toEqual([]);
+    // Keep the synchronous workspace scan off the worker's event loop so it can receive progress replies.
+    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
+      import { checkPackageLayers } from './scripts/check-package-layers.ts';
+      const findings = checkPackageLayers({ repoRoot: process.cwd() }, { warn: () => undefined });
+      process.stdout.write(JSON.stringify(findings));
+    `], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 175_000 });
+    expect(JSON.parse(stdout)).toEqual([]);
   }, 180_000);
 });

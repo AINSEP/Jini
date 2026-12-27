@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_14: Record<string, Record<string, string>> = {
     "Move to trash": "Déplacer vers la Corbeille",
     "This plugin is already in the Trash. Restore or delete it there first.": "Ce plugin se trouve déjà dans la Corbeille. Restaurez-le ou supprimez-le d’abord depuis celle-ci.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Cela le retire de tous les espaces de travail de ce site. Vous pouvez le restaurer depuis la Corbeille pendant 60 jours.",
+    "Move \"{name}\" to trash?": "Placer « {name} » dans la Corbeille ?",
     "Inspect package files": "Inspecter les fichiers du paquet",
     Plugins: "Extensions",
     "Loading plugins…": "Chargement des extensions…",

@@ -73,6 +73,19 @@ export function fillRunModel({ event, settings }: { event: AiTraceModelTurn; set
   };
 }
 
+/** A host may supply the prompt only after `run_started`, so it arrives on the first model turn.
+ * The run takes it then, unless it already has its own. */
+export function fillRunInput({ event, settings }: { event: AiTraceModelTurn; settings: AiTraceRowSettings }): Statement {
+  const input = captured({ value: event.input, settings });
+  const { app, scenario, commit } = settings.tags;
+  return {
+    sql: `UPDATE runs SET input_chars = ?, input_text = ? WHERE app = ? AND scenario = ? AND "commit" = ?
+      AND trace_id = ? AND input_chars IS NULL AND input_text IS NULL`,
+    params: [input.chars, input.text, app, scenario, commit, event.traceId],
+    bound: { table: 'runs', columns: ['input_chars', 'input_text'] },
+  };
+}
+
 function runStart({ event, settings }: { event: AiTraceRunStarted; settings: AiTraceRowSettings }): Statement {
   const input = captured({ value: event.input, settings });
   return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {

@@ -102,3 +102,8 @@ describe('pickerModelOptions', () => {
     expect(pickerModelOptions({ models: [] })).toEqual([]);
   });
 });
+
+it('tells apart two models published under one name', () => {
+  const models = [{ id: 'a/model-1', label: 'Model 1' }, { id: 'b/model-1', label: 'Model 1' }];
+  expect(pickerModelOptions({ models }).map(row => row.label)).toEqual(['Model 1 (a/model-1)', 'Model 1 (b/model-1)']);
+});

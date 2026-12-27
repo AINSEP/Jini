@@ -16,3 +16,8 @@ test("keeps every shared-table search word on the plugin management tools", () =
     assert.deepEqual(shared[id].search.keywords.split(" ").filter((word) => !words.has(word)), [], id);
   }
 });
+
+test("declares the request to turn off a named plugin, which hosts index from the definition", () => {
+  const tool = createPluginAgentToolCatalog({ copy }).find(({ name }) => name === pluginManagementToolIds.setEnabled);
+  assert.ok(tool?.metadata?.search?.queries?.includes("Turn off the comments plugin."));
+});

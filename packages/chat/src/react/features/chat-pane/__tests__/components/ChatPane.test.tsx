@@ -636,6 +636,7 @@ describe('ChatPane', () => {
 
     // Detection finished and genuinely found nothing usable: now, and only now, the red alert.
     expect(await screen.findByText('No usable CLI is selected.')).toBeInTheDocument();
+    expect(screen.getByText('None of the listed coding CLIs is ready. Install one, sign in to it, then rescan in the agent picker.')).toBeInTheDocument();
     expect(screen.queryByText('Loading available CLIs')).not.toBeInTheDocument();
   });
 
@@ -1711,8 +1712,8 @@ describe('ChatPane per-message queue', () => {
     expect(bubbles[0]!.querySelector('.jini-message-attachment-chip')).toBeNull();
     expect(bubbles[1]).toHaveTextContent('add the footer icons');
     expect(bubbles[1]!.querySelector('[aria-label="Open footer.png"]')).toBeInTheDocument();
-    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Remove queued message' }).textContent)).toEqual(['×', '×']);
-    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Send now' }).textContent)).toEqual(['↑', '↑']);
+    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Remove queued message' }).querySelector('svg') !== null)).toEqual([true, true]);
+    expect(bubbles.map(bubble => within(bubble).getByRole('button', { name: 'Send now' }).querySelector('svg') !== null)).toEqual([true, true]);
     expect(screen.queryByTestId('composer-attachment-tray')).toBeNull();
   });
 

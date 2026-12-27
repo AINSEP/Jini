@@ -2,9 +2,6 @@
  * @file Spanish dictionary for `Menus.tsx` (list) and `MenuEditor.tsx` (tree editor). `t()` falls
  * back to the host's shared-words dictionary via `createDictionaryTranslator`, same as `trash-i18n.ts`.
  *
- * Out of scope: the native `window.confirm()` prompt `ItemRow`'s Remove button opens for an item
- * with descendants — a browser-chrome dialog, not this app's own styled `ConfirmDialog` surface.
- *
  * Split by screen area (K4i: a dictionary file over 500 lines never blocks work, it is split by feature),
  * so the data lives in the `menus-*-i18n.ts` slices next to this file and this factory only composes
  * them. The host binds it once with its own shared-words dictionary (K4-i18n-common) and may pass

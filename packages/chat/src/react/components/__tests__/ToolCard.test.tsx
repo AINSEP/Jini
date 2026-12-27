@@ -513,6 +513,8 @@ describe('ToolCard', () => {
         />,
       );
       expect(document.querySelector('.op-output')?.textContent).toBe('disk full');
+      expect(document.querySelector('.op-output')?.classList.contains('op-output--error')).toBe(true);
+      expect(document.querySelector('.jini-op-error-caption')?.textContent).toBe('Error');
     });
 
     it('defaults to an empty input object when input is null/undefined', () => {

@@ -47,6 +47,7 @@ describe('openSqliteEventLog connection ownership', () => {
     const log = openSqliteEventLog({ file: '/data/events.db', open: p.open, clock });
     expect(p.openArgs).toEqual([{ file: '/data/events.db', settings: {} }]);
     expect(p.calls[0]).toBe('pragma:journal_mode = WAL');
+    expect(p.calls[1]).toBe('pragma:synchronous = FULL');
     expect(p.calls.indexOf('exec')).toBeGreaterThan(0);
     await log.close({});
     expect(p.calls.filter((call) => call === 'close')).toHaveLength(1);

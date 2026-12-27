@@ -52,7 +52,7 @@ function openDatabase(
  (options.filesystem ?? fs).mkdirSync(dir, { recursive: true });
  let db: SqliteDb | undefined;
  try {
-  db = openSqliteConnection({filePath:file, open({ filePath },settings) { db=open(filePath,settings);return db; } }, { pragmas:['journal_mode = WAL','foreign_keys = ON']});
+  db = openSqliteConnection({filePath:file, open({ filePath },settings) { db=open(filePath,settings);return db; } }, { pragmas:['journal_mode = WAL','synchronous = FULL','foreign_keys = ON']});
   migrate({ db });
   dbInstance = observeNativeSqlite({ db, tables: ['projects', 'messages', 'conversations', 'agent_sessions'] }, { observability });
   dbFile = file;

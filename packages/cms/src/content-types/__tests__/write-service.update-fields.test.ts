@@ -272,3 +272,17 @@ test("J1: an updateContentTypeFields call that omits label leaves the current la
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.value.contentType.label, "Recipe", "omitting label must not clobber the existing one");
 });
+
+test("an update that changes nothing keeps the version", async () => {
+  const seed = existingContentType({ version: 3 });
+  const repo = fakeRepo(seed);
+
+  const result = await updateContentTypeFields({
+    deps: { repo, clock, ids, authorize: alwaysAllow, indexProvisioner: fakeIndexProvisioner(), outbox },
+    input: { workspaceId: "ws-1", actorId: "user-1", key: "recipe", label: "Recipe", fields: seed.fields, expectedVersion: 3 },
+  });
+
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.value.contentType.version, 3);
+  assert.equal(repo.getStored(), seed, "nothing may be written");
+});

@@ -173,6 +173,7 @@ export const PLUGINS_DICT_PART_17: Record<string, Record<string, string>> = {
     "Move to trash": "ย้ายไปที่ถังขยะ",
     "This plugin is already in the Trash. Restore or delete it there first.": "ปลั๊กอินนี้อยู่ในถังขยะแล้ว โปรดกู้คืนหรือลบจากที่นั่นก่อน",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "การดำเนินการนี้จะนำปลั๊กอินออกจากพื้นที่ทำงานทั้งหมดในไซต์นี้ คุณสามารถกู้คืนจากถังขยะได้ภายใน 60 วัน",
+    "Move \"{name}\" to trash?": "ย้าย \"{name}\" ไปที่ถังขยะใช่ไหม",
     "Inspect package files": "ตรวจสอบไฟล์แพ็กเกจ",
     Plugins: "ปลั๊กอิน",
     "Loading plugins…": "กำลังโหลดปลั๊กอิน…",

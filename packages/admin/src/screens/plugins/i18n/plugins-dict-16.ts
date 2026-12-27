@@ -172,6 +172,7 @@ export const PLUGINS_DICT_PART_16: Record<string, Record<string, string>> = {
     "Move to trash": "Çöp Kutusu'na taşı",
     "This plugin is already in the Trash. Restore or delete it there first.": "Bu eklenti zaten Çöp Kutusu'nda. Önce oradan geri yükleyin veya silin.",
     "This removes it for all workspaces on this site. You can restore it from the Trash for 60 days.": "Bu işlem eklentiyi bu sitedeki tüm çalışma alanlarından kaldırır. Eklentiyi 60 gün boyunca Çöp Kutusu'ndan geri yükleyebilirsiniz.",
+    "Move \"{name}\" to trash?": "\"{name}\" Çöp Kutusu'na taşınsın mı?",
     "Inspect package files": "Paket dosyalarını incele",
     Plugins: "Eklentiler",
     "Loading plugins…": "Eklentiler yükleniyor…",

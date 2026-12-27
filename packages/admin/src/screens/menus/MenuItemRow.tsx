@@ -114,7 +114,7 @@ function ItemRowMoves({ item, path, moves, t }: Pick<MenuItemRowProps, "item" | 
 
 /** Move up/down, add child and Remove. */
 function ItemRowButtons({ item, path, onRemove, onAddChild, onMove, t, hooks, maxDepth = ADMIN_MENU_DEFAULT_MAX_DEPTH }: Pick<MenuItemRowProps, "item" | "path" | "onRemove" | "onAddChild" | "onMove" | "t" | "hooks" | "maxDepth">) {
-  const { handleRemoveClick } = hooks.useMenuItemRemove({ item: item, path: path, onRemove: onRemove });
+  const { handleRemoveClick } = hooks.useMenuItemRemove({ item: item, path: path, onRemove: onRemove, t: t });
   // Every row has the same buttons, so each accessible name says which item it acts on; an
   // unlabelled item is named by its position.
   const itemName = item.label?.trim() || path.map((index) => index + 1).join(".");

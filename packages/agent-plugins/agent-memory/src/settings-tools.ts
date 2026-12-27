@@ -26,6 +26,10 @@ const PATCH = { type: 'object', properties: { changes: { type: 'object' } }, req
 const catalog = [
   {
     name: 'memory_settings', purpose: 'Read memory settings and current retention limits.',
+    metadata: { title: 'Read memory settings', search: {
+      keywords: 'memory settings status recall cleanup retention sharing limits read view',
+      queries: ['show my memory settings', 'is memory recall turned on', 'how long is deleted memory kept'],
+    } },
     description: `Read the app's memory settings.
 Use when: Checking whether recall, cleanup or sharing is active, or before asking to change a setting.
 Don't use when: Looking for a saved fact or procedure. Use notes_search.
@@ -37,6 +41,10 @@ Fails when: Memory is unavailable.`,
   },
   {
     name: 'memory_update_preferences', purpose: 'Change ordinary memory recall preferences.',
+    metadata: { title: 'Change memory preferences', search: {
+      keywords: 'change memory recall preferences enable disable size budget profile items',
+      queries: ['turn on memory recall', 'stop recalling memory in messages', 'make the recalled memory block smaller'],
+    } },
     description: `Change memory recall preferences.
 Use when: The user asks to enable recall or change the size of the recall or profile block.
 Don't use when: Changing cleanup, deletion limits or sharing. Use memory_update_protection.
@@ -48,6 +56,10 @@ Fails when: A setting or value is invalid.`,
   },
   {
     name: 'memory_update_protection', purpose: 'Ask the owner to approve retention, pruning or sharing changes.',
+    metadata: { title: 'Change memory protection', search: {
+      keywords: 'change memory retention pruning row caps deletion limits external sharing approval',
+      queries: ['keep trashed memory for longer', 'share general lessons externally', 'raise the saved memory row cap'],
+    } },
     description: `Change memory deletion limits or external sharing with the owner's approval.
 Use when: The user asks to adjust retention, pruning, row caps, stored-content caps, or sharing of general procedures or lessons.
 Don't use when: Changing ordinary recall preferences. Use memory_update_preferences.
@@ -59,6 +71,10 @@ Fails when: Values are invalid, settings changed while awaiting approval, or an 
   },
   {
     name: 'memory_purge_data', purpose: 'Ask the owner to delete saved plugin memory.',
+    metadata: { title: 'Clear all memory', search: {
+      keywords: 'purge wipe erase clear all memory data permanently destroy everything',
+      queries: ['erase all my saved memory', 'wipe everything you remember about me', 'permanently purge memory data'],
+    } },
     description: `Permanently clear saved memory after explicit owner approval.
 Use when: The owner explicitly requests deletion of all plugin memory in this app.
 Don't use when: The user wants to disable memory or trash one record. Disable the plugin or use notes_delete.
