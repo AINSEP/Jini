@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { ALLOW_FILE } from './allowlist.js';
 import { baselineFindings, isTestFile, manifestFindings, reviewedSourceFindings, signalFindings, sourceFinding, type Finding } from './findings.js';
-import { GUARD_FILE, parseGuardPolicy, type GuardPolicy } from './guard-policy.js';
+import { GUARD_FILE, ownerIdsChanged, parseGuardPolicy, type GuardPolicy } from './guard-policy.js';
 import { actualImports } from './imports.js';
 import type { CapabilityMatcher } from './index.js';
 import { GAP_FILE, GAP_TRAILER, newAllowEntries, newGapEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
@@ -107,7 +107,9 @@ function guardNeedsApproval(
   if (approved) return false;
   const addedBaseline = headPolicy.baseline.some(path => !basePolicy.baseline.includes(path));
   const addedCopies = headPolicy.copies.some(path => !basePolicy.copies.includes(path));
-  return addedBaseline || addedCopies || changesFrozenScope(basePolicy, headPolicy);
+  // An owner list change needs approval even when it grants no source exception.
+  const changedOwners = ownerIdsChanged(basePolicy.ownerIds, headPolicy.ownerIds);
+  return addedBaseline || addedCopies || changesFrozenScope(basePolicy, headPolicy) || changedOwners;
 }
 
 function exceptionFindings(

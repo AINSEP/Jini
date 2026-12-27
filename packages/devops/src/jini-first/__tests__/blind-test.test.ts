@@ -94,7 +94,12 @@ it('uses base guard data and requires real added imports for trailers', () => {
   write('jini-first.allow.json', JSON.stringify([exception]));
   write('capture.ts', "// import { usePushToTalk } from '@jini-ai/voice/react'\n" + source);
   commit('feature\n\nJini-Check: @jini-ai/voice/react');
-  expect(check(root, base, matcher).map(item => item.rule)).toEqual(['allowlist', 'trailer', 'baseline']);
+  expect(check(root, base, matcher).map(item => [item.path, item.rule])).toEqual([
+    ['jini-first.allow.json', 'allowlist'],
+    ['jini-first.guard.json', 'allowlist'],
+    ['HEAD', 'trailer'],
+    ['capture.ts', 'baseline'],
+  ]);
   write('consumer.ts', "import { usePushToTalk } from '@jini-ai/voice/react';\nusePushToTalk();");
   commit('use the shared capability');
   expect(check(root, base, matcher, labelEvents).map(item => item.rule)).toEqual(['baseline']);
@@ -124,4 +129,34 @@ it('limits bootstrap approval to adding the guard file', () => {
     ['jini-first.allow.json', 'allowlist'],
     ['capture.ts', 'capability'],
   ]);
+});
+
+it.each([{ ownerIds: [7] }, {}, undefined])('requires base-owner approval for owner changes to %j', proposed => {
+  write('jini-first.guard.json', JSON.stringify({ ownerIds: [42] }));
+  const base = commit('set trusted owners');
+  // Removing the file also removes its owner list.
+  if (proposed === undefined) rmSync(join(root, 'jini-first.guard.json'));
+  else write('jini-first.guard.json', JSON.stringify(proposed));
+  commit('change owners');
+
+  const proposedOwnerEvents = [{ ...labelEvents[0]!, actor: { id: 7 } }];
+  const required = [['jini-first.guard.json', 'allowlist']];
+  expect(check(root, base, matcher).map(item => [item.path, item.rule])).toEqual(required);
+  expect(check(root, base, matcher, proposedOwnerEvents, 7).map(item => [item.path, item.rule])).toEqual(required);
+  expect(check(root, base, matcher, labelEvents)).toEqual([]);
+});
+
+it('uses the exact base owner list when it changed after the branch point', () => {
+  write('jini-first.guard.json', JSON.stringify({ ownerIds: [42] }));
+  const ancestor = commit('set original owners');
+  write('jini-first.guard.json', JSON.stringify({ ownerIds: [7] }));
+  commit('propose a new owner');
+
+  git('checkout', '--detach', ancestor);
+  write('jini-first.guard.json', JSON.stringify({ ownerIds: [11] }));
+  const base = commit('update the base owner independently');
+  git('checkout', 'main');
+
+  expect(check(root, base, matcher, labelEvents).map(item => item.rule)).toEqual(['allowlist']);
+  expect(check(root, base, matcher, [{ ...labelEvents[0]!, actor: { id: 11 } }])).toEqual([]);
 });

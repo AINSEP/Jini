@@ -19,3 +19,7 @@ export function parseGuardPolicy(text = '{}'): GuardPolicy {
   if (typeof freezeCopies !== 'boolean') throw new Error(`${GUARD_FILE}: freezeCopies must be a boolean`);
   return { baseline, copies, freezeCopies, ownerIds };
 }
+
+export function ownerIdsChanged(before: number[], after: number[]): boolean {
+  return before.length !== after.length || before.some((id, index) => id !== after[index]);
+}
