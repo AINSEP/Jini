@@ -215,6 +215,19 @@ editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
 
+### Formatting and pictures
+
+Document text returned by `doc.read` is plain. Pass `formatting: true` for a list of styled blocks
+(fonts, sizes, colors, highlight, bold, italic, underline, strike, alignment, spacing, indent and
+picture descriptions). The list is bounded; `formattingTruncated` says when entries were left out,
+and `section` narrows it to one numbered section.
+
+`doc.replace_section` and `doc.rewrite_selection` carry pictures, fonts, sizes, colors, highlight,
+underline and, for a section, alignment, spacing and indent into the new content wherever it does not
+set its own. Blocks are matched by identical text, then by position among blocks of the same kind.
+The command result lists what could not be kept in `formattingLost`. `keepFormatting: false` keeps
+none of it. `patchDocument` takes a fourth `report` callback for hosts that apply patches themselves.
+
 ## PDF
 
 Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.
