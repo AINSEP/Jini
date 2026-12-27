@@ -41,3 +41,10 @@ it('keeps only recent steps and bounds history on a busy page', () => {
   at += 60_000;
   expect(activity.snapshot()).toEqual([]);
 });
+
+it('leaves addresses and query values out even if configured as route labels', () => {
+  const labels = ['https://example.test/a', '//example.test/a', '/go/https://example.test/a', '/a?id=123', '/a/:id'];
+  const activity = createBrowserActivity({ labels: { request: labels } }, { now: () => 0 });
+  for (const label of labels) activity.record({ kind: 'request', label });
+  expect(activity.snapshot()).toEqual([{ kind: 'request', label: '/a/:id', ageMs: 0 }]);
+});

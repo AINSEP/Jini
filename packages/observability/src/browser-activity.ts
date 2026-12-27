@@ -16,8 +16,8 @@ const MAX_AGE_MS = 60_000;
 function safeActivityLabel(kind: ActivityKind, value: string): boolean {
   if (value.length > 64) return false;
   if (kind === 'page' || kind === 'request') {
-    // Use the shared route policy and reject protocol-relative addresses as well.
-    return !value.startsWith('//') && exportSafeRoute(value) === value;
+    // Use the shared route policy and reject embedded or protocol-relative addresses as well.
+    return !value.includes('//') && exportSafeRoute(value) === value;
   }
   if (kind === 'tool') return value.split('/').every(segment => exportSafeName(segment) === segment);
   return exportSafeName(value) === value;
