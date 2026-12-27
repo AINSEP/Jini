@@ -4,6 +4,7 @@ import {
   AUTH_HEADER_NAMES, AUTH_QUOTED_STARTS, AUTH_SCHEMES, BRACKET_STARTS, CAMEL_CLOSED, CAMEL_NAME, COOKIE_KEY_START,
   LABELED_SECRET_LABELS, LISTED_STARTS, LISTED_STRING, OBJECT_START, SESSION_START, WHOLE_NAME, WRAPPED_STARTS, type NamedStart,
 } from "./secrets-only-names.js";
+import { COLON_ASSIGNMENT_RULE, KEEP_PROSE, NOT_DEEP_QUOTED, OPENED_STRING, PROSE_CREDENTIAL_RULE } from "./secrets-only-values.js";
 
 // Paths and network addresses are useful failure diagnostics and are not credential values.
 // Share the vendor credential catalog so adding a vendor cannot leave a second redaction list stale.
@@ -47,16 +48,6 @@ function withGlobalFlag(flags: string): string {
 // A quoted value inside brackets (`={"x"}`, `: ["x"]`) belongs to the wrapped rules, so every rule that
 // would stop at its quote skips it.
 const NOT_WRAPPED = String.raw`(?!(?<=[:=]\s{0,64})${VALUE_OPENERS}\\*["'])`;
-// Deep serialized values have an owner before the bare auth and assignment rules run.
-const NOT_DEEP_QUOTED = String.raw`(?!\\{2,}["'])`;
-// An unquoted run that ends at a quote which opens a string (`String("x")`, `value:"x"`, `b"x"`) takes
-// that string too, to its closing quote or the end of the line. A quote after anything else closes one.
-const OPENS_STRING = String.raw`(?:[\[({<:]|=\s{0,8}[bBfFrRuU@$]{1,2})`;
-// String bodies here consume runs of ordinary characters: an alternation taken once per character
-// keeps backtracking state for each one and overflows on a value of a few megabytes.
-const OPENED_STRING = String.raw`(?:(?<=${OPENS_STRING})(?:"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"?` +
-  String.raw`|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'?)` +
-  String.raw`|(?<=${OPENS_STRING}\\)["'][^\\\r\n]*(?:\\(?!["'])[^\\\r\n]*)*(?:\\["'])?)?`;
 const AUTH_VALUE = String.raw`${NOT_WRAPPED}${NOT_DEEP_QUOTED}(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))(?!\\["'])[^\s"'),;])+${OPENED_STRING}`;
 // A custom header carrying an explicit HTTP auth scheme supplies credential context even when
 // its name is otherwise opaque. Generic headers with bare values still use the name allowlist.
@@ -74,10 +65,6 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
     String.raw`(?:((?:${AUTH_SCHEMES})\s+)${AUTH_VALUE}|(?!(?:${AUTH_SCHEMES})(?:\s|\\?["']|[\x60),;]|$))${AUTH_VALUE})`,
   "gi",
 );
-
-// `Email for your password: ada@example.com` is a form answer, not a credential. The whole value
-// must be the address, so `password: p@ss.word!23` is still masked.
-const NOT_A_MAIL_ADDRESS = String.raw`(?![\w.+-]{1,64}@(?:[\w-]{1,63}\.){1,8}[a-z]{2,24}(?![^\s"',;}]))`;
 
 // `currentPwd: /srv/app` is a working directory.
 const NOT_A_DIRECTORY = String.raw`(?!(?<=Pwd\\?["']?\s{0,4}[:=]\s{0,4})~?/)`;
@@ -181,47 +168,11 @@ function sessionRules(keep: typeof STRICT_KEEP): readonly BuiltInRule[] {
 const SESSION_RULES = sessionRules(STRICT_KEEP);
 const PLACEHOLDER_KEEPING_SESSION_RULES = sessionRules(PLACEHOLDER_KEEP);
 
-const COLON_ASSIGNMENT_RULE: BuiltInRule = {
-  kind: "labeled_secret",
-  // Colon form: `api_key: <value>`, `{ api_key: 'value' }`, `\"api_key\":\"value\"` (2026-09-16
-  // security review). The `=` and double-quoted-JSON rules above miss every one of these, and they
-  // are the shapes a real failure arrives in most often — `util.inspect` of a request config, a
-  // YAML/pretty-printed body, or a JSON error body embedded inside ANOTHER JSON string, where the
-  // escaped `\"` defeats the plain JSON rule.
-  //
-  // Prose is kept out by the VALUE's own shape rather than by banning the colon: a quoted value is
-  // always taken, an unquoted one only when it is a single ≥12-character token. That is what keeps
-  // this file's Must NOT change list intact — `password: must be at least 8 characters` stops at
-  // the 4-character `must`, and `token expired at ...` has no colon at all.
-  // Match the whole key; multi-word labels above additionally require an opaque value.
-  pattern: new RegExp(
-    `(?<![A-Za-z0-9])((?:\\\\?["'])?)((?:[A-Za-z0-9]{1,32}[_-]){0,6}(?:${LABELED_SECRET_LABELS}))\\1(\\s*:\\s*)(?:(\\\\?["'])(?!\\[REDACTED)[^"'\\\\\\r\\n]+\\4|${NOT_DEEP_QUOTED}(?!\\[REDACTED)${NOT_A_MAIL_ADDRESS}[^\\s"',;}]{12,}${OPENED_STRING})`,
-    "gi",
-  ),
-  replacement: `$1$2$1$3$4[REDACTED:labeled_secret]$4`,
-};
-
-// A standalone label in a sentence is ambiguous. Quoted keys, qualified names and assignments
-// supply credential context of their own and use the existing rules.
-const PROSE_LABEL = String.raw`(?<![\w.'"\\-])(?:session|token|key|secret|password)`;
-const PROSE_SEPARATOR = String.raw`[ \t]*:[ \t]+`;
-const PROSE_VALUE = String.raw`(?:[a-z]{1,24}(?:-[a-z]{1,24}){0,3}|\d{1,3})[.!?,;]?(?=\s|$)`;
-const KEEP_PROSE = String.raw`(?!${PROSE_LABEL}${PROSE_SEPARATOR}${PROSE_VALUE})`;
 const PROSE_FALLBACKS: ReadonlyMap<BuiltInRule, BuiltInRule> = new Map(
   [COLON_ASSIGNMENT_RULE, SESSION_RULES[0]!, PLACEHOLDER_KEEPING_SESSION_RULES[0]!].map(rule => [rule, {
     ...rule, pattern: new RegExp(KEEP_PROSE + rule.pattern.source, rule.pattern.flags),
   }]),
 );
-
-// Covers an opaque value under a generic label or a short mixed value under a password label.
-// Leave address-shaped contact details to the same exception as the other colon rules.
-const COLON_VALUE_CHARACTER = String.raw`[^\s"',;}\])]`;
-const PROSE_CREDENTIAL_RULE: BuiltInRule = {
-  kind: "labeled_secret",
-  pattern: new RegExp(String.raw`(${PROSE_LABEL})(${PROSE_SEPARATOR})(?!\[REDACTED)${NOT_A_MAIL_ADDRESS}` +
-    String.raw`(?=${COLON_VALUE_CHARACTER}*[a-z])(?=${COLON_VALUE_CHARACTER}*\d)${COLON_VALUE_CHARACTER}{8,}${OPENED_STRING}`, "gi"),
-  replacement: "$1$2[REDACTED:labeled_secret]",
-};
 
 // Signed links and a bare `key=<hex>` stay usable in what a person typed, so these are left out when
 // placeholders are kept.
