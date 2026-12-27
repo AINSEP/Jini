@@ -17,7 +17,7 @@ export type ThemeLookInput = {
   backdrop?: ThemeBackdrop | undefined;
 };
 
-const frameToken = /^--(?:shell-|float-|card-sheen$|canvas-(?:from|to|glow)$)/;
+const frameToken = /^--(?:shell-|panel-|float-|card-sheen$|canvas-(?:from|to|glow)$)/;
 const styleId = 'jini-theme-look';
 
 function setsFrameTokens(sheets: readonly string[], options: ThemeCssOptions): boolean {
@@ -61,6 +61,9 @@ const shellTokensCss = `:root {
   --jini-theming-shell-radius: var(--shell-radius);
   --jini-theming-shell-border: var(--shell-border);
   --jini-theming-shell-shadow: var(--shell-shadow);
+  --jini-theming-panel-tint: var(--panel-tint);
+  --jini-theming-panel-opacity: var(--panel-opacity);
+  --jini-theming-float-blur: var(--float-blur);
   --jini-theming-float-tint: var(--float-tint);
   --jini-theming-float-opacity: var(--float-opacity);
   --jini-theming-card-sheen: var(--card-sheen);
