@@ -579,3 +579,18 @@ it('retries a transient failure with backoff without counting recovered records 
     vi.useRealTimers();
   }
 });
+
+it.each([401, 503])('bounds retries and counts the final loss once for HTTP %s', async status => {
+  vi.useFakeTimers();
+  try {
+    const exportBatch = vi.fn(async () => { throw Object.assign(new Error('Collector refused'), { status }); });
+    const { server } = setup(exportBatch);
+    void server.recorder.observability.metric({ name: 'jobs', value: 1 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(exportBatch).toHaveBeenCalledTimes(status === 401 ? 1 : 3);
+    await expect(server.exportStatus()).resolves.toMatchObject([{ dropped: 1, lastExport: { outcome: 'failed', statusCode: status } }]);
+    await server.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
