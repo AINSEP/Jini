@@ -295,6 +295,11 @@ it('keeps table footers, abbreviations, keys and SVG link text without letting a
     .toBe('<svg><text>y<tspan>z</tspan></text></svg>');
 });
 
+it('preserves passive quotation, contact and code markup and word breaks', () => {
+  expect(sanitizeSlideHtml('<address>Studio<wbr>North</address><q cite="https://example.org">Quote</q><cite>Source</cite>'
+    + '<samp>Output</samp><var>n</var>')).toBe('<address>Studio<wbr>North</address><q>Quote</q><cite>Source</cite><samp>Output</samp><var>n</var>');
+});
+
 describe('Editable PowerPoint text', () => {
   const deck = { id: 'deck', revision: 1, title: 'Deck', theme: 'paper' as const, canUndo: false,
     slides: [{ id: 'one', content: blankSlide('title') }] };
