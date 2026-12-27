@@ -1,6 +1,6 @@
-import type { AdminKit } from './kit.js';
-import type { AdminKitIssue } from './kit-validation.js';
-import { validateScreenKit } from './kit-validation.js';
+import type { AdminKit } from '../react/kit.js';
+import type { AdminKitIssue } from '../react/kit-validation.js';
+import { validateScreenKit } from '../react/kit-validation.js';
 import { screenKitRequirements } from './screen-kit-manifest.js';
 
 type ScreenSections = {

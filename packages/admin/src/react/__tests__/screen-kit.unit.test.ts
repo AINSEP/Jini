@@ -2,8 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { screenKitRequirements } from '../screen-kit-manifest.js';
-import { validateAdminScreenKit, type AdminScreenKit } from '../screen-kit-requirements.js';
+import { screenKitRequirements } from '../../core/screen-kit-manifest.js';
+import { validateAdminScreenKit, type AdminScreenKit } from '../../core/screen-kit-requirements.js';
 
 const sourceRoot = dirname(fileURLToPath(import.meta.url));
 const confirmDialog = [

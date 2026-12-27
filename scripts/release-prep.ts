@@ -13,7 +13,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TABLE_FILE, writeCapabilityTable } from './generate-capability-table.js';
 import { agentPluginPackages, AGENT_PLUGINS_ROOT, changesAgentPluginPayload } from './lib/agent-plugin-packages.js';
-import { screenKitRequirements } from '../packages/admin/src/react/screen-kit-manifest.js';
+import { screenKitRequirements } from '../packages/admin/src/core/screen-kit-manifest.js';
 import { describeScreenKitChanges, parseScreenKitManifest } from './lib/screen-kit-release.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { discoverJiniPackages } from './lib/pack-jini-packages.js';
@@ -30,7 +30,7 @@ const PROVIDER_CATALOG = 'packages/provider-plugins/catalog.json';
 /** Its version is the release version. */
 const VERSION_SOURCE = 'packages/core/package.json';
 const ADMIN_PACKAGE = '@jini-ai/admin';
-const SCREEN_KIT_MANIFEST = 'packages/admin/src/react/screen-kit-manifest.ts';
+const SCREEN_KIT_MANIFEST = 'packages/admin/src/core/screen-kit-manifest.ts';
 
 /** Order matters: the builds embed the new plugin versions (the Spreadsheets server bundle among
  * them), and the plugin catalog hashes what they wrote. The provider build also writes its catalog. */
