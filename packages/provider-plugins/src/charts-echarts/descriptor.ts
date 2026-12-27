@@ -10,7 +10,8 @@ export function isEChartsKind(input: { kind: string }, _options: Record<string, 
   return ECHARTS_KINDS.some((candidate) => candidate === input.kind);
 }
 
-/** Part-to-whole kinds draw concentric series of slices. */
+/** Part-to-whole kinds draw concentric series of slices; every other kind draws series on x/y axes.
+ * (`funnel` and `heatmap` have their own options, checked before this split.) */
 export function isPartToWhole({ kind }: { kind: string }, _options: Record<string, never> = {}): boolean {
   return kind === 'pie' || kind === 'donut';
 }
