@@ -1,5 +1,18 @@
 /** Approval policy for one tool call. Authorization is checked independently. */
-import { DEFAULT_APPROVAL_CARDS, type ApprovalCardCategory, type ApprovalCardsSettings } from "./settings/approval-cards.js";
+export const APPROVAL_CARD_SWITCHES = [
+  { key: "deletion", label: "Delete", defaultValue: true },
+  { key: "spending", label: "Pay, buy or move money", defaultValue: true },
+  { key: "outbound", label: "Send or post to other people", defaultValue: true },
+  { key: "access", label: "Change who has access", defaultValue: true },
+  { key: "toolChanges", label: "Other plugin and connected-tool changes", defaultValue: false },
+  { key: "browserActions", label: "Other browser actions", defaultValue: false },
+] as const;
+
+export type ApprovalCardCategory = typeof APPROVAL_CARD_SWITCHES[number]["key"];
+export type ApprovalCardsSettings = Readonly<Record<ApprovalCardCategory, boolean>>;
+export const DEFAULT_APPROVAL_CARDS: ApprovalCardsSettings = Object.freeze(Object.fromEntries(
+  APPROVAL_CARD_SWITCHES.map(({ key, defaultValue }) => [key, defaultValue]),
+) as ApprovalCardsSettings);
 
 type Confirmation = "none" | "confirm" | "confirm-destructive";
 type Reason = ApprovalCardCategory | "unknown";

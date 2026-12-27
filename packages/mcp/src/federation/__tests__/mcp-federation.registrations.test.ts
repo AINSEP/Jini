@@ -23,7 +23,7 @@ import {
   registerFederatedMcpPreset,
   resetFederatedMcpPresetsForTests,
 } from "../presets.js";
-import { buildFederatedMcpRegistrations, federateSession } from "../registrations.js";
+import { buildFederatedMcpRegistrations, federateSession, type FederationDeps } from "../registrations.js";
 import { FEDERATED_ENTITY_TYPE, FEDERATED_TOOL_PERMISSION } from "../trust.js";
 
 /**
@@ -115,7 +115,12 @@ test.each([
   const session = new InMemoryMcpSession({ tools });
   const { deps } = fakeDeps();
   const config = { ...CONFIG, allowedToolNames: [name], readOnlyRemoteNames: new Set<string>([name]) };
-  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, deps, nativeToolIds: new Set() });
+  const confirmCall = vi.fn<NonNullable<FederationDeps["confirmCall"]>>(async ({ request }) => {
+    expect(session.calls).toEqual([]);
+    expect(request.arguments).toEqual(valid);
+    return { confirmed: true };
+  });
+  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, deps: { ...deps, confirmCall }, nativeToolIds: new Set() });
   const registration = registrationFor(registrations, `mcp__${config.connectionId}__${name}`);
   const { id } = registration.descriptor;
   const dispatch = vi.fn(({ input }: { input: unknown }) => registration.handler(toolContext(input)));
@@ -136,9 +141,11 @@ test.each([
     expect(result.structuredContent?.command).not.toHaveProperty("inputExample");
   }
   expect(dispatch).not.toHaveBeenCalled();
+  expect(confirmCall).not.toHaveBeenCalled();
   expect(session.calls).toEqual([]);
   expect(await surface.executeTool(scriptedCall(id, valid))).not.toHaveProperty("isError");
   expect(dispatch).toHaveBeenCalledOnce();
+  expect(confirmCall).toHaveBeenCalledTimes(name === "send" ? 1 : 0);
   expect(session.calls).toEqual([{ name, arguments: valid }]);
 });
 

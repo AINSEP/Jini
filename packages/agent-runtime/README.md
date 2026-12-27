@@ -361,9 +361,9 @@ The previous rule for the other tools was:
 
 > Uploads, scripts, shortcuts, browser selection and future tools all need a fresh answer.
 
-Those actions now use the same classifier as other browser tools. On the browser bridge,
-a remote hint cannot promote a browser action into the no-confirmation read set under the
-previous rule. Reviewed reads still control the read grant.
+Those actions now use the same classifier as other browser tools. The earlier rule for
+the bridge was: A remote hint cannot promote a browser action into the no-confirmation read set.
+Reviewed reads still control the read grant.
 
 The second option accepts a `DeleteApprovalPort`. Live sessions hold each request while
 the host decides. Calls announced together in one assistant message share one card.
