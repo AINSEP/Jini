@@ -163,12 +163,13 @@ export async function importXlsx(
   if (Buffer.byteLength(gridWithoutStyles(grid)) > maxGridBytes) {
     // Without the marker, export leaves the original file's add-ons alone instead of replacing them with nothing.
     delete grid.custom;
-    delete grid.resources;
-    Object.assign(grid, plain);
+    Object.assign(grid, plain, { resources: [] });
   }
   // The same grid without cell styles, flagged so that the editor can say they were left out.
   const minimal = gridWithoutStyles(grid);
   const remaining = maxGridBytes - Buffer.byteLength(minimal);
+  // The explicit empty resource list can use the last few bytes of the basic layout budget.
+  if (remaining < 0) return { ...document, xlsxStylesOmitted: true };
   if (importStyles(grid, source, remaining)) {
     const styled = JSON.stringify(grid);
     if (Buffer.byteLength(styled) <= maxGridBytes) return { ...document, grid: styled };
