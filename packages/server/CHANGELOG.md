@@ -1,3 +1,7 @@
+## 0.7.59
+
+- Changing the SQLite durability level is all or nothing: a failed change leaves every connection on the stored level.
+
 ## 0.7.58
 
 - Keep first-token timing with content capture off, record startup stages through the configured trace port, and surface standalone tool failures on their run's trace. The AI run result also indicates when a successful reply had tool failures.

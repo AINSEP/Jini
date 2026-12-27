@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.59
+
+- Add a shared file tab row, host-backed file import actions, and assistant tools for reading and opening tabs in a connected workspace view.
+
+- Let owners explicitly identify one unassigned signing-date field when finalizing a PDF. Review the claimed field and supplied date on the signing approval card.
+
+- Fill a lone signer's signing date when finalizing a PDF even if they have no saved signature. Skip the chat prompt for dates that signing will fill automatically.
+
+- Let PDF hosts set a deadline for the reusable signature prompt with `signaturePromptTimeoutMs`. By default the prompt waits until the user responds or cancels.
+
+- Page through PDF signing suggestions and through blank IDs on a dense page. The Office viewer follows suggestion pages, and painted rule and checkbox processing yields on dense PDFs.
+
+- Keep loading and focusing documents silent, and save the final paragraph only when it is part of the document. The caret remains available below the final block so editing can continue there.
+
+- Preserve original worksheet styling and protection when renamed or reordered tabs are exported to XLSX. Keep saved worksheet IDs unique when adding tabs, and refuse merges that would hide a cell containing an empty string. Set `allowBrokenReferences` on workbook adapters to allow row and column deletion with `#REF!` in surviving formulas. Pass `{ inPlace: true }` to `patchWorkbook` to edit caller-owned content directly. Row and column deletion preserves external workbook references and shrinks ranges with both endpoints qualified by the same worksheet. Exported XLSX defined ranges follow saved row and column deletions.
+
 ## 0.7.58
 
 - Document commands for what a person can do in the editor. `doc.format` styles a single phrase and adds strikethrough, superscript, subscript, code, links, clearing formatting, heading level, title style, indent and columns; the office plugin's `doc_format` now offers size, color, highlight and spacing too. New commands set the page, header and footer (`doc_page`), insert comments, footnotes, a table of contents and breaks (`doc_insert_element`), edit table rows, columns and merged cells (`doc_edit_table`), move sections (`doc_move_section`), and remove any of these after approval (`doc_remove_element`).

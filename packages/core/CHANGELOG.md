@@ -1,3 +1,7 @@
+## 0.7.59
+
+- Tool search reads "isn't", "isn’t" and "isnt" as the same word, so catalogs no longer need both spellings.
+
 ## 0.7.58
 
 - On Windows, a Claude Code install launched through a `.cmd` shim now gets a live session, so the delete approval card is shown instead of the run being refused. The shim quoting also keeps backslashes that come before a `"` or `%`.

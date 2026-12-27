@@ -1,3 +1,7 @@
+## 0.7.59
+
+- Keep loading and focusing documents silent, and save the final paragraph only when it is part of the document. The caret remains available below the final block so editing can continue there.
+
 ## 0.7.58
 
 - Move a screen element before, after, or inside another handled element using the current board revision. Add unique handles to existing markup through the parse5 adapter.

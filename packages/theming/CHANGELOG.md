@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.59
+
+- Save token overrides per theme and light or dark mode. Edit or reset them in Appearance, or send a partial patch through the existing Appearance tool.
+
 ## 0.7.58
 
 - Open existing appearance settings and assets in place through the server entry's Node file store. Let hosts read loose theme files and optionally report and omit missing fonts.
