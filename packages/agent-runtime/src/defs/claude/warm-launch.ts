@@ -64,6 +64,14 @@ function guardedArgs({ argv, mcpPath, guardHook }: {
   return args;
 }
 
+/** The launch arguments minus the session selector, which differs between runs of one warm process. */
+function withoutSessionSelector(args: readonly string[]): string[] {
+  const comparable = [...args];
+  const session = comparable.findIndex(arg => arg === '--resume' || arg === '--session-id');
+  if (session >= 0) comparable.splice(session, 2);
+  return comparable;
+}
+
 /** Keep an independent deny gate in the launch settings. It is already closed before the
  * SDK hook handshake, and remains closed if an idle hook callback times out. Only the
  * executor's canonical private temp base may enter the shell command. */
@@ -77,10 +85,7 @@ export function warmClaudeLaunch({ command, argv, capabilities, runtimeTemp, nam
   const args = guardedArgs({ argv, mcpPath, guardHook: ownerGuard(marker, platform) });
   if (!args) return;
   args.push('--name', name, '--replay-user-messages');
-  const comparable = [...args];
-  const session = comparable.findIndex(arg => arg === '--resume' || arg === '--session-id');
-  if (session >= 0) comparable.splice(session, 2);
-  return { args, comparable, setOwner({ active }: { active: boolean }) {
+  return { args, comparable: withoutSessionSelector(args), setOwner({ active }: { active: boolean }) {
     if (active) writeFileSync(marker, '', { flag: 'wx', mode: 0o600 });
     else rmSync(marker, { force: true });
   } };

@@ -236,13 +236,17 @@ function UnprotectedDeleteNotice({ events, t }: { events: readonly AgentEvent[];
     : null;
 }
 
+function FullAccessNotice({ events, t }: { events: readonly AgentEvent[] | undefined; t: ReturnType<typeof useT> }) {
+  const access = events?.find(event => event.kind === 'status' && event.label === 'full_cli_access');
+  return access?.kind === 'status' && access.detail ? <div className="jini-chat-pane__notice" role="status">{t(access.detail)}</div> : null;
+}
+
 /** A host status belongs to the run that emitted it, regardless of the current picker selection. */
 function RunContextNotices({ showAccess, events, useTHook = useT }: { showAccess: boolean; events: readonly AgentEvent[] | undefined } & { useTHook?: typeof useT }) {
   const t = useTHook();
-  const access = events?.find(event => event.kind === 'status' && event.label === 'full_cli_access');
   const modelNotApplied = events?.some(event => event.kind === 'status' && event.label === 'model_selection_unapplied');
   return <>
-    {showAccess && access?.kind === 'status' && access.detail ? <div className="jini-chat-pane__notice" role="status">{t(access.detail)}</div> : null}
+    {showAccess ? <FullAccessNotice events={events} t={t} /> : null}
     {modelNotApplied ? <div className="jini-chat-pane__notice" role="status">{t('The agent continued with its current model because the chosen model could not be applied.')}</div> : null}
     <UnprotectedDeleteNotice events={events ?? []} t={t} />
     <UnavailableServerNotices events={events ?? []} t={t} />
