@@ -46,6 +46,35 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
       return returned === handle && JSON.stringify(calls) === '[["fake.db",{}]]' && JSON.stringify(pragmas) === '["journal_mode = WAL","foreign_keys = ON","busy_timeout = 5000"]';
     })()`,
   },
+  "sql-query": {
+    dirs: ["sql-query", "sqlite"],
+    probe: `await (async () => {
+      const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+      const db = new DatabaseSync("query.db");
+      db.exec("CREATE TABLE items (id); INSERT INTO items VALUES (42)");
+      db.close();
+      const read = m.createSqliteReadQuery({ filePath: "query.db", readable: [{ table: "items", columns: ["id"] }] });
+      const result = await read.query("SELECT id FROM items");
+      return JSON.stringify(result.rows) === "[[42]]";
+    })()`,
+  },
+  "tools/sql-query": {
+    dirs: ["tools"],
+    probe: `m.createSqliteReadQueryTools({}).filter(tool => tool.descriptor.readOnly).length === 2 && m.SQLITE_READ_QUERY_CHAT_INSTRUCTIONS.includes("sqlite_list_readable")`,
+  },
+  "sql-write": {
+    dirs: ["sql-write", "sql-query", "sqlite"],
+    probe: `(() => {
+      const commands = m.createSqliteWriteCommands({
+        filePath: "data.db", snapshotDirectory: "snapshots", writable: [], foreignKeys: true, approval: {},
+      });
+      return typeof commands.write === "function" && typeof commands.restore === "function";
+    })()`,
+  },
+  "tools/sql-write": {
+    dirs: ["tools"],
+    probe: `m.createSqliteWriteTools({}).filter(tool => tool.descriptor.metadata.approval.confirmation === "direct").length === 2 && m.SQLITE_WRITE_CHAT_INSTRUCTIONS.includes("sqlite_restore_snapshot")`,
+  },
   pglite: {
     dirs: ["pglite", "core"],
     probe: `m.pgliteLowMemoryStartParams({ pglite: { defaultStartParams: ["-x"] } }).join(" ") === ["-x", "-c", "shared_buffers=16MB", "-c", "work_mem=1MB", "-c", "maintenance_work_mem=8MB", "-c", "wal_buffers=256kB", "-c", "max_connections=1"].join(" ") && typeof m.startPgliteOwner === "function"`,

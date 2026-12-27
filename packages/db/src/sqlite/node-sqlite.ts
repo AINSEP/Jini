@@ -40,7 +40,7 @@ function positional(bindings: SqliteBinding[]): SqliteBinding[] {
 
 export function loadNodeSqlite(): typeof DatabaseSync {
   // An import of the SQLite entry or a call with an injected opener must not load the builtin.
-  const sqlite = typeof process === 'undefined' ? undefined : process.getBuiltinModule?.('node:sqlite');
+  const sqlite = sqliteBuiltin();
   if (typeof sqlite?.DatabaseSync !== 'function') throw new NodeSqliteUnavailableError();
   return sqlite.DatabaseSync;
 }
@@ -60,4 +60,30 @@ export function wrapNodeSqlite(db: DatabaseSync, filePath: string): NodeSqliteCo
     },
     close: () => db.close(),
   };
+}
+
+/** Privileged SQL surfaces must detect the enforcement API in the actual process. */
+export function requireSqliteAuthorizer(): NonNullable<ReturnType<typeof sqliteBuiltin>> {
+  const sqlite = sqliteBuiltin();
+  if (typeof sqlite?.DatabaseSync?.prototype.setAuthorizer !== 'function') {
+    throw new Error("SQLite SQL access is unavailable because this runtime lacks node:sqlite DatabaseSync.setAuthorizer (Node 24.10 or newer).");
+  }
+  return sqlite;
+}
+
+function sqliteBuiltin() {
+  return typeof process === 'undefined' ? undefined : process.getBuiltinModule?.('node:sqlite');
+}
+
+/** Configure an owned native handle, closing it if a setup pragma fails. */
+export function openConfiguredNodeSqlite(filePath: string, options: NonNullable<ConstructorParameters<typeof DatabaseSync>[1]>, pragmas: readonly string[]): DatabaseSync {
+  const Database = loadNodeSqlite();
+  const db = new Database(filePath, options);
+  try {
+    for (const pragma of pragmas) db.exec(`PRAGMA ${pragma}`);
+    return db;
+  } catch (error) {
+    try { db.close(); } catch { /* Preserve the pragma error. */ }
+    throw error;
+  }
 }
