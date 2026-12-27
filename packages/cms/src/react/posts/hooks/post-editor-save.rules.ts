@@ -24,12 +24,18 @@ export type PostUpdatePatch = Parameters<PostEditorPort<
  */
 export function scheduleFieldsPatch({ original, current }: {
   original: PostFormState | null,
-  current: { publishAt: string | null; featuredMediaId: string | null },
-}, _optional = {}): { publishAt?: string | null; featuredMediaId?: string | null } {
+  current: { publishAt: string | null; featuredMediaId: string | null; featured?: boolean | undefined },
+}, _optional = {}): { publishAt?: string | null; featuredMediaId?: string | null; featured?: boolean } {
   return {
     ...(current.publishAt !== (original?.publishAt ?? null) ? { publishAt: current.publishAt } : {}),
+    // Editors without a featured control omit the field, leaving the stored setting alone.
+    ...featuredFieldsPatch({ original, featured: current.featured }),
     ...(current.featuredMediaId !== (original?.featuredMediaId ?? null) ? { featuredMediaId: current.featuredMediaId } : {}),
   };
+}
+
+function featuredFieldsPatch({ original, featured }: { original: PostFormState | null; featured: boolean | undefined }): { featured?: boolean } {
+  return featured !== undefined && featured !== (original?.featured ?? false) ? { featured } : {};
 }
 
 /** Save only byline edits so a body save cannot overwrite an untouched credit. */
@@ -66,7 +72,7 @@ export function buildPostUpdatePatch(required: {
   return {
     title, ...(working.followsTitle ? { slugFromTitle: true } : { slug }), status, bodyJson, templateChoice, overridesThemePage, expectedVersion,
     ...(hideCoverImageInBody !== original?.hideCoverImageInBody ? { hideCoverImageInBody } : {}),
-    ...scheduleFieldsPatch({ original, current: { publishAt: working.publishAt, featuredMediaId: working.featuredMediaId } }),
+    ...scheduleFieldsPatch({ original, current: { publishAt: working.publishAt, featuredMediaId: working.featuredMediaId, featured: working.featured } }),
     ...authorFieldsPatch({ original, author: working.author, showAuthor: working.showAuthor }),
   };
 }

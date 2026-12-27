@@ -118,6 +118,7 @@ export function toPostListRow({ routeDeps, post, excerptChars }: { routeDeps: Po
     bodyChars: text.length,
     author: post.author ?? null,
     showAuthor: post.showAuthor ?? false,
+    featured: post.featured ?? false,
     ...scheduleView({ post }),
   };
 }

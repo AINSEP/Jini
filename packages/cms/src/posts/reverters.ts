@@ -112,7 +112,7 @@ async function restorableSlug(
 /** Fields introduced after the original inverse payload: absence keeps current values. */
 function restoredPresentationFields(
   { inverse, currentPublishAt, currentFeatured }: {
-    inverse: Pick<PostRecord, "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "templateChoice">;
+    inverse: Pick<PostRecord, "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "featured" | "templateChoice">;
     currentPublishAt: PostRecord["publishAt"];
     currentFeatured: PostRecord["featuredMediaId"];
   },
@@ -128,6 +128,8 @@ function restoredPresentationFields(
     }),
     ...(inverse.author !== undefined ? { author: inverse.author } : {}),
     ...(inverse.showAuthor !== undefined ? { showAuthor: inverse.showAuthor } : {}),
+    // A pre-image without the field leaves the current featured setting in place.
+    ...(inverse.featured !== undefined ? { featured: inverse.featured } : {}),
     // Older pre-images omit this key; keep their current choice instead of clearing it.
     ...(inverse.templateChoice !== undefined ? { templateChoice: inverse.templateChoice } : {}),
   };
@@ -164,6 +166,7 @@ function createPostUpdateReverter(deps: PostReverterDeps): Pick<EntityReverter, 
             featuredMediaId?: string | null;
             author?: string | null;
             showAuthor?: boolean;
+            featured?: boolean;
             templateChoice?: string | null;
           }
         | undefined;

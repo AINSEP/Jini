@@ -90,14 +90,17 @@ export async function listAdminPosts(
   return { posts: posts.filter((post): post is PublicPostRecord => isPublicPost(post) && !isTrashed(post) && (kind === "all" || post.kind === kind)) };
 }
 
-/** List published posts for the public site. */
+/** List live posts. Featured-first preserves the repository order within each group. */
 export async function listPublishedPosts(
   required: ListPostsRequired,
-  optional: GetPostOptional = {}
+  optional: GetPostOptional & { featuredFirst?: boolean } = {}
 ): Promise<{ posts: PublicPostRecord[] }> {
   const posts = await required.deps.repo.list({ workspaceId: required.input.workspaceId });
   const nowIso = optional.nowIso ?? currentIso();
-  return { posts: posts.filter((post): post is PublicPostRecord => isPublicPost(post) && isLiveAt({ record: post, nowIso })) };
+  const published = posts.filter((post): post is PublicPostRecord => isPublicPost(post) && isLiveAt({ record: post, nowIso }));
+  // Stable sort preserves each host's existing list order inside the featured and ordinary groups.
+  if (optional.featuredFirst) published.sort((a, b) => Number(b.featured === true) - Number(a.featured === true));
+  return { posts: published };
 }
 
 export interface ListPublishedPostPreviewsRequired {

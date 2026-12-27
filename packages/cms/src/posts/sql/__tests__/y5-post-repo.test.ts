@@ -294,3 +294,20 @@ test("listMentioning on SQLite finds references held in the JSON columns", async
     expect(found.map(post => post.id).sort()).toEqual(["literal", "seo"]);
   } finally { await f.kernel.close(); }
 });
+
+test("a featured post round-trips on the migrated schema and can be cleared with a versioned write", async () => {
+  const { kernel, repo } = await fixture();
+  const key = { workspaceId: row.workspaceId, id: row.id };
+  try {
+    await repo.save(row);
+    expect(await repo.findById(key)).not.toHaveProperty("featured");
+    await kernel.execute(sql`ALTER TABLE posts ADD COLUMN featured BOOLEAN NOT NULL DEFAULT FALSE`);
+    expect(await repo.findById(key)).toHaveProperty("featured", false);
+    await repo.save({ ...row, featured: true });
+    expect(await repo.findById(key)).toHaveProperty("featured", true);
+    expect(await repo.saveIfVersion({ record: { ...row, featured: false, version: 2 }, ifVersion: 1 })).toEqual({ applied: true });
+    expect(await repo.findById(key)).toHaveProperty("featured", false);
+  } finally {
+    await kernel.close();
+  }
+});

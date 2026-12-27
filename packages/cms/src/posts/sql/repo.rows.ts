@@ -62,6 +62,7 @@ interface PostsTable {
   featured_media_id: string | null;
   author: string | null;
   show_author: ColumnType<SqlBool, boolean | undefined, boolean>;
+  featured?: ColumnType<SqlBool, boolean | undefined, boolean>;
 }
 
 export type PostTables = { posts: PostsTable; post_revisions: PostRevisionsTable };
@@ -71,7 +72,10 @@ export type PostRevisionRow = Selectable<PostTables["post_revisions"]>;
 
 /** SQL nullable metadata and boolean representations normalized at the row boundary. */
 function readPostMetadata({ row }: { row: PostRow }, _options: Record<string, never> = {}) {
+  const featured = toBool({ value: row.featured });
   return {
+    // An absent column stays absent on read so an ordinary save can still use an older schema.
+    ...(featured === null ? {} : { featured }),
     seoExtJson: row.seo_ext_json ?? null,
     deletedAt: row.deleted_at ?? null,
     templateChoice: row.template_choice ?? null,
@@ -187,6 +191,7 @@ export function toRow({ record }: { record: PostRecord }, _optional: Record<stri
     featured_media_id: record.featuredMediaId ?? null,
     author: record.author ?? null,
     show_author: record.showAuthor ?? false,
+    featured: record.featured,
     ext: JSON.stringify(record.ext ?? {}),
   } satisfies Insertable<PostTables["posts"]>;
 }
@@ -230,6 +235,7 @@ export function updatableColumns({ row }: { row: ReturnType<typeof toRow> }, _op
     featured_media_id: row.featured_media_id,
     author: row.author,
     show_author: row.show_author,
+    featured: row.featured,
     ext: row.ext,
   };
 }

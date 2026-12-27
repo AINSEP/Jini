@@ -11,6 +11,7 @@ export interface PostFormState {
   publishAt: string | null;
   /** Featured image (2026-10-05) — media asset id, or `null`. */
   featuredMediaId: string | null;
+  featured?: boolean;
   author: string;
   showAuthor: boolean;
   hideCoverImageInBody: boolean;
@@ -64,7 +65,7 @@ export function savedHideCoverImageInBody({ post }: { post: { ext?: Record<strin
  *
  * @complexity O(1).
  */
-export function loadedPostForm(required: { post: { title: string; slug: string; status: "draft" | "published"; templateChoice?: string | null; overridesThemePage?: boolean | null; publishAt?: string | null; featuredMediaId?: string | null; author?: string | null; showAuthor?: boolean; ext?: Record<string, Record<string, unknown>> }; activeThemeTemplates: string[];
+export function loadedPostForm(required: { post: { title: string; slug: string; status: "draft" | "published"; templateChoice?: string | null; overridesThemePage?: boolean | null; publishAt?: string | null; featuredMediaId?: string | null; featured?: boolean; author?: string | null; showAuthor?: boolean; ext?: Record<string, Record<string, unknown>> }; activeThemeTemplates: string[];
   isoToLocalDateTimeInput(required: { iso: string | null | undefined }): string;
   localDateTimeInputToIso(required: { value: string }): string | null;
 }): Omit<PostFormState, "bodyJson"> {
@@ -89,6 +90,8 @@ export function loadedPostForm(required: { post: { title: string; slug: string; 
     // `datetime-local` value never reads as a change against a seconds-precision stored time.
     publishAt: localDateTimeInputToIso({ value: isoToLocalDateTimeInput({ iso: post.publishAt }) }),
     featuredMediaId: post.featuredMediaId ?? null,
+    // A host without a featured control can keep its original snapshot shape.
+    ...(post.featured === undefined ? {} : { featured: post.featured }),
     author: post.author ?? "",
     showAuthor: post.showAuthor ?? false,
     hideCoverImageInBody: savedHideCoverImageInBody({ post }),
@@ -113,6 +116,7 @@ export function postFormSnapshot(required: { fields: Omit<PostFormState, "bodyJs
     overridesThemePage: fields.overridesThemePage,
     publishAt: fields.publishAt,
     featuredMediaId: fields.featuredMediaId,
+    featured: fields.featured,
     author: fields.author,
     showAuthor: fields.showAuthor,
     hideCoverImageInBody: fields.hideCoverImageInBody,

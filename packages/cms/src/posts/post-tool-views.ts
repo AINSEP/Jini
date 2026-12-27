@@ -26,6 +26,7 @@ export interface PostToolView {
   template?: string | null;
   author: string | null;
   showAuthor: boolean;
+  featured: boolean;
   id: string;
   kind: PostKind;
   title: string;
@@ -73,6 +74,7 @@ export function toPostToolView({ post }: { post: PostRecord }, _optional = {}): 
     version: post.version,
     author: post.author ?? null,
     showAuthor: post.showAuthor ?? false,
+    featured: post.featured ?? false,
     ...(post.templateChoice !== undefined ? { template: post.templateChoice } : {}),
     ...scheduleView({ post }),
   };

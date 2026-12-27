@@ -41,6 +41,7 @@ export function toHeadlessPost(record: PostRecord): AdminPost & { showAuthor: bo
     // Present only when set, like `ext` — every pre-existing response stays byte-identical.
     ...(post.publishAt ? { publishAt: post.publishAt } : {}),
     ...(post.featuredMediaId ? { featuredMediaId: post.featuredMediaId } : {}),
+    ...(post.featured === undefined ? {} : { featured: post.featured }),
   };
 
   if (post.bodyFormat === "html") {
