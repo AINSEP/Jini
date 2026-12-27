@@ -1,4 +1,9 @@
+import { LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
+import { UniverSheetsPlugin } from '@univerjs/sheets';
+import '@univerjs/sheets/facade';
 import { expect, it } from 'vitest';
+import { gridCsv } from '../src/spreadsheets/grid-csv.js';
 import { compactGridStyles } from '../src/spreadsheets/grid-styles.js';
 import { restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
 
@@ -34,14 +39,8 @@ it('restores unsaved cells, tab names, and import flags from a retained capture'
   });
 });
 
-it('exports display text with hidden rows, hidden columns and merged followers left out', async () => {
-  const { Univer, UniverInstanceType } = await import('@univerjs/core');
-  const { FUniver } = await import('@univerjs/core/facade');
-  const { UniverSheetsPlugin } = await import('@univerjs/sheets');
-  await import('@univerjs/sheets/facade');
-  const { gridCsv } = await import('../src/spreadsheets/grid-csv.js');
-
-  const univer = new Univer();
+it('exports display text with hidden rows, hidden columns and merged followers left out', () => {
+  const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} } });
   try {
     univer.registerPlugin(UniverSheetsPlugin);
     univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookGrid(JSON.stringify({
