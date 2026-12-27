@@ -22,12 +22,13 @@ export function createDefaultLocalObservability(
     aiTraceSinks.unshift(local.aiTraceSink);
   }
   const observability = combineObservabilityPorts({ ports });
+  const productAnalytics = local?.productAnalytics;
   return {
     observability,
-    productAnalytics: local?.productAnalytics,
+    productAnalytics,
     // An unavailable driver with no other AI destination uses the existing noop sink.
     aiTraceSink: aiTraceSinks.length === 0 ? noopAiTraceSink : createFanOutAiTraceSink({ sinks: aiTraceSinks }),
-    tracker: createTracker({ observability }),
+    tracker: createTracker({ observability, ...(productAnalytics === undefined ? {} : { productAnalytics }) }),
     close: async () => { await local?.close(); },
   };
 }

@@ -17,7 +17,7 @@ export function createLocalProductAnalytics({ queue, tags, launchId }: {
   return {
     capture({ name }) {
       // Match the existing analytics label format so arbitrary event text is outside the contract.
-      if (!EVENT_NAME.test(name)) return;
+      if (typeof name !== 'string' || !EVENT_NAME.test(name)) return;
       const params = [tags.app, tags.scenario, tags.commit, launchId, Date.now(), name];
       queue.writeGroup(() => [...TABLE, {
         sql: 'INSERT INTO product_events (app, scenario, "commit", launch_id, at, name) VALUES (?, ?, ?, ?, ?, ?)',

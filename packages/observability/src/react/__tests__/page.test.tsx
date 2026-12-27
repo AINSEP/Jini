@@ -28,6 +28,17 @@ describe('ObservabilityPage', () => {
     expect(await screen.findByText('No browser errors in this time range.')).toBeDefined();
   });
 
+  it('shows local product counts through the observability client', async () => {
+    const rows = [{ name: 'panel_opened', count: 7, firstSeenAt: 1_000, lastSeenAt: 2_000, sampled: false }];
+    const fetch = vi.fn(async () => Response.json({ rows, truncated: false, recording: true }));
+    const data = createObservabilityClient({ fetch, baseUrl: '/observability' }, { reads: ['readProductUsage'] });
+    render(<ObservabilityPage data={data} defaultRange="all" />);
+    expect(tab('Product usage')).not.toBeNull();
+    expect(await screen.findByText('panel_opened')).toBeDefined();
+    expect(screen.getByText('7')).toBeDefined();
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/observability\/product-usage\?since=/), expect.any(Object));
+  });
+
   it('keeps the tab the host names and reports the one asked for', () => {
     const onTabChange = vi.fn();
     render(<ObservabilityPage data={{ readAiTotals: answer([]), readErrorGroups: answer([]) }} activeTab="errors/server" onTabChange={onTabChange} />);

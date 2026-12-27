@@ -3,7 +3,7 @@
  * stores and readers fit as they are: every new member is optional. */
 import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
 import type {
-  LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
+  LocalTraceOpenOptions, ObservabilityPort, ProductAnalyticsPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from '../observability.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
@@ -130,6 +130,8 @@ export interface ObservabilityReader extends TraceTimingsReader {
 export interface ObservabilityStore {
   readonly observability: ObservabilityPort;
   readonly aiTraceSink: AiTraceSink;
+  /** Optional local storage of anonymous product events. */
+  readonly productAnalytics?: ProductAnalyticsPort;
   /** Absent on a store that keeps none of the new signals. */
   readonly signals?: ObservabilitySignalSink;
   /** Absent on a store that cannot save a crash before returning. Today's stores cannot. */
