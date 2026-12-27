@@ -1,7 +1,8 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { MenuRow, type ChromeMenuSpec } from '../../chrome/rows.js';
 import type { ChromeItem } from '../../chrome/menu.js';
 import { isHtmlDeck } from '../../slides.js';
+import { DeckViewDialog, type DeckViewTool } from './DeckViewDialog.js';
 import { deckActions, type DeckActionId } from './deck-actions.js';
 import { useDeckEditor, useDeckInternals } from './useDeckEditor.js';
 import type { ReactNode } from 'react';
@@ -67,7 +68,9 @@ function slideItems({ deck, slide, canRun, moveSlideTo }: ReturnType<typeof useD
 export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEditor, useDeckInternalsHook = useDeckInternals }: Props) {
   const editor = useDeckEditorHook();
   const { deck, draft, pending, fullscreen, canRun, actions } = editor;
-  const { ui, t, openTool, deleteDeck } = useDeckInternalsHook();
+  const internals = useDeckInternalsHook();
+  const { ui, t, openTool, deleteDeck, view } = internals;
+  const [viewTool, setViewTool] = useState<DeckViewTool>();
   const { Glyph } = ui;
   const action = (id: DeckActionId): ChromeItem => ({
     key: id, label: t(deckActions[id].label), icon: <Glyph name={deckActions[id].icon} size={16} />,
@@ -83,6 +86,11 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
   const menus: ChromeMenuSpec[] = [
     { key: 'file', label: t('File'), items: file },
     { key: 'edit', label: t('Edit'), items: edit },
+    { key: 'view', label: t('View'), items: [
+      { key: 'filmstrip', label: t('Show filmstrip'), checked: view.filmstrip, run: () => view.setFilmstrip(!view.filmstrip) },
+      { key: 'zoom', label: t('Zoom'), run: () => setViewTool('zoom') },
+      { key: 'grid', label: t('Grid view'), run: () => setViewTool('grid') },
+    ] },
     { key: 'insert', label: t('Insert'), items: insert },
     { key: 'slide', label: t('Slide'), items: slideItems(editor, t, action) },
   ];
@@ -93,5 +101,6 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
       <DetailsButton />
       {children}
     </MenuRow>
+    {viewTool && <DeckViewDialog {...internals} editor={editor} tool={viewTool} close={() => setViewTool(undefined)} />}
   </div>;
 }

@@ -113,7 +113,7 @@ it('draws every default command as a named icon button without visible text', as
   await render(editor(fakeHost()));
   // The menu row's menus are the only buttons that show their name as text.
   const menus = [...host.querySelectorAll('.jini-office-chrome-menu-row .jini-office-chrome-text')];
-  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'Insert', 'Slide']);
+  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'View', 'Insert', 'Slide']);
   const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text)')];
   expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
     'Rename', 'Slide details', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
@@ -982,4 +982,50 @@ it('moves the same slide to either end through the Slide menu and disables unava
     { type: 'move_to', id: uuid(1), slideId: uuid(100), position: 3, revision: 1 },
     { type: 'move_to', id: uuid(1), slideId: uuid(100), position: 1, revision: 2 },
   ]);
+});
+
+async function chooseMenu(menu: string, item: string) {
+  await press(menuTrigger(menu));
+  await press(chromeItem(item));
+}
+
+const dialog = () => host.querySelector<HTMLDialogElement>('dialog[open]')!;
+const dialogButton = (name: string) => [...dialog().querySelectorAll('button')]
+  .find((item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === name)!;
+
+it('hides and shows the filmstrip and reflects its visibility in View', async () => {
+  await render(editor(fakeHost()));
+  await press(menuTrigger('View'));
+  expect(chromeItem('Show filmstrip').getAttribute('aria-checked')).toBe('true');
+  await press(chromeItem('Show filmstrip'));
+  expect(host.querySelector('.jini-office-slide-filmstrip')).toBeNull();
+  await press(menuTrigger('View'));
+  expect(chromeItem('Show filmstrip').getAttribute('aria-checked')).toBe('false');
+  await press(chromeItem('Show filmstrip'));
+  expect(thumbnails()).toHaveLength(3);
+});
+
+it('zooms the stage and lets the user return to Fit', async () => {
+  await render(editor(fakeHost()));
+  const stage = host.querySelector<HTMLElement>('.jini-office-slide-stage')!;
+  await chooseMenu('View', 'Zoom');
+  expect(dialogButton('Fit').getAttribute('aria-pressed')).toBe('true');
+  await press(dialogButton('125%'));
+  expect(stage.style.getPropertyValue('--jini-office-slide-zoom-width')).toBe('1200px');
+  await chooseMenu('View', 'Zoom');
+  expect(dialogButton('125%').getAttribute('aria-pressed')).toBe('true');
+  await press(dialogButton('Fit'));
+  expect(stage.style.getPropertyValue('--jini-office-slide-zoom-width')).toBe('');
+});
+
+it('shows all slides in a grid and selects the chosen slide', async () => {
+  await render(editor(fakeHost()));
+  await chooseMenu('View', 'Grid view');
+  expect([...dialog().querySelectorAll('ol button')].map((item) => item.getAttribute('aria-label')))
+    .toEqual(['Slide 1 · One', 'Slide 2 · Two', 'Slide 3 · Three']);
+  expect(dialogButton('Slide 1 · One').getAttribute('aria-current')).toBe('step');
+  await press(dialogButton('Slide 3 · Three'));
+  expect(dialog()).toBeNull();
+  expect(thumbnails()[2]?.getAttribute('aria-current')).toBe('step');
+  expect(document.activeElement).toBe(menuTrigger('View'));
 });
