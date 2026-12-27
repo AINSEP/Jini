@@ -48,7 +48,15 @@ it('registers whole-deck deletion for confirmation and checks the revision at ex
     executionId: 'delete', run: { id: 'run' }, principal: { id: 'user' }, signal: new AbortController().signal,
     input: { id: deck.id, revision: deck.revision },
   };
+  expect(deletion!.summarizeApproval?.({ input: context.input })).toEqual({
+    summary: 'Permanently delete “Original” and its edit history.',
+    facts: [{ label: 'Deck title', value: 'Original' }, { label: 'Deck ID', value: deck.id },
+      { label: 'Revision', value: String(deck.revision) }],
+  });
   const newer = store.edit({ type: 'rename', id: deck.id, revision: deck.revision, title: 'New title' });
+  expect(deletion!.summarizeApproval?.({ input: context.input })).toMatchObject({
+    summary: 'The selected deck revision has changed.',
+  });
   await expect(deletion!.handler(context)).rejects.toMatchObject({ code: 'stale-delete-revision' });
   expect(store.get({ id: deck.id })).toEqual(newer);
   await expect(deletion!.handler({ ...context, input: { id: deck.id, revision: newer.revision } }))

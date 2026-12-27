@@ -268,8 +268,13 @@ function registerDeckDelete({ registry, store }: { registry: SlideToolRegistry; 
     approval: { title: 'Delete slide deck', actionVerb: 'Delete', approval: { class: 'delete', confirmation: 'plan' } },
     summarizeApproval: ({ input }) => {
       const { id, revision } = deckUndo.parse(input);
-      return { summary: 'Permanently delete the selected deck and its edit history.',
-        facts: [{ label: 'Deck ID', value: id }, { label: 'Revision', value: String(revision) }] };
+      const deck = store.get({ id });
+      const facts = [{ label: 'Deck ID', value: id }, { label: 'Revision', value: String(revision) }];
+      // A renamed deck's current title does not describe the revision the caller selected.
+      if (deck.revision !== revision) return { summary: 'The selected deck revision has changed.', facts };
+      const title = deck.title.replace(/\s+/gu, ' ').trim();
+      return { summary: `Permanently delete “${title}” and its edit history.`,
+        facts: [{ label: 'Deck title', value: title }, ...facts] };
     },
     apply: ({ id, revision }) => {
       store.deleteDeck({ deckId: id, workspaceId: store.workspaceId, expectedRevision: revision });
