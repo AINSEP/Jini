@@ -3,6 +3,7 @@ import { MenuRow, type ChromeMenuSpec } from '../../chrome/rows.js';
 import type { ChromeItem } from '../../chrome/menu.js';
 import { isHtmlDeck } from '../../slides.js';
 import { DeckFindDialog } from './DeckFindDialog.js';
+import { DeckUtilityDialog, type DeckUtilityTool } from './DeckUtilityDialog.js';
 import { DeckViewDialog, type DeckViewTool } from './DeckViewDialog.js';
 import { deckActions, type DeckActionId } from './deck-actions.js';
 import { useDeckEditor, useDeckInternals } from './useDeckEditor.js';
@@ -65,14 +66,26 @@ function slideItems({ deck, slide, canRun, moveSlideTo }: ReturnType<typeof useD
   ];
 }
 
+type MenuDialogProps = Internals & {
+  editor: ReturnType<typeof useDeckEditor>;
+  tool: DeckViewTool | DeckUtilityTool | 'find';
+  close(): void;
+};
+
+function MenuDialog({ tool, ...props }: MenuDialogProps) {
+  if (tool === 'find') return <DeckFindDialog {...props} />;
+  if (tool === 'zoom' || tool === 'grid') return <DeckViewDialog {...props} tool={tool} />;
+  return <DeckUtilityDialog {...props} tool={tool} />;
+}
+
 /** The editor menus, the save state and the details button. */
 export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEditor, useDeckInternalsHook = useDeckInternals }: Props) {
   const editor = useDeckEditorHook();
   const { deck, draft, pending, fullscreen, canRun, actions } = editor;
   const internals = useDeckInternalsHook();
   const { ui, t, openTool, deleteDeck, view } = internals;
-  const [findOpen, setFindOpen] = useState(false);
-  const [viewTool, setViewTool] = useState<DeckViewTool>();
+  const [tool, setTool] = useState<DeckViewTool | DeckUtilityTool | 'find'>();
+  const close = () => setTool(undefined);
   const { Glyph } = ui;
   const action = (id: DeckActionId): ChromeItem => ({
     key: id, label: t(deckActions[id].label), icon: <Glyph name={deckActions[id].icon} size={16} />,
@@ -82,20 +95,26 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
   const file = fileItems(offered, Boolean(deleteDeck), action);
   const edit: ChromeItem[] = [
     action('undo'),
-    { key: 'find', label: t('Find and replace'), disabled: locked, run: () => setFindOpen(true) },
+    { key: 'find', label: t('Find and replace'), disabled: locked, run: () => setTool('find') },
     ...(isHtmlDeck(deck) ? designItems({ ui, t, openTool, locked }) : []),
   ];
-  const insert: ChromeItem[] = [action('addSlide'), action('duplicateSlide')];
+  const insert: ChromeItem[] = [
+    action('addSlide'), action('duplicateSlide'), { separator: true, key: 'characters-start' },
+    { key: 'emoji', label: t('Emoji'), disabled: pending, run: () => setTool('emoji') },
+    { key: 'symbols', label: t('Special characters'), disabled: pending, run: () => setTool('symbols') },
+  ];
   const menus: ChromeMenuSpec[] = [
     { key: 'file', label: t('File'), items: file },
     { key: 'edit', label: t('Edit'), items: edit },
     { key: 'view', label: t('View'), items: [
       { key: 'filmstrip', label: t('Show filmstrip'), checked: view.filmstrip, run: () => view.setFilmstrip(!view.filmstrip) },
-      { key: 'zoom', label: t('Zoom'), run: () => setViewTool('zoom') },
-      { key: 'grid', label: t('Grid view'), run: () => setViewTool('grid') },
+      { key: 'zoom', label: t('Zoom'), run: () => setTool('zoom') },
+      { key: 'grid', label: t('Grid view'), run: () => setTool('grid') },
     ] },
     { key: 'insert', label: t('Insert'), items: insert },
     { key: 'slide', label: t('Slide'), items: slideItems(editor, t, action) },
+    { key: 'tools', label: t('Tools'), items: [{ key: 'word-count', label: t('Word count'), run: () => setTool('word-count') }] },
+    { key: 'help', label: t('Help'), items: [{ key: 'shortcuts', label: t('Keyboard shortcuts'), run: () => setTool('shortcuts') }] },
   ];
   const status = t(saveStatus(pending, Boolean(draft)));
   // Full screen keeps the same rows, so no menu is lost there.
@@ -104,7 +123,6 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
       <DetailsButton />
       {children}
     </MenuRow>
-    {findOpen && <DeckFindDialog {...internals} editor={editor} close={() => setFindOpen(false)} />}
-    {viewTool && <DeckViewDialog {...internals} editor={editor} tool={viewTool} close={() => setViewTool(undefined)} />}
+    {tool && <MenuDialog {...internals} editor={editor} tool={tool} close={close} />}
   </div>;
 }

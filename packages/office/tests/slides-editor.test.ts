@@ -127,7 +127,7 @@ it('draws every default command as a named icon button without visible text', as
   await render(editor(fakeHost()));
   // The menu row's menus are the only buttons that show their name as text.
   const menus = [...host.querySelectorAll('.jini-office-chrome-menu-row .jini-office-chrome-text')];
-  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'View', 'Insert', 'Slide']);
+  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'View', 'Insert', 'Slide', 'Tools', 'Help']);
   const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text)')];
   expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
     'Rename', 'Slide details', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
@@ -879,7 +879,7 @@ it('offers only the editor’s own actions in File, Edit, Insert and Slide, and 
   expect(chromeNames()).toEqual(['Undo', 'Find and replace']);
   await press(menuTrigger('Edit'));
   await press(menuTrigger('Insert'));
-  expect(chromeNames()).toEqual(['Add slide', 'Duplicate slide']);
+  expect(chromeNames()).toEqual(['Add slide', 'Duplicate slide', 'Emoji', 'Special characters']);
   await press(chromeItem('Add slide'));
   expect(fake.requests).toMatchObject([{ type: 'add_slide', id: uuid(1), afterSlideId: uuid(100) }]);
   expect(chromeItems()).toEqual([]);
@@ -1074,4 +1074,43 @@ it('opens a match on another slide without changing the deck', async () => {
   await press(dialogButton('Slide 3 · Three'));
   expect(thumbnails()[2]?.getAttribute('aria-current')).toBe('step');
   expect(fake.requests).toEqual([]);
+});
+
+it('inserts an emoji and special character into the slide draft through the picker', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await chooseMenu('Insert', 'Emoji');
+  await press(dialogButton('🎉'));
+  expect(titleInput().value).toBe('One🎉');
+  await chooseMenu('Insert', 'Special characters');
+  await press(dialogButton('©'));
+  expect(titleInput().value).toBe('One🎉©');
+  expect(status()).toBe('Unsaved changes');
+  await press(button('Save slide'));
+  expect(fake.requests).toMatchObject([{ type: 'update_slide', patch: { title: 'One🎉©' } }]);
+});
+
+it('counts only speaker notes, including unsaved notes on the current slide', async () => {
+  const fake = fakeHost();
+  const deck = fake.decks.get(uuid(1))!;
+  deck.slides[0]!.content.notes = 'One word';
+  deck.slides[1]!.content.notes = 'Three more words';
+  await render(editor(fake));
+  const notes = [...host.querySelectorAll('textarea')].find((item) => item.closest('label')?.textContent?.startsWith('Speaker notes'))!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(notes, 'One more word! 🎉');
+    notes.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await chooseMenu('Tools', 'Word count');
+  expect([...dialog().querySelectorAll('dd')].map((item) => item.textContent)).toEqual(['3', '6']);
+  expect(fake.requests).toEqual([]);
+});
+
+it('lists menu and presentation keyboard shortcuts and restores focus on close', async () => {
+  await render(editor(fakeHost()));
+  await chooseMenu('Help', 'Keyboard shortcuts');
+  expect(dialog().querySelector('dl')?.textContent).toContain('Open a focused menuDown Arrow');
+  expect(dialog().querySelector('dl')?.textContent).toContain('Next slide in presentationRight Arrow / Page Down');
+  await press(dialogButton('Close'));
+  expect(document.activeElement).toBe(menuTrigger('Help'));
 });

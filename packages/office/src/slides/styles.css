@@ -481,3 +481,10 @@
 }
 .jini-office-slide-find-results { padding-inline-start: var(--jini-office-slides-space-4, var(--jini-space-4)); }
 .jini-office-slide-find-results button { text-align: start; overflow-wrap: anywhere; }
+
+.jini-office-slide-menubar { min-height: 36px; height: auto; }
+.jini-office-slide-menus .jini-office-chrome-menu-row { flex-wrap: wrap; height: auto; }
+.jini-office-slide-character-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--jini-space-2); }
+.jini-office-slide-character-grid button { justify-content: center; min-width: 0; padding-inline: 0; }
+.jini-office-slide-shortcuts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--jini-space-2); }
+.jini-office-slide-shortcuts dd { margin-inline-start: 0; }
