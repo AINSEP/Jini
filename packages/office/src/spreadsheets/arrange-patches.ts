@@ -84,10 +84,12 @@ function writeCells(source: Tab, target: Tab, { source: area, rows, columns }: P
     }
   }
   const data = (target.cellData ??= {});
-  for (const { row, column, cell } of cells) {
-    if (cell) (data[row] ??= {})[column] = cell;
-    else if (data[row]) delete data[row]![column];
-  }
+  for (const { row, column, cell } of cells) putCell(data, row, column, cell);
+}
+
+function putCell(data: NonNullable<Tab['cellData']>, row: number, column: number, cell: ICellData | undefined) {
+  if (cell) (data[row] ??= {})[column] = cell;
+  else if (data[row]) delete data[row]![column];
 }
 
 function copyMerges(source: Tab, target: Tab, { source: area, rows, columns }: Placement) {

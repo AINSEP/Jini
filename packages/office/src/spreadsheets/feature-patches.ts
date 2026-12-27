@@ -519,7 +519,12 @@ function removeFeature(grid: Grid, patch: Patch<'sheet.remove_feature'> & { feat
 }
 
 export function applyFeaturePatch(content: WorkbookContent, patch: FeaturePatch) {
-  if (patch.op === 'sheet.remove_feature' && patch.feature === 'chart') return removeChart(content, patch.chart);
+  // A chart is not part of the grid, so removing one leaves the grid alone.
+  if (patch.op === 'sheet.remove_feature' && patch.feature === 'chart') removeChart(content, patch.chart);
+  else applyGridFeature(content, patch);
+}
+
+function applyGridFeature(content: WorkbookContent, patch: FeaturePatch) {
   const grid = restoreWorkbook(content.workbook, 'Workbook');
   const first = content.workbook.worksheets[0]!.name;
   const sheet = patch.sheet ?? first;

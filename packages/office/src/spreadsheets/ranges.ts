@@ -237,11 +237,18 @@ async function arrange(content: WorkbookContent, patch: Extract<SheetPatch, { op
 
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
   const next = structuredClone(content);
-  if (patch.op === 'sheet.grid') return applyGridChanges(next, patch);
-  if (patch.op === 'sheet.capture') return captureNative(next, patch);
-  if (patch.op === 'sheet.format') return formatCells(next, patch);
-  if (patch.op === 'sheet.copy_range' || patch.op === 'sheet.fill') return arrange(next, patch, calculate);
-  if (patch.op === 'sheet.manage_sheet') return manageSheet(next, patch);
+  switch (patch.op) {
+    case 'sheet.grid': return applyGridChanges(next, patch);
+    case 'sheet.capture': return captureNative(next, patch);
+    case 'sheet.format': return formatCells(next, patch);
+    case 'sheet.copy_range':
+    case 'sheet.fill': return arrange(next, patch, calculate);
+    case 'sheet.manage_sheet': return manageSheet(next, patch);
+    default: return editCells(next, patch, calculate);
+  }
+}
+
+async function editCells(next: WorkbookContent, patch: CellPatch, calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
   applyPatch(next, patch);
   // A chart changes presentation only. Avoid touching cached cell results.
   if (!presentationOnly(patch) && calculate) next.workbook = await calculate(next.workbook);
@@ -249,8 +256,10 @@ export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch,
   return next;
 }
 
-function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' | 'sheet.grid' | 'sheet.copy_range'
-  | 'sheet.fill' }>) {
+type CellPatch = Exclude<SheetPatch, { op: 'sheet.capture' | 'sheet.format' | 'sheet.manage_sheet' | 'sheet.grid' | 'sheet.copy_range'
+  | 'sheet.fill' }>;
+
+function applyPatch(next: WorkbookContent, patch: CellPatch) {
   switch (patch.op) {
     case 'sheet.edit':
     case 'sheet.set_range':
