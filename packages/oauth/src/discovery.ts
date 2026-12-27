@@ -116,7 +116,7 @@ function authorizationServerMetadataCandidates({ issuer }: { issuer: URL }, { al
     if (suffix && allowOriginFallback === true) paths.push('/.well-known/oauth-authorization-server', '/.well-known/openid-configuration');
     return paths.map(path => {
         // Setting the path keeps a tenant path beginning with two slashes on the issuer's origin.
-        const candidate = new URL(issuer.origin);
+        const candidate = new URL('/', issuer);
         candidate.pathname = path;
         return candidate;
     });
