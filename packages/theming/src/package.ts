@@ -130,6 +130,11 @@ function lookOverrides(look: Look, options: LookOptions): { imports: string[]; o
 
 /** Both mode blocks repeat root tokens so a receiving host's mode blocks cannot change the look. */
 export function composeThemeCss(sheets: readonly string[], look: Look, options: LookOptions = {}): string {
+  const { imports, rules } = composeThemeLayer(sheets, look, options);
+  return [...imports, ...rules].join('\n\n') + '\n';
+}
+
+export function composeThemeLayer(sheets: readonly string[], look: Look, options: LookOptions) {
   const { imports, overrides } = lookOverrides(look, options);
   const allImports = new Set([...sheets.flatMap(sheet => splitThemeCss(sheet, options).imports), ...imports]);
   const blocks = sheets.map(sheet => readThemeTokens(sheet, options));
@@ -137,7 +142,7 @@ export function composeThemeCss(sheets: readonly string[], look: Look, options: 
     const effective = new Map([...mergeBlocks(blocks, block), ...overrides, ...modeTokens(look, block)]);
     return selector + ' {\n' + Array.from(effective, ([name, value]) => '  ' + name + ': ' + value + ';').join('\n') + '\n}';
   });
-  return [...allImports, ...rules].join('\n\n') + '\n';
+  return { imports: [...allImports], rules };
 }
 
 /** manifest.json and theme.css for the active look, in the same format that import accepts. */

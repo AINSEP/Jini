@@ -33,8 +33,12 @@ const palette = (c: Palette) => `
   --danger: ${c.danger}; --danger-bg: color-mix(in srgb, ${c.danger} 12%, ${c.bg}); --warning: ${c.warning};
   --chat-user-bubble: ${c.surface}; --chat-user-bubble-ink: ${c.text};`;
 
-export function createJiniFallbackCss({ fonts, radius = '8px', light, dark }: FallbackTheme): string {
-  return `:root {
+export function createJiniFallbackCss(theme: FallbackTheme): string {
+  return fallbackCss(theme, '');
+}
+
+function fallbackCss({ fonts, radius = '8px', light, dark }: FallbackTheme, scope: string): string {
+  return `:root${scope} {
   --font-ui: ${fonts.body}; --font-display: ${fonts.heading}; --font-mono: ${fonts.mono ?? 'ui-monospace, monospace'};
   --weight-display: var(--jini-font-weight-semibold); --weight-strong: var(--jini-font-weight-semibold);
   --weight-heading: var(--jini-font-weight-bold); --weight-body: var(--jini-font-weight-medium); --tracking-display: normal;
@@ -47,7 +51,7 @@ export function createJiniFallbackCss({ fonts, radius = '8px', light, dark }: Fa
   --r-sm: ${radius}; --r-md: ${radius}; --r-lg: calc(${radius} * 1.5); --r-pill: 999px; --r-control: ${radius};
   --shadow-sm: none; --shadow-md: 0 8px 24px rgb(0 0 0 / 0.16); --overlay: rgb(0 0 0 / 0.45);${palette(light)}
 }
-:where(:root)[data-color-scheme="dark"] {${palette(dark)}
+:where(:root)${scope}[data-color-scheme="dark"] {${palette(dark)}
 }
 `;
 }
@@ -79,6 +83,12 @@ const bridgeRules = `/* The one mapping from design-system tokens to Jini's them
   --jini-theme-dark-danger: var(--danger);
   --jini-theme-dark-success: var(--ok);
   --jini-theme-dark-warning: var(--warning);
+  --jini-theme-accent-text: var(--accent-text);
+
+  --jini-ui-sortable-accent: var(--primary);
+  --jini-ui-sortable-surface: var(--surface);
+  --jini-ui-sortable-text: var(--fg);
+  --jini-ui-sortable-muted: var(--muted);
 
   /* Jini type and shape inputs. Jini derives its radius scale from --jini-radius. */
   --jini-font-body: var(--font-ui);
@@ -99,9 +109,9 @@ const bridgeRules = `/* The one mapping from design-system tokens to Jini's them
   --jini-theme-control-thumb-bg: var(--surface);
   --jini-theme-control-solid-ink: var(--primary-ink);
   --jini-theme-overlay-bg: var(--overlay);
-  --jini-theme-overlay-shadow: var(--float-shadow, var(--shadow-md));
-  --jini-theme-overlay-menu-shadow: var(--float-shadow, var(--shadow-md));
-  --jini-theme-overlay-toast-shadow: var(--float-shadow, var(--shadow-md));
+  --jini-theme-overlay-shadow: var(--shadow-md);
+  --jini-theme-overlay-menu-shadow: var(--shadow-md);
+  --jini-theme-overlay-toast-shadow: var(--shadow-md);
   --jini-theme-overlay-tooltip-bg: var(--fg);
   --jini-theme-overlay-tooltip-text: var(--bg);
   --jini-theme-overlay-tooltip-border: transparent;
@@ -137,6 +147,13 @@ const bridgeRules = `/* The one mapping from design-system tokens to Jini's them
 /** Supply concrete fallbacks with the bridge so the admin aliases cannot feed back into it. */
 export function themeBridgeCss(theme: FallbackTheme): string {
   return createJiniFallbackCss(theme) + bridgeRules;
+}
+
+/** The active theme's rules also use this scope to outrank admin CSS loaded by lazy routes. */
+export const appearanceScope = '[data-jini-theme]';
+
+export function appearanceBridgeCss(theme: FallbackTheme): string {
+  return fallbackCss(theme, appearanceScope) + bridgeRules;
 }
 
 /** Place this sheet after Jini's admin CSS. Font imports must precede the fallback and bridge. */

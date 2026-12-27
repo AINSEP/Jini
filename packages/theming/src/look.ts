@@ -17,7 +17,7 @@ export type ThemeLookInput = {
   backdrop?: ThemeBackdrop | undefined;
 };
 
-const frameToken = /^--(?:shell-|panel-|float-|card-sheen$|canvas-(?:from|to|glow)$)/;
+const frameToken = /^--(?:shell-|panel-(?:tint|opacity)$|float-|card-sheen$|canvas-(?:from|to|glow)$)/;
 const styleId = 'jini-theme-look';
 
 function setsFrameTokens(sheets: readonly string[], options: ThemeCssOptions): boolean {
@@ -64,6 +64,7 @@ const shellTokensCss = `:root {
   --jini-theming-panel-tint: var(--panel-tint);
   --jini-theming-panel-opacity: var(--panel-opacity);
   --jini-theming-float-blur: var(--float-blur);
+  --jini-theming-float-shadow: var(--float-shadow);
   --jini-theming-float-tint: var(--float-tint);
   --jini-theming-float-opacity: var(--float-opacity);
   --jini-theming-card-sheen: var(--card-sheen);
@@ -87,12 +88,16 @@ export function themeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, opt
   };
 }
 
-/** Put a look on a document's root element. Calling it again replaces the previous look. */
-export function applyThemeLook(root: Element, look: ThemeLook): void {
-  for (const [name, value] of Object.entries(look.attributes)) {
+export function setLookAttributes(root: Element, attributes: ThemeLook['attributes']): void {
+  for (const [name, value] of Object.entries(attributes)) {
     if (value === null) root.removeAttribute(name);
     else root.setAttribute(name, value);
   }
+}
+
+/** Put a look on a document's root element. Calling it again replaces the previous look. */
+export function applyThemeLook(root: Element, look: ThemeLook): void {
+  setLookAttributes(root, look.attributes);
   const document = root.ownerDocument;
   let style = document.getElementById(styleId);
   if (!style) {

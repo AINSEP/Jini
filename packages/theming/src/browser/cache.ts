@@ -1,0 +1,61 @@
+import { defaultAppearance, isAccent, isMode, type AppearanceState, type ImportedTheme } from '../appearance.js';
+import { validateThemeCss } from '../css.js';
+import { readBackdrop, readLayout } from '../images.js';
+import { asRecord, isThemeFont } from '../manifest.js';
+import { readTokenOverrides } from '../token-overrides.js';
+import type { BrowserThemeOptions } from './render.js';
+
+function cachedImport(input: unknown, options: BrowserThemeOptions): ImportedTheme | undefined {
+  const raw = asRecord(input);
+  if (!raw) return undefined;
+  const { id, base, name, css } = raw;
+  if (typeof id !== 'string' || typeof base !== 'string' || typeof name !== 'string' || typeof css !== 'string') return undefined;
+  // The cache can outlive a deployed theme or the policy that accepted an import.
+  if (!options.themes.some(theme => theme.id === base) || !validateThemeCss(css, options).ok) return undefined;
+  const layout = readLayout(raw.layout);
+  const backdrop = readBackdrop(raw.backdrop);
+  const fonts = Array.isArray(raw.fonts) ? raw.fonts.filter(isThemeFont) : [];
+  return { id, name, base, css, fonts, ...(layout ? { layout } : {}), ...(backdrop ? { backdrop } : {}) };
+}
+
+export function initialAppearance(options: BrowserThemeOptions): AppearanceState {
+  return {
+    ...defaultAppearance, theme: options.themes[0].id, imported: [],
+    themes: options.themes.map(({ id, manifest }) => ({ ...manifest, id, builtIn: true })),
+  };
+}
+
+function restore(raw: Record<string, unknown>, fallback: AppearanceState, options: BrowserThemeOptions): AppearanceState {
+  const custom = cachedImport(raw.custom, options);
+  const themes = custom ? [...fallback.themes, { id: custom.id, name: custom.name, builtIn: false }] : fallback.themes;
+  const theme = themes.find(card => card.id === raw.theme)?.id ?? fallback.theme;
+  return {
+    themes, theme, imported: custom ? [custom] : [],
+    mode: isMode(raw.mode) ? raw.mode : fallback.mode,
+    font: typeof raw.font === 'string' ? raw.font : fallback.font,
+    accent: isAccent(raw.accent) ? raw.accent : null,
+    tokenOverrides: readTokenOverrides(raw.tokenOverrides, id => id === theme, options),
+  };
+}
+
+export function readAppearanceCache(browser: Window, key: string, options: BrowserThemeOptions): AppearanceState {
+  const fallback = initialAppearance(options);
+  try {
+    const raw = asRecord(JSON.parse(browser.localStorage.getItem(key) ?? 'null'));
+    return raw?.version === 1 ? restore(raw, fallback, options) : fallback;
+  } catch {
+    // Privacy settings, malformed data and restricted frames can make a local cache unavailable.
+    return fallback;
+  }
+}
+
+export function writeAppearanceCache(browser: Window, key: string, state: AppearanceState): void {
+  const { theme, mode, font, accent } = state;
+  const custom = state.imported.find(item => item.id === theme);
+  const tokenOverrides = Object.fromEntries(Object.entries(state.tokenOverrides ?? {}).filter(([id]) => id === theme));
+  try {
+    browser.localStorage.setItem(key, JSON.stringify({ version: 1, theme, mode, font, accent, custom, tokenOverrides }));
+  } catch {
+    // The painted look and server settings remain usable if storage is disabled or full.
+  }
+}
