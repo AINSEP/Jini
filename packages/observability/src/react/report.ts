@@ -119,6 +119,8 @@ export function issueLink({ url, report }: { url: string; report: Report }): str
 function webAddress(url: string): string | undefined {
   try {
     const parsed = new URL(url);
+    // A draft URL should never carry credentials into the preview or the browser.
+    if (parsed.username || parsed.password) return undefined;
     parsed.hash = '';
     // Destination defaults must not override the payload that the person reviewed.
     parsed.searchParams.delete('title');

@@ -46,6 +46,24 @@ describe('a failure on the page', () => {
     expect(link.getAttribute('href')).toMatch(/^mailto:help@example\.com\?subject=Failing%3A%20%2Fsave&body=/);
   });
 
+  it('previews the exact masked issue draft and replaces destination-supplied report fields', async () => {
+    const failure = { ...why, reasons: [{ text: 'password="private test value"', count: 2, lastAt: 1_000 }] };
+    render(<ObservabilityPage data={{ readTimings: answer([route(failure)]) }} activeTab="server"
+      reporting={{ issueUrl: 'https://issues.example/new?template=bug&title=old&body=old' }} />);
+    await openRow();
+    expect(screen.queryByRole('link', { name: 'Open issue draft' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview issue report' }));
+    const draft = new URL(screen.getByRole<HTMLAnchorElement>('link', { name: 'Open issue draft' }).href);
+    const preview = screen.getByRole('region', { name: 'Preview issue report' });
+    expect(draft.searchParams.get('template')).toBe('bug');
+    expect(draft.searchParams.getAll('title')).toEqual(['Failing: /save']);
+    expect(draft.searchParams.getAll('body')).toHaveLength(1);
+    const body = draft.searchParams.get('body');
+    expect(body).toContain('password');
+    expect(body).not.toContain('private test value');
+    expect(preview.querySelector('pre')?.textContent).toBe(`Failing: /save\n\n${body}`);
+  });
+
   it('leads from the first tab to the row of what is failing now', async () => {
     render(<ObservabilityPage data={{ readTimings: async query => ({
       rows: query?.kinds?.[0] === 'http.request' ? [route(why)] : [], truncated: false,
