@@ -94,5 +94,8 @@ describe('detached SQLite surface exchanges', () => {
     expect(reopened.answer({ exchangeId, binding, params: {} })).toBe(false);
     nextId = 0;
     expect(() => reopened.present(input)).toThrow(/UNIQUE/i);
+    const next = open().present(input);
+    expect(next.exchangeId).toBe('2');
+    expect(reopened.restore({ exchangeId: next.exchangeId, binding })).toEqual({ ...next, status: 'pending' });
   });
 });

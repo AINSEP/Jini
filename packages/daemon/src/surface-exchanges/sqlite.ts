@@ -1,7 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { SurfaceExchangeBinding } from '@jini-ai/core';
 import type { Clock, IdGenerator, JsonObject } from '@jini-ai/core/primitives';
-import { withSyncSqliteTransaction } from '@jini-ai/db/kernel/sqlite';
 
 type Binding = Required<SurfaceExchangeBinding>;
 type Emission = { readonly channel: string; readonly payload: JsonObject };
@@ -44,6 +44,28 @@ function fromRow(row: ExchangeRow): DetachedSurfaceExchange {
     emission: JSON.parse(row.emission) as Emission,
     expiresAtMs: row.expires_at,
   };
+}
+
+function writeExchange<Result extends DetachedSurfaceExchange | boolean>(
+  db: DatabaseSync,
+  work: () => Result,
+): Result {
+  // The store owns its connection, but a synchronous host callback can reenter it during a write.
+  const savepoint = db.isTransaction ? `surface_exchange_${randomUUID().replaceAll('-', '')}` : undefined;
+  db.exec(savepoint ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    db.exec(savepoint ? `RELEASE ${savepoint}` : 'COMMIT');
+    return result;
+  } catch (error) {
+    if (db.isTransaction === false) throw error;
+    try {
+      db.exec(savepoint ? `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}` : 'ROLLBACK');
+    } catch (rollbackError) {
+      throw new AggregateError([error, rollbackError], 'SQLite exchange write and rollback failed.');
+    }
+    throw error;
+  }
 }
 
 function openDatabase(path: string): DatabaseSync {
@@ -103,7 +125,7 @@ export function createSqliteDetachedSurfaceExchangeStore(
     present({ binding, emission, expiresAtMs }) {
       const exchangeId = idGenerator.newId();
       const encoded = JSON.stringify(emission);
-      return withSyncSqliteTransaction({ db, work: () => {
+      return writeExchange(db, () => {
         // Sample the clock after acquiring the write lock so contention cannot extend the deadline.
         // Commit the exact display payload before the caller can publish its correlation handle.
         if (!exchangeId || !Number.isFinite(expiresAtMs) || expiresAtMs <= clock.nowMs()) {
@@ -111,19 +133,19 @@ export function createSqliteDetachedSurfaceExchangeStore(
         }
         insert.run(exchangeId, ...bindingValues(binding), encoded, expiresAtMs);
         return { exchangeId, binding: { ...binding }, emission: JSON.parse(encoded) as Emission, expiresAtMs };
-      } });
+      });
     },
     answer({ exchangeId, binding, params }) {
       const encoded = JSON.stringify(params);
-      return withSyncSqliteTransaction({ db, work: () =>
-        Number(answer.run(encoded, exchangeId, ...bindingValues(binding), clock.nowMs()).changes) === 1 });
+      return writeExchange(db, () =>
+        Number(answer.run(encoded, exchangeId, ...bindingValues(binding), clock.nowMs()).changes) === 1);
     },
     listPending({ binding }) {
       return (pending.all(...bindingValues(binding), clock.nowMs()) as unknown as ExchangeRow[]).map(fromRow);
     },
     revoke({ exchangeId, binding }) {
-      return withSyncSqliteTransaction({ db, work: () =>
-        Number(revoke.run(exchangeId, ...bindingValues(binding), clock.nowMs()).changes) === 1 });
+      return writeExchange(db, () =>
+        Number(revoke.run(exchangeId, ...bindingValues(binding), clock.nowMs()).changes) === 1);
     },
     restore({ exchangeId, binding }) {
       const row = restore.get(exchangeId, ...bindingValues(binding), clock.nowMs()) as ExchangeRow | undefined;
