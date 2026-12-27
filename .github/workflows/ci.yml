@@ -242,7 +242,7 @@ jobs:
           LOG_SAFETY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:log-safety
 
-      - name: error gate (WARN mode; prints new entries, never fails the build yet)
+      - name: error gate (block new or worsened findings)
         if: ${{ !cancelled() }}
         run: pnpm check:errors
 

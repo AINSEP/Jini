@@ -35,12 +35,15 @@ function resetPendingJson(state: JsonLineAccumulatorState): void {
 }
 
 export function emitJsonLine({ candidate, onMessage }: { candidate: string; onMessage: (requiredArgs: { message: unknown; rawLine: string }) => void }, _optional: Record<string, never> = {}): boolean {
+  let message: unknown;
   try {
-    onMessage({ message: JSON.parse(candidate), rawLine: candidate });
-    return true;
+    message = JSON.parse(candidate);
   } catch {
+    // Invalid JSON may be a partial frame or ordinary subprocess output.
     return false;
   }
+  onMessage({ message, rawLine: candidate });
+  return true;
 }
 
 // Continues an in-progress multiline candidate with the next trimmed line.
@@ -58,10 +61,11 @@ export function continuePendingJsonLine(
     return;
   }
   const nextCandidate = `${state.pendingJson}\n${trimmed}`;
-  if (emitJsonLine({ candidate: nextCandidate, onMessage })) {
+  if (emitJsonLine({ candidate: nextCandidate, onMessage: message => {
+    // Reset before delivery because a receiver may throw or feed the stream again.
     resetPendingJson(state);
-    return;
-  }
+    onMessage(message);
+  } })) return;
   state.pendingJsonLineCount += 1;
   const classification = classifyJsonCandidate({ value: nextCandidate });
   if (classification === 'incomplete') {

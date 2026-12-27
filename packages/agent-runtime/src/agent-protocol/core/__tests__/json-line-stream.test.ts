@@ -805,6 +805,15 @@ describe('continuePendingJsonLine', () => {
     expect(state.pendingJsonLineCount).toBe(0);
   });
 
+  it('propagates a receiver failure and consumes the completed multiline frame', () => {
+    const error = new Error('Receiver failed');
+    const onMessage = vi.fn(() => { throw error; });
+    const state = accumulatorState({ pendingJson: '{"a":1,', pendingJsonLineCount: 1 });
+    expect(() => continuePendingJsonLine({ state, trimmed: '"b":2}', onMessage })).toThrow(error);
+    expect(onMessage).toHaveBeenCalledOnce();
+    expect(state).toEqual({ pendingJson: '', pendingJsonLineCount: 0 });
+  });
+
   it('keeps accumulating when the combined candidate is still incomplete and within budget', () => {
     const onMessage = vi.fn();
     const state = accumulatorState({ pendingJson: '{', pendingJsonLineCount: 1 });
