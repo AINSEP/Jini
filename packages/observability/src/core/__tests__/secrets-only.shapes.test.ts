@@ -112,3 +112,13 @@ it.each([
   expect(strict(text)).toEqual({ text: expected, redactions: masked });
   expect(strict(expected)).toEqual({ text: expected, redactions: 0 });
 });
+
+// Synthetic value. A session name must not consume the next label and expose what it introduces.
+it.each(['api_key:', 'password:', 'token:', 'dbPassword:', 'client secret:', 'session:', 'headers.apiKey ='])(
+  'still masks the value of a label that follows a session name %#', label => {
+    for (const keepPlaceholders of [false, true]) {
+      const text = `user_session: ${label} abcd1234efgh5678`;
+      expect(redactSecretShapes({ text, policy: { keepPlaceholders } }).text).not.toContain('abcd1234');
+    }
+  },
+);
