@@ -278,7 +278,7 @@ it('refuses several pending OAuth servers and refused provisioning before starti
   f.readInstalled.mockResolvedValue({ servers: { main: oauth, second: oauth } });
   await expect(f.run({ externalMcpOAuth })).rejects.toThrow('Choose one server: main, second');
   f.readInstalled.mockResolvedValue({ servers: { main: { ...oauth, type: 'sse' } } });
-  await expect(f.run({ externalMcpOAuth })).rejects.toThrow('Not provisioned: main');
+  await expect(f.run({ externalMcpOAuth })).rejects.toThrow(`Not provisioned: main. ${f.host.federation.messages.sseTransportUnsupported()}`);
   expect(externalMcpOAuth.beginConnect.mock.calls).toEqual([]);
   expect(f.host.waitAtSignInCard.mock.calls).toEqual([]);
 });

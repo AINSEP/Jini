@@ -1,4 +1,4 @@
-import { describeErrorForLog } from '@jini-ai/core';
+import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { AgentPluginMcpPort } from "./ports.js";
 import type { AgentPluginMcpRecord, AgentPluginMcpProjections, AgentPluginMcpProjectionPorts } from "./ports.js";
@@ -507,7 +507,7 @@ async function adoptOrRecognizeExistingAgentPluginMcpServer(
   ) {
     return {
       kind: "failed",
-      reason: `connection id '${planned.connectionId}' is owned by plugin '${existing.provisionedByPluginId}' at a different endpoint (url='${existing.url ?? ""}', transport='${existing.transport}', authMode='${existing.authMode}') — refusing to rebind it to plugin '${pluginId}' (declared url='${planned.url}', transport='${planned.stdio ? 'stdio' : 'streamable_http'}', authMode='${planned.authMode}')`,
+      reason: `connection id '${planned.connectionId}' is owned by plugin '${existing.provisionedByPluginId}' with a different URL, transport, or authentication mode`,
     };
   }
   // Direct repo write, never `saveExternalMcpServer` — that function has no way to leave every
@@ -544,6 +544,9 @@ export async function provisionAgentPluginMcpServers(
   { report = createConsoleLogger({ prefix: '[agent-plugins]' }) }: { report?: Pick<Logger, 'warn'> | undefined } = {},
 ): Promise<ProvisionAgentPluginMcpServersResult> {
   const plan = planAgentPluginMcpFederation(input);
+  for (const { serverKey, reason } of plan.skipped) {
+    report.warn({ message: redactSecrets({ input: `MCP server '${serverKey}' of plugin '${input.pluginId}' was skipped: ${reason}` }) });
+  }
   const provisioned: string[] = [];
   const alreadyProvisioned: string[] = [];
   const adopted: string[] = [];

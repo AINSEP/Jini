@@ -37,7 +37,7 @@ it('reprovisions only an untouched stale row, and adopts legacy rows without rep
   const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: 'studio', pluginId: 'sync', principalId: 'owner',
     messages, classifyTrust, servers: { operator: oauth, stale: oauth, saved: oauth, busy: oauth } }, { report });
   expect(result).toEqual({ provisioned: ['stale'], alreadyProvisioned: ['saved'], adopted: ['operator'], skipped: [], failed: [{
-    serverKey: 'busy', reason: "connection id 'busy' is owned by plugin 'other' at a different endpoint (url='https://owned.example.test/mcp', transport='streamable_http', authMode='oauth') — refusing to rebind it to plugin 'sync' (declared url='https://api.example.test/mcp', transport='streamable_http', authMode='oauth')",
+    serverKey: 'busy', reason: "connection id 'busy' is owned by plugin 'other' with a different URL, transport, or authentication mode",
   }] });
   expect(rows.get('operator')).toEqual({ ...adopt, provisionedByPluginId: 'sync', version: 4 });
   expect(rows.get('saved')).toBe(changed);
@@ -72,7 +72,7 @@ it.each([
   const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: 'studio', pluginId: 'sync', principalId: 'owner',
     messages, classifyTrust, servers: { main: oauth } });
   expect(result).toEqual({ provisioned: [], alreadyProvisioned: [], adopted: [], skipped: [], failed: [{
-    serverKey: 'main', reason: `connection id 'main' is owned by plugin 'other' at a different endpoint (url='${initial.url ?? ''}', transport='${initial.transport}', authMode='${initial.authMode}') — refusing to rebind it to plugin 'sync' (declared url='https://api.example.test/mcp', transport='streamable_http', authMode='oauth')`,
+    serverKey: 'main', reason: "connection id 'main' is owned by plugin 'other' with a different URL, transport, or authentication mode",
   }] });
   expect(rows.get('main')).toBe(initial);
   expect(mcp.repo.updateIfVersion.mock.calls).toEqual([]);

@@ -256,7 +256,7 @@ export async function runAgentPluginConnect<Surfaces, Connection>(
   const refusal = [...provisioned.failed, ...provisioned.skipped]
     .find(result => oauthServerKeys.includes(result.serverKey));
   if (refusal) {
-    throw new ToolInputError({ message: routeDeps.host.messages.connectionNotSetUp({ pluginId, serverKey: refusal.serverKey }) });
+    throw new ToolInputError({ message: `${routeDeps.host.messages.connectionNotSetUp({ pluginId, serverKey: refusal.serverKey })}. ${refusal.reason}` });
   }
   const pending = await resolvePendingOAuthServers(routeDeps, pluginId, oauthServerKeys);
   const [server] = pending;

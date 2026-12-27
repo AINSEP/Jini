@@ -195,10 +195,13 @@ export async function resolveTarget(
   if (!connectionId) throw new ToolInputError({ message: routeDeps.messages.serverNotSetUp({ pluginId, serverKey }) });
 
   optional.signal?.throwIfAborted();
-  await provisionAgentPluginMcpServers(
+  const provisioning = await provisionAgentPluginMcpServers(
     { deps: routeDeps.mcp, workspaceId: routeDeps.workspaceId, pluginId, servers: plugin.servers, principalId, ...routeDeps.federation },
     { report: routeDeps.report },
   );
+  const refusal = [...provisioning.failed, ...provisioning.skipped].find(entry => entry.serverKey === serverKey);
+  // A failed provision can leave a conflicting row in place. Never ask for credentials for it.
+  if (refusal) throw new ToolInputError({ message: `${routeDeps.messages.serverNotSetUp({ pluginId, serverKey })}. ${refusal.reason}` });
   return { pluginId, displayName: titleCaseFromPluginId({ pluginId }), connectionId, config };
 }
 
