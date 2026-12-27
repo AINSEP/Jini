@@ -3,7 +3,7 @@ import type { JSDOM } from 'jsdom';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { blankSlide, defaultDeckStyle, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
+import { blankSlide, deckStyle, defaultDeckStyle, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
 import {
   createDocumentsUi, DeckEditor, DeckExportMenu, DeckFilmstrip, DeckInspector, DeckStatus, DeckToolbar, SlidesPage,
   useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
@@ -31,6 +31,42 @@ const makeDeck = (id: number, titles: string[]): SlideDeck => ({
   slides: titles.map((title, index) => ({ id: uuid(id * 100 + index), content: blankSlide('bullets', title) })),
 });
 
+function changedSlides(deck: SlideDeck, input: DeckRequest, newId: () => string) {
+  const slides = [...deck.slides];
+  switch (input.type) {
+    case 'add_slide': {
+      const after = slides.findIndex(({ id }) => id === input.afterSlideId);
+      slides.splice(after + 1, 0, { id: newId(), content: input.slide });
+      break;
+    }
+    case 'duplicate_slide': {
+      const at = slides.findIndex(({ id }) => id === input.slideId);
+      slides.splice(at + 1, 0, { id: newId(), content: slides[at]!.content });
+      break;
+    }
+    case 'remove_slide':
+      slides.splice(slides.findIndex(({ id }) => id === input.slideId), 1);
+      break;
+    case 'move_slide': {
+      const at = slides.findIndex(({ id }) => id === input.slideId);
+      slides.splice(at + (input.direction === 'up' ? -1 : 1), 0, ...slides.splice(at, 1));
+      break;
+    }
+    case 'move_to': {
+      const at = slides.findIndex(({ id }) => id === input.slideId);
+      slides.splice(input.position - 1, 0, ...slides.splice(at, 1));
+      break;
+    }
+  }
+  return slides;
+}
+
+function fakeCopy(input: Extract<DeckRequest, { type: 'create' }>): SlideDeck {
+  return { ...makeDeck(3, []), title: input.title, theme: input.theme ?? 'paper',
+    ...(input.style && { style: deckStyle.parse({ ...defaultDeckStyle, ...input.style }) }),
+    slides: input.slides?.map((content, index) => ({ id: uuid(300 + index), content })) ?? [] };
+}
+
 function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const decks = new Map([makeDeck(1, ['One', 'Two', 'Three']), makeDeck(2, ['Other'])].map((deck) => [deck.id, deck]));
   const requests: Array<Record<string, unknown>> = [];
@@ -39,49 +75,35 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const beforeReplacement = new Map<string, SlideDeck>();
   const history = new Map<string, SlideDeck[]>();
   const failing = new Set<string>();
-  const request = async (input: Record<string, any>) => {
+  const saveFake = (deck: SlideDeck, input: DeckRequest): SlideDeck => {
+    const revision = deck.revision + 1;
+    switch (input.type) {
+      case 'restore': return { ...history.get(deck.id)![input.version]!, revision };
+      case 'replace_text':
+        beforeReplacement.set(deck.id, deck);
+        return { ...deck, slides: replaceText(deck, input).slides, revision, canUndo: true };
+      case 'undo': return { ...(beforeReplacement.get(deck.id) ?? deck), revision };
+      default: return { ...deck, slides: changedSlides(deck, input, () => uuid(900 + added++)), revision };
+    }
+  };
+  const request = async (input: DeckRequest) => {
     requests.push(input);
     if (input.type === 'list') return [];
     if (input.type === 'export') return { bytes: [1], name: `deck.${input.format}` };
     if (failing.has(input.type)) throw new Error('nope');
+    // Rendering an HTML deck can issue a preview read as soon as it opens.
+    if (input.type === 'preview') return '<p>Preview</p>';
     if (input.type === 'create') {
-      const copy = { ...makeDeck(3, []), title: input.title, theme: input.theme, style: input.style,
-        slides: input.slides.map((content: SlideDeck['slides'][number]['content'], index: number) => ({ id: uuid(300 + index), content })) };
+      const copy = fakeCopy(input);
       decks.set(copy.id, copy);
       return copy;
     }
+    if (!('id' in input)) throw new Error('The fixture requires a deck request.');
     const deck = decks.get(input.id)!;
     if (input.type === 'history') return (history.get(deck.id) ?? []).map(({ title, slides }) => ({
       title, slides: slides.map(({ id, content: { title, layout, notes } }) => ({ id, title, layout, notes })),
     }));
-    if (input.type === 'restore') {
-      const version = history.get(deck.id)![input.version]!;
-      const next = { ...version, revision: deck.revision + 1 };
-      decks.set(deck.id, next);
-      return next;
-    }
-    if (input.type === 'replace_text') {
-      beforeReplacement.set(deck.id, deck);
-      const next = { ...deck, slides: replaceText(deck, { find: input.find, replace: input.replace, matchCase: input.matchCase }).slides,
-        revision: deck.revision + 1, canUndo: true };
-      decks.set(deck.id, next);
-      return next;
-    }
-    if (input.type === 'undo' && beforeReplacement.has(deck.id)) {
-      const next = { ...beforeReplacement.get(deck.id)!, revision: deck.revision + 1 };
-      decks.set(deck.id, next);
-      return next;
-    }
-    const slides = [...deck.slides];
-    const at = slides.findIndex(({ id }) => id === input.slideId);
-    if (input.type === 'add_slide' || input.type === 'duplicate_slide') {
-      const after = slides.findIndex(({ id }) => id === (input.afterSlideId ?? input.slideId));
-      slides.splice(after + 1, 0, { id: uuid(900 + added++), content: input.slide ?? slides[after]!.content });
-    }
-    if (input.type === 'remove_slide') slides.splice(at, 1);
-    if (input.type === 'move_slide') slides.splice(at + (input.direction === 'up' ? -1 : 1), 0, ...slides.splice(at, 1));
-    if (input.type === 'move_to') slides.splice(input.position - 1, 0, ...slides.splice(at, 1));
-    const next = { ...deck, slides, revision: deck.revision + 1 };
+    const next = saveFake(deck, input);
     decks.set(next.id, next);
     return next;
   };
