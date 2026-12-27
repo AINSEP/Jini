@@ -488,3 +488,7 @@
 .jini-office-slide-character-grid button { justify-content: center; min-width: 0; padding-inline: 0; }
 .jini-office-slide-shortcuts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--jini-space-2); }
 .jini-office-slide-shortcuts dd { margin-inline-start: 0; }
+
+.jini-office-slide-print-preview {
+  display: block; width: 100%; height: min(65dvh, 48rem); border: 0; margin-block-start: var(--jini-space-2);
+}

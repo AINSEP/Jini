@@ -37,13 +37,27 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const downloads: string[] = [];
   let added = 0;
   const beforeReplacement = new Map<string, SlideDeck>();
+  const history = new Map<string, SlideDeck[]>();
   const failing = new Set<string>();
   const request = async (input: Record<string, any>) => {
     requests.push(input);
     if (input.type === 'list') return [];
     if (input.type === 'export') return { bytes: [1], name: `deck.${input.format}` };
     if (failing.has(input.type)) throw new Error('nope');
+    if (input.type === 'create') {
+      const copy = { ...makeDeck(3, []), title: input.title, theme: input.theme, style: input.style,
+        slides: input.slides.map((content: SlideDeck['slides'][number]['content'], index: number) => ({ id: uuid(300 + index), content })) };
+      decks.set(copy.id, copy);
+      return copy;
+    }
     const deck = decks.get(input.id)!;
+    if (input.type === 'history') return history.get(deck.id) ?? [];
+    if (input.type === 'restore') {
+      const version = history.get(deck.id)![input.version]!;
+      const next = { ...version, revision: deck.revision + 1 };
+      decks.set(deck.id, next);
+      return next;
+    }
     if (input.type === 'replace_text') {
       beforeReplacement.set(deck.id, deck);
       const next = { ...deck, slides: replaceText(deck, { find: input.find, replace: input.replace, matchCase: input.matchCase }).slides,
@@ -74,7 +88,7 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const ui = createDocumentsUi({ decks: bridge, invoke }, {
     overrides: { deliverDownload: (_blob, name) => downloads.push(name), ...overrides },
   });
-  return { ui, bridge: { decks: bridge } as OfficeBridge, requests, downloads, failing, decks };
+  return { ui, bridge: { decks: bridge } as OfficeBridge, requests, downloads, failing, decks, history };
 }
 
 let host: HTMLElement;
@@ -873,7 +887,7 @@ it('offers only the editor’s own actions in File, Edit, Insert and Slide, and 
   const fake = fakeHost();
   await render(editor(fake));
   await press(menuTrigger('File'));
-  expect(chromeNames()).toEqual(['Present', 'Rename', 'Export PPTX', 'Export PDF', 'Export slide PNG']);
+  expect(chromeNames()).toEqual(['Present', 'Rename', 'Make a copy', 'Version history', 'Print', 'Export PPTX', 'Export PDF', 'Export slide PNG']);
   await press(menuTrigger('File'));
   await press(menuTrigger('Edit'));
   expect(chromeNames()).toEqual(['Undo', 'Find and replace']);
@@ -901,7 +915,7 @@ it('leaves out of File what the host’s toolbar arrangement leaves out', async 
   await render(editor({ ...fake, bridge: { ...fake.bridge, deleteDeck: async () => {} } },
     createElement(DeckToolbar, { buttons: ['undo'], menu: ['exportPdf'] })));
   await press(menuTrigger('File'));
-  expect(chromeNames()).toEqual(['Present', 'Rename', 'Export PDF']);
+  expect(chromeNames()).toEqual(['Present', 'Rename', 'Make a copy', 'Version history', 'Print', 'Export PDF']);
 });
 
 it('returns focus to the menu button when a focused entry is run', async () => {
@@ -1113,4 +1127,65 @@ it('lists menu and presentation keyboard shortcuts and restores focus on close',
   expect(dialog().querySelector('dl')?.textContent).toContain('Next slide in presentationRight Arrow / Page Down');
   await press(dialogButton('Close'));
   expect(document.activeElement).toBe(menuTrigger('Help'));
+});
+
+it('copies the deck contents and style into a new deck and opens it', async () => {
+  const openDeck = vi.fn();
+  const fake = fakeHost({ openDeck });
+  const deck = fake.decks.get(uuid(1))!;
+  deck.style = defaultDeckStyle;
+  deck.theme = 'fern';
+  deck.slides[0]!.content.notes = 'Remember this';
+  await render(editor(fake));
+  await chooseMenu('File', 'Make a copy');
+  const copy = fake.decks.get(uuid(3))!;
+  expect(copy.slides.map(({ content }) => content)).toEqual(deck.slides.map(({ content }) => content));
+  expect(copy.slides[0]?.id).not.toBe(deck.slides[0]?.id);
+  expect(copy).toMatchObject({ title: 'Copy of Deck 1', theme: 'fern', style: defaultDeckStyle, revision: 1 });
+  expect(openDeck).toHaveBeenCalledWith(uuid(3), 'Copy of Deck 1');
+  expect(fake.decks.get(uuid(1))?.revision).toBe(1);
+});
+
+it('browses earlier versions and restores the chosen snapshot through the editor', async () => {
+  const fake = fakeHost();
+  const current = fake.decks.get(uuid(1))!;
+  const earlier = { ...makeDeck(1, ['Earlier opening']), title: 'Earlier deck' };
+  fake.decks.set(current.id, { ...current, revision: 3 });
+  fake.history.set(current.id, [{ ...current, title: 'Recent deck' }, earlier]);
+  await render(editor(fake));
+  await chooseMenu('File', 'Version history');
+  const select = dialog().querySelector('select')!;
+  expect([...select.options].map((option) => option.textContent)).toEqual([
+    'Earlier version 1 · Recent deck', 'Earlier version 2 · Earlier deck',
+  ]);
+  await act(async () => {
+    select.value = '1';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  expect(dialog().querySelector('[aria-label="Version outline"]')?.textContent).toContain('Earlier opening');
+  await press(dialogButton('Restore this version'));
+  expect(thumbnails().map((item) => item.getAttribute('aria-label'))).toEqual(['Slide 1 · Earlier opening']);
+  expect(fake.requests).toEqual([
+    { type: 'history', id: uuid(1), revision: 3 },
+    { type: 'restore', id: uuid(1), revision: 3, version: 1 },
+  ]);
+});
+
+it('prepares a printable PDF of the entire saved deck and releases it when closed', async () => {
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:printable');
+  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  try {
+    const fake = fakeHost();
+    await render(editor(fake));
+    await chooseMenu('File', 'Print');
+    await vi.waitFor(() => expect(dialog().querySelector('iframe')?.getAttribute('src')).toBe('blob:printable'));
+    expect(dialog().querySelector('a')?.textContent).toBe('Open printable PDF');
+    expect(createObjectURL.mock.calls[0]?.[0]).toMatchObject({ type: 'application/pdf' });
+    expect(fake.requests).toMatchObject([{ type: 'export', id: uuid(1), revision: 1, format: 'pdf', slideId: undefined }]);
+    await press(dialogButton('Close'));
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:printable');
+  } finally {
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+  }
 });

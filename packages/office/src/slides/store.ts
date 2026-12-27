@@ -106,7 +106,7 @@ function replacedDraft(sanitizeSlide: DeckSanitizer['sanitizeSlide'], draft: Dec
   return { ...draft, slides: slides.map(slide => ({ ...slide, content: sanitizeSlide(slide.content) })) };
 }
 
-function nextDraft(newId: () => string, { sanitizeSlide, sanitizeStyle }: DeckSanitizer, draft: DeckDraft, edit: Exclude<DeckEdit, { type: 'undo' }>): DeckDraft {
+function nextDraft(newId: () => string, { sanitizeSlide, sanitizeStyle }: DeckSanitizer, draft: DeckDraft, edit: Exclude<DeckEdit, { type: 'undo' | 'restore' }>): DeckDraft {
   if (edit.type === 'rename') return { ...draft, title: edit.title };
   if (edit.type === 'apply_theme') return { ...draft, theme: edit.theme };
   if (edit.type === 'set_style') return { ...draft, style: applyStyle(sanitizeStyle, edit.style, draft.style) };
@@ -118,11 +118,23 @@ function nextDraft(newId: () => string, { sanitizeSlide, sanitizeStyle }: DeckSa
 }
 
 
+function restoreDraft(history: DeckDraft[], version: number) {
+  // Positions match the newest-first history list and are meaningful only at the checked revision.
+  const draft = history.at(-1 - version);
+  if (!draft) throw new OfficeError('invalid-data', 'This earlier version is unavailable.');
+  return draft;
+}
+
+function checkedRecord(record: DeckRecord, revision: number) {
+  if (record.revision !== revision) throw staleDeck();
+  return record;
+}
+
 function deckDraftOperations(newId: () => string, { sanitizeSlide, sanitizeStyle }: DeckSanitizer) {
   return {
     newSlide: (content: DeckSlide['content']) => newSlide(newId, sanitizeSlide, content),
     applyStyle: (style: z.infer<typeof deckStylePatch>) => applyStyle(sanitizeStyle, style),
-    nextDraft: (draft: DeckDraft, edit: Exclude<DeckEdit, { type: 'undo' }>) => nextDraft(newId, { sanitizeSlide, sanitizeStyle }, draft, edit),
+    nextDraft: (draft: DeckDraft, edit: Exclude<DeckEdit, { type: 'undo' | 'restore' }>) => nextDraft(newId, { sanitizeSlide, sanitizeStyle }, draft, edit),
   };
 }
 
@@ -163,17 +175,17 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     return reply(id, read({ id }));
   };
   const get = ({ id }: { id: string }) => reply(id, read({ id }));
+  const history = (target: DeckTarget) => [...checkedRecord(read(target), target.revision).history].reverse();
   const edit = (change: DeckEdit, authorize?: (next: DeckDraft, previous: DeckDraft) => void) => {
-    const record = read(change);
+    const record = checkedRecord(read(change), change.revision);
     const { draft, history, revision } = record;
-    if (revision !== change.revision) throw staleDeck();
     if (change.type === 'undo') {
       // The persistence adapter may retain the returned record in memory.
       const previous = history.at(-1);
       if (!previous) throw new OfficeError('invalid-data', 'There are no deck changes to undo.');
       return commit({ id: record.id ?? change.id, revision }, previous, history.slice(0, -1));
     }
-    const next = nextDraft(draft, change);
+    const next = change.type === 'restore' ? restoreDraft(history, change.version) : nextDraft(draft, change);
     assertSlideLimit(next.slides.length, draft.slides.length, maxSlides);
     authorize?.(next, draft);
     if (JSON.stringify(next) === JSON.stringify(draft)) return reply(change.id, record);
@@ -193,7 +205,7 @@ export function createDeckStore({ storage, changed, newId, sanitizer, workspaceI
     if (!deleted) throw staleDelete();
     changed();
   }
-  return { list: storage.list, get, create, validateCreate, edit, deleteDeck, get workspaceId() { return workspaceId; } };
+  return { list: storage.list, get, history, create, validateCreate, edit, deleteDeck, get workspaceId() { return workspaceId; } };
 }
 
 export type DeckStore = ReturnType<typeof createDeckStore>;

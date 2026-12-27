@@ -86,6 +86,7 @@ export const deckApplyTheme = z.strictObject({ ...target, theme: deckTheme });
 export const deckAddress = z.string().min(1).max(180).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/iu);
 export const deckGet = z.strictObject({ id: deckAddress.describe('Deck slug or UUID') });
 export const deckUndo = z.strictObject(target);
+export const deckRestore = deckUndo.extend({ version: z.number().int().nonnegative() });
 const deckExportFormat = z.enum(['pptx', 'pdf', 'png']);
 export type DeckExportFormat = z.infer<typeof deckExportFormat>;
 export const deckSaved = deckGet.extend({ revision: target.revision }).partial();
@@ -129,6 +130,8 @@ export const deckRequest = z.discriminatedUnion('type', [
   deckSetStyle.extend({ type: z.literal('set_style') }),
   deckPreview.extend({ type: z.literal('preview') }),
   deckUndo.extend({ type: z.literal('undo') }),
+  deckUndo.extend({ type: z.literal('history') }),
+  deckRestore.extend({ type: z.literal('restore') }),
   deckExport.required({ id: true, revision: true }).extend({ type: z.literal('export') }),
   z.strictObject({ type: z.literal('chart'), source: chartSource }),
   z.strictObject({ type: z.literal('image'), reference: libraryAsset }),
@@ -136,11 +139,11 @@ export const deckRequest = z.discriminatedUnion('type', [
 
 export type DeckRequest = z.infer<typeof deckRequest>;
 export type DeckEditRequest = Extract<DeckRequest, { type: 'add_slide' | 'update_slide' | 'apply_theme' | 'rename' |
-  'move_slide' | 'move_to' | 'remove_slide' | 'duplicate_slide' | 'replace_text' | 'set_style' | 'undo' }>;
+  'move_slide' | 'move_to' | 'remove_slide' | 'duplicate_slide' | 'replace_text' | 'set_style' | 'undo' | 'restore' }>;
 export type DeckDownload = { name: string; bytes: Uint8Array };
 export type SlideScreenshot = { dataUrl: string; width: number; height: number };
 type DeckReplies = {
-  list: DeckSummary[]; chart: ChartData; image: Uint8Array; preview: string; export: SlideDeck | DeckDownload;
+  list: DeckSummary[]; history: DeckDraft[]; chart: ChartData; image: Uint8Array; preview: string; export: SlideDeck | DeckDownload;
 };
 type DeckReply<C extends DeckRequest> = C extends { type: infer T }
   ? T extends keyof DeckReplies ? DeckReplies[T] : SlideDeck : never;

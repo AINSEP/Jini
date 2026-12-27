@@ -12,7 +12,7 @@ import { emptyInput, nativeOutput } from './tool-contract.js';
 import {
   chartSource, deckAddSlide, deckAddress, deckApplyTheme, deckCreate, deckExport, deckExportMime, deckExportName, deckGet, deckSaved, deckRename, deckMoveSlide,
   deckRemoveSlide, deckUndo, deckUpdateSlide, deckTheme, deckStyle, deckSetStyle, deckMoveTo, deckDuplicateSlide, deckPresent,
-  deckCopy, deckFindText, deckReplaceText, deckTitle, isHtmlDeck, libraryAsset, slideContent, slideLayout, type SlideDeck,
+  deckCopy, deckFindText, deckReplaceText, deckRestore, deckTitle, isHtmlDeck, libraryAsset, slideContent, slideLayout, type SlideDeck,
 } from '../slides.js';
 import type { SlideAssets } from './slide-ports.js';
 import { authorizeReferences } from './reference-access.js';
@@ -347,6 +347,18 @@ function registerDeckImport({ registry, store, deckImport, ...ports }: Ports & {
   }));
 }
 
+function registerDeckHistory({ registry, store, assets }: Ports & { registry: SlideToolRegistry }) {
+  registry.register(command({
+    id: 'deck.history', description: 'Read earlier snapshots of a saved deck for the editor.',
+    input: deckUndo, ...nativeOutput, risk: 'read', apply: (target) => store.history(target),
+  }));
+  registry.register(command({
+    id: 'deck.restore', description: 'Restore an earlier deck snapshot and keep the current draft in undo history.',
+    input: deckRestore, ...nativeOutput, risk: 'local-reversible',
+    apply: (input, caller) => store.edit({ type: 'restore', ...input }, (next, previous) => authorizeReferences(assets, caller, next, previous)),
+  }));
+}
+
 export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistry }) {
   registerDeckReads(ports);
   registerDeckImport(ports);
@@ -356,6 +368,7 @@ export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistr
   if (ports.deckDelete !== false) registerDeckDelete(ports);
   registerDesignedDeckWrites(ports);
   registerDeckText(ports);
+  registerDeckHistory(ports);
 }
 
 import { registerSlideReview } from './review.js';

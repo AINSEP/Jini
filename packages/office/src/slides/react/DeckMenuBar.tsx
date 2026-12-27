@@ -1,7 +1,9 @@
 import { useLayoutEffect, useState } from 'react';
 import { MenuRow, type ChromeMenuSpec } from '../../chrome/rows.js';
 import type { ChromeItem } from '../../chrome/menu.js';
-import { isHtmlDeck } from '../../slides.js';
+import { isHtmlDeck, slidesHash, type SlideDeck } from '../../slides.js';
+import { DeckHistoryDialog } from './DeckHistoryDialog.js';
+import { DeckPrintDialog } from './DeckPrintDialog.js';
 import { DeckFindDialog } from './DeckFindDialog.js';
 import { DeckUtilityDialog, type DeckUtilityTool } from './DeckUtilityDialog.js';
 import { DeckViewDialog, type DeckViewTool } from './DeckViewDialog.js';
@@ -31,11 +33,12 @@ function DetailsButton({ useDeckInternalsHook = useDeckInternals }: { useDeckInt
 type Internals = ReturnType<typeof useDeckInternals>;
 
 /** Present and rename, then the offered exports, then delete when the host allows it. */
-function fileItems(offered: ReadonlySet<DeckActionId>, deletable: boolean, action: (id: DeckActionId) => ChromeItem): ChromeItem[] {
+function fileItems(offered: ReadonlySet<DeckActionId>, deletable: boolean, action: (id: DeckActionId) => ChromeItem,
+  extras: ChromeItem[]): ChromeItem[] {
   const exports = (['exportPptx', 'exportPdf', 'exportPng'] as const).filter((id) => offered.has(id));
   const removal = deletable && offered.has('deleteDeck') ? [action('deleteDeck')] : [];
   return [
-    action('present'), action('rename'),
+    action('present'), action('rename'), ...extras,
     ...(exports.length ? [{ separator: true as const, key: 'export-start' }, ...exports.map(action)] : []),
     ...(removal.length ? [{ separator: true as const, key: 'delete-start' }, ...removal] : []),
   ];
@@ -66,13 +69,40 @@ function slideItems({ deck, slide, canRun, moveSlideTo }: ReturnType<typeof useD
   ];
 }
 
+type MenuTool = DeckViewTool | DeckUtilityTool | 'find' | 'history' | 'print';
+
+async function copyDeck({ ui, bridge, t }: Internals, deck: SlideDeck) {
+  const { title, theme, style, slides } = deck;
+  const copy = await bridge.decks.request({
+    type: 'create', title: t('Copy of {title}', { title }).slice(0, 120).trimEnd(),
+    theme, style, slides: slides.map(({ content }) => content),
+  });
+  const ref = copy.slug ?? copy.id;
+  // A hosted editor owns navigation; standalone editors can follow the same route as the deck list.
+  if (ui.openDeck) ui.openDeck(ref, copy.title);
+  else location.hash = slidesHash(ref);
+}
+
+function fileExtras(internals: Internals, editor: ReturnType<typeof useDeckEditor>, open: (tool: MenuTool) => void): ChromeItem[] {
+  const { t, run } = internals;
+  const { deck, draft, pending } = editor;
+  const locked = pending || Boolean(draft);
+  return [
+    { key: 'copy', label: t('Make a copy'), disabled: locked, run: () => void run(() => copyDeck(internals, deck)) },
+    { key: 'history', label: t('Version history'), run: () => open('history') },
+    { key: 'print', label: t('Print'), disabled: locked, run: () => open('print') },
+  ];
+}
+
 type MenuDialogProps = Internals & {
   editor: ReturnType<typeof useDeckEditor>;
-  tool: DeckViewTool | DeckUtilityTool | 'find';
+  tool: MenuTool;
   close(): void;
 };
 
 function MenuDialog({ tool, ...props }: MenuDialogProps) {
+  if (tool === 'history') return <DeckHistoryDialog {...props} />;
+  if (tool === 'print') return <DeckPrintDialog {...props} deck={props.editor.deck} />;
   if (tool === 'find') return <DeckFindDialog {...props} />;
   if (tool === 'zoom' || tool === 'grid') return <DeckViewDialog {...props} tool={tool} />;
   return <DeckUtilityDialog {...props} tool={tool} />;
@@ -84,7 +114,7 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
   const { deck, draft, pending, fullscreen, canRun, actions } = editor;
   const internals = useDeckInternalsHook();
   const { ui, t, openTool, deleteDeck, view } = internals;
-  const [tool, setTool] = useState<DeckViewTool | DeckUtilityTool | 'find'>();
+  const [tool, setTool] = useState<MenuTool>();
   const close = () => setTool(undefined);
   const { Glyph } = ui;
   const action = (id: DeckActionId): ChromeItem => ({
@@ -92,7 +122,7 @@ export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEdit
     disabled: !canRun(id), run: () => void actions[id](),
   });
   const locked = pending || Boolean(draft);
-  const file = fileItems(offered, Boolean(deleteDeck), action);
+  const file = fileItems(offered, Boolean(deleteDeck), action, fileExtras(internals, editor, setTool));
   const edit: ChromeItem[] = [
     action('undo'),
     { key: 'find', label: t('Find and replace'), disabled: locked, run: () => setTool('find') },
