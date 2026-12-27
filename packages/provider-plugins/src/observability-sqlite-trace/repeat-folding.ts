@@ -106,7 +106,8 @@ function isQuickSuccess(start: SpanStart, end: SpanEnd): boolean {
 }
 
 function isFoldable({ kind, name, testRunName }: SpanStart): boolean {
-  // Per-test assertions and AI tool records need individual calls even in a burst of identical work.
+  // Tool calls are part of an AI run's record.
+  // Per-test assertions also need individual calls even in a burst of identical work.
   return testRunName === undefined && FOLDED_KINDS.has(kind) && !(kind === 'operation' && name === 'tool.call');
 }
 
