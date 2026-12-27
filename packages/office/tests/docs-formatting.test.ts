@@ -52,13 +52,26 @@ describe('formatting across a section replacement', () => {
     expect(run(`<h1>A</h1><p>${picture}</p>`, replace(`Text ${picture}`)).html.match(/<img/gu)).toHaveLength(1);
   });
 
-  it('lists everything dropped when asked not to keep it', () => {
+  it('retains tables and lists dropped formatting even when keepFormatting is false', () => {
     const { html, lost } = run(styled + '<table><tbody><tr><td>x</td></tr></tbody></table><p><sup data-footnote="n">†</sup></p>',
       replace('Plain', { keepFormatting: false }));
-    expect(html).toBe('<h1>Plan</h1><p>Plain</p>');
+    expect(html).toBe('<h1>Plan</h1><p>Plain</p>\n<table><tbody><tr><td>x</td></tr></tbody></table>');
     expect(lost).toEqual(expect.arrayContaining(['align center on "Old intro"', 'color #ff0000 on "Old intro"',
       'font Arial on "Old intro"', 'size 14pt on "Old intro"', 'highlight #ffff00 on "deadline"', 'underline on "budget"',
-      'picture "Chart"', '1 table', '1 footnote']));
+      'picture "Chart"', '1 footnote']));
+    expect(lost).not.toContain('1 table');
+  });
+
+  it('keeps omitted tables alongside a supplied copy and leaves the next section alone', () => {
+    const first = '<table><tbody><tr><td>First</td></tr></tbody></table>';
+    const second = '<table><tbody><tr><td colspan="2"><strong>Second</strong></td></tr></tbody></table>';
+    const outside = '<table><tbody><tr><td>Outside</td></tr></tbody></table>';
+    const { html, lost } = run(`<h1>A</h1>${first}<p>old</p><section>${second}</section><h1>B</h1>${outside}`,
+      replace(`New text\n\n${first}`));
+    expect(html.match(/<table>/gu)).toHaveLength(3);
+    expect(html).toContain(first);
+    expect(html).toContain(`${second}<h1>B</h1>${outside}`);
+    expect(lost).toEqual([]);
   });
 
   it('keeps a heading style when the replacement renames it', () => {

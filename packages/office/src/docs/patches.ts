@@ -51,21 +51,49 @@ function fragment(root: HTMLElement, markdown: string) {
   return template.content;
 }
 
+/** Detach outer tables so their cells do not take part in prose formatting. */
+function detachTables(block: Element) {
+  const tables = block.matches('table') ? [block] : Array.from(block.querySelectorAll('table'))
+    .filter(table => !table.parentElement?.closest('table'));
+  tables.forEach(table => table.remove());
+  return tables;
+}
+
+/** Consume exact copies one at a time so repeated source tables keep their multiplicity. */
+function restoreTables(content: DocumentFragment, tables: Element[]) {
+  const supplied = new Map<string, number>();
+  for (const { outerHTML } of content.querySelectorAll('table')) {
+    supplied.set(outerHTML, (supplied.get(outerHTML) ?? 0) + 1);
+  }
+  for (const table of tables) {
+    const { outerHTML } = table;
+    const copies = supplied.get(outerHTML) ?? 0;
+    // The rewrite can supply a table verbatim. Keep only that copy.
+    if (copies) supplied.set(outerHTML, copies - 1);
+    else content.append(table);
+  }
+}
+
+function replaceSection(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.replace_section' }>,
+  content: DocumentFragment, report: Preserve['report']) {
+  const [heading, ...blocks] = sectionBlocks(root, patch.section);
+  const tables = blocks.flatMap(detachTables);
+  const prose = blocks.filter(block => block.parentNode);
+  const newHeading = content.firstElementChild?.matches(headingSelector);
+  carryFormatting(newHeading ? [heading!, ...prose] : prose, content, { keep: patch.keepFormatting !== false, report });
+  restoreTables(content, tables);
+  if (newHeading) heading!.replaceWith(content);
+  else heading!.after(content);
+  for (const block of prose) block.remove();
+}
+
 function insert(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.insert' | 'doc.replace_section' }>, report: Preserve['report']) {
   const content = fragment(root, patch.markdown);
   if (!content.childNodes.length) throw new OfficeError('invalid-range', 'Supply document text.');
-  if (patch.op === 'doc.insert') {
-    if (patch.afterSection === undefined) root.append(content);
-    else if (patch.afterSection === 0) root.prepend(content);
-    else sectionBlocks(root, patch.afterSection).at(-1)?.after(content);
-    return;
-  }
-  const [heading, ...blocks] = sectionBlocks(root, patch.section);
-  const newHeading = content.firstElementChild?.matches(headingSelector);
-  carryFormatting(newHeading ? [heading!, ...blocks] : blocks, content, { keep: patch.keepFormatting !== false, report });
-  if (newHeading) heading!.replaceWith(content);
-  else heading!.after(content);
-  for (const block of blocks) block.remove();
+  if (patch.op === 'doc.replace_section') return replaceSection(root, patch, content, report);
+  if (patch.afterSection === undefined) root.append(content);
+  else if (patch.afterSection === 0) root.prepend(content);
+  else sectionBlocks(root, patch.afterSection).at(-1)?.after(content);
 }
 
 function namedSection(root: HTMLElement, name: string) {
