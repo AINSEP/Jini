@@ -875,6 +875,31 @@ describe('typed delegated publication — real MCP wire and existing daemon owne
     expect(lifetime.aborted).toBe(true);
   });
 
+  it('publishes a server connected mid-run once the daemon names its tools for this run', async () => {
+    const connected = operation({ id: 'mcp__live__inspect' });
+    const fixture = await daemonFixture([{ descriptor: connected, policy: { authorize: () => 'allow' }, handler: async () => ({ ok: true }) }]);
+    let admitted: string[] = [];
+    const asked: (string | null)[] = [];
+    const host = await assembleRunToolHost({ runId: fixture.run.id, resolveBaseUrl: () => 'https://daemon.invalid' }, {
+      credential: 'callback', federationRefresh: true,
+      fetchImpl: async (input, init) => {
+        if (!String(input).endsWith('/api/run-tools/federated')) return fixture.fetchImpl(input, init);
+        asked.push(new Headers(init?.headers).get('authorization'));
+        return Response.json({ toolIds: admitted });
+      },
+    });
+    const { client, runPromise } = await bootWireServer({ ...host.required, ...host.options });
+    const changed = vi.fn();
+    client.setNotificationHandler(ToolListChangedNotificationSchema, changed);
+    const titles = async () => (await client.listTools()).tools.map(tool => tool.annotations?.title);
+    await vi.waitFor(() => expect(asked).toEqual(['Bearer callback']));
+    expect(await titles()).not.toContain(connected.id);
+    admitted = [connected.id];
+    await vi.waitFor(async () => expect(await titles()).toContain(connected.id), { timeout: 8000, interval: 200 });
+    expect(changed).toHaveBeenCalledOnce();
+    await closeDown(runPromise);
+  }, 15_000);
+
   it('withdraws removed tools when the remaining descriptors cannot be refreshed', async () => {
     const retained = operation({ id: 'mcp__live__retained' });
     const removed = operation({ id: 'mcp__live__removed' });

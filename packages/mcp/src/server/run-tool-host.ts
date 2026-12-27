@@ -4,6 +4,7 @@ import { MAX_STARTUP_TOOL_DESCRIPTOR_BATCH } from '@jini-ai/core/tool-exposure';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createCheckMessagesTool, messageRelayInstructions, type McpMessageRelay } from './message-relay.js';
 import { createLoopbackFetch } from './loopback-fetch.js';
+import { pollRunFederatedIds, type FederatedIdsSource } from './federation-refresh.js';
 import type { ToolDescriptor } from '@jini-ai/core';
 import type { FederationRuntime } from '../federation/runtime.js';
 import type { McpDelegatedToolsOptions, McpToolServerRequiredArgs, McpToolServerOptions } from './tool-server.js';
@@ -56,6 +57,9 @@ export interface RunToolHostOptions {
   /** After a host-initiated reload, pass the full runtime.reports() snapshot to refresh.
    * The signal ends this subscription when the client disconnects. */
   readonly subscribeFederation?: (refresh: (reports: ReturnType<FederationRuntime['reports']>) => Promise<void>, signal: AbortSignal) => void;
+  /** This host mounts the daemon's run-tool refresh route, so servers connected mid-run can reach
+   * this client. Needs `credential`; ignored when `subscribeFederation` supplies the updates. */
+  readonly federationRefresh?: boolean;
   /** Enable one authenticated request when the callback host advertises the batch route. */
   readonly batchToolDescriptors?: boolean;
   readonly startupTrace?: StartupTrace;
@@ -117,20 +121,30 @@ function admittedToolIds(reports: ReturnType<FederationRuntime['reports']>) {
   return reports.flatMap(({ report }) => report.admitted.map(tool => tool.toolId));
 }
 
+/** The host's own reload signal wins; otherwise a credentialed child asks the daemon. */
+function federatedIdsSource({ options, resolveBaseUrl, serverOptions }: Omit<StartupToolsInput, 'toolIds'> & {
+  options: RunToolHostOptions;
+}): FederatedIdsSource | undefined {
+  const { subscribeFederation, federationRefresh } = options;
+  if (subscribeFederation) return (refresh, signal) => subscribeFederation(reports => refresh(admittedToolIds(reports)), signal);
+  const headers = serverOptions.authHeaders;
+  if (federationRefresh !== true || headers === undefined) return undefined;
+  return pollRunFederatedIds({ resolveBaseUrl, headers, fetchImpl: serverOptions.fetchImpl ?? fetch });
+}
+
 // Only the admitted IDs cross into discovery. Resolve their contracts with the same
 // credentials and routes as startup, never from a remote server's announcement.
 function federationSubscription({ options, resolveBaseUrl, serverOptions }: Omit<StartupToolsInput, 'toolIds'> & {
   options: RunToolHostOptions;
 }): Pick<McpDelegatedToolsOptions, 'subscribeFederatedDescriptors'> {
-  const subscribe = options.subscribeFederation;
+  const subscribe = federatedIdsSource({ options, resolveBaseUrl, serverOptions });
   if (!subscribe) return {};
   return { subscribeFederatedDescriptors(install, signal) {
     let revision = 0;
-    subscribe(async reports => {
+    subscribe(async toolIds => {
       if (signal.aborted) return;
       revision += 1;
       const current = revision;
-      const toolIds = admittedToolIds(reports);
       const batch = options.batchToolDescriptors === true && serverOptions.authHeaders !== undefined && toolIds.length > 0;
       let descriptors: readonly ToolDescriptor[];
       try {
