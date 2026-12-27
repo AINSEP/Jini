@@ -235,19 +235,29 @@ function assertChoicesParamFree(spec: ConfirmationSurfaceSpec, required: { choic
   }
 }
 
+// Keep the action row outside the scrolling details in a height-constrained approval frame.
+const CONFIRMATION_CONTENT_CSS = `
+.mcpui-surface { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; max-height: calc(100dvh - 32px); }
+.mcpui-confirmation-content { overflow-y: auto; }
+`;
+
 /** Header, context, choices, warning, actions and the status region. @complexity O(n) in the rendered length. */
 function confirmationBodyHtml(spec: ConfirmationSurfaceSpec, required: { affirmative: ReadonlySet<string> }): string {
   const { affirmative } = required;
   const warning = spec.warning === undefined ? '' : `<p class="mcpui-warning">${escapeHtml({ text: spec.warning })}</p>`;
   // Styled inline, from the same tokens, so the shared stylesheet (and every pinned card digest) stays as it was.
   const notice = spec.notice === undefined ? '' : `<p class="mcpui-notice" style="margin:14px 0 0;padding:9px 11px;border:1px solid var(--jini-mcpui-border);border-radius:var(--jini-mcpui-radius-md);background:var(--jini-mcpui-panel);color:var(--jini-mcpui-text)">${escapeHtml({ text: spec.notice })}</p>`;
-  return [
+  const content = [
     renderSurfaceHeader(spec),
     renderDetailList({ details: confirmationRows({ details: spec.details ?? [], input: spec.detailDisclosure?.details[0] }) }),
     spec.detailDisclosure === undefined ? '' : `<details class="mcpui-detail-disclosure mcpui-technical-details"><summary aria-expanded="false">${escapeHtml({ text: spec.detailDisclosure.label })}</summary>${renderDetailList({ details: spec.detailDisclosure.details })}</details>`,
     renderChoices(spec.choices ?? [], spec.choicesLabel),
     notice,
     warning,
+  ].filter(fragment => fragment !== '').join('\n');
+  return [
+    // Tool approvals disclose input in this pane so expanding Details leaves the actions visible.
+    spec.detailDisclosure === undefined ? content : `<div class="mcpui-confirmation-content" tabindex="0">${content}</div>`,
     // Confirm starts disabled; the script enables it once the dwell has run out.
     renderActions({ actions: confirmationActions(spec).map((action) => (affirmative.has(action.id) ? { ...action, disabled: true } : action)) }, { humanOnly: true }),
     renderStatusRegion(),
@@ -449,6 +459,7 @@ export function renderConfirmationDocument(spec: ConfirmationSurfaceSpec): strin
   return renderSurfaceDocument({
     title: spec.title,
     bodyHtml: confirmationBodyHtml(spec, { affirmative }),
+    ...(spec.detailDisclosure === undefined ? {} : { extraCss: CONFIRMATION_CONTENT_CSS }),
     script: confirmationScript({ plan: confirmationPlan(spec, { alternatives }), text, choicesParam, affirmative,
       groupedChoices: spec.choicesLabel !== undefined,
       initiallyCheckedIds: (spec.choices ?? []).filter(choice => choice.checked === true).map(choice => choice.id) }),
