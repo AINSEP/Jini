@@ -135,13 +135,18 @@ async function resolveExternalMcpConfig(
   const opened = await openExternalMcpEnv(record, deps);
   if (!opened.ok) return externalMcpFailure({ record, reason: opened.reason });
 
+  // A transport edit can carry the credential envelope. Only the saved remote endpoint can use it.
+  if (hasDifferentHeaderEndpoint(record, opened)) {
+    return externalMcpFailure({ record, reason: "the request headers were saved for a different MCP endpoint" });
+  }
+
   const authMode = resolveExternalMcpAuthMode(record);
   const staticToken = await openExternalMcpStaticAccessToken(record, deps);
   if (!staticToken.ok) return externalMcpFailure({ record, reason: staticToken.reason });
   const resolved =
     transport === "stdio"
       ? await resolveStdioTarget({ record, env: opened.env, authMode, oauth, staticAccessToken: staticToken.token, ports: deps })
-      : await resolveHttpTarget(record, authMode, oauth, staticToken.token, deps, headersForSavedEndpoint(record, opened));
+      : await resolveHttpTarget(record, authMode, oauth, staticToken.token, deps, opened.headerBinding?.headers ?? {});
   if (!resolved.ok) return resolved;
 
   const grants = readExternalMcpToolGrants(record);
@@ -163,11 +168,11 @@ async function resolveExternalMcpConfig(
 }
 
 /** Bind request credentials to the exact endpoint from the approved provisioning save. */
-function headersForSavedEndpoint(
+function hasDifferentHeaderEndpoint(
   record: ExternalMcpServerRecord,
   opened: Extract<Awaited<ReturnType<typeof openExternalMcpEnv>>, { ok: true }>,
-): Record<string, string> {
-  return opened.headerBinding?.url === record.url ? opened.headerBinding.headers : {};
+): boolean {
+  return record.transport !== "stdio" && opened.headerBinding !== undefined && opened.headerBinding.url !== record.url;
 }
 
 /** Resolve the exact row approved for stdio verification, including a saved disabled draft. */

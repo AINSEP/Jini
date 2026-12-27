@@ -1055,7 +1055,9 @@ test.each(["streamable_http", "sse"])("stores %s header values sealed and resolv
   expect((await resolve()).configs[0]?.target).toEqual({ kind: transport, url: input.url, headers: { "x-service-key": secret } });
   const { headers: _headers, ...withoutHeaders } = input;
   await entry.saveExternalMcpServer(deps, { ...withoutHeaders, url: "https://other.example/mcp" });
-  expect((await resolve()).configs[0]?.target).toEqual({ kind: transport, url: "https://other.example/mcp", headers: {} });
+  expect(await resolve()).toEqual({ configs: [], failures: [
+    { serverId: input.serverId, reason: "the request headers were saved for a different MCP endpoint" },
+  ] });
 });
 
 test("an approved plaintext network endpoint cannot receive declared request credentials", async () => {
@@ -1063,4 +1065,18 @@ test("an approved plaintext network endpoint cannot receive declared request cre
   await expect(entry.saveExternalMcpServer(deps, { ...hostedInput, url: "http://remote.example/mcp", authMode: "none", headers: { "x-key": "example-private-value" } }))
     .rejects.toThrow("must use https");
   expect(await deps.repo.findByServerId({ workspaceId: WS, serverId: hostedInput.serverId })).toBeNull();
+});
+
+test("an SSE key save keeps sealed request headers and adds the bearer credential", async () => {
+  const deps = setupStore();
+  const input = { ...hostedInput, enabled: true, authMode: "none", transport: "sse" };
+  const key = "example-pasted-key";
+  await entry.saveExternalMcpServer(deps, { ...input, headers: { "X-Workspace": "team-workspace" } });
+  const view = await entry.saveExternalMcpServer(deps, { ...input, authMode: "static_env", accessToken: key });
+  const record = await deps.repo.findByServerId({ workspaceId: WS, serverId: input.serverId });
+  expect(record?.sealedOAuth).toBeTruthy();
+  expect(JSON.stringify({ view, record })).not.toContain(key);
+  const result = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS });
+  expect(result.failures).toEqual([]);
+  expect(result.configs[0]?.target).toEqual({ kind: "sse", url: input.url, headers: { "x-workspace": "team-workspace", authorization: `Bearer ${key}` } });
 });

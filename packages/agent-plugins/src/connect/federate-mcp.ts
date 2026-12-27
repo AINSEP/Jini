@@ -224,6 +224,12 @@ function classifyAgentPluginMcpServerForFederation(
   if (classifyTrust(config) === "requires-confirmation") {
     return { kind: "skip", reason: "host policy requires separate confirmation for this MCP server" };
   }
+  // The previous planning guard documented the need for credential storage:
+  // `headers` is validated and preserved by `manifest.ts` but has no column in the external-MCP
+  // store, so a non-empty set would otherwise vanish without a skip, warning, or failure. Refuse it
+  // explicitly rather than silently provisioning a row that omits configuration the plugin declared —
+  // and never copy a header that may carry authorization material into a row this store cannot seal.
+  // The store now seals declared headers before they can be used by a remote connection.
   return { kind: "upsert", planned: plannedServer(connectionId, serverKey, config) };
 }
 
@@ -262,7 +268,9 @@ export function planAgentPluginMcpFederation(input: {
   const skipped: SkippedAgentPluginMcpServer[] = [];
 
   for (const [serverKey, config] of Object.entries(input.servers)) {
-    // An unrequested login proxy is outside the access preview; provisioning reports the host policy.
+    // In the access preview they are still handled by the existing host opt-in:
+    // Not planned and not reported as skipped: the host never asked for it (turnOffLoginProxyRows).
+    // Provisioning reports the skipped proxy separately from the approval preview.
     if (config.loginProxy) continue;
     const result = classifyAgentPluginMcpServerForFederation(serverKey, config, classifyTrust);
     if (result.kind === "upsert") toUpsert.push(result.planned);
@@ -620,7 +628,10 @@ async function provisionPlannedServer(
     // A host adapter could attach raw request input to a header-validation or storage error.
     if (planned.headers) logger.warn({ message });
     else logger.warn({ message }, { error: err });
-    // Only the safe category crosses into answer text. Native errors can carry credentials.
+    // For writes without request headers:
+    // The caught error goes to `report` only; the answer text names the step and the error class,
+    // never the native message (it can carry credentials from the store).
+    // Header writes also omit native errors and error names from diagnostics.
     const failure = deps.classifyError({ error: err });
     return { kind: "failed", reason: provisioningFailureReason(failure, err, planned.headers !== undefined) };
   }

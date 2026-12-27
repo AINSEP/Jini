@@ -178,7 +178,8 @@ export interface SaveExternalMcpServerInput {
   authMode?: string;
   enabled: boolean;
   command: string;
-  /** Endpoint for a remote transport. Required for HTTP and SSE, ignored for `stdio`. */
+  /** Endpoint for a remote transport. Required for `streamable_http`, ignored for `stdio`.
+   * It is also required for legacy `sse`. */
   url?: string;
   /** Local working directory. Omit to keep the saved value or pass an empty string to clear it. */
   cwd?: string;

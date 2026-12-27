@@ -110,7 +110,10 @@ function createSseChannel(
   let onMessage: Parameters<McpStdioChannel["onMessage"]>[0]["listener"] = () => {};
   let onClose: Parameters<McpStdioChannel["onClose"]>[0]["listener"] = () => {};
   let writes = Promise.resolve();
+  let closedReason: string | undefined;
   const close = (reason: string) => {
+    if (closedReason !== undefined) return;
+    closedReason = reason;
     controller.abort();
     rejectEndpoint(new Error(reason));
     onClose({ reason });
@@ -124,7 +127,11 @@ function createSseChannel(
         .catch(() => close("the MCP SSE message request failed"));
     },
     onMessage({ listener }) { onMessage = listener; },
-    onClose({ listener }) { onClose = listener; },
+    onClose({ listener }) {
+      onClose = listener;
+      // The stream can end immediately after the endpoint event, before the session subscribes.
+      if (closedReason !== undefined) listener({ reason: closedReason });
+    },
     close() { close("the MCP SSE session was closed"); },
   };
   const timeout = setTimeout(() => close("the MCP SSE message endpoint was not announced before the connection timed out"), deps.requestTimeoutMs);

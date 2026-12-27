@@ -63,3 +63,13 @@ test("a cross-origin SSE endpoint is refused before a credential-bearing POST", 
   await expect(connect({ connection })).rejects.toThrow("advertised an invalid message endpoint");
   expect(fetch.mock.calls.map(([target]) => target)).toEqual([url]);
 });
+
+test("reports a stream that ends after announcing the endpoint", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_, init) => {
+    if (init?.method === "POST") return new Response(null, { status: 202 });
+    return new Response("event: endpoint\ndata: /messages\n\n", { headers: { "content-type": "text/event-stream" } });
+  });
+  const connect = createDefaultConnect({ resolver: IDENTITY_STDIO_LAUNCH_RESOLVER, clientInfo: { name: "Fixture", version: "1" },
+    messages: defaultFederationMessages, bearerToken: () => undefined }, { fetch });
+  await expect(connect({ connection })).rejects.toThrow("the MCP SSE stream ended");
+});

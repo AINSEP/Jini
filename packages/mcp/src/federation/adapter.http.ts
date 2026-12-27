@@ -369,7 +369,9 @@ class McpHttpSession implements McpSessionPort {
         { message: redactSecrets({ input: `mcp-federation: remote returned JSON-RPC error ${frame.error.code ?? "?"}: ${frame.error.message ?? "(no message)"}` }, { exactSecrets: secrets, policy: "exact-only" }) },
       );
     }
-    // Discovery metadata and call results can both be rendered to the model.
+    // The original call-result boundary treated every discovery field as internal:
+    // Negotiation and discovery fields are protocol data; only successful tool results are scrubbed.
+    // Discovery is also rendered to the model, so scrub it with the same per-request values.
     return method === "tools/call" || method === "tools/list" ? scrubFederatedResponseValue({ value: frame.result, secrets }) : frame.result;
   }
 }
