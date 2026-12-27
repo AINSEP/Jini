@@ -687,8 +687,9 @@ describe('ChatPane', () => {
   });
 
   it.each([
-    [{ enabled: true }, true],
-    [{ enabled: true, webmcp: false }, false],
+    [undefined, true],
+    [{ webmcp: false }, false],
+    [{ enabled: false }, false],
   ] as const)('applies WebMCP settings %j', (agentControl, registers) => {
     const registerTool = vi.fn();
     Object.defineProperty(globalThis.document, 'modelContext', {
@@ -699,7 +700,7 @@ describe('ChatPane', () => {
     try {
       const transport = createFakeChatTransport();
       renderWithChatSurfaces(
-        <ChatPane transport={transport} agents={agents} agentControl={agentControl} />,
+        <ChatPane transport={transport} agents={agents} {...(agentControl ? { agentControl } : {})} />,
         // WebMCP detection is the host's page port; bind the detector a host binds.
         { surfaces: hostChatSurfaces() },
       );

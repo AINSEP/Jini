@@ -2015,7 +2015,7 @@
     },
     {
       "id": "b8d5f2d0dd81",
-      "reason": "obsolete: it justified passing entityType \"fs-files-custom-root\" to authorize; x8-server O3 removed that argument because the hand-written route asked for the permission only (an extra entity type could change the host RBAC decision). The replacement rationale is the authorize doc in packages/cms/src/admin-http/routes/fs-files/custom-root.ts (\"No entity type and no entity id: the root is workspace-wide\u2026\")."
+      "reason": "obsolete: it justified passing entityType \"fs-files-custom-root\" to authorize; x8-server O3 removed that argument because the hand-written route asked for the permission only (an extra entity type could change the host RBAC decision). The replacement rationale is the authorize doc in packages/cms/src/admin-http/routes/fs-files/custom-root.ts (\"No entity type and no entity id: the root is workspace-wide…\")."
     },
     {
       "id": "097c7065bbac",

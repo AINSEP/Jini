@@ -330,7 +330,7 @@ function registerChatBrowserTools(
 
 /**
  * Wires the chat pane's own actions (send/draft/selection/cancel/reset/working-directory/state) up
- * to the outside-caller surfaces the pane supports: a daemon-relayed action channel when
+ * to the outside-caller surfaces the pane supports: a daemon-relayed action channel when agent control is enabled and
  * `bridgeAccess` is supplied, so an HTTP- or MCP-driven caller can reach this SAME live pane
  * instance, and in-page WebMCP tool registration by default
  * (`document.modelContext.registerTool`, feature-detected). Both dispatch through `executeChatAction`
@@ -342,8 +342,8 @@ function registerChatBrowserTools(
 export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, options: UseChatPaneAgentControlOptions = {}
 ): void {
   const surfaces = useChatSurfaces();
-  const enabled = options.enabled ?? false;
-  const webmcpEnabled = options.webmcp ?? true;
+  // Explicitly disabling the whole surface also disables the default browser tools.
+  const webmcpEnabled = options.enabled !== false && options.webmcp !== false;
   const reporterRef = useRef(options.reporter);
   reporterRef.current = options.reporter;
   const paneRef = useRef(pane);
@@ -353,10 +353,11 @@ export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, o
   // Presence, not identity: hosts write `agentControl={{...}}` inline in JSX (as every other prop
   // here is written), so depending on the object itself would tear down and re-register all tools
   // on every render, dropping in-flight actions. See the effect's closing comment for the tradeoff.
-  const hasBridgeAccess = options.bridgeAccess !== undefined;
+  const bridgeEnabled = options.enabled === true && options.bridgeAccess !== undefined;
 
   useEffect(() => {
-    if (!enabled) return undefined;
+    // A plain pane can use browser tools without opening a daemon subscription.
+    if (!bridgeEnabled && !webmcpEnabled) return undefined;
 
     const cleanups: Array<() => void> = [];
 
@@ -366,7 +367,7 @@ export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, o
       if (cleanup) cleanups.push(cleanup);
     }
 
-    const subscribedBridge = bridgeAccessRef.current;
+    const subscribedBridge = bridgeEnabled ? bridgeAccessRef.current : undefined;
     if (subscribedBridge) {
       const unsubscribe = subscribedBridge.subscribe((action) => {
         void deliverBridgeAction({ readPane: () => paneRef.current, bridge: subscribedBridge, action }, { reporter: reporterRef.current });
@@ -377,11 +378,11 @@ export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, o
     return () => {
       for (const cleanup of cleanups) cleanup();
     };
-    // Deps are enablement, WebMCP enablement, and bridge PRESENCE, never the bridge object: hosts pass `agentControl`
+    // Deps are browser enablement and bridge presence, never the bridge object: hosts pass `agentControl`
     // inline, so an identity dep would re-register every tool on every render (see
-    // `hasBridgeAccess`). Pane, run context, and bridge are all read through refs at call time.
+    // `bridgeEnabled`). Pane, run context, and bridge are all read through refs at call time.
     // Tradeoff: swapping to a genuinely different bridge instance while enabled does not
     // re-subscribe — responses still route to the bridge that delivered each action, and the old
     // subscription stays live. A host needing a true swap should toggle `enabled` or remount.
-  }, [enabled, hasBridgeAccess, webmcpEnabled, surfaces]);
+  }, [bridgeEnabled, webmcpEnabled, surfaces]);
 }

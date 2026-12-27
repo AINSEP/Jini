@@ -492,7 +492,7 @@ describe('useChatPaneAgentControl — host surface detection', () => {
     expect(() => renderControlledPane()).not.toThrow();
   });
 
-  it('defaults to disabled when `enabled` is omitted', () => {
+  it('registers in-page tools with no agent-control options', () => {
     const context = installModelContext();
     const transport = createFakeChatTransport();
     renderAgentControl(() => {
@@ -500,8 +500,7 @@ describe('useChatPaneAgentControl — host surface detection', () => {
       useChatPaneAgentControl({ pane: pane }, {});
       return pane;
     });
-    // Agent control is opt-in in the library even when a host means to enable it.
-    expect(context.registerCalls).toBe(0);
+    expect(context.registerCalls).toBe(CHAT_CAPABILITIES.length);
   });
 
   it('registers the full WebMCP catalog by default when agent control is enabled', () => {

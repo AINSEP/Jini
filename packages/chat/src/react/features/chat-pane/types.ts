@@ -166,12 +166,12 @@ export interface ChatPaneAgentBridgeAccess {
 
 /** Enables the chat pane's agent-control surface (`@jini-ai/chat`'s `CHAT_CAPABILITIES`). */
 export interface ChatPaneAgentControlOptions {
-  /** Defaults to `false` — agent control is opt-in. */
+  /** Enables the relayed bridge. An explicit false disables both the bridge and in-page tools. */
   enabled?: boolean;
   /** Wires the daemon-relayed transports (HTTP route table, MCP stdio server) in addition to in-page WebMCP. */
   bridgeAccess?: ChatPaneAgentBridgeAccess;
   /**
-   * Registers in-page WebMCP tools when agent control is enabled. Defaults to true.
+   * Registers in-page WebMCP tools by default.
    * Hosts can set this to false for pages where browser callers should not control the pane.
    * In-page calls use the pane's input checks and do not carry a daemon run or principal.
    */
@@ -307,7 +307,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   selection?: ChatPaneAgentSelection;
   onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: ChatPaneRunContext;
-  /** Opt-in agent-control surface: WebMCP tool registration plus, when `bridgeAccess` is supplied, the daemon-relayed transports. */
+  /** Configures the in-page browser tools and the optional relayed bridge. */
   agentControl?: ChatPaneAgentControlOptions;
   onActivityChange?: (activity: ChatPaneActivity) => void;
   onReadinessChange?: (readiness: ChatPaneReadiness) => void;
