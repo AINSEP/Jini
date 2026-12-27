@@ -231,3 +231,14 @@ it("starts each timing tab with its own kind filter", async () => {
   expect(await screen.findByRole("button", { name: "turn work" })).toBeVisible();
   expect(within(screen.getByRole("region", { name: "AI" })).getByRole("combobox")).toHaveValue("");
 });
+
+it("keeps the screen mounted when the locale changes", () => {
+  const { props } = setup();
+  const statusIn = (locale: string) => () => ({ status: null, error: null, locale, t });
+  const view = render(<Observability {...props} useObservabilityStatusHook={statusIn("en")} />);
+  const overview = screen.getByRole("region", { name: "Observability Overview" });
+
+  view.rerender(<Observability {...props} useObservabilityStatusHook={statusIn("fr")} />);
+
+  expect(screen.getByRole("region", { name: "Observability Overview" })).toBe(overview);
+});

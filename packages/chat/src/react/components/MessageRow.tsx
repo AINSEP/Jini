@@ -539,7 +539,8 @@ function RunActivityLine({ events, active, startedAt, runKey, isAnsweredCard, se
   const activityLabel = hooks.useRunActivity({ events, active, startedAt, runKey }, { isAnsweredCard });
   // Until the server accepts the start the turn is still on its way: "Thinking…" there read as the
   // model working while the text had not even arrived (owner, 2026-10-27). No timeout.
-  const label = active && sending ? sendingLabel ?? t('Sending…') : continuingRunNotice({ events, active }, {}) ?? activityLabel;
+  const continuing = continuingRunNotice({ events, active }, {});
+  const label = active && sending ? sendingLabel ?? t('Sending…') : continuing === null ? activityLabel : t(continuing);
   if (label === null) return null;
   return (
     <div className="jini-message-pending jini-run-activity" aria-live="off">

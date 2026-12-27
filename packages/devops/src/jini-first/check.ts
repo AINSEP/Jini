@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { ALLOW_FILE } from './allowlist.js';
-import { baselineFindings, isTestFile, manifestFindings, signalFindings, sourceFinding, type Finding } from './findings.js';
+import { baselineFindings, isTestFile, manifestFindings, reviewedSourceFindings, signalFindings, sourceFinding, type Finding } from './findings.js';
 import { GUARD_FILE, parseGuardPolicy, type GuardPolicy } from './guard-policy.js';
 import { actualImports } from './imports.js';
 import type { CapabilityMatcher } from './index.js';
@@ -46,6 +46,7 @@ function changedFindings({ path, before, after, added }: Change, matcher: Capabi
   // Existing operations and exports remain grandfathered. Check their additions.
   return [
     ...signalFindings(path, after, matcher, before),
+    ...reviewedSourceFindings(path, after, matcher, before),
     ...(baseline.has(path) ? baselineFindings(path, before, after, matcher) : []),
   ];
 }

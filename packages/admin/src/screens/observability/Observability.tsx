@@ -1,6 +1,6 @@
 import { useState, type ComponentType } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
-import { I18nProvider, SettingsDialogShell, type AdminKitValues, type SettingsDialogTab } from "../../react/kit.js";
+import { I18nProvider, LocaleSync, SettingsDialogShell, type AdminKitValues, type SettingsDialogTab } from "../../react/kit.js";
 
 import { AlertIcon, GaugeIcon, PulseIcon, QueriesIcon } from "./observability-visuals.js";
 import type { ObservabilityStatusController } from "./hooks/use-observability-status.hooks.js";
@@ -407,7 +407,8 @@ export function Observability(props: ObservabilityProps) {
           </p>
         </div>
       </div>
-      <I18nProvider key={locale} initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES} fallbackLocale="en" syncDocumentAttributes={false}>
+      <I18nProvider initialLocale={locale} dictionaries={SETTINGS_DIALOG_DICTIONARIES} fallbackLocale="en" syncDocumentAttributes={false}>
+        <LocaleSync locale={locale} />
         {/* Classic keeps its unverified-dark light pin; Glass follows the document scheme. */}
         <div className={`${layout.section} jini-observability-section`} {...themeBoundary}>
           {props.readSpeed ? <TraceScopeBar t={t} read={props.readSpeed} scope={scope} onScope={setScope} /> : null}

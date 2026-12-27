@@ -36,6 +36,31 @@ describe('SchemaForm controls', () => {
     expect(view.changed).toHaveBeenLastCalledWith(expect.anything(), { path: ['kind'] });
   });
 
+  it('edits multiline text without losing line breaks in the saved value', () => {
+    const view = mount(object({ notes: { type: 'string' } }), { notes: 'First\nSecond' });
+    const notes = screen.getByRole('textbox', { name: 'notes' });
+    expect(notes.tagName).toBe('TEXTAREA');
+    expect(notes).toHaveValue('First\nSecond');
+    fireEvent.change(notes, { target: { value: 'First' } });
+    expect(screen.getByRole('textbox', { name: 'notes' })).toBe(notes);
+
+    const edited = 'First\n\nUpdated second line\n';
+    fireEvent.change(notes, { target: { value: edited } });
+    fireEvent.blur(notes);
+    expect(view.changed).toHaveBeenLastCalledWith({ notes: edited }, { path: ['notes'] });
+    expect(notes).toHaveValue(edited);
+  });
+
+  it('uses a multiline default as a placeholder without saving it', () => {
+    const fallback = 'First\nSecond';
+    const view = mount(object({ notes: { type: 'string', default: fallback } }), {});
+    const notes = screen.getByRole('textbox', { name: 'notes' });
+    expect(notes.tagName).toBe('TEXTAREA');
+    expect(notes).toHaveAttribute('placeholder', fallback);
+    expect(notes).toHaveValue('');
+    expect(view.changed).not.toHaveBeenCalled();
+  });
+
   it('shows defaults without writing them and removes a cleared optional value', () => {
     const view = mount(object({
       title: { type: 'string' }, tone: { type: 'string', enum: ['calm', 'loud'], default: 'calm' },

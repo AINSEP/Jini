@@ -4,6 +4,7 @@ import { DAY } from './timing.mjs';
 import { check, eventTime } from './validate.mjs';
 
 const invalid = 'INVALID_RECURRENCE';
+export const defaultMaxOccurrences = 1000;
 
 export function validateRecurrence(recurrence) {
   compile(recurrence);
@@ -85,7 +86,7 @@ function* replacements({ changes, lookup }, range, floating, signal) {
   }
 }
 
-export function expandOccurrences({ event, range, maxOccurrences = 1000, signal }) {
+export function expandOccurrences({ event, range, maxOccurrences = defaultMaxOccurrences, signal }) {
   signal?.throwIfAborted();
   bounds(range);
   check(Number.isSafeInteger(maxOccurrences) && maxOccurrences > 0, invalid);

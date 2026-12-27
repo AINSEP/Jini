@@ -295,11 +295,38 @@ test('PDF search clips text and reports the truncation', async () => {
     vi.spyOn(signing, 'layout').mockResolvedValue([
       { page: 1, text: [{ text: 'x'.repeat(40_000), ...bounds }], lines: [] },
     ]);
-    const { output } = await run('pdf.find_text', { id });
-    expect(output).toEqual([
+    const { output } = await run('pdf.find_text', { id, includeSummary: true });
+    expect(output).toEqual({ matchCount: 1, pages: [1], noSelectableText: false, matches: [
       { page: 1, text: 'x'.repeat(32_000), bounds, source: 'text' },
       expect.objectContaining({ page: 1, source: 'text-truncated' }),
+    ] });
+  } finally { db.close(); }
+});
+
+test('PDF search reports every matching page and counts findings beyond the limit', async () => {
+  const { db, signing, run } = await fixture();
+  try {
+    const bounds = { x: 0, y: 0, width: 1, height: 1 };
+    vi.spyOn(signing, 'layout').mockResolvedValue([
+      { page: 3, text: [{ text: 'Status', ...bounds }], lines: [] },
+      { page: 1, text: [{ text: 'Status and status', ...bounds }], lines: [] },
     ]);
+    const { output } = await run('pdf.find_text', { id, query: 'status', limit: 1 });
+    expect(output).toEqual({ matchCount: 3, pages: [1, 3], noSelectableText: false, matches: [
+      { page: 1, text: 'Status and status', bounds, source: 'text' },
+    ] });
+  } finally { db.close(); }
+});
+
+test('PDF search distinguishes a text layer with no matches from image-only pages', async () => {
+  const { db, signing, run } = await fixture();
+  try {
+    const layout = vi.spyOn(signing, 'layout');
+    layout.mockResolvedValueOnce([{ page: 1, text: [{ text: 'Other', x: 0, y: 0, width: 1, height: 1 }], lines: [] }]);
+    layout.mockResolvedValueOnce([{ page: 1, text: [], lines: [] }]);
+    const input = { id, query: 'status', includeSummary: true };
+    expect((await run('pdf.find_text', input)).output).toEqual({ matchCount: 0, pages: [], noSelectableText: false, matches: [] });
+    expect((await run('pdf.find_text', input)).output).toEqual({ matchCount: 0, pages: [], noSelectableText: true, matches: [] });
   } finally { db.close(); }
 });
 
@@ -369,6 +396,8 @@ test('PDF extraction can include OCR words with their source bounds and confiden
       { page: 1, text: 'Total', bounds: { x: 0.125, y: 0.25, width: 0.25, height: 0.25 }, confidence: 0.875, source: 'ocr' },
       { page: 2, text: '', bounds: { x: 0, y: 0, width: 0, height: 0 }, source: 'ocr-skipped', reason: 'timeout' },
     ]);
+    const summary = await run('pdf.find_text', { id, pages: [1, 2], includeOcr: true, limit: 1 });
+    expect(summary.output).toEqual({ matches: output, matchCount: 1, pages: [1], noSelectableText: true });
   } finally { db.close(); }
 });
 

@@ -1,14 +1,11 @@
-import { processFencedOutbox, type DispatchResult, type OutboxWorkerArgs } from '../events/outbox/index.js';
-import type { NotificationEvent, NotificationPreferences, NotificationStore, QuietHours } from './sqlite.js';
+import { processFencedOutbox, type OutboxWorkerArgs } from '../events/outbox/index.js';
+import type { NotificationChannel, NotificationEvent, NotificationPreferences, NotificationStore, QuietHours } from './types.js';
 
 export { createNotificationMigrations, notificationOutboxTable } from './migrations.js';
-export { createSqliteNotificationStore, notificationSeverities, type DeliveryStatus, type NotificationEntry,
-  type NotificationEvent, type NotificationPreferences, type NotificationSeverity, type NotificationStore, type QuietHours } from './sqlite.js';
+export { createSqliteNotificationStore } from './sqlite.js';
+export * from './types.js';
 
 type Services<E extends NotificationEvent> = Pick<OutboxWorkerArgs<E>, 'clock' | 'scheduler' | 'random' | 'logger'>;
-export interface NotificationChannel<E> {
-  send(input: { deliveryId: string; event: E }): Promise<DispatchResult>;
-}
 
 type Ports<E extends NotificationEvent> = Services<E> & {
   store: NotificationStore<E>;

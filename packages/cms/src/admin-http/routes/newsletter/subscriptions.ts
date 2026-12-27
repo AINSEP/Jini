@@ -15,14 +15,20 @@ export type NewsletterSubscriptionSource = (typeof NEWSLETTER_SUBSCRIPTION_SOURC
 /** A subscription write's result: the subscription as it now stands. */
 interface NewsletterSubscriptionResult { subscription: NewsletterSubscription }
 
+/** `delivered: false`: saved, but the provider refused the confirmation; `refusal` says why. */
+interface NewsletterSaveResult extends NewsletterSubscriptionResult {
+  delivered?: false;
+  refusal?: { errorCode: string; retryable: boolean };
+}
+
 /** The host's `saveSubscription`: it resolves the subscriber against Members and mints the confirmation. */
 export type NewsletterSaveSubscriptionFn = (
   required: { workspaceId: string; listId: string; subscriberId: string; source: NewsletterSubscriptionSource },
   optional?: Record<string, never>,
-) => Promise<NewsletterSubscriptionResult>;
+) => Promise<NewsletterSaveResult>;
 
 /** The host's `importSubscriptions` outcome: the rows that were created and the rows (by index) that failed. */
-export interface NewsletterImportOutcome { created: readonly unknown[]; failed: readonly unknown[] }
+export interface NewsletterImportOutcome { created: readonly unknown[]; failed: readonly unknown[]; undelivered?: readonly unknown[] }
 
 /** The host's `importSubscriptions`: each row takes the same path as {@link NewsletterSaveSubscriptionFn}. */
 export type NewsletterImportSubscriptionsFn = (

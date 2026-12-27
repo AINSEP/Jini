@@ -2,13 +2,13 @@ import { DatabaseSync, backup, type SQLInputValue } from 'node:sqlite';
 import { sqliteKernel, withSyncSqliteTransaction } from '@jini-ai/db/kernel/sqlite';
 import { withOwnedKernelTransaction } from '@jini-ai/db/kernel';
 import { executeDdl, migrate, sourceChecksum } from '@jini-ai/db/migrate';
-import { createNodeOutboxScheduler } from '../../events/outbox/index.js';
+import { createNodeOutboxScheduler, outboxRequestDigest } from '../../events/outbox/index.js';
 import { createSqlFencedOutbox } from '../../events/outbox/sql/index.js';
 import { expect, test } from 'vitest';
 import { createDesktopNotifications, createNotificationMigrations,
-  createSqliteNotificationStore, notificationOutboxTable, type NotificationChannel } from '../index.js';
+  createSqliteNotificationStore, notificationOutboxTable, type NotificationChannel, type NotificationEvent } from '../index.js';
 
-const event = { id: 'event', name: 'notice', title: 'Ready', body: 'The report is ready.', severity: 'high', at: 10 } satisfies import("../index.js").NotificationEvent;
+const event = { id: 'event', name: 'notice', title: 'Ready', body: 'The report is ready.', severity: 'high', at: 10 } satisfies NotificationEvent;
 
 function setupKernel(db: DatabaseSync) {
   return sqliteKernel({
@@ -146,7 +146,6 @@ test('applies trigger changes before dispatch and permits explicitly requested n
   expect(sent).toEqual([{ deliveryId: 'delivery-2', event: next }]);
 });
 
-
 test('purges old read notices only after every delivery settles', async () => {
   using db = new DatabaseSync(':memory:');
   const { ports, store, service } = await setup(db);
@@ -163,4 +162,102 @@ test('purges old read notices only after every delivery settles', async () => {
   expect(store.purgeTerminal({ before })).toBe(1);
   expect(service.inbox({ channel, limit: 10 }).entries.map(({ event }) => event.id).sort()).toEqual(['unread', 'waiting']);
   expect(store.find({ channel: 'secondary', id: 'waiting' })).toBeDefined();
+});
+
+const legacyOutboxDdl = `
+  CREATE TABLE notifications_outbox (
+    id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL REFERENCES notifications_events(id),
+    channel TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending','leased','dispatching','delivered','denied','failed','uncertain')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    attempts_at_retry INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER NOT NULL,
+    claim_token TEXT,
+    lease_expires_at INTEGER,
+    UNIQUE (event_id, channel)
+  ) STRICT;
+`;
+
+test('adopts the unledgered inbox without changing read state, preferences or delivery identity', async () => {
+  using db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE notifications_events (id TEXT PRIMARY KEY, event TEXT NOT NULL, at INTEGER NOT NULL, read_at INTEGER) STRICT;
+    CREATE TABLE notifications_preferences (slot INTEGER PRIMARY KEY, value TEXT NOT NULL) STRICT;
+    ${legacyOutboxDdl}
+  `);
+  const original = { id: event.id, name: event.name, title: event.title, body: event.body, at: event.at };
+  const preferences = { triggers: { notice: false }, quietHours: { start: '22:00', end: '06:00' } };
+  db.prepare('INSERT INTO notifications_events VALUES (?, ?, ?, ?)').run(event.id, JSON.stringify(original), event.at, 20);
+  db.prepare('INSERT INTO notifications_preferences VALUES (1, ?)').run(JSON.stringify(preferences));
+  db.prepare('INSERT INTO notifications_outbox VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('original-id', event.id, 'desktop', 'uncertain', 7, 5, 3000, 'lease-token', 2000);
+
+  const kernel = setupKernel(db);
+  const steps = createNotificationMigrations({ executeDdl, sourceChecksum }, { history: 'legacy' });
+  const required = { kernel, ledgerTable: 'notification_migrations', steps };
+  const options = { atomicity: 'batch', historyCheck: 'ordered-prefix' } as const;
+  expect((await migrate(required, options)).applied).toEqual([
+    '0001_inbox', '0002_fenced_outbox', '0003_fenced_uncertainty', '0004_legacy_deliveries', '0005_adopt_legacy_deliveries', '0006_delivery_event_index',
+  ]);
+  expect((await migrate(required, options)).applied).toEqual([]);
+
+  const normalizedEvent = { ...original, severity: 'normal' };
+  const outbox = createSqlFencedOutbox<NotificationEvent>({ kernel, table: notificationOutboxTable, createId: () => 'claim-token',
+    runOwnedTransaction: work => withOwnedKernelTransaction({ kernel, work }) });
+  const store = createSqliteNotificationStore({ db, outbox, transaction: withSyncSqliteTransaction, createId: () => 'unused' });
+  expect(store.getPreferences()).toEqual(preferences);
+  expect(store.eventForDelivery({ channel: 'desktop', deliveryId: 'original-id' })).toEqual(normalizedEvent);
+  expect(store.list({ channel: 'desktop', limit: 10 })).toEqual([
+    { event: normalizedEvent, readAt: 20, status: 'uncertain', attempts: 7 },
+  ]);
+  expect(db.prepare(`SELECT * FROM ${notificationOutboxTable}`).all()).toEqual([{
+    id: 'original-id', scope: 'desktop', idempotency_key: event.id, status: 'uncertain',
+    event_json: JSON.stringify(normalizedEvent), request_digest: outboxRequestDigest({ request: normalizedEvent }),
+    claim_token: 'lease-token', lease_expires_at: '1970-01-01T00:00:02.000Z', next_attempt_at: '1970-01-01T00:00:03.000Z',
+    attempts: 2, attempts_before_retry: 5, unresolved_attempt: 2, suppressed: 0, evidence_id: null, resolved_at: null,
+  }]);
+  expect(db.prepare('SELECT id, attempts FROM notifications_outbox').all()).toEqual([{ id: 'original-id', attempts: 7 }]);
+  db.prepare(`UPDATE ${notificationOutboxTable} SET status = 'delivered', unresolved_attempt = NULL`).run();
+  expect(store.purgeTerminal({ before: 86_400_000, dryRun: true })).toBe(0);
+  expect(store.purgeTerminal({ before: 86_400_000 })).toBe(0);
+  expect(store.find({ channel: 'desktop', id: event.id })).toEqual(normalizedEvent);
+});
+
+test('honors existing ledger pins and copies deliveries from a recreated legacy table', async () => {
+  using db = new DatabaseSync(':memory:');
+  const kernel = setupKernel(db);
+  const required = { kernel, ledgerTable: 'notification_migrations' };
+  const standard = createNotificationMigrations({ executeDdl, sourceChecksum });
+  // Install the schema left by the earlier runtime, with independently pinned ledger entries.
+  const prior = await migrate({ ...required, steps: standard.slice(0, -1) });
+  expect(prior.applied).toEqual(['0001_inbox', '0002_fenced_outbox', '0003_fenced_uncertainty', '0004_retry_attempts']);
+  db.exec(`
+    UPDATE notification_migrations
+      SET checksum = 'b2b345544664b3b1b7f00b17bccf2b16b110cd32660af8939745adb7afd3fa98'
+      WHERE id = '0001_inbox';
+    UPDATE notification_migrations SET id = '0004_legacy_deliveries',
+      checksum = '73f6f7bd426710c1935008ecf9b4e4b6a6fed556173645c12b1fd75aea2ff363'
+      WHERE id = '0004_retry_attempts';
+    ${legacyOutboxDdl}
+  `);
+  db.prepare('INSERT INTO notifications_events (id, event, at) VALUES (?, ?, ?)').run(event.id, JSON.stringify(event), event.at);
+  db.prepare(`INSERT INTO ${notificationOutboxTable}
+    (id, scope, idempotency_key, request_digest, event_json, status, attempts, claim_token, lease_expires_at, next_attempt_at)
+    VALUES ('existing', 'desktop', ?, 'digest', ?, 'delivered', 2, '', '', '')`).run(event.id, JSON.stringify(event));
+  db.prepare(`INSERT INTO notifications_outbox (id, event_id, channel, status, attempts, next_at)
+    VALUES ('existing', ?, 'desktop', 'pending', 0, 0), ('new', ?, 'other', 'pending', 0, 4000)`).run(event.id, event.id);
+  const headers = db.prepare('SELECT * FROM notification_migrations ORDER BY id');
+  const recorded = headers.all();
+
+  const steps = createNotificationMigrations({ executeDdl, sourceChecksum }, { history: 'legacy' });
+  const options = { historyCheck: 'ordered-prefix' } as const;
+  expect((await migrate({ ...required, steps }, options)).applied).toEqual(['0005_adopt_legacy_deliveries', '0006_delivery_event_index']);
+  expect(headers.all().slice(0, 4)).toEqual(recorded);
+  expect(db.prepare(`SELECT id, scope, status, attempts, claim_token, lease_expires_at, next_attempt_at
+    FROM ${notificationOutboxTable} ORDER BY id`).all()).toEqual([
+    { id: 'existing', scope: 'desktop', status: 'delivered', attempts: 2, claim_token: '', lease_expires_at: '', next_attempt_at: '' },
+    { id: 'new', scope: 'other', status: 'pending', attempts: 0, claim_token: '',
+      lease_expires_at: '1970-01-01T00:00:00.000Z', next_attempt_at: '1970-01-01T00:00:04.000Z' },
+  ]);
 });

@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { basename } from 'node:path';
+import { tokens } from './bm25.js';
 import { actualExports } from './imports.js';
 import type { Capability, CapabilityMatcher } from './index.js';
 
@@ -18,6 +19,12 @@ const EXPORT = /\bexport\s+(?:default\s+)?(?:async\s+)?(?:abstract\s+)?(?:functi
 const REEXPORT = /\bexport\s+(?:type\s+)?\{([^}]+)\}/g;
 const MODULE = /\b(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s*)['"]([^'"]+)['"]/g;
 const MCP = '@jini-ai/mcp';
+
+// Match these specific APIs by whole name. General search keywords also describe ordinary app code.
+const REVIEWED_SOURCE_NAMES: ReadonlyMap<string, string> = new Map([
+  ['parseCron', '@jini-ai/core/routine-schedule'],
+  ['mergePdfs', '@jini-ai/file-processor/write/pdf'],
+]);
 const NAMED_IMPORT = /\bimport\s+(?:type\s+)?\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]/g;
 
 function finding(path: string, rule: Finding['rule'], evidence: string, capability: Capability): Finding {
@@ -87,17 +94,35 @@ function guardedToken(scanner: ts.Scanner, token: ts.SyntaxKind, signal: string)
 
 export function signalFindings(path: string, content: string, matcher: CapabilityMatcher, previous = ''): Finding[] {
   if (isTestFile(path) || !SOURCE.test(path) || !matcher.signals?.size) return [];
-  const before = sourceSignals(previous, matcher.signals);
-  return [...sourceSignals(content, matcher.signals)].flatMap(([signal, count]) =>
+  const before = sourceSignals(path, previous, matcher.signals);
+  return [...sourceSignals(path, content, matcher.signals)].flatMap(([signal, count]) =>
     count > (before.get(signal) ?? 0)
       ? [finding(path, 'capability', 'new direct implementation of a guarded operation', matcher.signals!.get(signal)!)] : []);
 }
 
-function sourceSignals(content: string, signals: ReadonlyMap<string, Capability>): Map<string, number> {
+function templateContinuations(path: string, content: string): Set<number> {
+  const positions = new Set<number>();
+  const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node): void {
+    // The parser distinguishes substitution braces from braces in nested code and regexes.
+    if (ts.isTemplateSpan(node)) positions.add(node.literal.getStart(source));
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return positions;
+}
+
+function sourceSignals(path: string, content: string, signals: ReadonlyMap<string, Capability>): Map<string, number> {
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, content);
   const counts = new Map<string, number>();
+  const continuations = content.includes('${') ? templateContinuations(path, content) : undefined;
   // The scanner skips comments, so an example in a comment cannot trigger a finding.
-  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+  while (scanner.scan() !== ts.SyntaxKind.EndOfFileToken) {
+    // After a substitution, scan the remaining template text as a literal again.
+    if (scanner.getToken() === ts.SyntaxKind.CloseBraceToken && continuations?.has(scanner.getTokenStart())) {
+      scanner.reScanTemplateToken(false);
+    }
+    const token = scanner.getToken();
     for (const signal of signals.keys()) {
       if (guardedToken(scanner, token, signal)) counts.set(signal, (counts.get(signal) ?? 0) + 1);
     }
@@ -105,8 +130,11 @@ function sourceSignals(content: string, signals: ReadonlyMap<string, Capability>
   return counts;
 }
 
-export function sourceFinding(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
-  if (isTestFile(path) || !SOURCE.test(path) || /\.d\.[cm]?ts$/.test(path)) return [];
+function isImplementationSource(path: string): boolean {
+  return SOURCE.test(path) && !isTestFile(path) && !/\.d\.[cm]?ts$/.test(path);
+}
+
+function existingSourceFindings(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
   const signals = signalFindings(path, content, matcher);
   if (signals.length) return signals;
   const modules = importedModules(content);
@@ -118,6 +146,45 @@ export function sourceFinding(path: string, content: string, matcher: Capability
   const capability = sourceCapability(path, content, matcher);
   if (!capability || delegatesTo(capability, content, modules)) return [];
   return [finding(path, 'capability', `new source overlaps ${capability.capability}`, capability)];
+}
+
+function reviewedNameFinding(
+  path: string, content: string, matcher: CapabilityMatcher, name: string, entry: string, evidence: string,
+): Finding[] {
+  const capability = matcher.entry(entry);
+  // Custom indexes can omit an entry, and a consumer that delegates can keep the API name.
+  if (!capability) return [];
+  const recommendation = { ...capability, importLine: `import { ${name} } from '${entry}';` };
+  // A file may expose the shared implementation under the same name.
+  if (delegatesTo(recommendation, content, importedModules(content))) return [];
+  return [finding(path, 'capability', evidence, recommendation)];
+}
+
+export function reviewedSourceFindings(
+  path: string, content: string, matcher: CapabilityMatcher, previous?: string,
+): Finding[] {
+  if (!isImplementationSource(path)) return [];
+  const stem = tokens(basename(path).replace(SOURCE, '')).join(' ');
+  const exports = new Set(actualExports(path, content, REVIEWED_SOURCE_NAMES));
+  const priorExports = new Set(actualExports(path, previous ?? '', REVIEWED_SOURCE_NAMES));
+  return [...REVIEWED_SOURCE_NAMES].flatMap(([name, entry]) => {
+    // A filename is evidence only on creation. Compare exports independently of the filename.
+    const newFileMatch = previous === undefined && tokens(name).join(' ') === stem;
+    const newExport = exports.has(name) && !priorExports.has(name);
+    if (!newFileMatch && !newExport) return [];
+    // A matching filename can also be a barrel for the shared export.
+    if (!newExport && actualExports(path, content).includes(name)) return [];
+    const evidence = newExport ? `new export ${name} overlaps a Jini capability` : 'new filename overlaps a Jini capability';
+    return reviewedNameFinding(path, content, matcher, name, entry, evidence);
+  });
+}
+
+export function sourceFinding(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
+  if (!isImplementationSource(path)) return [];
+  const existing = existingSourceFindings(path, content, matcher);
+  const reported = new Set(existing.map(item => item.entryPoint));
+  const reviewed = reviewedSourceFindings(path, content, matcher);
+  return [...existing, ...reviewed.filter(item => !reported.has(item.entryPoint))];
 }
 
 interface DependencyManifest {

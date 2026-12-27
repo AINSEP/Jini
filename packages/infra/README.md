@@ -81,6 +81,27 @@ It still checks authority before each attempt, and the dispatcher gets the stabl
   A retry's no-effect result does not clear the earliest unresolved send. Read-back sees its
   `unresolvedAttempt` and must establish an outcome for the original send before releasing it.
 
+## Notifications
+
+Browser code can import notification types and `notificationSeverities` from
+`@jini-ai/infra/notifications/types`. Use `@jini-ai/infra/notifications` for the
+SQLite store, migrations and delivery service.
+
+### Notification migrations
+
+Use `createNotificationMigrations({ executeDdl, sourceChecksum })` from
+`@jini-ai/infra/notifications` for new inboxes and for ledgers ending in
+`0004_retry_attempts`. For SQLite databases with the earlier unledgered inbox or the
+notification history ending in `0004_legacy_deliveries`, pass `{ history: 'legacy' }`
+as the second argument. Keep the host's original ledger table name and use the same
+history setting on subsequent boots. The legacy option also accepts a partial ledger
+with the original inbox checksum.
+
+Run the legacy steps before starting notification workers. The migration copies missing
+deliveries from `notifications_outbox` into the fenced outbox, preserving IDs, schedule,
+status, leases and retry counts. It keeps the legacy rows and any newer state already in
+the fenced table.
+
 ## Domain-event adapters
 
 - `@jini-ai/infra/events/memory-bus`: `InMemoryEventBus` and `InMemoryOutbox`, zero-infrastructure

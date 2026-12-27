@@ -318,7 +318,7 @@ Keywords: archive mailing list, retire list, disable subscriber list. Examples: 
 Use when: You want to subscribe one existing Members principal to an active newsletter list so they can confirm opt-in by email.
 Don't use when: The subscription already exists and you only need to resend the confirmation link — use newsletter_resend_confirmation instead; or you want to remove someone from a list — use newsletter_remove_subscription instead.
 Arguments: Required listId (from newsletter_list_lists) and subscriberId (an existing Members subscriber id); optional source ("admin", "import", or "api", defaults to "admin").
-Returns: { subscription } with id, listId, subscriberId, status, source, subscribedAt, and unsubscribedAt. New subscriptions have status "pending".
+Returns: { subscription } with id, listId, subscriberId, status, source, subscribedAt, and unsubscribedAt. New subscriptions have status "pending". If the mail provider refused the confirmation, also delivered: false, refusal and note.
 Side effects: Creates a pending subscription or reuses an existing subscription, issues a confirmation token, and attempts to email the double-opt-in link; never sends marketing content or marks the subscriber confirmed.
 Fails when: The caller lacks admin.newsletter.subscriber.manage (NEWSLETTER_FORBIDDEN), listId does not exist (NEWSLETTER_LIST_NOT_FOUND), the list is archived (NEWSLETTER_VALIDATION_FAILED), subscriberId is not an existing member (NEWSLETTER_SUBSCRIBER_NOT_FOUND), or required string fields are missing (ToolInputError).
 Keywords: add subscriber, subscribe member, opt-in signup. Examples: "Add this member to our newsletter list." / "Sign up an existing member for this mailing list."`,

@@ -17,7 +17,7 @@ const infraName = '@jini-ai/infra';
 const infraRoot = join(jiniRoot, 'packages/infra');
 const retainedEntries = [
   './events/outbox', './events/outbox/sql', './events/memory-bus', './events/domain-outbox',
-  './events/outbox-trace-parent', './subject-erasure', './notifications',
+  './events/outbox-trace-parent', './subject-erasure', './notifications', './notifications/types',
 ];
 const retainedImports = new Set(retainedEntries.map(entry => `${infraName}${entry.slice(1)}`));
 const sourceExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']);

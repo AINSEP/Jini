@@ -72,3 +72,23 @@ it('freezes production source per file in copied directories using the base poli
     })),
   ]);
 });
+
+it('checks new source names and exports while grandfathering existing names', () => {
+  write('scheduler.ts', 'export const parseCron = () => 1;');
+  write('pdf-tools.cjs', 'module.exports = { local() {} };');
+  const base = commit('existing source');
+
+  write('scheduler.ts', 'export const parseCron = () => 2, mergePdfs = () => [];');
+  write('parse-cron.ts', 'const schedule = () => null;');
+  write('pdf-tools.cjs', 'module.exports = { local() {}, mergePdfs() {} };');
+  write('cron-settings.ts', 'export function parseCronSettings() {}');
+  write('settings.ts', 'const config = { parseCron: false, mergePdfs: false };');
+  write('shared.ts', "export { parseCron } from '@jini-ai/core/routine-schedule';");
+  commit('add source');
+
+  expect(check(root, base, matcher).map(item => [item.path, item.entryPoint])).toEqual([
+    ['parse-cron.ts', '@jini-ai/core/routine-schedule'],
+    ['pdf-tools.cjs', '@jini-ai/file-processor/write/pdf'],
+    ['scheduler.ts', '@jini-ai/file-processor/write/pdf'],
+  ]);
+});

@@ -23,6 +23,7 @@ test('outbox and notifications load without db, and the retired database shim en
     const absent = execFileSync(process.execPath, ['--input-type=module', '-e', `
       const outbox = await import('@jini-ai/infra/events/outbox');
       const notifications = await import('@jini-ai/infra/notifications');
+      const notificationTypes = await import('@jini-ai/infra/notifications/types');
       const missing = [];
       for (const entry of ['@jini-ai/infra/db/core', '@jini-ai/infra/db/sqlite']) {
         try { await import(entry); missing.push({ entry, loaded: true }); }
@@ -30,11 +31,15 @@ test('outbox and notifications load without db, and the retired database shim en
       }
       process.stdout.write(JSON.stringify({ attempts: outbox.MAX_OUTBOX_ATTEMPTS,
         backoff: outbox.computeOutboxBackoffMs({ attempts: 2, random: () => 0.5 }),
-        notifications: typeof notifications.createDesktopNotifications, missing }));
+        notifications: typeof notifications.createDesktopNotifications, notificationTypes, missing }));
     `], { cwd: fixture, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    expect(JSON.parse(absent)).toEqual({ attempts: 6, backoff: 45000, notifications: 'function', missing: [
-      { entry: '@jini-ai/infra/db/core', code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' },
-      { entry: '@jini-ai/infra/db/sqlite', code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' },
-    ] });
+    expect(JSON.parse(absent)).toEqual({
+      attempts: 6, backoff: 45000, notifications: 'function',
+      notificationTypes: { notificationSeverities: ['critical', 'high', 'normal', 'low'] },
+      missing: [
+        { entry: '@jini-ai/infra/db/core', code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' },
+        { entry: '@jini-ai/infra/db/sqlite', code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' },
+      ],
+    });
   } finally { rmSync(fixture, { recursive: true, force: true }); }
 });

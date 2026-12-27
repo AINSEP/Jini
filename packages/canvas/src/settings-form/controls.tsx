@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ChangeEvent, type ReactNode } from 'react';
 import type { ControlProps } from './context.js';
 import { choicesOf } from './schema-shape.js';
 
@@ -9,14 +9,22 @@ function aria({ id, describedBy, invalid, field }: ControlProps) {
 /** Clearing an optional property with no default removes it; otherwise the empty text is kept. */
 export function TextControl(props: ControlProps): ReactNode {
   const { field, shape } = props;
+  const [editedMultiline, setEditedMultiline] = useState(false);
   const fallback = shape.schema['default'];
   const keepEmpty = field.required || fallback !== undefined;
-  return <input type="text" {...aria(props)} value={typeof field.value === 'string' ? field.value : ''}
-    placeholder={typeof fallback === 'string' ? fallback : undefined} disabled={field.value === null}
-    onChange={event => {
-      const text = event.currentTarget.value;
-      field.onChange(text === '' && !keepEmpty ? undefined : text, { path: field.path });
-    }} />;
+  const value = typeof field.value === 'string' ? field.value : '';
+  const placeholder = typeof fallback === 'string' ? fallback : undefined;
+  const controlProps = { ...aria(props), value, placeholder, disabled: field.value === null };
+  const change = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
+    const text = event.currentTarget.value;
+    field.onChange(text === '' && !keepEmpty ? undefined : text, { path: field.path });
+  };
+
+  // Keep the same textarea when an edit removes the last newline, so the field retains focus.
+  if (editedMultiline || /[\r\n]/.test(value) || /[\r\n]/.test(placeholder ?? '')) {
+    return <textarea {...controlProps} onChange={event => { setEditedMultiline(true); change(event); }} />;
+  }
+  return <input type="text" {...controlProps} onChange={change} />;
 }
 
 const toNumber = (text: string): number | undefined => text === '' ? undefined : Number(text);

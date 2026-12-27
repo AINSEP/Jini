@@ -17,6 +17,15 @@ import { registerMidRunUserMessageRenderer } from '../MidRunUserMessage.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 describe('MessageRow', () => {
+  it('translates the notice shown while an interrupted run continues', () => {
+    const message: ChatMessage = { id: 'm', role: 'assistant', content: '', runStatus: 'running',
+      events: [{ kind: 'status', code: 'run_recovering', label: 'Continuing…' }] };
+    render(<I18nContext.Provider value={{ t: key => `translated: ${key}`, locale: 'test' }}>
+      <MessageRow message={message} runStreaming />
+    </I18nContext.Provider>);
+    expect(screen.getByText('translated: Continuing…')).toBeTruthy();
+  });
+
   it('names a tool server the run had to do without', () => {
     const detail = 'This agent cannot connect to these tool servers, so their tools are not available in this chat: "remote".';
     const status = translateRunAgentPayload({ payload: { type: 'status', label: 'mcp_server_unavailable', detail } });

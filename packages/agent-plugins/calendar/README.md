@@ -7,6 +7,16 @@ workspace ID. Workspaces can share the connection. Construction initializes
 `agent_plugin_calendar_events` and `agent_plugin_calendar_migrations` in a savepoint.
 The host closes the database.
 
+- `calendar_list_events` lists dated occurrences in a half-open range.
+- `calendar_free_busy` returns merged busy intervals and verified free windows.
+- `calendar_find_time` returns the earliest slots of the requested length within
+  the range. Use the range to specify acceptable working hours.
+
+Availability uses the workspace store and includes all-day events in the selected
+time zone. The interval endpoints are UTC timestamps. When the store skips an unreadable
+event or recurrence expansion hits its bound, `complete` is false and the tools
+return no free windows or suggested slots.
+
 ## Removing a field
 
 In `update`, `null` for `timeZone`, `location` or `notes` removes that field, and
