@@ -201,6 +201,117 @@
       ],
       "better-sqlite3": [
         "./spreadsheets/sqlite"
+      ],
+      "@tiptap/extension-details": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-mathematics": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-youtube": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-twitch": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-audio": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-mention": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-emoji": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-code-block-lowlight": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-typography": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-find-and-replace": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-invisible-characters": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-table-of-contents": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-drag-handle": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-node-range": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-collaboration": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-floating-menu": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-file-handler": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-unique-id": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extension-text-style": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/extensions": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/suggestion": [
+        "./docs/tiptap"
+      ],
+      "@tiptap/y-tiptap": [
+        "./docs/tiptap"
+      ],
+      "yjs": [
+        "./docs/tiptap"
+      ],
+      "y-protocols": [
+        "./docs/tiptap"
+      ],
+      "lowlight": [
+        "./docs/tiptap"
+      ],
+      "katex": [
+        "./docs/tiptap"
+      ],
+      "@univerjs/preset-sheets-sort": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-filter": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-find-replace": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-hyper-link": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-thread-comment": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-note": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-conditional-formatting": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-data-validation": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-drawing": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/preset-sheets-table": [
+        "./spreadsheets/univer"
+      ],
+      "@univerjs/sheets-crosshair-highlight": [
+        "./spreadsheets/univer"
       ]
     },
     "optionalPeers": {
@@ -242,7 +353,44 @@
       "@dnd-kit/core": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/core to mount the sortable sticky board.",
       "@dnd-kit/sortable": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/sortable to mount the sortable sticky board.",
       "@dnd-kit/utilities": "opt-in: import @jini-ai/office/stickies/react — Install @dnd-kit/utilities to mount the sortable sticky board.",
-      "better-sqlite3": "opt-in: import @jini-ai/office/spreadsheets/sqlite — Install better-sqlite3 to run spreadsheet SQL."
+      "better-sqlite3": "opt-in: import @jini-ai/office/spreadsheets/sqlite — Install better-sqlite3 to run spreadsheet SQL.",
+      "@tiptap/extension-details": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-details to use this adapter.",
+      "@tiptap/extension-mathematics": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-mathematics to use this adapter.",
+      "@tiptap/extension-youtube": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-youtube to use this adapter.",
+      "@tiptap/extension-twitch": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-twitch to use this adapter.",
+      "@tiptap/extension-audio": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-audio to use this adapter.",
+      "@tiptap/extension-mention": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-mention to use this adapter.",
+      "@tiptap/extension-emoji": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-emoji to use this adapter.",
+      "@tiptap/extension-code-block-lowlight": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-code-block-lowlight to use this adapter.",
+      "@tiptap/extension-typography": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-typography to use this adapter.",
+      "@tiptap/extension-find-and-replace": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-find-and-replace to use this adapter.",
+      "@tiptap/extension-invisible-characters": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-invisible-characters to use this adapter.",
+      "@tiptap/extension-table-of-contents": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table-of-contents to use this adapter.",
+      "@tiptap/extension-drag-handle": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-drag-handle to use this adapter.",
+      "@tiptap/extension-node-range": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-node-range to use this adapter.",
+      "@tiptap/extension-collaboration": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-collaboration to use this adapter.",
+      "@tiptap/extension-floating-menu": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-floating-menu to use this adapter.",
+      "@tiptap/extension-file-handler": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-file-handler to use this adapter.",
+      "@tiptap/extension-unique-id": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-unique-id to use this adapter.",
+      "@tiptap/extension-text-style": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-text-style to use this adapter.",
+      "@tiptap/extensions": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extensions to use this adapter.",
+      "@tiptap/suggestion": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/suggestion to use this adapter.",
+      "@tiptap/y-tiptap": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/y-tiptap to use this adapter.",
+      "yjs": "opt-in: import @jini-ai/office/docs/tiptap — Install yjs to use this adapter.",
+      "y-protocols": "opt-in: import @jini-ai/office/docs/tiptap — Install y-protocols to use this adapter.",
+      "lowlight": "opt-in: import @jini-ai/office/docs/tiptap — Install lowlight to use this adapter.",
+      "katex": "opt-in: import @jini-ai/office/docs/tiptap — Install katex to use this adapter.",
+      "@univerjs/preset-sheets-sort": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-sort to use this adapter.",
+      "@univerjs/preset-sheets-filter": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-filter to use this adapter.",
+      "@univerjs/preset-sheets-find-replace": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-find-replace to use this adapter.",
+      "@univerjs/preset-sheets-hyper-link": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-hyper-link to use this adapter.",
+      "@univerjs/preset-sheets-thread-comment": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-thread-comment to use this adapter.",
+      "@univerjs/preset-sheets-note": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-note to use this adapter.",
+      "@univerjs/preset-sheets-conditional-formatting": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-conditional-formatting to use this adapter.",
+      "@univerjs/preset-sheets-data-validation": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-data-validation to use this adapter.",
+      "@univerjs/preset-sheets-drawing": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-drawing to use this adapter.",
+      "@univerjs/preset-sheets-table": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-table to use this adapter.",
+      "@univerjs/sheets-crosshair-highlight": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/sheets-crosshair-highlight to use this adapter."
     }
   },
   "type": "module",
@@ -535,7 +683,44 @@
     "pdfjs-dist": "6.5.438",
     "@dnd-kit/core": "6.3.1",
     "@dnd-kit/sortable": "10.0.0",
-    "@dnd-kit/utilities": "3.2.2"
+    "@dnd-kit/utilities": "3.2.2",
+    "@tiptap/extension-details": "3.35.1",
+    "@tiptap/extension-mathematics": "3.35.1",
+    "@tiptap/extension-youtube": "3.35.1",
+    "@tiptap/extension-twitch": "3.35.1",
+    "@tiptap/extension-audio": "3.35.1",
+    "@tiptap/extension-mention": "3.35.1",
+    "@tiptap/extension-emoji": "3.35.1",
+    "@tiptap/extension-code-block-lowlight": "3.35.1",
+    "@tiptap/extension-typography": "3.35.1",
+    "@tiptap/extension-find-and-replace": "3.35.1",
+    "@tiptap/extension-invisible-characters": "3.35.1",
+    "@tiptap/extension-table-of-contents": "3.35.1",
+    "@tiptap/extension-drag-handle": "3.35.1",
+    "@tiptap/extension-node-range": "3.35.1",
+    "@tiptap/extension-collaboration": "3.35.1",
+    "@tiptap/extension-floating-menu": "3.35.1",
+    "@tiptap/extension-file-handler": "3.35.1",
+    "@tiptap/extension-unique-id": "3.35.1",
+    "@tiptap/extension-text-style": "3.35.1",
+    "@tiptap/extensions": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
+    "@tiptap/y-tiptap": "^3.0.7",
+    "yjs": "^13.6.13",
+    "y-protocols": "^1.0.1",
+    "lowlight": "^3.3.0",
+    "katex": "^0.18.0",
+    "@univerjs/preset-sheets-sort": "1.6.2",
+    "@univerjs/preset-sheets-filter": "1.6.2",
+    "@univerjs/preset-sheets-find-replace": "1.6.2",
+    "@univerjs/preset-sheets-hyper-link": "1.6.2",
+    "@univerjs/preset-sheets-thread-comment": "1.6.2",
+    "@univerjs/preset-sheets-note": "1.6.2",
+    "@univerjs/preset-sheets-conditional-formatting": "1.6.2",
+    "@univerjs/preset-sheets-data-validation": "1.6.2",
+    "@univerjs/preset-sheets-drawing": "1.6.2",
+    "@univerjs/preset-sheets-table": "1.6.2",
+    "@univerjs/sheets-crosshair-highlight": "1.6.2"
   },
   "peerDependencies": {
     "@tiptap/core": "3.35.1",
@@ -576,7 +761,44 @@
     "@dnd-kit/core": "6.3.1",
     "@dnd-kit/sortable": "10.0.0",
     "@dnd-kit/utilities": "3.2.2",
-    "better-sqlite3": "^13.0.0"
+    "better-sqlite3": "^13.0.0",
+    "@tiptap/extension-details": "3.35.1",
+    "@tiptap/extension-mathematics": "3.35.1",
+    "@tiptap/extension-youtube": "3.35.1",
+    "@tiptap/extension-twitch": "3.35.1",
+    "@tiptap/extension-audio": "3.35.1",
+    "@tiptap/extension-mention": "3.35.1",
+    "@tiptap/extension-emoji": "3.35.1",
+    "@tiptap/extension-code-block-lowlight": "3.35.1",
+    "@tiptap/extension-typography": "3.35.1",
+    "@tiptap/extension-find-and-replace": "3.35.1",
+    "@tiptap/extension-invisible-characters": "3.35.1",
+    "@tiptap/extension-table-of-contents": "3.35.1",
+    "@tiptap/extension-drag-handle": "3.35.1",
+    "@tiptap/extension-node-range": "3.35.1",
+    "@tiptap/extension-collaboration": "3.35.1",
+    "@tiptap/extension-floating-menu": "3.35.1",
+    "@tiptap/extension-file-handler": "3.35.1",
+    "@tiptap/extension-unique-id": "3.35.1",
+    "@tiptap/extension-text-style": "3.35.1",
+    "@tiptap/extensions": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
+    "@tiptap/y-tiptap": "^3.0.7",
+    "yjs": "^13.6.13",
+    "y-protocols": "^1.0.1",
+    "lowlight": "^3.3.0",
+    "katex": "^0.18.0",
+    "@univerjs/preset-sheets-sort": "1.6.2",
+    "@univerjs/preset-sheets-filter": "1.6.2",
+    "@univerjs/preset-sheets-find-replace": "1.6.2",
+    "@univerjs/preset-sheets-hyper-link": "1.6.2",
+    "@univerjs/preset-sheets-thread-comment": "1.6.2",
+    "@univerjs/preset-sheets-note": "1.6.2",
+    "@univerjs/preset-sheets-conditional-formatting": "1.6.2",
+    "@univerjs/preset-sheets-data-validation": "1.6.2",
+    "@univerjs/preset-sheets-drawing": "1.6.2",
+    "@univerjs/preset-sheets-table": "1.6.2",
+    "@univerjs/sheets-crosshair-highlight": "1.6.2"
   },
   "peerDependenciesMeta": {
     "@tiptap/core": {
@@ -694,6 +916,117 @@
       "optional": true
     },
     "better-sqlite3": {
+      "optional": true
+    },
+    "@tiptap/extension-details": {
+      "optional": true
+    },
+    "@tiptap/extension-mathematics": {
+      "optional": true
+    },
+    "@tiptap/extension-youtube": {
+      "optional": true
+    },
+    "@tiptap/extension-twitch": {
+      "optional": true
+    },
+    "@tiptap/extension-audio": {
+      "optional": true
+    },
+    "@tiptap/extension-mention": {
+      "optional": true
+    },
+    "@tiptap/extension-emoji": {
+      "optional": true
+    },
+    "@tiptap/extension-code-block-lowlight": {
+      "optional": true
+    },
+    "@tiptap/extension-typography": {
+      "optional": true
+    },
+    "@tiptap/extension-find-and-replace": {
+      "optional": true
+    },
+    "@tiptap/extension-invisible-characters": {
+      "optional": true
+    },
+    "@tiptap/extension-table-of-contents": {
+      "optional": true
+    },
+    "@tiptap/extension-drag-handle": {
+      "optional": true
+    },
+    "@tiptap/extension-node-range": {
+      "optional": true
+    },
+    "@tiptap/extension-collaboration": {
+      "optional": true
+    },
+    "@tiptap/extension-floating-menu": {
+      "optional": true
+    },
+    "@tiptap/extension-file-handler": {
+      "optional": true
+    },
+    "@tiptap/extension-unique-id": {
+      "optional": true
+    },
+    "@tiptap/extension-text-style": {
+      "optional": true
+    },
+    "@tiptap/extensions": {
+      "optional": true
+    },
+    "@tiptap/suggestion": {
+      "optional": true
+    },
+    "@tiptap/y-tiptap": {
+      "optional": true
+    },
+    "yjs": {
+      "optional": true
+    },
+    "y-protocols": {
+      "optional": true
+    },
+    "lowlight": {
+      "optional": true
+    },
+    "katex": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-sort": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-filter": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-find-replace": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-hyper-link": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-thread-comment": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-note": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-conditional-formatting": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-data-validation": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-drawing": {
+      "optional": true
+    },
+    "@univerjs/preset-sheets-table": {
+      "optional": true
+    },
+    "@univerjs/sheets-crosshair-highlight": {
       "optional": true
     }
   }
