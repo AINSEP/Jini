@@ -57,13 +57,24 @@ export function parseFormDestinationsFile(required: { readonly raw: string }, _o
 function parseDescriptor(entry: unknown, at: string): FormDestinationDescriptor | string {
   const record = { value: entry };
   if (!isNonArrayRecord(record)) return `${at} must be an object`;
-  const { id, label, module } = record.value;
+  const { id, label, module, adapterOptions } = record.value;
   if (!isId(id)) return `${at}.id must be a lowercase hyphenated id`;
   if (!isLabel(label)) return `${at}.label must be a non-empty string`;
   // POSIX `isAbsolute` is exactly a leading "/"; this entry is universal, so it reads no `node:path`.
   if (typeof module !== "string" || !module.endsWith(".mjs") || module.startsWith("/")) return `${at}.module must be a relative path ending in .mjs`;
   const options = parseReceiveOptions(record.value, at);
-  return typeof options === "string" ? options : { id, label, module, ...options };
+  if (typeof options === "string") return options;
+  const defaults = parseAdapterOptions({ value: adapterOptions, at });
+  if (typeof defaults === "string") return defaults;
+  return { id, label, module, ...options, ...defaults };
+}
+
+/** Only the host can attach live plugin state to a delivery. */
+function parseAdapterOptions({ value, at }: { value: unknown; at: string }): Pick<FormDestinationDescriptor, "adapterOptions"> | string {
+  if (value === undefined) return {};
+  const record = { value };
+  if (!isNonArrayRecord(record) || Object.hasOwn(record.value, "state")) return `${at}.adapterOptions must be an object without a state field`;
+  return { adapterOptions: record.value };
 }
 
 /** The optional receive fields: mode, co-hosting targets and vendor credential label. @complexity O(h). */

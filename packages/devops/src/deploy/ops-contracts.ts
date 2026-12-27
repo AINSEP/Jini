@@ -1,3 +1,5 @@
+import type { SiteRelease, SiteUpdateCallOptions } from './site-update/contracts.js';
+
 /** Generic deployment observation and deploy contract; vendor code belongs to trusted plugins. */
 export type DeployOpsState = "healthy" | "deploying" | "failing" | "stopped" | "unknown";
 export interface DeployOpsStatus {
@@ -55,7 +57,12 @@ export interface DeployOpsContext {
   /** A model-visible refusal, without importing host code into a plugin module. */
   fail(message: string): never;
 }
+/** Read-only context for polling one configured release source. */
+export interface DeployOpsReleaseReader {
+  get(url: string, options?: SiteUpdateCallOptions): Promise<DeployOpsResponse>;
+}
 export interface DeployOpsModule {
+  latestRelease?(reader: DeployOpsReleaseReader, input: { target: string }, options?: SiteUpdateCallOptions): Promise<SiteRelease | null>;
   status(ctx: DeployOpsContext, input: Pick<DeployOpsInput, "target" | "runId" | "branch">): Promise<DeployOpsStatus>;
   logs(ctx: DeployOpsContext, input: Pick<DeployOpsInput, "target" | "runId" | "branch"> & { limit: number }): Promise<DeployOpsLogs>;
   listTargets?(ctx: DeployOpsContext, input: { org?: string | undefined }): Promise<DeployOpsTargets>;

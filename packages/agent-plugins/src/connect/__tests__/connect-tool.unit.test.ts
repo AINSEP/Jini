@@ -4,6 +4,8 @@ import { runAgentPluginConnect } from '../connect-tool.js';
 import type { AgentPluginConnectApiConnectionsPort, AgentPluginConnectDeps, AgentPluginConnectHost, AgentPluginConnectOptions } from '../contracts.js';
 import { endpoint, memoryMcp, row, sealed } from './mcp-fixture.js';
 
+const CONNECTED_NOTE = 'Tools from this connection that are not in your tool list yet are available from your next message. Do not reconnect it.';
+
 const oauth = { type: 'streamable-http', authMode: 'oauth', url: endpoint } as const;
 const token = { type: 'streamable-http', url: endpoint, tokenAuth: { helpUrl: 'https://api.example.test/help', probeUrl: 'https://api.example.test/me' } } as const;
 const surfaces = { channel: 'studio' };
@@ -103,7 +105,7 @@ it('token-only sign-in delegates to the existing card and preserves saved and re
     .mockResolvedValueOnce({ saved: false, reason: 'cancelled' });
   const options = { saveToken, emitSurface: f.emitSurface };
   await expect(f.run()).rejects.toThrow('Token card unavailable');
-  expect(await f.run({}, options)).toEqual({ status: 'connected', next: 'Edit preferences.' });
+  expect(await f.run({}, options)).toEqual({ status: 'connected', next: 'Edit preferences.', note: CONNECTED_NOTE });
   expect(await f.run({}, options)).toEqual({ status: 'not-connected', reason: 'refused', message: 'Use a read token.' });
   expect(await f.run({}, options)).toEqual({ status: 'not-connected', reason: 'cancelled' });
   expect(saveToken.mock.calls).toEqual(Array(3).fill([{ ctx: f.ctx, pluginId: 'sync' }, { emitSurface: f.emitSurface }]));
@@ -180,7 +182,7 @@ it('waits at a same-origin MCP sign-in link, then observes the stored credential
   const externalMcpOAuth = mcpOAuth();
   f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
   f.showSignIn.mockImplementationOnce(async () => { f.rows.set('main', row({ sealedOAuth: sealed, oauthStatus: 'connected' })); });
-  expect(await f.run({ externalMcpOAuth }, { emitSurface: f.emitSurface })).toEqual({ status: 'connected' });
+  expect(await f.run({ externalMcpOAuth }, { emitSurface: f.emitSurface })).toEqual({ status: 'connected', note: CONNECTED_NOTE });
   expect(externalMcpOAuth.beginConnect.mock.calls).toEqual([[{ serverId: 'main', redirectUri: 'https://studio.example.test/callback/main', delivery: 'hosted' }]]);
   expect(f.showSignIn.mock.calls).toEqual([[{ signInUrl: '/owner/sign-in' }]]);
   expect(f.mcp.saveServer.mock.calls).toEqual([]);
@@ -251,7 +253,7 @@ it('an operator-owned saved token is adopted after access approval and keeps the
   f.rows.set('main', row({ provisionedByPluginId: null, authMode: 'static_env', oauthStatus: null }));
   f.readInstalled.mockResolvedValue({ servers: { main: { ...token, defaultTools: { allow: ['read'], write: [] } } } });
   f.approvalDecisions.push('approve');
-  expect(await f.run()).toEqual({ status: 'connected' });
+  expect(await f.run()).toEqual({ status: 'connected', note: CONNECTED_NOTE });
   expect(f.rows.get('main')).toMatchObject({ provisionedByPluginId: 'sync', enabled: true, allowedToolNames: '["read"]', sealedOAuth: sealed });
   expect(f.describe.mock.calls).toHaveLength(1);
   expect(f.mcp.saveServer.mock.calls).toEqual([]);
@@ -263,7 +265,7 @@ it('reuses all retained OAuth sign-ins without opening another sign-in card', as
   f.rows.set('second', row({ serverId: 'second', authMode: 'static_env', oauthStatus: null }));
   f.readInstalled.mockResolvedValue({ servers: { main: oauth, second: { ...oauth, tokenAuth: token.tokenAuth } } });
   const externalMcpOAuth = mcpOAuth();
-  expect(await f.run({ externalMcpOAuth })).toEqual({ status: 'connected' });
+  expect(await f.run({ externalMcpOAuth })).toEqual({ status: 'connected', note: CONNECTED_NOTE });
   expect(externalMcpOAuth.beginConnect.mock.calls).toEqual([]);
   expect(f.host.waitAtSignInCard.mock.calls).toEqual([]);
   expect(f.mcp.saveServer.mock.calls).toEqual([]);
@@ -308,7 +310,7 @@ it('a saved sign-in grants the reviewed defaults after the human approves', asyn
   f.readInstalled.mockResolvedValue({ servers: { main: { ...oauth, defaultTools: { allow: ['read', 'patch'], write: ['patch'] } } } });
   f.approvalDecisions.push('approve');
   f.showSignIn.mockImplementationOnce(async () => { f.rows.set('main', row()); });
-  expect(await f.run({ externalMcpOAuth: mcpOAuth() }, { emitSurface: f.emitSurface })).toEqual({ status: 'connected' });
+  expect(await f.run({ externalMcpOAuth: mcpOAuth() }, { emitSurface: f.emitSurface })).toEqual({ status: 'connected', note: CONNECTED_NOTE });
   expect(f.rows.get('main')).toMatchObject({ enabled: true, sealedOAuth: sealed, allowedToolNames: '["read","patch"]', writeAllowedToolNames: '["patch"]', writeGrantsUpdatedByPrincipalId: 'owner' });
 });
 
@@ -386,7 +388,7 @@ it('polls until OAuth completion and releases the sleep timer and listener', asy
     expect(vi.getTimerCount()).toBe(1);
     f.rows.set('main', row());
     await vi.advanceTimersByTimeAsync(17);
-    expect(await pending).toEqual({ status: 'connected' });
+    expect(await pending).toEqual({ status: 'connected', note: CONNECTED_NOTE });
     expect(vi.getTimerCount()).toBe(0);
     expect(remove.mock.calls.map(([event]) => event)).toEqual(['abort']);
   } finally { f.waiter.abort(); remove.mockRestore(); vi.useRealTimers(); }
@@ -545,7 +547,7 @@ it('reuses a stored token when the host has no roster notification port', async 
   f.rows.set('main', row({ authMode: 'static_env' }));
   f.readInstalled.mockResolvedValue({ servers: { main: token } });
   const { notifyRosterChanged: _notify, ...mcp } = f.mcp;
-  expect(await f.run({ mcp })).toEqual({ status: 'connected' });
+  expect(await f.run({ mcp })).toEqual({ status: 'connected', note: CONNECTED_NOTE });
   expect(f.mcp.applyAccess.mock.calls).toEqual([]);
   expect(f.mcp.saveServer.mock.calls).toEqual([]);
   expect(f.rows.get('main')).toMatchObject({ sealedOAuth: sealed, enabled: false, allowedToolNames: null });
@@ -588,7 +590,7 @@ it('a host summary for retained access omits the access field when no new grants
       return prepared;
     },
   }, options);
-  expect(await f.run()).toEqual({ status: 'connected' });
+  expect(await f.run()).toEqual({ status: 'connected', note: CONNECTED_NOTE });
   expect(descriptions).toEqual([{
     toolId: 'studio_connect', errorCode: 'needs-consent', title: 'Allow access for sync?', details: [],
     description: 'Your existing sign-in is reused. Only the listed access is turned on.', confirmLabel: 'Allow access',

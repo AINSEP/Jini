@@ -60,7 +60,7 @@ import type { AssistantDockState } from "./AssistantDock.state.hooks.js";
 export interface AssistantDockProps extends DockHeaderSlots {
   kit: { DockChatPane: ComponentType<{ dock: AssistantDockState } & DockHeaderSlots & Pick<AssistantDockProps, "behaviorSettings">> };
   /** Existing host preference ports exposed in the dock's settings dialog. */
-  behaviorSettings?: Pick<KitChatSettingsDialogProps, "agentHandle" | "alwaysOn" | "historyCompaction" | "multipleAgents" | "stopOnExit">;
+  behaviorSettings?: Pick<KitChatSettingsDialogProps, "agentHandle" | "alwaysOn" | "historyCompaction" | "memory" | "multipleAgents" | "stopOnExit">;
   /** The route query when the AI Assistant panel is showing, else null: `?conversation=` is applied only from there. */
   query: URLSearchParams | null;
   /** Handles a fork request from a transcript message in the dock's chat pane. */

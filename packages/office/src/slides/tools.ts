@@ -12,10 +12,11 @@ import { emptyInput, nativeOutput } from './tool-contract.js';
 import {
   chartSource, deckAddSlide, deckAddress, deckApplyTheme, deckCreate, deckExport, deckExportMime, deckExportName, deckGet, deckSaved, deckRename, deckMoveSlide,
   deckRemoveSlide, deckUndo, deckUpdateSlide, deckTheme, deckStyle, deckSetStyle, deckMoveTo, deckDuplicateSlide, deckPresent,
-  isHtmlDeck, libraryAsset, slideContent, slideLayout, type SlideDeck,
+  deckCopy, deckFindText, deckReplaceText, deckTitle, isHtmlDeck, libraryAsset, slideContent, slideLayout, type SlideDeck,
 } from '../slides.js';
 import type { SlideAssets } from './slide-ports.js';
 import { authorizeReferences } from './reference-access.js';
+import { findText, replaceText } from './text-search.js';
 import { importPresentation, type DeckImportPort } from './import-presentation.js';
 import type { DeckStore } from './store.js';
 import { designedDeckGuidance } from './guidance.js';
@@ -246,6 +247,51 @@ function registerDesignedDeckWrites({ registry, store, assets }: Ports & { regis
       (next, previous) => authorizeReferences(assets, caller, next, previous)), caller) }));
 }
 
+const copyTitle = (title: string) => deckTitle.parse(`${title.slice(0, 115).trimEnd()} copy`);
+
+function describe(what: string, use: string, dont: string, args: string, returns: string, side: string, fails: string, keywords: string, examples: string) {
+  return [what, `Use when: ${use}`, `Don't use when: ${dont}`, `Arguments: ${args}`, `Returns: ${returns}`, `Side effects: ${side}`,
+    `Fails when: ${fails}`, `Keywords: ${keywords}. Examples: ${examples}.`].join('\n');
+}
+
+function registerDeckText({ registry, store, assets }: Ports & { registry: SlideToolRegistry }) {
+  registry.register(command({ id: 'deck.duplicate', description: describe('Copy a whole slide deck into a new deck.',
+    'The user asks for a copy of a presentation.', 'Copying one slide, use deck.duplicate_slide.',
+    'id (deck UUID), revision (latest) and an optional title; defaults to the old title plus "copy".',
+    'The new deck outline (full SlideDeck for user callers).', 'Saves a new deck; the original is unchanged.',
+    'the deck is unavailable or the revision is stale.', 'duplicate deck, copy presentation', '"Make a copy of my pitch deck"'),
+    input: deckCopy, output: z.union([fullDeck, outlineSchema]), risk: 'local-reversible', apply: (input, caller) => {
+      const source = savedDeck(store, input, caller);
+      const copy = store.create({ title: input.title ?? copyTitle(source.title), theme: source.theme,
+        ...(source.style && { style: source.style }), slides: source.slides.map(slide => slide.content) },
+      draft => authorizeReferences(assets, caller, draft));
+      return editResult(copy, caller);
+    } }));
+  registry.register(command({ id: 'deck.find', description: describe('Find text across every slide of a deck.',
+    'Locating a word or phrase in titles, body text, speaker notes or HTML slides.', 'Changing the text, use deck.replace_text.',
+    'id (deck UUID), find and optional matchCase.', 'revision, total and matches with slideId, slide number, field and text.',
+    'None (read-only).', 'the deck is unavailable.', 'find in slides, search presentation', '"Which slides mention revenue?"'),
+    input: deckFindText, output: z.strictObject({ revision: z.number().int(), total: z.number().int(), matches: z.array(z.strictObject({
+      slideId: z.uuid(), slide: z.number().int(), field: z.string(), text: z.string() })) }),
+    risk: 'read', apply: ({ id, ...query }, caller) => {
+      const deck = savedDeck(store, { id }, caller);
+      const matches = findText(deck, query);
+      return { revision: deck.revision, total: matches.length, matches: matches.slice(0, 200) };
+    } }));
+  registry.register(command({ id: 'deck.replace_text', description: describe('Replace text on every slide of a deck.',
+    'The user asks to find and replace a word or phrase throughout a presentation.', 'Editing one slide, use deck.update_slide.',
+    'id (deck UUID), revision (latest), find, replace and optional matchCase. HTML tags and styles are never changed.',
+    'Updated deck outline and replaced, the number of matches changed.', 'Saves the deck; deck.undo reverts all the replacements at once.',
+    'nothing matches, a field would become too long, or the revision is stale.', 'find and replace in slides, rename term',
+    '"Change Acme to Apex on every slide"'),
+    input: deckReplaceText, output: z.union([fullDeck, outlineSchema.extend({ replaced: z.number().int() })]), risk: 'local-reversible',
+    apply: (input, caller) => {
+      const { replaced } = replaceText(savedDeck(store, input, caller), input);
+      const deck = store.edit({ type: 'replace_text', ...input }, (next, previous) => authorizeReferences(assets, caller, next, previous));
+      return caller.actor === 'user' ? deck : { ...outline(deck), replaced };
+    } }));
+}
+
 function registerDeckDelete({ registry, store }: { registry: SlideToolRegistry; store: DeckStore }) {
   registry.register(command({
     id: 'deck.delete',
@@ -291,6 +337,7 @@ export function registerDeckCommands(ports: Ports & { registry: SlideToolRegistr
   registerDeckWrites(ports);
   if (ports.deckDelete !== false) registerDeckDelete(ports);
   registerDesignedDeckWrites(ports);
+  registerDeckText(ports);
 }
 
 import { registerSlideReview } from './review.js';

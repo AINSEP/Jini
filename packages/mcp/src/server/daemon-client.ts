@@ -113,7 +113,7 @@ async function readTextWithLimit(resp: Response, maxBytes: number): Promise<stri
  * that isn't valid JSON resolves to `{}` rather than throwing — a malformed daemon response should
  * surface as a normal non-2xx/shape mismatch to the caller, not an opaque parse exception.
  */
-async function readJsonWithLimit({ resp, maxBytes }: { resp: Response; maxBytes: number }, _options = {}): Promise<unknown> {
+export async function readJsonWithLimit({ resp, maxBytes }: { resp: Response; maxBytes: number }, _options = {}): Promise<unknown> {
   assertDeclaredLengthWithinLimit(resp, maxBytes);
   const body = resp.body;
   const text = body != null && typeof body.getReader === 'function'

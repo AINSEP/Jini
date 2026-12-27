@@ -10,7 +10,8 @@ const spanish: Readonly<Record<string, string>> = {
   'Filter': 'Filtro', 'Link': 'Enlace', 'Comment': 'Comentario', 'Note': 'Nota', 'Conditional formatting': 'Formato condicional',
   'Checkbox': 'Casilla de verificación', 'Drop-down list': 'Lista desplegable', 'Data validation': 'Validación de datos',
   'Picture': 'Imagen', 'Table': 'Tabla', 'Title': 'Título', 'Chart type': 'Tipo de gráfico', 'Bar': 'Barras', 'Line': 'Líneas',
-  'Area': 'Área', 'Pie': 'Circular', 'Add chart': 'Añadir gráfico', 'Choices, separated by commas': 'Opciones separadas por comas',
+  'Area': 'Área', 'Pie': 'Circular', 'Stacked bar': 'Barras apiladas', 'Donut': 'Anillo', 'Scatter': 'Dispersión',
+  'Add chart': 'Añadir gráfico', 'Choices, separated by commas': 'Opciones separadas por comas',
   'Add drop-down': 'Añadir lista', 'Undo saved edit': 'Deshacer el cambio guardado', 'File details': 'Detalles del archivo',
   'The action could not be completed.': 'No se pudo completar la acción.',
 };

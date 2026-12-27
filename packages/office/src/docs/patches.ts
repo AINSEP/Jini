@@ -4,6 +4,8 @@ import type { DocSelection, DocumentContent, DocumentPatch, DocumentRead } from 
 import { documentImageData } from './asset-ref.js';
 import { describeMedia } from './fallbacks.js';
 import { cleanDocument, fromMarkdown, legalStyle } from './transforms.js';
+import { describeElements, editTable, insertElement, moveSection, removeElement, setColumns, setPage } from './elements.js';
+import { isolateText, unwrap, wrapAlone } from './phrase.js';
 import { captureSelection, carryFormatting, describeFormatting, textBlocks, textRange, type Preserve } from './formatting.js';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';
@@ -38,7 +40,9 @@ export function readDocument({ html }: DocumentContent, selection?: DocSelection
 
 /** Formatting and pictures for doc.read, optionally for one numbered section. */
 export function readFormatting({ html }: DocumentContent, section?: number) {
-  return describeFormatting(htmlRoot(html), section);
+  const root = htmlRoot(html);
+  const elements = describeElements(root);
+  return { ...describeFormatting(root, section), ...(Object.keys(elements).length && { elements }) };
 }
 
 function fragment(root: HTMLElement, markdown: string) {
@@ -196,8 +200,11 @@ function replaceText(root: HTMLElement, { find, replace, occurrence = 'all' }: E
   }
 }
 
+// A footnote is also a superscript element, so it is never treated as superscript formatting.
+const equivalents: Record<string, string> = { strong: 'strong,b', em: 'em,i', s: 's,strike,del', sup: 'sup:not([data-footnote])' };
+
 function markText(root: HTMLElement, block: Element, tag: string, enabled: boolean | undefined) {
-  const equivalent = ({ strong: 'strong,b', em: 'em,i' } as Record<string, string>)[tag] ?? tag;
+  const equivalent = equivalents[tag] ?? tag;
   if (enabled === false) {
     for (const mark of block.querySelectorAll(equivalent)) mark.replaceWith(...mark.childNodes);
   } else if (enabled) {
@@ -267,24 +274,138 @@ function checkStyles(patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
   }
 }
 
-function formatBlock(root: HTMLElement, block: Element, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
-  markText(root, block, 'strong', patch.bold);
-  markText(root, block, 'em', patch.italic);
-  markText(root, block, 'u', patch.underline);
+const marks = { bold: 'strong', italic: 'em', underline: 'u', strikethrough: 's', superscript: 'sup', subscript: 'sub', code: 'code' } as const;
+
+/** Superscript and subscript exclude each other, as they do in the editor. */
+function formatMarks(root: HTMLElement, block: Element, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  if (patch.superscript) markText(root, block, 'sub', false);
+  if (patch.subscript) markText(root, block, 'sup', false);
+  for (const [field, tag] of Object.entries(marks)) markText(root, block, tag, patch[field as keyof typeof marks]);
+}
+
+const formattingMarks = 'strong,b,em,i,u,s,strike,del,sub,sup:not([data-footnote]),code:not([class]),mark,a,'
+  + 'span[style]:not([data-library-image],[data-document-comment],[data-type])';
+
+function clearMarks(block: Element) {
+  for (const mark of Array.from(block.querySelectorAll(formattingMarks))) unwrap(mark);
+}
+
+const paragraphs = 'p,h1,h2,h3,h4,h5,h6';
+
+function paragraphsIn(block: Element) {
+  return [...(block.matches(paragraphs) ? [block as HTMLElement] : []), ...block.querySelectorAll<HTMLElement>(paragraphs)];
+}
+
+function clearParagraphs(block: Element) {
+  for (const paragraph of paragraphsIn(block)) {
+    paragraph.removeAttribute('style');
+    paragraph.removeAttribute('data-paragraph-style');
+  }
+}
+
+function setTypefaces(block: Element, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
   if (patch.font) setTypeface(block, 'font-family', patch.font);
   if (patch.size) setTypeface(block, 'font-size', patch.size);
   if (patch.color) setTypeface(block, 'color', patch.color);
   if (patch.highlight) highlight(block, patch.highlight);
+}
+
+function setLink(block: Element, link: string | undefined) {
+  if (link === undefined) return;
+  for (const anchor of Array.from(block.querySelectorAll('a'))) unwrap(anchor);
+  if (link === 'none') return;
+  for (const node of unmarkedText(block)) {
+    const anchor = block.ownerDocument.createElement('a');
+    anchor.setAttribute('href', link);
+    node.replaceWith(anchor);
+    anchor.append(node);
+  }
+}
+
+/** Formatting that belongs to characters, so it can apply to a phrase. */
+function formatCharacters(root: HTMLElement, block: Element, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  if (patch.clear) clearMarks(block);
+  formatMarks(root, block, patch);
+  setTypefaces(block, patch);
+  setLink(block, patch.link);
+}
+
+function retag(element: HTMLElement, tag: string) {
+  if (element.tagName.toLowerCase() === tag) return element;
+  const next = element.ownerDocument.createElement(tag);
+  for (const { name, value } of Array.from(element.attributes)) next.setAttribute(name, value);
+  next.append(...element.childNodes);
+  element.replaceWith(next);
+  return next;
+}
+
+/** Paragraphs inside lists and cells stay paragraphs; only free-standing ones become headings. */
+function setParagraphStyle(paragraph: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  if (patch.paragraphStyle === 'normal') paragraph.removeAttribute('data-paragraph-style');
+  else if (patch.paragraphStyle) paragraph.setAttribute('data-paragraph-style', patch.paragraphStyle);
+  if (patch.indent !== undefined) {
+    if (patch.indent) paragraph.style.setProperty('margin-inline-start', `${patch.indent * 24}px`);
+    else paragraph.style.removeProperty('margin-inline-start');
+  }
+  if (patch.heading !== undefined && !paragraph.closest('li,td,th')) retag(paragraph, patch.heading ? `h${patch.heading}` : 'p');
+}
+
+function formatParagraphs(block: Element, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
   if (patch.align) setParagraphs(block, 'text-align', patch.align);
   if (patch.spacing) setParagraphs(block, 'line-height', patch.spacing);
+  for (const paragraph of paragraphsIn(block)) setParagraphStyle(paragraph, patch);
+}
+
+/** The text nodes of each match of `find`, split so they hold exactly the phrase. */
+function phraseMatches(root: HTMLElement, find: string, occurrence: 'all' | number) {
+  if (!find) throw new OfficeError('invalid-data', 'Supply text to find.');
+  const blocks = Array.from(root.querySelectorAll(textBlocks)).filter((block) => !block.querySelector(textBlocks));
+  const found = blocks.flatMap((block) => blockMatches(block, find).map((start) => ({ block, start })));
+  // Split from the end so earlier offsets in the same block stay valid.
+  return chooseMatches(found, occurrence).reverse().map(({ block, start }) => ({ block,
+    nodes: textRange(block, start, start + find.length).reverse().map(isolateText).reverse() })).reverse();
+}
+
+const paragraphFields = ['align', 'spacing', 'heading', 'paragraphStyle', 'indent'] as const;
+
+function formatPhrase(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
+  for (const { block, nodes } of phraseMatches(root, patch.find!, patch.occurrence ?? 'all')) {
+    for (const node of nodes) {
+      const holder = wrapAlone(node, block);
+      formatCharacters(root, holder, patch);
+      unwrap(holder);
+    }
+    if (paragraphFields.some(field => patch[field] !== undefined)) formatParagraphs(block, patch);
+    dropEmptyMarks(block);
+  }
 }
 
 function format(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.format' }>) {
   checkStyles(patch);
+  if (patch.link !== undefined && patch.link !== 'none' && !/^(?:https?:\/\/|mailto:)\S+$/iu.test(patch.link)) {
+    throw new OfficeError('invalid-data', 'Links must start with http://, https:// or mailto:, or be none.');
+  }
+  if (patch.find !== undefined) return formatPhrase(root, patch);
   // Zero is reserved for prepending with doc.insert. Formatting uses numbered sections.
   const blocks = patch.section === undefined ? Array.from(root.children) : sectionBlocks(root, patch.section);
   for (const block of blocks) {
-    formatBlock(root, block, patch);
+    if (patch.clear) clearParagraphs(block);
+    formatCharacters(root, block, patch);
+    formatParagraphs(block, patch);
+  }
+  if (patch.columns) setColumns(root, patch.section, patch.columns, sectionBlocks);
+}
+
+type StructurePatch = Extract<DocumentPatch, { op: 'doc.page' | 'doc.insert_element' | 'doc.remove_element' | 'doc.edit_table' | 'doc.move_section' }>;
+
+function restructure(root: HTMLElement, patch: StructurePatch) {
+  const locate = (body: HTMLElement, find: string, occurrence: number | undefined) => phraseMatches(body, find, occurrence ?? 1)[0]!.nodes;
+  switch (patch.op) {
+    case 'doc.page': return setPage(root, patch);
+    case 'doc.insert_element': return insertElement(root, patch, sectionBlocks, locate);
+    case 'doc.remove_element': return removeElement(root, patch);
+    case 'doc.edit_table': return editTable(root, patch);
+    case 'doc.move_section': return moveSection(root, patch, sectionBlocks);
   }
 }
 
@@ -301,6 +422,7 @@ export function patchDocument(
     case 'doc.rewrite_selection': rewrite(root, patch, report, selection); break;
     case 'doc.replace_text': replaceText(root, patch); break;
     case 'doc.format': format(root, patch); break;
+    default: restructure(root, patch); break;
   }
   return { ...content, html: cleanDocument(root.innerHTML) };
 }

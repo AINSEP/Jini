@@ -107,9 +107,16 @@ export function sharedPort(port: AssistantChatsPort): ChatLibraryPort {
  * @param input.client - The chat client carrying the host's error classifier, sleep and reporter (required; Jini ships no default).
  * @param input.lastConversation - Remembers the last open conversation per signed-in user; omitted, none is remembered.
  * @param input.pickConversation - Chooses the chat to open when none is remembered; omitted, an empty new chat.
+ * @param input.backgroundRuns - Watches known runs after their pane unmounts, using the chat transport's status lookup.
  */
 export function useAssistantChats(
-  { port, client, lastConversation, pickConversation }: { port: AssistantChatsPort; client: AssistantChatsClient; lastConversation?: LastConversationStore; pickConversation?: PickConversation },
+  { port, client, lastConversation, pickConversation, backgroundRuns }: {
+    port: AssistantChatsPort;
+    client: AssistantChatsClient;
+    lastConversation?: LastConversationStore;
+    pickConversation?: PickConversation;
+    backgroundRuns?: NonNullable<Parameters<AssistantChatsClient["useAssistantChats"]>[1]>["backgroundRuns"];
+  },
   _optional: Record<string, never> = {},
 ): UseAssistantChats {
   const [failures, setFailures] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
@@ -122,6 +129,8 @@ export function useAssistantChats(
     onMessageSave,
     ...(lastConversation ? { lastConversation } : {}),
     ...(pickConversation ? { pickConversation } : {}),
+    // Hosts opt in with their own status lookup and notification handler.
+    ...(backgroundRuns ? { backgroundRuns } : {}),
   });
   // Keep the action callbacks stable while forwarding to the library's object-shaped boundary.
   const actions = useMemo(() => ({

@@ -541,7 +541,9 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   ctx = { ...ctx, reportIgnoredExample: diagnostics.reportIgnoredExample, ...publisher.context };
 
   bindSdkToolHandlers({ server,
-    listTools: withActivity(async () => ({ tools: toolsToList({ tools: [...toolIndex.values()] }) })),
+    listTools: withActivity(async () => ({
+      tools: toolsToList({ tools: [...toolIndex.values()] }, { hasDeleteApproval: options.deleteApproval !== undefined }),
+    })),
     callTool: () => withActivity(createCallToolHandler(cfg, { toolIndex, ctx, resultPages })),
   });
   if (resources.length > 0) registerResourceHandlers({ cfg, server, ctx, withActivity });
