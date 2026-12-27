@@ -201,8 +201,9 @@ function dispatchSpending(args: Parameters<typeof dispatchAuthorized>[0], option
 
 export function needsAttendedApproval(descriptor: AdmittedCall['descriptor']): boolean {
   const action = descriptor.metadata?.approval?.class;
-  return descriptor.requiresConfirmation === true || descriptor.sideEffects === 'spends-money'
-    || descriptor.scheduledSpendApproval === true || action === 'delete' || action === 'publish';
+  // Some tools mark their own confirmation directly. Others describe the action in metadata.
+  if (descriptor.requiresConfirmation || descriptor.sideEffects === 'spends-money' || descriptor.scheduledSpendApproval) return true;
+  return action === 'delete' || action === 'publish';
 }
 
 function dispatchAdmitted(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {

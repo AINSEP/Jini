@@ -80,6 +80,20 @@ function matchesRun({ entry, args }: { entry: Entry; args: Parameters<ToolExecut
   return !entry.controller.signal.aborted && args.run.id === entry.runId && args.principal.id === entry.principalId;
 }
 
+async function executeUnclassified({ request, descriptor, localExecutor }: {
+  request: Parameters<typeof executeScoped>[0]; descriptor: ToolDescriptor;
+  localExecutor: Required<unknown>['localExecutor'];
+}) {
+  const { args, options, entry } = request;
+  const approvedArgs = { ...args, input: structuredClone(args.input) };
+  const signal = AbortSignal.any([entry.controller.signal, options.signal ?? entry.controller.signal]);
+  const decision = await approveUnclassifiedTool({ args: approvedArgs, descriptor, execute: localExecutor.execute, signal });
+  if (decision.status !== 'completed') return decision;
+  // Cancellation after approval still prevents a new remote request.
+  signal.throwIfAborted();
+  return executeScoped({ ...request, args: approvedArgs });
+}
+
 function scopedExecutor(
   { entry, routed, registry, unclassified, catalog, localIds, localExecutor }: {
     entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>;
@@ -103,16 +117,11 @@ function scopedExecutor(
       if (args.run.unattended && needsAttendedApproval(descriptor)) {
         throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
       }
-      // The retained view and caller signal both cancel an approval and its dispatch.
-      if (unclassified.has(args.toolId)) {
-        const input = structuredClone(args.input);
-        const signal = AbortSignal.any([entry.controller.signal, options.signal ?? entry.controller.signal]);
-        const decision = await approveUnclassifiedTool({ args: { ...args, input }, descriptor, execute: localExecutor.execute, signal });
-        if (decision.status !== 'completed') return decision;
-        signal.throwIfAborted();
-        return executeScoped({ args: { ...args, input }, options, routed, localIds, catalog, entry });
-      }
-      return executeScoped({ args, options, routed, localIds, catalog, entry });
+      const request = { args, options, routed, localIds, catalog, entry };
+      // The local card comes before an unclassified call goes to its owning executor.
+      return unclassified.has(args.toolId)
+        ? executeUnclassified({ request, descriptor, localExecutor })
+        : executeScoped(request);
     },
   };
 }

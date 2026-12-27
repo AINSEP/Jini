@@ -3836,6 +3836,18 @@
     {
       "id": "860505ff9be6",
       "reason": "The replacement describes the shared error boundary without a catalog count that changes when tools are added."
+    },
+    {
+      "id": "7074ce9c7050",
+      "reason": "The browser surface now defaults on for a plain pane. The test asserts that default directly."
+    },
+    {
+      "id": "df4dbe03888c",
+      "reason": "The two transports have independent defaults. The replacement documents the bridge opt-in and explicit global off switch."
+    },
+    {
+      "id": "bb54c1317c26",
+      "reason": "Browser registration no longer needs opt-in. Host attachment of the relay remains explicit."
     }
   ]
 }
