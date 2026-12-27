@@ -812,9 +812,17 @@ it('runs a chosen file import with the controls a host gets by default, and repo
     throw Object.assign(new Error('The file is damaged.'), { code: 'bad-format' });
   });
   await render(createElement(SlidesPage, { ui, bridge: { ...bridge, importPresentation } }));
-  expect(host.querySelector('.jini-office-deck-drop')?.textContent?.trim()).toBeTruthy();
+  const list = host.querySelector('.jini-office-deck-list')!;
+  expect(list.querySelector('.jini-office-deck-drop')).toBeNull();
+  expect(list.querySelector('button[aria-label="New deck"]')?.textContent).toBe('');
+  const drag = new window.Event('dragover', { bubbles: true, cancelable: true });
+  Object.defineProperty(drag, 'dataTransfer', { value: { types: ['Files'] } });
+  await act(async () => { list.dispatchEvent(drag); });
+  expect(drag.defaultPrevented).toBe(true);
   expect(host.querySelector('.jini-office-deck-drop')?.textContent).toContain('.potx');
   expect(host.querySelector('.jini-office-deck-drop')?.textContent).toContain('.pptx');
+  await act(async () => { list.dispatchEvent(new window.MouseEvent('dragleave', { bubbles: true })); });
+  expect(list.querySelector('.jini-office-deck-drop')).toBeNull();
   const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'bad.pptx')], configurable: true });
   await act(async () => { input.dispatchEvent(new window.Event('change', { bubbles: true })); });
