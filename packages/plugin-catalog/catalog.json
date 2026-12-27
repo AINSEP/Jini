@@ -331,10 +331,10 @@
     "publisherIdentity": "jini/charts-echarts-agent",
     "packageName": "@jini-ai/agent-plugins",
     "version": "0.7.57",
-    "description": "Teaches the assistant to draw bar, stacked bar, line, area, pie, donut and scatter charts in chat with the Apache ECharts chart provider: finding the chart components with search_components, the data shape each one takes, several series in one chart through the generic chart.spec entry, axis names and number formats, and what falls back to a table. Know-how only: no code, no MCP server; the ECharts provider plugin (charts-echarts) draws the charts and switches this plugin on and off.",
+    "description": "Teaches the assistant to draw bar, stacked bar, line, area, pie, donut, scatter, funnel, heatmap and combo (bar and line) charts in chat with the Apache ECharts chart provider: finding the chart components with search_components, the data shape each one takes, several series in one chart through the generic chart.spec entry, axis names and number formats, and what falls back to a table. Know-how only: no code, no MCP server; the ECharts provider plugin (charts-echarts) draws the charts and switches this plugin on and off.",
     "expectedDigests": {
-      "plugin.json": "sha256-d07629207e757aee4dddc50050796b8d35f529bb4ed94ed1ff52b296df682cc8",
-      "skills/charts-echarts/SKILL.md": "sha256-cebe9e7276e75cae9b52dc8144916a77839eca4d8afc577f64408964221c3ba8"
+      "plugin.json": "sha256-8b7a6b5474c261e3966c86d65d0c21903ad73e8d04209781867338177ffd4098",
+      "skills/charts-echarts/SKILL.md": "sha256-1e22f32d53f456282133a6a110eba561d05c4cb40d2e03e81ddfc672bf227868"
     }
   },
   {
@@ -351,7 +351,7 @@
     "version": "0.7.57",
     "description": "Apache ECharts",
     "expectedDigests": {
-      "client/provider.js": "sha256-9c31b93aa618d875e7eaf5a177a83c84a2289fac9d382c85405bd47877b53f28",
+      "client/provider.js": "sha256-ecc6e32c53d090f23abe8623b0b75fb349399809d5f0ea8960d0979c02f9b24a",
       "client/styles.css": "sha256-b2975a08219fcad7eebc30fd6337e5179d3349714d6730e7bc1c32421923dd67",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_core/package-license.json": "sha256-9c3b713915b9a2043ac8d9ef1020a3e2dcf2bb5498fa96ae76d7ba95bc1e47f2",
@@ -400,7 +400,7 @@
     "version": "0.7.57",
     "description": "Recharts",
     "expectedDigests": {
-      "client/provider.js": "sha256-0261646347d39f617ed9d322de6891d7bf00a6e37b6dede0b69a54e56d59f4e7",
+      "client/provider.js": "sha256-a73742f27e45709cba2454d4600f0c0a6785669ed12a4dcda8fea2f036108951",
       "client/styles.css": "sha256-2e7506e1337306adacd2b5ac242bd0aa8d804d9da64eb3e38e71843b850e4c97",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_core/package-license.json": "sha256-9c3b713915b9a2043ac8d9ef1020a3e2dcf2bb5498fa96ae76d7ba95bc1e47f2",

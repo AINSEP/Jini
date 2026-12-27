@@ -193,7 +193,8 @@ export async function discoverProtectedResourceMetadata(requiredArgs: OAuthDisco
         } catch (error) {
             // A catch-all page at one well-known location says nothing about the next one, or about
             // the authorization server: this document is optional, so keep looking.
-            if (isTerminalDiscoveryFailure(error) && !notMetadata.has(error as OAuthError)) throw error;
+            // An advertised location is authoritative and must surface a malformed document.
+            if (isTerminalDiscoveryFailure(error) && (advertised !== null || !notMetadata.has(error as OAuthError))) throw error;
         }
     }
     return null;
