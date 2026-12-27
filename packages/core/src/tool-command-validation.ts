@@ -283,6 +283,14 @@ function pointerPath(pointer: string): string[] {
 
 const branches: readonly string[] = ['properties', 'items', 'anyOf', 'oneOf', 'allOf', 'false', '$ref'];
 
+/** A value the field's own schema refused, with the failed rule when it is not the type. */
+function valueIssue({ keyword, path, schema, parent }: { keyword: string; path: string[]; schema: unknown; parent: unknown }): CommandInputIssue {
+  if (keyword === 'type') return commandInputIssue({ path, kind: 'wrong_type', schema, fragment: parent });
+  const issue = commandInputIssue({ path, kind: 'invalid', schema, fragment: parent });
+  const rule = commandInputRule({ keyword, schema: parent });
+  return rule === undefined ? issue : { ...issue, rule };
+}
+
 function fieldIssue({ issue, schema }: { issue: OutputUnit; schema: unknown }): CommandInputIssue | undefined {
   if (branches.includes(issue.keyword)) return undefined;
   const path = pointerPath(issue.instanceLocation);
@@ -297,9 +305,7 @@ function fieldIssue({ issue, schema }: { issue: OutputUnit; schema: unknown }): 
     const additional = commandValueAt({ value: parent, path: ['additionalProperties'] });
     return commandInputIssue({ path: [...path, named], kind: additional === false ? 'unknown' : 'invalid', schema, fragment: additional });
   }
-  const kind = issue.keyword === 'type' ? 'wrong_type' : 'invalid';
-  const rule = kind === 'invalid' ? commandInputRule({ keyword: issue.keyword, schema: parent }) : undefined;
-  return { ...commandInputIssue({ path, kind, schema, fragment: parent }), ...(rule === undefined ? {} : { rule }) };
+  return valueIssue({ keyword: issue.keyword, path, schema, parent });
 }
 
 const schemaTypeNames: readonly string[] = ['array', 'boolean', 'integer', 'null', 'number', 'object', 'string'];

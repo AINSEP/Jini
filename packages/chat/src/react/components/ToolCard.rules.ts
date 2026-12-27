@@ -76,6 +76,11 @@ function batchTarget(input: unknown): string | undefined {
   return members.length === 1 ? target : `${target} +${members.length - 1}`;
 }
 
+/** A string argument names a target unless it is JSON: a saved argument string can hold the whole call. */
+function stringTarget(input: string): string | undefined {
+  return readable(input) && !/^\s*[[{]/.test(input) ? input : undefined;
+}
+
 /**
  * What a tool row names as its target, for a person, best first: an argument that names it (see
  * {@link SUMMARY_KEYS}: handle, title, slug, path, query…), the name the result returned, a shallow
@@ -88,8 +93,7 @@ function batchTarget(input: unknown): string | undefined {
  * @complexity O(k) in the argument and result key counts; one `JSON.parse` of the result.
  */
 export function toolRowTarget({ input, resultContent }: { input: unknown; resultContent?: string | undefined }): string | undefined {
-  // A saved argument string can hold the whole call as JSON; that belongs in the expanded detail.
-  if (typeof input === 'string') return readable(input) && !/^\s*[[{]/.test(input) ? input : undefined;
+  if (typeof input === 'string') return stringTarget(input);
   if (input != null && typeof input !== 'object') return String(input);
   const args = (input ?? {}) as Record<string, unknown>;
   const named = firstReadable(args, SUMMARY_KEYS) ?? resultName(resultContent);
