@@ -2,6 +2,8 @@ import { parseHTML } from 'linkedom/worker';
 import { Marked, type Tokens } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import Turndown from 'turndown';
+import { allowedAudio, allowedEmbed } from './embeds.js';
+import { fallbackHtml } from './fallbacks.js';
 
 const raster = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=]+$/iu;
 export const legalStyle = {
@@ -33,10 +35,14 @@ function tablesOutOfCaptions(html: string) {
 export function cleanDocument(html: string) {
   return sanitizeHtml(tablesOutOfCaptions(html), {
     allowedTags: ['p', 'div', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'b', 'em', 'i', 's', 'strike', 'del', 'u',
-      'code', 'pre', 'blockquote', 'sub', 'sup', 'mark', 'section', 'nav', 'ul', 'ol', 'li', 'br', 'hr', 'a', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'],
+      'code', 'pre', 'blockquote', 'sub', 'sup', 'mark', 'section', 'nav', 'ul', 'ol', 'li', 'br', 'hr', 'a', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+      'details', 'summary', 'iframe', 'audio'],
     allowedAttributes: { '*': ['style'], a: ['href'],
-      p: ['data-paragraph-style'], span: ['data-library-image', 'aria-label', 'data-document-comment', 'title'],
-      div: ['data-page-break', 'data-page-size', 'data-page-margin', 'data-orientation', 'data-page-region', 'hidden', 'aria-label'],
+      p: ['data-paragraph-style'], span: ['data-library-image', 'aria-label', 'data-document-comment', 'title', 'data-width',
+        'data-type', 'data-latex', 'data-id', 'data-label', 'data-mention-suggestion-char', 'data-name'],
+      details: ['open'], iframe: ['src', 'width', 'height', 'allowfullscreen'], audio: ['src', 'controls'], code: ['class'],
+      div: ['data-page-break', 'data-page-size', 'data-page-margin', 'data-orientation', 'data-page-region', 'hidden', 'aria-label',
+        'data-type', 'data-latex', 'data-youtube-video', 'data-twitch-video'],
       section: ['data-columns'], nav: ['data-document-contents'], sup: ['data-footnote', 'title'],
       ol: ['start'], ul: ['data-type'], li: ['data-type', 'data-checked'], img: ['src', 'alt', 'width', 'height'],
       td: ['colspan', 'rowspan', 'colwidth'], th: ['colspan', 'rowspan', 'colwidth'] },
@@ -44,7 +50,15 @@ export function cleanDocument(html: string) {
     allowedSchemes: ['https', 'http', 'mailto'],
     allowedSchemesByTag: { img: ['data'] },
     allowProtocolRelative: false,
-    exclusiveFilter: ({ tag, attribs }) => tag === 'img' && !raster.test(attribs['src'] ?? ''),
+    // Only a code block's language is a class worth keeping.
+    allowedClasses: { code: [/^language-[\w+#-]{1,30}$/u] },
+    // A video address is rewritten to the one player address allowed for it, so no other frame survives.
+    transformTags: {
+      iframe: (tagName, attribs) => ({ tagName, attribs: { ...attribs, src: allowedEmbed(attribs['src'])?.src ?? '' } }),
+      audio: (tagName, attribs) => ({ tagName, attribs: { ...attribs, src: allowedAudio(attribs['src']) ?? '' } }),
+    },
+    exclusiveFilter: ({ tag, attribs }) => (tag === 'img' && !raster.test(attribs['src'] ?? ''))
+      || ((tag === 'iframe' || tag === 'audio') && !attribs['src']),
   });
 }
 
@@ -75,7 +89,7 @@ export function showTasks(html: string) {
 }
 
 export function toMarkdown(html: string) {
-  const converter = new Turndown({ headingStyle: 'atx', bulletListMarker: '-' });
+  const converter = new Turndown({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
   converter.keep(['table', 'u', 'span', 's', 'sub', 'sup', 'mark', 'section']);
   converter.remove((node) => node.nodeName === 'DIV' && node.hasAttribute('data-page-size'));
   converter.addRule('task', {
@@ -87,5 +101,6 @@ export function toMarkdown(html: string) {
       return `- [${tick}] ${text}\n`;
     },
   });
-  return converter.turndown(html);
+  const plain = fallbackHtml(html, 'markdown');
+  return converter.turndown(plain.html).replace(/JINIMATH(\d+)END/gu, (token, index: string) => plain.equations[Number(index)] ?? token);
 }

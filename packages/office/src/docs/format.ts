@@ -33,6 +33,8 @@ export async function resolveDocumentImages({ html, loadImage, signal }: DocRend
     const image = document.createElement('img');
     image.src = src;
     image.alt = alt;
+    const width = node.getAttribute('data-width');
+    if (width && /^\d{1,4}$/u.test(width)) image.setAttribute('width', width);
     node.replaceWith(image);
   }
   return document.body.innerHTML;
