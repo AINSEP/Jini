@@ -138,17 +138,26 @@ describe('navigation.route', () => {
     },
   );
 
-  it('allows 20 calls by default and scopes the allowance to the bound run', async () => {
-    const { ports, open, logRefusal } = fixture();
+  it('does not limit navigations by default', async () => {
+    const { ports, open } = fixture();
     const tool = createRouteNavigationTools({ ports });
-    expect(DEFAULT_RUN_NAVIGATION_LIMIT).toBe(20);
+    expect(DEFAULT_RUN_NAVIGATION_LIMIT).toBe(Number.POSITIVE_INFINITY);
+    for (let index = 0; index < 100; index += 1) {
+      await expect(request({ route: '/' }, { tool })).resolves.toEqual({ ok: true, routeId: 'home', confirmation: 'confirmed' });
+    }
+    expect(open).toHaveBeenCalledTimes(100);
+  });
+
+  it('applies a host limit and scopes the allowance to the bound run', async () => {
+    const { ports, open, logRefusal } = fixture();
+    const tool = createRouteNavigationTools({ ports }, { maxNavigations: 20 });
     for (let index = 0; index < 20; index += 1) {
       await expect(request({ route: '/' }, { tool })).resolves.toEqual({ ok: true, routeId: 'home', confirmation: 'confirmed' });
     }
     await expect(request({ route: '/' }, { tool })).resolves.toEqual(CAP_REACHED);
     expect(open).toHaveBeenCalledTimes(20);
     expect(logRefusal).toHaveBeenCalledExactlyOnceWith({ routeId: '/', reason: 'navigation-limit' });
-    await expect(request({ route: '/' }, { tool: createRouteNavigationTools({ ports }) })).resolves.toEqual({
+    await expect(request({ route: '/' }, { tool: createRouteNavigationTools({ ports }, { maxNavigations: 20 }) })).resolves.toEqual({
       ok: true, routeId: 'home', confirmation: 'confirmed',
     });
   });

@@ -59,9 +59,11 @@ test("refuses symlink components and targets, even ones pointing inside the fold
 
 test("caps: file count, duplicates and bad encodings are refused", () => {
   const { folder } = folderFixture();
-  const many = Array.from({ length: FS_WRITE_LIMITS.maxFiles + 1 }, (_, i) => utf8(`f${i}.txt`, "x"));
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: many }), /1 to 50/);
-  assert.doesNotThrow(() => prepareFileWrites({ folder, resolveFsFilePath, files: many.slice(1) }));
+  const many = Array.from({ length: 51 }, (_, i) => utf8(`f${i}.txt`, "x"));
+  assert.doesNotThrow(() => prepareFileWrites({ folder, resolveFsFilePath, files: many }));
+  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: many }, { limits: { maxFiles: 50 } }), /1 to 50/);
+  assert.doesNotThrow(() => prepareFileWrites({ folder, resolveFsFilePath, files: many.slice(1) }, { limits: { maxFiles: 50 } }));
+  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [] }), /at least 1 file/);
   assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [utf8("a.txt", "1"), utf8("A.TXT", "2")] }), /more than once/);
   assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [{ path: "a.bin", content: "!!!", encoding: "base64" }] }), /base64/);
 });
@@ -139,13 +141,14 @@ test("malformed entries and over-size files or batches are refused before any wr
   }
   assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [{ path: "a.txt", content: "x", encoding: "latin1" }] }), (error: unknown) =>
     error instanceof FsWriteInputError && error.message === "a.txt: encoding must be 'utf8', or 'base64' with valid base64 content");
-  const atCap = "x".repeat(FS_WRITE_LIMITS.maxFileBytes);
-  assert.equal(prepareFileWrites({ folder, resolveFsFilePath, files: [utf8("cap.txt", atCap)] })[0]?.bytes.length, FS_WRITE_LIMITS.maxFileBytes);
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [utf8("big.txt", `${atCap}y`)] }), (error: unknown) =>
+  const limits = { maxFiles: 50, maxFileBytes: 2 * 1024 * 1024, maxTotalBytes: 10 * 1024 * 1024 };
+  const atCap = "x".repeat(limits.maxFileBytes);
+  assert.equal(prepareFileWrites({ folder, resolveFsFilePath, files: [utf8("cap.txt", atCap)] }, { limits })[0]?.bytes.length, limits.maxFileBytes);
+  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [utf8("big.txt", `${atCap}y`)] }, { limits }), (error: unknown) =>
     error instanceof FsWriteInputError && error.message === "each file may be at most 2 MiB");
   const fiveAtCap = Array.from({ length: 5 }, (_, i) => utf8(`p${i}.txt`, atCap));
-  assert.equal(prepareFileWrites({ folder, resolveFsFilePath, files: fiveAtCap }).length, 5);
-  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [...fiveAtCap, utf8("one-more.txt", "z")] }), (error: unknown) =>
+  assert.equal(prepareFileWrites({ folder, resolveFsFilePath, files: fiveAtCap }, { limits }).length, 5);
+  assert.throws(() => prepareFileWrites({ folder, resolveFsFilePath, files: [...fiveAtCap, utf8("one-more.txt", "z")] }, { limits }), (error: unknown) =>
     error instanceof FsWriteInputError && error.message === "one call may write at most 10 MiB; split the change");
   assert.deepEqual(fs.readdirSync(folder), []);
 });

@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -103,6 +104,18 @@ it.each([false, true])('guards upgrades and preflights across live mode changes 
   } finally {
     server.close();
   }
+});
+
+it('survives a client reset on a refused upgrade socket', () => {
+  const socket = new PassThrough();
+  const accept = vi.fn();
+  createLocalAccessUpgradeGuard({
+    origin: 'http://localhost', secret: createLocalAccessSecretStore(),
+    modes: { get: () => 'open', set: async change => change.mode, subscribe: () => () => {} }, accept,
+  })(new IncomingMessage(new Socket()), socket, Buffer.alloc(0));
+  expect(() => socket.emit('error', new Error('read ECONNRESET'))).not.toThrow();
+  expect(socket.destroyed).toBe(true);
+  expect(accept).not.toHaveBeenCalled();
 });
 
 it('rejects a Node request without a method and removes existing CORS grants', () => {

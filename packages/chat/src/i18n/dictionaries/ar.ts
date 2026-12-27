@@ -234,6 +234,7 @@ export const AR: ChatDictionary = {
   "This question expired": "انتهت صلاحية هذا السؤال",
   "The server restarted before the run finished.": "أُعيد تشغيل الخادم قبل اكتمال التشغيل.",
   "This turn failed.": "فشلت هذه الجولة.",
+  "Changes made before this were saved.": "حُفظت التغييرات التي أُجريت قبل ذلك.",
   "Todos": "المهام",
   "Tool call": "استدعاء أداة",
   "Turn every capability below on or off at once.": "فعّل جميع الإمكانات أدناه أو عطّلها دفعة واحدة.",

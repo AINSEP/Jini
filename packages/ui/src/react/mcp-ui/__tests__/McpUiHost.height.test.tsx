@@ -55,6 +55,8 @@ describe('McpUiHost frame height after a size report', () => {
     const view = <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} maxHeight={600} />;
     const { container, rerender } = render(view);
     expect(container.querySelector('[data-mcpui-capped]')).not.toBeNull();
+    // The frame is taller than the wrapper here, so the wrapper has to scroll it.
+    expect(container.querySelector<HTMLElement>('[data-mcpui-capped]')!.style.overflow).toBe('auto');
     reportedSize.current = { width: 300, height: 410 };
     rerender(<McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} maxHeight={600} />);
     expect(container.querySelector('[data-mcpui-capped]')).toBeNull();

@@ -221,10 +221,21 @@ function isMcpContentEnvelope(payload: unknown): payload is Record<string, unkno
   return Array.isArray(content) && content.every(block => isPassthroughContentBlock({ block }));
 }
 
-/** Preserve sibling diagnostics as text because the wire envelope has no slots for them. */
+/**
+ * Preserve sibling fields as text because the wire envelope has no slots for them. Every sibling is
+ * kept, as the daemon's BYOK path does; only those with their own slot (`content`, `isError`,
+ * `structuredContent`) and client metadata (`_meta`) stay out of the text. A failed batch's own
+ * markers (`batch`, `status`, `outcome`) also stay out: `isError` and its evidence block carry them.
+ */
 function mcpContentWithDiagnostics(payload: Record<string, unknown> & { content: CallToolResult['content'] }): CallToolResult['content'] {
-  const { content, text, message, error, errorCode, errorMessage, errorDetails, federated, untrusted } = payload;
-  const diagnostics = JSON.stringify({ text, message, error, errorCode, errorMessage, errorDetails, federated });
+  const { content, isError: _isError, _meta, structuredContent: _structured, untrusted, ...siblings } = payload;
+  // The projected envelope has no `results`, so read the outcome marker itself.
+  if (siblings['outcome'] === 'partial_failure' || siblings['outcome'] === 'error') {
+    delete siblings['batch'];
+    delete siblings['status'];
+    delete siblings['outcome'];
+  }
+  const diagnostics = JSON.stringify(siblings);
   const blocks = diagnostics === '{}' ? content : [...content, { type: 'text' as const, text: diagnostics }];
   // A federated result with images carries its text and structured data here, already inside the
   // untrusted-data boundary. Send it verbatim so the boundary's delimiters survive.

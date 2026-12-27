@@ -792,3 +792,9 @@ it('keeps the record ids of a conflict', async () => {
   expect(result.structuredContent).toEqual({ ...conflict, recordIds: ['rec-1'] });
   expect(result.content).toEqual([{ type: 'text', text: 'The record changed. Reload it.' }, { type: 'text', text: 'Record ids: rec-1' }]);
 });
+
+it('keeps every sibling field beside typed content, leaving client metadata out', () => {
+  const content = [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }];
+  expect(okResult({ payload: { content, assetId: 'asset-1', size: { width: 2 }, _meta: { private: true } } }))
+    .toStrictEqual({ content: [...content, { type: 'text', text: '{"assetId":"asset-1","size":{"width":2}}' }] });
+});
