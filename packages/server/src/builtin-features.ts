@@ -188,7 +188,9 @@ async function healthDependencies(health: BuiltInFeatureOptions['health']): Prom
 }
 
 function sqliteReady(connection: Parameters<typeof verifySqliteIntegrity>[0]['db']): boolean {
-  // Driver errors should make readiness fail without exposing error text on this route.
+  // Borrows the kernel's connection — see kernel-base.ts on why this is not
+  // `daemonDb`'s to own. A readiness check must never itself throw and crash the
+  // route: a thrown pragma read is a legitimate "not ready" signal, not a 500.
   try { return verifySqliteIntegrity({ db: connection, quick: true }).ok; }
   catch { return false; }
 }

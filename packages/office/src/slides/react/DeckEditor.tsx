@@ -113,17 +113,15 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
   </DeckContext.Provider>;
 }
 
-function useCanonicalDeckAddress(hash: string | undefined, deck: SlideDeck | undefined) {
-  useLayoutEffect(() => {
-    // Ignore embeds and reads that finished after the user navigated elsewhere.
-    if (hash === undefined || hash !== window.location.hash || !deck?.slug) return;
-    const address = deckIdFromHash(hash);
-    // Only replace an old ID or alias after the authorized deck read resolved it.
-    if (address === undefined || address === deck.slug) return;
-    const canonical = hash.replace(/^(#\/?slides\/)[^/?]+/u, (_match, prefix: string) => prefix + deck.slug);
-    // Keep the active editor mounted and preserve the presentation suffix and current history entry.
-    window.history.replaceState(window.history.state, '', canonical);
-  }, [hash, deck]);
+function replaceLegacyDeckAddress(hash: string | undefined, deck: SlideDeck | undefined) {
+  // Ignore embeds and reads that finished after the user navigated elsewhere.
+  if (hash === undefined || hash !== window.location.hash || !deck?.slug) return;
+  const address = deckIdFromHash(hash);
+  // Only replace an old ID or alias after the authorized deck read resolved it.
+  if (address === undefined || address === deck.slug) return;
+  const canonical = hash.replace(/^(#\/?slides\/)[^/?]+/u, (_match, prefix: string) => prefix + deck.slug);
+  // Keep the active editor mounted and preserve the presentation suffix and current history entry.
+  window.history.replaceState(window.history.state, '', canonical);
 }
 
 function OpenDeck({ useDeckHook = useDeck, id, routeHash, ...props }: EditorProps) {
@@ -131,7 +129,7 @@ function OpenDeck({ useDeckHook = useDeck, id, routeHash, ...props }: EditorProp
   const { useT } = ui;
   const t = useT();
   const { deck, error, setWritten } = useDeckHook(ui, bridge.decks, id, 'open');
-  useCanonicalDeckAddress(routeHash, deck);
+  useLayoutEffect(() => replaceLegacyDeckAddress(routeHash, deck), [routeHash, deck]);
   const write = async (request: DeckEditRequest) => {
     const updated = await ui.editDeck(request);
     setWritten(updated);
