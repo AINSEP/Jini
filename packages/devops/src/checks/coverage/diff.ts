@@ -51,7 +51,10 @@ export function evaluateFileTiers({ file, unitRec, integrationRec, thresholds }:
   assertThresholds(thresholds);
   const brf = sharedBranchTotal(unitRec, integrationRec);
   if (typeof brf !== 'number') return bothTiers(file, { ok: false, pctValue: 0, detail: brf.failure });
-  if (brf === 0) return bothTiers(file, { ok: true, pctValue: 100, detail: '0 branches in this file (vacuously passes both tiers)' });
+  // Both artifacts must establish that the source has no branches before both tiers can pass.
+  if (brf === 0 && unitRec && integrationRec) {
+    return bothTiers(file, { ok: true, pctValue: 100, detail: '0 branches in this file (vacuously passes both tiers)' });
+  }
   const unit = tier(unitRec, thresholds.unit, 'unit');
   const integration = tier(integrationRec, thresholds.integration, 'integration');
   return { file, unit, integration, ok: unit.ok && integration.ok };

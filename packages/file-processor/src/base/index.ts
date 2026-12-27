@@ -110,6 +110,8 @@ const approvedReadCopy: ReadonlyMap<string, FileRefusalCode> = new Map([
   ['An Office part does not match its declared size.', 'denied'],
   ['An Office part exceeds the 100:1 expansion ratio.', 'too_large'],
   ['The Office archive exceeds the 100:1 expansion ratio.', 'too_large'],
+  ['An Office part exceeds the 500:1 expansion ratio.', 'too_large'],
+  ['The Office archive exceeds the 500:1 expansion ratio.', 'too_large'],
   ['The Word file exceeds the input byte limit.', 'too_large'],
   ['Word text exceeds the output byte limit.', 'too_large'],
   ['Legacy Word text exceeds the output byte limit.', 'too_large'],

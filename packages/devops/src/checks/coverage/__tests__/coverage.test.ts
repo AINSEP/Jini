@@ -140,8 +140,8 @@ test.each([
 
 test.each<[FileCoverage | undefined, FileCoverage | undefined, boolean, number, number]>([
   [undefined, undefined, false, 0, 0],
-  [rec({ brf: 0, brh: 0 }), undefined, true, 100, 100],
-  [undefined, rec({ brf: 0, brh: 0 }), true, 100, 100],
+  [rec({ brf: 0, brh: 0 }), undefined, false, 100, 0],
+  [undefined, rec({ brf: 0, brh: 0 }), false, 0, 100],
   [rec(), rec({ brh: 95 }), true, 99, 95],
   [rec({ brh: 98 }), rec({ brh: 100 }), false, 98, 100],
   [rec({ brh: 100 }), rec({ brh: 94 }), false, 100, 94],
@@ -225,8 +225,9 @@ test('no record on either tier fails both tiers with one shared detail', () => {
   });
 });
 
-test('inconsistent branch totals fail both tiers with the inconsistency detail', () => {
-  const result = evaluateFileTiers({ file: 'f.ts', unitRec: rec({ brf: 10, brh: 10 }), integrationRec: rec({ brf: 12, brh: 12 }), thresholds });
+test.each([rec({ brf: 12, brh: 12 }), rec({ brf: 20, brh: 19 })])('inconsistent branch totals fail both tiers with the inconsistency detail', integrationRec => {
+  const result = evaluateFileTiers({ file: 'f.ts', unitRec: rec({ brf: 10, brh: 10 }), integrationRec, thresholds });
+  expect(result.ok).toBe(false);
   expect(result.integration).toEqual({ ok: false, pctValue: 0, detail: 'inconsistent branch totals between tiers' });
   expect(result.unit).toEqual({ ok: false, pctValue: 0, detail: 'inconsistent branch totals between tiers' });
 });
@@ -238,9 +239,11 @@ test('a branchless file passes both tiers vacuously with distinct result objects
   expect(result.unit).not.toBe(result.integration);
 });
 
-test('a missing tier record next to a branch-bearing one names the missing tier', () => {
-  expect(evaluateFileTiers({ file: 'f.ts', unitRec: rec(), integrationRec: undefined, thresholds }).integration.detail).toBe('no integration coverage record');
-  expect(evaluateFileTiers({ file: 'f.ts', unitRec: undefined, integrationRec: rec(), thresholds }).unit.detail).toBe('no unit coverage record');
+test.each([rec(), rec({ brf: 0, brh: 0 })])('names whichever tier is missing when the other finds $brf branches', (present) => {
+  expect(evaluateFileTiers({ file: 'f.ts', unitRec: present, integrationRec: undefined, thresholds }).integration)
+    .toEqual({ ok: false, pctValue: 0, detail: 'no integration coverage record' });
+  expect(evaluateFileTiers({ file: 'f.ts', unitRec: undefined, integrationRec: present, thresholds }).unit)
+    .toEqual({ ok: false, pctValue: 0, detail: 'no unit coverage record' });
 });
 
 test('a pull-request base that already names a remote is used as-is', () => {

@@ -1,3 +1,4 @@
+import { AGENT_BEHAVIOR_NAMESPACE, AGENT_BEHAVIOR_SWITCHES } from "./agent-behavior.js";
 import type { UUID } from "../primitives/index.js";
 import {
   ensureSettingDefinitions,
@@ -159,8 +160,9 @@ export interface EnsureSettingsUiTabDefinitionsInput {
 /**
  * Idempotently registers the Instructions, Notifications, and Privacy
  * definitions. Safe to call on every boot.
+ * Appearance, language, and agent behavior settings use the same registration path.
  *
- * @complexity O(n) in the total number of definitions (9), each a
+ * @complexity O(n) in the total number of definitions, each a
  * skip-if-registered check plus at most one `registerDefinitions` call.
  */
 export async function ensureSettingsUiTabDefinitions(
@@ -173,6 +175,12 @@ export async function ensureSettingsUiTabDefinitions(
     { namespace: PRIVACY_NAMESPACE, definitions: PRIVACY_DEFINITIONS },
     { namespace: APPEARANCE_NAMESPACE, definitions: APPEARANCE_DEFINITIONS },
     { namespace: LANGUAGE_NAMESPACE, definitions: LANGUAGE_DEFINITIONS },
+    {
+      namespace: AGENT_BEHAVIOR_NAMESPACE,
+      definitions: AGENT_BEHAVIOR_SWITCHES.map(({ key, defaultValue }): SettingDefinitionSpec => ({
+        key, defaultValue, schema: { type: "boolean" }, scopes: SCOPE_BIT.user,
+      })),
+    },
   ];
 
   for (const { namespace, definitions } of namespaces) {
