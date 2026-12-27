@@ -18,7 +18,7 @@ export const toolMetadata = {
   },
   "trash_list_items": {
     search: {
-      keywords: "trash bin recycle deleted items browse list recently removed pending expiry files whats what's show empty permanently delete purge",
+      keywords: "trash bin recycle deleted items browse list recently removed pending expiry files what's show empty permanently delete purge",
       queries: [
         "What is in the Trash right now?",
         "List the pages I recently deleted.",
