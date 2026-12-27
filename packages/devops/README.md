@@ -161,6 +161,17 @@ files listed in the base branch's baseline or copy list. A `Jini-Check:
 package in the PR's source diff. A trailer naming a specific subpath requires
 that exact import. A trailer never suppresses a finding.
 
+### Whole-tree check
+
+`check --base` reads only what a pull request adds, so copies already in the app
+stay unreported. `jini-first check --all` scans every tracked file as it is on
+disk and reports every match: overlapping dependencies, guarded operations, stdio
+JSON-RPC servers and each export that overlaps a Jini capability. Test files are
+exempt. It honours `jini-first.allow.json` in the app root: a valid, unexpired
+entry (path, reason, `jiniGap` link and expiry) waives its path, and an invalid or
+expired entry is reported. It needs no base ref, returns 1 on any finding, and
+takes `--json`.
+
 Use a trusted workflow and install a pinned published guard outside the PR
 checkout. Fetch full history so the guard can inspect the base SHA and compute
 the merge base. Replace `<published-version>` and `<release-commit>` with the

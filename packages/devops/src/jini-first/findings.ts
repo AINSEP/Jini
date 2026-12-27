@@ -141,3 +141,31 @@ export function manifestFindings(path: string, before: string, after: string, ma
   const previous = new Set(names(before));
   return [...new Set(names(after))].filter(name => !previous.has(name)).flatMap(name => dependencyFinding(path, name, matcher));
 }
+
+/** Each export that matches on its own, so one match cannot hide another. */
+function exportFindings(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
+  const modules = importedModules(content);
+  return [...new Set(actualExports(path, content))].flatMap(name => {
+    const capability = matcher.strong(name);
+    if (!capability || delegatesTo(capability, content, modules)) return [];
+    return [finding(path, 'capability', `export ${name} overlaps ${capability.capability}`, capability)];
+  });
+}
+
+function wholeFileFindings(path: string, content: string, matcher: CapabilityMatcher, reported: Finding[]): Finding[] {
+  const modules = importedModules(content);
+  const transport = isStdioServer(path, content) ? matcher.entry(MCP) : undefined;
+  const stdio = transport && !delegatesTo(transport, content, modules)
+    ? [finding(path, 'stdio-jsonrpc', 'stdio JSON-RPC server', transport)] : [];
+  const capability = sourceCapability(path, content, matcher);
+  const seen = new Set([...reported, ...stdio].map(item => item.entryPoint));
+  if (!capability || seen.has(capability.entryPoint) || delegatesTo(capability, content, modules)) return stdio;
+  return [...stdio, finding(path, 'capability', `source overlaps ${capability.capability}`, capability)];
+}
+
+/** Every match in a file that is already in the app, unlike `sourceFinding`, which stops at the first kind. */
+export function allSourceFindings(path: string, content: string, matcher: CapabilityMatcher): Finding[] {
+  if (isTestFile(path) || !SOURCE.test(path) || /\.d\.[cm]?ts$/.test(path)) return [];
+  const direct = [...signalFindings(path, content, matcher), ...exportFindings(path, content, matcher)];
+  return [...direct, ...wholeFileFindings(path, content, matcher, direct)];
+}
