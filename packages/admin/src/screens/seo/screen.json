@@ -1,0 +1,1 @@
+{"name": "SEO", "summary": "Site-wide search engine defaults, the sitemap and per-page SEO entries.", "viewsFrom": {"file": "../../seo/rules.ts", "export": "SEO_TAB_IDS"}}
