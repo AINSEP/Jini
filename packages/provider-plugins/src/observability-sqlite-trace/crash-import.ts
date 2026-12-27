@@ -85,7 +85,9 @@ async function isStored(db: SqliteTraceDatabase, { tags, crashId }: CrashRecord)
   return rows.length > 0;
 }
 
-/** Whether a launch already has a crash of its own process. */
+/** Whether a launch already has a crash, of one process role or, with `null`, of any.
+ * An exit observed in an Electron child is excluded from that any-role lookup.
+ */
 export async function hasLaunchCrash(
   db: SqliteTraceDatabase, { launchId, role }: { launchId: string; role: string | null },
 ): Promise<boolean> {
