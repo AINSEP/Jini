@@ -115,7 +115,7 @@ function MenuDialog({ tool, ...props }: MenuDialogProps) {
   return <DeckUtilityDialog {...props} tool={tool} />;
 }
 
-/** The editor menus, the save state and the details button. */
+/** File, Edit and Insert, the save state and the details button. Menus offer only the editor's own actions. */
 export function DeckMenuBar({ offered, children, useDeckEditorHook = useDeckEditor, useDeckInternalsHook = useDeckInternals }: Props) {
   const editor = useDeckEditorHook();
   const { deck, draft, pending, fullscreen, canRun, actions } = editor;

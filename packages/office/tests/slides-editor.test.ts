@@ -950,12 +950,14 @@ it('returns focus to the menu button when a focused entry is run', async () => {
 });
 
 it('puts keyboard focus on the first entry that can be used', async () => {
-  // Move up leads Slide and is disabled on the first slide, so focus must skip it.
-  await render(editor(fakeHost()));
-  menuTrigger('Slide').focus();
+  // Undo leads Edit; with nothing to undo it is disabled and focus must skip it.
+  const fake = fakeHost();
+  fake.decks.set(uuid(1), { ...fake.decks.get(uuid(1))!, canUndo: false });
+  await render(editor(fake));
+  menuTrigger('Edit').focus();
   await key('ArrowDown');
   await act(async () => { await new Promise((resolve) => window.requestAnimationFrame(resolve)); });
-  expect(document.activeElement).toBe(chromeItem('Move down'));
+  expect(document.activeElement).toBe(chromeItem('Find and replace'));
 });
 
 it('says in the menu row whether the slide is saved', async () => {
