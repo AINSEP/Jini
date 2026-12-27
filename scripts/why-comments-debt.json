@@ -3644,6 +3644,10 @@
     {
       "id": "de1697cfe7a1",
       "reason": "The add form leaves both grant fields omitted and explicit clear values still travel through edits. The comment about always sending both lists describes the old behavior."
+    },
+    {
+      "id": "765fdb348adb",
+      "reason": "An older caller can now omit both lists and still receive a write grant on create. The deleted explanation assumed lack of a principal could only occur on a save that granted no writes."
     }
   ]
 }
