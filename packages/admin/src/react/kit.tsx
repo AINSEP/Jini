@@ -513,11 +513,12 @@ export const Lightbox = slot('Lightbox');
 export const WidgetSelect = slot('WidgetSelect');
 export const TabBar = slot('TabBar');
 export function HtmlEditor({ useAdminKitHook = useAdminKit, ...props }: HtmlEditorProps & { useAdminKitHook?: typeof useAdminKit }) {
-  const kit = useAdminKitHook();
-  const t = kit.hooks.useT();
-  const Editor = kit.components.HtmlEditor;
+  const Editor = useAdminKitHook().components.HtmlEditor;
   // The independently mounted visual editor can be absent while the host still offers HTML source editing.
-  if (!Editor) return <p className="notice" role="status">{t("Visual HTML editing is unavailable.")}</p>;
+  if (!Editor) {
+    const message = "Visual HTML editing is unavailable.";
+    return <p className="notice" role="status">{props.translate?.(message) ?? message}</p>;
+  }
   return <Editor {...props} />;
 }
 export const ErrorNotice = slot('ErrorNotice');
