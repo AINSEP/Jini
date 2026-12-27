@@ -94,7 +94,7 @@ function nameParts(name: string): string[] {
 }
 
 function sendsMoneyAt(parts: readonly string[], index: number): boolean {
-  return parts[index] === "send" && MONEY_TARGETS.has(parts[index + 1]!);
+  return parts[index] === "send" && MONEY_TARGETS.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 
 function spendsAt(parts: readonly string[], index: number): boolean {
@@ -114,7 +114,7 @@ function spendsAt(parts: readonly string[], index: number): boolean {
 
 function generatesMediaAt(parts: readonly string[], index: number): boolean {
   // Media generation uses the monetary rule by name. Report generation does not.
-  return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!);
+  return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 
 function postsAt(parts: readonly string[], index: number): boolean {
@@ -176,11 +176,14 @@ function accessAt(parts: readonly string[], index: number): boolean {
 }
 function outwardAt(parts: readonly string[], index: number): boolean {
   const part = parts[index]!;
-  // A broadcast can be a draft or a stored resource until a delivery action is named.
-  if (part === "broadcast" && (parts[index - 1] === "create" || NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!))) return false;
+  const preceding = parts[index - 1]!;
+  // An edit or deletion of an outbound item does not perform its original delivery.
+  if (NON_ACTION_NOUN_PREFIX.has(preceding)) return false;
+  // A broadcast can be a draft until a delivery action is named.
+  if (part === "broadcast" && preceding === "create") return false;
   // A message or email being edited is the object of the change, not a send.
   if (OUTBOUND_VERBS_OR_OBJECTS.has(part)) {
-    return !ORDINARY_WRITE.has(parts[index - 1]!) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
+    return !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
   }
   return (SEND.has(part) && !sendsMoneyAt(parts, index)) || postsAt(parts, index);
 }

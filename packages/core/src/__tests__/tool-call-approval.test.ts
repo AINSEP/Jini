@@ -90,3 +90,8 @@ test("media generation is treated as paid by name unless the host attests it is 
   expect(classifyToolCallApproval({ ...media, freeMediaGeneration: true, effect: "spends-money" }).reason).toBe("spending");
   expect(classifyToolCallApproval({ toolName: "generate_report", args: {} }).confirmation).toBe("none");
 });
+
+test.each(["delete_comment", "cancel_send_money", "cancel_generate_video"])("%s only uses the deletion switch", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} }).reason).toBe("deletion");
+  expect(classifyToolCallApproval({ toolName, args: {}, settings: { ...DEFAULT_APPROVAL_CARDS, deletion: false } }).confirmation).toBe("none");
+});
