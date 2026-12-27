@@ -334,3 +334,11 @@ test("sanitizeGoogleSchema keeps both members' constraints on a property they sh
   } });
   assert.deepEqual(out.properties.x, { type: "string", maxLength: 5 });
 });
+
+test("sanitizeGoogleSchema respects the depth budget for nested inline allOf members", () => {
+  const schema = { type: "object", allOf: [{ allOf: [{ properties: { label: { type: "string" } } }] }] };
+  assert.deepEqual(sanitizeGoogleSchema({ schema }, { maxRefDepth: 1 }), { type: "object" });
+  assert.deepEqual(sanitizeGoogleSchema({ schema }, { maxRefDepth: 2 }), {
+    type: "object", properties: { label: { type: "string" } },
+  });
+});

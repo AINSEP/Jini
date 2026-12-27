@@ -89,7 +89,10 @@ function mergeGoogleFlat(outer: FlatGoogleSchema, member: FlatGoogleSchema): Fla
 /** One `allOf` member: its own keywords over its `$ref` target, which may itself be an alias. */
 function inlineGoogleMember(member: Record<string, unknown>, defs: GoogleDefs, remainingRefDepth: number): FlatGoogleSchema {
   const { $ref, ...siblings } = member;
-  const own = mergeGoogleAllOf(siblings, defs, remainingRefDepth);
+  // Nested inline members spend the same depth budget as the original merge.
+  const own = remainingRefDepth > 1 && Array.isArray(siblings.allOf)
+    ? mergeGoogleAllOf(siblings, defs, remainingRefDepth - 1)
+    : { schema: siblings, remainingRefDepth };
   if (typeof $ref !== "string")
     return own;
   const resolved = resolveGoogleRef($ref, defs);

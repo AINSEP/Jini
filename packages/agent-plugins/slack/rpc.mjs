@@ -65,7 +65,7 @@ export function slackTools({ getConnector, approvedTool }) {
       'Arguments: peer ({ chatId, userId }, required — chatId must be a direct message ID or configured allowed channel ID), text (required non-blank string, up to 1800 characters); optional context (Slack thread_ts timestamp to reply in thread) and requestReply (accepted as a boolean but ignored by this adapter).\n' +
       'Returns: Delivery disposition: { kind: \'delivered\', messageId, confirmation: \'accepted\' }, { kind: \'confirmed-no-effect\' } (rate limited), { kind: \'permanent-failure\' } (invalid stored credential, invalid peer/text or HTTP 400, 401, 403 or 404 or a recognized Slack rejection), or { kind: \'uncertain\' } (transport or unknown failure).\n' +
       'Side effects: Posts a plain-text Slack message (mrkdwn and link/media unfurls disabled) via chat.postMessage and consumes the single-use host write approval.\n' +
-      'Fails when: Throws Error `Sending requires host approval.` when host approval is absent or already consumed,; Slack API/transport failures return structured kind dispositions.\n' +
+      'Fails when: Throws Error `Sending requires host approval.` when host approval is absent or already consumed; Slack API/transport failures return structured kind dispositions.\n' +
       'Keywords: send slack, post message, reply slack, direct message\n' +
       'Example requests: "Send that update to the user on Slack.", "Reply in the Slack thread that the job finished."',
       schema({

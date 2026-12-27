@@ -294,7 +294,7 @@ test('PDF search clips text and reports the truncation', async () => {
     vi.spyOn(signing, 'layout').mockResolvedValue([
       { page: 1, text: [{ text: 'x'.repeat(40_000), ...bounds }], lines: [] },
     ]);
-    const { output } = await run('pdf.find_text', { id });
+    const { output } = await run('pdf.find_text', { id, includeSummary: true });
     expect(output).toEqual({ matchCount: 1, pages: [1], noSelectableText: false, matches: [
       { page: 1, text: 'x'.repeat(32_000), bounds, source: 'text' },
       expect.objectContaining({ page: 1, source: 'text-truncated' }),
@@ -323,7 +323,7 @@ test('PDF search distinguishes a text layer with no matches from image-only page
     const layout = vi.spyOn(signing, 'layout');
     layout.mockResolvedValueOnce([{ page: 1, text: [{ text: 'Other', x: 0, y: 0, width: 1, height: 1 }], lines: [] }]);
     layout.mockResolvedValueOnce([{ page: 1, text: [], lines: [] }]);
-    const input = { id, query: 'status' };
+    const input = { id, query: 'status', includeSummary: true };
     expect((await run('pdf.find_text', input)).output).toEqual({ matchCount: 0, pages: [], noSelectableText: false, matches: [] });
     expect((await run('pdf.find_text', input)).output).toEqual({ matchCount: 0, pages: [], noSelectableText: true, matches: [] });
   } finally { db.close(); }

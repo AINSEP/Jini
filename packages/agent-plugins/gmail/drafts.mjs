@@ -48,6 +48,13 @@ const shownLimit = 8000;
 const readable = ({ body }) => Boolean(body?.data) || (body?.size === 0 && !body.attachmentId);
 const lines = text => text.replace(/\r\n?/g, '\n');
 
+// Preserve the established excerpt when a draft edit keeps the existing MIME text.
+function shownBody(text) {
+  const characters = Array.from(text);
+  if (characters.length <= shownLimit) return text;
+  return `${characters.slice(0, shownLimit).join('')}\n[cut, ${characters.length - shownLimit} more characters]`;
+}
+
 function htmlNote(plain, html) {
   if (!html.length) return '';
   if (!plain.length) return 'This draft has only an HTML version. The text shown was read from it.';

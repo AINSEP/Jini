@@ -17,6 +17,7 @@ const findInput = pdfFileInput.extend({
   query: z.string().trim().max(240).optional(),
   pages: z.array(page).min(1).max(1000).optional().describe('One-based page numbers. Omit to search the document.'),
   limit: z.number().int().min(1).max(1000).optional().describe('Maximum findings returned. Counts and pages include findings beyond this limit.'),
+  includeSummary: z.boolean().optional().describe('Return total findings, matching pages and whether the search had selectable text.'),
   includeLines: z.boolean().optional().describe('Include underscore blanks, horizontal rules and printed checkboxes. Defaults to true.'),
 });
 const viewInput = pdfFileInput.extend({
@@ -139,7 +140,7 @@ function clipFindText(matches: PdfFindMatch[], caller: CommandCaller, hostLimit?
   return result;
 }
 
-const findDiagnostics = new Set<PdfFindMatch['source']>(['lines-skipped', 'ocr-skipped', 'text-truncated']);
+const findDiagnostics: ReadonlySet<PdfFindMatch['source']> = new Set(['lines-skipped', 'ocr-skipped', 'text-truncated']);
 
 function findResult({ found, omitted, omittedPages }: ReturnType<typeof findMatches>, ocr: PdfFindMatch[],
   limit: number | undefined, noSelectableText: boolean, caller: CommandCaller, hostLimit?: number): PdfFindResult {
@@ -174,8 +175,8 @@ function registerFind({ registry, signing, library, requireAccess, pageReader, m
   }
   registry.register(command({ output: jsonOutput,
     id: 'pdf.find_text', input: findInput, risk: 'read',
-    description: 'Search a PDF for text runs, underscore blanks, horizontal rules, printed checkboxes, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines and checkboxes for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), optional limit (1–1000 findings to return), and optional includeLines (boolean, defaults true; lines and checkboxes return regardless of query). Bounds are normalized top-left fractions. A blankId with source "checkbox" takes only kind checkbox (value true to tick it), and near is the text beside the box.\nReturns: { matches, matchCount, pages, noSelectableText }. matchCount and the sorted one-based pages include findings beyond the requested limit. noSelectableText is true if the searched pages lack selectable text, even when OCR finds matches. The matches array is sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped" | "lines-skipped"), optional near, blankId, confidence (0-1), and reason. The page reader\'s own limits decide how many pages OCR reads; each skipped page comes back as ocr-skipped with a reason (limit, timeout or failed). Text and nearby text share a 32,000 character agent limit unless the host sets another. A text-truncated entry reports clipping. At most 200 blank lines and checkboxes are listed; a lines-skipped entry says how many more were left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
-    apply: async ({ id, query, pages, includeLines, limit }, caller) => {
+    description: 'Search a PDF for text runs, underscore blanks, horizontal rules, printed checkboxes, and (on scans) OCR matches.\nUse when: locating text on pages, finding blankId lines and checkboxes for pdf.add_field/pdf.fill_fields/pdf.fill_and_sign, or searching scanned pages with local OCR.\nDon\'t use when: detecting unlabeled signature rows without ruled lines — use pdf.detect_sign_fields instead; or viewing a page visually as an image — use pdf.page_image instead.\nArguments: id (PDF ID), optional query (case-insensitive search text up to 240 chars; omit for all text), optional pages (1-based page numbers, 1-1000), optional limit (1–1000 findings to return), optional includeSummary (boolean), and optional includeLines (boolean, defaults true; lines and checkboxes return regardless of query). Bounds are normalized top-left fractions. A blankId with source "checkbox" takes only kind checkbox (value true to tick it), and near is the text beside the box.\nReturns: An array of findings by default. Set includeSummary to true or provide limit to return { matches, matchCount, pages, noSelectableText }. matchCount and the sorted one-based pages include findings beyond the requested limit. noSelectableText is true if the searched pages lack selectable text, even when OCR finds matches. The matches array is sorted by page with text, bounds, source ("text" | line source | "ocr" | "ocr-skipped" | "lines-skipped"), optional near, blankId, confidence (0-1), and reason. The page reader\'s own limits decide how many pages OCR reads; each skipped page comes back as ocr-skipped with a reason (limit, timeout or failed). Text and nearby text share a 32,000 character agent limit unless the host sets another. A text-truncated entry reports clipping. At most 200 blank lines and checkboxes are listed; a lines-skipped entry says how many more were left out.\nSide effects: None; read-only.\nFails when: PDF access is denied or input fails validation (INPUT), or the command is unavailable (UNAVAILABLE).\nKeywords: search PDF, find text in PDF, locate blank lines.\nExamples: "Find where Total Due appears in this PDF"; "Locate all signature blanks on page 3."',
+    apply: async ({ id, query, pages, includeLines, limit, includeSummary }, caller) => {
       await requireAccess(id, caller);
       const layout = await signing.layout({ id, pages, includeRules: includeLines });
       await requireAccess(id, caller);
@@ -183,7 +184,8 @@ function registerFind({ registry, signing, library, requireAccess, pageReader, m
       const findings = findMatches({ id, layout, needle, includeLines: includeLines !== false });
       const blankPages = layout.filter(({ text }) => !text.some(run => run.text.trim())).map(({ page }) => page);
       const ocr = await searchImagePages({ id, needle, pages: blankPages, caller, library, pageReader, requireAccess });
-      return findResult(findings, ocr, limit, blankPages.length === layout.length, caller, maxFindTextChars);
+      const result = findResult(findings, ocr, limit, blankPages.length === layout.length, caller, maxFindTextChars);
+      return includeSummary || limit !== undefined ? result : result.matches;
     },
   }));
 }

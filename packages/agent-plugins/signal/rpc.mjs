@@ -70,7 +70,7 @@ export function signalTools({ getConnector, approvedTool }) {
       'Arguments: peer requires { chatId, userId } set to the same recipient E.164 phone number or UUID; text is required (non-blank, up to 1800 chars); optional requestReply boolean and context string are accepted but ignored.\n' +
       'Returns: { kind: "delivered", messageId, confirmation: "accepted" }, { kind: "confirmed-no-effect" } (HTTP 429), { kind: "permanent-failure" } (invalid stored credential, invalid peer/text or HTTP 401/403/404), or { kind: "uncertain" } (transport error or non-201/invalid timestamp).\n' +
       'Side effects: Consumes the single-use host approval and posts a direct Signal message via /v2/send.\n' +
-      'Fails when: Throws "Sending requires host approval." if no matching approval grant is available,; delivery rejections or transport errors return a structured kind instead of throwing.\n' +
+      'Fails when: Throws "Sending requires host approval." if no matching approval grant is available; delivery rejections or transport errors return a structured kind instead of throwing.\n' +
       'Keywords: send signal message, text on signal, message peer, reply signal\n' +
       'Example requests: "Send a Signal message to Alex.", "Reply to them on Signal."',
       schema({
