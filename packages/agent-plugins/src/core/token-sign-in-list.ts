@@ -1,14 +1,24 @@
-import type { AgentPluginTokenAuth, McpServerConfig } from "../lifecycle/manifest.js";
+import type { AgentPluginTokenAuth, McpServerConfig, RemoteMcpServerConfig } from "../lifecycle/manifest.js";
 import type { TokenSignInPlugin } from "../connect/token-sign-in.js";
 import { titleCaseFromPluginId } from "./plugin-display-name.js";
+
+type TokenServer = RemoteMcpServerConfig & { readonly tokenAuth: AgentPluginTokenAuth };
+
+/** Prefer usable servers. Retaining proxy-only declarations lets the sign-in owner explain the refusal. */
+export function selectPluginTokenServers(servers: Readonly<Record<string, McpServerConfig>>): [string, TokenServer][] {
+  const declared = Object.entries(servers).filter((entry): entry is [string, TokenServer] =>
+    entry[1].type !== "stdio" && entry[1].tokenAuth !== undefined);
+  const available = declared.filter(([, config]) => !config.loginProxy);
+  return available.length ? available : declared;
+}
 
 /** The plugin's one token-auth declaration, or `null` for none or more than one (the same rule
  *  `agent_plugin_set_access_token` refuses on). */
 export function soleTokenAuth(servers: Readonly<Record<string, McpServerConfig>>): AgentPluginTokenAuth | null {
-  const declared = Object.values(servers).flatMap((config) => (config.type !== "stdio" && config.tokenAuth ? [config.tokenAuth] : []));
+  const declared = selectPluginTokenServers(servers);
   // Exactly one element was just checked, so `declared[0]` is present; the cast only narrows the
   // index type (no fallback branch can ever run).
-  return declared.length === 1 ? (declared[0] as AgentPluginTokenAuth) : null;
+  return declared.length === 1 ? declared[0]![1].tokenAuth : null;
 }
 
 /**

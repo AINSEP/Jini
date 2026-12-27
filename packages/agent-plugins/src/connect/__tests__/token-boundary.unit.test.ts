@@ -370,3 +370,22 @@ it('boot ignores local, tokenless, unbundled and empty-token declarations withou
   expect(deps.resolveInstalledPlugin.mock.calls).toEqual([]);
   expect(deps.mcp.saveServer.mock.calls).toEqual([]);
 });
+
+it('saves a pasted key to an SSE row without changing its transport or tool lists', async () => {
+  const { deps, rows } = fixture(row({ ...unsigned(), transport: 'sse', allowedToolNames: '["list"]' }));
+  const sseTarget = { ...target, config: { ...config, type: 'sse' } } as const;
+  await saveStaticAccessToken({ routeDeps: deps, target: sseTarget, principalId: 'owner', token: 'example-private-key' });
+  expect(rows.get('main')).toMatchObject({ transport: 'sse', authMode: 'static_env', sealedOAuth: sealed, allowedToolNames: '["list"]' });
+  expect(JSON.stringify(rows.get('main'))).not.toContain('example-private-key');
+});
+
+it('selects the direct key server and reports why a proxy-only key cannot be saved', async () => {
+  const { deps } = fixture();
+  const bridge = { ...config, type: 'sse', loginProxy: true } as const;
+  const resolve = () => resolveTarget({ routeDeps: deps, pluginId: 'sync', principalId: 'owner' });
+  deps.resolveInstalledPlugin.mockResolvedValueOnce({ servers: { main: config, bridge } });
+  await expect(resolve()).resolves.toEqual(target);
+  deps.resolveInstalledPlugin.mockResolvedValueOnce({ servers: { bridge } });
+  await expect(resolve()).rejects.toThrow("this host does not use the plugin's sign-in proxy");
+  expect(deps.mcp.saveServer).not.toHaveBeenCalled();
+});

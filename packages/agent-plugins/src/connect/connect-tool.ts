@@ -1,3 +1,4 @@
+import { selectPluginTokenServers } from "../core/token-sign-in-list.js";
 import type { AgentPluginConnectSignInPort, AgentPluginConnectHost, AgentPluginConnectDeps, AgentPluginConnectOptions, AgentPluginConnectResult, ConnectDeps } from './contracts.js';
 import { resolvePluginScope } from "../lifecycle/host-tools/scope.js";
 import { hasStoredAgentPluginCredential } from './catalog.js';
@@ -65,7 +66,8 @@ const DEFAULT_WAIT_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** Only a remote server can carry `authMode` (`manifest.ts`); a stdio entry never needs a sign-in. */
 function isOAuthServer(config: McpServerConfig): config is RemoteMcpServerConfig {
-  return config.type !== "stdio" && config.authMode === "oauth";
+  // A proxy excluded by this host must not compete with a direct OAuth sign-in.
+  return !config.loginProxy && config.type !== "stdio" && config.authMode === "oauth";
 }
 
 /**
@@ -165,8 +167,7 @@ async function connectWithoutOAuth(
   },
   { saveToken, ...optional }: AgentPluginConnectOptions = {},
 ): Promise<AgentPluginConnectResult> {
-  const tokens = Object.entries(servers).filter((entry): entry is [string, RemoteMcpServerConfig] =>
-    entry[1].type !== "stdio" && entry[1].tokenAuth !== undefined);
+  const tokens = selectPluginTokenServers(servers);
   if (tokens.length === 0) return connectDeclaredApiConnectionOrRefuse(routeDeps, surfaces, ctx, pluginId, optional);
   if (tokens.length > 1) throw new ToolInputError({ message: routeDeps.host.messages.multipleTokenServers({ pluginId }) });
   const [serverKey, config] = tokens[0]!;
@@ -256,7 +257,7 @@ export async function runAgentPluginConnect<Surfaces, Connection>(
   const refusal = [...provisioned.failed, ...provisioned.skipped]
     .find(result => oauthServerKeys.includes(result.serverKey));
   if (refusal) {
-    throw new ToolInputError({ message: routeDeps.host.messages.connectionNotSetUp({ pluginId, serverKey: refusal.serverKey }) });
+    throw new ToolInputError({ message: `${routeDeps.host.messages.connectionNotSetUp({ pluginId, serverKey: refusal.serverKey })}. ${refusal.reason}` });
   }
   const pending = await resolvePendingOAuthServers(routeDeps, pluginId, oauthServerKeys);
   const [server] = pending;

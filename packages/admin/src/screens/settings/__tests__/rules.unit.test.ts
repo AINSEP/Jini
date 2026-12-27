@@ -126,8 +126,12 @@ describe("resolveExternalMcpEffectiveTransport", () => {
     expect(resolveExternalMcpEffectiveTransport({ transport: "carrier-pigeon" })).toBe("stdio");
   });
 
-  it("recognizes streamable_http", () => {
-    expect(resolveExternalMcpEffectiveTransport({ transport: "streamable_http" })).toBe("streamable_http");
+  it.each(["streamable_http", "sse"])("preserves the %s transport and shows its URL field when editing", transport => {
+    expect(resolveExternalMcpEffectiveTransport({ transport })).toBe(transport);
+    const fields = buildExternalMcpFieldSpecs({ transport }, { editing: true });
+    expect(fields.find(field => field.key === "url")).toMatchObject({ required: true });
+    expect(fields.find(field => field.key === "command")).toBeUndefined();
+    expect(fields.find(field => field.key === "transport")).toMatchObject({ options: expect.arrayContaining([expect.objectContaining({ value: transport })]) });
   });
 });
 
