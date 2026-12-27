@@ -55,8 +55,9 @@ function textColumns(encoded: unknown, time: string): ExtraTraceTable['text'] {
 export async function extraTraceTables(db: SqliteTraceDatabase, present?: ReadonlySet<string>): Promise<ExtraTraceTable[]> {
   const tables = present ?? await tableNames(db);
   if (!tables.has(TRACE_TABLE_CATALOG)) return [];
-  const rows = await db.query({ sql: `SELECT * FROM ${TRACE_TABLE_CATALOG} ORDER BY id` });
-  return rows.map(catalogEntry);
+  const rows = await db.query({ sql: `SELECT * FROM ${TRACE_TABLE_CATALOG}` });
+  // The catalog is small. Preserve registration order without adding a maintenance candidate sort.
+  return rows.toSorted((left, right) => Number(left.id) - Number(right.id)).map(catalogEntry);
 }
 
 export async function registerTraceTable(db: SqliteTraceDatabase, entry: ExtraTraceTable): Promise<void> {

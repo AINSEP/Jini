@@ -49,8 +49,7 @@ export async function ensureCompatibility(db: SqliteTraceDatabase): Promise<void
     id INTEGER PRIMARY KEY CHECK (id = 1),
     minimum_reader INTEGER NOT NULL CHECK (minimum_reader >= 0),
     minimum_writer INTEGER NOT NULL CHECK (minimum_writer >= minimum_reader)
-  ) STRICT` });
-  await db.run({
-    sql: `INSERT OR IGNORE INTO ${TABLE} SELECT 1, user_version, user_version FROM pragma_user_version`,
-  });
+  ) STRICT;
+  INSERT OR IGNORE INTO ${TABLE} SELECT 1, user_version, user_version FROM pragma_user_version` });
+
 }
