@@ -119,7 +119,9 @@ it('falls back to sizes and merges before exceeding the styled grid byte budget'
   expect(tab(parsed).rowData?.[1]?.hd).toBe(1);
   expect(tab(parsed).cellData?.[0]?.[0]?.s).toBeUndefined();
   expect((await save(fallback.grid!, original)).getCell('A1').font.bold).toBe(true);
-  await expect(load(original, 1)).rejects.toMatchObject({ code: 'invalid-range' });
+  await expect(load(original, 1)).resolves.toEqual({
+    format: 'xlsx', worksheets: full.worksheets, xlsxStylesOmitted: true,
+  });
 });
 
 it('opens values and exports original layout when even the basic layout is over budget', async () => {
