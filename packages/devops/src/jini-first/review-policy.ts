@@ -3,6 +3,7 @@ import type { Finding } from './findings.js';
 
 export const GAP_FILE = 'jini-gaps.json';
 export const OWNER_LABEL = 'jini-gap-approved';
+export const GAP_TRAILER = 'JINI GAP';
 
 export interface LabelEvent {
   event: string;
@@ -54,7 +55,7 @@ export function requiresOwner(path: string): Finding {
   return { path, rule: 'allowlist', message: `${path}: new exceptions need the owner-applied ${OWNER_LABEL} PR label` };
 }
 
-export function reviewFindings(allow: string | undefined, registered: string | undefined, approved: boolean, findings: Finding[]): Finding[] {
+export function reviewFindings(allow: string | undefined, registered: string | undefined, approved: boolean, findings: Finding[]): { outstanding: Finding[]; hasWaivedGap: boolean } {
   const today = new Date().toISOString().slice(0, 10);
   const allowed = readAllowEntries(allow);
   const gaps = readGaps(registered).filter(gap => gap.expires >= today);
@@ -62,5 +63,6 @@ export function reviewFindings(allow: string | undefined, registered: string | u
     path: ALLOW_FILE, rule: 'allowlist', message: `${ALLOW_FILE}: ${entry.path} expired on ${entry.expires}`,
   }));
   const active = allowed.filter(entry => entry.expires >= today);
-  return [...expired, ...findings.filter(item => !approved || !covers(item, active, gaps))];
+  const outstanding = findings.filter(item => !approved || !covers(item, active, gaps));
+  return { outstanding: [...expired, ...outstanding], hasWaivedGap: outstanding.length < findings.length };
 }
