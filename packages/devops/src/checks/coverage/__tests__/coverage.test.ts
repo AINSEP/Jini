@@ -267,6 +267,14 @@ test('a missing tier record next to a branch-bearing one names the missing tier'
   expect(evaluateFileTiers({ file: 'f.ts', unitRec: undefined, integrationRec: rec(), thresholds }).unit.detail).toBe('no unit coverage record');
 });
 
+test('a summary-only zero-branch record still names the missing tier', () => {
+  const present = rec({ brf: 0, brh: 0 });
+  expect(evaluateFileTiers({ file: 'f.ts', unitRec: present, integrationRec: undefined, thresholds }).integration)
+    .toEqual({ ok: false, pctValue: 0, detail: 'no integration coverage record' });
+  expect(evaluateFileTiers({ file: 'f.ts', unitRec: undefined, integrationRec: present, thresholds }).unit)
+    .toEqual({ ok: false, pctValue: 0, detail: 'no unit coverage record' });
+});
+
 test('a pull-request base that already names a remote is used as-is', () => {
   expect(resolveBaseRef({ fallbackRef: 'upstream/trunk', remote: 'upstream' }, { pullRequestBase: 'fork/feature' })).toBe('fork/feature');
 });
