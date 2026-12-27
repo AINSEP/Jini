@@ -56,7 +56,7 @@ export async function approveUnclassifiedTool({ args, descriptor, execute, signa
   }
   const registry = createToolRegistry({});
   registry.register({
-    descriptor: { id: descriptor.id, ...{ inputSchema: descriptor.inputSchema ?? {} }, description: 'Run a remote action that the host could not classify.',
+    descriptor: { id: descriptor.id, inputSchema: descriptor.inputSchema ?? {}, description: 'Run a remote action that the host could not classify.',
       readOnly: false, requiresConfirmation: true },
     policy: { authorize: () => 'allow' },
     handler: async () => null,

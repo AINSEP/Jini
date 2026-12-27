@@ -125,7 +125,7 @@ describe('createPluginRuntimeCore (second host via @jini-ai/plugins/host/node)',
 
   it('preserves the caller consent digest when the runtime takes a fresh install preview', async () => {
     const candidates: unknown[] = [];
-    const { runtime, sourceDir, required } = await unpublishedInstallHost({ enableInstalledPlugins: enabled, onAdmission: async ({ candidate, run }) => {
+    const { runtime, sourceDir } = await unpublishedInstallHost({ onAdmission: async ({ candidate, run }) => {
       candidates.push(candidate);
       return run();
     } });
