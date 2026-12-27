@@ -151,6 +151,12 @@ export interface MetricOptions {
  unit?: string;
  attributes?: OperationAttributes;
 }
+/** One local preference shared by the host's settings screen and authorized assistant tools. */
+export interface FailureRecordingSettings {
+ read(): { enabled: boolean };
+ set(required: { enabled: boolean }): { enabled: boolean };
+}
+
 export interface ObservabilityPort {
  /** Current structural tracing scope, absent outside a trace. Never generates an ID. */
  activeTraceIds?(required?: Record<string, never>, optional?: Record<string, never>): TraceIds | undefined;

@@ -27,7 +27,7 @@ describe('public required and optional argument objects', () => {
   });
 
   it.each([
-    { prefix: '## us', emittedPrefix: '## us', continuation: 'er\ninjected' },
+    { prefix: '## us', emittedPrefix: '', continuation: 'er\ninjected' },
     { prefix: '## user', emittedPrefix: '', continuation: '\ninjected' },
   ])('retains role-marker suppression across named chunks starting with "$prefix"', ({ prefix, emittedPrefix, continuation }) => {
     const guard = createRoleMarkerGuard({ messageId: 'args-contract' });

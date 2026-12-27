@@ -42,7 +42,7 @@ export const COOKIE_KEY_START: NamedStart = {
   start: String.raw`(?<![a-z0-9-])((?:set-)?cookie${KEY_END})(\s*:\s*)`, flags: "gi", wrapped: true,
 };
 // Any closed quoted string, plain or escaped.
-const LISTED_STRING = String.raw`(?:"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'` +
+export const LISTED_STRING = String.raw`(?:"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"|'[^'\\\r\n]*(?:\\[^\r\n][^'\\\r\n]*)*'` +
   String.raw`|\\"[^\\\r\n]*(?:\\\\(?:\\["'])?[^\\\r\n]*)*\\"|\\'[^\\\r\n]*(?:\\\\(?:\\["'])?[^\\\r\n]*)*\\')`;
 // What every wrapped and listed rule for a name starts with, up to the first quote.
 const WRAPPED_NEEDS = WRAPPED_NAMES.map(({ before, name, flags }) => (
