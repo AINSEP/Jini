@@ -116,7 +116,8 @@ export function postFormSnapshot(required: { fields: Omit<PostFormState, "bodyJs
     overridesThemePage: fields.overridesThemePage,
     publishAt: fields.publishAt,
     featuredMediaId: fields.featuredMediaId,
-    featured: fields.featured,
+    // Match the loaded shape so legacy snapshots and their working copies serialize alike.
+    ...(fields.featured === undefined ? {} : { featured: fields.featured }),
     author: fields.author,
     showAuthor: fields.showAuthor,
     hideCoverImageInBody: fields.hideCoverImageInBody,
