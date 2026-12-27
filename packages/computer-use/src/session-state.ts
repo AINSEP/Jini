@@ -10,7 +10,11 @@ export type ComputerControls = {
   approveClipboard(signal: AbortSignal, context?: unknown): Promise<boolean>;
 };
 
+/** The host owns this signal and aborts it when the chat run reaches any terminal state. */
+export type ComputerRunScope = { readonly id: string; readonly signal: AbortSignal };
+
 export type ComputerSession = {
+  run?: ComputerRunScope | undefined;
   controller: AbortController; driver: ComputerUseDriver; apps: Map<string, ComputerProviderApp>;
   snapshots: Map<string, ComputerSnapshot>; closeBanner?: () => void;
 };

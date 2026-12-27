@@ -2,7 +2,7 @@ import { computerThumbnail, type ComputerAuditPort } from './audit.js';
 import type { ComputerTarget } from './contracts.js';
 import { dispatchComputerTool, type SessionTool } from './dispatch.js';
 import { ComputerUseRefusal } from './errors.js';
-import type { ComputerControls, ComputerSession } from './session-state.js';
+import type { ComputerControls, ComputerRunScope, ComputerSession } from './session-state.js';
 import { computerTools } from './tools.js';
 
 export type ComputerCallDeps = {
@@ -32,6 +32,23 @@ function captureInto({ record, audit, session, operation, signal }: {
   };
 }
 
+function lockRun(session: ComputerSession, run: ComputerRunScope | undefined) {
+  run?.signal.throwIfAborted();
+  // Wait for the current operation to drain before clearing its snapshot handles and transferring ownership.
+  if (session.run?.signal.aborted) {
+    session.run = undefined;
+    session.snapshots.clear();
+  }
+  if (session.run && (session.run.id !== run?.id || session.run.signal !== run.signal)) {
+    throw new Error('Another chat run holds desktop control.');
+  }
+  // Start the run with fresh element handles, even if the previous caller was unscoped.
+  if (run && !session.run) {
+    session.snapshots.clear();
+    session.run = run;
+  }
+}
+
 export function bindComputerCall({ sessionOf, assertEnabled, stop, audit, controls, changed, waitThroughProtectedScreens = false }: ComputerCallDeps) {
   let busy = false;
 
@@ -56,7 +73,7 @@ export function bindComputerCall({ sessionOf, assertEnabled, stop, audit, contro
     return result;
   }
 
-  return async (operation: SessionTool, raw: unknown, callerSignal: AbortSignal, approval?: unknown) => {
+  return async (operation: SessionTool, raw: unknown, callerSignal: AbortSignal, approval?: unknown, run?: ComputerRunScope) => {
     const session = sessionOf();
     const record: CallRecord = { id: audit.start(operation, requestedAppName(session, raw)), status: 'refused', thumbnail: null };
     let locked = false;
@@ -64,8 +81,11 @@ export function bindComputerCall({ sessionOf, assertEnabled, stop, audit, contro
       assertEnabled();
       if (!session || !controls) throw new ComputerUseRefusal();
       if (busy) throw new Error('One computer operation is already in progress.');
+      callerSignal.throwIfAborted();
+      lockRun(session, run);
       locked = busy = true;
-      return await perform({ record, session, operation, raw, callerSignal, approval });
+      const signal = run ? AbortSignal.any([callerSignal, run.signal]) : callerSignal;
+      return await perform({ record, session, operation, raw, callerSignal: signal, approval });
     } catch (error) {
       if (record.status === 'unverified' && sessionOf() === session) stop('The last input could not be verified. Check the target app before starting again.');
       throw error;

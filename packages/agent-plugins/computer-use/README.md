@@ -3,7 +3,9 @@
 For a local chat MCP server, mount `createComputerUseRunMcpServer` from
 `@jini-ai/agent-plugins/computer-use/rpc.mjs`. Supply `computerMcpTools` and your configured
 `createComputerUseService` instance from `@jini-ai/computer-use`, the local MCP factory,
-an authenticated `resolveCallContext(ctx)` binding, and the host's visible input approval.
+an authenticated `resolveCallContext(ctx)` binding that supplies the caller and the chat run's ID
+and lifetime signal, and the host's visible input approval. Abort that lifetime signal whenever
+the run succeeds, fails, or is cancelled.
 The same service owns app grants, restricted apps, protected-screen handover, and audit records.
 Start control from the host's app picker and connect its stop control and clipboard approval
 to the service ports.

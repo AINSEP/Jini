@@ -5,7 +5,7 @@ import type { ComputerUseDriver } from './driver.js';
 import { computerLoginTarget } from './login-fill.js';
 import { assertRestrictedPatterns, mayGrantComputerApp } from './policy.js';
 import type { ComputerProviderEntry, ComputerUsePorts } from './ports.js';
-import { appSummary, type ComputerSession } from './session-state.js';
+import { appSummary, type ComputerRunScope, type ComputerSession } from './session-state.js';
 import { bindComputerCall } from './session.js';
 import { computerTools, type ComputerTool } from './tools.js';
 
@@ -33,7 +33,12 @@ export type ComputerUseOptions = {
 };
 
 /** `caller` is handed to `authorize`; `approval` is handed to the clipboard approval control. */
-export type ComputerCallContext = { caller?: unknown; approval?: unknown };
+export type ComputerCallContext = {
+  caller?: unknown;
+  approval?: unknown;
+  /** The authenticated chat run, with its lifetime rather than an individual tool call's lifetime. */
+  run?: ComputerRunScope;
+};
 
 class ComputerUseHost {
   private readonly ports: ComputerUsePorts;
@@ -211,7 +216,7 @@ class ComputerUseHost {
     const execute = async () => {
       this.operations++;
       this.armIdleStop();
-      try { return await this.call(operation, input, signal, context?.approval); }
+      try { return await this.call(operation, input, signal, context?.approval, context?.run); }
       finally { this.operations--; this.armIdleStop(); }
     };
     if (!granted || context?.caller === undefined) return execute();
