@@ -84,7 +84,11 @@ async function adoptLegacyDeliveries(kernel: FencedSqlKernel): Promise<void> {
   });
 }
 
-/** Pass `history: 'legacy'` for the older SQLite notification ledger or unledgered inbox. */
+/**
+ * Steps for a new inbox. Hosts with existing migration ledgers can keep their original steps.
+ *
+ * Pass `history: 'legacy'` for the older SQLite notification ledger or unledgered inbox.
+ */
 export function createNotificationMigrations<K extends FencedSqlKernel>(
   { executeDdl, sourceChecksum }: MigrationPorts<K>,
   { history = 'standard' }: { history?: 'standard' | 'legacy' } = {},
