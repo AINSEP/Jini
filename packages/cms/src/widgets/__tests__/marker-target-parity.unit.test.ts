@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 import ts from "typescript";
 
+import { scanHtmlEmbeds } from "./support/compat/html-html-embeds.js";
 import { EMBED_MARKER_TARGET_KEYS, embedMarkerTarget } from "./support/compat/markers-marker.js";
 import { PAGE_EMBED_TYPES, isPageEmbedType } from "./support/compat/page-embed-types.js";
 
@@ -75,14 +76,29 @@ test("marker-target parity: form has slug fallback and taxonomy accepts only the
   assert.equal(embedMarkerTarget("taxonomy", { slug: "categories" }), undefined);
 });
 
-test("marker-target parity: the target-value length bound matches html-embeds.ts's MAX_EMBED_ID_LENGTH", () => {
+test("marker-target parity: admin and rendering apply the shared embed target length bound", () => {
   const source = readSource("../markers/limits.ts");
-  assert.match(readSource("../html/html-embeds.ts"), /import \{ MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH \} from "\.\.\/markers\/limits\.js"/);
+  assert.match(
+    readSource("../../core/html-embed-references.ts"),
+    /import \{ MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH \} from '\.\.\/widgets\/markers\/limits\.js'/,
+  );
   const bound = Number(/const MAX_EMBED_ID_LENGTH = (\d+);/.exec(source)?.[1]);
   assert.ok(Number.isInteger(bound) && bound > 0, "could not read MAX_EMBED_ID_LENGTH from markers/limits.ts");
 
   assert.deepEqual(embedMarkerTarget("widget", { slug: "s".repeat(bound) }), { key: "slug", value: "s".repeat(bound) });
   assert.equal(embedMarkerTarget("widget", { slug: "s".repeat(bound + 1) }), undefined);
+
+  const accepted = "s".repeat(bound);
+  const oversized = "s".repeat(bound + 1);
+  const html = [accepted, oversized].map(value => {
+    const config = JSON.stringify({ type: "widget", id: value, slug: value });
+    return `<div data-embed-config='${config}'></div>`;
+  }).join("");
+  const refs = scanHtmlEmbeds(html);
+  assert.deepEqual(refs.map(({ id, slug }) => ({ id, slug })), [
+    { id: accepted, slug: accepted },
+    { id: null, slug: null },
+  ]);
 });
 
 test("marker.ts stays import-free so the admin's alias never pulls in server-only code", () => {
