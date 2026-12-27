@@ -35,7 +35,7 @@ export type ResolveRequestTarget = (required: {
  * @param optional.pluginState - The read-only settings of a plugin in a workspace; when given, each
  *   adapter receives its own plugin's as `optional.state` (so a product turned off pauses delivery).
  * @param optional.adapterOptions - Host-supplied extras for one adapter's `optional` argument (for example
- *   older names a sheet it already delivers to may still use); merged beside `state`, never over it.
+ *   older names a table it already delivers to may still use); these override descriptor defaults.
  * @complexity One registry load and one credential resolution per attempt, then the adapter's own cost.
  */
 export function createFormDestinationDeliverer(
@@ -60,7 +60,9 @@ export function createFormDestinationDeliverer(
     const kit = credentialScopedKit({ kit: required.kit, credential, workspaceId, connectionRef: binding.connectionRef, resolveRequestTarget: required.resolveRequestTarget });
     const scope = { workspaceId, pluginId: adapter.pluginId };
     const state = optional.pluginState?.(scope);
-    const adapterOptions = { ...optional.adapterOptions?.(scope), ...(state ? { state } : {}) };
+    // An adapter may mutate nested values during delivery. Keep registry defaults isolated per attempt.
+    const defaults = structuredClone(adapter.descriptor.adapterOptions);
+    const adapterOptions = { ...defaults, ...optional.adapterOptions?.(scope), ...(state ? { state } : {}) };
     return adapter.module.deliver({ kit, credential, ...job.snapshot, binding, idempotencyKey: job.idempotencyKey }, adapterOptions);
   };
 }
