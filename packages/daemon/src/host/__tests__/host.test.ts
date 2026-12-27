@@ -1,3 +1,4 @@
+import { AgentExecutorError } from '../../agent-executor/index.js';
 import { createInMemoryCommandInvocationJournal } from '@jini-ai/core/testing/command-journal';
 import { createToolRegistry, type DurableCommandJournal, type ToolHandler, type ToolRegistration } from '@jini-ai/core';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
@@ -297,6 +298,26 @@ it('revokes a failed start even while its fallback terminal write is blocked and
   expect(JSON.stringify(f.diagnostics.entries)).not.toContain(PRIVATE);
   await host.close({});
   expect((await host.lifecycle.get({ runId }))?.state).toBe('cancelled');
+});
+
+it('reuses the incident a failed launch already recorded', async () => {
+  const f = fixture();
+  const requestId = 'ERR-AAAA-BBBB-CCCC-0001';
+  const host = await boot(f.required, { makeAgentExecutor: stubExecutor(async ({ runId }, _, lifecycle) => {
+    const error = new AgentExecutorError({ code: 'AGENT_SPAWN_FAILED', message: 'Settings unavailable.' });
+    error.requestId = requestId;
+    await lifecycle.emit({ runId, input: { event: 'error', data: { error: { code: error.code, message: error.message, requestId } } } });
+    await finish(lifecycle, runId, 'failed');
+    throw error;
+  }) });
+  const { runId } = await host.startTurn(turn);
+  expect((await host.lifecycle.waitForTerminal({ runId })).state).toBe('failed');
+  await lap();
+  expect((await eventsFor(host.lifecycle, runId)).filter(e => e.kind === 'error')).toMatchObject([
+    { payload: { error: { requestId } } },
+  ]);
+  expect(f.diagnostics.entries).toHaveLength(0);
+  await host.close({});
 });
 
 it('publishes a safe start failure and finishes even if publishing the error fails', async () => {
