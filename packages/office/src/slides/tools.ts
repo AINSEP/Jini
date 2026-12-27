@@ -349,11 +349,18 @@ function registerDeckImport({ registry, store, deckImport, ...ports }: Ports & {
 
 function registerDeckHistory({ registry, store, assets }: Ports & { registry: SlideToolRegistry }) {
   registry.register(command({
-    id: 'deck.history', description: 'Read earlier snapshots of a saved deck for the editor.',
+    id: 'deck.history', description: describe('Read earlier snapshots of a saved deck for the editor.',
+      'The editor opens version history.', 'Reading the current deck, use deck.get.',
+      'id and the current saved revision.', 'Earlier deck drafts, newest first.', 'None (read-only).',
+      'the deck or revision is unavailable.', 'slide deck version history', '"Show earlier versions"'),
     input: deckUndo, ...nativeOutput, risk: 'read', apply: (target) => store.history(target),
   }));
   registry.register(command({
-    id: 'deck.restore', description: 'Restore an earlier deck snapshot and keep the current draft in undo history.',
+    id: 'deck.restore', description: describe('Restore an earlier snapshot of a saved deck.',
+      'The editor user chooses a version in history.', 'Undoing the latest edit, use deck.undo.',
+      'id, current saved revision, and zero-based version index from deck.history.', 'The restored deck at its new revision.',
+      'Saves the earlier draft and records the current draft for undo.', 'the revision or version is unavailable.',
+      'restore slide deck version', '"Restore this version"'),
     input: deckRestore, ...nativeOutput, risk: 'local-reversible',
     apply: (input, caller) => store.edit({ type: 'restore', ...input }, (next, previous) => authorizeReferences(assets, caller, next, previous)),
   }));

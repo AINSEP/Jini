@@ -71,10 +71,17 @@ function slideItems({ deck, slide, canRun, moveSlideTo }: ReturnType<typeof useD
 
 type MenuTool = DeckViewTool | DeckUtilityTool | 'find' | 'history' | 'print';
 
+function copyTitle(title: string) {
+  const limited = title.slice(0, 120);
+  // The title limit counts UTF-16 code units. Drop a surrogate if the limit split a glyph.
+  const last = limited.charCodeAt(limited.length - 1);
+  return (last >= 0xd800 && last <= 0xdbff ? limited.slice(0, -1) : limited).trimEnd();
+}
+
 async function copyDeck({ ui, bridge, t }: Internals, deck: SlideDeck) {
   const { title, theme, style, slides } = deck;
   const copy = await bridge.decks.request({
-    type: 'create', title: t('Copy of {title}', { title }).slice(0, 120).trimEnd(),
+    type: 'create', title: copyTitle(t('Copy of {title}', { title })),
     theme, style, slides: slides.map(({ content }) => content),
   });
   const ref = copy.slug ?? copy.id;

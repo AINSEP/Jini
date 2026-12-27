@@ -1100,7 +1100,7 @@ it('inserts an emoji and special character into the slide draft through the pick
   await press(dialogButton('©'));
   expect(titleInput().value).toBe('One🎉©');
   expect(status()).toBe('Unsaved changes');
-  await press(button('Save slide'));
+  await press([...host.querySelectorAll('button')].find((item) => item.textContent === 'Save slide')!);
   expect(fake.requests).toMatchObject([{ type: 'update_slide', patch: { title: 'One🎉©' } }]);
 });
 
@@ -1130,6 +1130,10 @@ it('lists menu and presentation keyboard shortcuts and restores focus on close',
 });
 
 it('copies the deck contents and style into a new deck and opens it', async () => {
+  // Designed deck previews use observers that jsdom does not supply.
+  const observer = class { observe() {} disconnect() {} };
+  vi.stubGlobal('ResizeObserver', observer);
+  vi.stubGlobal('IntersectionObserver', observer);
   const openDeck = vi.fn();
   const fake = fakeHost({ openDeck });
   const deck = fake.decks.get(uuid(1))!;
