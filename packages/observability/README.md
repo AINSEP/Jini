@@ -468,3 +468,24 @@ vocabulary (payload kind, IPC channel, bridge) and swallows bridge failures. Opt
 `maxMessageLength`/`maxStackLength`/`rejectionFallback` override the 1000/8000/"Unhandled rejection"
 defaults. The host's renderer boot module calls it once before the UI mounts and keeps the teardown
 for tests.
+
+### Health checks and alerts
+
+Run `createHealthMonitor` from the Node entry in a separate process or monitoring service and
+schedule calls to `poll()`. Pass `httpHealthProbe` the application's liveness URL and provide an
+`alert` port that delivers to the destination your host chose. Concurrent polls share one sample.
+An outage or error jump alerts once until it clears. Lost records alert on increases above the first
+sample, with a lower counter starting a new baseline. Delivery failures are returned to the caller
+and retried on subsequent polls if the condition persists.
+
+To monitor error jumps and lost records, give the monitor a `readSignals` port. The server entry's
+`readRecorderHealthSignals` reads the two equal error windows and loss counter from a recorder.
+Expose these counts through your host's authenticated monitoring transport. By default each error
+window is five minutes, and a jump requires at least ten errors and three times the prior count.
+Probe, sampling, and delivery each have a five-second timeout by default. The host can override
+these defaults in the monitor options.
+
+The local Node preset's existing readiness route accepts host-owned `health.aiRuntime` and
+`health.recorder` checks alongside the SQLite and shutdown checks. Supply a lightweight check
+against the runtime and a recorder check such as reading the configured recorder's `recording`
+status. The readiness response contains check names and booleans.

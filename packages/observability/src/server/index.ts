@@ -26,6 +26,8 @@ import { createServerWarnings, type ServerWarnings } from './warnings.js';
 import { runObservabilitySelfTest } from './self-test.js';
 import type { ObservabilitySelfTestResult } from '../self-test-result.js';
 
+export { readRecorderHealthSignals } from './health-signals.js';
+
 export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from '../self-test-result.js';
 
 export {

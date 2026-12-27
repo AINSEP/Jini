@@ -175,6 +175,8 @@ export interface CreateLocalNodeDaemonConfig<
   osPorts: Parameters<typeof composeJiniKernel>[0]['osPorts'];
   /** Optional detector override for a host with custom PATH/env policy or a deterministic test fixture. */
   agentDetector?: () => Promise<readonly DetectedAgent[]>;
+  /** Supplies readiness checks for the host's runtime and recorder when configured. */
+  health?: Omit<NonNullable<BuiltInFeatureOptions['health']>, 'isShuttingDown'>;
   /**
    * Optional host-owned driver attached immediately after `POST /api/runs` durably starts a run.
    * Takes full precedence over {@link resolveRunInput} when both are supplied.
@@ -305,7 +307,7 @@ function localFeatureOptions(
   _optional: Record<string, never> = {},
 ): BuiltInFeatureOptions {
   return {
-    health: { isShuttingDown },
+    health: { ...config.health, isShuttingDown },
     runs: {
       ...(config.onRunStarted === undefined ? {} : { onRunStarted: config.onRunStarted }),
       ...(config.resolveRunInput === undefined ? {} : { resolveRunInput: config.resolveRunInput }),

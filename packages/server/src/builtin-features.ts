@@ -1,3 +1,4 @@
+import { checkHealthProbe, type HealthProbe } from '@jini-ai/observability/node';
 import { catalogProvenance } from '@jini-ai/core/tool-search-ranker';
 import { createRemoteToolEventRecorder } from '@jini-ai/daemon';
 import { routineRoutes, remoteRunEventRoutes, type RoutineHttpDeps, type RemoteToolBridgeTokenConfig } from '@jini-ai/daemon/http';
@@ -68,6 +69,10 @@ export interface BuiltInFeatureOptions {
     readonly getVersion?: () => string | Promise<string>;
     /** Folded into readiness as a `notShuttingDown` check. @default always false */
     readonly isShuttingDown?: () => boolean;
+    readonly aiRuntime?: HealthProbe;
+    readonly recorder?: HealthProbe;
+    /** Deadline for each dependency probe in milliseconds. Defaults to five seconds. */
+    readonly timeoutMs?: number;
   };
   readonly runs?: {
     readonly onRunStarted?: RunStartHandler;
@@ -105,6 +110,10 @@ export interface BuiltInFeatureOptions {
     readonly getPort?: () => number;
     readonly dataDir?: string;
     readonly isShuttingDown?: () => boolean;
+    readonly aiRuntime?: HealthProbe;
+    readonly recorder?: HealthProbe;
+    /** Deadline for each dependency probe in milliseconds. Defaults to five seconds. */
+    readonly timeoutMs?: number;
   };
   /** Required to activate `memory` — this package has no note store of its own to default to. */
   readonly memory?: MemoryHttpDeps & {
@@ -170,6 +179,20 @@ function describeLocalToolCatalogEntry({ context, db, id }: {
   return registeredDescriptor === undefined ? entry : { ...entry, registeredDescriptor };
 }
 
+async function healthDependencies(health: BuiltInFeatureOptions['health']): Promise<Record<string, boolean>> {
+  const checks = { aiRuntime: health?.aiRuntime, recorder: health?.recorder };
+  // Keep absent dependencies out of the report for hosts that do not run them.
+  const configured = Object.entries(checks).filter((entry): entry is [string, HealthProbe] => entry[1] !== undefined);
+  return Object.fromEntries(await Promise.all(configured.map(async ([name, probe]) =>
+    [name, await checkHealthProbe(probe, health?.timeoutMs)] as const)));
+}
+
+function sqliteReady(connection: Parameters<typeof verifySqliteIntegrity>[0]['db']): boolean {
+  // Driver errors should make readiness fail without exposing error text on this route.
+  try { return verifySqliteIntegrity({ db: connection, quick: true }).ok; }
+  catch { return false; }
+}
+
 /**
  * Builds the full built-in feature catalog with `options` closed over.
  *
@@ -194,19 +217,16 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           const isShuttingDown = options.health?.isShuttingDown ?? (() => false);
           mountBuiltinRoutes({ app, context: services.context, routes: healthRoutes({ deps: {
               getVersion: options.health?.getVersion ?? (() => packageVersion),
-              // Borrows the kernel's connection — see kernel-base.ts on why this is not
-              // `daemonDb`'s to own. A readiness check must never itself throw and crash the
-              // route: a thrown pragma read is a legitimate "not ready" signal, not a 500.
               checkReadiness: async () => {
+                const dependencies = await healthDependencies(options.health);
                 const notShuttingDown = !isShuttingDown();
-                if (sqlite === null) return { ok: notShuttingDown, checks: { notShuttingDown } };
-                let dbOk: boolean;
-                try {
-                  dbOk = verifySqliteIntegrity({ db: sqlite.connection, quick: true }).ok;
-                } catch {
-                  dbOk = false;
-                }
-                return { ok: dbOk && notShuttingDown, checks: { db: dbOk, notShuttingDown } };
+                const checks = {
+                  // The kernel owns this shared connection. Omit the check in profiles without it.
+                  ...(sqlite === null ? {} : { db: sqliteReady(sqlite.connection) }),
+                  ...dependencies,
+                  notShuttingDown,
+                };
+                return { ok: Object.values(checks).every(Boolean), checks };
               },
             }, host: services.context.routeHost }) });
         },
