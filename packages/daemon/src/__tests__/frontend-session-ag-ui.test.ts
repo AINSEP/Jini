@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { createToolRegistry } from '@jini-ai/core';
 import { createFrontendSessionRegistry, type FrontendInvocation } from '../frontend-session-registry.js';
-import { createFrontendCapabilityRegistrations } from '../frontend-capability-tools.js';
+import { createFrontendCapabilityRegistrations, denyAllFrontendCapabilityPolicy } from '../frontend-capability-tools.js';
 import { createToolExecutor } from '../tool-executor.js';
 import { createAgUiTranslationState, translateAgentEventToAgUi } from '@jini-ai/chat/core/ag-ui';
 
@@ -19,7 +19,8 @@ function fixture() {
 test('a refused tool never delivers an executable call to a client acting on TOOL_CALL_END', async () => {
   const { registry, handle, delivered } = fixture();
   const tools = createToolRegistry({});
-  for (const registration of createFrontendCapabilityRegistrations({ registry, capabilities: [{ id: 'page.click', description: 'Activate control' }] })) tools.register(registration);
+  for (const registration of createFrontendCapabilityRegistrations({ registry, capabilities: [{ id: 'page.click', description: 'Activate control' }] },
+    { policy: denyAllFrontendCapabilityPolicy })) tools.register(registration);
   const state = createAgUiTranslationState({ ids: { next: ({ prefix, ordinal }) => `${prefix}-${ordinal}` },
     customEventNames: { usage: 'usage', status: 'status', extensionPrefix: 'ext.' } });
   const events = translateAgentEventToAgUi({ event: { kind: 'tool_use', id: 'model-call', name: 'page.click', input: {} }, state });

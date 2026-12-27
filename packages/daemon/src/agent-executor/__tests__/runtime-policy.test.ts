@@ -105,9 +105,13 @@ it.each(['shell', 'fileWrite', 'userMcp', 'subagents', 'userSettings', 'web', 'w
     })).rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED', message: expect.stringContaining(key), details: { keys: expect.arrayContaining([key]) } });
   });
 
-it('keeps restricted standalone Antigravity access when no host policy is provided', async () => {
-  const run = await startFixture({ agentId: 'antigravity', hostEnv: {} });
-  try { expect(run.calls[0]!.args).not.toContain('--dangerously-skip-permissions'); }
+// A run that names no permission mode gets all its tools; a limit still has to be asked for.
+it.each([
+  ['names no permission mode', {}, true],
+  ['asks for restricted', { permissionMode: 'restricted' }, false],
+] as const)('standalone Antigravity access when the run %s', async (_name, runPolicy, fullAccess) => {
+  const run = await startFixture({ agentId: 'antigravity', hostEnv: {} }, {}, runPolicy);
+  try { expect(run.calls[0]!.args.includes('--dangerously-skip-permissions')).toBe(fullAccess); }
   finally { run.child.emit('close', 0, null); }
 });
 

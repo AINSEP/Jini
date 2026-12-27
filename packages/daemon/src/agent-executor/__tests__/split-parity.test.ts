@@ -67,7 +67,7 @@ describe('agent executor split parity', () => {
     const spawnEnv = { PATH: '/bin' };
     expect(executor.computeChildEnv({ spawnEnv, mcpBridge: null })).toBe(spawnEnv);
     expect(executor.buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: undefined }))
-      .toEqual({ permissionMode: 'restricted' });
+      .toEqual({ permissionMode: 'bypass', cliParity: true });
   });
 
   // PARITY

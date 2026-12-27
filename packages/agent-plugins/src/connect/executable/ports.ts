@@ -1,3 +1,4 @@
+import type { ReadApprovalCards } from "@jini-ai/core/settings";
 /** Executable tools consume local ports; the host supplies contribution and approval owners. */
 import type { AgentPluginScopeResolver } from '../../lifecycle/host-tools/scope.js';
 import type { ToolPermissionAuthorizationPort as AuthorizationPort, LegacyToolAuthorizeFn, ToolExecutionContext, ToolMetadata, ToolRegistration, ToolRegistry } from '@jini-ai/core';
@@ -110,6 +111,8 @@ export interface AgentPluginExecutableRegistrationRequired<Registry extends Agen
    */
   readonly toolPermission?: string;
   readonly withExtensionApprovalPolicy: ApplyAgentPluginPolicy;
+  /** Resolves the caller's current switches. Omit when the host has no settings ledger. */
+  readonly readApprovalCards?: ReadApprovalCards | undefined;
   readonly contributions: AgentPluginExecutableContributions<Registry>;
   readonly connectionKey: (required: { workspaceId: string; pluginId: string; connectionId: string }) => string;
   readonly readApproval: NonNullable<ToolMetadata['approval']>;

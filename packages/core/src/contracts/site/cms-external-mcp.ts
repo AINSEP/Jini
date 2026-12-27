@@ -151,16 +151,10 @@ export interface AdminExternalMcpServerInput {
   url?: string;
   args: string;
   cwd?: string;
-  allowedToolNames: string;
-  /**
-   * Raw operator input, comma-separated remote tool names separately authorized to write. Same
-   * "resent in full on every save" convention as {@link allowedToolNames} — NOT tri-state like
-   * {@link env}, since the tab always has the current list in the clear and can always resend it.
-   * The server rejects a save (`ExternalMcpValidationError(field: "writeAllowedToolNames")`) if this
-   * names a tool absent from {@link allowedToolNames} — mirrors
-   * the host's external-MCP store's C-006 subset check.
-   */
-  writeAllowedToolNames: string;
+  /** Omit both lists on creation to allow all tools. An omitted list on an edit keeps its saved value. */
+  allowedToolNames?: string;
+  /** Write grants must be a subset of allowed tools. Send an empty string to clear a list. */
+  writeAllowedToolNames?: string;
   /** Omit to keep stored credentials; `""` to clear them. The distinction is load-bearing. */
   env?: string;
   /** Absent keeps an existing row's auth mode; otherwise one of `none` | `static_env` | `oauth`. */

@@ -59,12 +59,12 @@ function StructuredSlidePreview({ ui, useSlideAssetHook = useSlideAsset, bridge,
   </div>;
 }
 
-export function SlidePreview({ ui, bridge, content, theme, deck, index = 0, previewOnly }: {
-  bridge: DecksBridge; content: SlideContent; theme: DeckTheme; deck?: SlideDeck; index?: number; previewOnly?: boolean | undefined;
+export function SlidePreview({ ui, bridge, content, theme, deck, index = 0, previewOnly, miniature }: {
+  bridge: DecksBridge; content: SlideContent; theme: DeckTheme; deck?: SlideDeck; index?: number; miniature?: boolean | undefined; previewOnly?: boolean | undefined;
 } & { ui: DocumentsUi }) {
   const slide = deck?.slides[index];
   if (deck && slide && (content.layout === 'html' || isHtmlDeck(deck))) {
-    return <div className="jini-office-slide-preview"><HtmlSlideFrame ui={ui} key={slide.id} bridge={bridge} deck={deck} index={index}
+    return <div className="jini-office-slide-preview"><HtmlSlideFrame ui={ui} key={slide.id} bridge={bridge} deck={deck} index={index} miniature={miniature ?? false}
       draft={content === slide.content ? undefined : content} /></div>;
   }
   return <StructuredSlidePreview ui={ui} bridge={bridge} content={content} theme={theme} previewOnly={previewOnly} />;

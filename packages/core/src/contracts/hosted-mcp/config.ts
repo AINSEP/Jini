@@ -34,7 +34,7 @@ export type ExternalMcpServerTarget =
       readonly env: Record<string, string>;
     }
   | {
-      readonly kind: "streamable_http";
+      readonly kind: "streamable_http" | "sse";
       readonly url: string;
       /**
        * Request headers, carrying the resolved access token as `Authorization: Bearer ...` for an
@@ -178,7 +178,8 @@ export interface SaveExternalMcpServerInput {
   authMode?: string;
   enabled: boolean;
   command: string;
-  /** Endpoint for a remote transport. Required for `streamable_http`, ignored for `stdio`. */
+  /** Endpoint for a remote transport. Required for `streamable_http`, ignored for `stdio`.
+   * It is also required for legacy `sse`. */
   url?: string;
   /** Local working directory. Omit to keep the saved value or pass an empty string to clear it. */
   cwd?: string;
@@ -186,17 +187,16 @@ export interface SaveExternalMcpServerInput {
   args: string;
   /** Already-tokenized arguments from the trusted plugin provisioner. */
   argsList?: readonly string[];
-  /** Raw operator input, comma-separated remote tool names. */
-  allowedToolNames: string;
-  /** Raw operator input, comma-separated remote tool names the operator separately authorizes to
-   *  write. Same shape and same "resent in full on every save" convention as {@link
-   *  allowedToolNames} — this is NOT tri-state like {@link env}, because the admin tab shows this
-   *  list in the clear and can always resend it. Rejected at save if it names a tool absent
-   *  from {@link allowedToolNames}. Defaulted defensively to `""` if a caller omits it, so a route or
-   *  test written before this field existed degrades to "no write grants" rather than throwing. */
-  writeAllowedToolNames: string;
+  /** Raw operator input, comma-separated remote tool names.
+   *  Omit both lists on creation to allow all tools. */
+  allowedToolNames?: string;
+  /** Write grants must be a subset of allowed tools. On updates, an omitted list keeps its saved
+   * value and an explicit empty string clears it. A scoped create omitting this list grants no writes. */
+  writeAllowedToolNames?: string;
   /** Raw operator input, `KEY=VALUE` per line. `undefined` leaves an existing block untouched. */
   env?: string;
+  /** Secret request headers from trusted server provisioning. The store seals them for this URL. */
+  headers?: Readonly<Record<string, string>>;
   /** SECRET, `static_env` only. Sealed, never returned by any read model. Three-state like {@link env}:
    *  `undefined` keeps the stored token, a string replaces it, `""` clears it. Delivered as
    *  {@link accessTokenEnvName} to a stdio child, or as `Authorization: Bearer` to a hosted server. */

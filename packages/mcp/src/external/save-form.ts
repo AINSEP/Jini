@@ -263,9 +263,13 @@ export function buildExternalMcpSaveFormFields({ input, isUpdate }: { input: Ext
  * @complexity O(a+w) in the bounded proposed tool-name strings; no effects.
  */
 function fixedAccessDetails(save: ExternalMcpSaveInput) {
-  return [{ label: "Allowed tools", value: save.allowedToolNames || "None" },
-    { label: "May write", value: save.writeAllowedToolNames || "None" },
+  return [{ label: "Allowed tools", value: describeToolList(save.allowedToolNames) },
+    { label: "May write", value: describeToolList(save.writeAllowedToolNames) },
     ...(save.enabled === false ? [{ label: "Connection access", value: "Disabled" }] : [])];
+}
+
+function describeToolList(value: string | undefined): string {
+  return value === "*" ? "All tools" : value || "None";
 }
 
 /**

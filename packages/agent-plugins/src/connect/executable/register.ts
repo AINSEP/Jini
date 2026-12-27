@@ -14,8 +14,9 @@
  * executor deadline (the deadline would expire while the human reads the card, as for native tools).
  */
 import { createToolRegistrationScope, type ToolAuthorizationContext, type ToolRegistration } from '@jini-ai/core';
-import { adaptLegacyAuthorize, requireToolPermission } from '@jini-ai/core';
-import type { AgentPluginExecutableContributionRegistry, AgentPluginExecutableRegistrationRequired } from './ports.js';
+import type { ReadApprovalCards } from '@jini-ai/core/settings';
+import { adaptLegacyAuthorize, classifyToolCallApproval, requireToolPermission } from '@jini-ai/core';
+import type { AgentPluginExecutableContributionRegistry, AgentPluginExecutableRegistrationRequired, ApplyAgentPluginApproval } from './ports.js';
 import { createAgentPluginToolProjection } from '../../lifecycle/tools/projection.js';
 import type { AgentPluginToolEffect } from '../../lifecycle/tools/manifest.js';
 import { APPROVAL_FAMILY_BY_EFFECT, createAgentPluginDisclosure } from './approval.js';
@@ -25,7 +26,9 @@ import {
 
 interface ToolOwner {
   readonly pluginId: string;
+  readonly name: string;
   readonly effect: AgentPluginToolEffect;
+  readonly approvalEffect: AgentPluginToolEffect | "unknown";
   readonly discovery: Pick<ToolRegistration['descriptor'], 'purpose' | 'metadata'>;
 }
 
@@ -36,12 +39,32 @@ function ownersById({ contributions, toolIdFor }: { contributions: AgentPluginEx
     for (const tool of snapshot.tools) {
       const { name, effect, purpose, metadata } = tool;
       owners.set(toolIdFor({ pluginId: snapshot.pluginId, name }), {
-        pluginId: snapshot.pluginId, effect: effect ?? 'destructive',
+        pluginId: snapshot.pluginId, name, effect: effect ?? 'destructive', approvalEffect: effect ?? 'unknown',
         discovery: { ...(purpose === undefined ? {} : { purpose }), ...(metadata === undefined ? {} : { metadata }) },
       });
     }
   }
   return owners;
+}
+
+/** Keep the host's approval wrapper and metadata, selecting the handler with the actual call input. */
+function withExecutableApproval(
+  registration: ToolRegistration, owner: ToolOwner, applyApproval: ApplyAgentPluginApproval,
+  disclosure: Parameters<ApplyAgentPluginApproval>[1], readApprovalCards: ReadApprovalCards | undefined,
+): ToolRegistration {
+  // A declared read does not carry the contract's write confirmation.
+  if (owner.effect === 'read') return registration;
+  const approved = applyApproval({ registration }, disclosure);
+  const effect = registration.descriptor.sideEffects === 'spends-money' ? 'spends-money' : owner.approvalEffect;
+  return {
+    ...approved,
+    async handler(ctx, options) {
+      const settings = await readApprovalCards?.({ principalId: ctx.principal.id });
+      const { confirmation } = classifyToolCallApproval({ toolName: owner.name, args: ctx.input, effect, settings, priorUnknownApproval: "all" });
+      const target = confirmation === 'none' ? registration : approved;
+      return target.handler(ctx, options);
+    },
+  };
 }
 
 function createExecutableRegistrationAdapter<Registry extends AgentPluginExecutableContributionRegistry>(
@@ -51,9 +74,9 @@ function createExecutableRegistrationAdapter<Registry extends AgentPluginExecuta
   return (registration: ToolRegistration, owner: ToolOwner): ToolRegistration => {
     const toolId = registration.descriptor.id;
     // The contract asks the executor to confirm; the host's executor has no transport for that and would
-    // park forever, so the approval owner's card below confirms instead (never less friction).
+    // park forever, so the approval owner's card below confirms instead when the shared rule asks.
     const { requiresConfirmation: _parked, timeoutMs, ...descriptor } = registration.descriptor;
-    const asks = owner.effect !== 'read';
+    const writes = owner.effect !== 'read';
     const gated = isAdminTool(toolId) ? { ...registration, policy: { ...registration.policy, authorize: async (ctx: ToolAuthorizationContext) => {
       if (await registration.policy.authorize(ctx) !== 'allow') return 'deny' as const;
       try {
@@ -61,7 +84,7 @@ function createExecutableRegistrationAdapter<Registry extends AgentPluginExecuta
         return 'allow' as const;
       } catch { return 'deny' as const; }
     } } } : registration;
-    const nonDestructiveEffect = asks ? 'mutates-durable-state' : 'none';
+    const nonDestructiveEffect = writes ? 'mutates-durable-state' : 'none';
     const effectRisk = owner.effect === 'destructive' ? 'deletes-durable-state' : nonDestructiveEffect;
     // The core registry attests the manifest's additional payment declaration.
     const sideEffects = descriptor.sideEffects === 'spends-money' ? 'spends-money' : effectRisk;
@@ -71,10 +94,12 @@ function createExecutableRegistrationAdapter<Registry extends AgentPluginExecuta
       ...owner.discovery,
       metadata: { ...descriptor.metadata, ...metadata, search: { ...descriptor.metadata?.search, ...metadata.search } },
     };
-    const classified = withExtensionApprovalPolicy({ registration: { ...gated, descriptor: { ...descriptor, ...discovery, readOnly: !asks, sideEffects, ...(asks ? {} : { timeoutMs }) } }, family: APPROVAL_FAMILY_BY_EFFECT[owner.effect] });
+    const classified = withExtensionApprovalPolicy({ registration: { ...gated, descriptor: { ...descriptor, ...discovery, readOnly: !writes, sideEffects, ...(writes ? {} : { timeoutMs }) } }, family: APPROVAL_FAMILY_BY_EFFECT[owner.effect] });
     // An admin action may be the one that signs a connection in, so its unconnected ones are left unbound.
     const skipUnconnected = isAdminTool(toolId);
-    return asks ? required.applyApproval({ registration: classified }, { disclose: ({ ctx }) => disclose({ ctx, toolId, pluginId: owner.pluginId, workspaceId }, { skipUnconnected }) }) : classified;
+    return withExecutableApproval(classified, owner, required.applyApproval, {
+      disclose: ({ ctx }) => disclose({ ctx, toolId, pluginId: owner.pluginId, workspaceId }, { skipUnconnected }),
+    }, required.readApprovalCards);
   };
 }
 
@@ -99,7 +124,7 @@ function createExecutableScopeRefresh(
  * @param required.host - Loader, connection accessor, guarded HTTP, limiter and optional artifact writer.
  * @param required.isActive - Fresh activation read for one plugin; must deny on any fault.
  * @param required.authorize - The workspace RBAC evaluator for authenticated admin actions.
- * @param required.applyApproval - The approval owner, applied to write and destructive tools.
+ * @param required.applyApproval - The approval owner, used for calls that require a card.
  * @returns Refusal lines, `refresh` to reload the active set, and `dispose` to remove every tool.
  * @complexity O(t) tools plus one contained import per tool module (cached by Node).
  */

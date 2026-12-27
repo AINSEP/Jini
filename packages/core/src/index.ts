@@ -110,6 +110,7 @@ export * from './naming.js';
 export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition, ToolSpendQuote, ToolSpendRequest, ToolSpendDecision, ToolSpendApproval, ToolSpendGate, ToolSpendAuthorization, ToolActionCall, ToolActionGate } from './agent-tools.js';
 export { checkToolDescription, defineTool } from './tool-description.js';
 export { arg } from './tool-arguments.js';
+export { classifyToolCallApproval } from './tool-call-approval.js';
 
 export * from "./registration-kit.js";
 export {

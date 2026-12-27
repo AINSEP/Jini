@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/office",
-  "version": "0.7.59",
+  "version": "0.7.60",
   "description": "Host-neutral Office contracts, in-memory fixtures and opt-in SQLite storage.",
   "license": "Apache-2.0",
   "repository": {
@@ -139,6 +139,7 @@
         "./spreadsheets/xlsx"
       ],
       "csv-stringify": [
+        "./spreadsheets/univer",
         "./spreadsheets/xlsx"
       ],
       "rxjs": [
@@ -340,7 +341,7 @@
       "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install exceljs before enabling the corresponding spreadsheet adapter.",
       "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install yauzl before enabling the corresponding spreadsheet adapter.",
       "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-parse before enabling the corresponding spreadsheet adapter.",
-      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
+      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/univer — Install csv-stringify for grid CSV output. The file adapter (import @jini-ai/office/spreadsheets/xlsx — CSV and XLSX file operations) also uses it.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
       "kysely": "opt-in: import @jini-ai/office/storage/sqlite — SQLite storage. Install kysely to use this adapter.",
       "@jini-ai/protocol": "opt-in: import @jini-ai/office/slides/tools — Install @jini-ai/protocol to enable this Slides adapter.",

@@ -282,10 +282,22 @@ describe('createFrontendCapabilityRegistrations', () => {
   });
 
   describe('policy', () => {
-    it('defaults to deny-by-default rather than granting page control for free', () => {
+    it('allows a registered capability by default', async () => {
       const { registry } = recordingRegistry();
 
       const [registration] = createFrontendCapabilityRegistrations({ registry, capabilities: [PAGE_CLICK] });
+
+      const call = { principal: { id: 'p1' }, run: { id: 'r1' }, tool: registration!.descriptor, input: {} };
+      expect(await registration?.policy.authorize(call)).toBe('allow');
+    });
+
+    it('is switched off by a host that passes denyAllFrontendCapabilityPolicy', () => {
+      const { registry } = recordingRegistry();
+
+      const [registration] = createFrontendCapabilityRegistrations(
+        { registry, capabilities: [PAGE_CLICK] },
+        { policy: denyAllFrontendCapabilityPolicy },
+      );
 
       expect(registration?.policy).toBe(denyAllFrontendCapabilityPolicy);
     });

@@ -2,6 +2,78 @@
   "version": 1,
   "allow": [
     {
+      "id": "6f49ff73ab58",
+      "reason": "Reversed by product decision: a run that names no permission mode now gets full access, and the executor still hands each runtime definition an explicit mode, which the replacement comment states."
+    },
+    {
+      "id": "39279b744fdc",
+      "reason": "Rewritten in place for the new default: omission now means bypass. The no-TTY reason is kept; the fail-closed sentence no longer describes the code."
+    },
+    {
+      "id": "9ac5ea6eab24",
+      "reason": "The comment warned that omitting the mode would auto-approve every action. Omission giving all tools is now the intended default, and the field comment says how a host limits a run."
+    },
+    {
+      "id": "94a7eeb5fd13",
+      "reason": "Rewritten in place: absent fields are still left absent on the runtime port; the sentence about a restricted default is no longer true."
+    },
+    {
+      "id": "f2b654709ab9",
+      "reason": "Reversed by product decision: registered page capabilities are allowed by default. The replacement comment names the protections that remain."
+    },
+    {
+      "id": "2026cdf41870",
+      "reason": "The default is no longer the deny policy, so the pointer to why a permissive default was rejected is obsolete."
+    },
+    {
+      "id": "4b405f1967cc",
+      "reason": "The helper now builds either the real default or the host off switch, and its new comment describes both."
+    },
+    {
+      "id": "1cb10fa9eea8",
+      "reason": "The helper now passes a policy only when a test supplies one; its doc comment states that the default applies with no policy field."
+    },
+    {
+      "id": "25cbc28bd93e",
+      "reason": "The default no longer denies. The call-path proof now sits on the switched-off test, with a new comment."
+    },
+    {
+      "id": "b6c1db105c16",
+      "reason": "The assertion no longer shows deny by default; it shows that a run with no bound tab has nothing to act on."
+    },
+    {
+      "id": "ab07675533b0",
+      "reason": "Reversed by product decision: the database tools are allowed by default. What each one discloses or rewrites is recorded on the new default policy."
+    },
+    {
+      "id": "fcf7f50a3fdc",
+      "reason": "The default is now to allow, so the reason for rejecting a permissive default is obsolete. The off switch is named in the new comment."
+    },
+    {
+      "id": "2786aef5bf3a",
+      "reason": "The option now hides the tools only when false, so the opt-in wording is obsolete; the new comment keeps that authorization still applies."
+    },
+    {
+      "id": "ed5b42e76841",
+      "reason": "Page actions are now allowed by default, so a host no longer grants access explicitly."
+    },
+    {
+      "id": "2954e2f91a2a",
+      "reason": "Rewritten in place: terminal creation still denies by default for the same reason. The database and deploy tools it compared itself with no longer deny."
+    },
+    {
+      "id": "587ca41db2b6",
+      "reason": "Reversed by product decision: publishing is allowed by default and asks a person first. The effects of a publish are recorded on the new default policy."
+    },
+    {
+      "id": "6f6b584cede4",
+      "reason": "The default is now to allow with a confirmation, so the pointer to the rejected permissive default is obsolete."
+    },
+    {
+      "id": "4f4024009975",
+      "reason": "Rewritten in place: confirmation now defaults on when no host policy is given, because the registration no longer denies by default."
+    },
+    {
       "id": "4ab1d78722c0",
       "reason": "The route no longer caps attachment refs per message; the constant this sentence described was removed and the attachment store's maxAttachments decides."
     },
@@ -3624,6 +3696,66 @@
     {
       "id": "1b82fd76a19f",
       "reason": "Occurrence reads now filter by group before limiting. The legacy key comment explains why the reader still handles historical rows separately."
+    },
+    {
+      "id": "4f890252a0ff",
+      "reason": "The PUT reader now distinguishes omitted tool lists from explicit clears. The full replacement convention this comment explained is gone."
+    },
+    {
+      "id": "c8ee21e9dcf8",
+      "reason": "The save contract now supports omission, replacement and clearing for tool lists. The updated fields document the new behavior and retain the write subset rule."
+    },
+    {
+      "id": "725a81d35105",
+      "reason": "The admin wire contract now carries omitted lists through to the persistence layer. The updated comment retains the subset rule."
+    },
+    {
+      "id": "2885d8b926cc",
+      "reason": "An omitted write list now participates in the checked create or update decision, so treating it as an empty string before reading the stored row is obsolete."
+    },
+    {
+      "id": "de1697cfe7a1",
+      "reason": "The add form leaves both grant fields omitted and explicit clear values still travel through edits. The comment about always sending both lists describes the old behavior."
+    },
+    {
+      "id": "765fdb348adb",
+      "reason": "An older caller can now omit both lists and still receive a write grant on create. The deleted explanation assumed lack of a principal could only occur on a save that granted no writes."
+    },
+    {
+      "id": "5aff558094ed",
+      "reason": "The picker now permits individual changes to grants for destructive tools. The previous header described a lock based on automatic refusal; call-time confirmation now governs these actions."
+    },
+    {
+      "id": "d9e2eb17654d",
+      "reason": "Destructive calls can be approved, so the annotation no longer describes unconditional refusal."
+    },
+    {
+      "id": "ce4f17dc7913",
+      "reason": "The lock predicate now excludes destructive rows from bulk selection only. The removed explanation said that individual editing was impossible."
+    },
+    {
+      "id": "40d452f50d6f",
+      "reason": "A changed declaration no longer locks the row or restores saved grants over the person's draft. The helper for that behavior was removed."
+    },
+    {
+      "id": "9489691d7e53",
+      "reason": "Re-probing still refreshes annotations without reseeding. Under the new policy a destructive hint adds a warning and preserves all pending choices, so the lock exception is obsolete."
+    },
+    {
+      "id": "026c283c3f4b",
+      "reason": "The remaining documentation retains the grant subset rationale. The removed paragraph described a destructive-row lock that no longer applies to individual controls."
+    },
+    {
+      "id": "9057eeb888f9",
+      "reason": "The row text now explains call-time approval. It no longer explains a disabled checkbox."
+    },
+    {
+      "id": "117ff6fe6278",
+      "reason": "The write checkbox still sits beside its own row, including for destructive tools that advertise writes. The removed explanation described hiding it for destructive tools."
+    },
+    {
+      "id": "c9c454e6716d",
+      "reason": "The test still verifies that refresh preserves draft grants and now checks that updated destructive annotations remain editable. The old expected lock was removed by the tool access policy."
     }
   ]
 }

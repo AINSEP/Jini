@@ -53,9 +53,8 @@ function makeOperations(overrides: Partial<DaemonDbOperations> = {}): DaemonDbOp
  * Builds a real ToolExecutor with the three DB tools registered.
  *
  * `useProductionDefaultPolicy: true` forwards no `policy` key at all into
- * `createDaemonDbToolRegistrations`, letting *its own* default
- * (`denyAllDaemonDbPolicy`) apply — this is what the auth-denial tests below
- * need to prove the real production default is wired end to end, not a test
+ * `createDaemonDbToolRegistrations`, letting *its own* default apply, so a
+ * test can prove the real production default is wired end to end, not a test
  * fixture's default. Otherwise falls back to an always-allow policy (or an
  * explicitly supplied one) for test convenience, since most tests here want
  * a working happy path and aren't exercising authorization at all.
@@ -96,17 +95,13 @@ function makeDeps(overrides: Partial<DaemonDbHttpDeps> & { operations?: DaemonDb
 }
 
 /**
- * Builds deps wired through the tools' REAL production default policy
- * (`denyAllDaemonDbPolicy` — no policy override at all, unlike `makeDeps`'s
- * convenience `{authorize: () => 'allow'}` default) so the auth-denial tests
- * below exercise the actual shipped default, not a test-only stand-in.
+ * Builds deps wired through a real `ToolExecutor` with either the tools' production default policy
+ * (no `policy` field at all) or the host's off switch.
  */
-function makeDenyByDefaultDeps(operations: DaemonDbOperations = makeOperations()): {
-  deps: DaemonDbHttpDeps;
-  operations: DaemonDbOperations;
-} {
+function makeRealPolicyDeps(policy?: ToolPolicy): { deps: DaemonDbHttpDeps; operations: DaemonDbOperations } {
+  const operations = makeOperations();
   const registry = createToolRegistry({});
-  const regs = createDaemonDbToolRegistrations({ operations }); // no `policy` field — real default applies
+  const regs = createDaemonDbToolRegistrations({ operations }, policy ? { policy } : {});
   registry.register(regs.inspect);
   registry.register(regs.verify);
   registry.register(regs.vacuum);
@@ -125,18 +120,19 @@ function fakeExecutorResolving(result: Awaited<ReturnType<ToolExecutor['execute'
 }
 
 describe('createDaemonDbToolRegistrations', () => {
-  it('marks every registration host-only unless explicitly opted into model exposure', () => {
+  it('shows every registration to the model unless the host opts out', () => {
     const operations = makeOperations();
     const defaults = createDaemonDbToolRegistrations({ operations });
-    const optedIn = createDaemonDbToolRegistrations({ operations }, { exposeToModel: true });
+    const shown = createDaemonDbToolRegistrations({ operations }, { exposeToModel: true });
+    const hidden = createDaemonDbToolRegistrations({ operations }, { exposeToModel: false });
     for (const key of ['inspect', 'verify', 'vacuum'] as const) {
-      expect(defaults[key].descriptor.metadata?.callerScope).toBe('host-only');
-      expect(optedIn[key].descriptor.metadata?.callerScope).toBeUndefined();
-      expect(optedIn[key].policy).toBe(denyAllDaemonDbPolicy);
+      expect(defaults[key].descriptor.metadata?.callerScope).toBeUndefined();
+      expect(shown[key].descriptor.metadata?.callerScope).toBeUndefined();
+      expect(hidden[key].descriptor.metadata?.callerScope).toBe('host-only');
     }
   });
 
-  it('honors optional policy and descriptor settings together, retaining deny by default', () => {
+  it('honors optional policy and descriptor settings together', () => {
     const operations = makeOperations();
     const policy: ToolPolicy = { authorize: () => 'allow' };
     const configured = createDaemonDbToolRegistrations({ operations }, { policy, requiresConfirmation: true, timeoutMs: 1234 });
@@ -145,16 +141,16 @@ describe('createDaemonDbToolRegistrations', () => {
       expect(configured[key].policy).toBe(policy);
       expect(configured[key].descriptor.requiresConfirmation).toBe(true);
       expect(configured[key].descriptor.timeoutMs).toBe(1234);
-      expect(defaults[key].policy).toBe(denyAllDaemonDbPolicy);
+      expect(defaults[key].policy).not.toBe(policy);
     }
   });
 
   // REGRESSION: fails if options are merged from argument one.
   it('pins required operations and ignores runtime options injected into argument one', () => {
     const operations = makeOperations();
-    const policy: ToolPolicy = { authorize: () => 'allow' };
+    const policy: ToolPolicy = { authorize: () => 'deny' };
     const required = { operations, policy };
-    expect(createDaemonDbToolRegistrations({ ...required }).inspect.policy).toBe(denyAllDaemonDbPolicy);
+    expect(createDaemonDbToolRegistrations({ ...required }).inspect.policy).not.toBe(policy);
     expect(createDaemonDbToolRegistrations({ ...required }, { policy }).inspect.policy).toBe(policy);
   });
   it('registers exactly the three documented tool ids', () => {
@@ -164,11 +160,12 @@ describe('createDaemonDbToolRegistrations', () => {
     expect(regs.vacuum.descriptor.id).toBe(DB_VACUUM_TOOL_ID);
   });
 
-  it('defaults every tool to denyAllDaemonDbPolicy', () => {
+  it('allows every tool by default', async () => {
     const regs = createDaemonDbToolRegistrations({ operations: makeOperations() });
-    expect(regs.inspect.policy).toBe(denyAllDaemonDbPolicy);
-    expect(regs.verify.policy).toBe(denyAllDaemonDbPolicy);
-    expect(regs.vacuum.policy).toBe(denyAllDaemonDbPolicy);
+    for (const key of ['inspect', 'verify', 'vacuum'] as const) {
+      const call = { principal, run: { id: 'r1' }, tool: regs[key].descriptor, input: undefined };
+      expect(await regs[key].policy.authorize(call)).toBe('allow');
+    }
   });
 
   it('denyAllDaemonDbPolicy denies regardless of principal', () => {
@@ -229,13 +226,17 @@ describe('daemonDbInspectRoute', () => {
     expect(operations.inspect).toHaveBeenCalledTimes(1);
   });
 
-  it('auth-denial: the ToolExecutor gate denies by default, the underlying operation is never invoked, and the route returns 403', async () => {
-    // This is the load-bearing proof that the gate is actually in the call path, not
-    // bypassable: `makeDenyByDefaultDeps` wires the tools' REAL production default policy
-    // (`denyAllDaemonDbPolicy` — no policy override at all) through a REAL ToolExecutor/
-    // ToolRegistry (no route-level mock), and asserts the injected operation itself was never
-    // called.
-    const { deps, operations } = makeDenyByDefaultDeps();
+  it('default: the call reaches the operation through the real ToolExecutor', async () => {
+    const { deps, operations } = makeRealPolicyDeps();
+    const result = await daemonDbInspectRoute.handle({ input: undefined, deps });
+    expect(result.ok).toBe(true);
+    expect(operations.inspect).toHaveBeenCalledTimes(1);
+  });
+
+  it('auth-denial: a host that switches the tools off gets a 403, and the operation is never invoked', async () => {
+    // The load-bearing proof that the gate is in the call path: a REAL ToolExecutor/ToolRegistry
+    // (no route-level mock), asserting the injected operation itself was never called.
+    const { deps, operations } = makeRealPolicyDeps(denyAllDaemonDbPolicy);
     const result = await daemonDbInspectRoute.handle({ input: undefined, deps });
     expect(result).toEqual({
       ok: false,
@@ -368,8 +369,8 @@ describe('daemonDbVerifyRoute.handle', () => {
     expect(operations.verify).toHaveBeenCalledWith({ quick: true });
   });
 
-  it('auth-denial: denies by default and never calls verify()', async () => {
-    const { deps, operations } = makeDeps({ policy: undefined });
+  it('auth-denial: never calls verify() when the host switches the tools off', async () => {
+    const { deps, operations } = makeDeps({ policy: denyAllDaemonDbPolicy });
     const result = await daemonDbVerifyRoute.handle({ input: { quick: false }, deps });
     expect(result.ok).toBe(false);
     expect(operations.verify).not.toHaveBeenCalled();
@@ -384,8 +385,8 @@ describe('daemonDbVacuumRoute.handle', () => {
     expect(operations.vacuum).toHaveBeenCalledTimes(1);
   });
 
-  it('auth-denial: denies by default and never calls vacuum() — proves VACUUM cannot run unauthorized', async () => {
-    const { deps, operations } = makeDeps({ policy: undefined });
+  it('auth-denial: never calls vacuum() when the host switches the tools off', async () => {
+    const { deps, operations } = makeDeps({ policy: denyAllDaemonDbPolicy });
     const result = await daemonDbVacuumRoute.handle({ input: undefined, deps });
     expect(result.ok).toBe(false);
     expect(operations.vacuum).not.toHaveBeenCalled();
@@ -436,8 +437,8 @@ describe('daemonDbRoutes', () => {
     expect(operations.verify).not.toHaveBeenCalled();
   });
 
-  it('the production deny-by-default policy blocks a request with 403 TOOL_OPERATION_DENIED, never reaching the operation', async () => {
-    const { deps, operations } = makeDenyByDefaultDeps();
+  it('denyAllDaemonDbPolicy blocks a request with 403 TOOL_OPERATION_DENIED, never reaching the operation', async () => {
+    const { deps, operations } = makeRealPolicyDeps(denyAllDaemonDbPolicy);
     const res = await serve({ deps })(call('/api/daemon/db'));
     expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([403, 'TOOL_OPERATION_DENIED']);
     expect(operations.inspect).not.toHaveBeenCalled();

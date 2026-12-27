@@ -52,7 +52,7 @@ function deferred<T>() {
 
 afterEach(cleanup);
 
-it("keeps filtered selection local, refuses destructive tools, and saves both permission lists", async () => {
+it("keeps filtered selection local, warns about destructive calls, and saves both permission lists", async () => {
   const user = userEvent.setup();
   const tools = [
     tool("lookup", { description: "Browse records" }),
@@ -72,11 +72,11 @@ it("keeps filtered selection local, refuses destructive tools, and saves both pe
   const dialog = within(screen.getByRole("dialog", { name: "Atlas" }));
   expect(dialog.getByRole("button", { name: "Close" })).toHaveFocus();
   expect(dialog.getByText(/This connection is switched off/)).toBeVisible();
-  expect(await dialog.findByRole("checkbox", { name: "erase" })).toBeDisabled();
+  expect(await dialog.findByRole("checkbox", { name: "erase" })).toBeEnabled();
   expect(dialog.getByText("Destructive")).toHaveAttribute("data-tone", "danger");
   expect(dialog.getByText("The server does not say what this tool does.")).toHaveAttribute("data-tone", "warning");
   expect(dialog.getByText("This server does not offer a tool by that name.")).toBeVisible();
-  expect(dialog.getByText("The server marks this tool as destructive. Harbor does not enable destructive external tools.")).toBeVisible();
+  expect(dialog.getByText("Destructive calls require approval.")).toBeVisible();
   expect(dialog.getByText("Change a record")).toBeVisible();
   expect(dialog.queryByText(/provided by/)).toBeNull();
   expect(dialog.getByRole("checkbox", { name: "revise" })).toHaveAttribute("data-agent-element", "mcp-atlas-tools-revise");
@@ -98,7 +98,7 @@ it("keeps filtered selection local, refuses destructive tools, and saves both pe
   await user.click(dialog.getByRole("button", { name: "Select all" }));
   expect(dialog.getByRole("checkbox", { name: "revise" })).toBeChecked();
   expect(dialog.getByRole("checkbox", { name: "erase" })).not.toBeChecked();
-  const write = dialog.getByRole("checkbox", { name: "Allow changes" });
+  const write = within(dialog.getByRole("checkbox", { name: "revise" }).closest("li")!).getByRole("checkbox", { name: "Allow changes" });
   await user.click(write);
   expect(write).toBeChecked();
   await user.click(dialog.getByRole("button", { name: "Select none" }));

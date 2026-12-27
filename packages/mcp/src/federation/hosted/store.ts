@@ -38,7 +38,7 @@
  */
 import { ExternalMcpValidationError } from "./validation-error.js";
 import { assertExternalMcpPlainInput, commitExternalMcpSave } from "./store.save.js";
-import { assertWriteAllowlistSubset, parseAllowedToolNames, parseWriteAllowedToolNames, resolveWriteGrantAttribution, validateExternalMcpToolNames } from "./access.js";
+import { assertWriteAllowlistSubset, parseAllowedToolNames, parseWriteAllowedToolNames, readExternalMcpToolGrants, resolveWriteGrantAttribution, serializeExternalMcpGrants, validateExternalMcpToolNames } from "./access.js";
 import { ToolInputError } from "@jini-ai/core";
 import { nowIso } from "@jini-ai/core/primitives";
 import type { UUID } from "@jini-ai/core/primitives";
@@ -48,7 +48,7 @@ import { EXTERNAL_MCP_AUTH_MODES, resolveExternalMcpAuthMode } from "./auth.js";
 import { assertRemoteMcpUrlPolicy, assertSupportedExternalMcpTransport, assertValidExternalMcpServerId, parseArgs, resolveTransportTarget } from "./store-input.js";
 import { resolveOAuthFields } from "./store-oauth-fields.js";
 import type { ResolvedOAuthFields } from "./store-oauth-fields.js";
-import { resolveExternalMcpSealedEnv, resolveSavedCredentialColumns } from "./store-credentials.js";
+import { resolveExternalMcpSealedEnv, resolveSavedCredentialColumns, sealExternalMcpHeaders } from "./store-credentials.js";
 import { toView } from "./store-view.js";
 import type { Identity } from "./vault.js";
 
@@ -73,7 +73,7 @@ export async function applyExternalMcpAccess(
   const writeAllowedToolNames = validateExternalMcpToolNames({ names: access.writeAllowedToolNames, field: 'writeAllowedToolNames' });
   assertWriteAllowlistSubset(writeAllowedToolNames, allowedToolNames);
   const applied = await repo.updateAccessIfCurrent({ workspaceId, serverId, expected,
-    access: { enabled: access.enabled, allowedToolNames: JSON.stringify(allowedToolNames), writeAllowedToolNames: JSON.stringify(writeAllowedToolNames) },
+    access: { enabled: access.enabled, ...serializeExternalMcpGrants({ allowedToolNames, writeAllowedToolNames }) },
     principalId, nowIso: nowIso({ clock }) });
   if (!applied) throw new ToolInputError({ message: `The '${serverId}' connection or its access changed while awaiting approval. Nothing was changed by this approval. Request its access change again to review the current proposal.` });
 }
@@ -189,21 +189,31 @@ export async function saveExternalMcpServer(
   const transport = input.transport as ExternalMcpTransport;
   const { command, url } = resolveTransportTarget({ transport, input, ports: deps });
   const args = input.argsList === undefined ? parseArgs({ raw: input.args }) : [...input.argsList];
-  const allowedToolNames = parseAllowedToolNames({ raw: input.allowedToolNames });
-  // `?? ""` is a defensive fallback, not the documented contract (the type requires the field): a
-  // caller that predates this field reaches `undefined` here, and must degrade to "no write grants"
-  // rather than throw on `undefined.split`. See `SaveExternalMcpServerInput.writeAllowedToolNames`'s
-  // doc.
-  const writeAllowedToolNames = parseWriteAllowedToolNames({ raw: input.writeAllowedToolNames ?? "" });
-  assertWriteAllowlistSubset(writeAllowedToolNames, allowedToolNames);
-  const parsed: ParsedSaveTarget = { serverId, transport, command, url, args, allowedToolNames, writeAllowedToolNames };
+  const parsed: ParsedSaveTarget = { serverId, transport, command, url, args };
   const key = { workspaceId: input.workspaceId, serverId };
   const record = await commitExternalMcpSave({ repo: deps.repo, key, expectedVersion: input.expectedVersion, build: existing => buildSavedRecord(deps, input, parsed, existing) });
   return toView({ record, ports: deps }, { sealer: deps.sealer });
 }
 
 /** The target fields {@link saveExternalMcpServer} parses and validates before it reads the stored row. */
-type ParsedSaveTarget = { serverId: string; transport: ExternalMcpTransport; command: string | null; url: string | null; args: string[]; allowedToolNames: string[]; writeAllowedToolNames: string[] };
+type ParsedSaveTarget = { serverId: string; transport: ExternalMcpTransport; command: string | null; url: string | null; args: string[] };
+
+function resolveSavedToolGrants(input: SaveExternalMcpServerInput, existing: ExternalMcpServerRecord | null) {
+  const { allowedToolNames: allowed, writeAllowedToolNames: write } = input;
+  // Only the store's checked create branch supplies defaults. Federation configs stay default-deny.
+  const omitted = allowed === undefined && write === undefined;
+  if (omitted && existing) {
+    return { columns: { allowedToolNames: existing.allowedToolNames, writeAllowedToolNames: existing.writeAllowedToolNames },
+      writeAllowedToolNames: readExternalMcpToolGrants(existing).writeAllowedToolNames };
+  }
+  const defaults = existing ? readExternalMcpToolGrants(existing) : {
+    allowedToolNames: omitted ? ["*"] : [], writeAllowedToolNames: omitted ? ["*"] : [],
+  };
+  const allowedToolNames = allowed === undefined ? defaults.allowedToolNames : parseAllowedToolNames({ raw: allowed });
+  const writeAllowedToolNames = write === undefined ? defaults.writeAllowedToolNames : parseWriteAllowedToolNames({ raw: write });
+  assertWriteAllowlistSubset(writeAllowedToolNames, allowedToolNames);
+  return { columns: serializeExternalMcpGrants({ allowedToolNames, writeAllowedToolNames }), writeAllowedToolNames };
+}
 
 function resolveAuthModeForTarget({ input, existing, url, deps }: {
   input: SaveExternalMcpServerInput; existing: ExternalMcpServerRecord | null;
@@ -239,14 +249,27 @@ function savedCatalogListingId({ input, existing, url }: {
 
 /** Builds the row a save will write from the stored row it read (`null` for a create); re-run on the
  *  fresh row when a runtime write moved a credential between that read and the write (M4). */
+/** Write one credential envelope scoped to the declared transport and endpoint. */
+function sealTransportCredentials(
+  { deps, aadIdentity, url, input, existing }: { deps: HostedMcpStoreDeps; aadIdentity: Identity;
+    url: string | null; input: SaveExternalMcpServerInput; existing: ExternalMcpServerRecord | null },
+  _options = {},
+) {
+  // A dedicated payload keeps HTTP credentials out of the child-process environment.
+  return input.headers === undefined
+    ? resolveExternalMcpSealedEnv({ deps, identity: aadIdentity, rawEnv: input.env, existing })
+    : sealExternalMcpHeaders({ deps, identity: aadIdentity, url, headers: input.headers, env: input.env });
+}
+
 async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcpServerInput, parsed: ParsedSaveTarget, existing: ExternalMcpServerRecord | null): Promise<ExternalMcpServerRecord> {
-  const { serverId, transport, command, url, args, allowedToolNames, writeAllowedToolNames } = parsed;
+  const { serverId, transport, command, url, args } = parsed;
+  const { columns, writeAllowedToolNames } = resolveSavedToolGrants(input, existing);
   await assertUnderExternalMcpServerCap(deps, input.workspaceId, existing);
   const authMode = resolveAuthModeForTarget({ input, existing, url, deps });
   const oauthFields = resolveOAuthFields({ authMode, transport, input, existing, credential: deps.credential });
   const runtime = carryOAuthRuntimeState(authMode, oauthFields, existing);
   const aadIdentity: Identity = { workspaceId: input.workspaceId, serverId };
-  const { sealedEnv, envNames, aadVersion } = await resolveExternalMcpSealedEnv({ deps, identity: aadIdentity, rawEnv: input.env, existing });
+  const { sealedEnv, envNames, aadVersion } = await sealTransportCredentials({ deps, aadIdentity, url, input, existing });
   const { sealedOAuth, oauthAadVersion, oauthTokenEnvName } = await resolveSavedCredentialColumns({ deps, identity: aadIdentity, context: { authMode, transport, input, oauthFields, keepToken: runtime.keepToken, existing } });
   const now = nowIso({ clock: deps.clock });
   const writeGrantAttribution = resolveWriteGrantAttribution({ input, writeAllowedToolNames, existing, nowIso: now });
@@ -263,8 +286,7 @@ async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcp
     url,
     args: JSON.stringify(args),
     ...savedWorkingDirectory({ transport, cwd: input.cwd, existing }),
-    allowedToolNames: JSON.stringify(allowedToolNames),
-    writeAllowedToolNames: JSON.stringify(writeAllowedToolNames),
+    ...columns,
     writeGrantsUpdatedByPrincipalId: writeGrantAttribution.writeGrantsUpdatedByPrincipalId,
     writeGrantsUpdatedAt: writeGrantAttribution.writeGrantsUpdatedAt,
     envNames: JSON.stringify(envNames),

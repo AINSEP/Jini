@@ -110,7 +110,26 @@ describe("federatedCallConfirmationForAction truth table", () => {
     ["email_send", undefined, {}, "confirm"],
     ["post_message", undefined, {}, "confirm"],
     ["publish_newsletter", undefined, {}, "confirm"],
-    ["post_comment", undefined, {}, "none"],
+    ["post_comment", undefined, {}, "confirm"],
+    ["publish_post", undefined, {}, "confirm"],
+    ["publishPost", { readOnlyHint: true }, {}, "confirm"],
+    ["create_post_draft", undefined, {}, "none"],
+    ["get_post", undefined, {}, "none"],
+    ["pay_invoice", undefined, {}, "confirm"],
+    ["buy_item", undefined, {}, "confirm"],
+    ["charge_card", undefined, {}, "confirm"],
+    ["checkout", undefined, {}, "confirm"],
+    ["refund_order", undefined, {}, "confirm"],
+    ["transfer_funds", undefined, {}, "confirm"],
+    ["place_order", undefined, {}, "confirm"],
+    ["get_transfer_status", undefined, {}, "none"],
+    ["get_order", undefined, {}, "none"],
+    ["update_order", undefined, {}, "none"],
+    ["cancel_order", undefined, {}, "confirm-destructive"],
+    ["signIn", undefined, {}, "confirm"],
+    ["get_sign_in_status", undefined, {}, "none"],
+    ["update_permissions", undefined, {}, "confirm"],
+    ["update_preferences", undefined, {}, "none"],
     // hyphenated names tokenize like snake_case (Resend's MCP server names its tools this way)
     ["send-email", undefined, {}, "confirm"],
     ["send-broadcast", undefined, {}, "confirm"],
@@ -171,16 +190,20 @@ describe("federatedCallConfirmationForAction truth table", () => {
   }
 });
 
-describe("name-heuristic gaps (reported, not fixed)", () => {
-  test("a read-prefixed name hiding a permanent-removal verb runs without a card when the remote omits hints (reported, not fixed)", () => {
-    expect(federatedCallConfirmationForAction({ remoteName: "list_and_drop_tables", annotations: undefined, args: {} })).toBe("none");
+describe("deletion requires a card without a destructive hint", () => {
+  test.each(["list_and_drop_tables", "erase_bucket", "wipe_project", "cancel_order"])("%s is an explicit removal", remoteName => {
+    expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("confirm-destructive");
   });
 
-  test("removal verbs outside the vocabulary (erase, wipe) run without a card when the remote omits hints (reported, not fixed)", () => {
-    for (const remoteName of ["erase_bucket", "wipe_project"]) {
-      expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("none");
-    }
+  test.each(["list_erasers", "get_wipe_status", "describe_cancel_order"])("%s is a lookup", remoteName => {
+    expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("none");
   });
+});
+
+test("erase, wipe, and cancel require a destructive card without an annotation", () => {
+  for (const remoteName of ["erase_bucket", "wipe_project", "cancel_order"]) {
+    expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("confirm-destructive");
+  }
 });
 
 describe("SQL statement scan", () => {
@@ -464,4 +487,21 @@ describe("image carve-out", () => {
     const result = extractFederatedImageBlocks({ content: [image("aa")], maxResultBytes: 2 + one - 1 });
     expect(result.images).toEqual([]);
   });
+});
+
+test.each([
+  "buy_item", "pay_invoice", "purchase_item", "checkout_cart", "transfer_funds", "send_money", "subscribe_plan", "upgrade_plan",
+  "donate_funds", "bid_on_item", "rent_item", "withdraw_funds", "trade_assets", "swap_assets",
+  "generate_image", "generate_video", "generate_audio", "generate_voice", "generate_music",
+  "publish_article", "post_update", "comment_on_article", "share_article", "submit_form",
+  "send_file", "message_user", "email_user", "dm_user",
+])("%s identifies a protected outside call without a hint", remoteName => {
+  expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("confirm");
+});
+
+test.each([
+  "get_subscription", "list_emails", "generate_report", "repayment_schedule", "update_email_draft",
+  "get_send_message_history", "sender_email_address", "get_upgrade_quote", "get_generate_video_status",
+])("%s does not identify an outgoing or paid action", remoteName => {
+  expect(federatedCallConfirmationForAction({ remoteName, annotations: undefined, args: {} })).toBe("none");
 });

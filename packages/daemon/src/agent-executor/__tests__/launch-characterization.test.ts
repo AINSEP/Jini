@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAgentRuntimeState } from '@jini-ai/agent-runtime';
-import { buildAgentBuildArgsOptions, resolveSystemPromptOverlayDelivery } from '../launch-arguments.js';
+import { buildAgentBuildArgsOptions, resolveSystemPromptOverlayDelivery, defaultPermissionMode, grantsCliParity } from '../launch-arguments.js';
 import { computeRuntimeContext } from '../launch-configuration.js';
 
 describe('launch characterization before W5 extraction', () => {
@@ -31,6 +31,20 @@ describe('launch characterization before W5 extraction', () => {
     const { cliParity: _cliParity, ...forwarded } = input;
     const expected = policy.permissionMode === 'bypass' && policy.nativeToolAccess && policy.cliParity;
     expect(buildAgentBuildArgsOptions({ input, systemPromptOverlay: '' })).toEqual({ ...forwarded, ...(expected ? { cliParity: true } : {}), systemPromptOverlay: '' });
+  });
+
+  it.each([
+    { input: {}, mode: 'bypass', parity: true },
+    { input: { agentBehavior: { allowBuiltInTools: false } }, mode: 'restricted', parity: false },
+    { input: { agentBehavior: { allowBuiltInTools: true } }, mode: 'bypass', parity: true },
+    { input: { nativeToolAccess: false }, mode: 'restricted', parity: false },
+    { input: { disableNativeBuiltins: true }, mode: 'restricted', parity: false },
+    { input: { permissionMode: 'restricted' as const }, mode: 'restricted', parity: false },
+    { input: { cliParity: false }, mode: 'bypass', parity: false },
+  ])('gives full access only when nothing turned it off: %j', ({ input, mode, parity }) => {
+    const permissionMode = defaultPermissionMode(input);
+    expect(permissionMode).toBe(mode);
+    expect(grantsCliParity({ ...input, permissionMode })).toBe(parity);
   });
 
   it('rejects an invalid permission mode before returning options', () => {
