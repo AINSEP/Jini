@@ -11,6 +11,7 @@ import { createLocalTestOrigin } from './fixtures/local-origin.js';
 import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 import { createToolExecutor } from '../../tool-executor.js';
 import { createFrontendControl as createControl } from '../frontend-control.js';
+import { denyAllFrontendCapabilityPolicy } from '../../frontend-capability-tools.js';
 
 /** The host's timer: nothing in these tests waits for a session TTL, so a timer that never fires is the honest fake. */
 const NO_TIMER = (): { cancel(): void } => ({ cancel: () => undefined });
@@ -119,7 +120,7 @@ describe('createFrontendControl', () => {
       const control = createFrontendControl({ capabilities: [PAGE_CLICK, PAGE_FILL], resolveBindToken: () => undefined });
 
       expect(control.toolRegistrations.map((r) => r.descriptor.id)).toEqual(['page.click', 'page.fill', 'page.batch']);
-      // Deny-by-default survives the facade: a host grants access by supplying a policy.
+      // With no live bound tab there is nothing to act on, whatever the policy says.
       expect(control.toolRegistrations[0]?.policy.authorize({} as never)).toBe('deny');
     });
 
@@ -325,6 +326,22 @@ describe('createFrontendControl', () => {
       surface.close();
       await vi.waitFor(() => expect(authorize('page.click')).toBe('deny'));
       expect(available('page.batch')).toBe(false);
+    });
+
+    it.each([
+      ['no host policy', {}, 'allow'],
+      ['a host that switches page actions off', { policy: denyAllFrontendCapabilityPolicy }, 'deny'],
+    ] as const)('with %s, a bound tab\'s own action gets the expected decision', async (_name, options, decision) => {
+      const control = createFrontendControl({
+        capabilities: [PAGE_CLICK], resolveBindToken: ({ request }) => request.contextRef,
+      }, options);
+      const base = await listen(control);
+      const surface = await attachSurface(base, 'page.click');
+      control.bindOnStarted(startContext('run-1', surface.bindToken));
+      const registration = control.toolRegistrations[0]!;
+
+      expect(await registration.policy.authorize({ run: { id: 'run-1' }, tool: registration.descriptor, principal: { id: 'owner' }, input: {} })).toBe(decision);
+      surface.close();
     });
 
     it('says why a page action was refused instead of a bare policy denial', async () => {

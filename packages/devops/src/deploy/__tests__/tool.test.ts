@@ -118,17 +118,27 @@ describe('createRoleGatedDeployPublishPolicy', () => {
 });
 
 describe('createDeployPublishToolRegistration', () => {
-  it('registers under DEPLOY_PUBLISH_TOOL_ID with a description and no requiresConfirmation/timeoutMs by default', () => {
+  it('registers under DEPLOY_PUBLISH_TOOL_ID with a description, a confirmation and no timeoutMs by default', () => {
     const registration = createDeployPublishToolRegistration({ targets: [] });
     expect(registration.descriptor.id).toBe(DEPLOY_PUBLISH_TOOL_ID);
     expect(registration.descriptor.description).toBeTruthy();
-    expect('requiresConfirmation' in registration.descriptor).toBe(false);
+    expect(registration.descriptor.requiresConfirmation).toBe(true);
     expect('timeoutMs' in registration.descriptor).toBe(false);
   });
 
-  it('defaults to denyAllDeployPublishPolicy when no policy option is supplied', () => {
+  it('allows the call by default, with the confirmation left to the person', async () => {
     const registration = createDeployPublishToolRegistration({ targets: [] });
-    expect(registration.policy).toBe(denyAllDeployPublishPolicy);
+    expect(await registration.policy.authorize({ principal: { id: 'someone' } } as never)).toBe('allow');
+  });
+
+  it('leaves confirmation to the host when it supplies its own policy', () => {
+    const registration = createDeployPublishToolRegistration({ targets: [] }, { policy: { authorize: () => 'allow' } });
+    expect('requiresConfirmation' in registration.descriptor).toBe(false);
+  });
+
+  it('lets a host drop the confirmation explicitly', () => {
+    const registration = createDeployPublishToolRegistration({ targets: [] }, { requiresConfirmation: false });
+    expect(registration.descriptor.requiresConfirmation).toBe(false);
   });
 
   it('uses a caller-supplied policy instead of the default when provided', () => {
@@ -201,10 +211,10 @@ describe('createDeployPublishToolRegistration', () => {
 });
 
 describe('deploy.publish wired end-to-end through the real ToolExecutor', () => {
-  it('denies an unauthorized principal under the default policy: the handler never runs and the audit trail stops at denied', async () => {
+  it('denies every call under denyAllDeployPublishPolicy: the handler never runs and the audit trail stops at denied', async () => {
     const target = new FakeDeployTarget('target-a');
     const registry = createToolRegistry({});
-    registry.register(createDeployPublishToolRegistration({ targets: [target] }));
+    registry.register(createDeployPublishToolRegistration({ targets: [target] }, { policy: denyAllDeployPublishPolicy }));
     const executor = createToolExecutor({ registry });
 
     const result = await executor.execute({
@@ -218,6 +228,26 @@ describe('deploy.publish wired end-to-end through the real ToolExecutor', () => 
     expect(target.lastInput).toBeUndefined();
     const audit = executor.getAuditRecord({ executionId: result.executionId });
     expect(audit?.events.map((e) => e.phase)).toEqual(['requested', 'denied']);
+  });
+
+  it.each([
+    ['confirm', 'completed'],
+    ['deny', 'confirmation-denied'],
+  ] as const)('asks before publishing by default: %s ends %s', async (decision, status) => {
+    const target = new FakeDeployTarget('target-a');
+    const registry = createToolRegistry({});
+    registry.register(createDeployPublishToolRegistration({ targets: [target] }));
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => decision } });
+
+    const result = await executor.execute({
+      principal: { id: 'someone' },
+      run,
+      toolId: DEPLOY_PUBLISH_TOOL_ID,
+      input: { targetId: 'target-a', files: [{ file: 'index.html', data: 'x' }], projectName: 'demo' },
+    });
+
+    expect(result.status).toBe(status);
+    expect(target.lastInput === undefined).toBe(decision === 'deny');
   });
 
   it('still denies a principal with roles when no role matches an explicit allowlist policy', async () => {

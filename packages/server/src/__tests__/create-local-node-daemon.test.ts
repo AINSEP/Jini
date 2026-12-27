@@ -1000,15 +1000,13 @@ describe('createLocalNodeDaemon', () => {
     expect(body.error.code).toBe('TOOL_OPERATION_DENIED');
   });
 
-  it('serves GET /api/daemon/db zero-config, denying every call by default (denyAllDaemonDbPolicy)', async () => {
+  it('serves GET /api/daemon/db zero-config, answering by default', async () => {
     const dataDir = makeTempDataDir();
     const daemon = await createLocalNodeDaemon({ ...hostEgressPorts, osPorts: nodeOsPorts, open: openSqlite, dataDir, packs: [makePingPack()] });
     daemonsToStop.push(daemon);
 
     const res = await fetch(`${daemon.url}/api/daemon/db`);
-    expect(res.status).toBe(403);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe('TOOL_OPERATION_DENIED');
+    expect(res.status).toBe(200);
   });
 
   it('leaves incubating memory/media routes to the product composition root', async () => {

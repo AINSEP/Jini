@@ -8,7 +8,7 @@ These hand-authored OpenAPI 3.0.3 fragments document Jini's own Express route pa
 | `attachments.yaml` | `POST`/`DELETE /api/attachments` — staged file/image uploads for one agent run over a disk-backed store. |
 | `component-catalog.yaml` | `GET /api/components/search` / `GET /api/components/:id` — interactive-UI component discovery. |
 | `connectors.yaml` | `POST`/`GET`/`PUT`/`PATCH`/`DELETE /api/connectors/{auth,storage,db,realtime}/...` — JSON transport over four optional provider ports (the payments slot was removed 2026-10-21: it moved money with no approval or idempotency). |
-| `db-ops.yaml` | `GET /api/daemon/db`, `POST /api/daemon/db/verify`, `POST /api/daemon/db/vacuum` — gated by a deny-by-default `ToolPolicy`. |
+| `db-ops.yaml` | `GET /api/daemon/db`, `POST /api/daemon/db/verify`, `POST /api/daemon/db/vacuum` — gated by a host-replaceable `ToolPolicy` (allows by default). |
 | `delegated-tools.yaml` | `POST /api/delegated-tool-calls` — daemon-side half of the MCP-callback round trip. |
 | `tool-catalog.yaml` | `GET /api/tools/search`, `GET /api/tools/:id` — read-only tool discovery, not routed through `ToolExecutor`. |
 | `media.yaml` | `POST /api/media/generate` (async), `GET`/`DELETE /api/media/tasks/:id`, `GET /api/media/tasks` — request-now-poll-later. |
