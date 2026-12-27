@@ -1,3 +1,25 @@
+## 0.7.58
+
+- Keep first-token timing with content capture off, record startup stages through the configured trace port, and surface standalone tool failures on their run's trace. The AI run result also indicates when a successful reply had tool failures.
+
+- The ECharts chart provider draws three more kinds: `funnel`, `heatmap` and `combo` (bars with lines on a second axis, named through `axes.y2`). `chart.spec` refuses data these kinds cannot draw with a specific reason, and other providers leave them to the data table.
+
+- Retain masked native failure diagnostics, observed child-thread outcomes, and the reason a watchdog or host shutdown ended a run.
+
+- A tool call now reaches the local AI trace when it is asked for, with no end time, so a call waiting on a person is visible while the run is still live. Sinks opt in with the new `toolStarted` method.
+
+- SQLite trace hosts can opt in to recording redacted outbound exception messages with `recordOutboundFailureText`. Type-only trace stores continue to omit the message.
+
+- Keep explicit provider token totals in saved replies and model traces. An ambiguous zero from a runtime that uses it for missing prices remains unknown.
+
+- Refresh the bundled telemetry SDK and its build-time file-matching dependency.
+
+- A traced run now shows the input of its first turn, and the trace command waits for a running app to release the file instead of failing at once.
+
+- The trace command line tool now says why a trace file could not be read (SQLite's result code and its fixed description, such as a busy or damaged file) instead of only the error class.
+
+- Refresh `es-toolkit` to 1.53.1 in the bundled chart provider. Hosts using the optional diagram integration should refresh their lockfile to pick up `es-toolkit` 1.53.1 or later in the 1.x line through Mermaid.
+
 ## 0.7.54
 
 - The memory warning also watches the JavaScript heap. A heap that grows by `memoryGrowthMb` within an hour is now warned of (`memoryValue: 'heap_added'`), even when the process's resident memory stays under its own thresholds. There is still one memory warning at a time. `createMemoryGrowthDetector` judges the heap only with the new `judgeHeap` option; without it the results are unchanged. `tick` takes an optional `heapUsedBytes`, which the server part now passes.

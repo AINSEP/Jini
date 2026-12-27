@@ -1,5 +1,9 @@
 # @jini-ai/sidecar
 
+## 0.7.58
+
+- Leave the error reference out of a message when no incident was recorded, instead of quoting the all-zero placeholder.
+
 ## 0.7.6
 
 ### Changes

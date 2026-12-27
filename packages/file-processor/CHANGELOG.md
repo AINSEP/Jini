@@ -1,3 +1,7 @@
+## 0.7.58
+
+- Lossless image metadata scrubbing now trims bytes after the end of the picture and drops later EXIF blocks instead of refusing the file. New `CAPTURE_EXIF_TAGS` is an opt-in list that keeps capture time, camera, lens and exposure fields, and new `findImageMetadataLeftovers` reports what a file still carries.
+
 ## 0.7.52
 
 - Exporting rich HTML no longer fails or garbles fonts whose name has a space. PDF export with Courier New or Times New Roman used to fail, as did an unquoted unknown name such as `Nonexistent Sans 3`, and now draws the matching font or the default one. A font list uses its first name the PDF has. Word export wrote a quoted name as `&quot`, in the body, header and footer; it now writes the name itself.

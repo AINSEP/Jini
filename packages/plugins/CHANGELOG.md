@@ -1,3 +1,9 @@
+## 0.7.58
+
+- Tool search puts the right tool first for "why isnt my site updating when i publish", "turn off the comments plugin" and "turn off comments on the site".
+
+- Require semver 7.8.6 or later in the 7.x line for plugin version and compatibility checks.
+
 ## 0.7.51
 
 - A plugin that ships with the engine or the host now keeps its `jini` publisher id in a host that uses its own identity namespace, with no missing-id warning. The host's own section still wins when present, and plugins that a user adds are read through the host's namespace only.

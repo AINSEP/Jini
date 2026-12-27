@@ -1,3 +1,11 @@
+## 0.7.58
+
+- Stop a restart, a credential metadata write and a webhook save when their run was cancelled while they were waiting.
+
+- SQLite databases that Jini opens now run at `synchronous = FULL`, so the last commits survive a power cut or an OS crash (better-sqlite3 runs WAL at NORMAL). It costs about 0.3 ms per commit on a laptop SSD. The local daemon stores the level as an app setting, `GET`/`PUT /api/settings/sqlite-durability`, and `createSqliteDurabilityRegistrations` gives the agent the same switch.
+
+- Pausing or resuming a webhook subscription from a tool call stops if the run was cancelled, like the other webhook writes.
+
 ## 0.7.49
 
 - Report attached key read failures separately from missing grants, and retain safe credential storage errors and their causes.
