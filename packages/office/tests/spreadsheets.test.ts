@@ -248,6 +248,42 @@ describe('spreadsheet compatibility', () => {
     expect(registered('sheet.manage_sheet').descriptor.inputSchema.properties.action.enum).toEqual(['rename', 'move', 'duplicate', 'hide', 'show', 'color']);
   });
 
+  function registeredEdit(workbooks: ReturnType<typeof fixture>, id: string) {
+    const register = vi.fn();
+    const resolve: SpreadsheetToolHost['resolve'] = async () => ({ id: '00000000-0000-4000-8000-000000000000', ref });
+    registerSpreadsheetTools({ register } as unknown as ToolRegistry, { workbooks, sheets, resolve } as SpreadsheetToolHost,
+      { authorize: () => 'allow' });
+    const [{ handler }] = register.mock.calls.find(([entry]) => entry.descriptor.id === id)!;
+    return (input: unknown) => handler({ input, run: { id: 'spreadsheet-test' }, signal: new AbortController().signal });
+  }
+
+  it('adds a tab when a saved tab already owns its generated id', async () => {
+    const workbooks = fixture();
+    const original = { id: 'sheet-1-New', name: 'Saved', cellData: { 0: { 0: { v: 'kept' } } } };
+    await workbooks.create({ ref, title: 'Budget', workbook: captureWorkbook(JSON.stringify({
+      sheetOrder: [original.id], sheets: { [original.id]: original },
+    }), 'xlsx') });
+    await registeredEdit(workbooks, 'sheet.add_sheet')({ revision: 1, name: 'New' });
+    const snapshot = await workbooks.open({ ref });
+    const restored = restoreWorkbook(snapshot.workbook, 'Budget');
+    expect(restored.sheetOrder).toHaveLength(2);
+    const [savedId, newId] = restored.sheetOrder!;
+    expect(savedId).toBe(original.id);
+    expect(newId).not.toBe(savedId);
+    expect(restored.sheets![savedId!]).toMatchObject(original);
+    expect(restored.sheets![newId!]).toMatchObject({ id: newId, name: 'New', cellData: {} });
+  });
+
+  it('refuses a merge that would hide an explicit empty string', async () => {
+    const workbooks = fixture();
+    await workbooks.create({ ref, title: 'Budget' });
+    await workbooks.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.set_range', range: 'A1:B1', values: [['Label', '']] } });
+    await expect(registeredEdit(workbooks, 'sheet.format')({ revision: 2, range: 'A1:B1', merge: true }))
+      .rejects.toMatchObject({ code: 'invalid-range', message: 'Merging would hide data. Keep values only in the top-left cell.' });
+    expect(await workbooks.open({ ref })).toMatchObject({ revision: 2 });
+    expect(await workbooks.readRange({ ref, range: 'A1:B1' })).toMatchObject({ values: [['Label', '']] });
+  });
+
   it('exposes the frozen IDs and applies a saved edit to the active selection', async () => {
     const workbooks = fixture();
     await workbooks.create({ ref, title: 'Budget' });

@@ -55,7 +55,8 @@ function styleCells(required: { grid: Grid; tab: Tab; area: CellArea; style: Non
 }
 
 function cellHoldsData(cell: ICellData | null | undefined) {
-  return Boolean(cell?.f || (cell?.v ?? '') !== '' || cell?.p);
+  // An explicit empty string is a stored value and would be lost by the merge.
+  return cell?.v != null || Boolean(cell?.f || cell?.p);
 }
 
 function holdsData(tab: Tab, { start, end }: CellArea) {
