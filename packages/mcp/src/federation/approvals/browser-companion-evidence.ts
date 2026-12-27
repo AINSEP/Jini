@@ -1,13 +1,13 @@
 type Arguments = Readonly<Record<string, unknown>>;
 type Step = { name: string; args: Arguments };
 
-const BROWSER_ROUTING_TOOLS = new Set(["list_connected_browsers", "select_browser", "switch_browser"]);
-const READ_TOOLS = new Set([
+const BROWSER_ROUTING_TOOLS: ReadonlySet<string> = new Set(["list_connected_browsers", "select_browser", "switch_browser"]);
+const READ_TOOLS: ReadonlySet<string> = new Set([
   "list_connected_browsers", "browser_list_tabs", "browser_chat_inbox", "browser_snapshot", "browser_extract",
   "browser_find", "browser_element", "browser_wait", "browser_verify", "browser_page_metrics",
   "browser_list_attachments", "browser_console", "browser_network", "browser_page_text", "browser_read_page",
 ]);
-const READ_ACTIONS = new Set(["get", "list", "read", "status", "get_all", "compare", "list_popups", "record_status", "traceStatus"]);
+const READ_ACTIONS: ReadonlySet<string> = new Set(["get", "list", "read", "status", "get_all", "compare", "list_popups", "record_status", "traceStatus"]);
 const DELETE_ACTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["browser_storage", new Set(["delete", "clear"])],
   ["browser_shortcuts", new Set(["delete", "record_discard"])],

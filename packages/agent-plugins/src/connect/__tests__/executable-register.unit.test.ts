@@ -1,8 +1,8 @@
 import { DEFAULT_APPROVAL_CARDS, type ReadApprovalCards } from '@jini-ai/core/settings';
-import { authorizeToolInvocation } from '@jini-ai/core/composition';
+import * as core from '@jini-ai/core';
 import { createToolRegistry, type LegacyToolAuthorizeFn, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { buildPluginContributionToolRegistrations, createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { createIssuedTokenMemories } from '../../lifecycle/tools/capabilities.js';
 import { defineAgentPluginToolContribution, type LoadedAgentPluginTool } from '../../lifecycle/tools/definition.js';
 import { registerAgentPluginExecutableTools } from '../executable/index.js';
@@ -90,15 +90,28 @@ it.each([
     ...(spends ? { sideEffects: 'spends-money' as const } : {}),
   } }], refusals: [] });
   const readApprovalCards = vi.fn<ReadApprovalCards>(() => settings);
+  const createScope = core.createToolRegistrationScope;
+  const registrations: ToolRegistration[] = [];
+  const scopeSpy = vi.spyOn(core, 'createToolRegistrationScope').mockImplementationOnce(options => {
+    const scope = createScope(options);
+    const replace: typeof scope.replace = (input, optional) => {
+      scope.replace(input, optional);
+      registrations.push(...input.registrations);
+    };
+    return { replace };
+  });
+  onTestFinished(() => { scopeSpy.mockRestore(); });
   const runtime = await registerAgentPluginExecutableTools({ ...f.options, readApprovalCards });
   try {
     const toolId = `p_sync__${name}`;
     const ctx = { executionId: 'exec', principal: { id: 'operator' }, run: { id: 'run' }, input, signal: new AbortController().signal };
-    const call = await authorizeToolInvocation({ registry: f.registry, toolId, principal: ctx.principal, run: ctx.run, input });
-    expect(call?.decision).toBe('allow');
-    if (call?.decision !== 'allow') throw new Error('write tool was not admitted');
-    expect(call.descriptor).toMatchObject({ readOnly: false, sideEffects: spends ? 'spends-money' : 'mutates-durable-state' });
-    expect(await call.handler(ctx)).toEqual({ effect: 'write' });
+    const registration = registrations.find(item => item.descriptor.id === toolId);
+    if (!registration) throw new Error('write tool registration missing');
+    const { descriptor, handler, policy } = registration;
+    expect(f.registry.has({ toolId })).toBe(true);
+    expect(await policy.authorize({ principal: ctx.principal, run: ctx.run, input, tool: descriptor })).toBe('allow');
+    expect(descriptor).toMatchObject({ readOnly: false, sideEffects: spends ? 'spends-money' : 'mutates-durable-state' });
+    expect(await handler(ctx)).toEqual({ effect: 'write' });
     expect(f.confirmationResults).toHaveLength(asks ? 1 : 0);
     expect(f.withExtensionApprovalPolicy.mock.calls[0]?.[0].family).toBe('agent-plugin-write');
     expect(readApprovalCards.mock.calls).toEqual([[{ principalId: 'operator' }]]);

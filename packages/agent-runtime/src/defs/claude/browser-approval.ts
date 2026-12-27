@@ -5,9 +5,9 @@ import type { PersonalHookCall } from './personal-tool-hook.js';
 
 type Step = { tool: string; input: Frame };
 
-const READ_TOOLS = new Set(['read_page', 'get_page_text', 'find', 'tabs_context_mcp',
+const READ_TOOLS: ReadonlySet<string> = new Set(['read_page', 'get_page_text', 'find', 'tabs_context_mcp',
   'read_console_messages', 'read_network_requests', 'list_connected_browsers', 'shortcuts_list']);
-const INSPECT_ACTIONS = new Set(['screenshot', 'wait']);
+const INSPECT_ACTIONS: ReadonlySet<string> = new Set(['screenshot', 'wait']);
 
 function readStep({ tool, input }: Step): boolean {
   return READ_TOOLS.has(tool) || (tool === 'computer' && INSPECT_ACTIONS.has(String(input.action)));
