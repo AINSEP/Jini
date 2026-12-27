@@ -101,6 +101,28 @@ function approvalFixture(input: unknown = {}) {
   return { surfaces, ctx, ordinary };
 }
 
+it.each([
+  { respondedBy: "human", outcome: { confirmed: true, respondedBy: "human" } },
+  { respondedBy: "agent", outcome: { confirmed: false, reason: "declined" } },
+] as const)("requires a visible card even with scheduled approval and handles an answer from $respondedBy", async ({ respondedBy, outcome }) => {
+  const { ctx, surfaces, ordinary } = approvalFixture();
+  const claim = vi.fn(() => true);
+  const { alternatives: _alternatives, ...card } = ordinary;
+  const emitSurface = vi.fn(async () => {
+    expect(surfaces.surfaceExchanges.deliver({
+      exchangeId: "exchange", principalId: "person", params: { decision: "confirm" },
+    }, { toolId: "delete", respondedBy })).toEqual({ ok: true });
+  });
+  const result = await requireHumanConfirm({
+    ctx: { ...ctx, run: { ...ctx.run, scheduled: true, actionGate: { claim } } },
+    surfaces, spec: { ...card, humanOnly: true },
+    requireDeleteGrant: async () => {}, render: () => CARD,
+  }, { emitSurface });
+  expect(result).toEqual(outcome);
+  expect(claim).not.toHaveBeenCalled();
+  expect(emitSurface).toHaveBeenCalledTimes(1);
+});
+
 it("an abandoned approval cannot restart the tool through a late card reply", async () => {
   const { ctx, surfaces, ordinary } = approvalFixture();
   const controller = new AbortController();
