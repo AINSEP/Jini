@@ -846,3 +846,20 @@ The provider distribution builds the plugin and generates the artifact integrity
 SQLite validates opaque identifiers and pseudonymizes sensitive values in newly recorded evidence.
 Use stored identifiers when querying that evidence. Configure the same redaction secrets on
 related writers in a tag scope so their pseudonyms join.
+
+## Local product usage
+
+Set `localProductAnalytics: true` when opening a local trace to receive its
+`ProductAnalyticsPort`. Call `capture` with a fixed event label. The store keeps
+the label and event time with the trace's normal tags and launch ID. Identity,
+traits, and properties are discarded. Recording defaults to off.
+
+The Observability page's Product usage tab reads counts by label for the
+selected time range and release. The trace's retention and clear operations
+also cover product events. Remote analytics uses its existing consent settings.
+
+## Local AI costs
+
+Set `recordAiCost: true` to store and read known US-dollar costs from model
+turns and completed runs. The default leaves these fields out of local writes
+and reads. The setting does not change remote export.

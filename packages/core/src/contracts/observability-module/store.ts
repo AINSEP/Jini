@@ -3,14 +3,14 @@
  * stores and readers fit as they are: every new member is optional. */
 import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
 import type {
-  LocalTraceOpenOptions, ObservabilityPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
+  LocalTraceOpenOptions, ObservabilityPort, ProductAnalyticsPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from '../observability.js';
 import type { ObservabilityBaselineWriter, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
 import type { TestRunEvidence, TestRunQuery } from './test-run-evidence.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
   AiRunRow, AiTotalsRow, AppStartupStepRow, ErrorGroupRow, ErrorOccurrenceRow, ErrorOrigin, FreezeRow, JobRunRow, JobTotals,
-  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ProcessMemoryRow, ResourceSampleRow, ResourceSeriesRow,
+  PagePaintRow, PagePaintTotalsRow, ProcessCrashRow, ProcessMemoryRow, ProductUsageRow, ResourceSampleRow, ResourceSeriesRow,
   RunawayWarningRow,
 } from './rows.js';
 import type { JobRunState, ObservabilityProcessRole, ObservabilitySignalSink } from './signals.js';
@@ -123,6 +123,7 @@ export interface ObservabilityReader extends TraceTimingsReader {
   readonly readJobs?: ObservabilityRead<JobsQuery, JobRunRow>;
   /** The backlog. Never count `readJobs` rows for it. */
   readonly readJobTotals?: (query?: JobTotalsQuery) => Promise<JobTotals>;
+  readonly readProductUsage?: ObservabilityRead<ObservabilityQuery, ProductUsageRow>;
   readonly readStartupSteps?: ObservabilityRead<StartupStepsQuery, AppStartupStepRow>;
   readonly readPagePaints?: ObservabilityRead<ObservabilityQuery, PagePaintRow>;
   /** Page speed per page. Never work it out from `readPagePaints` rows, which a row limit cuts. */
@@ -133,6 +134,8 @@ export interface ObservabilityReader extends TraceTimingsReader {
 export interface ObservabilityStore {
   readonly observability: ObservabilityPort;
   readonly aiTraceSink: AiTraceSink;
+  /** Optional local storage of anonymous product events. */
+  readonly productAnalytics?: ProductAnalyticsPort;
   /** Absent on a store that keeps none of the new signals. */
   readonly signals?: ObservabilitySignalSink;
   /** Absent on a store that cannot save a crash before returning. Today's stores cannot. */

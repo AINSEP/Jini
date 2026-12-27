@@ -1,5 +1,5 @@
 import { createConsoleLogger } from '@jini-ai/core/primitives';
-import { createNoopProductAnalytics, withProductAnalyticsGuards } from '@jini-ai/analytics/product';
+import { fanOutProductAnalytics, createNoopProductAnalytics, withProductAnalyticsGuards } from '@jini-ai/analytics/product';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createNoopObservabilityPort, type LocalTraceOpener, type ObservabilityPort, type ProductAnalyticsPort } from '@jini-ai/core/contracts/observability';
 import { describeTelemetryFailure, observabilityProviderContract } from '@jini-ai/observability';
@@ -82,6 +82,12 @@ function guardedAnalytics(lease: PluginProviderLease | undefined, selection: Obs
   return withProductAnalyticsGuards({ inner, consent }, consentRevision === undefined ? {} : { consentRevision });
 }
 
+function combineProductAnalytics(local: ProductAnalyticsPort | undefined, remote: ProductAnalyticsPort | undefined): ProductAnalyticsPort | undefined {
+  // Keep existing single-provider behavior, including its identity and browser contribution.
+  if (local === undefined || remote === undefined) return local ?? remote;
+  return fanOutProductAnalytics({ ports: [local, remote] });
+}
+
 /** Bind selected plugin leases and the default local trace at host startup. */
 export async function bindDefaultObservabilityProviders(
   { appName, dataDir, host, openLocalTrace }: { appName: string; dataDir: string; host: PluginProviderHost; openLocalTrace: LocalTraceOpener },
@@ -99,7 +105,8 @@ export async function bindDefaultObservabilityProviders(
   const local = createDefaultLocalObservability({ appName, dataDir, openLocalTrace }, {
     ...options, extraSinks: [...extraSinks, ...(options.extraSinks ?? [])], aiTraceSinks: [...aiTraceSinks, ...(options.aiTraceSinks ?? [])],
   });
-  const productAnalytics = guardedAnalytics(posthog, selections.posthog);
+  const remoteAnalytics = guardedAnalytics(posthog, selections.posthog);
+  const productAnalytics = combineProductAnalytics(local.productAnalytics, remoteAnalytics);
   let closing: Promise<void> | undefined;
   return {
     ...local,

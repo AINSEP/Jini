@@ -80,6 +80,27 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('counts local product events by label, limits the time range, and clears the stored counts', async () => {
+    const { store, reader } = open();
+    store.productAnalytics.identify({ userId: 'private-user', traits: { role: 'viewer' } });
+    await store.productAnalytics.capture({ name: 'panel_opened', userId: 'private-user', properties: { search: 'private query' } });
+    await store.productAnalytics.capture({ name: 'panel_opened', userId: 'another-user' });
+    await store.productAnalytics.capture({ name: 'document.opened', userId: 'another-user' });
+    await store.productAnalytics.capture({ name: 'User entered text', userId: 'another-user' });
+    const end = Date.now();
+
+    expect((await reader.readProductUsage({ since: 0, until: end })).rows).toMatchObject([
+      { name: 'panel_opened', count: 2, sampled: false },
+      { name: 'document.opened', count: 1, sampled: false },
+    ]);
+    expect((await reader.readProductUsage({ since: end + 1, until: end + 2 })).rows).toEqual([]);
+    using trace = openTestTraceDatabase(path);
+    const columns = await trace.db.query({ sql: 'PRAGMA table_info(product_events)' });
+    expect(columns.map(column => column.name)).toEqual(['app', 'scenario', 'commit', 'launch_id', 'at', 'name']);
+    await store.clear({});
+    expect((await reader.readProductUsage({ since: 0, until: end })).rows).toEqual([]);
+  });
+
   it('adds up page speed per page, counting only the views that reported a measure', async () => {
     const { store, reader } = open();
     const paint = (at: number, page: string, largestContentMs: number | null) =>

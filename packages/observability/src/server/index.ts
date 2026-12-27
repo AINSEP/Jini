@@ -7,7 +7,7 @@
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { noopAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import {
-  createNoopObservabilityPort, type ObservabilityPort, type TraceClearRequest, type TraceClearResult,
+  createNoopObservabilityPort, type ObservabilityPort, type ProductAnalyticsPort, type TraceClearRequest, type TraceClearResult,
 } from '@jini-ai/core/contracts/observability';
 import type {
   FatalCrashReporter, ObservabilityExporterFactory, ObservabilityExportSettings, ObservabilityExportStatus, ObservabilityLosses,
@@ -70,6 +70,8 @@ export interface ObservabilityServerOptions {
 export interface ObservabilityRecorder extends ObservabilitySignalSink {
   readonly observability: ObservabilityPort;
   readonly aiTraceSink: AiTraceSink;
+  /** Present when the local store enables anonymous product events. */
+  readonly productAnalytics?: ProductAnalyticsPort;
   /** Runs `work`; if it blocks the process, the saved freeze carries `operation`. */
   measure<T>(input: { readonly operation: string; readonly work: () => T }): T;
 }
@@ -216,6 +218,8 @@ function recorderOver(
     },
     countLost,
     measure: input => watch.measure(input),
+    // Hosts capture named events through the local store independently of export.
+    ...(store?.productAnalytics === undefined ? {} : { productAnalytics: store.productAnalytics }),
   };
 }
 

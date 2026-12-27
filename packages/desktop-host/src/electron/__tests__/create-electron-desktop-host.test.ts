@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { createElectronDesktopHost } from '../create-electron-desktop-host.js';
 import { createElectronUrlCapturePool } from '../electron-url-capture.js';
@@ -86,6 +87,33 @@ describe('createElectronDesktopHost', () => {
     expect(preventDefault).toHaveBeenCalledTimes(1);
     expect(beforeClose).toHaveBeenCalledTimes(1);
     expect(beforeQuit).toHaveBeenCalledTimes(1);
+  });
+
+  it('records renderer and helper exits and detaches the process observers on quit', () => {
+    const surfaces = fakeSurfaces();
+    const app = new EventEmitter();
+    const record = vi.fn();
+    let willQuit: (() => void) | undefined;
+
+    createElectronDesktopHost({
+      ...surfaces,
+      app: { ...surfaces.app, onWillQuit: ({ listener }) => { willQuit = listener; } },
+    }, {
+      processCrashes: { app, appVersion: '1.2.3', signals: { record } },
+    });
+    app.emit('render-process-gone', {}, {}, { reason: 'crashed', exitCode: 1 });
+    app.emit('child-process-gone', {}, { reason: 'oom', exitCode: 2 });
+    app.emit('child-process-gone', {}, { reason: 'clean-exit', exitCode: 0 });
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      kind: 'process_crash', role: 'electron-renderer', reason: 'crashed', exitCode: 1, appVersion: '1.2.3',
+    }));
+    expect(record).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      kind: 'process_crash', role: 'electron-helper', reason: 'oom', exitCode: 2, appVersion: '1.2.3',
+    }));
+    willQuit?.();
+    expect(app.listenerCount('render-process-gone')).toBe(0);
+    expect(app.listenerCount('child-process-gone')).toBe(0);
   });
 
   it('accepts port overrides', () => {

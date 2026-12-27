@@ -10,6 +10,7 @@ import { readJobs, readJobTotals } from './observability-reads-jobs.js';
 import {
   readCrashes, readFreezes, readPagePaints, readPagePaintTotals, readProcessMemory, readResourceSamples, readResourceSeries, readStartupSteps,
 } from './observability-reads-process.js';
+import { readProductUsage } from './product-events.js';
 import { readWarnings } from './observability-reads-warnings.js';
 import { readTestRun } from './test-run-evidence.js';
 import { compareVersions } from './version-comparison.js';
@@ -39,6 +40,9 @@ export function createTraceObservabilityReader(source: TraceObservabilitySource)
     readWarnings: reading(readWarnings),
     readJobs: reading((context, query) => readJobs(context, query, limits)),
     readJobTotals: reading((context, query) => readJobTotals(context, query, limits)),
+    readProductUsage: reading((context, query) => ({
+      ...readProductUsage(context, query, source.productApp), recording: source.productRecording ?? false,
+    })),
     readStartupSteps: reading(readStartupSteps),
     readPagePaints: reading(readPagePaints),
     readPagePaintTotals: reading(readPagePaintTotals),

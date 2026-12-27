@@ -10,7 +10,7 @@ import type { ObservabilityLosses, ObservabilityReader } from './store.js';
 /** The tabs the module brings. */
 export type ObservabilityTabId =
   | 'overview' | 'pages' | 'server' | 'database' | 'ai' | 'outside' | 'jobs' | 'errors'
-  | 'resources' | 'startup' | 'export' | 'comparison';
+  | 'resources' | 'startup' | 'product-usage' | 'export' | 'comparison';
 
 /** A call an assistant had no registered tool for, or did with a built-in one instead. Redacted:
  * never tool output or file content. */
