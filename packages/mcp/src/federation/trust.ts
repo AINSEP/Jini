@@ -1,3 +1,4 @@
+import { classifyToolCallApproval } from "@jini-ai/core";
 import { FEDERATED_TOOL_ID_PREFIX } from "../core/federated-tool-id.js";
 import type { AdminToolRefusalReason, AdminRemoteToolSurfaceEntry } from "@jini-ai/core/contracts/hosted-mcp";
 import { REMOTE_TOOL_NAME_PATTERN } from "./remote-tool-name.js";
@@ -72,10 +73,9 @@ import type { FederatedMcpConnectionConfig, RemoteToolDescriptor } from "./ports
  * structural analogue of `DerivedRiskByToolId`: the classification that decides admission is
  * authored by someone other than the thing being classified.
  *
- * R3. CONFIRM ONLY PROTECTED ACTIONS (owner rule 2026-10-01): permanent deletion, sending
- * to real people, and changes to the assistant's own privacy/instructions/access. Ordinary
- * writes and absent read-only hints do not raise cards; an input named query/sql is not consent
- * evidence. The call-time classifier below inspects SQL values for destructive statements.
+ * R3. CONFIRM PROTECTED OR UNKNOWN ACTIONS: spending, permanent deletion, sending or posting
+ * to people, and changes to access or protected settings. Ordinary writes run directly.
+ * The call-time classifier inspects SQL values for destructive statements.
  * Unknown tools marked destructive retain their card. Admission and current grants remain
  * R2 checks. Operator read declarations still drive descriptor readOnly independently;
  * removing a confirmation never grants access through the read-only gateway.
@@ -410,45 +410,17 @@ export function writeShapedSchemaInputNames({ schema }: { schema: unknown }): st
   return sortedUnique(found);
 }
 
-/** R3 action-name rules, applied to the snake_cased remote name (camelCase split, `-` read as `_`). Kept as named module constants
- * (none carries the `g` flag, so `.test` is stateless) so {@link federatedCallConfirmationForAction}
- * reads as the ordered policy it is. */
-// Delivery verbs and objects in either order; a name is delivery-shaped when any pattern matches.
-const DELIVERY_ACTIONS: readonly RegExp[] = [
-  /(?:send|deliver|invite|reply|forward|broadcast).*(?:email|mail|newsletter|message|sms|invitation|broadcast)/,
-  /(?:email|mail|newsletter|message|sms).*(?:send|deliver|reply|forward)/,
-  /(?:post|publish).*(?:message|newsletter)/,
-];
-const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|system_instruction)/;
+// The write grant retains its original read-name vocabulary and normalizer.
 const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
 const READ_ACTION = /^(?:get|list|read|search|describe)_/;
-const ACCESS_CHANGE_ACTION = /(?:^|_)(?:grant|change|set|update|modify)_(?:access|permissions?|roles?)(?:_|$)/;
-const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
-const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
-const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
-const PERMANENT_REMOVAL_ACTION = /(?:^|_)(?:delete|purge|drop|destroy|truncate|remove|revoke|erase|wipe|cancel)(?:_|$)/;
 
 /**
- * Owner confirmation policy (2026-10-01). Ordinary writes run immediately; permanent deletion,
- * delivery to people and changes to the assistant's own access or instructions require a card.
- * SQL tools are classified by the statement, so SELECT/CREATE are not blocked by destructive hints.
- * Unknown destructive tools keep their card until their irreversible behavior can be classified.
- * This decision never grants admission, permissions or descriptor readOnly.
- * The rule ORDER is the policy: delivery and system-prompt changes always card, even when named
- * like a read; a read verb (after an assistant/agent prefix) skips the card unless the remote
- * declares it destructive; assistant-access changes card; SQL is decided by its statements;
- * only then do removal names and the destructive hint decide.
- * @complexity O(n) in the serialized input size.
+ * The owner approval rule for a federated call. The grant check runs separately.
+ * @complexity O(n) in the name and arguments.
  */
 export function federatedCallConfirmationForAction({ remoteName, annotations, args }: { remoteName: string; annotations: RemoteToolDescriptorAnnotations; args: Readonly<Record<string, unknown>> }
 ): FederatedCallConfirmation {
-  const name = actionName(remoteName);
-  const declaredDestructive = annotations?.destructiveHint === true;
-  if (DELIVERY_ACTIONS.some((pattern) => pattern.test(name)) || SYSTEM_PROMPT_ACTION.test(name)) return "confirm";
-  if (READ_ACTION.test(name.replace(ASSISTANT_PREFIX, "")) && !declaredDestructive) return "none";
-  if (ASSISTANT_ACCESS_ACTION.test(name) || ACCESS_CHANGE_ACTION.test(name)) return "confirm";
-  if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, declaredDestructive) ? "confirm-destructive" : "none";
-  return removalConfirmation(name, declaredDestructive);
+  return classifyToolCallApproval({ toolName: remoteName, annotations, args }).confirmation;
 }
 
 /** The snake_cased remote name the R3 action rules match against. @complexity O(n) in the name length. */
@@ -485,39 +457,6 @@ export function federatedToolRequiresWriteGrant(
   if (remoteVetoesReadOnly({ annotations })) return true;
   if (annotations?.readOnlyHint === true || readList?.has(remoteName) === true) return false;
   return !READ_ACTION.test(actionName(remoteName).replace(ASSISTANT_PREFIX, ""));
-}
-
-/** The tail of {@link federatedCallConfirmationForAction}: reversible removals (trash, archive…)
- * never card, permanent removals always do, and anything else falls back to the remote's own
- * destructive hint. Split out to keep the policy function under the shop complexity ceiling.
- * @complexity O(n) in the name length. */
-function removalConfirmation(name: string, declaredDestructive: boolean): FederatedCallConfirmation {
-  if (REVERSIBLE_REMOVAL_ACTION.test(name)) return "none";
-  return PERMANENT_REMOVAL_ACTION.test(name) || declaredDestructive ? "confirm-destructive" : "none";
-}
-
-/** Scan SQL values, including nested batches. Dynamic EXECUTE remains gated because its effect is opaque.
- * With no string value at all there is nothing to classify, so the remote's destructive hint decides.
- * @complexity O(n) in total input characters; O(n) for the collected text. */
-/** The values nested in an array or object (to keep scanning); none for any other value. */
-function nestedValues(value: unknown): unknown[] {
-  if (Array.isArray(value)) return value;
-  return value !== null && typeof value === "object" ? Object.values(value) : [];
-}
-
-function sqlCallDeletesData(args: Readonly<Record<string, unknown>>, declaredDestructive: boolean): boolean {
-  const pending: unknown[] = [args];
-  const statements: string[] = [];
-  while (pending.length > 0) {
-    const value = pending.pop();
-    if (typeof value === "string") statements.push(value);
-    else pending.push(...nestedValues(value));
-  }
-  if (statements.length === 0) return declaredDestructive;
-  return statements.some(statement => {
-    const code = statement.replace(/'(?:(?:'')|[^'])*'|\/\*[\s\S]*?\*\/|--[^\r\n]*/g, " ");
-    return /\b(?:drop|truncate|delete|execute)\b/i.test(code);
-  });
 }
 
 /**

@@ -4,6 +4,7 @@
  * confirmation-card port it already has: the personal-tool gate and the native-delete card.
  */
 import type { PersonalToolApprovalPort } from "@jini-ai/core";
+import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import { redactSecrets } from "@jini-ai/core/redaction";
 import type {
   DeleteApprovalDecision, DeleteApprovalPort, DeleteApprovalProposal, ResolvedDeleteTarget,
@@ -32,6 +33,7 @@ export interface AgentPermissionApprovalsOptions extends FederatedCallConfirmerO
   readonly messages?: FederationMessages;
   readonly fingerprintDomain?: string;
   readonly errorCode?: string;
+  readonly readApprovalCards?: ReadApprovalCards;
   readonly deleteCopy?: Partial<DeleteCardCopy>;
 }
 
@@ -85,12 +87,12 @@ export function createAgentPermissionApprovals<Context extends FederatedConfirma
   required: AgentPermissionApprovalsRequired<Context, Exchanges>, options: AgentPermissionApprovalsOptions = {},
 ): AgentPermissionApprovals {
   const { messages = defaultFederationMessages, fingerprintDomain = "jini-agent-permissions",
-    errorCode = "AGENT_PERMISSION", deleteCopy, ...confirmerOptions } = options;
+    errorCode = "AGENT_PERMISSION", deleteCopy, readApprovalCards, ...confirmerOptions } = options;
   const { humanConfirm, surfaceExchanges } = required;
   const copy = { ...DELETE_COPY, ...deleteCopy };
   return {
     personalToolApproval: createPersonalToolApprovalGate<Context, Exchanges>({
-      messages, fingerprintDomain, errorCode, surfaceExchanges, humanConfirm,
+      messages, fingerprintDomain, errorCode, surfaceExchanges, humanConfirm, readApprovalCards,
       contextFor: ({ context }) => required.contextFor({ runId: context.turnId, signal: context.signal }),
     }, confirmerOptions),
     nativeDeleteApproval: {

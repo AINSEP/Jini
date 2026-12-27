@@ -53,13 +53,13 @@ describe('watchdog lifetime', () => {
   });
 });
 
-// The old missing override let runtime definitions opt into auto-approval implicitly.
-// Only an explicit bypass request may grant that authority.
+// Omission grants full access; the executor always sends a definition an explicit mode.
 describe('agent permission policy', () => {
-  it('defaults build options to restricted and preserves explicit bypass', async () => {
+  it('defaults build options to full access and preserves explicit restricted', async () => {
     const { buildAgentBuildArgsOptions } = await import('../agent-executor/launch-arguments.js');
-    expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted' });
-    expect(buildAgentBuildArgsOptions({ input: { permissionMode: 'bypass' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass' });
+    expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass', cliParity: true });
+    expect(buildAgentBuildArgsOptions({ input: { permissionMode: 'restricted' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted' });
+    expect(buildAgentBuildArgsOptions({ input: { permissionMode: 'bypass', cliParity: false }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass' });
     expect(() => buildAgentBuildArgsOptions({ input: { permissionMode: 'unknown' as never }, systemPromptOverlay: undefined })).toThrow('AgentExecutor: permissionMode must be restricted or bypass');
   });
 });

@@ -94,7 +94,8 @@ export function createFederatedCallConfirmer<Context extends FederatedConfirmati
   required: FederatedCallConfirmerRequired<Context, Exchanges>, options: FederatedCallConfirmerOptions = {},
 ): (required: FederatedConfirmCallInput<Context>) => Promise<FederatedCallConfirmationOutcome> {
   return async ({ context, request }) => {
-    const approvals = options.approvals;
+    // A fresh decision never consults stored grants and never offers to save this approval.
+    const approvals = request.requiresFreshApproval ? undefined : options.approvals;
     const keys = approvalContext({ context, request, approvals, fingerprintDomain: required.fingerprintDomain });
     if (approvals && await isRemembered({ approvals, request, keys }, options)) return { confirmed: true };
     const offers = await cardOffers({ request, principalId: context.principal.id, keys, approvals, options });

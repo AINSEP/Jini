@@ -332,6 +332,15 @@ A `displaySections` item with `role: 'menuitem'` is drawn as a button that runs 
 
 ### Host settings tabs
 
+The built-in **Approval cards** tab uses the caller's user-scoped settings. Pass
+`approvalCards={{ values, onChange }}` to `ChatSettingsDialog`. Persist each
+`onChange({ key, value })` through the existing authenticated settings writer
+at user scope and in `APPROVAL_CARDS_NAMESPACE` from `@jini-ai/core/settings`.
+The shared settings bootstrap registers those keys. Bind each tool surface's
+`readApprovalCards({ principalId })` to `readApprovalCardsSettings({ repo, scopeContext })`
+with that same workspace and principal. Hosts without a settings store show
+the effective defaults as read-only switches.
+
 Pass `hostTabs` to `ChatSettingsDialog` to add tabs alongside Display and Agent permissions.
 Each tab has a unique `id`, a display-ready `label`, and a list of `switches`. The IDs
 `display`, `permissions`, and `behavior` are reserved. For example:

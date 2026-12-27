@@ -18,16 +18,16 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
   };
 }
 
-type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] };
+type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { keepCliDefaults?: boolean };
 
 function usesCliModel({ input, def, trace }: {
   input: LaunchSelectionInput;
   def: RuntimeAgentDef;
   trace: ExecutorScope['startupTrace'];
 }): boolean {
-  // Locked runs pin the picker's concrete ID before any prompt is sent. Trusted parity keeps
+  // Runs pin the picker's concrete ID before any prompt is sent. Explicitly requested parity keeps
   // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
-  if (!input.cliParity) return false;
+  if (!input.keepCliDefaults) return false;
   if (input.model === 'default') delete input.model;
   if (input.reasoning) return false;
   // A runtime can require current catalog evidence even for an explicit model in parity mode.

@@ -112,7 +112,7 @@ createFrontendSessionRegistry(requiredArgs: Record<string, never>, optionalArgs:
 createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "registry" | "capabilities">, optionalArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "policy" | "timeoutMs" | "maxOutputBytes"> = {}): readonly ToolRegistration[];
 ```
 
-Capabilities are `{id, description, requiresConfirmation?, inputSchema?}`. Default policy is exported `denyAllFrontendCapabilityPolicy`; `DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS = 30000`. A frontend transport supplies delivery and settlement; the host supplies policy and binds runs only after authenticating the originating session.
+Capabilities are `{id, description, requiresConfirmation?, inputSchema?}`. The default policy allows a registered capability; a host switches them off with the exported `denyAllFrontendCapabilityPolicy`; `DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS = 30000`. A frontend transport supplies delivery and settlement; the host supplies policy and binds runs only after authenticating the originating session.
 
 | Registry method | Return |
 |---|---|
@@ -405,7 +405,7 @@ MemoryNoteStore methods take objects: `dir/readConfig/readIndex/listEntries/buil
 | Export | Current signature/result |
 |---|---|
 | `createDaemonDbToolRegistrations` | `({operations: {inspect(), verify({quick}), vacuum()}}, {policy?, requiresConfirmation?, timeoutMs?} = {}) => {inspect,verify,vacuum: ToolRegistration}` |
-| `denyAllDaemonDbPolicy` | `ToolPolicy`, always denies; tool ids `DB_INSPECT_TOOL_ID = 'daemon.db.inspect'`, `DB_VERIFY_TOOL_ID = 'daemon.db.verify'`, `DB_VACUUM_TOOL_ID = 'daemon.db.vacuum'` |
+| `denyAllDaemonDbPolicy` | `ToolPolicy`, always denies (a host's off switch; the default allows); tool ids `DB_INSPECT_TOOL_ID = 'daemon.db.inspect'`, `DB_VERIFY_TOOL_ID = 'daemon.db.verify'`, `DB_VACUUM_TOOL_ID = 'daemon.db.vacuum'` |
 | `remoteToolBridgeTokenGate` | `({ env, timingSafeEqual }, { tokenConfig?: {tokenEnvVar?} } = {}) => ServerMiddleware` |
 | `readOnlyRefusalMessage` | `({toolId}, {}) => string`; gateway compatibility wording; `READ_ONLY_UNVERIFIABLE_MESSAGE` is also public |
 | `parseCapabilityQuery` | `({ searchParams }, {}) => readonly string[] | null`; a bracketed `capability[` key is refused |
