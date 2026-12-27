@@ -34,11 +34,11 @@ export const newsletterImportSubscriptionsRoute = defineJsonRoute<{ listId: stri
   },
   handle: ({ input, deps, authorize }, { reporter } = {}) => runNewsletterRoute({ reporter, mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
-    const { created, failed } = await deps.importSubscriptions({
+    const { created, failed, undelivered } = await deps.importSubscriptions({
       workspaceId: deps.workspaceId,
       listId: input.listId,
       subscribers: input.subscriberIds.map((subscriberId) => ({ subscriberId, source: "import" as const })),
     });
-    return ok({ value: { created, failed } });
+    return ok({ value: { created, failed, ...(undelivered ? { undelivered } : {}) } });
   } }),
 }, { successStatus: 207 });
