@@ -1,3 +1,4 @@
+import { batchOutcomeFor } from '@jini-ai/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -73,6 +74,8 @@ it('runs page batch steps in order through the normal approval gate and stops af
     { index: 1, toolId: 'page.click', ok: true, result: { clicked: 'open' } },
     { index: 2, toolId: 'page.click', ok: false, error: 'page.click: confirmation-denied' },
   ] } });
+  // The shared batch reader is what marks the call as failed on every surface.
+  expect(batchOutcomeFor({ output: (result as { output: unknown }).output })).toBe('partial_failure');
   expect(onConfirm.mock.calls).toEqual([
     [expect.objectContaining({ principal, run, tool: expect.objectContaining({ id: 'page.click' }), input: { handle: 'open' } })],
     [expect.objectContaining({ principal, run, tool: expect.objectContaining({ id: 'page.click' }), input: { handle: 'apply' } })],
@@ -132,7 +135,7 @@ it('does not put an unexpected invoke error message in page batch evidence', asy
   const invokeTool = vi.fn().mockRejectedValueOnce(new Error('Unexpected private driver detail'));
   const input = { steps: [{ toolId: 'page.click' }, { toolId: 'page.click' }] };
   await expect(batch.handler(executionContext({ input }), { invokeTool })).resolves.toEqual({
-    complete: false, total: 2, results: [{ index: 0, toolId: 'page.click', ok: false, error: 'The page step failed.' }],
+    batch: true, complete: false, total: 2, results: [{ index: 0, toolId: 'page.click', ok: false, error: 'The page step failed.' }],
   });
   expect(invokeTool).toHaveBeenCalledTimes(1);
 });
