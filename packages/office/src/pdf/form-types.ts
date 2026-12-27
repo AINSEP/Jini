@@ -44,9 +44,9 @@ export interface PdfPageLayout {
   readonly height?: number;
   readonly text: readonly PdfLayoutText[];
   readonly lines: readonly PdfLayoutLine[];
-  /** Blank lines after the listed window. */
+  /** How many more blank lines the page has than `lines` lists. */
   readonly omittedLines?: number;
-  /** Blank lines before the listed window. */
+  /** Blank lines before the listed window. In a paged layout, omittedLines counts the lines after it. */
   readonly skippedLines?: number;
   /** Uncapped text boxes for placement. Underscore writing guides are excluded. */
   readonly placementText?: readonly PdfSigningRect[];
