@@ -45,12 +45,16 @@ type PreviousStep = Failure & PriorStep & { label: string };
 const setupAction = /^(?:actions\/(?:checkout|setup-[\w-]+|cache|download-artifact|upload-artifact)@|pnpm\/action-setup@|[^/@]+\/setup-[\w-]+@|\.\/\.github\/actions\/(?:restore|save)-)/i;
 const releaseAction = /(?:^|[\/-])(?:publish|deploy|release|push|tag)(?:[\/.-]|@)/i;
 
+function isReleaseStep(step: Step, directory: string, manifests: Manifest[]): boolean {
+  return isRelease(step.run ?? '', directory, manifests)
+    || Boolean(step.uses && releaseAction.test(step.uses) && !setupAction.test(step.uses));
+}
+
 function stepKind(step: Step, directory: string, manifests: Manifest[], source: YAMLMap | undefined): 'setup' | 'check' | 'release' {
-  if (isRelease(step.run ?? '', directory, manifests)) return 'release';
-  if (step.uses && releaseAction.test(step.uses) && !setupAction.test(step.uses)) return 'release';
+  // An explicit setup marker cannot change the checks applied to a recognized release.
+  if (isReleaseStep(step, directory, manifests)) return 'release';
   if (setupAction.test(step.uses ?? '') || isSetup(step.run ?? '')) return 'setup';
-  // A shell prerequisite can declare its role after release detection has taken precedence.
-  if (hasStepComment(source, /^\s*ci-guard-setup:\s*\S/m)) return 'setup';
+  if (hasStepComment(source, /^[ \t]*ci-guard-setup:[ \t]*\S/m)) return 'setup';
   return 'check';
 }
 
