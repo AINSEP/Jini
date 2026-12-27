@@ -126,7 +126,7 @@ it("keeps completed-unpaid pending until asynchronous paid evidence, ignoring ol
 it("deduplicates signed redelivery and fulfills exactly once across outbox redelivery", async () => {
   const w = await fixture({}); await w.run(); const delivery = w.signed({}); await w.receiver.receive(delivery); await w.worker.runOnce({ limit: 10 });
   w.publish.mockImplementationOnce(async ({ message }) => { w.messages.push(message); await w.projector.handle({ message }); throw new Error("bus response lost"); });
-  expect(await w.relay.runOnce({ limit: 10 })).toEqual({ published: 0, stopped: true });
+  expect(await w.relay.runOnce({ limit: 10 })).toEqual({ published: 0, stopped: true, error: new Error("bus response lost") });
   expect([w.order.status, w.order.version]).toEqual(["paid", 2]);
   expect(await w.receiver.receive(delivery)).toEqual({ status: 200, body: { received: 0, duplicates: 1, ignored: false } });
   expect(await w.worker.runOnce({ limit: 10 })).toEqual({ seen: 0, applied: 0, parked: 0, dead: 0, quarantined: 0 });

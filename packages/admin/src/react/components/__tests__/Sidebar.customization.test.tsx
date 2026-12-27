@@ -227,15 +227,34 @@ function measureSidebarRows(): () => void {
   return () => geometry.mockRestore();
 }
 
+const mousePointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
+
+/** jsdom has no PointerEvent; keep the fields the sortable mouse sensor reads. */
+function providePointerEvent(): void {
+  if (typeof PointerEvent !== 'undefined') return;
+  vi.stubGlobal('PointerEvent', class extends MouseEvent {
+    readonly pointerType: string;
+    readonly pointerId: number;
+    readonly isPrimary: boolean;
+
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerType = init.pointerType ?? '';
+      this.pointerId = init.pointerId ?? 0;
+      this.isPrimary = init.isPrimary ?? false;
+    }
+  });
+}
+
 async function mouseDrag(row: HTMLElement, fromY: number, toY: number, over: string): Promise<void> {
   const removeListener = vi.spyOn(document, 'removeEventListener');
   try {
-    fireEvent.mouseDown(row, { button: 0, buttons: 1, clientX: 20, clientY: fromY });
-    fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: fromY + 8 });
+    fireEvent.pointerDown(row, { ...mousePointer, button: 0, buttons: 1, clientX: 20, clientY: fromY });
+    fireEvent.pointerMove(row, { ...mousePointer, buttons: 1, clientX: 20, clientY: fromY + 8 });
     await waitFor(() => expect(row.closest('[data-part="root"]')).toHaveAttribute('data-dragging'));
-    fireEvent.mouseMove(row, { buttons: 1, clientX: 20, clientY: toY });
+    fireEvent.pointerMove(row, { ...mousePointer, buttons: 1, clientX: 20, clientY: toY });
     expect(await screen.findByText(over)).toBeInTheDocument();
-    fireEvent.mouseUp(document, { button: 0, clientX: 20, clientY: toY });
+    fireEvent.pointerUp(document, { ...mousePointer, button: 0, clientX: 20, clientY: toY });
     await waitFor(() => expect(screen.getByRole('group', { name: 'Sidebar order' })).not.toHaveAttribute('data-dragging'));
     // The mouse sensor suppresses the trailing click after a drop. Wait for it to restore clicks
     // before opening the disclosure and using its checkbox.
@@ -244,6 +263,7 @@ async function mouseDrag(row: HTMLElement, fromY: number, toY: number, over: str
 }
 
 it('persists a mouse-dragged item, a mouse-dragged group, and a hidden link across remount', async () => {
+  providePointerEvent();
   const restoreGeometry = measureSidebarRows();
   try {
     const { mount, save } = fixture();
@@ -270,6 +290,7 @@ it('persists a mouse-dragged item, a mouse-dragged group, and a hidden link acro
     expect(linkNames()).toEqual(['Files', 'Tasks', 'Inbox']);
   } finally {
     restoreGeometry();
+    vi.unstubAllGlobals();
   }
 });
 

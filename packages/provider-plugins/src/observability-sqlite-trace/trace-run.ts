@@ -308,11 +308,17 @@ async function main(): Promise<void> {
 // The write callback reports the same stream error to the awaiting caller.
 process.stdout.on('error', () => {});
 
+// node:sqlite's `errstr` is SQLite's fixed text for a result code, so it never carries row data.
+function sqliteDetail(error: unknown): string {
+  const { errcode, errstr } = (error ?? {}) as { errcode?: unknown; errstr?: unknown };
+  return typeof errcode === 'number' && typeof errstr === 'string' ? ` sqlite ${errcode}: ${errstr}` : '';
+}
+
 try {
   await main();
 } catch (error) {
   const text = error instanceof TraceCliUsageError || error instanceof TraceOutputError || error instanceof TraceTimingError
-    ? `[${error.code}] ${error.message}` : describeErrorForLog({ err: error });
+    ? `[${error.code}] ${error.message}` : `${describeErrorForLog({ err: error })}${sqliteDetail(error)}`;
   process.stderr.write(`${text}\n`);
   process.exitCode = 1;
 }

@@ -223,22 +223,23 @@ export function readDaemonRefusalCopy({ error }: { error: DaemonHttpError }): Da
 }
 
 function daemonHttpError({ resp, data }: { resp: Response; data: unknown }, options: DaemonRequestOptions): DaemonHttpError {
-  const envelope = (data as DaemonErrorEnvelope | null)?.error;
-  const code = typeof envelope?.code === 'string' ? envelope.code : undefined;
+  const { code: rawCode, details: rawDetails, message, requestId } = (data as DaemonErrorEnvelope | null)?.error ?? {};
+  const code = typeof rawCode === 'string' ? rawCode : undefined;
   const required = { message: formatDaemonHttpError({ status: resp.status, data }, options), status: resp.status };
-  const receipt = readDaemonErrorReceipt({ status: resp.status, code, incidentId: envelope?.requestId });
+  const receipt = readDaemonErrorReceipt({ status: resp.status, code, incidentId: requestId });
   if (receipt !== undefined && daemonResponseAuthenticated({ resp, options })) {
     return new RecordedDaemonHttpError(required, receipt);
   }
-  const details = { code, ...daemonRefusalDetails({ resp, code, details: envelope?.details }, options) };
-  const refusal = daemonRefusalCopy({ status: resp.status, code, message: envelope?.message }, options);
+  const details = { code, ...daemonRefusalDetails({ resp, code, details: rawDetails }, options) };
+  const refusal = daemonRefusalCopy({ status: resp.status, code, message, requestId }, options);
   return refusal === undefined ? new DaemonHttpError(required, details) : new DaemonRefusalHttpError(required, details, refusal);
 }
 
-function daemonRefusalCopy({ status, code, message }: { status: number; code: string | undefined; message: unknown },
+function daemonRefusalCopy({ status, code, message, requestId }: { status: number; code: string | undefined; message: unknown; requestId: unknown },
   options: DaemonRequestOptions): DaemonRefusalCopy | undefined {
   if (status < 400 || status >= 500 || !code || typeof message !== 'string') return undefined;
-  return { code: safeDiagnostic({ text: code }, options), message: safeDiagnostic({ text: message }, options) };
+  const text = refusalMessage({ status, message, requestId }) ?? message;
+  return { code: safeDiagnostic({ text: code }, options), message: safeDiagnostic({ text }, options) };
 }
 
 function daemonRefusalDetails(
