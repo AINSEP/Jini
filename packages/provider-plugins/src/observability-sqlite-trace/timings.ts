@@ -367,8 +367,8 @@ function slowTrace(query: Query, root: SqliteTraceRow): SlowTrace {
 }
 
 function repeatCounts(attributes: OperationAttributes): Pick<TimedTraceSpan, 'dbRepeatedShapes' | 'dbMaxQueriesPerShape'> {
-  const shapes = attributes['db.repeated_query_shapes'];
-  const max = attributes['db.max_queries_per_shape'];
+  const shapes = attributes['db.repeated_query_shape_count'];
+  const max = attributes['db.max_query_shape_count'];
   // Older rows have neither attribute.
   if (typeof shapes !== 'number' || typeof max !== 'number') return {};
   return { dbRepeatedShapes: shapes, dbMaxQueriesPerShape: max };

@@ -57,9 +57,10 @@ function countShape(shapes: Map<string, number>, shape: string | undefined): voi
 
 function repeatedQueries(shapes: Map<string, number>, threshold: number): OperationAttributes {
   const repeated = [...shapes.values()].filter(count => count >= threshold);
+  // The admission rules allow query measurements with a count suffix and reject text under those keys.
   return repeated.length === 0 ? {} : {
-    'db.repeated_query_shapes': repeated.length,
-    'db.max_queries_per_shape': Math.max(...repeated),
+    'db.repeated_query_shape_count': repeated.length,
+    'db.max_query_shape_count': Math.max(...repeated),
   };
 }
 type RequestScope = AsyncLocalStorage<QueryTotals>;
@@ -181,8 +182,8 @@ function measuredByHost(attributes: RequestSpanAttributes | undefined): Operatio
   };
 }
 
-function requestTracking({ span, totals, spans, threshold }: {
-  span: StartSpan; totals: RequestScope; spans: FoldingWriter; threshold: number;
+function requestTracking({ span, totals, spans, threshold = DEFAULT_REPEATED_QUERY_THRESHOLD }: {
+  span: StartSpan; totals: RequestScope; spans: FoldingWriter; threshold?: number | undefined;
 }): ObservabilityPort['trackRequest'] {
   return ({ method }, { requestId, traceparent } = {}) => {
     const tracked = span({ kind: 'http.request', traceparent, name: method, attributes: definedAttributes({ entries: {
@@ -448,7 +449,7 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
     supportsMetric: false,
     // The schema has no metrics table; a no-op is the port's documented adapter behavior.
     metric: () => {},
-    trackRequest: safeTracker(requestTracking({ span, totals, spans, threshold: options.repeatedQueryThreshold ?? DEFAULT_REPEATED_QUERY_THRESHOLD }), noop.trackRequest, store),
+    trackRequest: safeTracker(requestTracking({ span, totals, spans, threshold: options.repeatedQueryThreshold }), noop.trackRequest, store),
     trackDbQuery: safeTracker(databaseTracking({ span: dbSpan, totals, now }), noop.trackDbQuery, store),
     trackOutboundCall: safeTracker(outboundTracking({
       span, keepText: options.recordOutboundFailureText === true && store.errorText === 'redacted',

@@ -85,7 +85,7 @@ it('keeps a quiet request with repeated fast queries and saves only aggregate co
   const rows = await db.query({ sql: 'SELECT kind, attributes FROM spans' });
   expect(rows.map(row => row.kind)).toEqual(['http.request']);
   expect(JSON.parse(String(rows[0]!.attributes))).toEqual(expect.objectContaining({
-    'db.query_count': 11, 'db.repeated_query_shapes': 1, 'db.max_queries_per_shape': 10,
+    'db.query_count': 11, 'db.repeated_query_shape_count': 1, 'db.max_query_shape_count': 10,
   }));
   expect(String(rows[0]!.attributes)).not.toMatch(/private-|WHERE|[0-9a-f]{16}/);
   await store.close({});
