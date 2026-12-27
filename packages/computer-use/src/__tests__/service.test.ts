@@ -208,20 +208,22 @@ describe('chat run ownership', () => {
   it('cancels an in-flight operation at the end of its chat run', async () => {
     const { service, driver } = await started({ options: { allowAgentControl: () => true } });
     const lifetime = new AbortController();
-    const entered = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
+    let enter = () => {};
+    let release = () => {};
+    const entered = new Promise<void>(resolve => { enter = resolve; });
+    const held = new Promise<void>(resolve => { release = resolve; });
     driver.before = ({ method }) => {
       if (method === 'snapshot') {
-        entered.resolve();
-        return release.promise;
+        enter();
+        return held;
       }
     };
     const running = service.run('snapshot', window, new AbortController().signal, {
       caller: 'agent', run: { id: 'first', signal: lifetime.signal },
     });
-    await entered.promise;
+    await entered;
     lifetime.abort();
-    release.resolve();
+    release();
     await expect(running).rejects.toMatchObject({ name: 'AbortError' });
     expect(driver.calls.map(({ method }) => method)).toEqual(['snapshot']);
   });
