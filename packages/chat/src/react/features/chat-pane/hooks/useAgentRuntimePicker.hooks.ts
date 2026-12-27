@@ -190,6 +190,7 @@ export interface UseAgentRuntimePickerResult {
   /** The nearest explicit scheme follows the runtime popover and nested select across their portals. */
   originTheme: string | null;
   toggleOpen: () => void;
+  closeAfterPick: () => void;
   handlePopoverKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
 }
 
@@ -239,6 +240,14 @@ export function useAgentRuntimePicker({
     setOpen((current) => !current);
   }, []);
 
+  const closeAfterPick = useCallback(() => {
+    setOpen(false);
+    const trigger = triggerRef.current;
+    // The dialog is portaled, so find the owning composer from its trigger.
+    const draft = trigger?.closest('.jini-composer')?.querySelector<HTMLTextAreaElement>('.jini-composer-input:enabled');
+    (draft ?? trigger)?.focus();
+  }, []);
+
   useRuntimePopoverDismissal({ open, triggerRef, popoverRef, setOpen, focusTrigger });
   useRuntimePopoverPosition({ open, placement, triggerRef, setPosition });
   useRuntimePopoverFocus({ open, position, popoverRef });
@@ -246,7 +255,7 @@ export function useAgentRuntimePicker({
 
   return {
     dialogId, open, position, triggerRef, popoverRef, orderedAgents, selectedAgent,
-    modelLabel, runtimeSummary, triggerTitle, originTheme, toggleOpen, handlePopoverKeyDown,
+    modelLabel, runtimeSummary, triggerTitle, originTheme, toggleOpen, closeAfterPick, handlePopoverKeyDown,
   };
 }
 
