@@ -215,6 +215,28 @@ editable or preview surface. The wrapper accepts data-paged, data-paper,
 data-orientation and data-margin. The CSS reads Office custom properties
 and falls back to shared Jini tokens.
 
+### Docs editor
+
+`mountEditor` and `WordProcessor` draw a menu row (File, Edit, Insert), a one-row toolbar, rulers,
+the page and a word count. Import `@jini-ai/office/docs/styles.css`, and `katex/dist/katex.min.css`
+for equations. Colours come from the `--jini-*` tokens (`bg`, `canvas`, `page`, `border`,
+`control-border`, `primary`, `accent-soft`, `accent-strong`, `muted`, `text`, `link`, `hover`,
+`input-fill`, `panel-bg`, `radius-sm`, `radius-md`, `shadow-lg`).
+
+A host wires what it can do through `chrome`, and calls `setChrome` when that changes. An action
+left out is not drawn. The fields are `status`, `undoSaved`, `save`, `suggestion`, `details`,
+`importFile`, `exportFile`, `printPreview`, `rename`, `duplicate`, `trash` and `slot`.
+Pass `mentions` (names offered after `@`) to offer mentions, and `twitchParent` when the page's own
+domain is not the one Twitch should play on. A saved Twitch address keeps the domain it was added on.
+
+Videos load only from the YouTube no-cookie player and the Twitch players, so a host's content
+security policy needs those frame origins, and `media-src` for the HTTPS audio it allows.
+Word, PDF and Markdown downloads write a video or sound as a link, an equation as its LaTeX source
+and a collapsible section as a bold title with its text.
+
+The optional peers of `docs/tiptap` are listed in `package.json`. The drag handle needs TipTap's
+collaboration and Yjs packages installed; no collaboration is turned on.
+
 ## PDF
 
 Import `@jini-ai/office/pdf` for PDF result types and editor ports. Select the browser PDF.js worker, Node engine, or standalone pdf-lib engine through the optional adapter subpaths. The browser receives worker creation and runtime assets from its host. Hosts may pass the file processor's `viewerPdfText` through the text-reader hook and provide `adaptPdfMerger(mergePdfs)` as the Node engine's merge port. For page images, pass the file processor's `openPdfRaster` into `createPdfPageReader`.
