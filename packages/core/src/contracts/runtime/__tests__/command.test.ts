@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planCmdShimInvocation, planCommandInvocation } from '../command.js';
+import { shimArgv } from './shim-argv.js';
 
 describe('planCommandInvocation', () => {
   it('passes a non-shim command through on linux', () => {
@@ -16,6 +17,12 @@ describe('planCommandInvocation', () => {
   it('doubles trailing backslashes of a quoted argument', () => {
     const r = planCommandInvocation({ command: 'x.bat', platform: 'win32', env: {} }, { args: ['a b\\'] });
     expect(r.args[3]).toBe('"x.bat "a b\\\\""');
+  });
+  it('delivers quotes, percents, backslashes and spaces to the program behind the shim unchanged', () => {
+    const args = [JSON.stringify({ say: 'a "quoted" word', path: 'C:\\Users\\A B\\', hook: "-LiteralPath 'C:\\x\\o''k'" }),
+      'a\\"b', 'a\\\\"b', 'C:\\%NAME%\\x', '50%', '%%', 'x&y|z<w>^v', 'tail \\', ''];
+    const planned = planCommandInvocation({ command: 'C:\\npm\\x.cmd', platform: 'win32', env: {} }, { args });
+    expect(shimArgv(planned.args)).toEqual(['C:\\npm\\x.cmd', ...args]);
   });
   it('refuses line breaks in a shim argument', () => {
     expect(() => planCommandInvocation({ command: 'x.cmd', platform: 'win32', env: {} }, { args: ['a\nb'] })).toThrow(/line breaks/);

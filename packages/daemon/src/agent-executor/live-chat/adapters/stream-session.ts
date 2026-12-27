@@ -12,9 +12,10 @@ import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts, LiveWirePort
 const ONE_SHOT_ONLY = 'this launch needs its own one-time process (a run lock, continuation driver, private configuration folder or command wrapper is in use)';
 const FORMAT_UNSUPPORTED = 'this agent has no live session for this output format';
 
-function canReuseProcess({ scope, staged, needsToolGate }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean }) {
+function canReuseProcess({ scope, staged, needsToolGate, holdsDeletes }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean; holdsDeletes: boolean }) {
   const { prepared: { resources, admitted: { input }, lock, mcpBridge }, invocation } = staged;
-  return !invocation.windowsVerbatimArguments && !resources.preparedConfigDir && !resources.preparedRunHome
+  // A Windows `.cmd` shim takes a live process only where the delete approval card depends on one.
+  return (!invocation.windowsVerbatimArguments || holdsDeletes) && !resources.preparedConfigDir && !resources.preparedRunHome
     && !lock.hold && (!mcpBridge || 'mcpJsonPath' in mcpBridge) && !scope.options.continuation
     && (!needsToolGate || !!input.filesystemRuntimeTempBase);
 }
@@ -45,8 +46,10 @@ function runHomeRefusal({ scope, staged }: { scope: ExecutorScope; staged: Stage
 function streamRefusal({ scope, staged, missingBridge }: { scope: ExecutorScope; staged: StagedLaunch; missingBridge: boolean }): string | undefined {
   // A definition can use a different resolved format for a particular run; the adapter must accept it.
   if (!acceptsFormat({ scope, staged })) return FORMAT_UNSUPPORTED;
-  const needsToolGate = staged.prepared.admitted.def.liveChat?.peerTurns !== 'record-only';
-  if (!canReuseProcess({ scope, staged, needsToolGate })) return ONE_SHOT_ONLY;
+  const { def } = staged.prepared.admitted;
+  const needsToolGate = def.liveChat?.peerTurns !== 'record-only';
+  const holdsDeletes = scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval === 'supported';
+  if (!canReuseProcess({ scope, staged, needsToolGate, holdsDeletes })) return ONE_SHOT_ONLY;
   if (missingBridge) return 'the private tool configuration for this answer is missing';
 }
 
@@ -74,7 +77,7 @@ function runHomeLiveLaunch({ scope, staged, chat, refuse }: Parameters<LiveChatA
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function streamLiveLaunch({ scope, staged, chat, refuse }: Parameters<LiveChatAdapter['launch']>[0]): Promise<LiveLaunch | undefined> {
-  const { prepared: { admitted: { input, def, overlay } }, invocation, childEnv } = staged;
+  const { prepared: { admitted: { input, def, overlay } }, cli, childEnv } = staged;
   const strategies = scope.agentRuntime.strategies.for({ def });
   const prepare = strategies.liveChatLaunch ?? strategies[legacyWarmLaunchSlot];
   const wire = strategies.liveChatWire;
@@ -82,16 +85,17 @@ async function streamLiveLaunch({ scope, staged, chat, refuse }: Parameters<Live
   const unusable = streamRefusal({ scope, staged, missingBridge: bridgeRequired && !path });
   if (!prepare || !wire || unusable) return void refuse?.(unusable ?? FORMAT_UNSUPPORTED);
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
-  const warm = prepare({ command: invocation.command, argv: invocation.args, name,
+  // The unwrapped CLI: behind a `.cmd` shim the flags to rewrite sit inside one `cmd.exe` string.
+  const warm = prepare({ command: cli.command, argv: [...cli.args], name,
     runtimeTemp: input.filesystemRuntimeTempBase, capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }), mcpPath: path, refuse });
   if (!warm) return;
   const { servers, bridge, personal } = await readLiveServers({ path, required: bridgeRequired });
   // Bind the isolation mode even when a partial adapter has identical argv in both modes.
-  const config = JSON.stringify([input.cliIsolation, invocation.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
+  const config = JSON.stringify([input.cliIsolation, cli.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
     input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
   const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];
-  return { key, name, config: policyDigest({ config, paths }), invocation: { ...invocation, args: warm.args }, servers, setOwner: warm.setOwner, createSession: wire.createSession };
+  return { key, name, config: policyDigest({ config, paths }), invocation: { command: cli.command, args: warm.args }, servers, setOwner: warm.setOwner, createSession: wire.createSession };
 }
 
 /** The run's MCP servers, split into the jini bridge and the owner's own. `required`: the bridge must be there. */

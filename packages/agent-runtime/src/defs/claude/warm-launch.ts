@@ -1,5 +1,5 @@
 import { rmSync, writeFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { posix, win32 } from 'node:path';
 
 function withoutStaticMcp(argv: readonly string[], mcpPath: string | undefined): string[] | undefined {
   const args = [...argv];
@@ -64,6 +64,12 @@ function guardedArgs({ argv, mcpPath, guardHook }: {
   return args;
 }
 
+/** An npm install on Windows names the CLI through a shim (`openclaude.cmd`). */
+function isOpenClaude(command: string, platform: NodeJS.Platform): boolean {
+  if (platform !== 'win32') return posix.basename(command) === 'openclaude';
+  return win32.basename(command).replace(/\.(?:exe|cmd|bat)$/i, '').toLowerCase() === 'openclaude';
+}
+
 /** The launch arguments minus the session selector, which differs between runs of one warm process. */
 function withoutSessionSelector(args: readonly string[]): string[] {
   const comparable = [...args];
@@ -80,7 +86,7 @@ function launchRefusal({ command, capabilities, runtimeTemp }: {
   const missing = capabilities ? [...(capabilities.sessionName ? [] : ['--name']),
     ...(capabilities.replayUserMessages ? [] : ['--replay-user-messages'])] : [];
   if (missing.length) return `the command line tool lacks the ${missing.join(' and ')} flag`;
-  if (basename(command) === 'openclaude') return 'the openclaude command line tool can not hold tool calls for approval';
+  if (isOpenClaude(command, platform)) return 'the openclaude command line tool can not hold tool calls for approval';
   if (!runtimeTemp || !canonicalRuntimeTemp(runtimeTemp, platform)) return 'there is no usable private temporary folder for this answer';
 }
 

@@ -3576,6 +3576,18 @@
     {
       "id": "0f327697b8eb",
       "reason": "The behavior it described is gone: a failed check no longer records flags as off."
+    },
+    {
+      "id": "c71808ef6569",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "52385bac87a0",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
+    },
+    {
+      "id": "31087480947e",
+      "reason": "Obsolete: a session name now takes any value, so the token-shape gate and the rule it described were removed. The current rule is explained beside the new pattern."
     }
   ]
 }

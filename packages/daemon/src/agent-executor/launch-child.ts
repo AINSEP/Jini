@@ -154,8 +154,11 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   let warm;
   if (scope.warm) {
     try {
-      warm = await acquireLiveTurn({ scope, staged, spawn: command => {
-        const result = spawn(command);
+      warm = await acquireLiveTurn({ scope, staged, spawn: live => {
+        // A live launch carries the CLI's own arguments, which its session reads. A Windows shim
+        // is wrapped only here, at spawn.
+        const result = spawn(live.windowsVerbatimArguments ? live
+          : scope.createCommandInvocation({ command: live.command, args: live.args, env: childEnv }));
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
       } });
@@ -213,7 +216,7 @@ function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch, cause = '
 // A plain one-shot process cannot hold a native action for a card.
 function requireBrowserHook(scope: ExecutorScope, staged: StagedLaunch) {
   const { input } = staged.prepared.admitted;
-  const browser = scope.options.personalToolApproval && input.chromeIntegration && staged.invocation.args.includes('--chrome');
+  const browser = scope.options.personalToolApproval && input.chromeIntegration && staged.cli.args.includes('--chrome');
   if (browser) throw new Error('Native approval requires a working tool hook.');
 }
 
