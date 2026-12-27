@@ -64,6 +64,16 @@ describe('ObservabilityPage', () => {
     expect(names(container)).toEqual(['few', 'many']);
   });
 
+  it('shows known AI costs only when the reader supplies them', async () => {
+    const { rerender } = render(<ObservabilityPage locale="en-US" data={{ readAiTotals: answer([totals('model', 30)]) }} />);
+    await screen.findByText('model');
+    expect(screen.queryByRole('button', { name: 'Known cost' })).toBeNull();
+    rerender(<ObservabilityPage key="costs" locale="en-US"
+      data={{ readAiTotals: answer([{ ...totals('model', 30), costUsd: 0.0123 }]) }} />);
+    expect(await screen.findByRole('button', { name: 'Known cost' })).toBeDefined();
+    expect(screen.getByText('$0.0123')).toBeDefined();
+  });
+
   it('gives no slow-end figure for fewer than 20 runs', async () => {
     render(<ObservabilityPage data={{ readAiTotals: answer([totals('rare', 19)]) }} />);
     expect(await screen.findAllByText('too few to tell')).toHaveLength(2);

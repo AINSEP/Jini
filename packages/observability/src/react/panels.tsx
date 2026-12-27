@@ -25,8 +25,8 @@ import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { OutsideCalls, Queries, Requests, Tools } from './timing-panels.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
-const Models = (context: Context) => <AiTotals {...context} list="ai/models" specs={aiModelColumns(columnContext(context))} caption="AI models" />;
-const Tokens = (context: Context) => <AiTotals {...context} specs={tokenColumns()} caption="Tokens by model" />;
+const Models = (context: Context) => <AiTotals {...context} list="ai/models" specs={aiModelColumns} caption="AI models" />;
+const Tokens = (context: Context) => <AiTotals {...context} specs={tokenColumns} caption="Tokens by model" />;
 
 /** Errors thrown in the app's own pages. Every other origin, or none, is the server's side. */
 const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window'];

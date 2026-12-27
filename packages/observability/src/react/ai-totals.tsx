@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import type { AiTotalsRow } from '@jini-ai/core/contracts/observability-module';
 import { ANY_AI, AiFilters, aiKey, aiQuery, narrowedAi } from './ai-filter.js';
+import type { ColumnContext } from './columns.js';
 import { DetailView, Drill, UnavailableDetail } from './drill.js';
 import { FailureWhy } from './failure-why.js';
 import { NOTHING_MATCHES } from './filters.js';
 import type { ColumnSpec } from './model.js';
-import { RowList, timeQuery, type Context } from './row-list.js';
+import { RowList, columnContext, timeQuery, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
 export const aiTotalsKey = (row: AiTotalsRow) => JSON.stringify([row.agentId, row.provider, row.model]);
@@ -15,7 +16,7 @@ export const aiTotalsKey = (row: AiTotalsRow) => JSON.stringify([row.agentId, ro
 export const aiTotalsName = ({ agentId, provider, model }: AiTotalsRow) => [agentId, provider, model].filter(Boolean).join(', ');
 
 export function AiTotals({ specs, caption, list, useReadHook = useRead, ...context }: Context & ReadHooked & {
-  specs: readonly ColumnSpec<AiTotalsRow>[];
+  specs: (context: ColumnContext, rows: readonly AiTotalsRow[]) => readonly ColumnSpec<AiTotalsRow>[];
   caption: string;
   list?: string;
 }) {
@@ -23,6 +24,7 @@ export function AiTotals({ specs, caption, list, useReadHook = useRead, ...conte
   const state = useReadHook(() => context.data.readAiTotals!({ ...timeQuery(context.scope), ...aiQuery(picked) }),
     context.scope, aiKey(picked));
   const rows = state.value?.rows;
+  const columns = specs(columnContext(context), rows ?? []);
   const opens = rows?.some(row => row.failure !== undefined) ?? false;
   return (
     <Drill<AiTotalsRow>
@@ -31,7 +33,7 @@ export function AiTotals({ specs, caption, list, useReadHook = useRead, ...conte
       list={open => (
         <>
           <AiFilters picked={picked} pick={pick} state={state} translate={context.slots.translate} />
-          <RowList<AiTotalsRow> state={state} context={context} specs={specs} rowKey={aiTotalsKey}
+          <RowList<AiTotalsRow> state={state} context={context} specs={columns} rowKey={aiTotalsKey}
             text={{ caption, empty: narrowedAi(picked) ? NOTHING_MATCHES : 'No AI runs in this time range.' }}
             {...(opens ? { onOpenRow: open } : {})} />
         </>

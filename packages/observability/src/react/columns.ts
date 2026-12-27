@@ -32,14 +32,19 @@ export function moment<Row>(at: (row: Row) => number, locale: string | undefined
   };
 }
 
-export function aiModelColumns({ translate, locale }: ColumnContext): readonly ColumnSpec<AiTotalsRow>[] {
+export function aiModelColumns(
+  { translate, locale }: ColumnContext, rows: readonly AiTotalsRow[] = [],
+): readonly ColumnSpec<AiTotalsRow>[] {
   const runs = (row: AiTotalsRow) => row.runs;
+  // Readers that omit the cost field have nothing for a cost column to show.
+  const costs: ColumnSpec<AiTotalsRow>[] = rows.some(row => row.costUsd !== undefined)
+    ? [{ label: 'Known cost', dropOrder: 5, value: row => costInUsd(row.costUsd, locale), order: row => row.costUsd ?? Number.NEGATIVE_INFINITY }]
+    : [];
   return [
     { label: 'Model', primary: true, value: modelName },
     { label: 'Agent', underName: true, dropOrder: 2, value: row => row.agentId },
     { label: 'Runs', unit: 'count', value: runs },
     { label: 'Failed', unit: 'count', emphasis: 'failures', value: row => row.failedRuns },
-    { label: 'Known cost', dropOrder: 5, value: row => costInUsd(row.costUsd, locale), order: row => row.costUsd ?? Number.NEGATIVE_INFINITY },
     { label: 'First text, typical', unit: 'ms', hint: 'P50', measure: 'first-reply', value: row => row.firstReplyP50Ms },
     { label: 'First text, slow', unit: 'ms', hint: 'P95', measure: 'first-reply', emphasis: 'slow', primary: true, sortFirst: true,
       ...slowEnd({ samples: (row: AiTotalsRow) => row.firstReplySamples ?? 0, figure: row => row.firstReplyP95Ms }, translate) },
@@ -47,6 +52,7 @@ export function aiModelColumns({ translate, locale }: ColumnContext): readonly C
     { label: 'Wait, slow', unit: 'ms', hint: 'P95', measure: 'wait', emphasis: 'slow', dropOrder: 4,
       ...slowEnd({ samples: (row: AiTotalsRow) => row.waitedSamples ?? 0, figure: row => row.waitedP95Ms }, translate) },
     { label: 'Retries', unit: 'count', dropOrder: 1, value: row => row.retries },
+    ...costs,
   ];
 }
 
