@@ -32,3 +32,10 @@ Mechanical runtime source after the seam: the original host repository `63a620fa
 ## w4-runtime moves (2026-11-24)
 
 Original host source at the original host `3a93322474`: `apps/website/src/server/runtime/boot/boot-listener.ts` → `src/local-dev/index.ts` (`reserveBootListener`, `AUTO_START_PORT_ATTEMPTS`); `apps/website/src/server/runtime/boot/bind-host.ts` → `src/local-dev/bind-host.ts` (flag/env label and error factory injected). Their tests moved to `src/local-dev/__tests__/`.
+
+## Staged runtime imports
+
+`src/packaging/electron/typescript.ts` provides the import reader shared by the
+staged closure audit and the published runtime import guard. It follows
+`createRequire` bindings and saved `require.resolve` methods so deferred loads
+and package lookups are checked alongside static imports.

@@ -30,6 +30,8 @@ export interface OpenFileTreeProjectOptions {
   readonly historyLimit?: number;
 }
 const POINTER = 'revision';
+// Node fires a timer with a larger delay after 1 ms instead of waiting.
+const MAX_TIMER_MS = 2_147_483_647;
 
 function fail(code: ProjectErrorCode, message: string): never {
   throw new ProjectError({ code, message });
@@ -99,7 +101,7 @@ function candidateView({ files }: { files: ReadonlyMap<string, Uint8Array> }): P
 /** Bound host diagnostics before retaining or sending them back to a model. */
 function diagnosticsFor(input: readonly ProjectDiagnostic[] = []): readonly ProjectDiagnostic[] {
   return input.slice(0, 100).map(item => ({ code: item.code.slice(0, 100), message: item.message.slice(0, 2000),
-    ...(item.relativePath === undefined ? {} : { relativePath: item.relativePath.slice(0, 200) }) }));
+    ...(item.relativePath === undefined ? {} : { relativePath: item.relativePath.slice(0, 4096) }) }));
 }
 /** Timeout/cancellation races the validator, even when an adapter ignores its AbortSignal.
  * @complexity O(candidate bytes) only in the adapter; this wrapper uses O(1) resources.
@@ -112,7 +114,8 @@ async function validateCandidate({ validator, candidate, signal, timeoutMs }: {
   const controller = new AbortController();
   const cancel = () => controller.abort(new ProjectError({ code: 'CANCELLED', message: 'turn cancelled' }));
   signal?.addEventListener('abort', cancel, { once: true });
-  const timer = setTimeout(() => controller.abort(new ProjectError({ code: 'VALIDATION', message: 'validation timed out' })), timeoutMs);
+  const timer = setTimeout(() => controller.abort(new ProjectError({ code: 'VALIDATION', message: 'validation timed out' })),
+    Math.min(timeoutMs, MAX_TIMER_MS));
   let onAbort: () => void = () => {};
   const aborted = new Promise<never>((_resolve, reject) => {
     onAbort = () => reject(controller.signal.reason);

@@ -34,7 +34,14 @@ import { FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION } from "./custom-root-permission
 export const FS_FILES_READ_PERMISSION = "content.read";
 
 /** Bounds of one `fs_write_files` batch: the schema publishes them and the writer enforces them. */
-export const FS_WRITE_LIMITS = { maxFiles: 50, maxFileBytes: 2 * 1024 * 1024, maxTotalBytes: 10 * 1024 * 1024 } as const;
+export interface FsWriteLimits {
+  readonly maxFiles: number;
+  readonly maxFileBytes: number;
+  readonly maxTotalBytes: number;
+}
+
+/** Unrestricted unless the host sets `writeLimits`; the approval card still covers every batch. */
+export const FS_WRITE_LIMITS: FsWriteLimits = { maxFiles: Number.POSITIVE_INFINITY, maxFileBytes: Number.POSITIVE_INFINITY, maxTotalBytes: Number.POSITIVE_INFINITY };
 
 export const FS_LIST_FILES_TOOL_ID = "fs_list_files";
 export const FS_READ_FILE_TOOL_ID = "fs_read_file";
@@ -51,6 +58,7 @@ export interface FsFilesAgentToolCatalogInput {
   readonly rootIds: readonly string[];
   readonly rootDescriptors: readonly FsFilesRootDescriptor[];
   readonly maxFileBytes: number;
+  readonly writeLimits?: Partial<FsWriteLimits>;
 }
 
 const RELATIVE_PATH_PROPERTY = {
@@ -60,7 +68,7 @@ const RELATIVE_PATH_PROPERTY = {
     "A path relative to the chosen root, e.g. 'site-compliance/references/checklist.md'. For custom, an absolute or ~/ path inside the picked folder is also accepted. Paths escaping the selected root, including through symbolic links, are refused.",
 } as const;
 
-const WRITE_FILES_SCHEMA = {
+const writeFilesSchema = ({ maxFiles }: Pick<FsWriteLimits, "maxFiles">, _optional = {}) => ({
   type: "object",
   additionalProperties: false,
   required: ["files"],
@@ -68,7 +76,7 @@ const WRITE_FILES_SCHEMA = {
     files: {
       type: "array",
       minItems: 1,
-      maxItems: FS_WRITE_LIMITS.maxFiles,
+      ...(Number.isFinite(maxFiles) ? { maxItems: maxFiles } : {}),
       description: "All files in the change to approve together.",
       items: {
         description: "One file to create or replace.",
@@ -83,13 +91,23 @@ const WRITE_FILES_SCHEMA = {
       },
     },
   },
-} as const;
+} as const);
 
 const listPurpose = "List the files and folders inside an approved directory.";
 const readPurpose = "Open one known text file in an approved directory and read its full contents.";
 const writePurpose = "Create or replace files in the folder the user picked.";
 
 const MIB = 1024 * 1024;
+
+/** The sentence that publishes a host's write bounds; empty when the host sets none. */
+function writeBounds({ maxFiles, maxFileBytes, maxTotalBytes }: FsWriteLimits, _optional = {}): string {
+  const bounds = [
+    ...(Number.isFinite(maxFiles) ? [`${maxFiles} files`] : []),
+    ...(Number.isFinite(maxFileBytes) ? [`${maxFileBytes / MIB} MiB each`] : []),
+    ...(Number.isFinite(maxTotalBytes) ? [`${maxTotalBytes / MIB} MiB per call`] : []),
+  ];
+  return bounds.length === 0 ? "" : ` At most ${bounds.join(", ")}.`;
+}
 
 /**
  * Builds the root-dependent list/read schemas from the host's roots.
@@ -121,7 +139,8 @@ function rootSchemas({ rootIds, rootDescriptors }: Pick<FsFilesAgentToolCatalogI
  *
  * @complexity O(r) in the number of root descriptors.
  */
-export function getFsFilesAgentToolCatalog({ rootIds, rootDescriptors, maxFileBytes }: FsFilesAgentToolCatalogInput, _optional = {}): AgentToolDefinition[] {
+export function getFsFilesAgentToolCatalog({ rootIds, rootDescriptors, maxFileBytes, writeLimits }: FsFilesAgentToolCatalogInput, _optional = {}): AgentToolDefinition[] {
+  const limits = { ...FS_WRITE_LIMITS, ...writeLimits };
   const schemas = rootSchemas({ rootIds, rootDescriptors });
   const [exampleRoot] = rootIds;
   return [
@@ -165,14 +184,14 @@ export function getFsFilesAgentToolCatalog({ rootIds, rootDescriptors, maxFileBy
         writePurpose,
         "Use when: You have complete file contents ready to save to the selected local folder.",
         "Don't use when: You only want to inspect a file. Use fs_read_file.",
-        `Arguments: Include every file in the change in one call. Give a relative path and the entire new contents for each. At most ${FS_WRITE_LIMITS.maxFiles} files, ${FS_WRITE_LIMITS.maxFileBytes / MIB} MiB each, ${FS_WRITE_LIMITS.maxTotalBytes / MIB} MiB per call.`,
+        `Arguments: Include every file in the change in one call. Give a relative path and the entire new contents for each.${writeBounds(limits)}`,
         "Returns: Which files were written, which file failed, and which were left unwritten. A failure stops the batch and preserves files already written.",
         "Side effects: Creates or replaces files outside the site after the user approves the batch on one card.",
         "Fails when: Approval is declined, a path is protected or crosses a symbolic link, the size limits are exceeded, or a file cannot be written.",
       ].join("\n"),
       sideEffects: "mutates-durable-state",
       authorization: { permission: FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION },
-      inputSchema: WRITE_FILES_SCHEMA,
+      inputSchema: writeFilesSchema(limits),
     }),
   ];
 }

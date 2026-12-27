@@ -281,12 +281,20 @@
     },
     {
       "name": "doc_read",
-      "description": "Read Office document text, headings, selection and revision.\nUse when: You need the content or active selection before an edit.\nDon't use when: You want catalog results or spreadsheet cells.\nArguments: Optional id, officeId or node. Omit selectors to read the active document.\nReturns: Text, numbered sections, selection, revisions and pending count.\nSide effects: Reads the stored snapshot or active editor draft.\nFails when: The target is unavailable or the active draft has changed.",
+      "description": "Read Office document text, headings, selection and revision, and on request its formatting and pictures.\nUse when: You need the content or active selection before an edit, or need to see colors, fonts, sizes, highlight, alignment or pictures.\nDon't use when: You want catalog results or spreadsheet cells.\nArguments: Optional id, officeId or node; omit them to read the active document. formatting true adds styles and pictures by block; section limits that list to one numbered section.\nReturns: Text, numbered sections, selection, revisions and pending count. With formatting, also the styled blocks and formattingTruncated, which is true when entries were left out; ask again with a section number.\nSide effects: Reads the stored snapshot or active editor draft.\nFails when: The target is unavailable or the active draft has changed.",
       "effect": "read",
       "module": "tools/doc-read.mjs",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "formatting": {
+            "type": "boolean"
+          },
+          "section": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -422,12 +430,15 @@
     },
     {
       "name": "doc_replace_section",
-      "description": "Replace a numbered Office document section with Markdown.\nUse when: You want to rewrite a whole section under a heading.\nDon't use when: You want to edit an exact phrase or the active selection.\nArguments: Section number, replacement Markdown, current revision and optional document selectors.\nReturns: The updated revision and the pending suggestion count or live draft state.\nSide effects: Replaces the targeted section.\nFails when: The revision changed or the selected section is unavailable.",
+      "description": "Replace a numbered Office document section with Markdown.\nUse when: You want to rewrite a whole section under a heading.\nDon't use when: You want to edit an exact phrase or the active selection, or only change styling; use doc.format.\nArguments: Section number, replacement Markdown, current revision, optional keepFormatting and document selectors. Pictures, fonts, sizes, colors, highlight, underline and alignment are carried over where the new Markdown does not set its own; set keepFormatting false to drop them.\nReturns: The updated revision and the pending suggestion count or live draft state. formattingLost lists what could not be kept, such as a style on words that are gone, a table, comment, footnote or page break; restore it with doc.format or tell the user.\nSide effects: Replaces the targeted section.\nFails when: The revision changed or the selected section is unavailable.",
       "effect": "write",
       "module": "tools/doc-replace-section.mjs",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "keepFormatting": {
+            "type": "boolean"
+          },
           "section": {
             "type": "integer",
             "minimum": 1,
@@ -480,12 +491,15 @@
     },
     {
       "name": "doc_rewrite_selection",
-      "description": "Rewrite the active Office document selection.\nUse when: You want to rewrite text already highlighted in the editor.\nDon't use when: You want to replace a whole section or a literal phrase elsewhere.\nArguments: Exact selected text, replacement Markdown, revision and optional document selectors.\nReturns: The updated revision and the pending suggestion count or live draft state.\nSide effects: Replaces the text of the active selection.\nFails when: The selection no longer matches or the revision changed.",
+      "description": "Rewrite the active Office document selection.\nUse when: You want to rewrite text already highlighted in the editor.\nDon't use when: You want to replace a whole section or a literal phrase elsewhere.\nArguments: Exact selected text, replacement Markdown, revision, optional keepFormatting and document selectors. Pictures, fonts, sizes, colors, highlight, underline and alignment are carried over where the new Markdown does not set its own; set keepFormatting false to drop them.\nReturns: The updated revision and the pending suggestion count or live draft state. formattingLost lists what could not be kept; restore it with doc.format or tell the user.\nSide effects: Replaces the text of the active selection.\nFails when: The selection no longer matches or the revision changed.",
       "effect": "write",
       "module": "tools/doc-rewrite-selection.mjs",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "keepFormatting": {
+            "type": "boolean"
+          },
           "expected": {
             "type": "string",
             "minLength": 1,

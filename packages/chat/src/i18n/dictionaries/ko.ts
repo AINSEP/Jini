@@ -234,6 +234,7 @@ export const KO: ChatDictionary = {
   "This question expired": "이 질문은 만료되었습니다",
   "The server restarted before the run finished.": "실행이 끝나기 전에 서버가 다시 시작되었습니다.",
   "This turn failed.": "이번 대화 차례가 실패했습니다.",
+  "Changes made before this were saved.": "이 전에 적용한 변경 사항은 저장되었습니다.",
   "Todos": "할 일",
   "Tool call": "도구 호출",
   "Turn every capability below on or off at once.": "아래 기능을 모두 한 번에 켜거나 끕니다.",

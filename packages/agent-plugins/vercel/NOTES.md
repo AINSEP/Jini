@@ -34,14 +34,15 @@ behaviours generically; the vendor detail lives here.
   adapter boundary was written); core's message-only boundary holds regardless.
 - **Share links (Vercel Blob).** `object-stores/vercel-blob.mjs` is the plugin's artifact store for site
   export share links, registered through `jini-object-stores.json` as provider `vercel` so the share path
-  resolves the saved Vercel connection. It needs the optional `blobToken` credential field (a Blob
-  store's read-write token); without it the share falls back to download-only. Wire format mirrors
-  `@vercel/blob` 2.8.2 `put()`/`del()` (API version 13, `x-vercel-blob-access: public` on put) and has
-  not been exercised against live Vercel yet. The store's binding is its Blob origin, so revoke only
-  deletes through the store the share was put in.
+  resolves the saved Vercel connection. **A Blob link is currently always refused.** A share link needs
+  `Cache-Control: no-store` and `X-Robots-Tag: noindex` on the anonymous download. A public Blob upload
+  takes only a content type and a cache lifetime (`put()` in `@vercel/blob` 2.8.2; the lifetime is at
+  least 60 seconds and is served as a public max-age), so neither header can be set. The store still
+  uploads, verifies with an anonymous HEAD (exact size, `application/zip`, both directives), and the
+  share service removes the upload when that fails; `unverifiedMessage` tells the person why and what
+  to use instead. Without the optional `blobToken` credential field the share is download-only. Wire
+  format mirrors `@vercel/blob` 2.8.2 `put()`/`del()` (API version 13, `x-vercel-blob-access: public` on
+  put) and has not been exercised against live Vercel. The store's binding is its Blob origin, so revoke
+  only deletes through the store the share was put in.
   No random suffix: the host-validated `_share/<token>/` key is the unguessable part and `delete` only gets the key.
-  Sharing requires the host kit’s `isShareArtifactKey` predicate; an absent predicate refuses every key.
-  Verify is an anonymous HEAD of `<store>.public.blob.vercel-storage.com/<key>?download=1` checking
-  exact size, `application/zip`, `Cache-Control: no-store` and `X-Robots-Tag: noindex`. The upload
-  API's cache lifetime option cannot guarantee those response headers. Verification failures enter
-  the share service's cleanup path before any share link is issued.
+  Sharing requires the host kit's `isShareArtifactKey` predicate; an absent predicate refuses every key.
