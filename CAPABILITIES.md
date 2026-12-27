@@ -485,6 +485,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/daemon/http` | Deliver surface answers on the store's default or a host-selected channel, with an optional delayed retry. | `deliverSurfaceCallback`, `SurfaceCallbackOptions`, `InvalidSurfaceCallbackBackoffError` |
 | `@jini-ai/daemon/store/agent-sessions` | Fence native resume by launch identity over host-locked storage. | `createFencedAgentSessionStore`, `ResumeBindingPort` |
 | `@jini-ai/daemon/surface-exchanges/window-binding` | Register a window for a same-origin owner session and verify its expiring credential before routing an exchange. | `createWindowExchangeBinding` |
+| `@jini-ai/daemon/surface-exchanges/sqlite` | Keep detached surface prompts and answers in a host-owned SQLite file, with exact owner bindings and absolute expiry. | `createSqliteDetachedSurfaceExchangeStore`, `DetachedSurfaceExchange`, `DetachedSurfaceExchangeStore` |
 | `@jini-ai/daemon/surface-exchanges` | Bind one decision through the store’s openWindowDecision method and deliver it across authorized owner windows. | `createWindowExchangeDelivery`, `createSurfaceExchangeStore`, `SurfaceWindowDecision`, `OwnerSurface` |
 | `@jini-ai/daemon` | Configure default-on live chats, idle sleep and peer delivery for Codex app-server owner turns. | `LiveChatsOptions`, `DEFAULT_LIVE_CHAT_IDLE_MS` |
 
