@@ -1,3 +1,7 @@
+## 0.7.58
+
+- SQLite databases that Jini opens now run at `synchronous = FULL`, so the last commits survive a power cut or an OS crash (better-sqlite3 runs WAL at NORMAL). It costs about 0.3 ms per commit on a laptop SSD. The local daemon stores the level as an app setting, `GET`/`PUT /api/settings/sqlite-durability`, and `createSqliteDurabilityRegistrations` gives the agent the same switch.
+
 ## 0.7.51
 
 - Let queries and transactions submitted before closing finish before destroying the Postgres connection pool.

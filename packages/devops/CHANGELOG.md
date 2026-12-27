@@ -1,3 +1,23 @@
+## 0.7.58
+
+- `jini-host-checks duplicate-tools` (and `findDuplicateTools` in `@jini-ai/devops/host-checks`) fails an app's CI when it declares its own command for something Jini already ships, listing every duplicate. Exceptions need a reason.
+
+- The site import refusal for too many entries now names the host's configured `maxFiles` cap instead of always saying 2,000.
+
+- Disable sign-in links in downloadable static copies and keep the per-page server requirement in the export findings.
+
+- Add `jini-first check --all`, which scans every tracked file in an app and reports every overlap with a Jini capability, honouring `jini-first.allow.json`.
+
+- Leave the error reference out of a message when no incident was recorded, instead of quoting the all-zero placeholder.
+
+- Stop a restart, a credential metadata write and a webhook save when their run was cancelled while they were waiting.
+
+- A static publish can turn off forms that no server will receive: pass the host's HTML editor as `formSourceEdits`.
+
+- A static publish that turns off forms no longer also disables sign-in links. Downloads are unchanged.
+
+- Say why a Vercel Blob share link is refused and what to use instead. A public Blob download cannot carry `Cache-Control: no-store` or `X-Robots-Tag: noindex`, so the link is still refused. `ArtifactStorePort` gains an optional `unverifiedMessage` that the share service shows in place of the generic verification refusal, and keeps when cleanup also fails. The Vercel plugin no longer suggests adding a Blob token for share links.
+
 ## 0.7.56
 
 - Evaluate coverage diff thresholds using each test tier’s own branch totals and hits. V8 can report different branch totals when the tiers execute different code.

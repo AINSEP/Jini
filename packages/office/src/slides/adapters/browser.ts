@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext } from 'playwright';
 import { slideSize } from '../schema.js';
-import { defaultStepTimeoutMs, SlideCaptureTimeout, stepLimit } from '../capture-timeout.js';
+import { closeInterruptedSlideCapture, defaultStepTimeoutMs, SlideCaptureTimeout, stepLimit } from '../capture-timeout.js';
 import type { OpenSlideCapture } from '../slide-ports.js';
 import { bindSlideScreenshot, slideReady } from '../screenshot-port.js';
 import { readSlideText, slideTextScript } from '../text-layer.js';
@@ -34,7 +34,7 @@ async function browserPage(source: BrowserSource, scale: number, timeoutMs: numb
   async function checkOpening() {
     // Close any resource that arrived after setup was cancelled.
     if (expired || signal?.aborted) {
-      void close().catch(() => {});
+      void closeInterruptedSlideCapture(close);
       signal?.throwIfAborted();
       throw new SlideCaptureTimeout('open', timeoutMs);
     }

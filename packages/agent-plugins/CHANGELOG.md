@@ -1,3 +1,49 @@
+## 0.7.58
+
+- Cap the enabled-plugin startup note at 12 KiB and point to installed-plugin search when the rest of the list is omitted.
+
+- Let one-line event titles use the room underneath the hidden resize handle.
+
+- Match the calendar navigation buttons to the height of Today.
+
+- Keep a short start time visible on timed events in narrow month and week views.
+
+- Let hosts supply translations for the calendar view picker.
+
+- A saved Cloudflare token without an Account ID now looks up the one account it reaches.
+
+- Results that report a freshly connected tool server now say that tools not yet listed arrive with the next message, so the assistant does not reconnect to find them.
+
+- The email `channel_receive` tool accepts a bare UID number saved by an earlier implementation, returns the full `<uidValidity>:<uid>` checkpoint and adds a `notice` that a mailbox reset could not be checked.
+
+- Let the host configure the email sender display name and default subject for new messages. Document how to migrate a legacy inbox checkpoint safely.
+
+- Gmail `mail.update_draft` now edits drafts with attachments, inline images or HTML in place. Changing only the recipients or subject keeps the whole body byte for byte; new text keeps attachments and inline parts, and is refused with a specific reason only where formatting or split text would be lost.
+
+- Include room names in automation inventory and a warning code for grants that can affect several devices.
+
+- Accept files from the host when creating or updating a mail draft. Preserve existing attachment bytes when rewriting a plain-text draft.
+
+- Document commands for what a person can do in the editor. `doc.format` styles a single phrase and adds strikethrough, superscript, subscript, code, links, clearing formatting, heading level, title style, indent and columns; the office plugin's `doc_format` now offers size, color, highlight and spacing too. New commands set the page, header and footer (`doc_page`), insert comments, footnotes, a table of contents and breaks (`doc_insert_element`), edit table rows, columns and merged cells (`doc_edit_table`), move sections (`doc_move_section`), and remove any of these after approval (`doc_remove_element`).
+
+- The assistant can now see document formatting: `doc.read` accepts `formatting: true`. Replacing a section or selection keeps pictures, fonts, sizes, colors, highlight, underline and alignment the new content does not set, lists what it could not keep in `formattingLost`, and accepts `keepFormatting: false`.
+
+- A new look for the Docs, Sheets and Slides editors: a menu row, a one-row toolbar with "More tools", and pages that follow the host's `--jini-*` tokens. Docs gains free TipTap add-ons and Sheets gains free Univer presets, each an optional peer dependency. Hosts wire their own file actions; see the package README.
+
+- Spreadsheet commands for what a person can do in the editor: cell borders, text rotation, custom number formats and decimal places, copy, move and drag-fill, sorting by several columns, choosing filter values, duplicating, hiding, showing and coloring tabs, reading formatting back, and charts with several series, more chart types, edit and removal. XLSX export keeps borders, rotation, tab color, hidden tabs and charts. Moving, filling and borders run on the grid engine, so the host needs the `@univerjs` spreadsheet packages installed for those three. The office agent plugin now offers the spreadsheet editing commands (`sheet_read_range`, `sheet_format` and others) once the host binds them with `bindSpreadsheetTools`.
+
+- Automatic plugin selection no longer loads a plugin because an everyday word such as "push", "rest" or "run" is one of its keywords. Explicit search is unchanged.
+
+- Document how hosts place a plugin page in the admin sidebar.
+
+- Bundled deploy, media, GitHub, Composio and slide skills no longer forbid shells or vendor CLIs. Render paid changes are allowed once approved.
+
+- Refresh IP address handling in the optional mail proxy dependency tree. Hosts using the mail adapter should refresh their lockfile to pick up ip-address 10.7.4 or later in the 10.x line.
+
+- Say why a Vercel Blob share link is refused and what to use instead. A public Blob download cannot carry `Cache-Control: no-store` or `X-Robots-Tag: noindex`, so the link is still refused. `ArtifactStorePort` gains an optional `unverifiedMessage` that the share service shows in place of the generic verification refusal, and keeps when cleanup also fails. The Vercel plugin no longer suggests adding a Blob token for share links.
+
+- Require semver 7.8.6 or later in the 7.x line for plugin version and compatibility checks.
+
 ## 0.7.55
 
 - Warn that scenes and scripts can affect multiple devices in control grant options. Include room names in device, entity and state results and in resource grant options.

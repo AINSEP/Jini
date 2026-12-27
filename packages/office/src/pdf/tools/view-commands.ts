@@ -176,7 +176,8 @@ function findResult({ found, omitted, omittedPages }: ReturnType<typeof findMatc
 async function searchImagePages({ id, needle, pages, includeOcr, caller, library, pageReader, requireAccess }: {
   id: string; needle: string; pages: number[]; includeOcr: boolean | undefined; caller: CommandCaller; pageReader?: PdfPageReader | undefined;
 } & Pick<PdfSigningCommands, 'library' | 'requireAccess'>) {
-  // Keep browsing the text layer inexpensive unless extraction explicitly requests OCR.
+  // Keep OCR restricted to query searches on pages with no selectable text.
+  // This default keeps browsing the text layer inexpensive. Explicit extraction can omit the query.
   if (!(includeOcr ?? Boolean(needle)) || !pages.length) return [];
   if (!pageReader) {
     // Ordinary searches still return text results when the host has no OCR reader.

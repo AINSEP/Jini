@@ -1,3 +1,27 @@
+## 0.7.58
+
+- The composer keeps a saved model that was typed in by hand or saved as an alias: detection now states `supportsCustomModel` for every agent, and a saved alias resolves to its model. Model lists name two models that share a label by their ids as well.
+
+- The ECharts chart provider draws three more kinds: `funnel`, `heatmap` and `combo` (bars with lines on a second axis, named through `axes.y2`). `chart.spec` refuses data these kinds cannot draw with a specific reason, and other providers leave them to the data table.
+
+- Keep memory controls, consent script paths, observability actions, and user forms usable in narrow admin views.
+
+- The dialog focus trap now returns focus to the opener when a dialog uses `autoFocus`, and when nested dialogs close together.
+
+- A view that cannot load shows its text, and a height-capped view scrolls.
+
+- A run that can not show the native delete approval card is still refused, now with a message that says why (`DELETE_APPROVAL_UNAVAILABLE`). A new agent behavior switch, `allowDeleteWithoutApproval` (off by default), lets the user run it one-shot instead; the chat then shows a `native_delete_approval_unsupported` notice. The assistant can change the switch only through the user's confirmation card. A host that builds `AgentBehaviorSettings` itself must add the new key.
+
+- Reserve space above preview content for the fullscreen control and give Close the same minimum size.
+
+- Support host-owned Canvas root IDs and expose a custom view store and tools that validate separate approved bindings and preserve approvals during revision-checked rebases.
+
+- A source card now shows its status message, so a refused enable switch and a connection check say why.
+
+- mcp-ui cards: the `partial` status (declined and expired approvals) and the required-field marker are now painted with text colours instead of the fill accent, so they stay readable when a host's accent is light.
+
+- Translate the toast dismiss label in every shipped settings locale.
+
 ## 0.7.51
 
 - The execution settings show the local CLI scope sentence once. The Local CLI tab now has a short fixed caption, "Use a code-agent CLI", and `localCliScopeLabel` appears only above the agent list.

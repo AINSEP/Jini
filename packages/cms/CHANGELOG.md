@@ -1,3 +1,21 @@
+## 0.7.58
+
+- Saving a content type without changes no longer bumps its version.
+
+- Allow file-backed Trash sources to omit the expiry on stored rows that should remain until explicitly removed. Rows with an expiry continue to use that deadline.
+
+- `fs_write_files` no longer caps a batch at 50 files, 2 MiB per file or 10 MiB per call. Hosts can set `writeLimits`. Every batch still needs its approval card.
+
+- Resending a newsletter confirmation now answers delivered false when the provider refused it or the subscription is not pending.
+
+- Renaming a taxonomy term now locks its row first, so concurrent writes on Postgres cannot lose one.
+
+- Tool search puts the right tool first for "why isnt my site updating when i publish", "turn off the comments plugin" and "turn off comments on the site".
+
+- Trashing or restoring a post, media item or redirect that is already in that state no longer announces the change a second time.
+
+- Keep the current version when a redirect or media metadata patch leaves the saved fields unchanged.
+
 ## 0.7.55
 
 - Scope discovered page tools to the live attachment for the run. HTML-backed page reads point to the saved source reader, and unavailable tool results tell clients to discard the old ID and obtain a result from the current run.

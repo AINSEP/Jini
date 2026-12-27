@@ -1,3 +1,9 @@
+## 0.7.58
+
+- Keep ghost icon buttons and row menu triggers visually bare under host button styles.
+
+- Use an icon for the Add connector close button while keeping its translated tooltip and accessible name.
+
 ## 0.7.56
 
 - Keep native selects usable when the browser or webview exposes a CSS namespace without feature detection.

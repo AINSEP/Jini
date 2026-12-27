@@ -1,3 +1,11 @@
+## 0.7.58
+
+- A file-tree turn may now change any number of files by default. Hosts can set `limits.maxChanges`.
+
+- File-tree projects no longer cap relative paths at 200 characters or 32 segments by default. Hosts can set `limits.maxPathLength` and `limits.maxDepth`. Filesystem name and path limits still apply.
+
+- File-tree project limits can be raised without bound: metadata reads allocate as they go instead of preallocating from `limits.maxFiles`, and each limit accepts `Number.POSITIVE_INFINITY`.
+
 ## 0.7.51
 
 - Keep file tree revisions for undo receipts with explicit durable pins and release. List revision file names, sizes, and hashes without opening their contents.

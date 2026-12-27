@@ -1,3 +1,77 @@
+## 0.7.58
+
+- Supply the whole Agent permissions (Full CLI access) connection. `@jini-ai/agent-runtime/agent-permissions` holds the switches, their all-on default and the run options they mean, and `useAgentPermissions` in `@jini-ai/chat/react` connects a host's `load`/`save` store to the chat settings dialog. `createAgentPermissionApprovals` in `@jini-ai/mcp/federation/approvals` turns on both approval cards over a host's confirmation-card port: personal tools that spend, post, send or delete, and native deletes. A run can now carry its own approval cards (`approvals` on `AgentExecutor.run`), or say it is `'unattended'`: it then takes no live session for a card and does not get the person's own tools. The eight switch names are exported as `AGENT_PERMISSION_LABELS`.
+
+- `useAgentPermissions` no longer loads or subscribes to its store while permissions are reported unavailable.
+
+- A failed run with a recorded failure now sends that failure's code, HTTP status and error text over AG-UI. Process output and other run internals are left out unless the host passes `includeInternalFailureOutput: true` to `drainRunFramesToAgUi` (default off). An unclassified failure sends the host's generic sentence.
+
+- Make the Agent behavior switches addressable to the assistant when a dialog has an agent handle, and clarify the stop-on-close label.
+
+- BYOK turns now include a short, redacted record of earlier tool calls, as Local CLI turns already do.
+
+- Hosts can attach an audit sink to an accepted approval-card claim. The receipt carries the actor, the decision, and when it was accepted. Custom text is represented by its choice type.
+
+- Hide the Continue action on canceled turns that carry a tool-step limit notice.
+
+- Clear chat reconnect state when the durable subscription reopens and clear stale transport errors when the saved run confirms recovery. Ending observation during recovery also stops the reconnect. Recovery preserves notices from earlier observers.
+
+- Inline approval cards can mark a choice or batch item with danger to distinguish its approve action.
+
+- A collapsed turn with a failed step colours only the failure count, and a failed tool call's output is marked with an error border and caption.
+
+- The model picker sends one change for a new selection and skips repeated picks of the same pending or saved value.
+
+- Use a plain reason for interrupted chat attempts when saved diagnostics contain only CLI startup output or raw event data. When a saved failure frame carries an error message, show that message without the surrounding event JSON.
+
+- An opened tool group shows its first 10 rows and a "Show N more" button for the rest.
+
+- A sent message and a finished reply's footer show their time on hover.
+
+- On a narrow screen the composer input starts at one line and grows with the text, leaving more room for the transcript.
+
+- Show the message and any carried error reference for a tool request refusal. The HTTP status and protocol code remain available in copied details.
+
+- Show a warning on a user message or assistant reply when saving fails. The assistant can still answer, and a later successful save clears the warning.
+
+- Allow `sendAsNewMessage(text)` to send or queue an ordinary text message while keeping the draft and staged files in the composer.
+
+- A tool gateway call whose `toolId` carries the server prefix no longer shows as a second row. A failed tool row shows the error's message while collapsed, not its raw JSON; the expanded row still has the full output.
+
+- Show one inline approval per card ID in a transcript. Prefer the pending copy and show cards bound to the user message while the assistant row is still absent.
+
+- The composer keeps a saved model that was typed in by hand or saved as an alias: detection now states `supportsCustomModel` for every agent, and a saved alias resolves to its model. Model lists name two models that share a label by their ids as well.
+
+- Close gaps in credential redaction: custom auth headers, quoted Digest parameters and URL userinfo in local diagnostics, more field name aliases, camel-case activation code parameters, keys joined by an underscore, and a slow scan of long dashed text. A mail address answering a field that only mentions a credential is kept.
+
+- When boot closes an interrupted run, the configured reporter records the interruption and the run keeps its reference. The chat shows a plain interruption notice and keeps the reference in the diagnostic details.
+
+- Allow hosts to record a timing summary on completed runs. Assistant replies keep the summary alongside the saved transcript.
+
+- A question card whose call failed no longer reads as answered.
+
+- The floating jump button no longer covers a queued message's actions.
+
+- A run that can not show the native delete approval card is still refused, now with a message that says why (`DELETE_APPROVAL_UNAVAILABLE`). A new agent behavior switch, `allowDeleteWithoutApproval` (off by default), lets the user run it one-shot instead; the chat then shows a `native_delete_approval_unsupported` notice. The assistant can change the switch only through the user's confirmation card. A host that builds `AgentBehaviorSettings` itself must add the new key.
+
+- The "No usable CLI is selected" banner now says what was checked and what to do next.
+
+- A reply's end line, its tool cards and its collapsed tool line now count failed tool calls the same way: a failure that was retried successfully is not counted.
+
+- "Send now" and "Remove" on a queued message are drawn icons in bordered buttons, not text characters.
+
+- Run recovery no longer leaves a launched attempt running for a row that ended during the launch, and waits out the launch grace period before ending a run for its recovery budget.
+
+- When the daemon refuses a page answer with HTTP 403, the browser bridge now closes that attachment and opens a fresh one, so the waiting tool call ends at once instead of running to its deadline.
+
+- Keep explicit provider token totals in saved replies and model traces. An ambiguous zero from a runtime that uses it for missing prices remains unknown.
+
+- The runtime picker popover now takes a host theme: its default light and dark variables carry no selector weight, so a single host class replaces them.
+
+- A stopped or failed reply says when changes were already saved, and a stop no longer reads as a CLI failure.
+
+- Conversation titles keep hex colour codes.
+
 ## 0.7.56
 
 - Keep ordinary text such as “Training session: 5 sets” and “session: morning” readable in chat history and page messages. A bare session label triggers masking for token-shaped values of at least 16 characters that contain both letters and digits. Explicit credential labels, quoted session keys, and cookie headers retain their existing masking.

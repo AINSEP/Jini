@@ -1,5 +1,17 @@
 # @jini-ai/http-kit
 
+## 0.7.58
+
+- Opt in to build-manifest caching and negotiated precompressed copies when serving an admitted file with `sendFileResponse`. HTML and files without a matching build hash use `no-store`.
+
+- Leave the error reference out of a message when no incident was recorded, instead of quoting the all-zero placeholder.
+
+- Add an opt-in reader for active trusted plugin pages that declare host navigation metadata.
+
+- Export the request headers the bearer gate recognizes as reverse-proxy forwarding metadata.
+
+- Handle socket errors on refused upgrade requests.
+
 ## 0.7.55
 
 - Allow file responses to opt into immutable caching for content-hashed build assets and serve admitted Brotli or gzip variants when the client supports them. HTML stays uncached.

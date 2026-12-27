@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.58
+
+- Open existing appearance settings and assets in place through the server entry's Node file store. Let hosts read loose theme files and optionally report and omit missing fonts.
+
 ## 0.7.55
 
 - Let hosts add actions to Theme files and opt into editing, copying, and downloading theme files. Add opt-in shell styles for clipped titles, sticky bars, and surface treatments.
