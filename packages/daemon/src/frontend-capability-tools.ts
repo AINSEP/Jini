@@ -102,6 +102,8 @@ export interface CreateFrontendCapabilityRegistrationsOptions {
   readonly maxOutputBytes?: number;
   /** @default DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS */
   readonly timeoutMs?: number;
+  /** Most steps one `page.batch` call may carry. Unrestricted by default. */
+  readonly maxBatchSteps?: number;
 }
 
 /**
@@ -123,17 +125,16 @@ function toCapabilityInput(capabilityId: string, input: unknown): Record<string,
 }
 
 const PAGE_BATCH_ID = 'page.batch';
-const MAX_PAGE_BATCH_STEPS = 10;
 
 type PageBatchStepResult =
   | { index: number; toolId: string; ok: true; result: unknown }
   | { index: number; toolId?: string; ok: false; error: string; result?: unknown };
 
 /** Check the batch before resolving the nested executor, even for trusted callers. */
-function preparePageBatch({ input, options }: { input: unknown; options: ToolExecutionOptions | undefined }) {
+function preparePageBatch({ input, options, maxSteps }: { input: unknown; options: ToolExecutionOptions | undefined; maxSteps: number | undefined }) {
   const { steps } = requireInputRecord({ input });
-  if (!Array.isArray(steps) || steps.length === 0 || steps.length > MAX_PAGE_BATCH_STEPS) {
-    throw new ToolInputError({ message: `Expected 1 to ${MAX_PAGE_BATCH_STEPS} page steps.` });
+  if (!Array.isArray(steps) || steps.length === 0 || steps.length > (maxSteps ?? steps.length)) {
+    throw new ToolInputError({ message: maxSteps === undefined ? 'Expected at least 1 page step.' : `Expected 1 to ${maxSteps} page steps.` });
   }
   const invoke = options?.invokeTool;
   if (!invoke) throw new Error('Page batching is unavailable here. Run each page step separately.');
@@ -166,9 +167,9 @@ function pageBatchStepError({ index, toolId, error, signal }: { index: number; t
 }
 
 /** Await each child in order so its own approval, timeout and result settle before the next step. */
-function createPageBatchHandler(allowed: ReadonlySet<string>): ToolHandler {
+function createPageBatchHandler(allowed: ReadonlySet<string>, maxSteps: number | undefined): ToolHandler {
   return async (ctx, options) => {
-    const { steps, invoke } = preparePageBatch({ input: ctx.input, options });
+    const { steps, invoke } = preparePageBatch({ input: ctx.input, options, maxSteps });
     const results: PageBatchStepResult[] = [];
     for (const [index, value] of steps.entries()) {
       ctx.signal.throwIfAborted();
@@ -194,8 +195,8 @@ function createPageBatchHandler(allowed: ReadonlySet<string>): ToolHandler {
 }
 
 /** The batch never calls a surface itself. Each child uses its existing policy and approval path. */
-function pageBatchRegistration({ capabilities, policy, maxOutputBytes }: {
-  capabilities: readonly FrontendCapabilitySpec[]; policy: ToolPolicy; maxOutputBytes?: number;
+function pageBatchRegistration({ capabilities, policy, maxOutputBytes, maxSteps }: {
+  capabilities: readonly FrontendCapabilitySpec[]; policy: ToolPolicy; maxOutputBytes?: number; maxSteps?: number;
 }): ToolRegistration {
   const ids = capabilities.map(({ id }) => id);
   const allowed = new Set(ids);
@@ -203,14 +204,14 @@ function pageBatchRegistration({ capabilities, policy, maxOutputBytes }: {
   return {
     descriptor: {
       id: PAGE_BATCH_ID,
-      purpose: 'Run up to 10 registered page.* tool steps in sequence, stopping on the first failure.',
-      description: `Run a sequence of 1 to 10 registered page.* tool steps in order through the delegated tool executor, stopping on the first failed step.
+      purpose: 'Run registered page.* tool steps in sequence, stopping on the first failure.',
+      description: `Run a sequence of one or more registered page.* tool steps in order through the delegated tool executor, stopping on the first failed step.
 Use when: You already know the exact sequence of page actions (such as filling fields and clicking a button) and do not need to inspect intermediate results to choose the next step.
 Don't use when: A later step depends on reading or deciding from an earlier step's output — call the individual page.* tools separately instead (for example via execute_delegated_tool).
-Arguments: Required steps array of 1 to 10 objects, each with required toolId (one of the manifest's registered page.* tool IDs, excluding page.batch and page.approval) and optional input object (defaults to {}) matching that step's own schema.
+Arguments: Required steps array of one or more objects, each with required toolId (one of the manifest's registered page.* tool IDs, excluding page.batch and page.approval) and optional input object (defaults to {}) matching that step's own schema.
 Returns: { batch: true, complete, total, results } where complete is true only if every step succeeded, total is steps.length, and each entry in results is { index, toolId, ok: true, result } or { index, toolId?, ok: false, error, result? } (stopping at the first ok: false, including page.wait_for returning status: 'timed_out' or a child result containing isError: true or ok: false).
 Side effects: Classified as a write (readOnly: false); executes each child page.* step against the bound browser tab under that child's own policy, timeout, and approval prompt (page.batch adds no second confirmation prompt).
-Fails when: Input is not an object or steps is empty or has more than 10 items (ToolInputError), nested tool invocation is unavailable ('Page batching is unavailable here. Run each page step separately.'), the configured ToolPolicy denies execution (default denyAllFrontendCapabilityPolicy), or the run's AbortSignal fires mid-batch; individual step errors stop the batch and return complete: false in results.
+Fails when: Input is not an object or steps is empty or exceeds a host step limit (ToolInputError), nested tool invocation is unavailable ('Page batching is unavailable here. Run each page step separately.'), the configured ToolPolicy denies execution (default denyAllFrontendCapabilityPolicy), or the run's AbortSignal fires mid-batch; individual step errors stop the batch and return complete: false in results.
 Keywords: batch page actions, run browser steps, automate form sequence. Examples: "Fill in these page fields and submit them in one sequence." / "Run these browser clicks and waits in order."`,
       readOnly: false,
       // Approval applies to the individual steps, so the wrapper adds no second prompt.
@@ -224,7 +225,7 @@ Keywords: batch page actions, run browser steps, automate form sequence. Example
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['steps'],
         properties: { steps: {
-          type: 'array', minItems: 1, maxItems: MAX_PAGE_BATCH_STEPS,
+          type: 'array', minItems: 1, ...(maxSteps === undefined ? {} : { maxItems: maxSteps }),
           items: {
             type: 'object', additionalProperties: false, required: ['toolId'],
             properties: { toolId: { type: 'string', enum: [...ids] }, input: { type: 'object' } },
@@ -233,7 +234,7 @@ Keywords: batch page actions, run browser steps, automate form sequence. Example
       },
     },
     policy,
-    handler: createPageBatchHandler(allowed),
+    handler: createPageBatchHandler(allowed, maxSteps),
   };
 }
 
@@ -249,7 +250,7 @@ Keywords: batch page actions, run browser steps, automate form sequence. Example
  *
  * @complexity O(n) in `capabilities`; each handler is O(1) plus the round trip to the surface.
  */
-export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "registry" | "capabilities">, optionalArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "policy" | "timeoutMs" | "maxOutputBytes"> = {}
+export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "registry" | "capabilities">, optionalArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "policy" | "timeoutMs" | "maxOutputBytes" | "maxBatchSteps"> = {}
 ): readonly ToolRegistration[] {
   const options: CreateFrontendCapabilityRegistrationsOptions = { ...requiredArgs, ...optionalArgs };
   const {
@@ -258,6 +259,7 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
     policy = denyAllFrontendCapabilityPolicy,
     maxOutputBytes,
     timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
+    maxBatchSteps,
   } = options;
 
   const registrations = capabilities.map<ToolRegistration>((capability) => ({
@@ -293,7 +295,8 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
   }));
   const batchCapabilities = capabilities.filter(({ id }) => id.startsWith('page.') && id !== PAGE_BATCH_ID && id !== 'page.approval');
   if (batchCapabilities.length && !capabilities.some(capability => capability.id === PAGE_BATCH_ID)) {
-    registrations.push(pageBatchRegistration({ capabilities: batchCapabilities, policy, ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }) }));
+    registrations.push(pageBatchRegistration({ capabilities: batchCapabilities, policy, ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
+      ...(maxBatchSteps === undefined ? {} : { maxSteps: maxBatchSteps }) }));
   }
   return registrations;
 }
