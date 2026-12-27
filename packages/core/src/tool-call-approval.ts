@@ -161,7 +161,7 @@ function nameDecisions(parts: readonly string[], args: unknown, destructive: boo
   } else if (base && base.confirmation !== "none") {
     decisions.push(base);
   }
-  if (hasAction(parts, outwardAt)) decisions.push(card("outbound"));
+  if (sendsToOthers(parts, args)) decisions.push(card("outbound"));
   return decisions;
 }
 
@@ -186,6 +186,18 @@ function outwardAt(parts: readonly string[], index: number): boolean {
     return !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
   }
   return (SEND.has(part) && !sendsMoneyAt(parts, index)) || postsAt(parts, index);
+}
+
+function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean {
+  if (parts.length !== 1 || !OUTBOUND_VERBS_OR_OBJECTS.has(parts[0]!)) return false;
+  if (args === null || typeof args !== "object") return false;
+  const fields = Object.keys(args);
+  // The sole ID of an existing message, email or comment identifies a lookup, not a recipient.
+  return fields.length === 1 && nameParts(fields[0]!).join("_") === `${parts[0]}_id`;
+}
+
+function sendsToOthers(parts: readonly string[], args: unknown): boolean {
+  return hasAction(parts, outwardAt) && !isOutboundItemLookup(parts, args);
 }
 
 function namesAction(key: string, value: unknown): value is string {

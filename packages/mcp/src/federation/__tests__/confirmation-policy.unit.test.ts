@@ -22,7 +22,6 @@ for (const [name, args, hints] of [
   ["generate_report", {}, undefined],
   ["get_subscription", {}, undefined],
   ["list_emails", {}, undefined],
-  ["repayment_schedule", {}, undefined],
   ["search", {query: "red fox"}, {readOnlyHint: true}],
   ["execute_sql", {query: "select 1"}, {destructiveHint: true}],
   ["apply_migration", {query: "create table demo (id integer)"}, {destructiveHint: true}],
@@ -140,4 +139,10 @@ test.each([
   const result = await run("browser_click", args, { readOnlyHint: false, destructiveHint: true }, true, undefined, true, "ainsep");
   assert.deepEqual(result.cards, asks ? ["browser_click"] : []);
   assert.equal(result.session.calls.length, asks ? 0 : 1);
+});
+
+test("a noun-only outside tool keeps its existing direct behavior", async () => {
+  const result = await run("repayment_schedule", {}, undefined, true, undefined, false);
+  assert.deepEqual(result.cards, []);
+  assert.deepEqual(result.session.calls, [{ name: "repayment_schedule", arguments: {} }]);
 });

@@ -95,3 +95,8 @@ test.each(["delete_comment", "cancel_send_money", "cancel_generate_video"])("%s 
   expect(classifyToolCallApproval({ toolName, args: {} }).reason).toBe("deletion");
   expect(classifyToolCallApproval({ toolName, args: {}, settings: { ...DEFAULT_APPROVAL_CARDS, deletion: false } }).confirmation).toBe("none");
 });
+
+test("a message lookup by message ID stays direct while addressing a message asks", () => {
+  expect(classifyToolCallApproval({ toolName: "message", args: { message_id: "m-1" } }).confirmation).toBe("none");
+  expect(classifyToolCallApproval({ toolName: "message", args: { recipient_id: "p-1", text: "Hello" } }).reason).toBe("outbound");
+});
