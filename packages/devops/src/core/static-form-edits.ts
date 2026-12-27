@@ -96,16 +96,17 @@ function backendFormTarget({ node, publicOrigin, page, sourceEdits }: { node: El
 
 /** Disable backend forms in static output that has no receiver and report the removed actions.
  * Theme data attributes remain: themes and the form scripts may use them for styling/validation.
- * Retained sign-in links are reported separately for the download's server-dependency notes.
+ * Retained sign-in links are reported separately for the download's server-dependency notes, and
+ * disabled unless `keepSignInLinks`: a publish that promises only to turn off forms leaves them.
  * @complexity O(HTML bytes + edits log edits); returned removals are the machine-report evidence.
  */
-export function downloadForms({ html, page, publicOrigin, basePath, sourceEdits }: { html: string; page: string; publicOrigin?: string | undefined; basePath?: string | undefined } & WithEdits, _options = {}): { html: string; removed: DroppedReference[]; serverLinks: DroppedReference[] } {
+export function downloadForms({ html, page, publicOrigin, basePath, sourceEdits }: { html: string; page: string; publicOrigin?: string | undefined; basePath?: string | undefined } & WithEdits, { keepSignInLinks = false }: { keepSignInLinks?: boolean } = {}): { html: string; removed: DroppedReference[]; serverLinks: DroppedReference[] } {
   const nodes = sourceEdits.elements({ html });
   const alternative = emailAlternative({ nodes, sourceEdits });
   const disabled = new Set<Element>();
   const edits: Edit[] = [], removed: DroppedReference[] = [], serverLinks: DroppedReference[] = [];
   for (const node of nodes) {
-    const signin = signInReference({ node, page, publicOrigin, basePath, sourceEdits });
+    const signin = keepSignInLinks ? undefined : signInReference({ node, page, publicOrigin, basePath, sourceEdits });
     if (signin) {
       serverLinks.push(signin);
       edits.push(...signInEdits({ node }));
