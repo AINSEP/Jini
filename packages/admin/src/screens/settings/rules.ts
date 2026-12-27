@@ -1,3 +1,4 @@
+import type { ExternalMcpTransport } from "@jini-ai/core/contracts/hosted-mcp";
 import type { ByokConfig, ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
@@ -82,7 +83,7 @@ export function mergeSourceUpdate({ previous, patch }: { previous: SourceUpdateP
  *  `parseExternalMcpPutBody` applies server-side, restated here so the add form shows the SAME
  *  set of required/visible fields a freshly-opened, not-yet-touched draft would actually save as.
  *  @complexity O(1). */
-export function resolveExternalMcpEffectiveTransport(values: SourceFieldValues, _optional: Record<string, never> = {}): "stdio" | "streamable_http" | "sse" {
+export function resolveExternalMcpEffectiveTransport(values: SourceFieldValues, _optional: Record<string, never> = {}): ExternalMcpTransport {
   const { transport } = values;
   return transport === "streamable_http" || transport === "sse" ? transport : "stdio";
 }

@@ -1,3 +1,4 @@
+import type { ExternalMcpTransport } from "@jini-ai/core/contracts/hosted-mcp";
 import { useState, type ComponentType, type ComponentProps, type RefObject } from "react";
 import type { AdminToolRefusalReason } from "@jini-ai/core/contracts/hosted-mcp";
 import type { Translate } from "@jini-ai/core/text";
@@ -57,7 +58,7 @@ export interface ExternalMcpSettingsPanelProps {
         setField: (key: string, value: string) => void; submit: () => Promise<void>; reset: () => void };
     };
     useSavedAllowedToolNamesByIdHook: typeof useSavedAllowedToolNamesById;
-    useExternalMcpAdmissionsHook: (saved: ReturnType<typeof useSavedAllowedToolNamesById<SourceConfigItem, "stdio" | "streamable_http">>) => ComponentProps<typeof ExternalMcpAdmissionsBanner<AdmissionDriftConnection>>["controller"];
+    useExternalMcpAdmissionsHook: (saved: ReturnType<typeof useSavedAllowedToolNamesById<SourceConfigItem, ExternalMcpTransport>>) => ComponentProps<typeof ExternalMcpAdmissionsBanner<AdmissionDriftConnection>>["controller"];
     useKitT: () => Translate;
     useFocusTrap: (required: { containerRef: RefObject<HTMLElement | null> }, optional?: { active?: boolean }) => void;
     useExternalMcpToolsModalEscape: (required: { onClose: () => void; useFocusTrapHook: ExternalMcpSettingsPanelProps["hooks"]["useFocusTrap"] }, optional?: Record<string, never>) => { dialogRef: RefObject<HTMLDivElement | null>; closeRef: RefObject<HTMLButtonElement | null> };
@@ -124,7 +125,7 @@ export interface ExternalMcpSettingsPanelProps {
     sourceDisplayLabel: (required: { source: SourceConfigItem; fieldSpecs: SourceFieldSpec[] }) => string;
     isBuiltInExternalMcpSource: (required: { source: SourceConfigItem }) => boolean;
     externalMcpNeedsSignIn: (required: { source: SourceConfigItem }) => boolean;
-    resolveExternalMcpEffectiveTransport: (fields: Record<string, string>) => "stdio" | "streamable_http" | "sse";
+    resolveExternalMcpEffectiveTransport: (fields: Record<string, string>) => ExternalMcpTransport;
     resolveExternalMcpEffectiveAuthMode: (fields: Record<string, string>) => "none" | "static_env" | "oauth";
     parseSavedToolNames: (required: { value: string | undefined }) => string[];
     grantWriteFieldValue: (required: { currentWriteAllowedToolNames: string | undefined; remoteName: string }) => string;
