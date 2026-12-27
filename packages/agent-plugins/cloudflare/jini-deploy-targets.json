@@ -33,7 +33,7 @@
           {
             "name": "accountId",
             "label": "Account ID",
-            "required": true,
+            "required": false,
             "help": "Cloudflare dashboard: the long ID in the address bar, right after dash.cloudflare.com/."
           },
           {
@@ -327,7 +327,7 @@
           {
             "name": "accountId",
             "label": "Account ID",
-            "required": true,
+            "required": false,
             "help": "Cloudflare dashboard: the long ID in the address bar, right after dash.cloudflare.com/."
           },
           {

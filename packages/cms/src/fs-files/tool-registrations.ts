@@ -46,6 +46,8 @@ export interface FsFilesToolDeps {
   readFsFile(input: { rootPath: string; relativePath: string }): { content: string; bytes: number };
   isShapeRejection(input: { error: unknown }): boolean;
   rootIds: readonly string[]; readPermission: string; catalog: readonly import('@jini-ai/core').AgentToolDefinition[];
+  /** `fs_write_files` batch bounds; unrestricted when omitted. Pass the same value to the catalog. */
+  writeLimits?: Partial<import('./agent-tools.js').FsWriteLimits>;
   surfaces: AssistantSurfaceDeps;
   approvalToolHandler: import('../asset-transfer/copy-tool.js').AssetApprovalToolHandler;
   refuseUnexpectedKeys(input: Record<string, unknown>, allowed: readonly string[]): void;
@@ -127,10 +129,10 @@ export function resolvePickedFolder({ routeDeps }: { routeDeps: Pick<FsFilesTool
 /** Resolves the picked folder and validates one batch before its card; nothing is written.
  * Shared with `image_transform`, so both write through one folder rule and one card.
  * @throws {ToolInputError} No folder, an unsafe folder, or a refused file. @complexity O(n·depth). */
-export function preparePickedFolderBatch({ routeDeps, files }: { routeDeps: Pick<FsFilesToolDeps, "resolveRoots" | "resolveFsRoots" | "siteBinding" | "workspaceId" | "resolveFsFilePath">; files: unknown }, _optional = {}): PreparedWriteBatch {
+export function preparePickedFolderBatch({ routeDeps, files }: { routeDeps: Pick<FsFilesToolDeps, "resolveRoots" | "resolveFsRoots" | "siteBinding" | "workspaceId" | "resolveFsFilePath" | "writeLimits">; files: unknown }, _optional = {}): PreparedWriteBatch {
   try {
     const folder = resolvePickedFolder({ routeDeps });
-    return { folder, writes: prepareFileWrites({ folder, files, resolveFsFilePath: routeDeps.resolveFsFilePath }) };
+    return { folder, writes: prepareFileWrites({ folder, files, resolveFsFilePath: routeDeps.resolveFsFilePath }, { limits: routeDeps.writeLimits }) };
   } catch (error) {
     throw error instanceof FsWriteInputError ? new ToolInputError({ message: error.message }) : error;
   }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { API_ROOT, createApi, refusal, segment, PAGES_PROJECTS_PAGING } from './api.mjs';
+import { API_ROOT, createApi, refusal, segment, withAccount, PAGES_PROJECTS_PAGING } from './api.mjs';
 import { prepareAssets } from './assets.mjs';
 import { previewDomains, assertDomainApproval, applyDomains } from './domains.mjs';
 import { normalizeDomain } from './zones.mjs';
@@ -28,7 +28,7 @@ export function resourceName({ projectName, config, kit }, _options = {}) {
 
 /** Read-only resource and domain inspection through the plugin-owned API. */
 export async function previewTarget({ credential, config, kit, projectName, targetId, formDestination }, _options = {}) {
-  const api = createApi({ credential, kit });
+  const api = createApi({ credential: await withAccount({ credential, kit }), kit });
   const name = resourceName({ projectName, config, kit });
   const domain = config.customDomain ? normalizeDomain({ domain: config.customDomain, kit }) : undefined;
   try { return await inspectTarget({ api, config, kit, targetId, name, domain, formDestination }); }
@@ -65,13 +65,17 @@ export async function workersAddress({ api, kit, resourceName }, _options = {}) 
 /** One lifecycle shared by both hosting variants. The transport-specific uploader is injected.
  * Consent/stale checks precede ALL remote writes, including provisioning and upload sessions. */
 export function createTarget({ credential, config, kit, targetId, upload }, _options = {}) {
-  const api = createApi({ credential, kit });
+  // A missing token fails here; a missing Account ID is looked up on the first remote step.
+  if (!credential.token) createApi({ credential, kit });
+  let connected;
+  const connect = () => connected ??= withAccount({ credential, kit }).then(account => createApi({ credential: account, kit }));
   let addressNotes = [];
   const target = {
     id: targetId,
     /** Read-only address resolution: a custom domain of this project that Cloudflare reports live, else the
      * variant's own platform address. Why a custom domain was passed over is kept for this publish's result. */
     resolvePublicUrl: async ({ projectName }, _options = {}) => {
+      const api = await connect();
       const name = resourceName({ projectName, config, kit });
       /** Read-only address resolution, sharing each variant's existing address owner. */
       const fallbackUrl = () => targetId === WORKERS_TARGET_ID ? workersAddress({ api, kit, resourceName: name }) : pagesAddress({ resourceName: name });
@@ -80,6 +84,7 @@ export function createTarget({ credential, config, kit, targetId, upload }, _opt
       return address.url;
     },
     async publish(input, options = {}) {
+      const api = await connect();
       const merged = { ...input, ...options };
       const name = resourceName({ projectName: input.projectName, config, kit });
       const requestedDomain = config.customDomain ?? merged.metadata?.customDomain;

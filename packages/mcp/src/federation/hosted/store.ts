@@ -60,8 +60,6 @@ import type { Identity } from "./vault.js";
 /** @agent-note `repo/sealer/keyring/clock` are per call; every other member is bound once by the host. `repo` must be the same repository object whose envelopes `./vault.js` built. */
 type HostedMcpStoreDeps = ExternalMcpStoreDeps & HostedMcpStorePorts;
 
-const MAX_SERVERS_PER_WORKSPACE = 32;
-
 /** Validate exact approved access, then conditionally replace only the access columns.
  * @throws ExternalMcpValidationError for invalid names/subsets; ToolInputError if the source changed.
  * @complexity O(a+w) in the tool names per list, one conditional repository operation.
@@ -117,19 +115,20 @@ function oauthBindingFingerprint(
   ]);
 }
 
-/** Enforces {@link MAX_SERVERS_PER_WORKSPACE} for a NEW server only — an existing row is always an
+/** Enforces the host's `maxServersPerWorkspace` for a NEW server only — an existing row is always an
  *  update, never a new slot, so it is exempt. Split out purely to keep
  *  {@link saveExternalMcpServer}'s complexity under the shop ceiling. */
 async function assertUnderExternalMcpServerCap(
-  deps: Pick<ExternalMcpStoreDeps, "repo">,
+  deps: Pick<HostedMcpStoreDeps, "repo" | "maxServersPerWorkspace">,
   workspaceId: UUID,
   existing: ExternalMcpServerRecord | null,
 ): Promise<void> {
-  if (existing) return;
+  const limit = deps.maxServersPerWorkspace;
+  if (existing || limit === undefined) return;
   const count = (await deps.repo.listByWorkspaceId(workspaceId)).length;
-  if (count >= MAX_SERVERS_PER_WORKSPACE) {
+  if (count >= limit) {
     throw new ExternalMcpValidationError(
-      `this workspace already has the maximum of ${MAX_SERVERS_PER_WORKSPACE} external MCP servers`,
+      `this workspace already has the maximum of ${limit} external MCP servers`,
       "id",
     );
   }

@@ -1133,3 +1133,11 @@ it('contains an eager extension callback fault and remounts its slot when a new 
   expect(screen.queryByRole('alert')).toBeNull();
   expect(reports.map(report => report.context.incidentId)).toEqual(['ERR-0000-0000-0000-0055']);
 });
+
+it('says the changes were saved when a stopped turn had already written', () => {
+  render(<MessageRow message={{ id: 'saved-stop', role: 'assistant', content: '', runStatus: 'canceled', events: [
+    { kind: 'tool_use', id: 't', name: 'Write', input: { file_path: 'a.txt' } },
+    { kind: 'tool_result', toolUseId: 't', content: 'ok', isError: false },
+  ] }} />);
+  expect(screen.getByText('Changes made before this were saved.')).toHaveClass('jini-chat-pane__notice');
+});

@@ -160,8 +160,34 @@ export function terminalMessageNotice({ message }: { message: ChatMessage }, _op
   if (message.runStatus === 'succeeded') return outputLimitNotice(message.events);
   if (message.runStatus === 'failed') return failedRunNotice(message.events);
   if (message.runStatus !== 'canceled') return null;
-  const notice = lastTerminalNotice(message.events);
+  // A person's stop is not a failure: the killed CLI's exit line, or an earlier "failed" status
+  // from the same turn, must not be shown as why the run ended.
+  const notice = lastTerminalNotice(message.events?.filter(event => !isFailureStatus(event)));
   return notice?.kind === 'status' ? terminalStatusText({ notice, canceled: true }) : 'Stopped.';
+}
+
+function isFailureStatus(event: AgentEvent): boolean {
+  return event.kind === 'status' && (event.failure !== undefined || /failed|could not|not logged in/i.test(event.label));
+}
+
+/** The write gateway and the agent CLIs' own file writers. Shell commands are left out: one may
+ * only have read. */
+const WRITE_TOOL = /^(?:(?:mcp__.+__)?execute_delegated_tool|Write|Edit|MultiEdit|NotebookEdit|write|create_file|str_replace_edit|apply_patch)$/;
+/** A result that reports the write did not happen without being an error. */
+const NOTHING_WRITTEN = /"(?:cancell?ed|denied)":\s*true|"started":\s*false|awaiting_approval/;
+const READING_TOOL_ID = /(?:^|[._])(?:get|list|read|search|find|describe|preview|status|stats|check)(?:[._]|$)/;
+
+/** True when a stopped or failed run had already completed a write. O(n) in the saved events. */
+export function savedWorkBeforeTerminal({ message }: { message: ChatMessage }, _optional = {}): boolean {
+  if (message.runStatus !== 'failed' && message.runStatus !== 'canceled') return false;
+  const events = message.events ?? [];
+  const writes = new Set(events.flatMap(event => {
+    if (event.kind !== 'tool_use' || !WRITE_TOOL.test(event.name)) return [];
+    const toolId = (event.input as { toolId?: unknown } | null)?.toolId;
+    return typeof toolId === 'string' && READING_TOOL_ID.test(toolId) ? [] : [event.id];
+  }));
+  return events.some(event => event.kind === 'tool_result' && writes.has(event.toolUseId)
+    && !event.isError && event.outcome !== 'unknown' && !NOTHING_WRITTEN.test(event.content));
 }
 
 function failedRunNotice(events: ChatMessage['events']): string {

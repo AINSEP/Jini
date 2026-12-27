@@ -39,8 +39,8 @@
             "name": "blobToken",
             "label": "Blob read-write token",
             "secret": true,
-            "help": "Optional, only for site export share links. Vercel: Storage > your Blob store > .env.local, the BLOB_READ_WRITE_TOKEN value. Leave blank to only publish.",
-            "userHelp": "Optional. Only needed to share site exports as a download link. In Vercel, open Storage, pick (or create) a Blob store and copy its BLOB_READ_WRITE_TOKEN."
+            "help": "Leave blank. Vercel Blob cannot serve site export share links, so an export with a token saved here is refused.",
+            "userHelp": "Leave this empty. Vercel Blob cannot serve share links, so saving a token here stops site exports from being shared."
           }
         ]
       },

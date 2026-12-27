@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../messages.js';
-import { mergeRunEvents, preserveAssistantContent, terminalMessageNotice, continuingRunNotice, recoveredRunEvents } from '../durable-projection.js';
+import { mergeRunEvents, preserveAssistantContent, terminalMessageNotice, continuingRunNotice, recoveredRunEvents, savedWorkBeforeTerminal } from '../durable-projection.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 const partial = 'Need a repo-creation tool. Check the github plugin skill and capabilities.\n\nCreating the repo via the saved `github` credential.\n\nRepo created (private, `main`). Now the backup plan.';
@@ -229,4 +229,26 @@ it('retains a meaningful explanation mentioning an exit code outside the diagnos
   const message: ChatMessage = { id: 'explained-stop', role: 'assistant', content: '', runStatus: 'canceled',
     events: [{ kind: 'status', code: 'run_terminal', label: 'Stopped.', detail: 'The previous exit code does not affect your saved work.' }] };
   expect(terminalMessageNotice({ message })).toBe('Stopped. The previous exit code does not affect your saved work.');
+});
+
+describe('a stopped or failed run', () => {
+  const call = (name: string, input: unknown = {}) => ({ kind: 'tool_use' as const, id: 't', name, input });
+  const result = (content: string, isError = false) => ({ kind: 'tool_result' as const, toolUseId: 't', content, isError });
+  const canceled = (events: NonNullable<Parameters<typeof terminalMessageNotice>[0]['message']['events']>) =>
+    ({ id: 'm', role: 'assistant' as const, content: '', runStatus: 'canceled' as const, events });
+
+  it('does not report a stop as the CLI failing', () => {
+    expect(terminalMessageNotice({ message: canceled([{ kind: 'status', label: 'Run failed — the agent process exited without answering' }]) })).toBe('Stopped.');
+  });
+
+  it.each([
+    ['Write', {}, '{"ok":true}', false, true],
+    ['mcp__jini__execute_delegated_tool', { toolId: 'content_post_create' }, '{"status":"completed"}', false, true],
+    ['execute_delegated_tool', { toolId: 'content_post_get' }, '{}', false, false],
+    ['execute_readonly_delegated_tool', { toolId: 'content_post_create' }, '{}', false, false],
+    ['execute_delegated_tool', { toolId: 'content_post_delete' }, '{"cancelled":true}', false, false],
+    ['Edit', {}, 'no such file', true, false],
+  ])('knows whether %s %j saved anything', (name, input, content, isError, saved) => {
+    expect(savedWorkBeforeTerminal({ message: canceled([call(name, input), result(content, isError)]) })).toBe(saved);
+  });
 });

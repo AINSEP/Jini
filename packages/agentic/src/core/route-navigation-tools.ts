@@ -5,7 +5,7 @@ import type {
 } from '@jini-ai/core/contracts/site/agentic';
 import { normalizeAgentLabel } from './guards.js';
 
-export const DEFAULT_RUN_NAVIGATION_LIMIT = 20;
+export const DEFAULT_RUN_NAVIGATION_LIMIT = Number.POSITIVE_INFINITY;
 
 /** A command over the host's route table. Register only when the host provides that table. */
 export const ROUTE_NAVIGATION_CAPABILITY = {
@@ -18,7 +18,7 @@ export const ROUTE_NAVIGATION_CAPABILITY = {
     'Don\'t use when: You want to open a published page by page ID or select a row — use navigation.open instead; to open a published entity route by { page, entity }, use page.navigate instead; to list available pages, use navigation.list.\n' +
     'Arguments: route is a required host route path starting with / (no //, #, backslash, whitespace, or . / .. segments), with optional query parameters allowed by that route\'s declaration.\n' +
     'Returns: { ok: true, routeId, confirmation: "confirmed" | "unsupported" } on success, or { ok: false, error: { code, reason } } on refusal.\n' +
-    'Side effects: Navigates the active session view to the route on an accepted request and spends one attempt from the run\'s navigation allowance (default 20) for each schema-valid call while attempts remain, even for a refused route. Changes no saved record.\n' +
+    'Side effects: Navigates the active session view to the route on an accepted request and when the host limits navigations per run, spends one attempt from that allowance for each schema-valid call while attempts remain, even for a refused route. Changes no saved record.\n' +
     'Fails when: Returns { ok: false, error: { code, reason } } with code route_not_available (invalid path, unknown route, not permitted, disallowed query or landing error), unsaved_changes, landing_unconfirmed, or navigation_limit_reached; throws ToolInputError for an unknown capability ID ("That tool is not a route navigation capability."), non-object input ("Pass an object containing the route navigation arguments.") or schema errors; aborts propagate.\n' +
     'Keywords: open route, navigate path, go to url path, switch screen\n' +
     'Example requests: "Open the editor for this page.", "Take me to the pages screen."',
@@ -154,7 +154,9 @@ export function createRouteNavigationTools(
   { ports }: { readonly ports: AgentRouteTablePort },
   { maxNavigations = DEFAULT_RUN_NAVIGATION_LIMIT }: { readonly maxNavigations?: number } = {},
 ): RouteNavigationTools {
-  if (!Number.isSafeInteger(maxNavigations) || maxNavigations < 0) throw new RangeError('maxNavigations must be a non-negative safe integer.');
+  if (maxNavigations !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(maxNavigations) || maxNavigations < 0)) {
+    throw new RangeError('maxNavigations must be a non-negative safe integer or Infinity.');
+  }
   let attempts = 0;
   return {
     capabilities: [ROUTE_NAVIGATION_CAPABILITY],
