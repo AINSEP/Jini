@@ -83,7 +83,13 @@ export interface RequestTracker {
 /** `system` is the engine family (`sqlite`, `postgresql`); statement text never crosses the port. */
 export interface DbQueryTrackingInput { system: string; }
 /** Like a route pattern, the operation and table are known only once the query has been built. */
-export interface DbQueryTrackingOutcome { operation: string; table?: string; error?: unknown; }
+export interface DbQueryTrackingOutcome {
+ operation: string;
+ table?: string;
+ error?: unknown;
+ /** Opaque fingerprint of a statement shape, for local aggregation only. */
+ shape?: string;
+}
 export interface DbQueryTracker extends TrackerScope { end(outcome: DbQueryTrackingOutcome): void; }
 /** The raw URL is handed over whole; adapters keep scheme/host/port and drop path, query and userinfo. */
 export interface OutboundCallTrackingInput { method: string; url: string; }
@@ -373,6 +379,8 @@ export interface TimedTraceSpan {
  /** A request span's database work. Absent when it was not measured. */
  dbCalls?: number;
  dbTimeMs?: number;
+ dbRepeatedShapes?: number;
+ dbMaxQueriesPerShape?: number;
 }
 /** One slow span with what ran under it (its queries and calls), oldest first. */
 export interface SlowTrace {

@@ -47,17 +47,37 @@ export function ReportActions({ context, report, useCopyHook = useCopy }: {
 function ReportLinks({ reporting, report, translate }: { reporting: Reporting; report: Report; translate: (key: string) => string }) {
   const mail = reporting.email ? mailLink({ to: reporting.email, report }) : undefined;
   const issue = reporting.issueUrl ? issueLink({ url: reporting.issueUrl, report }) : undefined;
-  const both = mail !== undefined && issue !== undefined;
   return (
     <>
-      {mail === undefined ? null : (
-        <a className="jini-obs-button" href={mail}>{translate(both ? 'Report a problem by email' : 'Report a problem')}</a>
-      )}
-      {issue === undefined ? null : (
-        <a className="jini-obs-button" href={issue} target="_blank" rel="noreferrer">
-          {translate(both ? 'Report a problem on the issue page' : 'Report a problem')}
-        </a>
-      )}
+      {mail === undefined ? null : <ReportPreview href={mail} channel="email" translate={translate} />}
+      {issue === undefined ? null : <ReportPreview href={issue} channel="issue" translate={translate} />}
     </>
+  );
+}
+
+function ReportPreview({ href, channel, translate }: {
+  href: string; channel: 'email' | 'issue'; translate: (key: string) => string;
+}) {
+  const [preview, showPreview] = useState<string>();
+  const email = channel === 'email';
+  const label = email ? 'Preview email report' : 'Preview issue report';
+  // Require a fresh review if the report or its destination changes while the preview is open.
+  if (preview !== href) {
+    return <button type="button" className="jini-obs-button" onClick={() => showPreview(href)}>{translate(label)}</button>;
+  }
+  const destination = new URL(href);
+  const subject = destination.searchParams.get(email ? 'subject' : 'title');
+  const body = destination.searchParams.get('body');
+  destination.searchParams.delete(email ? 'subject' : 'title');
+  destination.searchParams.delete('body');
+  return (
+    <section aria-label={translate(label)}>
+      <p>{email ? decodeURIComponent(destination.pathname) : destination.toString()}</p>
+      <pre tabIndex={0}>{subject}{'\n\n'}{body}</pre>
+      <a className="jini-obs-button" href={href} target={email ? undefined : '_blank'} rel="noreferrer">
+        {translate(email ? 'Open email draft' : 'Open issue draft')}
+      </a>
+      <button type="button" className="jini-obs-button" onClick={() => showPreview(undefined)}>{translate('Cancel')}</button>
+    </section>
   );
 }

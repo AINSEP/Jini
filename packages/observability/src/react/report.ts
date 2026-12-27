@@ -20,6 +20,7 @@ export interface Report {
 }
 
 const masked = (text: string) => redactErrorText({ text });
+const maskedVersion = (version: string | undefined) => version === undefined ? undefined : masked(version);
 const at = (time: number) => new Date(time).toISOString();
 
 function reasonLines(reason: FailureReason, translate: Translate): string[] {
@@ -36,7 +37,7 @@ export function reportOf({ subject, appVersion, translate }: {
 }): Report {
   const { kind, failure } = subject;
   const name = masked(subject.name);
-  const version = failure.appVersion ?? appVersion;
+  const version = maskedVersion(failure.appVersion ?? appVersion);
   const { lastFailedAt, stillFailing, reasons: recorded = [] } = failure;
   const reasons = recorded.length === 0
     ? ['', translate('Nothing recorded says why it failed.')]
@@ -66,7 +67,7 @@ export function errorReportOf({ group, latest, appVersion, translate }: {
   group: ErrorGroupRow; latest: ErrorOccurrenceRow; appVersion: string | undefined; translate: Translate;
 }): Report {
   const name = masked(titleOf(group.type, group.message));
-  const version = latest.appVersion ?? appVersion;
+  const version = maskedVersion(latest.appVersion ?? appVersion);
   const where = place(group.location);
   return {
     title: `${translate('Error')}: ${name}`,
@@ -118,7 +119,12 @@ export function issueLink({ url, report }: { url: string; report: Report }): str
 function webAddress(url: string): string | undefined {
   try {
     const parsed = new URL(url);
+    // A draft URL should never carry credentials into the preview or the browser.
+    if (parsed.username || parsed.password) return undefined;
     parsed.hash = '';
+    // Destination defaults must not override the payload that the person reviewed.
+    parsed.searchParams.delete('title');
+    parsed.searchParams.delete('body');
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : undefined;
   } catch {
     return undefined;

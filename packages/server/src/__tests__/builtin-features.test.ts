@@ -141,6 +141,26 @@ describe('health', () => {
     expect(await (await fetch(`${url}/api/version`)).json()).toMatchObject({ version: '9.9.9' });
   });
 
+  it('reports runtime and recorder readiness while keeping liveness independent', async () => {
+    const { url } = await boot({
+      security: { mode: 'host' }, osPorts: nodeOsPorts, storage: { kind: 'memory' }, profile: 'agent-core-v1',
+      featureOptions: {
+        health: {
+          aiRuntime: async () => { throw new Error('private failure'); },
+          recorder: () => true,
+        },
+      },
+    });
+
+    const ready = await fetch(`${url}/api/ready`);
+    const live = await fetch(`${url}/api/health`);
+    expect(ready.status).toBe(503);
+    const body = await ready.text();
+    expect(JSON.parse(body).error.details.checks).toEqual({ aiRuntime: false, recorder: true, notShuttingDown: true });
+    expect(body).not.toContain('private failure');
+    expect(live.status).toBe(200);
+  });
+
   it('defaults its reported version to this package\'s own', async () => {
     const { url } = await boot({ security: { mode: 'host' },  osPorts: nodeOsPorts, storage: { kind: 'memory' }, profile: 'agent-core-v1' });
     const body = (await (await fetch(`${url}/api/version`)).json()) as { version: string };

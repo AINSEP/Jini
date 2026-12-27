@@ -22,3 +22,8 @@ export { createTelemetryTestProbe } from "./telemetry-test.js";
 
 /** Node-only helper values for observability providers; a host merges them into the contract's `context`. */
 export const observabilityNodeProviderContext: { readonly createAsyncLocalSpanScope: typeof createAsyncLocalSpanScope } = { createAsyncLocalSpanScope };
+
+export {
+  checkHealthProbe, createHealthMonitor, httpHealthProbe,
+  type HealthAlert, type HealthProbe, type HealthMonitorOptions, type HealthMonitorPorts, type HealthSignals,
+} from './node-monitor.js';
