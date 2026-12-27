@@ -7,6 +7,7 @@ import type { SheetPatch, WorkbookContent, WorkbookReveal } from './model.js';
 import type { SheetDocument, SheetFormat } from './ports.js';
 import { checkWorkbookCharts, checkWorkbookContent, emptyWorksheet, patchWorkbook, readRange, worksheet } from './ranges.js';
 import type { Sheets } from './service.js';
+import { checkHistoryProtection } from './sheet-protection.js';
 
 export type WorkbookRef = OfficeRef<'spreadsheets'>;
 export type EditorTarget = { ref: WorkbookRef };
@@ -117,6 +118,7 @@ async function undoRow(tx: Tx, current: Version, limits: SheetLimits) {
   const entry = history.find(item => item.revision === revision);
   if (!entry) throw new OfficeError('invalid-data', 'The spreadsheet has no saved edit to undo.');
   const before = entry.snapshot as WorkbookRow;
+  checkHistoryProtection(current.row.draft, before.draft);
   // Once suggestions have been accepted, editor undo still reverts their values without reopening review.
   const next = current.row.pending ? before : { ...before, accepted: before.draft, pending: 0 };
   return write(tx, current, { ...next, reveal: undefined, redo: [...current.row.redo ?? [], current.revision] }, limits);
@@ -127,7 +129,9 @@ async function redoRow(tx: Tx, current: Version, limits: SheetLimits) {
   const revision = stack.at(-1);
   const entry = revision === undefined ? undefined : (await tx.readHistory(current.ref)).find(item => item.revision === revision);
   if (!entry) throw new OfficeError('invalid-data', 'There is no undone spreadsheet edit to redo.');
-  return write(tx, current, { ...entry.snapshot as WorkbookRow, reveal: undefined, redo: stack.slice(0, -1) }, limits);
+  const next = entry.snapshot as WorkbookRow;
+  checkHistoryProtection(current.row.draft, next.draft);
+  return write(tx, current, { ...next, reveal: undefined, redo: stack.slice(0, -1) }, limits);
 }
 
 async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters: WorkbookAdapters, limits: SheetLimits) {

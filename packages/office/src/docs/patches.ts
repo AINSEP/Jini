@@ -51,21 +51,74 @@ function fragment(root: HTMLElement, markdown: string) {
   return template.content;
 }
 
+function outerTables(root: ParentNode) {
+  return Array.from(root.querySelectorAll('table')).filter(table => !table.parentElement?.closest('table'));
+}
+
+/** Detach outer tables so their cells do not take part in prose formatting. */
+function detachTables(block: Element) {
+  const tables = block.matches('table') ? [block] : outerTables(block);
+  tables.forEach(table => table.remove());
+  return tables;
+}
+
+function tableContents(table: Element) {
+  // Markdown and the editor wrap the same cell text differently. Keep the row and cell boundaries.
+  const rows = Array.from(table.querySelectorAll('tr')).filter(row => row.closest('table') === table)
+    .map(row => Array.from(row.children, cell => (cell.textContent ?? '').replace(/\s+/gu, ' ').trim()));
+  return { table, cells: JSON.stringify(rows), firstRow: rows[0]?.some(Boolean) ? JSON.stringify(rows[0]) : '' };
+}
+
+type TableContents = ReturnType<typeof tableContents>;
+
+function unmatchedTables(tables: TableContents[], supplied: TableContents[], key: 'cells' | 'firstRow') {
+  const copies = new Map<string, number>();
+  for (const table of supplied) {
+    const value = table[key];
+    copies.set(value, (copies.get(value) ?? 0) + 1);
+  }
+  return tables.filter(table => {
+    const value = table[key];
+    const count = copies.get(value) ?? 0;
+    // Blank first rows cannot identify an edited table. Consume each other match only once.
+    if (!value || !count) return true;
+    copies.set(value, count - 1);
+    return false;
+  });
+}
+
+function restoreTables(content: DocumentFragment, tables: Element[]) {
+  const original = tables.map(tableContents);
+  const supplied = outerTables(content).map(tableContents);
+  // Match unchanged cells first, then use the first row to recognize edits when some tables were omitted.
+  const originalEdits = unmatchedTables(original, supplied, 'cells');
+  const suppliedEdits = unmatchedTables(supplied, original, 'cells');
+  const omitted = unmatchedTables(originalEdits, suppliedEdits, 'firstRow');
+  const replacements = unmatchedTables(suppliedEdits, originalEdits, 'firstRow');
+  // Markdown has no table IDs. Pair remaining replacements in section order and restore the surplus originals.
+  for (const { table } of omitted.slice(replacements.length)) content.append(table);
+}
+
+function replaceSection(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.replace_section' }>,
+  content: DocumentFragment, report: Preserve['report']) {
+  const [heading, ...blocks] = sectionBlocks(root, patch.section);
+  const tables = blocks.flatMap(detachTables);
+  const prose = blocks.filter(block => block.parentNode);
+  const newHeading = content.firstElementChild?.matches(headingSelector);
+  carryFormatting(newHeading ? [heading!, ...prose] : prose, content, { keep: patch.keepFormatting !== false, report });
+  restoreTables(content, tables);
+  if (newHeading) heading!.replaceWith(content);
+  else heading!.after(content);
+  for (const block of prose) block.remove();
+}
+
 function insert(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc.insert' | 'doc.replace_section' }>, report: Preserve['report']) {
   const content = fragment(root, patch.markdown);
   if (!content.childNodes.length) throw new OfficeError('invalid-range', 'Supply document text.');
-  if (patch.op === 'doc.insert') {
-    if (patch.afterSection === undefined) root.append(content);
-    else if (patch.afterSection === 0) root.prepend(content);
-    else sectionBlocks(root, patch.afterSection).at(-1)?.after(content);
-    return;
-  }
-  const [heading, ...blocks] = sectionBlocks(root, patch.section);
-  const newHeading = content.firstElementChild?.matches(headingSelector);
-  carryFormatting(newHeading ? [heading!, ...blocks] : blocks, content, { keep: patch.keepFormatting !== false, report });
-  if (newHeading) heading!.replaceWith(content);
-  else heading!.after(content);
-  for (const block of blocks) block.remove();
+  if (patch.op === 'doc.replace_section') return replaceSection(root, patch, content, report);
+  if (patch.afterSection === undefined) root.append(content);
+  else if (patch.afterSection === 0) root.prepend(content);
+  else sectionBlocks(root, patch.afterSection).at(-1)?.after(content);
 }
 
 function namedSection(root: HTMLElement, name: string) {
@@ -81,6 +134,8 @@ function insertImage(root: HTMLElement, patch: Extract<DocumentPatch, { op: 'doc
   image.setAttribute('alt', patch.alt ?? '');
   const section = patch.afterSection;
   if (section === undefined) root.append(image);
+  // Zero addresses the space before the first block, even without a heading.
+  else if (section === 0) root.prepend(image);
   else sectionBlocks(root, typeof section === 'number' ? section : namedSection(root, section)).at(-1)?.after(image);
 }
 
