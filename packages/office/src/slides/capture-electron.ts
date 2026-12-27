@@ -2,7 +2,7 @@ import type { BrowserWindow as Window } from 'electron';
 import { slideSize } from '../slides.js';
 import type { OpenSlideCapture } from './slide-ports.js';
 
-import { stepLimit } from './capture-timeout.js';
+import { defaultStepTimeoutMs, stepLimit } from './capture-timeout.js';
 import { bindSlideScreenshot, slideReady } from './screenshot-port.js';
 import { readSlideText, slideTextScript } from './text-layer.js';
 
@@ -48,10 +48,6 @@ const zoomReady = `new Promise((done) => {
     ? requestAnimationFrame(() => requestAnimationFrame(() => done(true))) : setTimeout(check, 10);
   check();
 })`;
-
-// A load already allows 5 s each for fonts and images, then for zoom. The default leaves room beyond
-// those, and for printing or capturing a slide with large images at double scale.
-const defaultStepTimeoutMs = 30_000;
 
 export const createElectronSlideCapture = (BrowserWindow: typeof Window, { timeoutMs = defaultStepTimeoutMs }: {
   /** The longest each load, screenshot, print or text read may take before the export fails. */

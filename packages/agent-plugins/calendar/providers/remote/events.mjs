@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
-import { timeZone } from '../../lib/validate.mjs';
+import { isFixedOffset, timeKind, timeZone } from '../../lib/validate.mjs';
 import { CalendarConflict, calendarId as checkId, eventsPath, request } from './http.mjs';
-import { eventTiming, range } from './time.mjs';
+import { eventTiming, inZone, providerZone, range } from './time.mjs';
 
 const fields = 'id,etag,summary,start,end,location,status,transparency';
 
@@ -32,15 +32,23 @@ function listQuery({ timeMin, timeMax, timeZone: zone, limit = 20, pageToken }) 
   return {
     timeMin, timeMax, maxResults: String(limit), singleEvents: 'true', showDeleted: 'false',
     orderBy: 'startTime', fields: 'timeZone,nextPageToken,items(' + fields + ')',
-    ...(zone === undefined ? {} : { timeZone: zone }), ...(pageToken === undefined ? {} : { pageToken }),
+    ...(zone === undefined ? {} : { timeZone: providerZone(zone) }), ...(pageToken === undefined ? {} : { pageToken }),
   };
 }
 
+function listedEvent(event, calendarId, zone) {
+  const row = eventRow(event, calendarId);
+  // Dates float on the calendar and must not move when formatting timed events.
+  if (!isFixedOffset(zone) || row.allDay) return row;
+  return { ...row, start: inZone(Date.parse(row.start), zone), end: inZone(Date.parse(row.end), zone) };
+}
+
 export async function listEvents(input, context) {
-  const { calendarId = 'primary' } = input;
+  const { calendarId = 'primary', timeZone: zone } = input;
   const data = await request({ path: eventsPath(calendarId), query: listQuery(input) }, context);
   const visible = (data.items ?? []).filter(event => event.status !== 'cancelled');
-  return { calendarId, timeZone: data.timeZone, events: visible.map(event => eventRow(event, calendarId)),
+  return { calendarId, timeZone: isFixedOffset(zone) ? zone : data.timeZone,
+    events: visible.map(event => listedEvent(event, calendarId, zone)),
     nextPageToken: data.nextPageToken ?? null };
 }
 
@@ -104,8 +112,13 @@ function changedFields(input) {
 const scopes = { occurrence: 'one occurrence of a repeating event', series: 'a whole repeating series', event: 'a single event' };
 
 function sameEvent(found, { currentTitle, currentStart }) {
-  return found.title === currentTitle && typeof currentStart === 'string'
-    && found.start.length === currentStart.length && Date.parse(found.start) === Date.parse(currentStart);
+  try {
+    // A list can format the same instant with a different offset than the provider's detail response.
+    return found.title === currentTitle && timeKind(found.start) === timeKind(currentStart)
+      && Date.parse(found.start) === Date.parse(currentStart);
+  } catch {
+    return false;
+  }
 }
 
 // The caller must name the event, and say how far a change to a repeating one reaches.
