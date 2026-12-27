@@ -122,13 +122,19 @@ function canReplaceAsPlainText(payload) {
   return payload?.mimeType === 'text/plain' && !payload.filename && !payload.body?.attachmentId;
 }
 
-function editableContext(current, input) {
-  const { payload, threadId } = current;
-  // Rich or attached MIME is edited in place so nothing is silently dropped.
-  const preserve = !canReplaceAsPlainText(payload);
-  if (preserve && !payload?.parts?.length && payload?.mimeType !== 'text/html') {
+// Reconstructing rich or attached MIME as text would silently drop content.
+// Such a draft is edited in place around its saved MIME instead.
+function needsPreservation(payload) {
+  if (canReplaceAsPlainText(payload)) return false;
+  if (!payload?.parts?.length && payload?.mimeType !== 'text/html') {
     throw new MailError('The mailbox did not return the parts of this draft. Edit this draft in the mailbox to preserve attachments or rich formatting.');
   }
+  return true;
+}
+
+function editableContext(current, input) {
+  const { payload, threadId } = current;
+  const preserve = needsPreservation(payload);
   const [parent] = messageIds(header(payload, 'In-Reply-To'));
   const original = displayHeader(header(payload, 'Subject'));
   // Changing the subject of a reply can break provider threading.

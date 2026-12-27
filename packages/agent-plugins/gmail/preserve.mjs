@@ -146,5 +146,6 @@ export function preserveDraft(raw, replacement, { body, shown }) {
   } else if (target) {
     rootBody = source.slice(rootStart, target.start) + [...content, '', next.body].join('\r\n') + source.slice(target.end);
   }
+  // Keep the boundary, the existing attachment parts and any epilogue byte for byte.
   return Buffer.from([...headers, ...rootContent, '', rootBody].join('\r\n'), 'latin1').toString('base64url');
 }

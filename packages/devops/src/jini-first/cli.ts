@@ -35,6 +35,14 @@ function reportAll(matcher: CapabilityMatcher, json: boolean | undefined, confli
   return reportFindings(checkAll(process.cwd(), matcher), json);
 }
 
+interface CheckOptions { all?: boolean | undefined; base?: string | undefined; json?: boolean | undefined; 'label-events'?: string | undefined }
+
+function runCheck(values: CheckOptions, ref: string | undefined, matcher: CapabilityMatcher): number {
+  const base = values.base ?? ref;
+  if (values.all) return reportAll(matcher, values.json, Boolean(base ?? values['label-events']));
+  return reportCheck(base ?? 'origin/main', values.json, matcher, values['label-events']);
+}
+
 function reportHook(matcher: CapabilityMatcher, warn = false): number {
   const findings = hook(JSON.parse(readFileSync(0, 'utf8')), process.cwd(), matcher);
   if (!findings.length) return 0;
@@ -58,8 +66,7 @@ function main(): number {
   const matcher = createCapabilityMatcher(loadCapabilities());
   switch (command) {
     case 'check':
-      if (values.all) return reportAll(matcher, values.json, Boolean(values.base ?? values['label-events'] ?? args[0]));
-      return reportCheck(values.base ?? args[0] ?? 'origin/main', values.json, matcher, values['label-events']);
+      return runCheck(values, args[0], matcher);
     case 'search': {
       for (const result of matcher.search(args.join(' '))) {
         print(`${result.entryPoint} — ${result.capability}\n  ${result.importLine}`);

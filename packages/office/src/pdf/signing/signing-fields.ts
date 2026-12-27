@@ -33,13 +33,17 @@ function checkFieldCapacity(current: PdfSigningDraft, added: number, maxFields?:
   }
 }
 
+function checkImageBytes(size: number, limit?: number) {
+  if (limit !== undefined && size > limit) {
+    throw new CommandRefusal('INPUT', `The signing image is ${size} bytes. Use one no larger than ${limit} bytes.`);
+  }
+}
+
 function checkPng(png: string, limits: z.output<typeof signingImageLimits>) {
   const bytes = Buffer.from(png, 'base64');
   if (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
     || bytes.subarray(12, 16).toString('ascii') !== 'IHDR') throw new CommandRefusal('INPUT', 'Use a valid PNG signing image.');
-  if (limits.bytes !== undefined && bytes.length > limits.bytes) {
-    throw new CommandRefusal('INPUT', `The signing image is ${bytes.length} bytes. Use one no larger than ${limits.bytes} bytes.`);
-  }
+  checkImageBytes(bytes.length, limits.bytes);
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
   if (!width || !height) throw new CommandRefusal('INPUT', 'The signing image has invalid dimensions.');
