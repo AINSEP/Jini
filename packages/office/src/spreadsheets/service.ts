@@ -39,15 +39,16 @@ export function createSheets({ codec, analysis, sheetLimits }: {
     return sheets;
   };
   const save: SheetCodec['save'] = async input => {
-    checkLimit(limits, 'fileBytes', input.bytes.byteLength);
-    checkLimit(limits, 'cells', input.edits.length);
+    const policy = { ...limits, ...input.limits };
+    checkLimit(policy, 'fileBytes', input.bytes.byteLength);
+    checkLimit(policy, 'cells', input.edits.length);
     for (const cell of input.edits) {
-      checkLimit(limits, 'rows', cell.row + 1);
-      checkLimit(limits, 'columns', cell.column + 1);
-      checkCellText(limits, cell);
+      checkLimit(policy, 'rows', cell.row + 1);
+      checkLimit(policy, 'columns', cell.column + 1);
+      checkCellText(policy, cell);
     }
-    const bytes = await codec.save({ ...input, limits });
-    checkLimit(limits, 'fileBytes', bytes.byteLength);
+    const bytes = await codec.save({ ...input, limits: policy });
+    checkLimit(policy, 'fileBytes', bytes.byteLength);
     return bytes;
   };
   const table = async (input: Selection) => {

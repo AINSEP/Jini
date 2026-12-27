@@ -90,7 +90,9 @@ const nativeTab = z.strictObject({
 export const sheetPatchSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('sheet.grid'), tabs: z.array(nativeTab),
     spans: z.array(nativeSpan) }),
-  z.strictObject({ op: z.literal('sheet.capture'), grid: z.string().min(2).max(6_000_000), spans: z.array(nativeSpan).optional() }),
+  z.strictObject({ op: z.literal('sheet.capture'), grid: z.string().min(2).max(6_000_000,
+    'The screen capture exceeds 6,000,000 characters. Remove some formatting or images, or split the workbook.'),
+    spans: z.array(nativeSpan).optional() }),
   z.strictObject({ op: z.literal('sheet.edit'), edits: z.array(edit) }),
   rangeInput.extend({ op: z.literal('sheet.set_range'), values: rows }),
   z.strictObject({ op: z.literal('sheet.add_rows'), sheet: sheetName.optional(), values: rows }),

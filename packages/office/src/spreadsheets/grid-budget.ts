@@ -11,16 +11,20 @@ function layoutCell(cell: ICellData) {
   return layout;
 }
 
+function keepLayoutRow(cells: Record<number, ICellData>) {
+  for (const [column, cell] of Object.entries(cells)) {
+    // Grid snapshots can include null placeholders where cells were cleared.
+    const layout = cell && layoutCell(cell);
+    if (layout && Object.keys(layout).length) cells[Number(column)] = layout;
+    else delete cells[Number(column)];
+  }
+}
+
 function keepLayout(grid: Partial<IWorkbookData>) {
   for (const tab of Object.values(grid.sheets ?? {})) {
     const entries = tab.cellData ?? {};
     for (const [row, cells] of Object.entries(entries)) {
-      for (const [column, cell] of Object.entries(cells)) {
-        if (!cell) continue;
-        const layout = layoutCell(cell);
-        if (Object.keys(layout).length) cells[Number(column)] = layout;
-        else delete cells[Number(column)];
-      }
+      keepLayoutRow(cells);
       if (!Object.keys(cells).length) delete entries[Number(row)];
     }
   }
