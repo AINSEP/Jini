@@ -34,7 +34,7 @@ export type ExternalMcpServerTarget =
       readonly env: Record<string, string>;
     }
   | {
-      readonly kind: "streamable_http";
+      readonly kind: "streamable_http" | "sse";
       readonly url: string;
       /**
        * Request headers, carrying the resolved access token as `Authorization: Bearer ...` for an
@@ -178,7 +178,8 @@ export interface SaveExternalMcpServerInput {
   authMode?: string;
   enabled: boolean;
   command: string;
-  /** Endpoint for a remote transport. Required for `streamable_http`, ignored for `stdio`. */
+  /** Endpoint for a remote transport. Required for `streamable_http`, ignored for `stdio`.
+   * It is also required for legacy `sse`. */
   url?: string;
   /** Local working directory. Omit to keep the saved value or pass an empty string to clear it. */
   cwd?: string;
@@ -194,6 +195,8 @@ export interface SaveExternalMcpServerInput {
   writeAllowedToolNames?: string;
   /** Raw operator input, `KEY=VALUE` per line. `undefined` leaves an existing block untouched. */
   env?: string;
+  /** Secret request headers from trusted server provisioning. The store seals them for this URL. */
+  headers?: Readonly<Record<string, string>>;
   /** SECRET, `static_env` only. Sealed, never returned by any read model. Three-state like {@link env}:
    *  `undefined` keeps the stored token, a string replaces it, `""` clears it. Delivered as
    *  {@link accessTokenEnvName} to a stdio child, or as `Authorization: Bearer` to a hosted server. */

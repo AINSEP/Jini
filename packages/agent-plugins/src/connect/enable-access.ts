@@ -48,7 +48,8 @@ function assertPluginSource({ row, pluginId, source, messages }: { row: AgentPlu
   if (!row) return;
   const declaredSignIn = row.authMode === source.authMode || (source.acceptsAccessToken && row.authMode === 'static_env');
   const matchesOwner = row.provisionedByPluginId === null || row.provisionedByPluginId === pluginId;
-  if (matchesOwner && row.url === source.url && row.transport === 'streamable_http' && declaredSignIn) return;
+  const matchesTransport = row.transport === (source.transport ?? 'streamable_http');
+  if (matchesOwner && row.url === source.url && matchesTransport && declaredSignIn) return;
   throw new ToolInputError({ message: messages.sourceConfiguredSeparately({ connectionId: source.connectionId }) });
 }
 

@@ -264,7 +264,7 @@ async function provisionPluginMcp<UninstallInput, Layout extends AgentPluginLayo
         notifyRosterChanged: () => mcp.notifyRosterChanged({}, {}), warn: message => warn(redactSecrets({ input: message })) },
       pluginId,
       servers,
-    }, { skipServerKeys: result.failed.map(failure => failure.serverKey), ...(approvedEnable ? { approvedEnable } : {}) });
+    }, { skipServerKeys: [...result.failed, ...result.skipped].map(failure => failure.serverKey), ...(approvedEnable ? { approvedEnable } : {}) });
   } catch (error) {
     handleProvisioningError({ deps, pluginId, approved: execution.approvedEnable === true, error });
   }

@@ -1,6 +1,6 @@
 import { OfficeError } from '../core/errors.js';
-import { checkCoordinates } from './limits.js';
-import type { SheetCodec, SheetEdit } from './ports.js';
+import { checkCoordinates, checkLimit, checkWorksheets } from './limits.js';
+import type { SheetCodec, SheetEdit, Worksheet } from './ports.js';
 import { encodeResult, exportCsv, readCsv, saveCsv } from './csv.js';
 import { exportXlsx, importXlsx, readXlsx, saveXlsx, type WorkbookFileProcessor } from './xlsx.js';
 import { numberFormats, workbookGrid } from './workbook.js';
@@ -33,22 +33,62 @@ export type { WorkbookFileProcessor } from './xlsx.js';
 export function createNodeSheetCodec(processor: WorkbookFileProcessor): SheetCodec {
   return {
     importWorkbook: input => codecOperation(() => importXlsx(input, processor.readXlsx), 'Could not import the XLSX spreadsheet.', 'bad-format'),
-    open: input => codecOperation(async () => input.format === 'csv' ? [readCsv(input, processor.detectCsvDelimiter)] : readXlsx(input, processor.readXlsx),
-      `Could not read the ${input.format.toUpperCase()} spreadsheet.`, 'bad-format'),
-    save: input => codecOperation(async () => {
-      for (const edit of input.edits) validateEdit(edit);
-      if (!input.edits.length) return input.bytes;
-      return input.format === 'csv' ? saveCsv(input, processor.detectCsvDelimiter) : saveXlsx(input);
-    }, `Could not save a copy of the ${input.format.toUpperCase()} spreadsheet.`, 'io-failed'),
+    open: input => codecOperation(async () => {
+      if (input.format === 'xlsx') return readXlsx(input, processor.readXlsx);
+      const limits = input.limits ?? {};
+      checkLimit(limits, 'fileBytes', input.bytes.byteLength);
+      const worksheets = [readCsv(input, processor.detectCsvDelimiter)];
+      checkWorksheets(limits, worksheets);
+      return worksheets;
+    }, `Could not read the ${input.format.toUpperCase()} spreadsheet.`, 'bad-format'),
+    save: input => codecOperation(() => saveCopy(input, processor),
+      `Could not save a copy of the ${input.format.toUpperCase()} spreadsheet.`, 'io-failed'),
     result: encodeResult,
   };
 }
+
+async function saveCopy(input: Parameters<SheetCodec['save']>[0], processor: WorkbookFileProcessor) {
+  for (const edit of input.edits) validateEdit(edit);
+  const limits = input.limits ?? {};
+  checkLimit(limits, 'fileBytes', input.bytes.byteLength);
+  if (input.format === 'csv') {
+    checkLimit(limits, 'tabs', 1);
+    const bytes = input.edits.length ? saveCsv(input, processor.detectCsvDelimiter) : input.bytes;
+    checkLimit(limits, 'fileBytes', bytes.byteLength);
+    return bytes;
+  }
+  return saveXlsx(input);
+}
+
+function sameCells(first: Worksheet, second: Worksheet | undefined) {
+  if (!second || first.name !== second.name || first.cells.length !== second.cells.length) return false;
+  return first.cells.every(({ row, column, value, formula }, index) => {
+    const cell = second.cells[index];
+    return cell?.row === row && cell.column === column && cell.value === value && cell.formula === formula;
+  });
+}
+
+async function unchangedGridlessImport(
+  workbook: Parameters<NonNullable<WorkbookAdapters['encode']>>[0]['content']['workbook'],
+  original: Uint8Array,
+  read: WorkbookFileProcessor['readXlsx'],
+) {
+  if (workbook.grid || !workbook.xlsxStylesOmitted) return false;
+  const tabs = await readXlsx({ bytes: original }, read);
+  return tabs.length === workbook.worksheets.length && tabs.every((tab, index) => sameCells(tab, workbook.worksheets[index]));
+}
+
+const xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export const encodeWorkbook = (processor: WorkbookFileProcessor): NonNullable<WorkbookAdapters['encode']> =>
   ({ content, format, sheet, original }) =>
   codecOperation(async () => {
     if (format === 'csv') return { bytes: exportCsv(worksheet(content, sheet)), mime: 'text/csv' };
+    // Returning an unchanged values-only import as-is keeps layout parts the writer cannot reproduce.
+    if (original && !content.charts.length && await unchangedGridlessImport(content.workbook, original, processor.readXlsx)) {
+      return { bytes: original, mime: xlsxMime };
+    }
     const bytes = await exportXlsx(content.workbook.worksheets, processor.writeXlsx, original, numberFormats(content.workbook), workbookGrid(content.workbook.grid));
     return { bytes: await addXlsxCharts(bytes, content.charts, content.workbook.worksheets),
-      mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+      mime: xlsxMime };
   }, `Could not export the spreadsheet as ${format.toUpperCase()}.`, 'io-failed');

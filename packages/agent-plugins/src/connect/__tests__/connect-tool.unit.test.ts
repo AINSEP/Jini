@@ -278,7 +278,9 @@ it('refuses several pending OAuth servers and refused provisioning before starti
   f.readInstalled.mockResolvedValue({ servers: { main: oauth, second: oauth } });
   await expect(f.run({ externalMcpOAuth })).rejects.toThrow('Choose one server: main, second');
   f.readInstalled.mockResolvedValue({ servers: { main: { ...oauth, type: 'sse' } } });
-  await expect(f.run({ externalMcpOAuth })).rejects.toThrow('Not provisioned: main');
+  f.mcp.saveServer.mockRejectedValueOnce(new Error('native details'));
+  const refused = f.run({ externalMcpOAuth, mcp: { ...f.mcp, classifyError: () => 'unconfigured' } });
+  await expect(refused).rejects.toThrow('Not provisioned: main. the credential store is unavailable to seal the MCP credentials');
   expect(externalMcpOAuth.beginConnect.mock.calls).toEqual([]);
   expect(f.host.waitAtSignInCard.mock.calls).toEqual([]);
 });
@@ -607,4 +609,15 @@ it("a plugin off for the run's scope never provisions a connection, and a failin
   await expect(f.run({ scopeFor: () => { throw new Error('scope lookup failed'); } })).rejects.toThrow('scope lookup failed');
   expect(f.isPluginEnabled.mock.calls).toEqual([['sync', { pluginScope: 'app-b' }]]);
   expect(f.mcp.saveServer.mock.calls).toEqual([]);
+});
+
+it('reuses the direct OAuth sign-in when a hosted proxy is excluded', async () => {
+  const f = fixture();
+  f.rows.set('main', row());
+  f.readInstalled.mockResolvedValue({ servers: { main: oauth, bridge: { ...oauth, type: 'sse', loginProxy: true } } });
+  const externalMcpOAuth = mcpOAuth();
+  expect(await f.run({ externalMcpOAuth })).toEqual({ status: 'connected', note: CONNECTED_NOTE });
+  expect(externalMcpOAuth.beginConnect).not.toHaveBeenCalled();
+  expect(f.host.waitAtSignInCard).not.toHaveBeenCalled();
+  expect(f.rows.has('bridge')).toBe(false);
 });

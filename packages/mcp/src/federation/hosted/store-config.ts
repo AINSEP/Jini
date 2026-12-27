@@ -66,25 +66,17 @@ async function resolveHttpTarget(
   oauth: ExternalMcpOAuthTokenResolverPort | undefined,
   staticAccessToken: string | null,
   ports: HostedMcpStorePorts,
+  headerBinding: Extract<Awaited<ReturnType<typeof openExternalMcpEnv>>, { ok: true }>["headerBinding"],
 ): Promise<{ readonly ok: true; readonly target: ExternalMcpServerTarget } | { readonly ok: false; readonly failure: ExternalMcpConfigFailure }> {
-  const endpoint = resolveHttpEndpoint(record, authMode, ports);
+  const endpoint = resolveHttpEndpoint({ record, authMode, ports, headerBinding });
+  const configuredHeaders = headerBinding?.headers ?? {};
   // Recheck the endpoint before constructing a bearer supplier for a saved row.
   if (!endpoint.ok) return endpoint;
-  const headers: Record<string, string> = {};
-  let shared = false;
-  if (authMode === "static_env" && staticAccessToken !== null) headers.authorization = `Bearer ${staticAccessToken}`;
-  if (authMode === "oauth") {
-    const token = await resolveExternalMcpAccessToken({ record, oauth, settingsLink: ports.settingsLink, reauthRequiredCode: ports.reauthRequiredCode });
-    if (!token.ok) return externalMcpFailure({ record, reason: token.reason }, { category: token.category });
-    headers.authorization = `Bearer ${token.token}`;
-    shared = token.shared === true;
-  }
-
-  if (headers.authorization !== undefined) {
-    const failure = hostedTokenFailure({ authorization: headers.authorization, credential: ports.credential });
-    if (failure !== null) return externalMcpFailure({ record, reason: failure });
-  }
-  return { ok: true, target: { kind: "streamable_http", url: endpoint.url, headers,
+  const authorization = await resolveHostedAuthorization({ record, authMode, oauth, staticAccessToken, ports });
+  if (!authorization.ok) return authorization;
+  const { shared, bearer } = authorization;
+  const headers = bearer === null ? configuredHeaders : { ...configuredHeaders, authorization: bearer };
+  return { ok: true, target: { kind: record.transport === "sse" ? "sse" : "streamable_http", url: endpoint.url, headers,
     ...(shared ? { bearerToken: async () => {
       const token = await oauth!.resolveSharedAccessToken!({ serverId: record.serverId });
       if (token === undefined) throw new Error(`This shared connection was removed from this site. Choose a saved connection again in ${ports.settingsLink}.`);
@@ -93,10 +85,35 @@ async function resolveHttpTarget(
   } };
 }
 
-function resolveHttpEndpoint(record: ExternalMcpServerRecord, authMode: ExternalMcpAuthMode, ports: HostedMcpStorePorts) {
+/** Resolve only the store-managed bearer credential. Header-only auth is already validated on save. */
+async function resolveHostedAuthorization(
+  { record, authMode, oauth, staticAccessToken, ports }: { record: ExternalMcpServerRecord; authMode: ExternalMcpAuthMode;
+    oauth: ExternalMcpOAuthTokenResolverPort | undefined; staticAccessToken: string | null; ports: HostedMcpStorePorts },
+  _options = {},
+) {
+  const token = authMode === "oauth"
+    ? await resolveExternalMcpAccessToken({ record, oauth, settingsLink: ports.settingsLink, reauthRequiredCode: ports.reauthRequiredCode })
+    : { ok: true as const, token: staticAccessToken, shared: false };
+  if (!token.ok) return externalMcpFailure({ record, reason: token.reason }, { category: token.category });
+  if (token.token === null) return { ok: true as const, bearer: null, shared: false };
+
+  const bearer = `Bearer ${token.token}`;
+  const failure = hostedTokenFailure({ authorization: bearer, credential: ports.credential });
+  return failure === null ? { ok: true as const, bearer, shared: token.shared === true } : externalMcpFailure({ record, reason: failure });
+}
+
+function resolveHttpEndpoint(
+  { record, authMode, ports, headerBinding }: { record: ExternalMcpServerRecord; authMode: ExternalMcpAuthMode;
+    ports: HostedMcpStorePorts; headerBinding: Extract<Awaited<ReturnType<typeof openExternalMcpEnv>>, { ok: true }>["headerBinding"] },
+  _options = {},
+) {
   if (!record.url) return externalMcpFailure({ record, reason: "no URL is configured to reach it" });
+  // A target edit can carry the sealed envelope, but only the original endpoint can use it.
+  if (headerBinding && headerBinding.url !== record.url) {
+    return externalMcpFailure({ record, reason: "the request headers were saved for a different MCP endpoint" });
+  }
   try {
-    assertRemoteMcpUrlPolicy(record.url, authMode, ports);
+    assertRemoteMcpUrlPolicy(record.url, headerBinding ? "static_env" : authMode, ports);
     return { ok: true as const, url: record.url };
   } catch {
     // A saved approval may have been revoked. Do not expose the URL or resolve a remote token.
@@ -133,7 +150,7 @@ async function resolveExternalMcpConfig(
   const resolved =
     transport === "stdio"
       ? await resolveStdioTarget({ record, env: opened.env, authMode, oauth, staticAccessToken: staticToken.token, ports: deps })
-      : await resolveHttpTarget(record, authMode, oauth, staticToken.token, deps);
+      : await resolveHttpTarget(record, authMode, oauth, staticToken.token, deps, opened.headerBinding);
   if (!resolved.ok) return resolved;
 
   const grants = readExternalMcpToolGrants(record);
@@ -211,7 +228,7 @@ export function toResolvedFederatedConnections(
   { readOnlyRemoteNamesByServer = new Map() }: { readOnlyRemoteNamesByServer?: ReadonlyMap<string, ReadonlySet<string>> } = {},
 ): ResolvedFederatedConnection[] {
   return configs.map((config) => ({
-    ...(config.target.kind === "streamable_http" && config.target.bearerToken ? { bearerToken: config.target.bearerToken } : {}),
+    ...(config.target.kind !== "stdio" && config.target.bearerToken ? { bearerToken: config.target.bearerToken } : {}),
     config: {
       connectionId: config.serverId,
       ...(config.provisionedByPluginId ? { provisionedByPluginId: config.provisionedByPluginId } : {}),
@@ -232,7 +249,7 @@ export function toResolvedFederatedConnections(
  *  separate — this one is the store's, that one is federation's — so neither domain has to widen
  *  when the other gains a field. */
 function toFederatedLaunchSpec(target: ExternalMcpServerTarget): McpLaunchSpec {
-  if (target.kind === "streamable_http") return { url: target.url, headers: target.headers };
+  if (target.kind !== "stdio") return { url: target.url, headers: target.headers, ...(target.kind === "sse" ? { transport: "sse" } : {}) };
   return {
     command: target.command,
     args: target.args,

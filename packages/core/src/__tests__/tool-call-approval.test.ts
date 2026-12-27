@@ -1,0 +1,102 @@
+import { expect, test } from "vitest";
+import { classifyToolCallApproval } from "../tool-call-approval.js";
+import { DEFAULT_APPROVAL_CARDS, type ApprovalCardCategory } from "../settings/approval-cards.js";
+
+const calls = {
+  deletion: { toolName: "delete_post", args: {} },
+  spending: { toolName: "place_order", args: {} },
+  outbound: { toolName: "publish_post", args: {} },
+  access: { toolName: "grant_permission", args: {} },
+  toolChanges: { toolName: "update_post", args: {}, effect: "write" },
+  browserActions: { toolName: "computer", args: { action: "click" }, browser: {} },
+} as const;
+
+test.each(Object.keys(calls) as ApprovalCardCategory[])("%s independently controls cards in both states", category => {
+  const call = calls[category];
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, [category]: true } })).toMatchObject({
+    reason: category, confirmation: category === "deletion" ? "confirm-destructive" : "confirm",
+  });
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, [category]: false } })).toMatchObject({
+    reason: null, confirmation: "none",
+  });
+  expect(classifyToolCallApproval(call).reason).toBe(DEFAULT_APPROVAL_CARDS[category] ? category : null);
+});
+
+test("sending funds is monetary even when the outbound switch is off", () => {
+  const call = { toolName: "computer", args: {}, browser: { actionHints: ["Send money"] } };
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, outbound: false } }).reason).toBe("spending");
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, spending: false } }).reason).toBeNull();
+});
+
+test("one disabled category does not waive another in the same call", () => {
+  const risk = classifyToolCallApproval({
+    toolName: "execute_tool", args: { actions: [{ action: "delete_record" }, { action: "send_email" }] },
+    settings: { ...DEFAULT_APPROVAL_CARDS, deletion: false },
+  });
+  expect(risk).toEqual({ confirmation: "confirm", reason: "outbound", actions: ["send_email"], spends: false, unreadable: false });
+});
+
+test("unknown effects only keep previously required cards", () => {
+  expect(classifyToolCallApproval({ toolName: "opaque", args: {} })).toMatchObject({ confirmation: "none", reason: null });
+  expect(classifyToolCallApproval({ toolName: "opaque", args: {}, priorUnknownApproval: "all" })).toMatchObject({ confirmation: "confirm", reason: "unknown" });
+  expect(classifyToolCallApproval({ toolName: "update_record", args: {}, effect: "unknown" })).toMatchObject({ confirmation: "confirm", reason: "unknown" });
+});
+
+test.each([
+  ["Delete item", "deletion"],
+  ["Click Pay now", "spending"],
+  ["Place an order", "spending"],
+  ["Click Send message", "outbound"],
+  ["Click Sign in", "access"],
+  ["Transfer ownership", "access"],
+  ["Open details", null],
+])("a browser label or action summary of %s reports %s", (hint, reason) => {
+  expect(classifyToolCallApproval({ toolName: "computer", args: {}, browser: { actionHints: [hint] } }).reason).toBe(reason);
+});
+
+test.each(["get_transfer_status", "list_posts", "create_post_draft", "update_post", "update_payment_method", "get_login_status", "archive_post", "transfer_file", "checkout_branch"])(
+  "%s runs without a card with default settings", toolName => {
+    expect(classifyToolCallApproval({ toolName, args: {} }).confirmation).toBe("none");
+  });
+
+test("unreadable input alone preserves the existing surface policy", () => {
+  let args: Record<string, unknown> = {};
+  for (let i = 0; i < 8; i++) args = { next: args };
+  const call = { toolName: "execute_tool", args } as const;
+  expect(classifyToolCallApproval(call)).toMatchObject({ unreadable: true, confirmation: "none" });
+  expect(classifyToolCallApproval({ ...call, priorUnknownApproval: "executor-depth" })).toMatchObject({ unreadable: true, confirmation: "confirm", reason: "unknown" });
+  expect(classifyToolCallApproval({ ...call, toolName: "send_email" })).toMatchObject({ unreadable: true, confirmation: "confirm", reason: "outbound" });
+});
+
+test("an ordinary write stays a change even when its remote hint says read-only", () => {
+  const settings = { ...DEFAULT_APPROVAL_CARDS, toolChanges: true };
+  expect(classifyToolCallApproval({ toolName: "create_record", args: {}, annotations: { readOnlyHint: true }, settings }).reason).toBe("toolChanges");
+});
+
+test("deep SQL still detects deletion and read-only SQL stays direct", () => {
+  let args: Record<string, unknown> = { sql: "DELETE FROM records" };
+  for (let i = 0; i < 8; i++) args = { next: args };
+  const settings = { ...DEFAULT_APPROVAL_CARDS, toolChanges: true };
+  const call = { toolName: "execute_sql", annotations: { readOnlyHint: false }, settings };
+  expect(classifyToolCallApproval({ ...call, args })).toMatchObject({ confirmation: "confirm-destructive", reason: "deletion" });
+  expect(classifyToolCallApproval({ ...call, args: { sql: "SELECT * FROM records" } }).confirmation).toBe("none");
+  expect(classifyToolCallApproval({ ...call, args: { sql: "SELECT 1; UPDATE records SET visible = true" } }).reason).toBe("toolChanges");
+});
+
+test("media generation is treated as paid by name unless the host attests it is free", () => {
+  const media = { toolName: "generateImage", args: {} };
+  expect(classifyToolCallApproval(media)).toMatchObject({ confirmation: "confirm", reason: "spending" });
+  expect(classifyToolCallApproval({ ...media, freeMediaGeneration: true }).confirmation).toBe("none");
+  expect(classifyToolCallApproval({ ...media, freeMediaGeneration: true, effect: "spends-money" }).reason).toBe("spending");
+  expect(classifyToolCallApproval({ toolName: "generate_report", args: {} }).confirmation).toBe("none");
+});
+
+test.each(["delete_comment", "cancel_send_money", "cancel_generate_video"])("%s only uses the deletion switch", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} }).reason).toBe("deletion");
+  expect(classifyToolCallApproval({ toolName, args: {}, settings: { ...DEFAULT_APPROVAL_CARDS, deletion: false } }).confirmation).toBe("none");
+});
+
+test("a message lookup by message ID stays direct while addressing a message asks", () => {
+  expect(classifyToolCallApproval({ toolName: "message", args: { message_id: "m-1" } }).confirmation).toBe("none");
+  expect(classifyToolCallApproval({ toolName: "message", args: { recipient_id: "p-1", text: "Hello" } }).reason).toBe("outbound");
+});

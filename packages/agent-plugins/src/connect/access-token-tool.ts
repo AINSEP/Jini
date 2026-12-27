@@ -1,3 +1,4 @@
+import { selectPluginTokenServers } from "../core/token-sign-in-list.js";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 import type { SurfaceCardSecretForm, SurfaceCardSecretRun as SecretCardRun, SurfaceCardsPort } from "@jini-ai/core/contracts/cards";
 import { adaptLegacyAuthorize, requireToolPermission, type LegacyToolAuthorizeFn as AuthorizeFn } from "@jini-ai/core";
@@ -164,7 +165,9 @@ export async function requireTargetRow(
   if (row === null) {
     throw new ToolInputError({ message: routeDeps.messages.connectionNotSetUp({ pluginId: target.pluginId }) });
   }
-  if (hostOf(row.url) !== hostOf(target.config.url)) {
+  const transport = target.config.type === "sse" ? "sse" : "streamable_http";
+  // Preserve the approved transport instead of converting an SSE row or repointed local command.
+  if (row.transport !== transport || hostOf(row.url) !== hostOf(target.config.url)) {
     throw new ToolInputError({ message: routeDeps.messages.connectionRepointed({ connectionId: target.connectionId, displayName: target.displayName }) });
   }
   return row;
@@ -185,20 +188,21 @@ export async function resolveTarget(
   const plugin = await routeDeps.resolveInstalledPlugin(pluginId);
   if (!plugin) throw new ToolInputError({ message: routeDeps.messages.notInstalled({ pluginId }) });
 
-  const declared = Object.entries(plugin.servers).flatMap(([serverKey, config]) =>
-    config.type !== "stdio" && config.tokenAuth ? [{ serverKey, config: config as TokenAuthTarget["config"] }] : [],
-  );
-  if (declared.length === 0) throw new ToolInputError({ message: routeDeps.messages.noTokenSignIn({ pluginId }) });
-  if (declared.length > 1) throw new ToolInputError({ message: routeDeps.messages.multipleTokenSignIns({ pluginId }) });
-  const [{ serverKey, config }] = declared as [(typeof declared)[number]];
+  const candidates = selectPluginTokenServers(plugin.servers);
+  if (candidates.length === 0) throw new ToolInputError({ message: routeDeps.messages.noTokenSignIn({ pluginId }) });
+  if (candidates.length > 1) throw new ToolInputError({ message: routeDeps.messages.multipleTokenSignIns({ pluginId }) });
+  const [serverKey, config] = candidates[0]!;
   const connectionId = deriveAgentPluginConnectionId({ serverKey });
   if (!connectionId) throw new ToolInputError({ message: routeDeps.messages.serverNotSetUp({ pluginId, serverKey }) });
 
   optional.signal?.throwIfAborted();
-  await provisionAgentPluginMcpServers(
+  const provisioning = await provisionAgentPluginMcpServers(
     { deps: routeDeps.mcp, workspaceId: routeDeps.workspaceId, pluginId, servers: plugin.servers, principalId, ...routeDeps.federation },
     { report: routeDeps.report },
   );
+  const refusal = [...provisioning.failed, ...provisioning.skipped].find(entry => entry.serverKey === serverKey);
+  // A failed provision can leave a conflicting row in place. Never ask for credentials for it.
+  if (refusal) throw new ToolInputError({ message: `${routeDeps.messages.serverNotSetUp({ pluginId, serverKey })}. ${refusal.reason}` });
   return { pluginId, displayName: titleCaseFromPluginId({ pluginId }), connectionId, config };
 }
 
@@ -238,7 +242,7 @@ export async function saveStaticAccessToken(
     workspaceId: routeDeps.workspaceId,
     serverId: row.serverId,
     ...(row.label !== null ? { label: row.label } : {}),
-    transport: "streamable_http",
+    transport: row.transport,
     authMode: "static_env",
     enabled: row.enabled,
     command: "",
