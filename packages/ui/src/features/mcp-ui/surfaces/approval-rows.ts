@@ -109,8 +109,9 @@ function detailTexts(value: unknown): string[] {
   return [shownText({ value })];
 }
 
-/** The host's rows, then omitted message, routing and long prose, then the names of other omissions.
- * A host that says its rows are complete gets no names. */
+/** The host's rows, then any long text they left out, then the names of short arguments they left out.
+ * A host that says its rows are complete gets no names; long text is still shown.
+ * Only fields eligible for the open rows reach this step. Recipients and message text are included at any length. */
 function afterHostRows(
   { all, details, labels, locale }: { all: readonly Field[]; details: readonly SurfaceDetail[]; labels: Labels; locale: string },
   { detailsAreComplete = false }: { detailsAreComplete?: boolean } = {},

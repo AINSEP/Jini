@@ -115,7 +115,8 @@ function deliverTimed(ports: BrowserDeliveryPorts, event: TimedBrowserEvent & { 
   // Calling a tracker's start and end here would time the delivery, not the work the page measured.
   if (!event.timing) return deliverUntimed(ports, event);
   const operation = work(event);
-  // Per-test transport supplies the owner unless the page already propagated different trace IDs.
+  // The per-test transport supplies the owner for every measured browser operation.
+  // If the page already propagated a different trace, preserve the remote request's parent instead.
   const testParent = operation.spanContext === undefined || operation.spanContext.traceId === ports.testRun?.trace.traceId
     ? traceparentOf(ports.testRun?.traceparent) : {};
   recordFinishedOperation({ port: ports.observability, operation: { ...operation, ...event.timing, ...testParent } });
