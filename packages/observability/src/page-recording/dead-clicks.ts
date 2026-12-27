@@ -59,7 +59,7 @@ function visibleMutation({ target }: MutationRecord): boolean {
 }
 
 function observePageChanges(environment: PageEnvironment, changed: () => void): () => void {
-  const events = ['focusin', 'popstate', 'hashchange', 'scroll', 'pagehide'];
+  const events = ['focusin', 'focusout', 'popstate', 'hashchange', 'scroll', 'pagehide'];
   for (const event of events) environment.addEventListener?.(event, changed, true);
   const root = environment.document as Document | undefined;
   // Non-DOM hosts can report a view change explicitly.

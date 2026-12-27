@@ -33,7 +33,7 @@ it.each([['ui.dead_click', 1], ['ui.repeated_dead_click', 3]] as const)('records
   }
 });
 
-it.each(['focus', 'move', 'request', 'dom', 'host', 'dispose', 'noop', 'disabled'] as const)(
+it.each(['focus', 'blur', 'move', 'request', 'dom', 'host', 'dispose', 'noop', 'disabled'] as const)(
   'stays quiet after %s', async effect => {
     const { activity, button, page, reportError } = mount();
     const next = document.createElement('input');
@@ -42,9 +42,11 @@ it.each(['focus', 'move', 'request', 'dom', 'host', 'dispose', 'noop', 'disabled
     await Promise.resolve();
     if (effect === 'noop') button.removeAttribute('data-observability-effect');
     if (effect === 'disabled') button.disabled = true;
+    if (effect === 'blur') next.focus();
     try {
       button.click();
       if (effect === 'focus') next.focus();
+      if (effect === 'blur') next.blur();
       if (effect === 'move') page.moved({ page: '/editor' });
       if (effect === 'request') activity.record({ kind: 'request', label: '/save' });
       if (effect === 'dom') next.after(document.createTextNode('Saved'));

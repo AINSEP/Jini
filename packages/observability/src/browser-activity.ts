@@ -1,4 +1,5 @@
 /** Browser activity shared by the page recorder, browser port and same-origin ingress. */
+import { settleTracker } from '@jini-ai/core/errors/idioms';
 const kinds = ['click', 'page', 'request', 'tool'] as const;
 type ActivityKind = typeof kinds[number];
 
@@ -62,7 +63,8 @@ export function createBrowserActivity({ labels }: { labels: BrowserActivityLabel
       // Keep bounded storage even when the page is busy and never reports errors.
       if (steps.length === MAX_STEPS) steps.shift();
       steps.push({ kind, label, at: now() });
-      for (const listener of listeners) listener({ kind, label });
+      // A diagnostic listener cannot interfere with a click or a request that the page is tracking.
+      for (const listener of listeners) settleTracker({ end: () => listener({ kind, label }) });
       return true;
     },
     snapshot: () => {
