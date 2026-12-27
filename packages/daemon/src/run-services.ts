@@ -30,7 +30,7 @@ export function createDaemonRunServices(
     readonly toolExecutorOptions?: ToolExecutorOptions;
     readonly toolFailureReporter?: ToolFailureReporter;
     /** Wrap the local gate with run-scoped routing; remote descriptors never enter this registry. */
-    readonly routeToolExecutor?: (required: { local: ToolExecutor; registry: ToolRegistry }) => ToolExecutor;
+    readonly routeToolExecutor?: (required: { local: ReturnType<typeof createToolExecutor>; registry: ToolRegistry }) => ToolExecutor;
     readonly makeAgentExecutor?: typeof createAgentExecutor;
   } = {},
 ): DaemonRunServices {

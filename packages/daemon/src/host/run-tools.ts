@@ -3,12 +3,12 @@ import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, typ
 import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
 import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
 import { createRoutingToolExecutor } from '../routing-tool-executor.js';
-import type { ToolExecutor } from '../tool-executor-types.js';
+import type { ExecutorExecute, ToolExecutor } from '../tool-executor-types.js';
 import { commandFailure } from '../tool-command-validation.js';
 import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
 import { createRunToolCatalog, type RunToolCatalog, type RunToolCatalogFor } from './run-tool-catalog.js';
-import { assertFederatedApprovalReviewed, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
+import { approveUnclassifiedTool, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
 import { auditRunCatalog, auditRunExecutor, type RunToolAttemptAudit } from './tool-attempt-audit.js';
 import type { Pad } from './ports.js';
 
@@ -40,7 +40,7 @@ export interface RunToolViews<Scope> {
 
 type Required<Scope> = {
   localRegistry: Pick<ToolRegistry, 'list' | 'has'>;
-  localExecutor: ToolExecutor;
+  localExecutor: ToolExecutor & { execute: ExecutorExecute };
   attemptAudit?: RunToolAttemptAudit;
   prepareRun?: PrepareRunTools<Scope>;
   catalog?: (required: { registry: Pick<ToolRegistry, 'list'> }) => ToolCatalogQuery;
@@ -80,7 +80,10 @@ function matchesRun({ entry, args }: { entry: Entry; args: Parameters<ToolExecut
 }
 
 function scopedExecutor(
-  { entry, routed, registry, unclassified, catalog, localIds }: { entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>; catalog: RunToolCatalog | undefined; localIds: ReadonlySet<string> }, _optional: Pad = {},
+  { entry, routed, registry, unclassified, catalog, localIds, localExecutor }: {
+    entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>;
+    catalog: RunToolCatalog | undefined; localIds: ReadonlySet<string>; localExecutor: Required<unknown>['localExecutor'];
+  }, _optional: Pad = {},
 ): ToolExecutor {
   return {
     resumeConfirmation: args => routed.resumeConfirmation(args),
@@ -95,7 +98,15 @@ function scopedExecutor(
       if (principalIsReadOnlyConstrained({ principal: args.principal }) && !isReadOnlyTool({ descriptor })) {
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
       }
-      assertFederatedApprovalReviewed({ toolId: args.toolId, unclassified });
+      // The retained view and caller signal both cancel an approval and its dispatch.
+      if (unclassified.has(args.toolId)) {
+        const input = structuredClone(args.input);
+        const signal = AbortSignal.any([entry.controller.signal, options.signal ?? entry.controller.signal]);
+        const decision = await approveUnclassifiedTool({ args: { ...args, input }, descriptor, execute: localExecutor.execute, signal });
+        if (decision.status !== 'completed') return decision;
+        signal.throwIfAborted();
+        return executeScoped({ args: { ...args, input }, options, routed, localIds, catalog, entry });
+      }
       return executeScoped({ args, options, routed, localIds, catalog, entry });
     },
   };
@@ -156,7 +167,7 @@ async function makeView<Scope>(
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
   const registry = modelRunRegistry({ descriptors, authoritativeCatalog: runCatalog });
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
-  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds }), audit: deps.attemptAudit });
+  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds, localExecutor }), audit: deps.attemptAudit });
   const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
   const discovery = liveDiscoveryRegistry({ registry, runId: args.runId, liveFrontend: deps.liveFrontend });
   return Object.freeze({ registry: discovery, executor,
