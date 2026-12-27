@@ -1,6 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from '@univerjs/core';
 import type { SheetPatch, WorkbookContent } from './model.js';
+import { dropSheetFeatures } from './features.js';
 import { captureWorkbook, restoreWorkbook } from './workbook.js';
 
 /** Cell style, merge, sizing, visibility, freeze and tab operations on the workbook grid. */
@@ -162,6 +163,7 @@ function deleteSheet(content: WorkbookContent, grid: Grid, sheet: string) {
   });
   grid.sheetOrder = grid.sheetOrder!.filter(other => other !== id);
   delete grid.sheets![id];
+  dropSheetFeatures(grid, id);
   content.charts = content.charts.filter(chart => chart.sheet !== sheet);
 }
 

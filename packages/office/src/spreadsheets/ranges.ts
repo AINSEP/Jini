@@ -6,6 +6,7 @@ import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
 import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, type FormatPatch } from './layout.js';
 import { applyGridChanges, capturedCharts } from './grid-changes.js';
+import { applyFeaturePatch } from './feature-patches.js';
 import { deleteSpan } from './delete-span.js';
 
 export function emptyWorksheet(name: string): Worksheet {
@@ -204,6 +205,7 @@ function applyPatch(next: WorkbookContent, patch: Exclude<SheetPatch, { op: 'she
     case 'sheet.delete_rows':
     case 'sheet.delete_columns': deleteSpan(next, patch); break;
     case 'sheet.recalc': break;
+    default: applyFeaturePatch(next, patch); break;
   }
 }
 
