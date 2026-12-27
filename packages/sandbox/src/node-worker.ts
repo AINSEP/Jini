@@ -29,10 +29,15 @@ export interface WorkerCapacity {
   acquire(input: Record<string, never>, options?: Record<string, never>): () => void;
 }
 
+/** Admission policy whose callers may wait for a slot; acquire still refuses immediately. */
+export interface QueuedWorkerCapacity extends WorkerCapacity {
+  acquireWhenFree(input: Record<string, never>, options?: { signal?: AbortSignal }): Promise<() => void>;
+}
+
 /** Capacity exhaustion is a controlled refusal, allowing hosts to render their fallback. */
 export class WorkerCapacityError extends Error {
-  constructor() {
-    super("Worker capacity is busy; retry shortly");
+  constructor(_required: Record<string, never> = {}, optional: { message?: string } = {}) {
+    super(optional.message ?? "Worker capacity is busy; retry shortly");
     this.name = "WorkerCapacityError";
   }
 }
@@ -61,6 +66,79 @@ export function createWorkerCapacity({ maxConcurrent }: { maxConcurrent: number 
   };
 }
 
+/** The caller gave up before a worker started; distinct from a full queue, so hosts need no fallback. */
+export class WorkerCapacityCancelledError extends Error {
+  constructor(_required: Record<string, never> = {}, optional: { cause?: unknown } = {}) {
+    super("Worker request was cancelled while waiting for worker capacity", { cause: optional.cause });
+    this.name = "WorkerCapacityCancelledError";
+  }
+}
+
+/**
+ * Bound active disposable workers, letting a bounded number of extra callers wait in first-in order.
+ * Waiting retains the caller's payload, hence the required queue bound.
+ * @param required Positive maximum of active workers and of waiting callers.
+ * @returns Admission port: acquireWhenFree waits for a slot; acquire never waits.
+ * @throws RangeError for an invalid bound. acquireWhenFree rejects with WorkerCapacityError when the
+ * queue is full and WorkerCapacityCancelledError when its signal aborts before admission.
+ * @complexity O(1) per acquisition, release and cancellation; O(maxQueued) state.
+ */
+export function createQueuedWorkerCapacity(
+  { maxConcurrent, maxQueued }: { maxConcurrent: number; maxQueued: number },
+  _options = {},
+): QueuedWorkerCapacity {
+  const slots = createWorkerCapacity({ maxConcurrent });
+  if (!Number.isSafeInteger(maxQueued) || maxQueued < 1) throw new RangeError("maxQueued must be a positive safe integer");
+  // A Set iterates in insertion order and removes an aborted waiter without a scan.
+  const waiting = new Set<() => void>();
+
+  function lease(release: () => void): () => void {
+    let released = false;
+    return () => {
+      // A second call must not free the slot or admit a second waiter.
+      if (released) return;
+      released = true;
+      release();
+      const [next] = waiting;
+      next?.();
+    };
+  }
+
+  return {
+    // No waiter can be overtaken here: a release admits the next one before returning.
+    acquire: () => lease(slots.acquire({})),
+    acquireWhenFree(_input, { signal } = {}) {
+      return new Promise<() => void>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(new WorkerCapacityCancelledError({}, { cause: signal.reason }));
+          return;
+        }
+        try {
+          resolve(lease(slots.acquire({})));
+          return;
+        } catch {
+          // Busy is the only refusal the fixed-capacity port has; fall through to the queue.
+        }
+        if (waiting.size >= maxQueued) {
+          reject(new WorkerCapacityError({}, { message: `Worker capacity queue is full (${maxQueued} waiting); retry shortly` }));
+          return;
+        }
+        function admit(): void {
+          waiting.delete(admit);
+          signal?.removeEventListener("abort", cancel);
+          resolve(lease(slots.acquire({})));
+        }
+        function cancel(): void {
+          waiting.delete(admit);
+          reject(new WorkerCapacityCancelledError({}, { cause: signal?.reason }));
+        }
+        waiting.add(admit);
+        signal?.addEventListener("abort", cancel, { once: true });
+      });
+    },
+  };
+}
+
 export interface WorkerSandboxRequired<TPayload> {
   workerEntry: string | URL;
   input: TPayload;
@@ -72,7 +150,12 @@ export interface WorkerSandboxRequired<TPayload> {
   /** Host-owned shared limit; omitted for hosts retaining their existing admission policy. */
   capacity?: WorkerCapacity;
 }
-export interface WorkerSandboxOptions { timeoutMs?: number; resourceLimits?: ResourceLimits }
+export interface WorkerSandboxOptions {
+  timeoutMs?: number;
+  resourceLimits?: ResourceLimits;
+  /** Cancels the wait for a queued capacity slot; a started worker is bounded by timeoutMs instead. */
+  signal?: AbortSignal;
+}
 export type SandboxRenderResult = { ok: true; html: string } | { ok: false; error: string };
 
 /**
@@ -98,7 +181,8 @@ export function resolveDefaultTimeoutMs({ rawValue, defaultTimeoutMs, maxTimeout
  * Run structured-cloneable payloads in a fresh bounded worker using a caller-owned result codec.
  * @param required Entry, payload, budgets and worker/timer/decoder ports.
  * @param options Per-invocation timeout and resource limits.
- * @returns Decoded first reply; rejects on capacity exhaustion, timeout, error, exit-without-reply or codec failure.
+ * A queued capacity is waited on before the worker spawns, so the timeout excludes queueing.
+ * @returns Decoded first reply; rejects on capacity exhaustion, cancelled wait, timeout, error, exit-without-reply or codec failure.
  * @throws RangeError (as a rejected promise) for an invalid timeout.
  * @complexity O(1) harness work, excluding structured clone, worker execution and decoding.
  */
@@ -110,40 +194,77 @@ export function runInWorkerSandbox<TPayload, TResult>(
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647) {
     return Promise.reject(new RangeError("timeoutMs must be a positive integer within the Node timer range"));
   }
+  const { capacity } = required;
+  if (capacity && isQueued(capacity)) return runWhenFree({ ...required, capacity, timeoutMs }, options);
   return new Promise<TResult>((resolve, reject) => {
-    const release = required.capacity?.acquire({});
-    let worker: WorkerHandle;
-    try {
-      worker = required.workerFactory.spawn({ workerEntry: required.workerEntry, payload: required.input, resourceLimits: options.resourceLimits ?? required.defaultResourceLimits });
-    } catch (error) {
-      release?.();
-      reject(error);
-      return;
-    }
-    let settled = false;
-    let cancelTimer: (() => void) | undefined;
-    function terminate(): void {
-      // Teardown must never create a second rejection after the result has already settled.
-      // A reply/timeout is not proof the native worker is gone. Retain its slot until teardown
-      // completes or an exit arrives; failed termination must not admit more live workers.
-      try { void worker.terminate().then(release, () => {}); } catch { /* best effort */ }
-    }
-    function finish(run: () => void): void {
-      if (settled) return;
-      settled = true; cancelTimer?.();
-      try { run(); } catch (error) { reject(error); }
-      terminate();
-    }
-    try {
-      worker.once({ event: "message", listener: ({ message }) => finish(() => resolve(required.decodeResult({ message }))) });
-      worker.once({ event: "error", listener: ({ error }) => finish(() => reject(error)) });
-      worker.once({ event: "exit", listener: ({ code }) => {
-        release?.();
-        finish(() => reject(new Error(`${required.errorLabel} worker exited with code ${code}`)));
-      } });
-      cancelTimer = required.scheduler.schedule({ delayMs: timeoutMs, run: () => finish(() => reject(new Error(`${required.errorLabel} exceeded ${timeoutMs}ms timeout`))) });
-    } catch (error) { finish(() => reject(error)); }
+    const release = capacity?.acquire({});
+    runAdmittedWorker({ ...required, timeoutMs, release, resolve, reject }, options);
   });
+}
+
+function isQueued(capacity: WorkerCapacity): capacity is QueuedWorkerCapacity {
+  return "acquireWhenFree" in capacity;
+}
+
+async function runWhenFree<TPayload, TResult>(
+  required: WorkerSandboxRequired<TPayload> & { capacity: QueuedWorkerCapacity; timeoutMs: number; decodeResult: (input: { message: unknown }) => TResult },
+  options: WorkerSandboxOptions,
+): Promise<TResult> {
+  const { signal } = options;
+  const release = await required.capacity.acquireWhenFree({}, signal ? { signal } : {});
+  // An abort can land after the slot is granted but before this continuation runs.
+  if (signal?.aborted) {
+    release();
+    throw new WorkerCapacityCancelledError({}, { cause: signal.reason });
+  }
+  return new Promise<TResult>((resolve, reject) => {
+    runAdmittedWorker({ ...required, release, resolve, reject }, options);
+  });
+}
+
+/** Owns one admitted worker: settles once, and returns the lease only when the worker is gone. */
+function runAdmittedWorker<TPayload, TResult>(
+  required: WorkerSandboxRequired<TPayload> & {
+    decodeResult: (input: { message: unknown }) => TResult;
+    timeoutMs: number;
+    release: (() => void) | undefined;
+    resolve: (result: TResult) => void;
+    reject: (error: unknown) => void;
+  },
+  options: WorkerSandboxOptions,
+): void {
+  const { timeoutMs, release, resolve, reject } = required;
+  let worker: WorkerHandle;
+  try {
+    worker = required.workerFactory.spawn({ workerEntry: required.workerEntry, payload: required.input, resourceLimits: options.resourceLimits ?? required.defaultResourceLimits });
+  } catch (error) {
+    release?.();
+    reject(error);
+    return;
+  }
+  let settled = false;
+  let cancelTimer: (() => void) | undefined;
+  function terminate(): void {
+    // Teardown must never create a second rejection after the result has already settled.
+    // A reply/timeout is not proof the native worker is gone. Retain its slot until teardown
+    // completes or an exit arrives; failed termination must not admit more live workers.
+    try { void worker.terminate().then(release, () => {}); } catch { /* best effort */ }
+  }
+  function finish(run: () => void): void {
+    if (settled) return;
+    settled = true; cancelTimer?.();
+    try { run(); } catch (error) { reject(error); }
+    terminate();
+  }
+  try {
+    worker.once({ event: "message", listener: ({ message }) => finish(() => resolve(required.decodeResult({ message }))) });
+    worker.once({ event: "error", listener: ({ error }) => finish(() => reject(error)) });
+    worker.once({ event: "exit", listener: ({ code }) => {
+      release?.();
+      finish(() => reject(new Error(`${required.errorLabel} worker exited with code ${code}`)));
+    } });
+    cancelTimer = required.scheduler.schedule({ delayMs: timeoutMs, run: () => finish(() => reject(new Error(`${required.errorLabel} exceeded ${timeoutMs}ms timeout`))) });
+  } catch (error) { finish(() => reject(error)); }
 }
 
 /**

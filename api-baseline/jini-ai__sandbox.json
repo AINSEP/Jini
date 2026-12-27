@@ -56,17 +56,20 @@
   "types": "./dist/node-worker.d.ts",
   "symbols": {
    "NodeWorkerFactoryOptions": "interface:85ce658d0a",
+   "QueuedWorkerCapacity": "interface:b37a6b6da9",
    "SandboxRenderResult": "type:6828203f4e",
    "WorkerCapacity": "interface:1e4ec088aa",
-   "WorkerCapacityError": "class:d001d532e5",
+   "WorkerCapacityCancelledError": "class:81dd0e8064",
+   "WorkerCapacityError": "class:38b80cf62d",
    "WorkerFactory": "interface:f958bea660",
    "WorkerHandle": "interface:407912dece",
-   "WorkerSandboxOptions": "interface:93a0eec667",
+   "WorkerSandboxOptions": "interface:4f35ffbfec",
    "WorkerSandboxRequired": "interface:98593164e3",
    "WorkerScheduler": "interface:7d46b7d34a",
    "WorkerSubscription": "type:5b2356c7af",
    "createNodeWorkerFactory": "function:7822bc1ebe",
    "createNodeWorkerScheduler": "function:5d76180383",
+   "createQueuedWorkerCapacity": "function:efb1c9124e",
    "createWorkerCapacity": "function:a6e1996157",
    "renderInWorkerSandbox": "function:dd23bffbb8",
    "resolveDefaultTimeoutMs": "function:0db5bf682a",
@@ -76,10 +79,10 @@
  "./node-worker/per-call-runner": {
   "types": "./dist/node-worker/per-call-runner.d.ts",
   "symbols": {
-   "CreatePerCallWorkerRunnerOptional": "interface:1bbce319a2",
+   "CreatePerCallWorkerRunnerOptional": "interface:ed93200ff1",
    "CreatePerCallWorkerRunnerRequired": "interface:26f18a0b8f",
    "PerCallWorkerTimeoutPolicy": "interface:bc62e2490b",
-   "createPerCallWorkerRunner": "function:005025c435",
+   "createPerCallWorkerRunner": "function:8374438e2d",
    "perCallWorkerEnv": "function:d7586e9328",
    "resolvePerCallWorkerTimeoutMs": "function:12d122bd8e"
   }
