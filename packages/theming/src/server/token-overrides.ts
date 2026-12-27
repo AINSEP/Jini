@@ -1,4 +1,4 @@
-import { validThemeToken, validThemeTokenName } from '../css.js';
+import { validThemeToken, validThemeTokenName, type ThemeCssOptions } from '../css.js';
 import { asRecord, type Scheme } from '../manifest.js';
 import { fitsTokenOverrides, hasTokens } from '../token-overrides.js';
 import type { Stored, StoreContext } from './storage.js';

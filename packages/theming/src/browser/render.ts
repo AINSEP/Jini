@@ -1,6 +1,6 @@
-import { defaultAppearance, type AppearanceState, type BuiltInTheme } from '../appearance.js';
+import { defaultAppearance, type AppearanceState, type BuiltInTheme, type ImportedTheme } from '../appearance.js';
 import { validateThemeCss } from '../css.js';
-import { appearanceBridgeCss, appearanceScope, type FallbackTheme } from '../fallback.js';
+import { appearanceBridgeCss, appearanceScope, type FallbackTheme } from '../theme-bridge.js';
 import { themeLook, setLookAttributes } from '../look.js';
 import type { Scheme } from '../manifest.js';
 import { composeThemeLayer, type LookOptions } from '../package.js';
@@ -50,9 +50,13 @@ function composeLayers(base: BuiltInTheme, custom: string | undefined, state: Ap
 
 export function createRenderer(document: Document, options: BrowserThemeOptions) {
   const root = document.documentElement;
-  const [fallback, fonts, baseSheet, imported] = ['fallback', 'fonts', 'base', 'imported'].map(name => makeSheet(document.head, name, options.nonce));
+  const sheet = (name: string) => makeSheet(document.head, name, options.nonce);
+  const fallback = sheet('fallback');
+  const fonts = sheet('fonts');
+  const baseSheet = sheet('base');
+  const imported = sheet('imported');
   const ownAssets = new WeakMap<BuiltInTheme, ReturnType<typeof bundledAssets>>();
-  writeSheet(fallback!, appearanceBridgeCss(options.fallback));
+  writeSheet(fallback, appearanceBridgeCss(options.fallback));
 
   function readBundledAssets(theme: BuiltInTheme) {
     const assets = ownAssets.get(theme) ?? bundledAssets(theme, options);
@@ -64,20 +68,28 @@ export function createRenderer(document: Document, options: BrowserThemeOptions)
     const { base, custom } = activeTheme(state, options);
     const assets = readBundledAssets(base);
     const layers = composeLayers(base, custom?.css, state, options);
-    const picture = custom?.backdrop ? remote.backdrop : assets.backdrop;
-    const fontCss = custom?.fonts?.length ? remote.fontCss : assets.fontCss;
+    const currentAssets = pickAssets(custom, assets, remote);
     const frame = themeLook({
       sheets: [base.css, layers.frameTokens],
       layout: custom?.layout ?? base.manifest.layout,
-      backdrop: picture,
+      backdrop: currentAssets.backdrop,
     }, options);
 
     root.dataset.jiniTheme = custom?.id ?? base.id;
     root.dataset.colorMode = state.mode;
     root.dataset.colorScheme = scheme;
     setLookAttributes(root, frame.attributes);
-    writeSheet(fonts!, [allowImports ? layers.imports : '', fontCss].join('\n'));
-    writeSheet(baseSheet!, layers.base);
-    writeSheet(imported!, layers.imported + '\n' + frame.css);
+    writeSheet(fonts, [allowImports ? layers.imports : '', currentAssets.fontCss].join('\n'));
+    writeSheet(baseSheet, layers.base);
+    writeSheet(imported, layers.imported + '\n' + frame.css);
+  };
+}
+
+type ThemeAssets = ReturnType<typeof bundledAssets>;
+
+function pickAssets(custom: ImportedTheme | undefined, bundled: ThemeAssets, remote: ThemeAssets): ThemeAssets {
+  return {
+    backdrop: custom?.backdrop ? remote.backdrop : bundled.backdrop,
+    fontCss: custom?.fonts?.length ? remote.fontCss : bundled.fontCss,
   };
 }

@@ -12,10 +12,14 @@ function cachedImport(input: unknown, options: BrowserThemeOptions): ImportedThe
   if (typeof id !== 'string' || typeof base !== 'string' || typeof name !== 'string' || typeof css !== 'string') return undefined;
   // The cache can outlive a deployed theme or the policy that accepted an import.
   if (!options.themes.some(theme => theme.id === base) || !validateThemeCss(css, options).ok) return undefined;
+  return { id, name, base, css, ...cachedAssets(raw) };
+}
+
+function cachedAssets(raw: Record<string, unknown>): Pick<ImportedTheme, 'layout' | 'backdrop' | 'fonts'> {
   const layout = readLayout(raw.layout);
   const backdrop = readBackdrop(raw.backdrop);
   const fonts = Array.isArray(raw.fonts) ? raw.fonts.filter(isThemeFont) : [];
-  return { id, name, base, css, fonts, ...(layout ? { layout } : {}), ...(backdrop ? { backdrop } : {}) };
+  return { fonts, ...(layout ? { layout } : {}), ...(backdrop ? { backdrop } : {}) };
 }
 
 export function initialAppearance(options: BrowserThemeOptions): AppearanceState {

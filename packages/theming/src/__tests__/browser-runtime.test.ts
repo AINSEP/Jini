@@ -32,7 +32,8 @@ function setup(port: AppearanceBrowserPort, cache?: object, registry: readonly [
   browser.matchMedia = () => media as unknown as MediaQueryList;
   if (cache) browser.localStorage.setItem(cacheKey, JSON.stringify(cache));
 
-  const runtime = startAppearance({ window: browser, themes: registry, fallback, cacheKey, port, nonce: 'appearance' });
+  const fontChoices = [{ id: 'reader', label: 'Reader', family: 'Sample Serif' }];
+  const runtime = startAppearance({ window: browser, themes: registry, fallback, cacheKey, port, fontChoices, nonce: 'appearance' });
   cleanups.push(runtime.dispose);
   const sheets = () => Array.from(browser.document.querySelectorAll<HTMLStyleElement>('style[data-jini-theme-layer]'));
   return { runtime, browser, dom, media, root: browser.document.documentElement, sheets };
@@ -53,7 +54,7 @@ describe('appearance browser runtime', () => {
     const server = createAppearance(memoryStore(), { themes });
     const get = vi.fn(() => server.get());
     const { root, runtime, sheets } = setup({ get, set: patch => server.set(patch) }, {
-      version: 1, theme: 'custom', mode: 'dark', font: 'theme', accent: '#e03020',
+      version: 1, theme: 'custom', mode: 'dark', font: 'reader', accent: '#e03020',
       custom: { id: 'custom', base: 'framed', name: 'Custom', css: ':root { --shell-gap: 8px; --bg: #dedede; }' },
       tokenOverrides: { custom: { dark: { '--shell-opacity': '60%' } } },
     });
@@ -67,6 +68,7 @@ describe('appearance browser runtime', () => {
     expect(sheets()[2]?.textContent).toContain('--shell-gap: 20px');
     expect(sheets()[3]?.textContent).toMatch(/\[data-color-scheme="dark"\]\s*\{[^}]*--bg: #dedede;/);
     expect(sheets()[3]?.textContent).toContain('--highlight: #e03020');
+    expect(sheets()[3]?.textContent).toContain("--font-ui: 'Sample Serif',");
     expect(sheets()[3]?.textContent).toContain('--shell-opacity: 60%');
 
     await runtime.ready;
@@ -74,6 +76,7 @@ describe('appearance browser runtime', () => {
     expect(root.hasAttribute('data-shell')).toBe(false);
     expect(root.hasAttribute('data-nav')).toBe(false);
     expect(sheets()[3]?.textContent).not.toContain('--highlight: #e03020');
+    expect(sheets()[3]?.textContent).not.toContain('Sample Serif');
   });
 
   it('follows local changes, a different tab, assistant invalidations and system color mode', async () => {

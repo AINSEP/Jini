@@ -91,6 +91,7 @@ function validatedState(state: AppearanceState, options: AppearanceBrowserOption
 }
 
 function checkRegistry(options: AppearanceBrowserOptions) {
+  if (!options.themes[0]) throw new TypeError('Provide at least one built-in theme.');
   for (const theme of options.themes) {
     const checked = validateThemeCss(theme.css, options);
     if (!checked.ok) throw new TypeError(checked.error);
@@ -143,11 +144,8 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
   };
 
   paint(start);
-  // Remote font imports can hold up window.load. Add them only after initial document loading.
-  browser.addEventListener('load', repaint, { once: true });
-  browser.addEventListener('storage', onStorage);
-  media?.addEventListener('change', onSystem);
-  const stop = options.port.subscribe?.(() => { void background(refresh()); });
+  const stop = followBrowser(browser, media, { repaint, onStorage, onSystem });
+  const unsubscribe = options.port.subscribe?.(() => { void background(refresh()); });
 
   return {
     ready: background(refresh()), getSnapshot: () => snapshot, refresh,
@@ -161,10 +159,24 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
       disposed = true;
       assets.dispose();
       observers.clear();
-      browser.removeEventListener('load', repaint);
-      browser.removeEventListener('storage', onStorage);
-      media?.removeEventListener('change', onSystem);
-      stop?.();
+      stop();
+      unsubscribe?.();
     },
+  };
+}
+
+function followBrowser(browser: Window, media: MediaQueryList | undefined, { repaint, onStorage, onSystem }: {
+  repaint: () => void;
+  onStorage: (event: StorageEvent) => void;
+  onSystem: () => void;
+}): () => void {
+  // Remote font imports can hold up window.load. Add them only after initial document loading.
+  browser.addEventListener('load', repaint, { once: true });
+  browser.addEventListener('storage', onStorage);
+  media?.addEventListener('change', onSystem);
+  return () => {
+    browser.removeEventListener('load', repaint);
+    browser.removeEventListener('storage', onStorage);
+    media?.removeEventListener('change', onSystem);
   };
 }
