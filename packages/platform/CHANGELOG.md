@@ -1,3 +1,9 @@
+## 0.7.58
+
+- `windowsSystemTool` is exported from the package root, so hosts can resolve a Windows system tool under `System32`.
+
+- Refuse a vault archive whose entries would share a label in one group while preparing it, before the host commits anything.
+
 ## 0.7.51
 
 - A file lock left empty by a process that was killed while creating it is now reclaimed after 60 seconds, also with `staleMs: Infinity`. Before, it blocked the store for good.

@@ -1,5 +1,9 @@
 # @jini-ai/oauth
 
+## 0.7.58
+
+- A web page at one protected resource metadata location no longer stops discovery.
+
 ## 0.7.50
 
 - A server whose metadata omits `grant_types_supported` is read as supporting `authorization_code` and `implicit`, as RFC 8414 says, so sign-in no longer reports that no grant is offered. An empty list is unchanged.

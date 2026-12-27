@@ -1,3 +1,15 @@
+## 0.7.58
+
+- Keep memory controls, consent script paths, observability actions, and user forms usable in narrow admin views.
+
+- Resending a newsletter confirmation now answers delivered false when the provider refused it or the subscription is not pending.
+
+- Stop a restart, a credential metadata write and a webhook save when their run was cancelled while they were waiting.
+
+- Report a site that holds more key grants than the limit, instead of listing no keys for it.
+
+- Show a title and a retry action when the users or members list fails to load.
+
 ## 0.7.50
 
 - The mail page and template editor are styled again. `@jini-ai/user-management/react/mail/email.css` now covers the `email-*` classes those views render, so hosts that mount them should import it. In `@jini-ai/admin`'s `screens/email/email.css`, the flat-panel, field-width, error and disabled-button rules no longer depend on a wrapper class that was never rendered, and rules for classes the screen does not render are gone.

@@ -1,3 +1,43 @@
+## 0.7.58
+
+- On Windows, a Claude Code install launched through a `.cmd` shim now gets a live session, so the delete approval card is shown instead of the run being refused. The shim quoting also keeps backslashes that come before a `"` or `%`.
+
+- Keep first-token timing with content capture off, record startup stages through the configured trace port, and surface standalone tool failures on their run's trace. The AI run result also indicates when a successful reply had tool failures.
+
+- Close gaps in credential redaction: custom auth headers, quoted Digest parameters and URL userinfo in local diagnostics, more field name aliases, camel-case activation code parameters, keys joined by an underscore, and a slow scan of long dashed text. A mail address answering a field that only mentions a credential is kept.
+
+- The ECharts chart provider draws three more kinds: `funnel`, `heatmap` and `combo` (bars with lines on a second axis, named through `axes.y2`). `chart.spec` refuses data these kinds cannot draw with a specific reason, and other providers leave them to the data table.
+
+- Local redaction (`redactText`, `redactLocalText`, `redactJsonValue`) now masks every value held in a list, object or cookie pair under a secret name, not only a plain `name=value`. `redactSecrets` takes `containersOnly: true` for that subset of its rules.
+
+- A run that can not show the native delete approval card is still refused, now with a message that says why (`DELETE_APPROVAL_UNAVAILABLE`). A new agent behavior switch, `allowDeleteWithoutApproval` (off by default), lets the user run it one-shot instead; the chat then shows a `native_delete_approval_unsupported` notice. The assistant can change the switch only through the user's confirmation card. A host that builds `AgentBehaviorSettings` itself must add the new key.
+
+- Retain masked native failure diagnostics, observed child-thread outcomes, and the reason a watchdog or host shutdown ended a run.
+
+- Leave the error reference out of a message when no incident was recorded, instead of quoting the all-zero placeholder.
+
+- A tool call now reaches the local AI trace when it is asked for, with no end time, so a call waiting on a person is visible while the run is still live. Sinks opt in with the new `toolStarted` method.
+
+- Keep explicit provider token totals in saved replies and model traces. An ambiguous zero from a runtime that uses it for missing prices remains unknown.
+
+- Let a scheduled command approval distinguish a decline from an expired approval.
+
+- Scheduled actions can bind a tool and destination while allowing selected content fields to change, up to an approved call limit per run. The shared schedule form shows the content setting, which defaults to on. Turning it off makes changed input require approval again. Scheduled payments with these grants require a spending cap and separate approval for each payment.
+
+  Host steps
+
+  1. Pass `routineToolContentPolicies` to `RoutineService` for each eligible tool. Supply its explicit destination fields in `targetFields` and its content-only fields in `contentFields`. Include a tool only if its destination is determined by the fixed inputs across all approved calls.
+  2. Show the shared schedule form or bind your schedule editor to `grants.allowContentChanges`. Treat an absent value as on. Preserve the value when editing other grants.
+  3. Propose `varyingContent: { fields, maxCallsPerRun }` on each eligible approved action alongside the tool ID and complete reference input. Show the fixed destination, fields that may vary and the call limit before granting approval. Forward the same `actionGate` and `spendGate` on the scheduled run's `RunRef` for each call, including delegated calls and legacy run handlers. Supply a spend ledger for durable payment caps.
+
+- A refused tool argument now says which rule of the tool's schema it failed (maximum, minimum length, format and so on). The rejected value is not repeated.
+
+- Tool search puts the right tool first for "why isnt my site updating when i publish", "turn off the comments plugin" and "turn off comments on the site".
+
+- Count a tool execution once when a runtime and its bridge both report it.
+
+- Say why a Vercel Blob share link is refused and what to use instead. A public Blob download cannot carry `Cache-Control: no-store` or `X-Robots-Tag: noindex`, so the link is still refused. `ArtifactStorePort` gains an optional `unverifiedMessage` that the share service shows in place of the generic verification refusal, and keeps when cleanup also fails. The Vercel plugin no longer suggests adding a Blob token for share links.
+
 ## 0.7.54
 
 - The memory warning also watches the JavaScript heap. A heap that grows by `memoryGrowthMb` within an hour is now warned of (`memoryValue: 'heap_added'`), even when the process's resident memory stays under its own thresholds. There is still one memory warning at a time. `createMemoryGrowthDetector` judges the heap only with the new `judgeHeap` option; without it the results are unchanged. `tick` takes an optional `heapUsedBytes`, which the server part now passes.

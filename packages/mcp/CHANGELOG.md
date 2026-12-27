@@ -1,3 +1,33 @@
+## 0.7.58
+
+- Refresh IP address handling in the HTTP SDK dependency tree. Hosts with pinned resolutions should refresh their lockfile to pick up ip-address 10.7.4 or later in the 10.x line.
+
+- Supply the whole Agent permissions (Full CLI access) connection. `@jini-ai/agent-runtime/agent-permissions` holds the switches, their all-on default and the run options they mean, and `useAgentPermissions` in `@jini-ai/chat/react` connects a host's `load`/`save` store to the chat settings dialog. `createAgentPermissionApprovals` in `@jini-ai/mcp/federation/approvals` turns on both approval cards over a host's confirmation-card port: personal tools that spend, post, send or delete, and native deletes. A run can now carry its own approval cards (`approvals` on `AgentExecutor.run`), or say it is `'unattended'`: it then takes no live session for a card and does not get the person's own tools. The eight switch names are exported as `AGENT_PERMISSION_LABELS`.
+
+- Show the message and any carried error reference for a tool request refusal. The HTTP status and protocol code remain available in copied details.
+
+- Allow a host catalog to surface searchable members whose calls use a registered parent command.
+
+- Results that report a freshly connected tool server now say that tools not yet listed arrive with the next message, so the assistant does not reconnect to find them.
+
+- A daemon refusal shown in its own words keeps its error reference.
+
+- The command delete approval card masks its command, folder and reason rows the same way.
+
+- A federated MCP result that carries an image now also delivers its text, structured data and remote error flag to delegated callers.
+
+- Keep every sibling field of a tool result that already carries typed content.
+
+- Refresh the HTTP framework and Node adapter in the SDK dependency tree. Hosts with pinned resolutions should refresh their lockfile to pick up Hono 4.13.26 or later in the 4.x line and `@hono/node-server` 1.19.18 or later in the 1.x line.
+
+- A workspace can hold any number of external MCP servers by default. Hosts can set `maxServersPerWorkspace`.
+
+- Leave the error reference out of a message when no incident was recorded, instead of quoting the all-zero placeholder.
+
+- A host can set `federationRefresh` so the stdio tool bridge picks up federated tools its run may call after it started, and sends `tools/list_changed`. It is off by default.
+
+- Agent instructions no longer forbid Bash, shell commands or scripts for attachments, saved tool results or waiting.
+
 ## 0.7.55
 
 - Scope discovered page tools to the live attachment for the run. HTML-backed page reads point to the saved source reader, and unavailable tool results tell clients to discard the old ID and obtain a result from the current run.
