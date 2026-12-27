@@ -63,9 +63,9 @@ async function prepareRunHttpMcp({ input, def, deps }: { input: AgentExecutorRun
       mcpConfigFile: deps.agentRuntime.strategies.for({ def }).mcpConfigFile,
       injection: deps.mcpJsonInjection, inheritUserMcp: !personalMcpExplicitlyOff(input),
     }, options);
-  } catch {
+  } catch (cause) {
     await deps.cleanupStagedFiles();
-    return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: httpMcpPreparationMessage(deps.mcpJsonInjection) });
+    return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause, message: httpMcpPreparationMessage(deps.mcpJsonInjection) });
   }
 }
 
@@ -79,9 +79,9 @@ async function stagePrivatePersonalMcp({ input, mcpBridge, personal, personalSer
   const staging = personalMcpExplicitlyOff(input) ? { ...io, inheritUserMcp: false } : io;
   try {
     return await personal.stage({ cwd: input.cwd, personalServers, ...(bridge ? { bridge } : {}) }, staging);
-  } catch {
+  } catch (cause) {
     await deps.cleanupStagedFiles();
-    return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: 'AgentExecutor: could not create a private MCP file for the selected personal servers.' });
+    return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause, message: 'AgentExecutor: could not create a private MCP file for the selected personal servers.' });
   }
 }
 

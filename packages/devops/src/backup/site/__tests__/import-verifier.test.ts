@@ -31,10 +31,14 @@ describe("import verifier host injection", () => {
     expect(scanned).toBe(false);
   });
   it("splits off saved keys and the database, maps runtime paths and redacts projection warnings", async () => {
-    const h = host({ [ARCHIVE_DATABASE_PATH]: "db", [SAVED_KEYS_PATH]: "keys", "media/a.png": "png" });
+    const copyId = "15fa9c81-3ad2-42ad-8911-b6395c473d3e";
+    const h = host({ [ARCHIVE_DATABASE_PATH]: "db", [SAVED_KEYS_PATH]: "keys", "media/a.png": "png" }, {
+      parseShareManifest: () => ({ files: [], plugins: [], site: { name: "  Site A  ", copyId } }),
+    });
     const result = await verifySiteImport({ archive: Buffer.from("zip"), reader, schema, host: h,
       sanitize: async () => ({ bytes: Buffer.from("clean-db"), notices: ["note"], credentialWarnings: [{ path: "hostkey_secret.txt", kind: "credential filename" }] }) });
     expect(result.name).toBe("Site A");
+    expect(result.copyId).toBe(copyId);
     expect(result.encryptedKeys?.toString()).toBe("keys");
     expect(result.database.toString()).toBe("clean-db");
     expect([...result.files.keys()]).toEqual(["runtime/media/a.png"]);

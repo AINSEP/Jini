@@ -67,7 +67,13 @@ describe('starting-model launch agreement', () => {
     agent.resolveDefaultModel = async () => ({ status: 'unresolved', selectionId: 'adaptive', reason: 'No concrete evidence' });
     const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { spawned = true; throw new Error('Must not spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
     const { run } = await lifecycle.start({ contextRef: 'fixture' });
-    await expect(executor.run({ runId: run.id, agentId: 'fixture', cwd: '/workspace', prompt: 'hello' })).rejects.toEqual(new AgentExecutorError({ code: 'AGENT_MODEL_UNRESOLVED', message: 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.' }));
+    const starting = executor.run({ runId: run.id, agentId: 'fixture', cwd: '/workspace', prompt: 'hello' });
+    await expect(starting).rejects.toBeInstanceOf(AgentExecutorError);
+    await expect(starting).rejects.toMatchObject({
+      code: 'AGENT_MODEL_UNRESOLVED',
+      message: 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.',
+      cause: expect.any(Error),
+    });
     expect(spawned).toBe(false);
   });
 });

@@ -54,6 +54,6 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
     return selection.catalog;
   } catch (error) {
     // Only the shared validator's deliberately public refusal may supply a detail.
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_MODEL_UNRESOLVED', message: error instanceof RuntimeSelectionError ? `AgentExecutor: ${errorMessageOf({ error })}` : 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.' });
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_MODEL_UNRESOLVED', cause: error, message: error instanceof RuntimeSelectionError ? `AgentExecutor: ${errorMessageOf({ error })}` : 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.' });
   }
 }

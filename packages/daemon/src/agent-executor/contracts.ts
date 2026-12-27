@@ -145,9 +145,10 @@ export type AgentExecutorErrorCode =
 export class AgentExecutorError extends Error {
   readonly code: AgentExecutorErrorCode;
   readonly details?: AgentExecutorErrorDetails;
+  requestId?: string | undefined;
 
-  constructor({ code, message }: { readonly code: AgentExecutorErrorCode; readonly message: string }, { details }: { readonly details?: AgentExecutorErrorDetails | undefined } = {}) {
-    super(message);
+  constructor({ code, message }: { readonly code: AgentExecutorErrorCode; readonly message: string }, { details, cause }: { readonly details?: AgentExecutorErrorDetails | undefined; readonly cause?: unknown } = {}) {
+    super(message, cause === undefined ? undefined : { cause });
     this.name = 'AgentExecutorError';
     this.code = code;
     if (details) this.details = details;
@@ -767,7 +768,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
 }
 
 /** `createAgentExecutor`'s internal `failBeforeSpawn` — a nested closure over `lifecycle`, so every extracted `run()` phase below takes it as an explicit injected collaborator rather than reaching for a module-level one. */
-export type FailBeforeSpawn = (args: { readonly runId: string; readonly code: AgentExecutorErrorCode; readonly message: string; readonly details?: AgentExecutorErrorDetails }) => Promise<never>;
+export type FailBeforeSpawn = (args: { readonly runId: string; readonly code: AgentExecutorErrorCode; readonly message: string; readonly details?: AgentExecutorErrorDetails; readonly cause?: unknown }) => Promise<never>;
 
 /**
  * {@link resolveSystemPromptOverlayDelivery}'s decision, threaded out of that one resolver to every

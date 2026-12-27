@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createPersonalCliToolsRegistrations } from '../core/personal-cli-tools.js';
 import { prepareRunCommandSurface } from './command-surface.js';
 import type { PeerTurnStore } from '../agent-executor/live-chat/ports.js';
@@ -35,7 +36,8 @@ export type { ApprovedAttachments, AssistantBridgeAppPort, AssistantHost, Assist
 type ExecutorOptions = NonNullable<Parameters<typeof createAgentExecutor>[1]>;
 
 function bindExecutor(
-  { services, run, launch, daemonUrl, credentials, componentCatalog, helpers, peerTurns, prepareHttp }: {
+  { services, run, launch, daemonUrl, credentials, componentCatalog, helpers, peerTurns, prepareHttp, reporter }: {
+    reporter: ErrorReporter;
     peerTurns: PeerTurnStore;
     prepareHttp?: NonNullable<ExecutorOptions['mcpJsonInjection']>['prepareHttp'];
     services: DaemonRunServices;
@@ -50,6 +52,7 @@ function bindExecutor(
 ): AgentExecutor {
   const { hostEnv, runtime, agentRuntime, executorOptions, personalCliTools } = run;
   return services.bindAgentExecutor({ hostEnv, runtime, agentRuntime }, {
+    reporter,
     ...executorOptions,
     ...(personalCliTools ? { cliIsolation: () => personalCliTools.get().enabled ? 'inherit-user' as const : 'app' as const } : {}),
     ...liveChatBinding(executorOptions, input => credentials.revoke(input), peerTurns),
@@ -211,7 +214,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
       reporter, correlation: run.executorOptions.delegatedResultCorrelation,
     });
     executor = bindExecutor({ services, run, peerTurns, launch: mcp.launch, daemonUrl, credentials, helpers,
-      prepareHttp, componentCatalog: required.componentCatalog !== undefined });
+      prepareHttp, reporter, componentCatalog: required.componentCatalog !== undefined });
     const closeConversation = async ({ id }: { id: string }) => {
       const chat = { chatId: id, principalId: identity.principal.id };
       try { await executor?.closeLiveChats?.(chat); }

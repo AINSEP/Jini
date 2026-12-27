@@ -1,3 +1,5 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { mkdir, readFile, readdir, readlink, writeFile } from 'node:fs/promises';
@@ -273,6 +275,25 @@ describe('L039a runtime option pins', () => {
       expect(dispose).toHaveBeenCalledTimes(1);
     } finally { await base.close(); await first.close(); }
   });
+});
+
+it('uses the kernel error reporter for an executor start refusal', async () => {
+  const requestId = 'ERR-AAAA-BBBB-CCCC-0001';
+  const { reporter } = createRecordingReporter({ ids: [requestId], iso: '2026-01-01T00:00:00.000Z' });
+  const record = vi.spyOn(reporter, 'record');
+  const base = await createJiniKernelBase({
+    osPorts: nodeOsPorts, storage: { kind: 'memory' },
+    errors: { reporter, observability: createNoopObservabilityPort({}) },
+  });
+  try {
+    const { run } = await base.lifecycle.start({ contextRef: 'start-refusal' });
+    await expect(base.agentExecutor.run({ runId: run.id, agentId: 'missing-fixture', prompt: 'test', cwd: process.cwd() }))
+      .rejects.toMatchObject({ code: 'AGENT_NOT_FOUND', requestId });
+    expect(record).toHaveBeenCalledExactlyOnceWith({
+      error: expect.objectContaining({ code: 'AGENT_NOT_FOUND' }), step: 'Start agent process', operation: 'agent-executor.start',
+    });
+    expect((await base.lifecycle.get({ runId: run.id }))?.state).toBe('failed');
+  } finally { await base.close(); }
 });
 
 it.each([false, true])('preserves a feature-connection boot error while closing both logs (close throws: %s)', async (closeThrows) => {

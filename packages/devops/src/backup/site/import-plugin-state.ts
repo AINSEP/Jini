@@ -41,6 +41,7 @@ type MemoryDirs = Pick<ReturnType<AgentPluginLayout["forWorkspace"]>, "pluginMem
 
 /** Functional private staging state; discarded with the import stage, never an import history report. */
 export interface ImportedExtensionState {
+  readonly copyId?: string | undefined;
   plugins: readonly ImportedArchivePlugin[];
   trustedPlugins: readonly ImportedArchivePlugin[];
   modified: readonly string[];
