@@ -62,7 +62,7 @@ it('shows known model costs only when the local trace opts in', async () => {
   const now = Date.now();
   try {
     trace.aiTraceSink.record({ kind: 'run_started', traceId: 'costed', runId: 'costed', at: now - 2_000, agentId: 'agent',
-      provider: null, model: 'model', sessionId: null, input: null });
+      provider: null, model: 'model', sessionId: null, input: null, tags: [] });
     trace.aiTraceSink.record({ kind: 'model_turn', traceId: 'costed', turnId: 'turn', index: 0, startedAt: now - 2_000, endedAt: now - 1_000,
       model: 'model', input: null, output: null, reasoning: null, usage: null, costUsd: 0.0123, costSource: 'estimated',
       ttftMs: 100, stopReason: null, error: null });
