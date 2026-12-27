@@ -1,0 +1,1 @@
+{"name": "Cookie consent", "summary": "Edit the cookie banner’s content, look and rules, preview it and publish changes.", "viewsFrom": {"file": "rules.ts", "export": "CONSENT_TAB_IDS"}}

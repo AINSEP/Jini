@@ -859,6 +859,7 @@
     "slack",
     "email",
     "!**/__tests__/**",
+    "!**/screen.json",
     "office/ui/office-built.html",
     "office/slides/styles.css"
   ],

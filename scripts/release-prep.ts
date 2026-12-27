@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TABLE_FILE, writeCapabilityTable } from './generate-capability-table.js';
 import { agentPluginPackages, AGENT_PLUGINS_ROOT, changesAgentPluginPayload } from './lib/agent-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { discoverJiniPackages } from './lib/pack-jini-packages.js';
@@ -159,6 +160,7 @@ function printPlan(plan: Plan): void {
   for (const edit of plan.edits) console.log(`  ${edit.content === null ? 'delete' : 'edit  '} ${edit.path}  (${edit.reason})`);
   console.log('\nThen rebuild, which regenerates:');
   console.log(`  ${PLUGIN_CATALOG}\n  ${PROVIDER_CATALOG}`);
+  console.log(`  ${TABLE_FILE} (rows not yet released get ${plan.next})`);
   for (const args of REBUILD) console.log(`  $ pnpm ${args.join(' ')}`);
 }
 
@@ -219,6 +221,7 @@ export function main(argv: readonly string[] = process.argv.slice(2)): void {
   if (dryRun) return;
   applyEdits(plan.edits);
   rebuildAll(plan);
+  writeCapabilityTable(repoRoot, { release: plan.next });
   verify(plan);
 }
 
