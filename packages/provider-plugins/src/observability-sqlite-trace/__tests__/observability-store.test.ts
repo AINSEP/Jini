@@ -519,3 +519,20 @@ it('drops invalid identity attributes while keeping the rest of a span', async (
   expect(await trace.db.query({ sql: 'SELECT attributes FROM spans' })).toEqual([{ attributes: '{"good":5}' }]);
   expect(store.droppedWrites({})).toBe(0);
 });
+
+it('gives a rare error its own group and occurrences even behind a storm', async () => {
+  const { store } = open();
+  const reader = createTraceObservabilityReader({ path, maxSamples: 2, now: () => NOW });
+  store.recordError({ errorId: 'rare', operation: 'restore', occurredAt: 100, thrown: new TypeError('rare'), origin: 'server' });
+  for (let i = 0; i < 12; i++) {
+    store.recordError({ errorId: `storm-${i}`, operation: 'save', occurredAt: 200 + i, thrown: new Error('repeat'), origin: 'server' });
+  }
+  const groups = await reader.readErrorGroups({ since: 0 });
+  expect(groups.truncated).toBe(false);
+  expect(groups.rows).toMatchObject([
+    { count: 12, firstSeenAt: 200, lastSeenAt: 211, versions: [{ appVersion: null, count: 12 }] },
+    { count: 1, firstSeenAt: 100, lastSeenAt: 100 },
+  ]);
+  expect(await reader.readErrorOccurrences({ since: 0, groupId: groups.rows[1]!.groupId }))
+    .toMatchObject({ rows: [{ errorId: 'rare' }], truncated: false });
+});

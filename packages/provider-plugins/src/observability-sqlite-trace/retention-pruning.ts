@@ -191,12 +191,20 @@ async function retentionCandidates(input: Batch): Promise<Candidate[]> {
   let newest = scanEnd(input);
   // The public maintenance API preserves detached rows by default. Provider retention opts in.
   for (const table of ['runs', ...(input.includeStandalone ? detachedTables(input) : [])]) {
-    rows = rows.concat(await oldestOf(input, table, newest)).sort(oldestFirst).slice(0, BATCH_SIZE);
+    // Expired errors share the age limit. Under byte pressure, ordinary telemetry goes first.
+    const ceiling = table === 'errors' ? Math.min(newest, input.cutoff - 1) : newest;
+    rows = rows.concat(await oldestOf(input, table, ceiling)).sort(oldestFirst).slice(0, BATCH_SIZE);
     // A full batch bounds the next table's walk: nothing newer than its last row can be chosen, so
     // newer rows that a run owns are never visited.
     if (rows.length === BATCH_SIZE) newest = Math.min(newest, rows[BATCH_SIZE - 1]!.at);
   }
-  return rows;
+  return includeCurrentErrors(input, rows);
+}
+
+function includeCurrentErrors(input: Batch, rows: Candidate[]): Candidate[] | Promise<Candidate[]> {
+  // A bounded scan may have more ordinary records farther along its cursor.
+  if (!input.includeStandalone || !input.pressure || rows.length > 0 || input.scan.more) return rows;
+  return oldestOf(input, 'errors', scanEnd(input));
 }
 
 // An expired batch never consumes younger rows until the host measures its effect.
@@ -272,9 +280,12 @@ const ownerTags = (row: SqliteTraceRow): string[] => [row.app, row.scenario, row
 const ownerKey = (row: SqliteTraceRow): string => JSON.stringify(ownerTags(row));
 
 async function deleteOwnedBatch(input: Batch, table: string, { tags, traces }: { tags: string[]; traces: string[] }, limit: number) {
+  // Provider retention gives errors their own age and pressure policy, independent of the run.
+  const separate = table === 'errors' && input.includeStandalone;
+  const age = separate ? 'AND occurred_at < ?' : '';
   const rows = await input.db.query({
-    sql: `SELECT rowid AS id FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)}) LIMIT ?`,
-    params: [...tags, ...traces, limit + 1],
+    sql: `SELECT rowid AS id FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)}) ${age} LIMIT ?`,
+    params: [...tags, ...traces, ...(separate ? [input.cutoff] : []), limit + 1],
   });
   const deletion = rows.slice(0, limit);
   if (deletion.length > 0) await deleteRows(input, table, deletion);
@@ -353,7 +364,8 @@ async function prunedTables(db: SqliteTraceDatabase) {
   if (await hasColumn(db, 'resource_samples', 'ts')) children.push('resource_samples');
   // Without these under the size limit, trace rows would be removed to make room for them.
   const present = await tableNames(db);
-  const signals = Object.keys(SIGNAL_TIMES).filter(name => present.has(name));
+  // Group facts stay with their error even if a different table is over its budget.
+  const signals = Object.keys(SIGNAL_TIMES).filter(name => name !== 'error_facts' && present.has(name));
   const hasAbandoned = await hasColumn(db, 'tool_calls', 'abandoned');
   const closedChildren = [noOpenChild('turns'), openTools(hasAbandoned), noOpenChild('spans')].join(' AND ');
   return { children, signals, closedChildren, counted: await hasColumn(db, 'trace_counters', 'name') };

@@ -1,6 +1,6 @@
 /**
  * @file Errors in groups. An error stored with no facts is grouped by its code and operation. Groups
- * are built from at most `scanLimit` of the newest errors in the range.
+ * count every retained occurrence in the requested time range.
  */
 import type {
   ErrorGroupRow, ErrorGroupsQuery, ErrorLookup, ErrorLookupQuery, ErrorOccurrenceRow, ErrorOccurrencesQuery, ErrorOrigin,
@@ -43,8 +43,8 @@ function selectErrors(context: ReadContext, where: Condition, limit: number): Sq
   // a newer store has written to it has neither.
   const code = context.tables.has('resource_samples') ? 'e.code' : 'NULL AS code';
   const version = context.hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = e.launch_id)' : 'NULL';
-  return context.query(`SELECT e.app, e.scenario, e."commit", e.error_id, e.operation, ${code}, ${errorMessageSql(context.query, 'e')} AS message, e.trace_id, e.occurred_at, ${version} AS app_version, ${facts.columns}
-    FROM errors e ${facts.join} WHERE ${where.sql} ORDER BY e.occurred_at DESC LIMIT ?`,
+  return context.query(`SELECT e.rowid AS row_id, e.app, e.scenario, e."commit", e.error_id, e.operation, ${code}, ${errorMessageSql(context.query, 'e')} AS message, e.trace_id, e.occurred_at, ${version} AS app_version, ${facts.columns}
+    FROM errors e ${facts.join} WHERE ${where.sql} ORDER BY e.occurred_at DESC, e.rowid DESC LIMIT ?`,
   [...where.params, limit]);
 }
 
@@ -54,11 +54,11 @@ function notSelfTest({ query }: ReadContext): Condition | undefined {
     ? undefined : { sql: 'e.self_test = 0', params: [] };
 }
 
-function errorsNewestFirst(context: ReadContext, query: ErrorGroupsQuery): SqliteTraceRow[] {
-  return selectErrors(context, all([
+function errorScope(context: ReadContext, query: ErrorGroupsQuery): Condition {
+  return all([
     within('e.occurred_at', query, context), ofVersion('e.launch_id', query, context), ofOrigin(query, context),
     notOfOrigin(query, context), notSelfTest(context),
-  ]), context.scanLimit + 1);
+  ]);
 }
 
 type Grouping = Pick<ErrorGroupRow, 'groupId' | 'groupedBy' | 'origin' | 'type' | 'code' | 'location'>;
@@ -82,45 +82,52 @@ function groupingOf(row: SqliteTraceRow): Grouping {
   return { ...group, origin: null };
 }
 
-interface Group {
-  readonly grouping: Grouping;
-  /** The newest error of the group, which the rows arrive with first. */
-  readonly newest: SqliteTraceRow;
-  count: number;
-  firstSeenAt: number;
-  lastTraceId: string | null;
-  readonly versions: Map<string | null, number>;
+const legacyKey = (context: ReadContext) =>
+  `json_array(e.operation, ${context.tables.has('resource_samples') ? 'e.code' : 'NULL'})`;
+
+function groupKey(context: ReadContext): string {
+  const legacy = legacyKey(context);
+  return context.tables.has('error_facts') ? `COALESCE(f.group_id, ${legacy})` : legacy;
 }
 
-function addTo(groups: Map<string, Group>, row: SqliteTraceRow): void {
-  const grouping = groupingOf(row);
-  const group = groups.get(grouping.groupId)
-    ?? { grouping, newest: row, count: 0, firstSeenAt: 0, lastTraceId: null, versions: new Map() };
-  const version = textOf(row.app_version);
-  group.count += 1;
-  group.firstSeenAt = Number(row.occurred_at);
-  group.lastTraceId ??= textOf(row.trace_id);
-  group.versions.set(version, (group.versions.get(version) ?? 0) + 1);
-  groups.set(grouping.groupId, group);
+function groupSummaries(context: ReadContext, where: Condition, limit: number): SqliteTraceRow[] {
+  const version = context.hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = e.launch_id)' : 'NULL';
+  return context.query(`WITH matches AS MATERIALIZED (
+      SELECT ${groupKey(context)} AS group_key, e.rowid AS id, e.occurred_at AS at, e.trace_id, ${version} AS version
+      FROM errors e ${factSql(context).join} WHERE ${where.sql}
+    ), ranked AS (
+      SELECT *, row_number() OVER (PARTITION BY group_key ORDER BY at DESC, id DESC) AS rank,
+        count(*) OVER (PARTITION BY group_key) AS count, min(at) OVER (PARTITION BY group_key) AS first_at,
+        first_value(trace_id) OVER (PARTITION BY group_key ORDER BY trace_id IS NULL, at DESC, id DESC) AS last_trace
+      FROM matches
+    ), recent AS MATERIALIZED (
+      SELECT * FROM ranked WHERE rank = 1 ORDER BY at DESC, id DESC LIMIT ?
+    ), versions AS (
+      SELECT matches.group_key, matches.version, count(*) AS count, max(matches.at) AS newest
+      FROM matches JOIN recent USING (group_key) GROUP BY matches.group_key, matches.version
+    )
+    SELECT recent.*, (SELECT json_group_array(json_object('appVersion', version, 'count', count)
+      ORDER BY newest DESC, version) FROM versions WHERE versions.group_key = recent.group_key) AS versions
+    FROM recent ORDER BY at DESC, id DESC`, [...where.params, limit]);
 }
 
-function groupRow({ grouping, newest, versions, ...counts }: Group): ErrorGroupRow {
+function summarizedRow(summary: SqliteTraceRow, newest: SqliteTraceRow): ErrorGroupRow {
   return {
-    ...grouping, ...counts,
-    message: textOf(newest.message),
-    lastSeenAt: Number(newest.occurred_at),
-    versions: [...versions].map(([appVersion, count]) => ({ appVersion, count })),
+    ...groupingOf(newest), message: textOf(newest.message), count: Number(summary.count),
+    firstSeenAt: Number(summary.first_at), lastSeenAt: Number(summary.at), lastTraceId: textOf(summary.last_trace),
+    versions: JSON.parse(String(summary.versions)) as ErrorGroupRow['versions'],
   };
 }
 
 export function readErrorGroups(context: ReadContext, query: ErrorGroupsQuery): ObservabilityRows<ErrorGroupRow> {
   const limit = limitOf(query, 50, 500);
-  const errors = errorsNewestFirst(context, query);
-  const groups = new Map<string, Group>();
-  for (const row of errors.slice(0, context.scanLimit)) addTo(groups, row);
-  // Insertion order is newest first, by each group's newest error.
-  const result = page([...groups.values()].map(groupRow), limit);
-  return { rows: result.rows, truncated: result.truncated || errors.length > context.scanLimit };
+  const result = page(groupSummaries(context, errorScope(context, query), limit + 1), limit);
+  // Only one message per group is read from the store, even for an error storm.
+  const ids = JSON.stringify(result.rows.map(summary => Number(summary.id)));
+  const newest = selectErrors(context, { sql: 'e.rowid IN (SELECT value FROM json_each(?))', params: [ids] }, limit);
+  const representatives = new Map(newest.map(row => [row.row_id, row]));
+  const rows = result.rows.map(summary => summarizedRow(summary, representatives.get(summary.id)!));
+  return { rows, truncated: result.truncated };
 }
 
 type Evidence = Pick<ErrorOccurrenceRow, 'stack' | 'level' | 'spanId' | 'details' | 'attributes'>;
@@ -165,13 +172,25 @@ export function readError(context: ReadContext, { errorId }: ErrorLookupQuery): 
   return { row: occurrence, outcome: 'found', ...steps };
 }
 
-/** The newest errors of one group. A group is worked out from each row, so this filters after reading. */
+/** Historical rows without facts still have their original public group ID. Compute it once per
+ * distinct legacy key so a group can be filtered before limiting its occurrences. */
+function legacyKeys(context: ReadContext, scope: Condition, groupId: string): string[] {
+  const key = legacyKey(context);
+  const where = all([scope, context.tables.has('error_facts') ? { sql: 'f.group_id IS NULL', params: [] } : undefined]);
+  const rows = context.query(`SELECT DISTINCT ${key} AS key FROM errors e ${factSql(context).join} WHERE ${where.sql}`, where.params);
+  return rows.flatMap(row => {
+    const [operation, code] = JSON.parse(String(row.key)) as [string, string | null];
+    return errorGroup({ type: null, code, operation, locations: [] }).groupId === groupId ? [String(row.key)] : [];
+  });
+}
+
 export function readErrorOccurrences(context: ReadContext, query: ErrorOccurrencesQuery): ObservabilityRows<ErrorOccurrenceRow> {
   const limit = limitOf(query, 20, 100);
-  const errors = errorsNewestFirst(context, query);
-  const result = page(errors.slice(0, context.scanLimit).filter(row => groupingOf(row).groupId === query.groupId), limit);
-  return {
-    rows: result.rows.map(row => occurrenceRow(context, row)),
-    truncated: result.truncated || errors.length > context.scanLimit,
-  };
+  const scope = errorScope(context, query);
+  const where = all([scope, {
+    sql: `${groupKey(context)} IN (SELECT value FROM json_each(?))`,
+    params: [JSON.stringify([...(context.tables.has('error_facts') ? [query.groupId] : []), ...legacyKeys(context, scope, query.groupId)])],
+  }]);
+  const result = page(selectErrors(context, where, limit + 1), limit);
+  return { rows: result.rows.map(row => occurrenceRow(context, row)), truncated: result.truncated };
 }
