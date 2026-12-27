@@ -71,8 +71,8 @@ function unavailable(sheet: string): never {
   throw new OfficeError('invalid-range', `The change touches protected cells, rows, columns or tab settings on "${sheet}".`);
 }
 
-function spansFor(patch: SheetPatch | undefined, first: string): Span[] {
-  switch (patch?.op) {
+function spansFor(patch: SheetPatch, first: string): Span[] {
+  switch (patch.op) {
     case 'sheet.grid':
     case 'sheet.capture': return patch.spans ?? [];
     case 'sheet.insert_rows':
@@ -172,7 +172,8 @@ export function enforceSheetProtection(input: ProtectionCheck) {
   const next = restoreWorkbook(after.workbook, 'Workbook');
   // Whole captures can otherwise remove the rules along with the changed cells.
   checkSavedRules(protection, next, old);
-  const spans = spansFor(input.patch, before.workbook.worksheets[0]!.name);
+  // History restores compare stored results and don't carry forward command spans.
+  const spans = input.patch ? spansFor(input.patch, before.workbook.worksheets[0]!.name) : [];
   for (const [id, { sheet, ranges }] of protection) {
     // Worksheet protection covers the entire tab, including sheet-level changes.
     if (sheet && protectsWholeTab(input, { old, next }, id)) unavailable(tabLabel(old, id));
