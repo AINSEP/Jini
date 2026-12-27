@@ -427,11 +427,11 @@
     },
     {
       "id": "881b3c551663",
-      "reason": "packages/daemon/src/http/__tests__/daemon-status.test.ts:137-138 (\"redacted, not echoed — the adapter's catch is a last-resort handler fo...\"): Reworded in place in db7994a1 when its subject moved to the route-data API (register* -> *Routes, Express fakes -> web Request/Response); the same statement is at packages/daemon/src/http/__tests__/daemon-status.test.ts:101. Closest surviving wording: packages/daemon/src/http/__tests__/daemon-status.test.ts:101 (containment 0.64)."
+      "reason": "packages/daemon/src/http/__tests__/daemon-status.test.ts:137-138 (\"redacted, not echoed \u2014 the adapter's catch is a last-resort handler fo...\"): Reworded in place in db7994a1 when its subject moved to the route-data API (register* -> *Routes, Express fakes -> web Request/Response); the same statement is at packages/daemon/src/http/__tests__/daemon-status.test.ts:101. Closest surviving wording: packages/daemon/src/http/__tests__/daemon-status.test.ts:101 (containment 0.64)."
     },
     {
       "id": "f5c21563d5a5",
-      "reason": "packages/daemon/src/http/__tests__/delegated-tools.test.ts:477-478 (\"the client already disconnected — `mountjsonroute` deliberately withho...\"): Test comment in delegated-tools.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in 3800e9b8; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
+      "reason": "packages/daemon/src/http/__tests__/delegated-tools.test.ts:477-478 (\"the client already disconnected \u2014 `mountjsonroute` deliberately withho...\"): Test comment in delegated-tools.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in 3800e9b8; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
     },
     {
       "id": "2f8fb6c5b5b7",
@@ -475,7 +475,7 @@
     },
     {
       "id": "6477537aded2",
-      "reason": "packages/daemon/src/http/__tests__/message-relay.test.ts:42-43 (\"f1 fix wave (stryker l8 §4 message-relay.ts:23-28,36,42): exact refusa...\"): Header of the Stryker F1 describe block that drove the deleted Express registerMessageRelayRoutes; 64553c8a rewrote the suite against messageRelayRoutes (route data), the F1 refusal cases now sit in that suite."
+      "reason": "packages/daemon/src/http/__tests__/message-relay.test.ts:42-43 (\"f1 fix wave (stryker l8 \u00a74 message-relay.ts:23-28,36,42): exact refusa...\"): Header of the Stryker F1 describe block that drove the deleted Express registerMessageRelayRoutes; 64553c8a rewrote the suite against messageRelayRoutes (route data), the F1 refusal cases now sit in that suite."
     },
     {
       "id": "9409fe452056",
@@ -523,7 +523,7 @@
     },
     {
       "id": "456f1542f5d0",
-      "reason": "packages/daemon/src/http/__tests__/route-manifest.test.ts:48-48 (\"registrars only need deps at request time, never at mount time — see `...\"): Reworded in place in aa888488 when its subject moved to the route-data API (register* -> *Routes, Express fakes -> web Request/Response); the same statement is at packages/daemon/src/http/__tests__/route-manifest.test.ts:25. Closest surviving wording: packages/daemon/src/http/__tests__/route-manifest.test.ts:25 (containment 0.45)."
+      "reason": "packages/daemon/src/http/__tests__/route-manifest.test.ts:48-48 (\"registrars only need deps at request time, never at mount time \u2014 see `...\"): Reworded in place in aa888488 when its subject moved to the route-data API (register* -> *Routes, Express fakes -> web Request/Response); the same statement is at packages/daemon/src/http/__tests__/route-manifest.test.ts:25. Closest surviving wording: packages/daemon/src/http/__tests__/route-manifest.test.ts:25 (containment 0.45)."
     },
     {
       "id": "fe8433db5bd5",
@@ -551,11 +551,11 @@
     },
     {
       "id": "64f9d97a690f",
-      "reason": "packages/daemon/src/http/__tests__/runs.test.ts:84-84 (\"parses the json body `sendrawapierror` wrote via `res.end(...)` — the ...\"): Test comment in runs.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in a9498587; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
+      "reason": "packages/daemon/src/http/__tests__/runs.test.ts:84-84 (\"parses the json body `sendrawapierror` wrote via `res.end(...)` \u2014 the ...\"): Test comment in runs.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in a9498587; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
     },
     {
       "id": "280d77c8b3c8",
-      "reason": "packages/daemon/src/http/__tests__/runs.test.ts:497-500 (\"regression: `channel.abandon()` (not `channel.end()`) must run here — ...\"): Test comment in runs.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in a9498587; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
+      "reason": "packages/daemon/src/http/__tests__/runs.test.ts:497-500 (\"regression: `channel.abandon()` (not `channel.end()`) must run here \u2014 ...\"): Test comment in runs.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in a9498587; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
     },
     {
       "id": "c13bb564bfd1",
@@ -595,7 +595,7 @@
     },
     {
       "id": "5aa14cc34316",
-      "reason": "packages/daemon/src/http/__tests__/runs.test.ts:836-836 (\"never drains — a permanently stalled consumer...\"): Test comment in runs.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in a9498587; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
+      "reason": "packages/daemon/src/http/__tests__/runs.test.ts:836-836 (\"never drains \u2014 a permanently stalled consumer...\"): Test comment in runs.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in a9498587; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
     },
     {
       "id": "d77cc3f42bf0",
@@ -659,7 +659,7 @@
     },
     {
       "id": "7dd666437600",
-      "reason": "packages/daemon/src/http/frontend-control.ts:52-62 (\"the context {@link frontendcontrol.httpextension} actually reads — jus...\"): Code gone: FrontendHttpExtension and FrontendControl.httpExtension (an Express-app mount facade) were deleted in 8c00e560; the control now hands out route lists, documented in packages/daemon/src/http/frontend-control.ts."
+      "reason": "packages/daemon/src/http/frontend-control.ts:52-62 (\"the context {@link frontendcontrol.httpextension} actually reads \u2014 jus...\"): Code gone: FrontendHttpExtension and FrontendControl.httpExtension (an Express-app mount facade) were deleted in 8c00e560; the control now hands out route lists, documented in packages/daemon/src/http/frontend-control.ts."
     },
     {
       "id": "9f6c325d7f75",
@@ -787,7 +787,7 @@
     },
     {
       "id": "4dd37ae84836",
-      "reason": "packages/daemon/src/http/runs.ts:288-294 (\"the core of `get /api/runs/:runid/events` — canonical events as sse, w...\"): Code gone: the Express/createSseChannel run event stream (handleRunEventStreamRequest, registerRunEventStream, registerRunRoutes, channel.open/abandon/end) was deleted in a9498587 (daemon-r7: run routes are data, the stream is a committed SSE Response). The why of the new open/commit/unsubscribe/failure order is written at packages/daemon/src/http/runs.ts:285-327."
+      "reason": "packages/daemon/src/http/runs.ts:288-294 (\"the core of `get /api/runs/:runid/events` \u2014 canonical events as sse, w...\"): Code gone: the Express/createSseChannel run event stream (handleRunEventStreamRequest, registerRunEventStream, registerRunRoutes, channel.open/abandon/end) was deleted in a9498587 (daemon-r7: run routes are data, the stream is a committed SSE Response). The why of the new open/commit/unsubscribe/failure order is written at packages/daemon/src/http/runs.ts:285-327."
     },
     {
       "id": "dddfaa76c884",
@@ -803,7 +803,7 @@
     },
     {
       "id": "ae166f8877e3",
-      "reason": "packages/daemon/src/http/runs.ts:340-343 (\"`channel.open()` never ran (or never got past `flushheaders`) — abando...\"): Code gone: the Express/createSseChannel run event stream (handleRunEventStreamRequest, registerRunEventStream, registerRunRoutes, channel.open/abandon/end) was deleted in a9498587 (daemon-r7: run routes are data, the stream is a committed SSE Response). The why of the new open/commit/unsubscribe/failure order is written at packages/daemon/src/http/runs.ts:285-327."
+      "reason": "packages/daemon/src/http/runs.ts:340-343 (\"`channel.open()` never ran (or never got past `flushheaders`) \u2014 abando...\"): Code gone: the Express/createSseChannel run event stream (handleRunEventStreamRequest, registerRunEventStream, registerRunRoutes, channel.open/abandon/end) was deleted in a9498587 (daemon-r7: run routes are data, the stream is a committed SSE Response). The why of the new open/commit/unsubscribe/failure order is written at packages/daemon/src/http/runs.ts:285-327."
     },
     {
       "id": "2903696d87a6",
@@ -811,7 +811,7 @@
     },
     {
       "id": "dc7910051e4e",
-      "reason": "packages/daemon/src/http/runs.ts:361-361 (\"express mounting glue for {@link handleruneventstreamrequest} — resolv...\"): Code gone: the Express/createSseChannel run event stream (handleRunEventStreamRequest, registerRunEventStream, registerRunRoutes, channel.open/abandon/end) was deleted in a9498587 (daemon-r7: run routes are data, the stream is a committed SSE Response). The why of the new open/commit/unsubscribe/failure order is written at packages/daemon/src/http/runs.ts:285-327."
+      "reason": "packages/daemon/src/http/runs.ts:361-361 (\"express mounting glue for {@link handleruneventstreamrequest} \u2014 resolv...\"): Code gone: the Express/createSseChannel run event stream (handleRunEventStreamRequest, registerRunEventStream, registerRunRoutes, channel.open/abandon/end) was deleted in a9498587 (daemon-r7: run routes are data, the stream is a committed SSE Response). The why of the new open/commit/unsubscribe/failure order is written at packages/daemon/src/http/runs.ts:285-327."
     },
     {
       "id": "f94ccd1d26a6",
@@ -823,7 +823,7 @@
     },
     {
       "id": "d3eff09d57b3",
-      "reason": "packages/daemon/src/http/terminals.ts:229-229 (\"the wire shape `sse.ts`'s generic channel streams for a terminal — the...\"): Code gone: registerTerminalEventStream, createDeferredEndGate, DeferredEndChannel and registerTerminalRoutes were deleted in 46a8e83c (terminal routes are data; the stream is a Response on core's SSE stream). The attach-may-end-synchronously reasoning is restated for the new code at packages/daemon/src/http/terminals.ts:255-263 and the wire shape at :245. Closest surviving wording: packages/daemon/src/http/terminals.ts:245 (containment 0.68)."
+      "reason": "packages/daemon/src/http/terminals.ts:229-229 (\"the wire shape `sse.ts`'s generic channel streams for a terminal \u2014 the...\"): Code gone: registerTerminalEventStream, createDeferredEndGate, DeferredEndChannel and registerTerminalRoutes were deleted in 46a8e83c (terminal routes are data; the stream is a Response on core's SSE stream). The attach-may-end-synchronously reasoning is restated for the new code at packages/daemon/src/http/terminals.ts:255-263 and the wire shape at :245. Closest surviving wording: packages/daemon/src/http/terminals.ts:245 (containment 0.68)."
     },
     {
       "id": "f8e9c2efe6af",
@@ -903,7 +903,7 @@
     },
     {
       "id": "a90fb3cbeb7e",
-      "reason": "packages/http-kit/src/__tests__/raw-sse.test.ts:238-238 (\"would be queued 4 — over the cap...\"): Test comment of raw-sse.test.ts, deleted with its only subject createSseResponse in b6605838 (20 cases of the deleted primitive). Nothing left for it to explain; streamed-answer behaviour is pinned by http-kit's node-bridge tests and core's sse tests."
+      "reason": "packages/http-kit/src/__tests__/raw-sse.test.ts:238-238 (\"would be queued 4 \u2014 over the cap...\"): Test comment of raw-sse.test.ts, deleted with its only subject createSseResponse in b6605838 (20 cases of the deleted primitive). Nothing left for it to explain; streamed-answer behaviour is pinned by http-kit's node-bridge tests and core's sse tests."
     },
     {
       "id": "b8e014589018",
@@ -935,7 +935,7 @@
     },
     {
       "id": "dcb40cab3a99",
-      "reason": "packages/daemon/src/http/__tests__/delegated-tools.test.ts:454-456 (\"disconnect is observed on `res`, not `req` — see `adapter.ts`'s own co...\"): Test comment in delegated-tools.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in 3800e9b8; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
+      "reason": "packages/daemon/src/http/__tests__/delegated-tools.test.ts:454-456 (\"disconnect is observed on `res`, not `req` \u2014 see `adapter.ts`'s own co...\"): Test comment in delegated-tools.test.ts about the deleted Express test harness (fake req/res, MockApp, captured handlers or a real-Express-socket suite) for routes removed in 3800e9b8; the suite was rewritten against the route-data/web-Response API and the harness it explains no longer exists."
     },
     {
       "id": "5b06a5efa499",
@@ -979,7 +979,7 @@
     },
     {
       "id": "9b7575b24464",
-      "reason": "packages/daemon/src/http/model-proxy.ts:636-638 (\"no sse channel can exist yet at this point — `runproxystream` owns ope...\"): Code gone: runProxyStream's createSseChannel lifecycle, respondInternalError, the Express catch-all and registerModelProxyRoutes were deleted in 7b7d7795 (each route is a Response; the provider is not awaited before the stream is returned). Failure handling of the new code is documented at packages/daemon/src/http/model-proxy.ts:376-470 and the route list at :575/:635."
+      "reason": "packages/daemon/src/http/model-proxy.ts:636-638 (\"no sse channel can exist yet at this point \u2014 `runproxystream` owns ope...\"): Code gone: runProxyStream's createSseChannel lifecycle, respondInternalError, the Express catch-all and registerModelProxyRoutes were deleted in 7b7d7795 (each route is a Response; the provider is not awaited before the stream is returned). Failure handling of the new code is documented at packages/daemon/src/http/model-proxy.ts:376-470 and the route list at :575/:635."
     },
     {
       "id": "4d5c4718e81d",
@@ -987,7 +987,7 @@
     },
     {
       "id": "203e17ec3745",
-      "reason": "packages/daemon/src/http/terminals.ts:286-296 (\"`get /api/terminals/:id/stream` — sse, with `last-event-id`/`aftercurs...\"): Code gone: registerTerminalEventStream, createDeferredEndGate, DeferredEndChannel and registerTerminalRoutes were deleted in 46a8e83c (terminal routes are data; the stream is a Response on core's SSE stream). The attach-may-end-synchronously reasoning is restated for the new code at packages/daemon/src/http/terminals.ts:255-263 and the wire shape at :245. Closest surviving wording: packages/daemon/src/http/memory.ts:548 (containment 0.31)."
+      "reason": "packages/daemon/src/http/terminals.ts:286-296 (\"`get /api/terminals/:id/stream` \u2014 sse, with `last-event-id`/`aftercurs...\"): Code gone: registerTerminalEventStream, createDeferredEndGate, DeferredEndChannel and registerTerminalRoutes were deleted in 46a8e83c (terminal routes are data; the stream is a Response on core's SSE stream). The attach-may-end-synchronously reasoning is restated for the new code at packages/daemon/src/http/terminals.ts:255-263 and the wire shape at :245. Closest surviving wording: packages/daemon/src/http/memory.ts:548 (containment 0.31)."
     },
     {
       "id": "46f4dd85bd28",
@@ -2015,7 +2015,7 @@
     },
     {
       "id": "b8d5f2d0dd81",
-      "reason": "obsolete: it justified passing entityType \"fs-files-custom-root\" to authorize; x8-server O3 removed that argument because the hand-written route asked for the permission only (an extra entity type could change the host RBAC decision). The replacement rationale is the authorize doc in packages/cms/src/admin-http/routes/fs-files/custom-root.ts (\"No entity type and no entity id: the root is workspace-wide…\")."
+      "reason": "obsolete: it justified passing entityType \"fs-files-custom-root\" to authorize; x8-server O3 removed that argument because the hand-written route asked for the permission only (an extra entity type could change the host RBAC decision). The replacement rationale is the authorize doc in packages/cms/src/admin-http/routes/fs-files/custom-root.ts (\"No entity type and no entity id: the root is workspace-wide\u2026\")."
     },
     {
       "id": "097c7065bbac",
@@ -2319,11 +2319,11 @@
     },
     {
       "id": "e8585d923d33",
-      "reason": "The weak slots and their GC behavior no longer exist — the strong scope LRU retains at most 32 scopes and accounts only for pages still in the store."
+      "reason": "The weak slots and their GC behavior no longer exist \u2014 the strong scope LRU retains at most 32 scopes and accounts only for pages still in the store."
     },
     {
       "id": "514e13319f81",
-      "reason": "Batch item classification no longer formats notes — it retains the existing array as metadata in constant time. The comment about preserving error payloads and notes remains on batchItemResult."
+      "reason": "Batch item classification no longer formats notes \u2014 it retains the existing array as metadata in constant time. The comment about preserving error payloads and notes remains on batchItemResult."
     },
     {
       "id": "5a4b0f58f885",
@@ -3756,6 +3756,86 @@
     {
       "id": "c9c454e6716d",
       "reason": "The test still verifies that refresh preserves draft grants and now checks that updated destructive annotations remain editable. The old expected lock was removed by the tool access policy."
+    },
+    {
+      "id": "637012ad7ebf",
+      "reason": "The component regression now verifies the default and the explicit browser off switch."
+    },
+    {
+      "id": "4ebf1013e5df",
+      "reason": "The test helper now preserves omission to exercise the product default."
+    },
+    {
+      "id": "3dd57c536498",
+      "reason": "The browser path now defaults on when agent control is enabled, so the test helper no longer forces opt-in."
+    },
+    {
+      "id": "868a35e28f45",
+      "reason": "The no-opt-in assertion was superseded by explicit off coverage. The separate browser execution context is documented at the hook."
+    },
+    {
+      "id": "cd46fac1257f",
+      "reason": "The hook documentation now describes default browser registration and retains the separate authorization contexts."
+    },
+    {
+      "id": "afa4172bc829",
+      "reason": "The setting now defaults on for enabled panes. The replacement documents the host switch and the browser caller's context."
+    },
+    {
+      "id": "0de5a9209d19",
+      "reason": "The paid vendor side effect now determines the risk class. The replacement retains where the charge occurs."
+    },
+    {
+      "id": "5b17602f35b3",
+      "reason": "An unattended turn now keeps its mediated connections and can use a dedicated launch to refuse individual calls."
+    },
+    {
+      "id": "43b1e71965e9",
+      "reason": "Unattended runs now retain connections on mediated adapters, with per-call decisions."
+    },
+    {
+      "id": "1425f4994679",
+      "reason": "The isolation fallback is now documented at the only path that uses it."
+    },
+    {
+      "id": "3821216a937d",
+      "reason": "The replacement explains why the run needs its own turn with a distinct approval policy."
+    },
+    {
+      "id": "5ed8f4266e73",
+      "reason": "The rewritten policy preserves native host settings and isolates only adapters that cannot hold calls."
+    },
+    {
+      "id": "668842940158",
+      "reason": "An unclassified remote call now requires local approval. Its remote read hint still grants no authority."
+    },
+    {
+      "id": "55592ff4897b",
+      "reason": "The tool uses the shared user setting when bound, and otherwise retains the deny policy."
+    },
+    {
+      "id": "86833fcd7b1f",
+      "reason": "The availability policy now defaults to enabled and the assistant tool asks before dispatching a billable request."
+    },
+    {
+      "id": "19f9a1824418",
+      "reason": "The install result now reports the installer-owned activation state."
+    },
+    {
+      "id": "b319bf40526f",
+      "reason": "A package install can now activate the verified package through the runtime loader."
+    },
+    {
+      "id": "aee4d136df6e",
+      "reason": "The bulk import path now uses a human approval card before its per-row confirmation email workflow."
+    },
+    {
+      "id": "a03109cb85de",
+      "reason": "The subscriptions section now includes a bulk operation."
+    },
+    {
+      "id": "860505ff9be6",
+      "reason": "The replacement describes the shared error boundary without a catalog count that changes when tools are added."
     }
   ]
 }

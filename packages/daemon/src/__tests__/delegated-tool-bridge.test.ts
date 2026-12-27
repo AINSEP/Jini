@@ -4,6 +4,7 @@ import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import { createDelegatedToolBridge } from '../delegated-tool-bridge.js';
 import { serializeDelegatedToolOutput } from '../tool-result-media.js';
 import { createInMemoryEventLog } from '../event-log.js';
+import { markUnattendedRun } from '../run-approval-timing.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
 import { createToolExecutor } from '../tool-executor.js';
 import { type ToolExecutionResult, type ToolExecutor } from '../tool-executor-types.js';
@@ -71,6 +72,30 @@ describe('DelegatedToolBridge', () => {
         isError: true,
       },
     ]);
+  });
+
+  it('passes unattended run scope to each call and refuses only actions that need a person', async () => {
+    const registry = createToolRegistry({});
+    const read = vi.fn(async () => 'available');
+    const act = vi.fn(async () => 'should never run');
+    const onConfirm = vi.fn(() => 'confirm' as const);
+    registry.register({ descriptor: { id: 'read', readOnly: true }, handler: read, policy: { authorize: () => 'allow' } });
+    registry.register({ descriptor: { id: 'delete', requiresConfirmation: true }, handler: act, policy: { authorize: () => 'allow' } });
+    registry.register({ descriptor: { id: 'pay', sideEffects: 'spends-money' }, handler: act, policy: { authorize: () => 'allow' } });
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm } });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: executor });
+    const { run } = await lifecycle.start({ contextRef: 'background' });
+    markUnattendedRun({ lifecycle, runId: run.id });
+    const call = (toolId: string) => bridge.execute({ runId: run.id, toolId, toolUseId: toolId, principal: { id: 'owner' }, input: {} });
+
+    for (const toolId of ['delete', 'pay']) {
+      await expect(call(toolId)).resolves.toMatchObject({ status: 'failed', errorKind: 'validation', error: expect.stringContaining('Nobody is watching') });
+    }
+    await expect(call('read')).resolves.toMatchObject({ status: 'completed', output: 'available' });
+    expect(act).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
   });
 
   it('serializes non-string tool output without throwing on circular values', () => {
