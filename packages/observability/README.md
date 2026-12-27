@@ -214,6 +214,24 @@ const recording = recordPage({ observability: port, page: '/orders/:id' }, { sig
 // recording.moved({ page }) after an in-page move; recording.dispose() and port.dispose() at the end.
 ```
 
+For error activity, create one trail per mounted page and pass the same code-owned catalog to the
+ingress. Mark controls with `data-observability-control="save"`. Page moves use `recording.moved`,
+tracked requests use their registered route pattern, and tracked tool operations use their catalog
+name. A host can also call `activity.record({ kind, label })` before a request or a tool call.
+
+```ts
+import { createBrowserActivity } from '@jini-ai/observability/browser';
+
+const activityLabels = { click: ['save'], page: ['/orders/:id'], request: ['/api/orders/:id'], tool: ['orders.save'] };
+const activity = createBrowserActivity({ labels: activityLabels });
+const port = createBrowserObservabilityPort({ path: '/api/observability/browser' }, { activity });
+const recording = recordPage({ observability: port, page: '/orders/:id' }, { signals: port, activity });
+// Set ingest.activityLabels to the same catalog when mounting the server routes.
+```
+
+Each error takes a snapshot of the last 12 steps within one minute. The local error details show the
+steps as ordered activity attributes. The trail carries fixed labels and relative times.
+
 Operation, metric and error attributes keep only measurement values or short labels. Fields for
 content, contact details and cost are discarded with a diagnostic. Generic conversation and session
 identifiers are replaced with an alias. The browser uses the page origin as its default alias scope,

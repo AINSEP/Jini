@@ -20,7 +20,7 @@ export interface PageObserver {
   disconnect(): void;
 }
 
-export interface PageEvent { readonly error?: unknown; readonly message?: string; readonly reason?: unknown }
+export interface PageEvent { readonly target?: unknown; readonly error?: unknown; readonly message?: string; readonly reason?: unknown }
 
 /** The parts of `window` the page recording reads. Every member is optional, so outside a browser
  * nothing is recorded and nothing fails. */

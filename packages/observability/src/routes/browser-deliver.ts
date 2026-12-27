@@ -118,7 +118,10 @@ function deliverTimed(ports: BrowserDeliveryPorts, event: TimedBrowserEvent & { 
 async function deliverError({ observability, errorOrigin }: BrowserDeliveryPorts, event: EventOf<'error'>): Promise<BrowserErrorReceipt | undefined> {
   const { operation, attributes, level, incidentId } = event.context;
   const errorId = incidentId ?? newErrorId();
-  const saved = event.error.causesCut ? { ...attributes, 'error.causes_cut': 'true' } : attributes;
+  const activity = Object.fromEntries((event.activity ?? []).map(({ kind, label, ageMs }, index) => [
+    `activity.${index + 1}`, `${kind} ${label} (${ageMs} ms before)`,
+  ]));
+  const saved = { ...attributes, ...activity, ...(event.error.causesCut ? { 'error.causes_cut': 'true' } : {}) };
   // A page can send any ID, so its report never replaces what is already saved under one.
   const admitted = await observability.reportError({
     error: rebuiltError(event.error),

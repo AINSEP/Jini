@@ -3,12 +3,14 @@
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { settleTracker } from '@jini-ai/core/errors/idioms';
+import type { BrowserActivity } from '../browser-activity.js';
 import { localError } from '../local-error.js';
 import { createPagePaintRecorder, type PageEnvironment, type PageEvent } from './paint.js';
 import { createPageTimings, type CreatePageTimingsOptions, type PageTimings } from './timings.js';
 
 export * from './paint.js';
 export * from './timings.js';
+export { createBrowserActivity, type BrowserActivity, type BrowserActivityLabels, type BrowserActivityStep } from '../browser-activity.js';
 
 export interface PageRecording extends PageTimings {
   /** The app changed the page in place. */
@@ -17,6 +19,8 @@ export interface PageRecording extends PageTimings {
 
 export interface RecordPageOptions {
   /** Takes the paint, interaction and layout-shift figures; `createBrowserObservabilityPort` has one. */
+  /** The browser port's page-local trail. Controls can use data-observability-control. */
+  readonly activity?: BrowserActivity | undefined;
   readonly signals?: { record(signal: PagePaintSignal): void } | undefined;
   readonly environment?: PageEnvironment | undefined;
   readonly clock?: CreatePageTimingsOptions['clock'];
@@ -40,22 +44,38 @@ export function recordWindowErrors({ observability, environment }: { observabili
   };
 }
 
+function recordControlClicks(environment: PageEnvironment, activity: BrowserActivity | undefined): () => void {
+  if (activity === undefined) return () => {};
+  const click = ({ target }: PageEvent) => {
+    // No selector, text, form value or DOM path from the event becomes a label.
+    if (typeof Element === 'undefined' || !(target instanceof Element)) return;
+    const label = target.closest('[data-observability-control]')?.getAttribute('data-observability-control');
+    if (label) activity.record({ kind: 'click', label });
+  };
+  environment.addEventListener?.('click', click, true);
+  return () => environment.removeEventListener?.('click', click, true);
+}
+
 /** Records page load, views, long tasks, paint figures and window errors until `dispose`.
  * `page` is a route pattern chosen by the host, never the raw address. */
 export function recordPage(
   { observability, page }: { observability: ObservabilityPort; page: string },
-  { signals, environment = globalThis as unknown as PageEnvironment, clock, performance }: RecordPageOptions = {},
+  { signals, activity, environment = globalThis as unknown as PageEnvironment, clock, performance }: RecordPageOptions = {},
 ): PageRecording {
   const timings = createPageTimings({ observability, clock, performance });
   const paint = signals ? createPagePaintRecorder({ signals, page }, { environment }) : undefined;
   const stopErrors = recordWindowErrors({ observability, environment });
+  const stopClicks = recordControlClicks(environment, activity);
+  const view = (label: string) => activity?.record({ kind: 'page', label });
+  view(page);
   return {
     startView: timings.startView,
-    moved: input => paint?.moved(input),
+    moved: input => { view(input.page); paint?.moved(input); },
     dispose: () => {
       timings.dispose();
       paint?.dispose();
       stopErrors();
+      stopClicks();
     },
   };
 }

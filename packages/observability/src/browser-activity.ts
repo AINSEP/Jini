@@ -1,0 +1,67 @@
+/** Browser activity shared by the page recorder, browser port and same-origin ingress. */
+const kinds = ['click', 'page', 'request', 'tool'] as const;
+type ActivityKind = typeof kinds[number];
+
+export type BrowserActivityLabels = Readonly<Partial<Record<ActivityKind, readonly string[]>>>;
+export interface BrowserActivityStep {
+  readonly kind: ActivityKind;
+  readonly label: string;
+  readonly ageMs: number;
+}
+
+const MAX_STEPS = 12;
+const MAX_AGE_MS = 60_000;
+const labelShape = /^[A-Za-z][\w.:-]{0,63}$/;
+const routeShape = /^\/(?:[A-Za-z0-9_:.-]+(?:\/[A-Za-z0-9_:.-]+)*\/?)?$/;
+
+export function activityLabels(labels: BrowserActivityLabels = {}): (kind: ActivityKind, label: string) => boolean {
+  const allowed = new Map(kinds.map(kind => [kind, new Set(labels[kind]?.filter(value =>
+    (kind === 'page' || kind === 'request' ? routeShape : labelShape).test(value) && value.length <= 64))]));
+  return (kind, label) => allowed.get(kind)?.has(label) ?? false;
+}
+
+function knownKind(value: unknown): value is ActivityKind {
+  return kinds.some(kind => kind === value);
+}
+
+function admittedStep(value: unknown, allows: ReturnType<typeof activityLabels>): BrowserActivityStep | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { kind, label, ageMs } = value as Partial<BrowserActivityStep>;
+  // Ingress trusts its own catalog, and copies only these fields from an event.
+  if (!knownKind(kind) || typeof label !== 'string' || !allows(kind, label)) return undefined;
+  if (typeof ageMs !== 'number' || !Number.isFinite(ageMs) || ageMs < 0 || ageMs > MAX_AGE_MS) return undefined;
+  return { kind, label, ageMs: Math.round(ageMs) };
+}
+
+export function admittedActivity(value: unknown, allows: ReturnType<typeof activityLabels>): BrowserActivityStep[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(-MAX_STEPS).flatMap(step => admittedStep(step, allows) ?? []);
+}
+
+export interface BrowserActivity {
+  record(step: Pick<BrowserActivityStep, 'kind' | 'label'>): void;
+  /** Newest bounded steps in recording order. Takes a detached snapshot. */
+  snapshot(): readonly BrowserActivityStep[];
+}
+
+/** Create one trail per page. Supply only code-owned control names, route templates and tool names.
+ * No targets, query values, DOM content or arguments are collected. */
+export function createBrowserActivity({ labels }: { labels: BrowserActivityLabels }, { now = () => performance.now() } = {}): BrowserActivity {
+  const allows = activityLabels(labels);
+  const steps: (Pick<BrowserActivityStep, 'kind' | 'label'> & { at: number })[] = [];
+  return {
+    record: ({ kind, label }) => {
+      if (!allows(kind, label)) return;
+      // Keep bounded storage even when the page is busy and never reports errors.
+      if (steps.length === MAX_STEPS) steps.shift();
+      steps.push({ kind, label, at: now() });
+    },
+    snapshot: () => {
+      const at = now();
+      return steps.flatMap(({ kind, label, at: started }) => {
+        const ageMs = Math.max(0, Math.round(at - started));
+        return ageMs <= MAX_AGE_MS ? { kind, label, ageMs } : [];
+      });
+    },
+  };
+}
