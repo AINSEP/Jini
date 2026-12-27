@@ -81,6 +81,26 @@ describe('XLSX export of the new formatting', () => {
     expect(totals!.model).toMatchObject({ sheetProtection: { sheet: true, formatCells: true, insertRows: undefined } });
   });
 
+  it('does not borrow worksheet protection from a deleted tab with a reused name', async () => {
+    const source = new ExcelJS.Workbook();
+    source.addWorksheet('Data').getCell('A1').value = 5;
+    await source.addWorksheet('Archive').protect('', { insertRows: true });
+    const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
+      encode: encodeWorkbook(processor), sheets: createSheets({ codec: createNodeSheetCodec(processor), analysis: {} as never }),
+    });
+    await port.importFile({ ref, file: { name: 'Data.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: new Uint8Array(await source.xlsx.writeBuffer()) } });
+    await port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.manage_sheet', action: 'delete', sheet: 'Archive' } });
+    await port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.manage_sheet', action: 'duplicate', sheet: 'Data', name: 'Archive' } });
+    const { bytes } = await port.export({ ref, format: 'xlsx' });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+    const archive = workbook.getWorksheet('Archive')!;
+    expect(archive.getCell('A1').value).toBe(5);
+    expect(archive.model).toMatchObject({ sheetProtection: undefined });
+  });
+
   it('writes borders, text angle, tab color and hidden tabs, and reads them back', async () => {
     const { workbook, bytes, port } = await exported([
       { op: 'sheet.format', range: 'A1:B2', borders: { sides: 'all', style: 'medium', color: '#ff0000' } },

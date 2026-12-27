@@ -243,8 +243,9 @@ function exportTargets(workbook: ExcelJS.Workbook, sheets: ExportSheets, grid: E
 }
 
 function originalByName(workbook: ExcelJS.Workbook, name: string, id: string | undefined, claimed: Set<ExcelSheet | undefined>) {
-  // Older grids and gridless imports can still match by name. New tab ids must never claim a template sheet.
-  if (id && /^sheet-(?:[0-9]+-|[0-9a-f]{8}-)/u.test(id)) return undefined;
+  // Older grids and gridless imports can still match by name. Added tabs use an index and name,
+  // and duplicated tabs use a 12-character base-36 id. Neither should claim a deleted template tab.
+  if (id && /^sheet-(?:[0-9]+-|[0-9a-z]{12}$)/u.test(id)) return undefined;
   const candidate = workbook.getWorksheet(name);
   return claimed.has(candidate) ? undefined : candidate;
 }
