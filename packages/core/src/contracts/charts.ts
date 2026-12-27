@@ -3,7 +3,7 @@ import type { DomainModel } from './model.js';
 import type { ResourceHandle, ResourceMountOptions, ResourcePort } from '../provider-entry.js';
 export { resourceMethods as chartMethods, resourcePort as chartPort } from '../provider-entry.js';
 
-export type ChartKind = 'bar' | 'line' | 'pie' | (string & {});
+export type ChartKind = 'bar' | 'line' | 'pie' | 'funnel' | 'heatmap' | 'combo' | (string & {});
 export type ChartValue = string | number | boolean | null | ChartValue[] | { [key: string]: ChartValue };
 
 export type ChartColumnMeaning =
@@ -38,7 +38,8 @@ export interface ChartSpec {
   series: { key: string; label?: string | undefined; color?: string | undefined }[];
   title?: string | undefined;
   description?: string | undefined;
-  axes?: { x?: ChartAxis | undefined; y?: ChartAxis | undefined } | undefined;
+  /** `y2` is the second (right) value axis; only `combo` draws it. */
+  axes?: { x?: ChartAxis | undefined; y?: ChartAxis | undefined; y2?: ChartAxis | undefined } | undefined;
   format?: ChartFormat | undefined;
   /** Optional totals row for the data-table view, keyed like `data` rows. Chart providers may ignore it. */
   totals?: Record<string, ChartValue> | undefined;
@@ -85,6 +86,53 @@ export interface ChartProviderEntry<E = unknown> {
   /** Optional stricter admission, e.g. rejecting multi-series specs until implemented. */
   readonly supports?: (input: { readonly spec: ChartSpec }, options?: Record<string, never>) => boolean;
   load(input: Record<string, never>, options?: Record<string, never>): Promise<ChartProvider<E>>;
+}
+
+/**
+ * Why a `funnel`, `heatmap` or `combo` spec cannot be drawn, or undefined when its data has the shape
+ * the kind needs (and for every other kind, whose rules belong to each provider). One owner, so the
+ * `chart.spec` validation and a provider's refusal report the same reason. Data rows count from 1.
+ * @complexity O(rows x series) time, O(1) extra space.
+ */
+export function chartKindProblem({ spec }: { spec: ChartSpec }): string | undefined {
+  if (spec.kind !== 'funnel' && spec.kind !== 'heatmap' && spec.kind !== 'combo') return undefined;
+  if (!spec.categoryKey) return `a ${spec.kind} chart needs a categoryKey`;
+  if (spec.series.length === 0) return `a ${spec.kind} chart needs at least one series`;
+  if (spec.data.length === 0) return `a ${spec.kind} chart needs at least one data row`;
+  if (spec.kind === 'combo' && spec.series.length < 2) return 'a combo chart needs at least two series: the first is drawn as bars, the second as a line';
+  // A funnel draws the first series only, so other series cannot make it invalid.
+  if (spec.kind === 'funnel') return funnelProblem(spec, spec.series[0]!.key);
+  return cellsProblem(spec);
+}
+
+function plotCell(spec: ChartSpec, key: string, row: Record<string, ChartValue>): ChartValue {
+  return chartColumnValue({ spec, key, value: Object.hasOwn(row, key) ? row[key] : undefined }) ?? null;
+}
+
+function funnelProblem(spec: ChartSpec, key: string): string | undefined {
+  const gap = chartColumn(spec, key)?.missing === 'gap';
+  let total = 0;
+  for (const [index, row] of spec.data.entries()) {
+    const value = plotCell(spec, key, row);
+    if (value === null && gap) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return `data row ${index + 1}, column "${key}" must be a number of zero or more`;
+    total += value;
+  }
+  return total > 0 ? undefined : `a funnel chart needs a value above zero in column "${key}"`;
+}
+
+/** Heatmap cells and combo points are finite numbers or gaps, with something to draw. */
+function cellsProblem(spec: ChartSpec): string | undefined {
+  let drawn = false;
+  for (const [index, row] of spec.data.entries()) {
+    for (const { key } of spec.series) {
+      const value = plotCell(spec, key, row);
+      if (value === null) continue;
+      if (typeof value !== 'number' || !Number.isFinite(value)) return `data row ${index + 1}, column "${key}" must be a finite number or null`;
+      drawn = true;
+    }
+  }
+  return drawn ? undefined : `a ${spec.kind} chart needs at least one number to draw`;
 }
 
 /** Resolve a declared column safely even when the key names a property on Object.prototype. */
@@ -171,8 +219,14 @@ export function formatChartColumn({ spec, key, value }: {
 }
 
 function chartColumnFormat(spec: ChartSpec, key: string): ChartFormat | undefined {
-  const axis = key === spec.categoryKey ? spec.axes?.x : spec.axes?.y;
+  const axis = key === spec.categoryKey ? spec.axes?.x : valueAxisOf(spec, key);
   return axis?.format ?? spec.format;
+}
+
+/** A combo draws every series after the first against the second value axis. */
+function valueAxisOf(spec: ChartSpec, key: string): ChartAxis | undefined {
+  const second = spec.kind === 'combo' && spec.series.findIndex((series) => series.key === key) > 0;
+  return second ? spec.axes?.y2 : spec.axes?.y;
 }
 
 function formatColumnCell(cell: ChartValue, meaning: ChartColumnMeaning | undefined, format: ChartFormat | undefined): string | undefined {

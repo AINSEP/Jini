@@ -2,7 +2,7 @@ import { lstatSync, mkdirSync, realpathSync, renameSync, rmSync, statSync, write
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, sep } from "node:path";
 
-import { FS_WRITE_LIMITS } from "./agent-tools.js";
+import { FS_WRITE_LIMITS, type FsWriteLimits } from "./agent-tools.js";
 
 /**
  * @file Batched writes into the owner-picked folder (owner 2026-10-27) — the agent's only write path
@@ -14,7 +14,8 @@ import { FS_WRITE_LIMITS } from "./agent-tools.js";
 
 // Batch bounds (enough for a small site's pages and assets, small enough for one card and memory)
 // live in the universal catalog so the published schema and this writer share one bound.
-export { FS_WRITE_LIMITS };
+// They are unrestricted unless the host sets them; the sizes above are what a host might pick.
+export { FS_WRITE_LIMITS, type FsWriteLimits };
 
 /** A refused folder or batch; nothing was written. The message says which file and why. */
 export class FsWriteInputError extends Error {
@@ -103,13 +104,14 @@ function decodeEntry(entry: unknown): { path: string; bytes: Buffer } {
  * and Windows folders usually are), then every path. Nothing is written.
  * @throws {FsWriteInputError} On the first problem. @complexity O(n·depth) lstats + O(total bytes).
  */
-export function prepareFileWrites({ folder, files, resolveFsFilePath }: { folder: string; files: unknown; resolveFsFilePath: ResolveFsFilePath }, _optional = {}): PreparedFileWrite[] {
-  if (!Array.isArray(files) || files.length === 0 || files.length > FS_WRITE_LIMITS.maxFiles) refuse({ message: `'files' must list 1 to ${FS_WRITE_LIMITS.maxFiles} files; split a bigger change` });
+export function prepareFileWrites({ folder, files, resolveFsFilePath }: { folder: string; files: unknown; resolveFsFilePath: ResolveFsFilePath }, { limits }: { limits?: Partial<FsWriteLimits> | undefined } = {}): PreparedFileWrite[] {
+  const { maxFiles, maxFileBytes, maxTotalBytes } = { ...FS_WRITE_LIMITS, ...limits };
+  if (!Array.isArray(files) || files.length === 0 || files.length > maxFiles) refuse({ message: Number.isFinite(maxFiles) ? `'files' must list 1 to ${maxFiles} files; split a bigger change` : "'files' must list at least 1 file" });
   const decoded = (files as unknown[]).map(decodeEntry);
   const seen = new Set(decoded.map(({ path }) => path.toLowerCase()));
   if (seen.size !== decoded.length) refuse({ message: "a path is listed more than once" });
-  if (decoded.some(({ bytes }) => bytes.length > FS_WRITE_LIMITS.maxFileBytes)) refuse({ message: `each file may be at most ${FS_WRITE_LIMITS.maxFileBytes / (1024 * 1024)} MiB` });
-  if (decoded.reduce((sum, { bytes }) => sum + bytes.length, 0) > FS_WRITE_LIMITS.maxTotalBytes) refuse({ message: `one call may write at most ${FS_WRITE_LIMITS.maxTotalBytes / (1024 * 1024)} MiB; split the change` });
+  if (decoded.some(({ bytes }) => bytes.length > maxFileBytes)) refuse({ message: `each file may be at most ${maxFileBytes / (1024 * 1024)} MiB` });
+  if (decoded.reduce((sum, { bytes }) => sum + bytes.length, 0) > maxTotalBytes) refuse({ message: `one call may write at most ${maxTotalBytes / (1024 * 1024)} MiB; split the change` });
   return decoded.map(({ path, bytes }) => ({ path, bytes, overwrite: inspectWriteTarget({ folder, path, resolveFsFilePath }).overwrite }));
 }
 

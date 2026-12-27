@@ -236,6 +236,17 @@ describe('McpUiSurfaceCard', () => {
       expect(getByRole('status').textContent).toBe('Answered');
     });
 
+    it.each([
+      ['run canceled', 'Cancelled'],
+      ['Error: the tool call was interrupted', 'Done'],
+      ['Error: run ended before an answer', 'This question expired'],
+    ])('never says "Answered" for a failed call (%s)', (content, label) => {
+      const { getByRole } = renderWithChatSurfaces(
+        <McpUiSurfaceCard {...BASE_PROPS} events={approval} call={{ ...approveCall, result: { content, isError: true } }} />,
+      );
+      expect(getByRole('status').textContent).toBe(label);
+    });
+
     it('says "Cancelled" for a card the person cancelled, never "Answered"', () => {
       const fake = fakeClock(DEADLINE + 5_000);
       const { getByRole } = renderWithChatSurfaces(

@@ -234,6 +234,7 @@ export const ZH_TW: ChatDictionary = {
   "This question expired": "此問題已過期",
   "The server restarted before the run finished.": "執行尚未結束，伺服器就已重新啟動。",
   "This turn failed.": "本輪對話失敗。",
+  "Changes made before this were saved.": "此前所做的變更已儲存。",
   "Todos": "待辦事項",
   "Tool call": "工具呼叫",
   "Turn every capability below on or off at once.": "一次開啟或關閉下方所有功能。",

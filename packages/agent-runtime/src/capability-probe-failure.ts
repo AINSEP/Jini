@@ -1,9 +1,8 @@
 /**
  * What a failed `--help` capability probe leaves behind. A probe can fail for passing reasons (a slow
- * first start, a busy machine), so a failure is never evidence about the CLI's flags: it is retried on a
- * later run and reported to the host.
+ * first start, a busy machine), so a failure is never evidence about the CLI's flags: they stay
+ * unknown, the next run probes again, and the failure is reported to the host.
  */
-import type { RuntimeCapabilityMap } from '@jini-ai/core/contracts/agents';
 import { redactDiagnosticDetail } from '@jini-ai/core/redaction';
 import { isCredentialEnvName } from './provider-env.js';
 
@@ -15,27 +14,17 @@ export interface CapabilityProbeFailure {
   exitCode?: number;
   /** First line of the CLI's stderr, or the signal or error code; redacted and at most 500 characters. */
   detail: string;
-  /** The next run probes again once this much time has passed. */
+  /** Always 0: the next run probes again. */
   retryAfterMs: number;
 }
 
 export type CapabilityProbeFailureReporter = (failure: CapabilityProbeFailure) => void;
 
-/** A failed probe awaiting its retry. */
-export interface CapabilityProbeRetry {
-  failures: number;
-  retryAt: number;
-  /** The flags-off map this failure put in `capabilities`; identity tells it apart from a probed one. */
-  denied: RuntimeCapabilityMap;
-}
+/** How long one `--help` probe may take. A first start on a busy machine can be slow. */
+export const CAPABILITY_PROBE_TIMEOUT_MS = 15_000;
 
-const FIRST_RETRY_MS = 5_000;
-const MAX_RETRY_MS = 10 * 60_000;
-
-/** Doubles from 5 s to 10 minutes, so a broken CLI does not cost a probe timeout on every run. */
-export function capabilityRetryDelayMs({ failures }: { failures: number }): number {
-  return Math.min(FIRST_RETRY_MS * 2 ** (failures - 1), MAX_RETRY_MS);
-}
+/** The last failure of a probe that has not succeeded since. */
+export type CapabilityProbeRetry = Pick<CapabilityProbeFailure, 'reason' | 'exitCode' | 'detail'>;
 
 /** The parts of Node's `execFile` error that say why the probe failed. */
 interface ProbeError {

@@ -19,7 +19,7 @@ Keep working keys and browser sign-in flows; this rule applies to secure credent
 
 This plugin is **Untested**: the connection has not been tried end to end with live credentials.
 Offline fake tests do not establish live compatibility. Deploying ships code, not site content.
-Use the deployment tools in chat, never Bash or a Railway CLI.
+Prefer the deployment tools; a shell or the Railway CLI is fine where the host provides one.
 
 ## Railway token
 

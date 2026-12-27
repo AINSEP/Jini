@@ -10,9 +10,9 @@ const shares: ChartSpec = { kind: 'pie', categoryKey: 'status', series: [{ key: 
 const points: ChartSpec = { kind: 'scatter', categoryKey: 'height', series: [{ key: 'weight' }], data: [{ height: 170, weight: 65 }, { height: 182.5, weight: null }] };
 
 describe('ECharts provider admission', () => {
-  it('declares the browser provider id and its seven kinds', () => {
+  it('declares the browser provider id and its ten kinds', () => {
     expect(ECHARTS_PROVIDER_ID).toBe('plugin.echarts');
-    expect([...ECHARTS_KINDS]).toEqual(['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar']);
+    expect([...ECHARTS_KINDS]).toEqual(['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar', 'funnel', 'heatmap', 'combo']);
   });
 
   it.each(['bar', 'line', 'area', 'stacked-bar'])('accepts multi-series %s with gaps, axis labels and formats', (kind) => {

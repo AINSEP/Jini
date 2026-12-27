@@ -85,6 +85,7 @@ import { checkPackageLayers } from './check-package-layers.js';
 import { checkPackageVariants } from './check-package-variants.js';
 import { checkPluginPackages } from './check-plugin-packages.js';
 import { REPO_ROOT } from './lib/walk-imports.js';
+import { checkPublishedRuntimeImports } from './check-published-runtime-imports.js';
 import { checkSubpathIsolation } from './check-subpath-isolation.js';
 import { runKyselyIsolationSelfTest } from './lib/kysely-isolation-self-test.js';
 import { runPublishHygieneSelfTest } from './lib/publish-hygiene-self-test.js';
@@ -148,6 +149,7 @@ async function main() {
     checkPackageVariants({ repoRoot: REPO_ROOT }),
     checkPluginPackages({ repoRoot: REPO_ROOT }),
     checkSubpathIsolation(),
+    await checkPublishedRuntimeImports({ repoRoot: REPO_ROOT }),
     await checkProtocolPurity(),
     // domSubdir override: the DOM-bearing tree moved from src/dom to src/core/dom (see
     // 070311a07^:packages/agentic/source-map.md's "The DOM split") when the ./core export subpath was added;
