@@ -686,13 +686,10 @@ describe('ChatPane', () => {
     expect(subscribe).toHaveBeenCalledTimes(1);
   });
 
-  /**
-   * Regression coverage for the gap `useChatPaneAgentControl.hooks.ts`'s own `webmcp` option
-   * already documented but `ChatPane` never actually wired: `agentControl.webmcp` used to be
-   * dropped on the floor here (only `enabled`/`bridgeAccess` were forwarded), so no host could ever
-   * reach the hook's WebMCP branch through the public component, regardless of what it passed.
-   */
-  it('registers this pane\'s own tools with document.modelContext when agentControl.webmcp is true', () => {
+  it.each([
+    [{ enabled: true }, true],
+    [{ enabled: true, webmcp: false }, false],
+  ] as const)('applies WebMCP settings %j', (agentControl, registers) => {
     const registerTool = vi.fn();
     Object.defineProperty(globalThis.document, 'modelContext', {
       configurable: true,
@@ -702,11 +699,11 @@ describe('ChatPane', () => {
     try {
       const transport = createFakeChatTransport();
       renderWithChatSurfaces(
-        <ChatPane transport={transport} agents={agents} agentControl={{ enabled: true, webmcp: true }} />,
+        <ChatPane transport={transport} agents={agents} agentControl={agentControl} />,
         // WebMCP detection is the host's page port; bind the detector a host binds.
         { surfaces: hostChatSurfaces() },
       );
-      expect(registerTool).toHaveBeenCalled();
+      expect(registerTool.mock.calls.length > 0).toBe(registers);
     } finally {
       Reflect.deleteProperty(globalThis.document as unknown as Record<string, unknown>, 'modelContext');
     }

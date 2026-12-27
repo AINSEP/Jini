@@ -171,19 +171,9 @@ export interface ChatPaneAgentControlOptions {
   /** Wires the daemon-relayed transports (HTTP route table, MCP stdio server) in addition to in-page WebMCP. */
   bridgeAccess?: ChatPaneAgentBridgeAccess;
   /**
-   * Register these tools with the in-page WebMCP surface (`document.modelContext`). Defaults to
-   * `false`, and that default is a security position rather than caution.
-   *
-   * The daemon-relayed channel routes every call through `ToolExecutor` — policy, confirmation,
-   * timeout, audit. A WebMCP call cannot: it originates inside the page from a browser-native
-   * caller, with no run and no principal to authorize against, so there is nothing for the gate to
-   * decide on and no run to attribute the action to. Routing it through the daemon would mean
-   * inventing both, which is worse than not gating — an invented principal is a gate that says yes.
-   *
-   * So a host that turns this on is accepting that anything able to reach `document.modelContext`
-   * — a browser extension, another script on the page — can drive this pane ungated. That is a
-   * legitimate choice for a trusted first-party surface and a bad one for a page hosting untrusted
-   * content, which is exactly why it has to be the host's call and not a default.
+   * Registers in-page WebMCP tools when agent control is enabled. Defaults to true.
+   * Hosts can set this to false for pages where browser callers should not control the pane.
+   * In-page calls use the pane's input checks and do not carry a daemon run or principal.
    */
   webmcp?: boolean;
 }
