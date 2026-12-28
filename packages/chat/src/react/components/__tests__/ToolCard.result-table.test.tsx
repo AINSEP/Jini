@@ -14,8 +14,7 @@ function expandResult(content: string) {
 
 describe('tool result table', () => {
   it('shows the shared columns and exports every row as spreadsheet-safe CSV', async () => {
-    vi.useFakeTimers();
-    const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:table');
+    const createObjectURL = vi.fn<(blob: Blob | MediaSource) => string>(() => 'blob:table');
     const revokeObjectURL = vi.fn();
     const NativeURL = URL;
     vi.stubGlobal('URL', class extends NativeURL {
@@ -37,15 +36,15 @@ describe('tool result table', () => {
       const csv = await new Promise((resolve, reject) => {
         reader.onload = () => resolve(reader.result);
         reader.onerror = () => reject(reader.error);
-        reader.readAsText(createObjectURL.mock.calls[0]![0]);
+        const blob = createObjectURL.mock.calls[0]![0];
+        expect(blob).toBeInstanceOf(Blob);
+        reader.readAsText(blob as Blob);
       });
       expect(csv).toBe(['"Label","Count"', '"\'=1+1","-2"', ...Array.from({ length: 50 }, (_, i) => `"Row ${i}",""`), ''].join('\r\n'));
-      vi.runAllTimers();
-      expect(revokeObjectURL).toHaveBeenCalledWith('blob:table');
+      await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:table'), { timeout: 3000 });
     } finally {
       click.mockRestore();
       vi.unstubAllGlobals();
-      vi.useRealTimers();
     }
   });
 
