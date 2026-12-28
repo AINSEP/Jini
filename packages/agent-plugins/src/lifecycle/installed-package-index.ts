@@ -24,7 +24,6 @@ function readDisplayText(required: { readonly manifest: AgentPluginManifest; rea
 }
 
 function createInstalledManifestReader(ports: AgentPluginLifecyclePorts, readFile: AgentPluginLifecyclePorts['filesystem']['readFile']) {
-  const parseAgentPluginManifest = (value: unknown) => parseAgentPluginManifestValue({ value }, { identityNamespace: resolveAgentPluginLifecycleNamespace({ value, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }), legacyIdentity: ports.legacyIdentity });
   /** Reads and validates `packageRoot`'s `plugin.json`, refusing a missing, unparseable or invalid one. */
   return async function readInstalledManifest({ packageRoot }: { readonly packageRoot: string }) {
     let manifestRaw: string;
@@ -37,19 +36,27 @@ function createInstalledManifestReader(ports: AgentPluginLifecyclePorts, readFil
       throw error;
     }
 
-    let manifestValue: unknown;
-    try {
-      manifestValue = JSON.parse(manifestRaw);
-    } catch (error) {
-      throw new AgentPluginInstallError({ code: "MANIFEST_INVALID", message: "plugin.json is not valid JSON" }, { cause: error });
-    }
-
-    const parsed = parseAgentPluginManifest(manifestValue);
-    if (!parsed.ok) {
-      throw new AgentPluginInstallError({ code: "MANIFEST_INVALID", message: `plugin.json failed validation: ${parsed.errors.join("; ")}` });
-    }
-    return parsed;
+    return parseInstalledManifestText({ ports, text: manifestRaw });
   }
+}
+
+/** Parses and validates one `plugin.json` text the way every installed package is read. */
+export function parseInstalledManifestText({ ports, text }: {
+  readonly ports: Pick<AgentPluginLifecyclePorts, 'extensionNamespace' | 'legacyIdentity'>;
+  readonly text: string;
+}) {
+  let manifestValue: unknown;
+  try {
+    manifestValue = JSON.parse(text);
+  } catch (error) {
+    throw new AgentPluginInstallError({ code: "MANIFEST_INVALID", message: "plugin.json is not valid JSON" }, { cause: error });
+  }
+
+  const parsed = parseAgentPluginManifestValue({ value: manifestValue }, { identityNamespace: resolveAgentPluginLifecycleNamespace({ value: manifestValue, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }), legacyIdentity: ports.legacyIdentity });
+  if (!parsed.ok) {
+    throw new AgentPluginInstallError({ code: "MANIFEST_INVALID", message: `plugin.json failed validation: ${parsed.errors.join("; ")}` });
+  }
+  return parsed;
 }
 
 /** Every regular file under `packageRoot` (sorted) and every `skills/<name>/SKILL.md` (sorted by name). */
@@ -96,7 +103,7 @@ export function createInstalledPackageIndex(required: { readonly ports: AgentPlu
  * Exported (2026-08-21) for a second caller outside this module:
  * `resolve-agent-plugin-refs.ts`'s run-time resolution of a pinned `pluginRefId` against the
  * packages already on disk needs the SAME `plugin.json`-parse-plus-tree-walk this function
- * already does correctly (manifest validation via `parseAgentPluginManifest`, sorted `files`), so
+ * already does correctly (manifest validation via `parseInstalledManifestText`, sorted `files`), so
  * it re-derives an `InstalledAgentPlugin` per installed digest rather than hand-rolling a second,
  * less-validated reader.
  */
