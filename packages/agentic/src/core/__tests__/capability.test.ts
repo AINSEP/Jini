@@ -70,10 +70,15 @@ describe('capability manifests', () => {
     }
   });
 
-  it('addresses page targets by handle, never by selector or script', () => {
+  it('allows selectors only for read-only discovery and never allows script', () => {
     for (const capability of PAGE_CAPABILITIES) {
       const properties = Object.keys(capability.inputSchema.properties);
-      expect(properties).not.toContain('selector');
+      if (capability.id === 'page.query') {
+        expect(capability.risk).toBe('read');
+        expect(properties).toEqual(['text', 'selector']);
+      } else {
+        expect(properties).not.toContain('selector');
+      }
       expect(properties).not.toContain('script');
       expect(properties).not.toContain('js');
       expect(capability.surface).toBe('session');
