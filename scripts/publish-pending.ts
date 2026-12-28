@@ -289,8 +289,8 @@ function preflight({ registry, order }: { registry: ReadonlyMap<string, JiniPack
 
 type Registry = ReadonlyMap<string, JiniPackageEntry>;
 
-/** The selected packages each selected package must follow, looking through any filtered or
- * already published package in between. */
+/** The selected packages each selected package must follow.
+ * Keep dependency barriers even across a filtered or already published intermediate package. */
 export function uploadDependencies(registry: Registry, pending: readonly string[]): Map<string, string[]> {
   const selected = new Set(pending);
   const reached = new Map<string, string[]>();
