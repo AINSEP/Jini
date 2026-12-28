@@ -35,6 +35,7 @@ import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges, assertDistributionPeersCurrent } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
+import { expandManifest } from './lib/exports-map.mjs';
 import { assertDocumentedExportRemovals } from './lib/release-export-removals.js';
 import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
 import type { CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
@@ -80,13 +81,13 @@ function npmView<T>(
 }
 
 /** Where `name@version` stands on npm; a 404 on the name means never published, any other failure throws. */
-function npmState({ name, pkg, changesets }: { name: string; pkg: JiniPackageEntry['pkg']; changesets: readonly string[] }): NpmState {
+function npmState({ name, pkg, dir, changesets }: { name: string; changesets: readonly string[] } & JiniPackageEntry): NpmState {
   // npm's latest tag is not necessarily the most recently published version (for example, next).
   // A newer `next` prerelease does not define the API stable consumers install.
   const published = npmView<PublishedPackage>({ specifier: `${name}@latest`, fields: ['version', 'versions', 'exports'] });
   const versions = published?.versions ?? npmView<string | string[]>({ specifier: `${name}@next`, fields: ['versions'] });
   if (!versions) return 'never-published';
-  if (published) assertDocumentedExportRemovals({ name, published: published.exports, candidate: pkg.exports, changesets });
+  if (published) assertDocumentedExportRemovals({ name, published: published.exports, candidate: pkg.exports, expanded: expandManifest(pkg, dir).exports, changesets });
   return pkg.version !== undefined && [versions].flat().includes(pkg.version) ? 'on-npm' : 'pending';
 }
 
@@ -199,9 +200,9 @@ function publicationStates({ registry, order, changesets, rows }: {
   const pending: string[] = [];
   const states = new Map<string, NpmState>();
   for (const name of order) {
-    const { pkg } = registry.get(name)!;
+    const { pkg, dir } = registry.get(name)!;
     const { version } = pkg;
-    const state = npmState({ name, pkg, changesets });
+    const state = npmState({ name, pkg, dir, changesets });
     console.log(`${state.padEnd(15)}  ${name}@${version}`);
     states.set(name, state);
     if (state === 'pending') pending.push(name);
@@ -230,7 +231,7 @@ function unpublishedDependencies({ registry, pending, states, changesets }: {
   states: Map<string, NpmState>; changesets: readonly string[];
 }): string[] {
   const stateOf = (name: string): NpmState => {
-    const state = states.get(name) ?? npmState({ name, pkg: registry.get(name)!.pkg, changesets });
+    const state = states.get(name) ?? npmState({ name, ...registry.get(name)!, changesets });
     states.set(name, state);
     return state;
   };

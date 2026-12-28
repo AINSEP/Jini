@@ -179,7 +179,7 @@
       "./errors/disclosure": "universal",
       "./errors/idioms": "universal",
       "./errors/group": "universal",
-        "./errors/error-id": "universal",
+      "./errors/error-id": "universal",
       "./errors/testing": "universal",
       "./errors/route-refusal": "universal",
       "./config/env-schema": "universal",
@@ -428,412 +428,92 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    "./package.json": "./package.json",
-    "./contracts/standing-draft": {
-      "types": "./dist/contracts/standing-draft.d.ts",
-      "import": "./dist/contracts/standing-draft.js",
-      "default": "./dist/contracts/standing-draft.js"
-    },
-    "./contracts/site/public-origin": {
-      "types": "./dist/contracts/site/public-origin.d.ts",
-      "import": "./dist/contracts/site/public-origin.js",
-      "default": "./dist/contracts/site/public-origin.js"
-    },
-    "./contracts/site/vault-context": {
-      "types": "./dist/contracts/site/vault-context.d.ts",
-      "import": "./dist/contracts/site/vault-context.js",
-      "default": "./dist/contracts/site/vault-context.js"
-    },
-    "./tool-metadata/agent-pause": {
-      "types": "./dist/tool-metadata/agent-pause.d.ts",
-      "import": "./dist/tool-metadata/agent-pause.js",
-      "default": "./dist/tool-metadata/agent-pause.js"
-    },
-    "./contracts/site/approval-i18n": {
-      "types": "./dist/contracts/site/approval-i18n.d.ts",
-      "import": "./dist/contracts/site/approval-i18n.js",
-      "default": "./dist/contracts/site/approval-i18n.js"
-    },
-    "./contracts/site/site-import-history": {
-      "types": "./dist/contracts/site/site-import-history.d.ts",
-      "import": "./dist/contracts/site/site-import-history.js",
-      "default": "./dist/contracts/site/site-import-history.js"
-    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./composition": {
-      "types": "./dist/composition.d.ts",
-      "import": "./dist/composition.js",
-      "default": "./dist/composition.js"
-    },
-    "./gated-mutations": {
-      "types": "./dist/gated-mutations.d.ts",
-      "import": "./dist/gated-mutations.js",
-      "default": "./dist/gated-mutations.js"
+    "./*": {
+      "types": "./dist/*/index.d.ts",
+      "import": "./dist/*/index.js",
+      "default": "./dist/*/index.js"
     },
     "./approval-batch-chain": {
       "types": "./dist/approval-batch-chain.d.ts",
       "import": "./dist/approval-batch-chain.js",
       "default": "./dist/approval-batch-chain.js"
     },
-    "./model-facing-tool-errors": {
-      "types": "./dist/model-facing-tool-errors.d.ts",
-      "import": "./dist/model-facing-tool-errors.js",
-      "default": "./dist/model-facing-tool-errors.js"
-    },
-    "./goals": {
-      "types": "./dist/goals.d.ts",
-      "import": "./dist/goals.js",
-      "default": "./dist/goals.js"
-    },
-    "./routine-schedule": {
-      "types": "./dist/routine-schedule/index.d.ts",
-      "import": "./dist/routine-schedule/index.js",
-      "default": "./dist/routine-schedule/index.js"
-    },
-    "./tool-access-change": {
-      "types": "./dist/tool-access-change.d.ts",
-      "import": "./dist/tool-access-change.js",
-      "default": "./dist/tool-access-change.js"
-    },
-    "./tool-call-text": {
-      "types": "./dist/tool-call-text.d.ts",
-      "import": "./dist/tool-call-text.js",
-      "default": "./dist/tool-call-text.js"
-    },
-    "./tool-catalog-memory": {
-      "types": "./dist/tool-catalog-memory.d.ts",
-      "import": "./dist/tool-catalog-memory.js",
-      "default": "./dist/tool-catalog-memory.js"
-    },
-    "./tool-search-ranker": {
-      "types": "./dist/tool-search-ranker.d.ts",
-      "import": "./dist/tool-search-ranker.js",
-      "default": "./dist/tool-search-ranker.js"
-    },
-    "./tool-command-validation": {
-      "types": "./dist/tool-command-validation.d.ts",
-      "import": "./dist/tool-command-validation.js",
-      "default": "./dist/tool-command-validation.js"
-    },
-    "./tool-input-repairs": {
-      "types": "./dist/tool-input-repairs.d.ts",
-      "import": "./dist/tool-input-repairs.js",
-      "default": "./dist/tool-input-repairs.js"
-    },
-    "./contribution-registry": {
-      "types": "./dist/contribution-registry.d.ts",
-      "import": "./dist/contribution-registry.js",
-      "default": "./dist/contribution-registry.js"
-    },
-    "./provider-registry": {
-      "types": "./dist/provider-registry.d.ts",
-      "import": "./dist/provider-registry.js",
-      "default": "./dist/provider-registry.js"
-    },
-    "./provider-entry": {
-      "types": "./dist/provider-entry.d.ts",
-      "import": "./dist/provider-entry.js",
-      "default": "./dist/provider-entry.js"
-    },
-    "./provider-entry/testkit": {
-      "types": "./dist/provider-entry/testkit.d.ts",
-      "import": "./dist/provider-entry/testkit.js",
-      "default": "./dist/provider-entry/testkit.js"
-    },
-    "./object-store": {
-      "types": "./dist/object-store.d.ts",
-      "import": "./dist/object-store.js",
-      "default": "./dist/object-store.js"
-    },
-    "./contracts/server": {
-      "types": "./dist/contracts/server.d.ts",
-      "import": "./dist/contracts/server.js",
-      "default": "./dist/contracts/server.js"
-    },
-    "./contracts/server/verified-origin": {
-      "types": "./dist/contracts/server/verified-origin/index.d.ts",
-      "import": "./dist/contracts/server/verified-origin/index.js",
-      "default": "./dist/contracts/server/verified-origin/index.js"
-    },
-    "./contracts/server/security-headers": {
-      "types": "./dist/contracts/server/security-headers.d.ts",
-      "import": "./dist/contracts/server/security-headers.js",
-      "default": "./dist/contracts/server/security-headers.js"
-    },
-    "./contracts/server/testing": {
-      "types": "./dist/contracts/server/testing.d.ts",
-      "import": "./dist/contracts/server/testing.js",
-      "default": "./dist/contracts/server/testing.js"
-    },
-    "./naming": {
-      "types": "./dist/naming.d.ts",
-      "import": "./dist/naming.js",
-      "default": "./dist/naming.js"
-    },
-    "./extension-capability-vocabulary": {
-      "types": "./dist/extension-capability-vocabulary.d.ts",
-      "import": "./dist/extension-capability-vocabulary.js",
-      "default": "./dist/extension-capability-vocabulary.js"
-    },
-    "./records": {
-      "types": "./dist/records.d.ts",
-      "import": "./dist/records.js",
-      "default": "./dist/records.js"
-    },
-    "./optimistic-concurrency": {
-      "types": "./dist/optimistic-concurrency.d.ts",
-      "import": "./dist/optimistic-concurrency.js",
-      "default": "./dist/optimistic-concurrency.js"
-    },
-    "./operator-locale": {
-      "types": "./dist/operator-locale.d.ts",
-      "import": "./dist/operator-locale.js",
-      "default": "./dist/operator-locale.js"
-    },
-    "./native-approval-memory": {
-      "types": "./dist/native-approval-memory.d.ts",
-      "import": "./dist/native-approval-memory.js",
-      "default": "./dist/native-approval-memory.js"
-    },
-    "./list-page": {
-      "types": "./dist/list-page.d.ts",
-      "import": "./dist/list-page.js",
-      "default": "./dist/list-page.js"
-    },
-    "./keyset-cursor": {
-      "types": "./dist/keyset-cursor.d.ts",
-      "import": "./dist/keyset-cursor.js",
-      "default": "./dist/keyset-cursor.js"
-    },
-    "./primitives/trim-chars": {
-      "types": "./dist/primitives/trim-chars.d.ts",
-      "import": "./dist/primitives/trim-chars.js",
-      "default": "./dist/primitives/trim-chars.js"
-    },
-    "./primitives/errors": {
-      "types": "./dist/primitives/errors.d.ts",
-      "import": "./dist/primitives/errors.js",
-      "default": "./dist/primitives/errors.js"
-    },
-    "./primitives/logger": {
-      "types": "./dist/primitives/logger.d.ts",
-      "import": "./dist/primitives/logger.js",
-      "default": "./dist/primitives/logger.js"
-    },
-    "./primitives": {
-      "types": "./dist/primitives/index.d.ts",
-      "import": "./dist/primitives/index.js",
-      "default": "./dist/primitives/index.js"
-    },
-    "./fetch": {
-      "types": "./dist/fetch/index.d.ts",
-      "import": "./dist/fetch/index.js",
-      "default": "./dist/fetch/index.js"
-    },
-    "./text": {
-      "types": "./dist/text/index.d.ts",
-      "import": "./dist/text/index.js",
-      "default": "./dist/text/index.js"
-    },
-    "./text/escape": {
-      "types": "./dist/text/escape.d.ts",
-      "import": "./dist/text/escape.js",
-      "default": "./dist/text/escape.js"
-    },
-    "./text/line-tail": {
-      "types": "./dist/text/line-tail.d.ts",
-      "import": "./dist/text/line-tail.js",
-      "default": "./dist/text/line-tail.js"
-    },
-    "./sortable": {
-      "types": "./dist/sortable/index.d.ts",
-      "import": "./dist/sortable/index.js",
-      "default": "./dist/sortable/index.js"
-    },
-    "./agent-handles": {
-      "types": "./dist/agent-handles/index.d.ts",
-      "import": "./dist/agent-handles/index.js",
-      "default": "./dist/agent-handles/index.js"
-    },
-    "./settings/browser-settings": {
-      "types": "./dist/settings/browser-settings.d.ts",
-      "import": "./dist/settings/browser-settings.js",
-      "default": "./dist/settings/browser-settings.js"
-    },
-    "./settings/sqlite": {
-      "types": "./dist/settings/sqlite.d.ts",
-      "import": "./dist/settings/sqlite.js",
-      "default": "./dist/settings/sqlite.js"
-    },
-    "./settings/dictionaries": {
-      "types": "./dist/settings/dictionaries/load.d.ts",
-      "import": "./dist/settings/dictionaries/load.js",
-      "default": "./dist/settings/dictionaries/load.js"
-    },
-    "./settings": {
-      "types": "./dist/settings/index.d.ts",
-      "import": "./dist/settings/index.js",
-      "default": "./dist/settings/index.js"
-    },
-    "./plugin-directory": {
-      "types": "./plugin-directory.d.ts",
-      "import": "./plugin-directory.js",
-      "default": "./plugin-directory.js"
-    },
-    "./filesystem": {
-      "types": "./dist/filesystem.d.ts",
-      "import": "./dist/filesystem.js",
-      "default": "./dist/filesystem.js"
+    "./composition": {
+      "types": "./dist/composition.d.ts",
+      "import": "./dist/composition.js",
+      "default": "./dist/composition.js"
     },
     "./config/env-schema": {
       "types": "./dist/config/env-schema.d.ts",
       "import": "./dist/config/env-schema.js",
       "default": "./dist/config/env-schema.js"
     },
-    "./stale-chunk": {
-      "types": "./dist/stale-chunk.d.ts",
-      "import": "./dist/stale-chunk.js",
-      "default": "./dist/stale-chunk.js"
+    "./contracts/*": {
+      "types": "./dist/contracts/*.d.ts",
+      "import": "./dist/contracts/*.js",
+      "default": "./dist/contracts/*.js"
     },
-    "./recoverable-lazy": {
-      "types": "./dist/recoverable-lazy.d.ts",
-      "import": "./dist/recoverable-lazy.js",
-      "default": "./dist/recoverable-lazy.js"
+    "./contracts/__tests__/*": null,
+    "./contracts/agents": {
+      "types": "./dist/contracts/agents/index.d.ts",
+      "import": "./dist/contracts/agents/index.js",
+      "default": "./dist/contracts/agents/index.js"
     },
-    "./optional-peer": {
-      "types": "./dist/optional-peer.d.ts",
-      "import": "./dist/optional-peer.js",
-      "default": "./dist/optional-peer.js"
-    },
-    "./contracts/cards": {
-      "types": "./dist/contracts/cards.d.ts",
-      "import": "./dist/contracts/cards.js",
-      "default": "./dist/contracts/cards.js"
-    },
-    "./contracts/credentials": {
-      "types": "./dist/contracts/credentials.d.ts",
-      "import": "./dist/contracts/credentials.js",
-      "default": "./dist/contracts/credentials.js"
-    },
-    "./contracts/desktop-zoom": {
-      "types": "./dist/contracts/desktop-zoom.d.ts",
-      "import": "./dist/contracts/desktop-zoom.js",
-      "default": "./dist/contracts/desktop-zoom.js"
-    },
-    "./contracts/find-in-page": {
-      "types": "./dist/contracts/find-in-page.d.ts",
-      "import": "./dist/contracts/find-in-page.js",
-      "default": "./dist/contracts/find-in-page.js"
-    },
-    "./contracts/mail": {
-      "types": "./dist/contracts/mail.d.ts",
-      "import": "./dist/contracts/mail.js",
-      "default": "./dist/contracts/mail.js"
-    },
-    "./contracts/vault": {
-      "types": "./dist/contracts/vault.d.ts",
-      "import": "./dist/contracts/vault.js",
-      "default": "./dist/contracts/vault.js"
-    },
-    "./contracts/oauth": {
-      "types": "./dist/contracts/oauth.d.ts",
-      "import": "./dist/contracts/oauth.js",
-      "default": "./dist/contracts/oauth.js"
-    },
-    "./contracts/content-types": {
-      "types": "./dist/contracts/content-types.d.ts",
-      "import": "./dist/contracts/content-types.js",
-      "default": "./dist/contracts/content-types.js"
-    },
-    "./contracts/hosted-mcp": {
-      "types": "./dist/contracts/hosted-mcp.d.ts",
-      "import": "./dist/contracts/hosted-mcp.js",
-      "default": "./dist/contracts/hosted-mcp.js"
-    },
-    "./contracts/agents/live-chat-session": {
-      "types": "./dist/contracts/agents/live-chat-session.d.ts",
-      "import": "./dist/contracts/agents/live-chat-session.js",
-      "default": "./dist/contracts/agents/live-chat-session.js"
+    "./contracts/agents/*": null,
+    "./contracts/agents/inventory": {
+      "types": "./dist/contracts/agents/inventory.d.ts",
+      "import": "./dist/contracts/agents/inventory.js",
+      "default": "./dist/contracts/agents/inventory.js"
     },
     "./contracts/agents/legacy-warm-chat": {
       "types": "./dist/contracts/agents/legacy-warm-chat.d.ts",
       "import": "./dist/contracts/agents/legacy-warm-chat.js",
       "default": "./dist/contracts/agents/legacy-warm-chat.js"
     },
-    "./contracts/agents": {
-      "types": "./dist/contracts/agents/index.d.ts",
-      "import": "./dist/contracts/agents/index.js",
-      "default": "./dist/contracts/agents/index.js"
+    "./contracts/agents/live-chat-session": {
+      "types": "./dist/contracts/agents/live-chat-session.d.ts",
+      "import": "./dist/contracts/agents/live-chat-session.js",
+      "default": "./dist/contracts/agents/live-chat-session.js"
+    },
+    "./contracts/agents/proxy-provider": {
+      "types": "./dist/contracts/agents/proxy-provider.d.ts",
+      "import": "./dist/contracts/agents/proxy-provider.js",
+      "default": "./dist/contracts/agents/proxy-provider.js"
+    },
+    "./contracts/agents/proxy-provider-kit": {
+      "types": "./dist/contracts/agents/proxy-provider-kit.d.ts",
+      "import": "./dist/contracts/agents/proxy-provider-kit.js",
+      "default": "./dist/contracts/agents/proxy-provider-kit.js"
+    },
+    "./contracts/agents/reply-length": {
+      "types": "./dist/contracts/agents/reply-length.d.ts",
+      "import": "./dist/contracts/agents/reply-length.js",
+      "default": "./dist/contracts/agents/reply-length.js"
     },
     "./contracts/ai-trace": {
       "types": "./dist/contracts/ai-trace/index.d.ts",
       "import": "./dist/contracts/ai-trace/index.js",
       "default": "./dist/contracts/ai-trace/index.js"
     },
-    "./contracts/observability": {
-      "types": "./dist/contracts/observability.d.ts",
-      "import": "./dist/contracts/observability.js",
-      "default": "./dist/contracts/observability.js"
-    },
+    "./contracts/ai-trace/*": null,
+    "./contracts/command-history": null,
+    "./contracts/events/*": null,
+    "./contracts/headless/__tests__/*": null,
+    "./contracts/hosted-mcp/*": null,
+    "./contracts/mail/*": null,
+    "./contracts/oauth/*": null,
     "./contracts/observability-module": {
       "types": "./dist/contracts/observability-module/index.d.ts",
       "import": "./dist/contracts/observability-module/index.js",
       "default": "./dist/contracts/observability-module/index.js"
     },
-    "./contracts/memory": {
-      "types": "./dist/contracts/memory.d.ts",
-      "import": "./dist/contracts/memory.js",
-      "default": "./dist/contracts/memory.js"
-    },
-    "./contracts/storage": {
-      "types": "./dist/contracts/storage.d.ts",
-      "import": "./dist/contracts/storage.js",
-      "default": "./dist/contracts/storage.js"
-    },
-    "./contracts/events": {
-      "types": "./dist/contracts/events.d.ts",
-      "import": "./dist/contracts/events.js",
-      "default": "./dist/contracts/events.js"
-    },
-    "./contracts/capabilities": {
-      "types": "./dist/contracts/capabilities.d.ts",
-      "import": "./dist/contracts/capabilities.js",
-      "default": "./dist/contracts/capabilities.js"
-    },
-    "./net": {
-      "types": "./dist/net/index.d.ts",
-      "import": "./dist/net/index.js",
-      "default": "./dist/net/index.js"
-    },
-    "./contracts/run-attempt": {
-      "types": "./dist/contracts/run-attempt.d.ts",
-      "import": "./dist/contracts/run-attempt.js",
-      "default": "./dist/contracts/run-attempt.js"
-    },
-    "./contracts/blob": {
-      "types": "./dist/contracts/blob.d.ts",
-      "import": "./dist/contracts/blob.js",
-      "default": "./dist/contracts/blob.js"
-    },
-    "./contracts/blob-gc": {
-      "types": "./dist/contracts/blob-gc.d.ts",
-      "import": "./dist/contracts/blob-gc.js",
-      "default": "./dist/contracts/blob-gc.js"
-    },
-    "./contracts/tool-result-block": {
-      "types": "./dist/contracts/tool-result-block.d.ts",
-      "import": "./dist/contracts/tool-result-block.js",
-      "default": "./dist/contracts/tool-result-block.js"
-    },
-    "./contracts/runtime": {
-      "types": "./dist/contracts/runtime.d.ts",
-      "import": "./dist/contracts/runtime.js",
-      "default": "./dist/contracts/runtime.js"
-    },
+    "./contracts/observability-module/*": null,
+    "./contracts/runtime/*": null,
     "./contracts/runtime/command": {
       "types": "./dist/contracts/runtime/command.d.ts",
       "import": "./dist/contracts/runtime/command.js",
@@ -854,1205 +534,301 @@
       "import": "./dist/contracts/runtime/testing.js",
       "default": "./dist/contracts/runtime/testing.js"
     },
-    "./contracts/admin-module": {
-      "types": "./dist/contracts/admin-module.d.ts",
-      "import": "./dist/contracts/admin-module.js",
-      "default": "./dist/contracts/admin-module.js"
-    },
-    "./admin-runtime": {
-      "types": "./dist/admin-runtime/index.d.ts",
-      "import": "./dist/admin-runtime/index.js",
-      "default": "./dist/admin-runtime/index.js"
-    },
-    "./contracts/forms": {
-      "types": "./dist/contracts/forms.d.ts",
-      "import": "./dist/contracts/forms.js",
-      "default": "./dist/contracts/forms.js"
-    },
-    "./contracts/charts": {
-      "types": "./dist/contracts/charts.d.ts",
-      "import": "./dist/contracts/charts.js",
-      "default": "./dist/contracts/charts.js"
-    },
-    "./contracts/web-search": {
-      "types": "./dist/contracts/web-search.d.ts",
-      "import": "./dist/contracts/web-search.js",
-      "default": "./dist/contracts/web-search.js"
-    },
-    "./contracts/diagrams": {
-      "types": "./dist/contracts/diagrams.d.ts",
-      "import": "./dist/contracts/diagrams.js",
-      "default": "./dist/contracts/diagrams.js"
-    },
-    "./contracts/model": {
-      "types": "./dist/contracts/model.d.ts",
-      "import": "./dist/contracts/model.js",
-      "default": "./dist/contracts/model.js"
-    },
-    "./contracts/table": {
-      "types": "./dist/contracts/table.d.ts",
-      "import": "./dist/contracts/table.js",
-      "default": "./dist/contracts/table.js"
-    },
-    "./contracts/plugin-sdk": {
-      "types": "./dist/contracts/plugin-sdk.d.ts",
-      "import": "./dist/contracts/plugin-sdk.js",
-      "default": "./dist/contracts/plugin-sdk.js"
-    },
-    "./contracts/site/daemon-core-rpc": {
-      "types": "./dist/contracts/site/daemon-core-rpc.d.ts",
-      "import": "./dist/contracts/site/daemon-core-rpc.js",
-      "default": "./dist/contracts/site/daemon-core-rpc.js"
-    },
-    "./contracts/site/client-directives": {
-      "types": "./dist/contracts/site/client-directives.d.ts",
-      "import": "./dist/contracts/site/client-directives.js",
-      "default": "./dist/contracts/site/client-directives.js"
-    },
-    "./contracts/site/core-runtime-mode": {
-      "types": "./dist/contracts/site/core-runtime-mode.d.ts",
-      "import": "./dist/contracts/site/core-runtime-mode.js",
-      "default": "./dist/contracts/site/core-runtime-mode.js"
-    },
-    "./contracts/site/daemon-surface-exchanges": {
-      "types": "./dist/contracts/site/daemon-surface-exchanges.d.ts",
-      "import": "./dist/contracts/site/daemon-surface-exchanges.js",
-      "default": "./dist/contracts/site/daemon-surface-exchanges.js"
-    },
-    "./contracts/site/gated-results": {
-      "types": "./dist/contracts/site/gated-results.d.ts",
-      "import": "./dist/contracts/site/gated-results.js",
-      "default": "./dist/contracts/site/gated-results.js"
-    },
-    "./contracts/site/post-author": {
-      "types": "./dist/contracts/site/post-author.d.ts",
-      "import": "./dist/contracts/site/post-author.js",
-      "default": "./dist/contracts/site/post-author.js"
-    },
-    "./contracts/site/request-facts": {
-      "types": "./dist/contracts/site/request-facts.d.ts",
-      "import": "./dist/contracts/site/request-facts.js",
-      "default": "./dist/contracts/site/request-facts.js"
-    },
-    "./contracts/site/site-key": {
-      "types": "./dist/contracts/site/site-key.d.ts",
-      "import": "./dist/contracts/site/site-key.js",
-      "default": "./dist/contracts/site/site-key.js"
-    },
-    "./contracts/site/soft-delete": {
-      "types": "./dist/contracts/site/soft-delete.d.ts",
-      "import": "./dist/contracts/site/soft-delete.js",
-      "default": "./dist/contracts/site/soft-delete.js"
-    },
-    "./contracts/site/strict-base64": {
-      "types": "./dist/contracts/site/strict-base64.d.ts",
-      "import": "./dist/contracts/site/strict-base64.js",
-      "default": "./dist/contracts/site/strict-base64.js"
-    },
-    "./contracts/site/tool-metadata-approval-policy": {
-      "types": "./dist/contracts/site/tool-metadata-approval-policy.d.ts",
-      "import": "./dist/contracts/site/tool-metadata-approval-policy.js",
-      "default": "./dist/contracts/site/tool-metadata-approval-policy.js"
-    },
-    "./contracts/site/daemon": {
-      "types": "./dist/contracts/site/daemon.d.ts",
-      "import": "./dist/contracts/site/daemon.js",
-      "default": "./dist/contracts/site/daemon.js"
-    },
-    "./contracts/site/plugins-host": {
-      "types": "./dist/contracts/site/plugins-host.d.ts",
-      "import": "./dist/contracts/site/plugins-host.js",
-      "default": "./dist/contracts/site/plugins-host.js"
-    },
-    "./contracts/site/db-data-modules": {
-      "types": "./dist/contracts/site/db-data-modules.d.ts",
-      "import": "./dist/contracts/site/db-data-modules.js",
-      "default": "./dist/contracts/site/db-data-modules.js"
-    },
-    "./contracts/site/assistant-tool-contributions": {
-      "types": "./dist/contracts/site/assistant-tool-contributions.d.ts",
-      "import": "./dist/contracts/site/assistant-tool-contributions.js",
-      "default": "./dist/contracts/site/assistant-tool-contributions.js"
-    },
-    "./contracts/site/secrets-credential-token": {
-      "types": "./dist/contracts/site/secrets-credential-token.d.ts",
-      "import": "./dist/contracts/site/secrets-credential-token.js",
-      "default": "./dist/contracts/site/secrets-credential-token.js"
-    },
-    "./contracts/site/user-management": {
-      "types": "./dist/contracts/site/user-management.d.ts",
-      "import": "./dist/contracts/site/user-management.js",
-      "default": "./dist/contracts/site/user-management.js"
-    },
-    "./contracts/site/agentic-core": {
-      "types": "./dist/contracts/site/agentic-core.d.ts",
-      "import": "./dist/contracts/site/agentic-core.js",
-      "default": "./dist/contracts/site/agentic-core.js"
-    },
-    "./contracts/site/agent-plugins-admin-surfaces": {
-      "types": "./dist/contracts/site/agent-plugins-admin-surfaces.d.ts",
-      "import": "./dist/contracts/site/agent-plugins-admin-surfaces.js",
-      "default": "./dist/contracts/site/agent-plugins-admin-surfaces.js"
-    },
-    "./contracts/site/agent-plugins-lifecycle": {
-      "types": "./dist/contracts/site/agent-plugins-lifecycle.d.ts",
-      "import": "./dist/contracts/site/agent-plugins-lifecycle.js",
-      "default": "./dist/contracts/site/agent-plugins-lifecycle.js"
-    },
-    "./contracts/site/agent-plugins-manifest": {
-      "types": "./dist/contracts/site/agent-plugins-manifest.d.ts",
-      "import": "./dist/contracts/site/agent-plugins-manifest.js",
-      "default": "./dist/contracts/site/agent-plugins-manifest.js"
-    },
-    "./contracts/site/agent-runtime": {
-      "types": "./dist/contracts/site/agent-runtime.d.ts",
-      "import": "./dist/contracts/site/agent-runtime.js",
-      "default": "./dist/contracts/site/agent-runtime.js"
-    },
-    "./contracts/site/agentic": {
-      "types": "./dist/contracts/site/agentic.d.ts",
-      "import": "./dist/contracts/site/agentic.js",
-      "default": "./dist/contracts/site/agentic.js"
-    },
-    "./contracts/site/api-ai-assistant-api-types": {
-      "types": "./dist/contracts/site/api-ai-assistant-api-types.d.ts",
-      "import": "./dist/contracts/site/api-ai-assistant-api-types.js",
-      "default": "./dist/contracts/site/api-ai-assistant-api-types.js"
-    },
-    "./contracts/site/cms-forms": {
-      "types": "./dist/contracts/site/cms-forms.d.ts",
-      "import": "./dist/contracts/site/cms-forms.js",
-      "default": "./dist/contracts/site/cms-forms.js"
-    },
-    "./contracts/site/media-upload-limits": {
-      "types": "./dist/contracts/site/media-upload-limits.d.ts",
-      "import": "./dist/contracts/site/media-upload-limits.js",
-      "default": "./dist/contracts/site/media-upload-limits.js"
-    },
-    "./contracts/site/cms-media": {
-      "types": "./dist/contracts/site/cms-media.d.ts",
-      "import": "./dist/contracts/site/cms-media.js",
-      "default": "./dist/contracts/site/cms-media.js"
-    },
-    "./contracts/site/cookie-consent-react": {
-      "types": "./dist/contracts/site/cookie-consent-react.d.ts",
-      "import": "./dist/contracts/site/cookie-consent-react.js",
-      "default": "./dist/contracts/site/cookie-consent-react.js"
-    },
-    "./contracts/site/cookie-consent": {
-      "types": "./dist/contracts/site/cookie-consent.d.ts",
-      "import": "./dist/contracts/site/cookie-consent.js",
-      "default": "./dist/contracts/site/cookie-consent.js"
-    },
-    "./contracts/site/daemon-tool-audit": {
-      "types": "./dist/contracts/site/daemon-tool-audit.d.ts",
-      "import": "./dist/contracts/site/daemon-tool-audit.js",
-      "default": "./dist/contracts/site/daemon-tool-audit.js"
-    },
-    "./contracts/site/devops-deploy": {
-      "types": "./dist/contracts/site/devops-deploy.d.ts",
-      "import": "./dist/contracts/site/devops-deploy.js",
-      "default": "./dist/contracts/site/devops-deploy.js"
-    },
-    "./contracts/site/events-outbox": {
-      "types": "./dist/contracts/site/events-outbox.d.ts",
-      "import": "./dist/contracts/site/events-outbox.js",
-      "default": "./dist/contracts/site/events-outbox.js"
-    },
-    "./contracts/site/http-kit-settings": {
-      "types": "./dist/contracts/site/http-kit-settings.d.ts",
-      "import": "./dist/contracts/site/http-kit-settings.js",
-      "default": "./dist/contracts/site/http-kit-settings.js"
-    },
-    "./contracts/site/nav": {
-      "types": "./dist/contracts/site/nav.d.ts",
-      "import": "./dist/contracts/site/nav.js",
-      "default": "./dist/contracts/site/nav.js"
-    },
-    "./contracts/site/platform-mail": {
-      "types": "./dist/contracts/site/platform-mail.d.ts",
-      "import": "./dist/contracts/site/platform-mail.js",
-      "default": "./dist/contracts/site/platform-mail.js"
-    },
-    "./contracts/site/protocol-mcp-ui": {
-      "types": "./dist/contracts/site/protocol-mcp-ui.d.ts",
-      "import": "./dist/contracts/site/protocol-mcp-ui.js",
-      "default": "./dist/contracts/site/protocol-mcp-ui.js"
-    },
-    "./contracts/site/secrets-credential-sets": {
-      "types": "./dist/contracts/site/secrets-credential-sets.d.ts",
-      "import": "./dist/contracts/site/secrets-credential-sets.js",
-      "default": "./dist/contracts/site/secrets-credential-sets.js"
-    },
-    "./contracts/site/user-management-react": {
-      "types": "./dist/contracts/site/user-management-react.d.ts",
-      "import": "./dist/contracts/site/user-management-react.js",
-      "default": "./dist/contracts/site/user-management-react.js"
-    },
-    "./contracts/site/user-management-server": {
-      "types": "./dist/contracts/site/user-management-server.d.ts",
-      "import": "./dist/contracts/site/user-management-server.js",
-      "default": "./dist/contracts/site/user-management-server.js"
-    },
-    "./contracts/site/analytics": {
-      "types": "./dist/contracts/site/analytics.d.ts",
-      "import": "./dist/contracts/site/analytics.js",
-      "default": "./dist/contracts/site/analytics.js"
-    },
-    "./contracts/site/core-consent-refusal": {
-      "types": "./dist/contracts/site/core-consent-refusal.d.ts",
-      "import": "./dist/contracts/site/core-consent-refusal.js",
-      "default": "./dist/contracts/site/core-consent-refusal.js"
-    },
-    "./contracts/site/core-public-page-security-headers": {
-      "types": "./dist/contracts/site/core-public-page-security-headers.d.ts",
-      "import": "./dist/contracts/site/core-public-page-security-headers.js",
-      "default": "./dist/contracts/site/core-public-page-security-headers.js"
-    },
-    "./contracts/site/core-theme-slots": {
-      "types": "./dist/contracts/site/core-theme-slots.d.ts",
-      "import": "./dist/contracts/site/core-theme-slots.js",
-      "default": "./dist/contracts/site/core-theme-slots.js"
-    },
-    "./contracts/site/daemon-http": {
-      "types": "./dist/contracts/site/daemon-http.d.ts",
-      "import": "./dist/contracts/site/daemon-http.js",
-      "default": "./dist/contracts/site/daemon-http.js"
-    },
-    "./contracts/site/host-node": {
-      "types": "./dist/contracts/site/host-node.d.ts",
-      "import": "./dist/contracts/site/host-node.js",
-      "default": "./dist/contracts/site/host-node.js"
-    },
-    "./contracts/site/lifecycle-host-tools": {
-      "types": "./dist/contracts/site/lifecycle-host-tools.d.ts",
-      "import": "./dist/contracts/site/lifecycle-host-tools.js",
-      "default": "./dist/contracts/site/lifecycle-host-tools.js"
-    },
-    "./contracts/site/platform-site-dir": {
-      "types": "./dist/contracts/site/platform-site-dir.d.ts",
-      "import": "./dist/contracts/site/platform-site-dir.js",
-      "default": "./dist/contracts/site/platform-site-dir.js"
-    },
-    "./contracts/site/search": {
-      "types": "./dist/contracts/site/search.d.ts",
-      "import": "./dist/contracts/site/search.js",
-      "default": "./dist/contracts/site/search.js"
-    },
-    "./contracts/site/assistant-host-ports": {
-      "types": "./dist/contracts/site/assistant-host-ports.d.ts",
-      "import": "./dist/contracts/site/assistant-host-ports.js",
-      "default": "./dist/contracts/site/assistant-host-ports.js"
-    },
-    "./contracts/site/assistant-mcp-services": {
-      "types": "./dist/contracts/site/assistant-mcp-services.d.ts",
-      "import": "./dist/contracts/site/assistant-mcp-services.js",
-      "default": "./dist/contracts/site/assistant-mcp-services.js"
-    },
-    "./contracts/site/notification-channel": {
-      "types": "./dist/contracts/site/notification-channel.d.ts",
-      "import": "./dist/contracts/site/notification-channel.js",
-      "default": "./dist/contracts/site/notification-channel.js"
-    },
-    "./contracts/site/routines": {
-      "types": "./dist/contracts/site/routines.d.ts",
-      "import": "./dist/contracts/site/routines.js",
-      "default": "./dist/contracts/site/routines.js"
-    },
-    "./contracts/site/chat-core": {
-      "types": "./dist/contracts/site/chat-core.d.ts",
-      "import": "./dist/contracts/site/chat-core.js",
-      "default": "./dist/contracts/site/chat-core.js"
-    },
-    "./contracts/site/cms-core": {
-      "types": "./dist/contracts/site/cms-core.d.ts",
-      "import": "./dist/contracts/site/cms-core.js",
-      "default": "./dist/contracts/site/cms-core.js"
-    },
-    "./contracts/site/core-commands": {
-      "types": "./dist/contracts/site/core-commands.d.ts",
-      "import": "./dist/contracts/site/core-commands.js",
-      "default": "./dist/contracts/site/core-commands.js"
-    },
-    "./contracts/site/core-run-events": {
-      "types": "./dist/contracts/site/core-run-events.d.ts",
-      "import": "./dist/contracts/site/core-run-events.js",
-      "default": "./dist/contracts/site/core-run-events.js"
-    },
-    "./contracts/site/daemon-tool-recovery": {
-      "types": "./dist/contracts/site/daemon-tool-recovery.d.ts",
-      "import": "./dist/contracts/site/daemon-tool-recovery.js",
-      "default": "./dist/contracts/site/daemon-tool-recovery.js"
-    },
-    "./contracts/site/dev-supervisor-dev-restart": {
-      "types": "./dist/contracts/site/dev-supervisor-dev-restart.d.ts",
-      "import": "./dist/contracts/site/dev-supervisor-dev-restart.js",
-      "default": "./dist/contracts/site/dev-supervisor-dev-restart.js"
-    },
-    "./contracts/site/headless-assistant-permanent-deletes-policy": {
-      "types": "./dist/contracts/site/headless-assistant-permanent-deletes-policy.d.ts",
-      "import": "./dist/contracts/site/headless-assistant-permanent-deletes-policy.js",
-      "default": "./dist/contracts/site/headless-assistant-permanent-deletes-policy.js"
-    },
-    "./contracts/site/http-kit-rate-limit": {
-      "types": "./dist/contracts/site/http-kit-rate-limit.d.ts",
-      "import": "./dist/contracts/site/http-kit-rate-limit.js",
-      "default": "./dist/contracts/site/http-kit-rate-limit.js"
-    },
-    "./contracts/site/lifecycle-boot-lifecycle": {
-      "types": "./dist/contracts/site/lifecycle-boot-lifecycle.d.ts",
-      "import": "./dist/contracts/site/lifecycle-boot-lifecycle.js",
-      "default": "./dist/contracts/site/lifecycle-boot-lifecycle.js"
-    },
-    "./contracts/site/platform-server-logs": {
-      "types": "./dist/contracts/site/platform-server-logs.d.ts",
-      "import": "./dist/contracts/site/platform-server-logs.js",
-      "default": "./dist/contracts/site/platform-server-logs.js"
-    },
-    "./contracts/site/recovery-operation-lock": {
-      "types": "./dist/contracts/site/recovery-operation-lock.d.ts",
-      "import": "./dist/contracts/site/recovery-operation-lock.js",
-      "default": "./dist/contracts/site/recovery-operation-lock.js"
-    },
-    "./contracts/site/recovery-reconcile-interrupted-migration": {
-      "types": "./dist/contracts/site/recovery-reconcile-interrupted-migration.d.ts",
-      "import": "./dist/contracts/site/recovery-reconcile-interrupted-migration.js",
-      "default": "./dist/contracts/site/recovery-reconcile-interrupted-migration.js"
-    },
-    "./contracts/site/diagnostics-observability": {
-      "types": "./dist/contracts/site/diagnostics-observability.d.ts",
-      "import": "./dist/contracts/site/diagnostics-observability.js",
-      "default": "./dist/contracts/site/diagnostics-observability.js"
-    },
-    "./errors/sentences": {
-      "types": "./dist/errors/sentences.d.ts",
-      "import": "./dist/errors/sentences.js",
-      "default": "./dist/errors/sentences.js"
-    },
-    "./errors/bindings": {
-      "types": "./dist/errors/bindings.d.ts",
-      "import": "./dist/errors/bindings.js",
-      "default": "./dist/errors/bindings.js"
-    },
-    "./errors/catalog": {
-      "types": "./dist/errors/catalog.d.ts",
-      "import": "./dist/errors/catalog.js",
-      "default": "./dist/errors/catalog.js"
-    },
-    "./errors/reporter": {
-      "types": "./dist/errors/reporter.d.ts",
-      "import": "./dist/errors/reporter.js",
-      "default": "./dist/errors/reporter.js"
-    },
-    "./errors/disclosure": {
-      "types": "./dist/errors/disclosure.d.ts",
-      "import": "./dist/errors/disclosure.js",
-      "default": "./dist/errors/disclosure.js"
-    },
-    "./errors/idioms": {
-      "types": "./dist/errors/idioms.d.ts",
-      "import": "./dist/errors/idioms.js",
-      "default": "./dist/errors/idioms.js"
-    },
-    "./errors/error-id": {
-      "types": "./dist/errors/error-id.d.ts",
-      "import": "./dist/errors/error-id.js",
-      "default": "./dist/errors/error-id.js"
-    },
-    "./errors/group": {
-      "types": "./dist/errors/error-group.d.ts",
-      "import": "./dist/errors/error-group.js",
-      "default": "./dist/errors/error-group.js"
-    },
-    "./errors/testing": {
-      "types": "./dist/errors/testing.d.ts",
-      "import": "./dist/errors/testing.js",
-      "default": "./dist/errors/testing.js"
-    },
-    "./errors/route-refusal": {
-      "types": "./dist/errors/route-refusal.d.ts",
-      "import": "./dist/errors/route-refusal.js",
-      "default": "./dist/errors/route-refusal.js"
-    },
-    "./contracts/headless/form-delivery-status": {
-      "types": "./dist/contracts/headless/form-delivery-status.d.ts",
-      "import": "./dist/contracts/headless/form-delivery-status.js",
-      "default": "./dist/contracts/headless/form-delivery-status.js"
-    },
-    "./contracts/headless/operator-locale": {
-      "types": "./dist/contracts/headless/operator-locale.d.ts",
-      "import": "./dist/contracts/headless/operator-locale.js",
-      "default": "./dist/contracts/headless/operator-locale.js"
-    },
-    "./contracts/headless/plugin-export-catalog": {
-      "types": "./dist/contracts/headless/plugin-export-catalog.d.ts",
-      "import": "./dist/contracts/headless/plugin-export-catalog.js",
-      "default": "./dist/contracts/headless/plugin-export-catalog.js"
-    },
-    "./contracts/headless/plugin-host": {
-      "types": "./dist/contracts/headless/plugin-host.d.ts",
-      "import": "./dist/contracts/headless/plugin-host.js",
-      "default": "./dist/contracts/headless/plugin-host.js"
-    },
-    "./contracts/headless/site-cookie-consent": {
-      "types": "./dist/contracts/headless/site-cookie-consent.d.ts",
-      "import": "./dist/contracts/headless/site-cookie-consent.js",
-      "default": "./dist/contracts/headless/site-cookie-consent.js"
-    },
-    "./tool-metadata/agent-plugins": {
-      "types": "./dist/tool-metadata/agent-plugins.d.ts",
-      "import": "./dist/tool-metadata/agent-plugins.js",
-      "default": "./dist/tool-metadata/agent-plugins.js"
-    },
-    "./tool-metadata/comments": {
-      "types": "./dist/tool-metadata/comments.d.ts",
-      "import": "./dist/tool-metadata/comments.js",
-      "default": "./dist/tool-metadata/comments.js"
-    },
-    "./tool-metadata/commerce": {
-      "types": "./dist/tool-metadata/commerce.d.ts",
-      "import": "./dist/tool-metadata/commerce.js",
-      "default": "./dist/tool-metadata/commerce.js"
-    },
-    "./tool-metadata/custom-credentials": {
-      "types": "./dist/tool-metadata/custom-credentials.d.ts",
-      "import": "./dist/tool-metadata/custom-credentials.js",
-      "default": "./dist/tool-metadata/custom-credentials.js"
-    },
-    "./tool-metadata/frontend-control": {
-      "types": "./dist/tool-metadata/frontend-control.d.ts",
-      "import": "./dist/tool-metadata/frontend-control.js",
-      "default": "./dist/tool-metadata/frontend-control.js"
-    },
-    "./tool-metadata/fs-files": {
-      "types": "./dist/tool-metadata/fs-files.d.ts",
-      "import": "./dist/tool-metadata/fs-files.js",
-      "default": "./dist/tool-metadata/fs-files.js"
-    },
-    "./tool-metadata/media-generation": {
-      "types": "./dist/tool-metadata/media-generation.d.ts",
-      "import": "./dist/tool-metadata/media-generation.js",
-      "default": "./dist/tool-metadata/media-generation.js"
-    },
-    "./tool-metadata/permanent-delete": {
-      "types": "./dist/tool-metadata/permanent-delete.d.ts",
-      "import": "./dist/tool-metadata/permanent-delete.js",
-      "default": "./dist/tool-metadata/permanent-delete.js"
-    },
-    "./tool-metadata/plugin-runtime": {
-      "types": "./dist/tool-metadata/plugin-runtime.d.ts",
-      "import": "./dist/tool-metadata/plugin-runtime.js",
-      "default": "./dist/tool-metadata/plugin-runtime.js"
-    },
-    "./tool-metadata/recovery": {
-      "types": "./dist/tool-metadata/recovery.d.ts",
-      "import": "./dist/tool-metadata/recovery.js",
-      "default": "./dist/tool-metadata/recovery.js"
-    },
-    "./tool-metadata/redirects": {
-      "types": "./dist/tool-metadata/redirects.d.ts",
-      "import": "./dist/tool-metadata/redirects.js",
-      "default": "./dist/tool-metadata/redirects.js"
-    },
-    "./tool-metadata/search": {
-      "types": "./dist/tool-metadata/search.d.ts",
-      "import": "./dist/tool-metadata/search.js",
-      "default": "./dist/tool-metadata/search.js"
-    },
-    "./tool-metadata/seo": {
-      "types": "./dist/tool-metadata/seo.d.ts",
-      "import": "./dist/tool-metadata/seo.js",
-      "default": "./dist/tool-metadata/seo.js"
-    },
-    "./tool-metadata/settings": {
-      "types": "./dist/tool-metadata/settings.d.ts",
-      "import": "./dist/tool-metadata/settings.js",
-      "default": "./dist/tool-metadata/settings.js"
-    },
-    "./tool-metadata/site-evidence": {
-      "types": "./dist/tool-metadata/site-evidence.d.ts",
-      "import": "./dist/tool-metadata/site-evidence.js",
-      "default": "./dist/tool-metadata/site-evidence.js"
-    },
-    "./tool-metadata/site-guide": {
-      "types": "./dist/tool-metadata/site-guide.d.ts",
-      "import": "./dist/tool-metadata/site-guide.js",
-      "default": "./dist/tool-metadata/site-guide.js"
-    },
-    "./tool-metadata/site-inspection": {
-      "types": "./dist/tool-metadata/site-inspection.d.ts",
-      "import": "./dist/tool-metadata/site-inspection.js",
-      "default": "./dist/tool-metadata/site-inspection.js"
-    },
-    "./tool-metadata/sites": {
-      "types": "./dist/tool-metadata/sites.d.ts",
-      "import": "./dist/tool-metadata/sites.js",
-      "default": "./dist/tool-metadata/sites.js"
-    },
-    "./tool-metadata/trash": {
-      "types": "./dist/tool-metadata/trash.d.ts",
-      "import": "./dist/tool-metadata/trash.js",
-      "default": "./dist/tool-metadata/trash.js"
-    },
-    "./tool-metadata/visitor-tools": {
-      "types": "./dist/tool-metadata/visitor-tools.d.ts",
-      "import": "./dist/tool-metadata/visitor-tools.js",
-      "default": "./dist/tool-metadata/visitor-tools.js"
-    },
-    "./tool-metadata/web-screenshot": {
-      "types": "./dist/tool-metadata/web-screenshot.d.ts",
-      "import": "./dist/tool-metadata/web-screenshot.js",
-      "default": "./dist/tool-metadata/web-screenshot.js"
-    },
-    "./tool-metadata/site-update": {
-      "types": "./dist/tool-metadata/site-update.d.ts",
-      "import": "./dist/tool-metadata/site-update.js",
-      "default": "./dist/tool-metadata/site-update.js"
-    },
-    "./tool-metadata/web": {
-      "types": "./dist/tool-metadata/web.d.ts",
-      "import": "./dist/tool-metadata/web.js",
-      "default": "./dist/tool-metadata/web.js"
-    },
-    "./tool-metadata/webhooks": {
-      "types": "./dist/tool-metadata/webhooks.d.ts",
-      "import": "./dist/tool-metadata/webhooks.js",
-      "default": "./dist/tool-metadata/webhooks.js"
-    },
-    "./tool-metadata/widgets": {
-      "types": "./dist/tool-metadata/widgets.d.ts",
-      "import": "./dist/tool-metadata/widgets.js",
-      "default": "./dist/tool-metadata/widgets.js"
-    },
-    "./tool-metadata/analytics": {
-      "types": "./dist/tool-metadata/analytics.d.ts",
-      "import": "./dist/tool-metadata/analytics.js",
-      "default": "./dist/tool-metadata/analytics.js"
-    },
-    "./tool-metadata/change-sets": {
-      "types": "./dist/tool-metadata/change-sets.d.ts",
-      "import": "./dist/tool-metadata/change-sets.js",
-      "default": "./dist/tool-metadata/change-sets.js"
-    },
-    "./tool-metadata/consent": {
-      "types": "./dist/tool-metadata/consent.d.ts",
-      "import": "./dist/tool-metadata/consent.js",
-      "default": "./dist/tool-metadata/consent.js"
-    },
-    "./tool-metadata/content-duplication": {
-      "types": "./dist/tool-metadata/content-duplication.d.ts",
-      "import": "./dist/tool-metadata/content-duplication.js",
-      "default": "./dist/tool-metadata/content-duplication.js"
-    },
-    "./tool-metadata/content-types": {
-      "types": "./dist/tool-metadata/content-types.d.ts",
-      "import": "./dist/tool-metadata/content-types.js",
-      "default": "./dist/tool-metadata/content-types.js"
-    },
-    "./tool-metadata/database-transfer": {
-      "types": "./dist/tool-metadata/database-transfer.d.ts",
-      "import": "./dist/tool-metadata/database-transfer.js",
-      "default": "./dist/tool-metadata/database-transfer.js"
-    },
-    "./tool-metadata/database": {
-      "types": "./dist/tool-metadata/database.d.ts",
-      "import": "./dist/tool-metadata/database.js",
-      "default": "./dist/tool-metadata/database.js"
-    },
-    "./tool-metadata/email-templates": {
-      "types": "./dist/tool-metadata/email-templates.d.ts",
-      "import": "./dist/tool-metadata/email-templates.js",
-      "default": "./dist/tool-metadata/email-templates.js"
-    },
-    "./tool-metadata/entries": {
-      "types": "./dist/tool-metadata/entries.d.ts",
-      "import": "./dist/tool-metadata/entries.js",
-      "default": "./dist/tool-metadata/entries.js"
-    },
-    "./tool-metadata/external-mcp": {
-      "types": "./dist/tool-metadata/external-mcp.d.ts",
-      "import": "./dist/tool-metadata/external-mcp.js",
-      "default": "./dist/tool-metadata/external-mcp.js"
-    },
-    "./tool-metadata/files-copy": {
-      "types": "./dist/tool-metadata/files-copy.d.ts",
-      "import": "./dist/tool-metadata/files-copy.js",
-      "default": "./dist/tool-metadata/files-copy.js"
-    },
-    "./tool-metadata/forms": {
-      "types": "./dist/tool-metadata/forms.d.ts",
-      "import": "./dist/tool-metadata/forms.js",
-      "default": "./dist/tool-metadata/forms.js"
-    },
-    "./tool-metadata/identity": {
-      "types": "./dist/tool-metadata/identity.d.ts",
-      "import": "./dist/tool-metadata/identity.js",
-      "default": "./dist/tool-metadata/identity.js"
-    },
-    "./tool-metadata/mail-status": {
-      "types": "./dist/tool-metadata/mail-status.d.ts",
-      "import": "./dist/tool-metadata/mail-status.js",
-      "default": "./dist/tool-metadata/mail-status.js"
-    },
-    "./tool-metadata/media": {
-      "types": "./dist/tool-metadata/media.d.ts",
-      "import": "./dist/tool-metadata/media.js",
-      "default": "./dist/tool-metadata/media.js"
-    },
-    "./tool-metadata/media-import": {
-      "types": "./dist/tool-metadata/media-import.d.ts",
-      "import": "./dist/tool-metadata/media-import.js",
-      "default": "./dist/tool-metadata/media-import.js"
-    },
-    "./tool-metadata/navigation": {
-      "types": "./dist/tool-metadata/navigation.d.ts",
-      "import": "./dist/tool-metadata/navigation.js",
-      "default": "./dist/tool-metadata/navigation.js"
-    },
-    "./tool-metadata/observability": {
-      "types": "./dist/tool-metadata/observability.d.ts",
-      "import": "./dist/tool-metadata/observability.js",
-      "default": "./dist/tool-metadata/observability.js"
-    },
-    "./tool-metadata/pages": {
-      "types": "./dist/tool-metadata/pages.d.ts",
-      "import": "./dist/tool-metadata/pages.js",
-      "default": "./dist/tool-metadata/pages.js"
-    },
-    "./contracts/site/integrations-credentialed-http": {
-      "types": "./dist/contracts/site/integrations-credentialed-http.d.ts",
-      "import": "./dist/contracts/site/integrations-credentialed-http.js",
-      "default": "./dist/contracts/site/integrations-credentialed-http.js"
-    },
-    "./contracts/site/widgets-html": {
-      "types": "./dist/contracts/site/widgets-html.d.ts",
-      "import": "./dist/contracts/site/widgets-html.js",
-      "default": "./dist/contracts/site/widgets-html.js"
-    },
-    "./contracts/site/custom-credential-publish-compatibility": {
-      "types": "./dist/contracts/site/custom-credential-publish-compatibility.d.ts",
-      "import": "./dist/contracts/site/custom-credential-publish-compatibility.js",
-      "default": "./dist/contracts/site/custom-credential-publish-compatibility.js"
-    },
-    "./contracts/site/project-key-attachments": {
-      "types": "./dist/contracts/site/project-key-attachments.d.ts",
-      "import": "./dist/contracts/site/project-key-attachments.js",
-      "default": "./dist/contracts/site/project-key-attachments.js"
-    },
-    "./contracts/site/integrations-api-connections": {
-      "types": "./dist/contracts/site/integrations-api-connections.d.ts",
-      "import": "./dist/contracts/site/integrations-api-connections.js",
-      "default": "./dist/contracts/site/integrations-api-connections.js"
-    },
-    "./contracts/site/cms-menus": {
-      "types": "./dist/contracts/site/cms-menus.d.ts",
-      "import": "./dist/contracts/site/cms-menus.js",
-      "default": "./dist/contracts/site/cms-menus.js"
-    },
-    "./contracts/site/cms-publish-content": {
-      "types": "./dist/contracts/site/cms-publish-content.d.ts",
-      "import": "./dist/contracts/site/cms-publish-content.js",
-      "default": "./dist/contracts/site/cms-publish-content.js"
-    },
-    "./contracts/site/cms-mail": {
-      "types": "./dist/contracts/site/cms-mail.d.ts",
-      "import": "./dist/contracts/site/cms-mail.js",
-      "default": "./dist/contracts/site/cms-mail.js"
-    },
-    "./contracts/site/cms-system-deploy": {
-      "types": "./dist/contracts/site/cms-system-deploy.d.ts",
-      "import": "./dist/contracts/site/cms-system-deploy.js",
-      "default": "./dist/contracts/site/cms-system-deploy.js"
-    },
-    "./contracts/site/cms-settings": {
-      "types": "./dist/contracts/site/cms-settings.d.ts",
-      "import": "./dist/contracts/site/cms-settings.js",
-      "default": "./dist/contracts/site/cms-settings.js"
-    },
-    "./contracts/site/cms-sites": {
-      "types": "./dist/contracts/site/cms-sites.d.ts",
-      "import": "./dist/contracts/site/cms-sites.js",
-      "default": "./dist/contracts/site/cms-sites.js"
-    },
-    "./contracts/site/cms-seo": {
-      "types": "./dist/contracts/site/cms-seo.d.ts",
-      "import": "./dist/contracts/site/cms-seo.js",
-      "default": "./dist/contracts/site/cms-seo.js"
-    },
-    "./contracts/site/cms-assistant": {
-      "types": "./dist/contracts/site/cms-assistant.d.ts",
-      "import": "./dist/contracts/site/cms-assistant.js",
-      "default": "./dist/contracts/site/cms-assistant.js"
-    },
-    "./contracts/site/cms-external-mcp": {
-      "types": "./dist/contracts/site/cms-external-mcp.d.ts",
-      "import": "./dist/contracts/site/cms-external-mcp.js",
-      "default": "./dist/contracts/site/cms-external-mcp.js"
-    },
-    "./contracts/site/cms-agent-plugins": {
-      "types": "./dist/contracts/site/cms-agent-plugins.d.ts",
-      "import": "./dist/contracts/site/cms-agent-plugins.js",
-      "default": "./dist/contracts/site/cms-agent-plugins.js"
-    },
-    "./contracts/site/cms-plugins": {
-      "types": "./dist/contracts/site/cms-plugins.d.ts",
-      "import": "./dist/contracts/site/cms-plugins.js",
-      "default": "./dist/contracts/site/cms-plugins.js"
-    },
-    "./contracts/site/cms-trash": {
-      "types": "./dist/contracts/site/cms-trash.d.ts",
-      "import": "./dist/contracts/site/cms-trash.js",
-      "default": "./dist/contracts/site/cms-trash.js"
-    },
-    "./contracts/site/cms-integrations": {
-      "types": "./dist/contracts/site/cms-integrations.d.ts",
-      "import": "./dist/contracts/site/cms-integrations.js",
-      "default": "./dist/contracts/site/cms-integrations.js"
-    },
-    "./contracts/site/cms-recovery": {
-      "types": "./dist/contracts/site/cms-recovery.d.ts",
-      "import": "./dist/contracts/site/cms-recovery.js",
-      "default": "./dist/contracts/site/cms-recovery.js"
-    },
-    "./contracts/site/oauth-callback-page": {
-      "types": "./dist/contracts/site/oauth-callback-page.d.ts",
-      "import": "./dist/contracts/site/oauth-callback-page.js",
-      "default": "./dist/contracts/site/oauth-callback-page.js"
-    },
-    "./contracts/site/installed-skill": {
-      "types": "./dist/contracts/site/installed-skill.d.ts",
-      "import": "./dist/contracts/site/installed-skill.js",
-      "default": "./dist/contracts/site/installed-skill.js"
-    },
-    "./contracts/site/skill-install": {
-      "types": "./dist/contracts/site/skill-install.d.ts",
-      "import": "./dist/contracts/site/skill-install.js",
-      "default": "./dist/contracts/site/skill-install.js"
-    },
-    "./contracts/site/human-confirm": {
-      "types": "./dist/contracts/site/human-confirm.d.ts",
-      "import": "./dist/contracts/site/human-confirm.js",
-      "default": "./dist/contracts/site/human-confirm.js"
-    },
-    "./tool-metadata/skills": {
-      "types": "./dist/tool-metadata/skills.d.ts",
-      "import": "./dist/tool-metadata/skills.js",
-      "default": "./dist/tool-metadata/skills.js"
-    },
-    "./contracts/site/contracts-resources": {
-      "types": "./dist/contracts/site/contracts-resources.d.ts",
-      "import": "./dist/contracts/site/contracts-resources.js",
-      "default": "./dist/contracts/site/contracts-resources.js"
-    },
-    "./contracts/site/agentic-dom": {
-      "types": "./dist/contracts/site/agentic-dom.d.ts",
-      "import": "./dist/contracts/site/agentic-dom.js",
-      "default": "./dist/contracts/site/agentic-dom.js"
-    },
-    "./contracts/site/api-security-api-types": {
-      "types": "./dist/contracts/site/api-security-api-types.d.ts",
-      "import": "./dist/contracts/site/api-security-api-types.js",
-      "default": "./dist/contracts/site/api-security-api-types.js"
-    },
-    "./contracts/site/site-assistant-visitor-tools-management": {
-      "types": "./dist/contracts/site/site-assistant-visitor-tools-management.d.ts",
-      "import": "./dist/contracts/site/site-assistant-visitor-tools-management.js",
-      "default": "./dist/contracts/site/site-assistant-visitor-tools-management.js"
-    },
-    "./contracts/site/gated-mutations-ports": {
-      "types": "./dist/contracts/site/gated-mutations-ports.d.ts",
-      "import": "./dist/contracts/site/gated-mutations-ports.js",
-      "default": "./dist/contracts/site/gated-mutations-ports.js"
-    },
-    "./contracts/site/legacy-owner-store": {
-      "types": "./dist/contracts/site/legacy-owner-store.d.ts",
-      "import": "./dist/contracts/site/legacy-owner-store.js",
-      "default": "./dist/contracts/site/legacy-owner-store.js"
-    },
-    "./contracts/site/composition-provider-config-source": {
-      "types": "./dist/contracts/site/composition-provider-config-source.d.ts",
-      "import": "./dist/contracts/site/composition-provider-config-source.js",
-      "default": "./dist/contracts/site/composition-provider-config-source.js"
-    },
-    "./contracts/site/seo-content-analysis": {
-      "types": "./dist/contracts/site/seo-content-analysis.d.ts",
-      "import": "./dist/contracts/site/seo-content-analysis.js",
-      "default": "./dist/contracts/site/seo-content-analysis.js"
-    },
-    "./contracts/site/admin-surfaces-connections": {
-      "types": "./dist/contracts/site/admin-surfaces-connections.d.ts",
-      "import": "./dist/contracts/site/admin-surfaces-connections.js",
-      "default": "./dist/contracts/site/admin-surfaces-connections.js"
-    },
-    "./contracts/site/api-connections-hosted-mcp": {
-      "types": "./dist/contracts/site/api-connections-hosted-mcp.d.ts",
-      "import": "./dist/contracts/site/api-connections-hosted-mcp.js",
-      "default": "./dist/contracts/site/api-connections-hosted-mcp.js"
-    },
-    "./contracts/site/media-providers-catalog": {
-      "types": "./dist/contracts/site/media-providers-catalog.d.ts",
-      "import": "./dist/contracts/site/media-providers-catalog.js",
-      "default": "./dist/contracts/site/media-providers-catalog.js"
-    },
-    "./contracts/site/media-provider-contribution": {
-      "types": "./dist/contracts/site/media-provider-contribution.d.ts",
-      "import": "./dist/contracts/site/media-provider-contribution.js",
-      "default": "./dist/contracts/site/media-provider-contribution.js"
-    },
-    "./contracts/site/core-custom-credential-categories": {
-      "types": "./dist/contracts/site/core-custom-credential-categories.d.ts",
-      "import": "./dist/contracts/site/core-custom-credential-categories.js",
-      "default": "./dist/contracts/site/core-custom-credential-categories.js"
-    },
-    "./contracts/site/packaging-electron": {
-      "types": "./dist/contracts/site/packaging-electron.d.ts",
-      "import": "./dist/contracts/site/packaging-electron.js",
-      "default": "./dist/contracts/site/packaging-electron.js"
-    },
-    "./contracts/site/platform-process": {
-      "types": "./dist/contracts/site/platform-process.d.ts",
-      "import": "./dist/contracts/site/platform-process.js",
-      "default": "./dist/contracts/site/platform-process.js"
-    },
-    "./contracts/site/fs-durable-json": {
-      "types": "./dist/contracts/site/fs-durable-json.d.ts",
-      "import": "./dist/contracts/site/fs-durable-json.js",
-      "default": "./dist/contracts/site/fs-durable-json.js"
-    },
-    "./contracts/site/diagnostics-domain-dns": {
-      "types": "./dist/contracts/site/diagnostics-domain-dns.d.ts",
-      "import": "./dist/contracts/site/diagnostics-domain-dns.js",
-      "default": "./dist/contracts/site/diagnostics-domain-dns.js"
-    },
-    "./contracts/site/web-evidence-playwright": {
-      "types": "./dist/contracts/site/web-evidence-playwright.d.ts",
-      "import": "./dist/contracts/site/web-evidence-playwright.js",
-      "default": "./dist/contracts/site/web-evidence-playwright.js"
-    },
-    "./contracts/site/web-evidence-capture-budget": {
-      "types": "./dist/contracts/site/web-evidence-capture-budget.d.ts",
-      "import": "./dist/contracts/site/web-evidence-capture-budget.js",
-      "default": "./dist/contracts/site/web-evidence-capture-budget.js"
-    },
-    "./contracts/site/commerce": {
-      "types": "./dist/contracts/site/commerce.d.ts",
-      "import": "./dist/contracts/site/commerce.js",
-      "default": "./dist/contracts/site/commerce.js"
-    },
-    "./contracts/site/skills-install": {
-      "types": "./dist/contracts/site/skills-install.d.ts",
-      "import": "./dist/contracts/site/skills-install.js",
-      "default": "./dist/contracts/site/skills-install.js"
-    },
-    "./contracts/headless/chart-providers": {
-      "types": "./dist/contracts/headless/chart-providers.d.ts",
-      "import": "./dist/contracts/headless/chart-providers.js",
-      "default": "./dist/contracts/headless/chart-providers.js"
-    },
-    "./contracts/headless/chat-attachment": {
-      "types": "./dist/contracts/headless/chat-attachment.d.ts",
-      "import": "./dist/contracts/headless/chat-attachment.js",
-      "default": "./dist/contracts/headless/chat-attachment.js"
-    },
-    "./contracts/headless/contracts": {
-      "types": "./dist/contracts/headless/contracts.d.ts",
-      "import": "./dist/contracts/headless/contracts.js",
-      "default": "./dist/contracts/headless/contracts.js"
-    },
-    "./contracts/headless/member-login": {
-      "types": "./dist/contracts/headless/member-login.d.ts",
-      "import": "./dist/contracts/headless/member-login.js",
-      "default": "./dist/contracts/headless/member-login.js"
-    },
-    "./tool-metadata/members": {
-      "types": "./dist/tool-metadata/members.d.ts",
-      "import": "./dist/tool-metadata/members.js",
-      "default": "./dist/tool-metadata/members.js"
-    },
-    "./tool-metadata/newsletter": {
-      "types": "./dist/tool-metadata/newsletter.d.ts",
-      "import": "./dist/tool-metadata/newsletter.js",
-      "default": "./dist/tool-metadata/newsletter.js"
-    },
-    "./tool-metadata/server-logs": {
-      "types": "./dist/tool-metadata/server-logs.d.ts",
-      "import": "./dist/tool-metadata/server-logs.js",
-      "default": "./dist/tool-metadata/server-logs.js"
-    },
-    "./contracts/agents/inventory": {
-      "types": "./dist/contracts/agents/inventory.d.ts",
-      "import": "./dist/contracts/agents/inventory.js",
-      "default": "./dist/contracts/agents/inventory.js"
-    },
-    "./contracts/agents/reply-length": {
-      "types": "./dist/contracts/agents/reply-length.d.ts",
-      "import": "./dist/contracts/agents/reply-length.js",
-      "default": "./dist/contracts/agents/reply-length.js"
-    },
-    "./contracts/agents/proxy-provider": {
-      "types": "./dist/contracts/agents/proxy-provider.d.ts",
-      "import": "./dist/contracts/agents/proxy-provider.js",
-      "default": "./dist/contracts/agents/proxy-provider.js"
-    },
-    "./contracts/agents/proxy-provider-kit": {
-      "types": "./dist/contracts/agents/proxy-provider-kit.d.ts",
-      "import": "./dist/contracts/agents/proxy-provider-kit.js",
-      "default": "./dist/contracts/agents/proxy-provider-kit.js"
-    },
-    "./net/public-dns-vocabulary": {
-      "types": "./dist/net/public-dns-vocabulary.d.ts",
-      "import": "./dist/net/public-dns-vocabulary.js",
-      "default": "./dist/net/public-dns-vocabulary.js"
-    },
-    "./contracts/site/export-run": {
-      "types": "./dist/contracts/site/export-run.d.ts",
-      "import": "./dist/contracts/site/export-run.js",
-      "default": "./dist/contracts/site/export-run.js"
-    },
-    "./tool-metadata/deploy-ops": {
-      "types": "./dist/tool-metadata/deploy-ops.d.ts",
-      "import": "./dist/tool-metadata/deploy-ops.js",
-      "default": "./dist/tool-metadata/deploy-ops.js"
-    },
-    "./tool-metadata/deployments": {
-      "types": "./dist/tool-metadata/deployments.d.ts",
-      "import": "./dist/tool-metadata/deployments.js",
-      "default": "./dist/tool-metadata/deployments.js"
-    },
-    "./tool-metadata/domain-dns": {
-      "types": "./dist/tool-metadata/domain-dns.d.ts",
-      "import": "./dist/tool-metadata/domain-dns.js",
-      "default": "./dist/tool-metadata/domain-dns.js"
-    },
-    "./tool-metadata/site-backup": {
-      "types": "./dist/tool-metadata/site-backup.d.ts",
-      "import": "./dist/tool-metadata/site-backup.js",
-      "default": "./dist/tool-metadata/site-backup.js"
-    },
-    "./tool-metadata/source-control": {
-      "types": "./dist/tool-metadata/source-control.d.ts",
-      "import": "./dist/tool-metadata/source-control.js",
-      "default": "./dist/tool-metadata/source-control.js"
-    },
-    "./contracts/site/cms-workspace": {
-      "types": "./dist/contracts/site/cms-workspace.d.ts",
-      "import": "./dist/contracts/site/cms-workspace.js",
-      "default": "./dist/contracts/site/cms-workspace.js"
-    },
-    "./contracts/site/admin-sites": {
-      "types": "./dist/contracts/site/admin-sites.d.ts",
-      "import": "./dist/contracts/site/admin-sites.js",
-      "default": "./dist/contracts/site/admin-sites.js"
-    },
-    "./contracts/site/web-screenshot": {
-      "types": "./dist/contracts/site/web-screenshot.d.ts",
-      "import": "./dist/contracts/site/web-screenshot.js",
-      "default": "./dist/contracts/site/web-screenshot.js"
-    },
-    "./tool-metadata/workspace": {
-      "types": "./dist/tool-metadata/workspace.d.ts",
-      "import": "./dist/tool-metadata/workspace.js",
-      "default": "./dist/tool-metadata/workspace.js"
-    },
-    "./contracts/execution": {
-      "types": "./dist/contracts/execution.d.ts",
-      "import": "./dist/contracts/execution.js",
-      "default": "./dist/contracts/execution.js"
-    },
-    "./contracts/site/comments-providers": {
-      "types": "./dist/contracts/site/comments-providers.d.ts",
-      "import": "./dist/contracts/site/comments-providers.js",
-      "default": "./dist/contracts/site/comments-providers.js"
-    },
-    "./contracts/site/publish-ports": {
-      "types": "./dist/contracts/site/publish-ports.d.ts",
-      "import": "./dist/contracts/site/publish-ports.js",
-      "default": "./dist/contracts/site/publish-ports.js"
-    },
-    "./contracts/site/cms-admin-media": {
-      "types": "./dist/contracts/site/cms-admin-media.d.ts",
-      "import": "./dist/contracts/site/cms-admin-media.js",
-      "default": "./dist/contracts/site/cms-admin-media.js"
-    },
-    "./contracts/site/page-html-store": {
-      "types": "./dist/contracts/site/page-html-store.d.ts",
-      "import": "./dist/contracts/site/page-html-store.js",
-      "default": "./dist/contracts/site/page-html-store.js"
-    },
-    "./contracts/site/post-kind": {
-      "types": "./dist/contracts/site/post-kind.d.ts",
-      "import": "./dist/contracts/site/post-kind.js",
-      "default": "./dist/contracts/site/post-kind.js"
-    },
-    "./scheduled-publish": {
-      "types": "./dist/scheduled-publish.d.ts",
-      "import": "./dist/scheduled-publish.js",
-      "default": "./dist/scheduled-publish.js"
-    },
-    "./tool-metadata/post": {
-      "types": "./dist/tool-metadata/post.d.ts",
-      "import": "./dist/tool-metadata/post.js",
-      "default": "./dist/tool-metadata/post.js"
-    },
-    "./tool-metadata/image-transform": {
-      "types": "./dist/tool-metadata/image-transform.d.ts",
-      "import": "./dist/tool-metadata/image-transform.js",
-      "default": "./dist/tool-metadata/image-transform.js"
-    },
-    "./contracts/site/database-introspection": {
-      "types": "./dist/contracts/site/database-introspection.d.ts",
-      "import": "./dist/contracts/site/database-introspection.js",
-      "default": "./dist/contracts/site/database-introspection.js"
-    },
-    "./contracts/site/external-mcp-tool-ports": {
-      "types": "./dist/contracts/site/external-mcp-tool-ports.d.ts",
-      "import": "./dist/contracts/site/external-mcp-tool-ports.js",
-      "default": "./dist/contracts/site/external-mcp-tool-ports.js"
-    },
-    "./contracts/site/deployment-admin": {
-      "types": "./dist/contracts/site/deployment-admin.d.ts",
-      "import": "./dist/contracts/site/deployment-admin.js",
-      "default": "./dist/contracts/site/deployment-admin.js"
-    },
-    "./contracts/site/content-editor-ports": {
-      "types": "./dist/contracts/site/content-editor-ports.d.ts",
-      "import": "./dist/contracts/site/content-editor-ports.js",
-      "default": "./dist/contracts/site/content-editor-ports.js"
-    },
-    "./contracts/site/media-tool-ports": {
-      "types": "./dist/contracts/site/media-tool-ports.d.ts",
-      "import": "./dist/contracts/site/media-tool-ports.js",
-      "default": "./dist/contracts/site/media-tool-ports.js"
-    },
-    "./contracts/site/asset-transfer-tool-ports": {
-      "types": "./dist/contracts/site/asset-transfer-tool-ports.d.ts",
-      "import": "./dist/contracts/site/asset-transfer-tool-ports.js",
-      "default": "./dist/contracts/site/asset-transfer-tool-ports.js"
-    },
-    "./contracts/site/html-region-ports": {
-      "types": "./dist/contracts/site/html-region-ports.d.ts",
-      "import": "./dist/contracts/site/html-region-ports.js",
-      "default": "./dist/contracts/site/html-region-ports.js"
-    },
-    "./contracts/headless/plugin-install-source": {
-      "types": "./dist/contracts/headless/plugin-install-source.d.ts",
-      "import": "./dist/contracts/headless/plugin-install-source.js",
-      "default": "./dist/contracts/headless/plugin-install-source.js"
-    },
-    "./contracts/site/source-control-credentials": {
-      "types": "./dist/contracts/site/source-control-credentials.d.ts",
-      "import": "./dist/contracts/site/source-control-credentials.js",
-      "default": "./dist/contracts/site/source-control-credentials.js"
-    },
-    "./contracts/site/vendor-credentials": {
-      "types": "./dist/contracts/site/vendor-credentials.d.ts",
-      "import": "./dist/contracts/site/vendor-credentials.js",
-      "default": "./dist/contracts/site/vendor-credentials.js"
-    },
-    "./contracts/site/credential-project-half": {
-      "types": "./dist/contracts/site/credential-project-half.d.ts",
-      "import": "./dist/contracts/site/credential-project-half.js",
-      "default": "./dist/contracts/site/credential-project-half.js"
-    },
-    "./contracts/site/post-revision-lock": {
-      "types": "./dist/contracts/site/post-revision-lock.d.ts",
-      "import": "./dist/contracts/site/post-revision-lock.js",
-      "default": "./dist/contracts/site/post-revision-lock.js"
-    },
-    "./tool-metadata/media-video-conversion": {
-      "types": "./dist/tool-metadata/media-video-conversion.d.ts",
-      "import": "./dist/tool-metadata/media-video-conversion.js",
-      "default": "./dist/tool-metadata/media-video-conversion.js"
-    },
-    "./tool-metadata/routines": {
-      "types": "./dist/tool-metadata/routines.d.ts",
-      "import": "./dist/tool-metadata/routines.js",
-      "default": "./dist/tool-metadata/routines.js"
-    },
-    "./contracts/site/site-serving-gate": {
-      "types": "./dist/contracts/site/site-serving-gate.d.ts",
-      "import": "./dist/contracts/site/site-serving-gate.js",
-      "default": "./dist/contracts/site/site-serving-gate.js"
-    },
-    "./tool-input-errors": {
-      "types": "./dist/tool-input-errors.d.ts",
-      "import": "./dist/tool-input-errors.js",
-      "default": "./dist/tool-input-errors.js"
-    },
-    "./tool-permissions": {
-      "types": "./dist/tool-permissions.d.ts",
-      "import": "./dist/tool-permissions.js",
-      "default": "./dist/tool-permissions.js"
-    },
-    "./registration-kit": {
-      "types": "./dist/registration-kit.d.ts",
-      "import": "./dist/registration-kit.js",
-      "default": "./dist/registration-kit.js"
-    },
-    "./host-read-vocabulary": {
-      "types": "./dist/host-read-vocabulary.d.ts",
-      "import": "./dist/host-read-vocabulary.js",
-      "default": "./dist/host-read-vocabulary.js"
-    },
-    "./redaction": {
-      "types": "./dist/redaction.d.ts",
-      "import": "./dist/redaction.js",
-      "default": "./dist/redaction.js"
-    },
-    "./origin-validation": {
-      "types": "./dist/origin-validation.d.ts",
-      "import": "./dist/origin-validation.js",
-      "default": "./dist/origin-validation.js"
-    },
-    "./tool-exposure": {
-      "types": "./dist/tool-exposure.d.ts",
-      "import": "./dist/tool-exposure.js",
-      "default": "./dist/tool-exposure.js"
-    },
-    "./tool-description": {
-      "types": "./dist/tool-description.d.ts",
-      "import": "./dist/tool-description.js",
-      "default": "./dist/tool-description.js"
-    },
-    "./tool-arguments": {
-      "types": "./dist/tool-arguments.d.ts",
-      "import": "./dist/tool-arguments.js",
-      "default": "./dist/tool-arguments.js"
-    },
-    "./contracts/env": {
-      "types": "./dist/contracts/env.d.ts",
-      "import": "./dist/contracts/env.js",
-      "default": "./dist/contracts/env.js"
-    },
-    "./env/parse-env": {
-      "types": "./dist/env/parse-env.d.ts",
-      "import": "./dist/env/parse-env.js",
-      "default": "./dist/env/parse-env.js"
-    },
-    "./env/format-env-issue": {
-      "types": "./dist/env/format-env-issue.d.ts",
-      "import": "./dist/env/format-env-issue.js",
-      "default": "./dist/env/format-env-issue.js"
-    },
-    "./env/describe-env-for-diagnostics": {
-      "types": "./dist/env/describe-env-for-diagnostics.d.ts",
-      "import": "./dist/env/describe-env-for-diagnostics.js",
-      "default": "./dist/env/describe-env-for-diagnostics.js"
-    },
-    "./testing/command-journal": {
-      "types": "./dist/testing/command-journal.d.ts",
-      "import": "./dist/testing/command-journal.js",
-      "default": "./dist/testing/command-journal.js"
+    "./contracts/server/*": {
+      "types": "./dist/contracts/server/*/index.d.ts",
+      "import": "./dist/contracts/server/*/index.js",
+      "default": "./dist/contracts/server/*/index.js"
     },
     "./contracts/server/conformance": {
       "types": "./dist/contracts/server/conformance.d.ts",
       "import": "./dist/contracts/server/conformance.js",
       "default": "./dist/contracts/server/conformance.js"
     },
-    "./errors/approved-cause": {
-      "types": "./dist/errors/approved-cause.d.ts",
-      "import": "./dist/errors/approved-cause.js",
-      "default": "./dist/errors/approved-cause.js"
+    "./contracts/server/security-headers": {
+      "types": "./dist/contracts/server/security-headers.d.ts",
+      "import": "./dist/contracts/server/security-headers.js",
+      "default": "./dist/contracts/server/security-headers.js"
+    },
+    "./contracts/server/testing": {
+      "types": "./dist/contracts/server/testing.d.ts",
+      "import": "./dist/contracts/server/testing.js",
+      "default": "./dist/contracts/server/testing.js"
+    },
+    "./contracts/site/__tests__/*": null,
+    "./contracts/storage/*": null,
+    "./contracts/telemetry-attributes": null,
+    "./contracts/vault/*": null,
+    "./contribution-registry": {
+      "types": "./dist/contribution-registry.d.ts",
+      "import": "./dist/contribution-registry.js",
+      "default": "./dist/contribution-registry.js"
+    },
+    "./env/describe-env-for-diagnostics": {
+      "types": "./dist/env/describe-env-for-diagnostics.d.ts",
+      "import": "./dist/env/describe-env-for-diagnostics.js",
+      "default": "./dist/env/describe-env-for-diagnostics.js"
+    },
+    "./env/format-env-issue": {
+      "types": "./dist/env/format-env-issue.d.ts",
+      "import": "./dist/env/format-env-issue.js",
+      "default": "./dist/env/format-env-issue.js"
+    },
+    "./env/parse-env": {
+      "types": "./dist/env/parse-env.d.ts",
+      "import": "./dist/env/parse-env.js",
+      "default": "./dist/env/parse-env.js"
+    },
+    "./errors/*": {
+      "types": "./dist/errors/*.d.ts",
+      "import": "./dist/errors/*.js",
+      "default": "./dist/errors/*.js"
+    },
+    "./errors/__tests__/*": null,
+    "./errors/code-locations": null,
+    "./errors/error-evidence": null,
+    "./errors/error-group": null,
+    "./errors/group": {
+      "types": "./dist/errors/error-group.d.ts",
+      "import": "./dist/errors/error-group.js",
+      "default": "./dist/errors/error-group.js"
+    },
+    "./errors/incident-text": null,
+    "./extension-capability-vocabulary": {
+      "types": "./dist/extension-capability-vocabulary.d.ts",
+      "import": "./dist/extension-capability-vocabulary.js",
+      "default": "./dist/extension-capability-vocabulary.js"
+    },
+    "./filesystem": {
+      "types": "./dist/filesystem.d.ts",
+      "import": "./dist/filesystem.js",
+      "default": "./dist/filesystem.js"
+    },
+    "./gated-mutations": {
+      "types": "./dist/gated-mutations.d.ts",
+      "import": "./dist/gated-mutations.js",
+      "default": "./dist/gated-mutations.js"
+    },
+    "./goals": {
+      "types": "./dist/goals.d.ts",
+      "import": "./dist/goals.js",
+      "default": "./dist/goals.js"
+    },
+    "./host-read-vocabulary": {
+      "types": "./dist/host-read-vocabulary.d.ts",
+      "import": "./dist/host-read-vocabulary.js",
+      "default": "./dist/host-read-vocabulary.js"
+    },
+    "./keyset-cursor": {
+      "types": "./dist/keyset-cursor.d.ts",
+      "import": "./dist/keyset-cursor.js",
+      "default": "./dist/keyset-cursor.js"
+    },
+    "./list-page": {
+      "types": "./dist/list-page.d.ts",
+      "import": "./dist/list-page.js",
+      "default": "./dist/list-page.js"
+    },
+    "./model-facing-tool-errors": {
+      "types": "./dist/model-facing-tool-errors.d.ts",
+      "import": "./dist/model-facing-tool-errors.js",
+      "default": "./dist/model-facing-tool-errors.js"
+    },
+    "./naming": {
+      "types": "./dist/naming.d.ts",
+      "import": "./dist/naming.js",
+      "default": "./dist/naming.js"
+    },
+    "./native-approval-memory": {
+      "types": "./dist/native-approval-memory.d.ts",
+      "import": "./dist/native-approval-memory.js",
+      "default": "./dist/native-approval-memory.js"
+    },
+    "./net/public-dns-vocabulary": {
+      "types": "./dist/net/public-dns-vocabulary.d.ts",
+      "import": "./dist/net/public-dns-vocabulary.js",
+      "default": "./dist/net/public-dns-vocabulary.js"
+    },
+    "./object-store": {
+      "types": "./dist/object-store.d.ts",
+      "import": "./dist/object-store.js",
+      "default": "./dist/object-store.js"
+    },
+    "./operator-locale": {
+      "types": "./dist/operator-locale.d.ts",
+      "import": "./dist/operator-locale.js",
+      "default": "./dist/operator-locale.js"
+    },
+    "./optimistic-concurrency": {
+      "types": "./dist/optimistic-concurrency.d.ts",
+      "import": "./dist/optimistic-concurrency.js",
+      "default": "./dist/optimistic-concurrency.js"
+    },
+    "./optional-peer": {
+      "types": "./dist/optional-peer.d.ts",
+      "import": "./dist/optional-peer.js",
+      "default": "./dist/optional-peer.js"
+    },
+    "./origin-validation": {
+      "types": "./dist/origin-validation.d.ts",
+      "import": "./dist/origin-validation.js",
+      "default": "./dist/origin-validation.js"
+    },
+    "./package.json": "./package.json",
+    "./plugin-directory": {
+      "types": "./plugin-directory.d.ts",
+      "import": "./plugin-directory.js",
+      "default": "./plugin-directory.js"
+    },
+    "./primitives/errors": {
+      "types": "./dist/primitives/errors.d.ts",
+      "import": "./dist/primitives/errors.js",
+      "default": "./dist/primitives/errors.js"
+    },
+    "./primitives/logger": {
+      "types": "./dist/primitives/logger.d.ts",
+      "import": "./dist/primitives/logger.js",
+      "default": "./dist/primitives/logger.js"
+    },
+    "./primitives/trim-chars": {
+      "types": "./dist/primitives/trim-chars.d.ts",
+      "import": "./dist/primitives/trim-chars.js",
+      "default": "./dist/primitives/trim-chars.js"
+    },
+    "./provider-entry": {
+      "types": "./dist/provider-entry.d.ts",
+      "import": "./dist/provider-entry.js",
+      "default": "./dist/provider-entry.js"
+    },
+    "./provider-entry/testkit": {
+      "types": "./dist/provider-entry/testkit.d.ts",
+      "import": "./dist/provider-entry/testkit.js",
+      "default": "./dist/provider-entry/testkit.js"
+    },
+    "./provider-registry": {
+      "types": "./dist/provider-registry.d.ts",
+      "import": "./dist/provider-registry.js",
+      "default": "./dist/provider-registry.js"
+    },
+    "./records": {
+      "types": "./dist/records.d.ts",
+      "import": "./dist/records.js",
+      "default": "./dist/records.js"
+    },
+    "./recoverable-lazy": {
+      "types": "./dist/recoverable-lazy.d.ts",
+      "import": "./dist/recoverable-lazy.js",
+      "default": "./dist/recoverable-lazy.js"
+    },
+    "./redaction": {
+      "types": "./dist/redaction.d.ts",
+      "import": "./dist/redaction.js",
+      "default": "./dist/redaction.js"
+    },
+    "./registration-kit": {
+      "types": "./dist/registration-kit.d.ts",
+      "import": "./dist/registration-kit.js",
+      "default": "./dist/registration-kit.js"
+    },
+    "./scheduled-publish": {
+      "types": "./dist/scheduled-publish.d.ts",
+      "import": "./dist/scheduled-publish.js",
+      "default": "./dist/scheduled-publish.js"
+    },
+    "./settings/browser-settings": {
+      "types": "./dist/settings/browser-settings.d.ts",
+      "import": "./dist/settings/browser-settings.js",
+      "default": "./dist/settings/browser-settings.js"
+    },
+    "./settings/dictionaries": {
+      "types": "./dist/settings/dictionaries/load.d.ts",
+      "import": "./dist/settings/dictionaries/load.js",
+      "default": "./dist/settings/dictionaries/load.js"
+    },
+    "./settings/sqlite": {
+      "types": "./dist/settings/sqlite.d.ts",
+      "import": "./dist/settings/sqlite.js",
+      "default": "./dist/settings/sqlite.js"
+    },
+    "./stale-chunk": {
+      "types": "./dist/stale-chunk.d.ts",
+      "import": "./dist/stale-chunk.js",
+      "default": "./dist/stale-chunk.js"
+    },
+    "./testing/command-journal": {
+      "types": "./dist/testing/command-journal.d.ts",
+      "import": "./dist/testing/command-journal.js",
+      "default": "./dist/testing/command-journal.js"
+    },
+    "./text/escape": {
+      "types": "./dist/text/escape.d.ts",
+      "import": "./dist/text/escape.js",
+      "default": "./dist/text/escape.js"
+    },
+    "./text/line-tail": {
+      "types": "./dist/text/line-tail.d.ts",
+      "import": "./dist/text/line-tail.js",
+      "default": "./dist/text/line-tail.js"
+    },
+    "./tool-access-change": {
+      "types": "./dist/tool-access-change.d.ts",
+      "import": "./dist/tool-access-change.js",
+      "default": "./dist/tool-access-change.js"
+    },
+    "./tool-arguments": {
+      "types": "./dist/tool-arguments.d.ts",
+      "import": "./dist/tool-arguments.js",
+      "default": "./dist/tool-arguments.js"
+    },
+    "./tool-call-text": {
+      "types": "./dist/tool-call-text.d.ts",
+      "import": "./dist/tool-call-text.js",
+      "default": "./dist/tool-call-text.js"
+    },
+    "./tool-catalog-memory": {
+      "types": "./dist/tool-catalog-memory.d.ts",
+      "import": "./dist/tool-catalog-memory.js",
+      "default": "./dist/tool-catalog-memory.js"
+    },
+    "./tool-command-validation": {
+      "types": "./dist/tool-command-validation.d.ts",
+      "import": "./dist/tool-command-validation.js",
+      "default": "./dist/tool-command-validation.js"
+    },
+    "./tool-description": {
+      "types": "./dist/tool-description.d.ts",
+      "import": "./dist/tool-description.js",
+      "default": "./dist/tool-description.js"
+    },
+    "./tool-exposure": {
+      "types": "./dist/tool-exposure.d.ts",
+      "import": "./dist/tool-exposure.js",
+      "default": "./dist/tool-exposure.js"
+    },
+    "./tool-input-errors": {
+      "types": "./dist/tool-input-errors.d.ts",
+      "import": "./dist/tool-input-errors.js",
+      "default": "./dist/tool-input-errors.js"
+    },
+    "./tool-input-repairs": {
+      "types": "./dist/tool-input-repairs.d.ts",
+      "import": "./dist/tool-input-repairs.js",
+      "default": "./dist/tool-input-repairs.js"
+    },
+    "./tool-metadata/*": {
+      "types": "./dist/tool-metadata/*.d.ts",
+      "import": "./dist/tool-metadata/*.js",
+      "default": "./dist/tool-metadata/*.js"
+    },
+    "./tool-metadata/__tests__/*": null,
+    "./tool-permissions": {
+      "types": "./dist/tool-permissions.d.ts",
+      "import": "./dist/tool-permissions.js",
+      "default": "./dist/tool-permissions.js"
+    },
+    "./tool-search-ranker": {
+      "types": "./dist/tool-search-ranker.d.ts",
+      "import": "./dist/tool-search-ranker.js",
+      "default": "./dist/tool-search-ranker.js"
     }
   },
   "files": [

@@ -1,6 +1,0 @@
-{
-  "./agent-plugins": {"types":"./dist/agent-plugins.d.ts","import":"./dist/agent-plugins.js","default":"./dist/agent-plugins.js"},
-  "./fs": {"types":"./dist/fs.d.ts","import":"./dist/fs.js","default":"./dist/fs.js"},
-  "./process": {"types":"./dist/process.d.ts","import":"./dist/process.js","default":"./dist/process.js"},
-  "./revisions": {"types":"./dist/revisions.d.ts","import":"./dist/revisions.js","default":"./dist/revisions.js"}
-}

@@ -1,7 +1,0 @@
-{
-  ".": {"types":"./dist/index.d.ts","import":"./dist/index.js","default":"./dist/index.js"},
-  "./callback-page": {"types":"./dist/callback-page.d.ts","import":"./dist/callback-page.js","default":"./dist/callback-page.js"},
-  "./discovery-policy": {"types":"./dist/discovery-policy.d.ts","import":"./dist/discovery-policy.js","default":"./dist/discovery-policy.js"},
-  "./dns-pinned-transport": {"types":"./dist/dns-pinned-transport.d.ts","import":"./dist/dns-pinned-transport.js","default":"./dist/dns-pinned-transport.js"},
-  "./testing": {"types":"./dist/testing/index.d.ts","import":"./dist/testing/index.js","default":"./dist/testing/index.js"}
-}

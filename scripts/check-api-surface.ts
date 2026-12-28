@@ -13,6 +13,7 @@ import {
   baselineFileName, buildPackageSurface, coveredByChangeset, diffSurface, isBreaking,
   type PackageSurface,
 } from "./lib/api-surface.js";
+import { expandManifest } from "./lib/exports-map.mjs";
 import { duplicateManifestExportKeys } from "./lib/package-sources.js";
 
 const root = join(import.meta.dirname, "..");
@@ -40,7 +41,7 @@ for (const dir of readdirSync(join(root, "packages")).sort()) {
   }
   const json = JSON.parse(source);
   if (json.private || !json.exports) continue;
-  const cur = buildPackageSurface({ pkgDir, exportsField: json.exports });
+  const cur = buildPackageSurface({ pkgDir, exportsField: expandManifest(json, pkgDir).exports });
   pkgCount++; entryCount += Object.keys(cur).length;
   symCount += Object.values(cur).reduce((n, e) => n + Object.keys(e.symbols).length, 0);
   const file = join(baseDir, baselineFileName({ pkgName: json.name }));

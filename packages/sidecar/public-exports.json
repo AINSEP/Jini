@@ -1,9 +1,0 @@
-{
-  ".": {"types":"./dist/index.d.ts","import":"./dist/index.js","default":"./dist/index.js"},
-  "./daemon-connection": {"types":"./dist/daemon-connection.d.ts","import":"./dist/daemon-connection.js","default":"./dist/daemon-connection.js"},
-  "./daemon-origin": {"types":"./dist/daemon-origin.d.ts","import":"./dist/daemon-origin.js","default":"./dist/daemon-origin.js"},
-  "./daemon-park-recovery": {"types":"./dist/daemon-park-recovery.d.ts","import":"./dist/daemon-park-recovery.js","default":"./dist/daemon-park-recovery.js"},
-  "./respawn-policy": {"types":"./dist/supervision/respawn-policy.d.ts","import":"./dist/supervision/respawn-policy.js","default":"./dist/supervision/respawn-policy.js"},
-  "./supervisor": {"types":"./dist/supervision/supervisor.d.ts","import":"./dist/supervision/supervisor.js","default":"./dist/supervision/supervisor.js"},
-  "./supervisor/node": {"types":"./dist/supervision/supervisor-node.d.ts","import":"./dist/supervision/supervisor-node.js","default":"./dist/supervision/supervisor-node.js"}
-}

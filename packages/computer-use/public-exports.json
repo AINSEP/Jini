@@ -1,6 +1,0 @@
-{
-  ".": {"types":"./dist/index.d.ts","import":"./dist/index.js","default":"./dist/index.js"},
-  "./cua": {"types":"./dist/cua/index.d.ts","import":"./dist/cua/index.js","default":"./dist/cua/index.js"},
-  "./sqlite": {"types":"./dist/sqlite/index.d.ts","import":"./dist/sqlite/index.js","default":"./dist/sqlite/index.js"},
-  "./testing": {"types":"./dist/testing/index.d.ts","import":"./dist/testing/index.js","default":"./dist/testing/index.js"}
-}

@@ -267,3 +267,9 @@ authorization and its opt-in React entry composes UI translation. Its canonical 
 Subpath isolation still enforces each entry's source and installation boundaries.
 
 [Canvas](canvas/README.md) owns headless design commands, checkpoints and A2UI page documents, plus opt-in boards, sketch, annotation, interactive HTML editing, capture and page rendering. The root and `./views/core` load no browser or SQL dependencies.
+
+## Large `exports` maps
+
+Node re-reads a package's `exports` map while resolving, so large maps slow every host down. A package with a `public-exports.json` publishes a generated map of `./dir/*` patterns, and that file lists exactly what the map resolves. `pnpm guard` compares the two.
+
+To change its public surface, add an explicit key to `exports` (or a `null` key to keep a module private under a pattern), run `pnpm exports:update`, and review the diff of `public-exports.json`.
