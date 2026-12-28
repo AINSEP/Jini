@@ -1,9 +1,10 @@
 import { applyAssistantApprovalCopy, createApprovalHandler, createBatchApprovalHandler, declinedConfirmationResult, type ApprovalSteps, type HumanConfirmer, type RememberedApprovalPort, type ToolHandler } from '@jini-ai/core';
-import { ToolInputError, type AccessApprovalDescription, type ApprovalReceipt, type SurfaceExchange, type SurfaceEmitter, type SurfaceMessage, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
+import { ToolInputError, type AccessApprovalDescription, type ApprovalCardReceipt, type ApprovalReceipt, type SurfaceExchange, type SurfaceEmitter, type SurfaceMessage, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 import type { RunApprovalEvidence } from '@jini-ai/protocol';
+import { MCP_UI_ACTION_PLAN_META_KEY, type McpUiActionPlan } from '@jini-ai/protocol/mcp-ui';
 import { approvedWithSchedule } from "../routines/action-gate.js";
 import { recordRunApprovalEvidence, recordRunApprovalTiming } from "../run-approval-timing.js";
 import { askOnce, classifyConfirmationAnswer, type ConfirmationOutcome } from "../surface-exchanges.js";
@@ -72,17 +73,51 @@ export async function requireHumanConfirm(
 
   const closeOnAbort = () => exchange.close({});
   ctx.signal.addEventListener("abort", closeOnAbort, { once: true });
+  let card: UIResource | undefined;
+  const note = (result: HumanConfirmOutcome): HumanConfirmOutcome => {
+    ctx.noteApprovalCard?.(approvalCardReceipt({ spec, card, outcome: result }));
+    return result;
+  };
   try {
-    const answer = await askConfirmation({ ctx, surfaces, spec, exchange, render: () => render({ spec: applyAssistantApprovalCopy({ spec, input: ctx.input, assistantApproval: ctx.assistantApproval }), exchange, alternatives }) });
+    const answer = await askConfirmation({ ctx, surfaces, spec, exchange, render: () => card = render({ spec: applyAssistantApprovalCopy({ spec, input: ctx.input, assistantApproval: ctx.assistantApproval }), exchange, alternatives }) });
     const outcome = classifyConfirmationAnswer({ answer });
-    if (!outcome.confirmed || answer.status !== "received") return outcome;
+    if (!outcome.confirmed) return note(outcome);
+    if (answer.status !== "received") return outcome;
     await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
     // A revoke while the human reads the card takes effect before the domain effect resumes.
     await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
-    return confirmedOutcome({ answer, spec });
+    return note(confirmedOutcome({ answer, spec }));
   } finally {
     ctx.signal.removeEventListener("abort", closeOnAbort);
   }
+}
+
+type CardButton = { readonly id: string; readonly label: string };
+
+/** The buttons the rendered card really carries (its action plan), else the labels it was asked to draw. */
+function cardButtons({ spec, card }: { spec: HumanConfirmSpec; card: UIResource | undefined }): readonly CardButton[] {
+  const plan = card?.resource._meta?.[MCP_UI_ACTION_PLAN_META_KEY] as McpUiActionPlan | undefined;
+  if (plan) return plan.actions;
+  const cancel = spec.cancelLabel === undefined ? [] : [{ id: "cancel", label: spec.cancelLabel }];
+  return [{ id: "confirm", label: spec.confirmLabel }, ...(spec.alternatives ?? []), ...cancel];
+}
+
+/** The id of the button that gave this answer; none when nobody answered. */
+function pressedButtonId({ spec, outcome }: { spec: HumanConfirmSpec; outcome: HumanConfirmOutcome }): string | undefined {
+  if (!outcome.confirmed) return outcome.reason === "declined" ? "cancel" : undefined;
+  return spec.alternatives?.find(alternative => alternative.choice === outcome.choice)?.id ?? "confirm";
+}
+
+/** @complexity O(b) in buttons. */
+function approvalCardReceipt({ spec, card, outcome }: { spec: HumanConfirmSpec; card: UIResource | undefined; outcome: HumanConfirmOutcome }): ApprovalCardReceipt {
+  const buttons = cardButtons({ spec, card });
+  const id = pressedButtonId({ spec, outcome });
+  const pressed = buttons.find(button => button.id === id)?.label;
+  return {
+    decision: outcome.confirmed ? "confirmed" : outcome.reason,
+    buttons: buttons.map(button => button.label),
+    ...(pressed === undefined ? {} : { pressed }),
+  };
 }
 
 async function askConfirmation({ ctx, surfaces, spec, exchange, render }: {

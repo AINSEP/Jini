@@ -25,6 +25,7 @@ const RUNNING_TITLE_CLASS = ' shimmer-text';
  */
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import { COLLAPSED_DETAIL_MAX_CHARS, describeCollapsedToolCall, describeToolCallDetail, humanizeToolName, isDelegatedWrapperToolName, isTodoWriteToolName, parseTodoWriteInput, redactUserText, showSafely, toRenderProps } from '../../core/index.js';
+import { isCutToolInput } from '../../core/persisted-events.js';
 import { useT, useToolRendererRegistry } from '../hooks/context.js';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
 import { isDeclinedResultContent } from './declined-result.js';
@@ -303,7 +304,8 @@ interface DelegatedToolCardProps extends CardProps {
 function DelegatedToolCard({ name, input, result, runStreaming, runSucceeded }: DelegatedToolCardProps) {
   const wrapper = isDelegatedWrapperToolName({ name }) ? delegatedCall({ input }) : undefined;
   const toolId = wrapper?.name ?? name;
-  const args = wrapper ? wrapper.input : input;
+  // A stored stand-in keeps only the tool id beside its preview, so the preview is what can be shown.
+  const args = wrapper ? wrapper.input ?? (isCutToolInput(input) ? input : undefined) : input;
   return (
     <ExpandableCard
       className="jini-op-jini-tool"
