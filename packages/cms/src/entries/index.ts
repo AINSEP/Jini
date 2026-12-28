@@ -115,3 +115,5 @@ export {
 export { wentLiveSinceSave, goLiveEvent, announcePendingGoLive, announceDueGoLives, type GoLiveRow, type GoLiveCandidatesPort } from "./go-live.js";
 
 export { createEntryRelationPolicy, type EntryRelationRule } from "./relation-policy.js";
+
+export { createEntryFieldWritePolicy, composeEntryWritePolicies, type EntryFieldRule } from "./field-write-policy.js";
