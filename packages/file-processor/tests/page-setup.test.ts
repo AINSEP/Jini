@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
-import { expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveLimits } from '../src/base/limits.js';
 import { cleanDocxHtml } from '../src/read/docx-html.js';
 import { pdfExtractor } from '../src/read/pdf.js';
@@ -30,19 +30,29 @@ it('exports Word page geometry, explicit breaks, and separate repeating regions'
   expect(await zip.file('word/footer1.xml')!.async('string')).toContain('Repeating footer');
 });
 
-it('lays out selectable rich PDF text on landscape pages with repeating regions', async () => {
-  const { bytes, mime } = await pdfHtmlExporter.write({ document: { html: pagedHtml, title: 'Paged report' }, limits: {} });
-  const pdf = await PDFDocument.load(bytes);
-  expect(mime).toBe('application/pdf');
-  expect(pdf.getTitle()).toBe('Paged report');
-  expect(pdf.getPages().map(page => page.getSize())).toEqual([{ width: 1008, height: 612 }, { width: 1008, height: 612 }]);
-  const extracted = await pdfExtractor.extract({ bytes, name: 'paged.pdf', limits: resolveLimits({}) });
-  expect(extracted).toMatchObject({
-    kind: 'pages',
-    pages: [
-      'First page\nRepeating header\nRepeating footer',
-      'Second page\nRepeating header\nRepeating footer',
-    ],
+describe('paged PDF output', () => {
+  let exported: Awaited<ReturnType<typeof pdfHtmlExporter.write>>;
+
+  beforeAll(async () => {
+    exported = await pdfHtmlExporter.write({ document: { html: pagedHtml, title: 'Paged report' }, limits: {} });
+  }, 5_000);
+
+  it('lays out landscape pages with the requested dimensions and title', async () => {
+    const pdf = await PDFDocument.load(exported.bytes);
+    expect(exported.mime).toBe('application/pdf');
+    expect(pdf.getTitle()).toBe('Paged report');
+    expect(pdf.getPages().map(page => page.getSize())).toEqual([{ width: 1008, height: 612 }, { width: 1008, height: 612 }]);
+  });
+
+  it('keeps body text and each repeating region selectable', async () => {
+    const extracted = await pdfExtractor.extract({ bytes: exported.bytes, name: 'paged.pdf', limits: resolveLimits({}) });
+    expect(extracted).toMatchObject({
+      kind: 'pages',
+      pages: [
+        'First page\nRepeating header\nRepeating footer',
+        'Second page\nRepeating header\nRepeating footer',
+      ],
+    });
   });
 });
 
