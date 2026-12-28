@@ -49,6 +49,76 @@ permissions:
   contents: read
 
 jobs:
+  # One build per run; the jobs below restore it.
+  build:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    uses: ./.github/workflows/workspace-build.yml
+
+  # Which suites this change needs: the touched packages and every package that depends on them.
+  plan:
+    if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: matrix
+        env:
+          BASE_SHA: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: node scripts/ci-affected.mjs >> "$GITHUB_OUTPUT"
+
+  package-tests:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    name: package tests (${{ matrix.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      # A red package must not cancel the remaining suites.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        id: install
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: ./.github/actions/shared-build
+        with:
+          checksum: ${{ needs.build.outputs.checksum }}
+
+      - name: Package tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          PACKAGES: ${{ toJSON(matrix.packages) }}
+          # Only a verified restore may supply the boot fixture's build.
+          WORKSPACE_BUILD_SHA: ${{ needs.build.outputs.checksum != '' && steps.build.outcome == 'success' && github.sha || '' }}
+        shell: bash
+        run: |
+          failed=0
+          while IFS= read -r dir; do
+            echo "::group::$dir"
+            pnpm --dir "$dir" run test < /dev/null || { failed=1; echo "::error::Tests failed: $dir"; }
+            echo "::endgroup::"
+          done < <(jq -r '.[]' <<< "$PACKAGES")
+          exit "$failed"
+
   quality-gates:
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
