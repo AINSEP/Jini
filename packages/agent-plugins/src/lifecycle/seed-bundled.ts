@@ -382,6 +382,7 @@ const SAFE_INSTALL_FAILURE_COPY: Record<AgentPluginInstallErrorCode, string> = {
   PLUGIN_ID_CONFLICT: "The plugin id is already installed from different contents.",
   ARCHIVE_TOO_LARGE: "The plugin archive is too large.",
   DIGEST_MISMATCH: "The plugin archive does not match its expected digest.",
+  SIGNED_RELEASE_REFUSED: "The plugin release could not be verified."
   TOO_MANY_ENTRIES: "The plugin archive has too many entries.",
   UNSAFE_ENTRY_PATH: "The plugin archive has an unsafe entry path.",
   SYMLINK_ENTRY_REJECTED: "The plugin archive contains a symbolic link.",
