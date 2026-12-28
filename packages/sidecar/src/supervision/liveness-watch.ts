@@ -46,7 +46,7 @@ function startWatch({ check, pid, scheduler, counter, reporter, intervalMs, time
       const newStall = !healthy && !stalled;
       stalled = !healthy;
       // Count an incident once until this process answers a healthy probe again.
-      if (newStall) recordMonitoringSymptom({ counter, symptom: 'daemon.stalled' });
+      if (newStall) recordMonitoringSymptom({ counter, symptom: 'daemon.stalled' }, { reporter });
     }
 
     observed({ promise: orFallback({

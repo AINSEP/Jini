@@ -281,7 +281,7 @@ function handleUnexpectedExit(context: SupervisorContext, code: number | null, s
   context.cancelRetry = deps.scheduler.schedule({ delayMs: decision.delayMs, run: () => {
     context.cancelRetry = undefined;
     // Count executed recovery attempts so a canceled retry does not count as a restart.
-    recordMonitoringSymptom({ counter: context.options.monitoring, symptom: "daemon.restart.unexpected" });
+    recordMonitoringSymptom({ counter: context.options.monitoring, symptom: "daemon.restart.unexpected" }, { reporter: context.options.reporter });
     attemptSpawn(context);
   } });
 }
@@ -293,7 +293,7 @@ function watchStartupStall(context: SupervisorContext, candidate: ChildState): v
   candidate.cancelStallWatch = deps.scheduler.schedule({ delayMs: READINESS_TIMEOUT_MS, run: () => {
     // Process identity excludes a replaced child or one intentionally shutting down or parking.
     if (!isCurrentLive(context, { candidate }) || context.readyChild === candidate) return;
-    recordMonitoringSymptom({ counter: options.monitoring, symptom: "daemon.stalled" });
+    recordMonitoringSymptom({ counter: options.monitoring, symptom: "daemon.stalled" }, { reporter: options.reporter });
   } });
   void discoverReadiness(context);
 }
