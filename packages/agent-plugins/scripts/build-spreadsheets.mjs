@@ -54,17 +54,18 @@ function bundle(entry, output, format) {
     minify: true,
     metafile: true,
     legalComments: 'inline',
-    external: ['better-sqlite3', '@e965/xlsx'],
+    external: ['better-sqlite3', '@e965/xlsx', '@duckdb/node-api'],
     define: {
       IMPORT_WORKER_PATH: 'spreadsheetImportWorker',
       // Preserve module-relative URLs when the shared adapter is bundled as CommonJS.
       ...(format === 'cjs' ? { 'import.meta.url': 'spreadsheetModuleUrl' } : {}),
+      SPREADSHEET_DUCKDB_WORKER: 'spreadsheetDuckdbWorker',
       WORKBOOK_SQLITE_WORKER: 'spreadsheetSqliteWorker',
       SPREADSHEET_VERSION: JSON.stringify(version),
     },
     banner: { js: format === 'esm'
-      ? "import { fileURLToPath } from 'node:url'; const spreadsheetImportWorker = fileURLToPath(new URL('../../spreadsheets/runtime/import-worker.cjs', import.meta.url)); const spreadsheetSqliteWorker = fileURLToPath(new URL('../../spreadsheets/runtime/sqlite-worker.cjs', import.meta.url));"
-      : "const spreadsheetModuleUrl = require('node:url').pathToFileURL(__filename).href; const spreadsheetImportWorker = __dirname + '/import-worker.cjs'; const spreadsheetSqliteWorker = __dirname + '/sqlite-worker.cjs';" },
+      ? "import { fileURLToPath } from 'node:url'; const spreadsheetImportWorker = fileURLToPath(new URL('../../spreadsheets/runtime/import-worker.cjs', import.meta.url)); const spreadsheetDuckdbWorker = fileURLToPath(new URL('../../spreadsheets/runtime/duckdb-worker.cjs', import.meta.url)); const spreadsheetSqliteWorker = fileURLToPath(new URL('../../spreadsheets/runtime/sqlite-worker.cjs', import.meta.url));"
+      : "const spreadsheetModuleUrl = require('node:url').pathToFileURL(__filename).href; const spreadsheetImportWorker = __dirname + '/import-worker.cjs'; const spreadsheetDuckdbWorker = __dirname + '/duckdb-worker.cjs'; const spreadsheetSqliteWorker = __dirname + '/sqlite-worker.cjs';" },
   });
 }
 
@@ -74,6 +75,8 @@ const bundles = await Promise.all([
   bundle('server', 'runtime/server.cjs', 'cjs'),
   bundle('engine', '../dist/spreadsheets/analysis.mjs', 'esm'),
   bundle('sqlite-worker', 'runtime/sqlite-worker.cjs', 'cjs'),
+  bundle('duckdb-worker', 'runtime/duckdb-worker.cjs', 'cjs'),
+  bundle('duckdb', '../dist/spreadsheets/duckdb.mjs', 'esm'),
   bundle('sqlite', '../dist/spreadsheets/sqlite.mjs', 'esm'),
 ]);
 await writeLicenses(bundles.flatMap(result => Object.keys(result.metafile.inputs)));
