@@ -7,6 +7,7 @@ import type { Routine, RoutineRun } from './types.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { JOB_CONFIG_FIELDS, assertRoutineResume, configuredRoutine, parseJobFields, routineApprovalRequired, withRoutineWarnings } from './job-configuration.js';
 import { publicRoutineRefs } from './delivery.js';
+import { RoutinePausedError } from './routine-errors.js';
 
 export type RoutineActor = Readonly<{ principalId: string; workspaceId: string }>;
 export type RoutineCommandAvailability = Availability['state'] | 'starting';
@@ -23,6 +24,9 @@ type RefusalText = Pick<RoutineRefusal, 'reason' | 'message'>;
 type NotReady = Exclude<RoutineCommandAvailability, 'ready'>;
 export type RoutineCommandOptions = {
   expectedRevision?: number | undefined;
+  /** `create` only. Trusted composition marks a routine an agent made, prompt-only ones included, so
+   * the agent pause gate holds it. Never copy this from a request body. */
+  createdByKind?: 'agent' | undefined;
   /** Trusted composition binds this callback to an existing exact-draft human confirmation. */
   agent?: {
     locale?: string;
@@ -41,12 +45,17 @@ export interface RoutineCommandsRequired {
   readonly availability: () => RoutineCommandAvailability;
   readonly target: RoutineRow['target'];
   readonly tenant?: string | null;
-  readonly refusals: Readonly<Record<NotReady | 'forbidden' | 'missing', RefusalText>>;
+  /** With `paused`, `runNow` returns it as a refusal for a held routine; without it the scheduler's
+   * `RoutinePausedError` is thrown to the caller. */
+  readonly refusals: Readonly<Record<NotReady | 'forbidden' | 'missing', RefusalText> & { paused?: RefusalText }>;
   readonly onCommandCommitted: (required: { kind: Command; routineId: string }, optional?: Record<string, never>) => unknown;
 }
 
 export interface RoutineCommandsOptions {
   readonly log?: (entry: { event: string; error: unknown; routineId: string }) => void;
+  /** Pass the thrown value to `log` instead of its class and code. It can carry private input, so
+   * only for a log the host keeps private. */
+  readonly logOriginalErrors?: boolean;
 }
 
 const CONFIG_FIELDS = ['name', 'prompt', 'schedule', 'skillId', 'agentId', 'model', 'context', 'missedRun', ...JOB_CONFIG_FIELDS] as const;
@@ -91,10 +100,10 @@ function publicRow(routine: Routine): RoutineRow {
   } as unknown as RoutineRow;
 }
 
-function commandEffects(required: RoutineCommandsRequired, { log }: RoutineCommandsOptions) {
+function commandEffects(required: RoutineCommandsRequired, { log, logOriginalErrors = false }: RoutineCommandsOptions) {
   function report(event: string, error: unknown, routineId: string): void {
     // Command side effects can fail with private input in the exception.
-    try { log?.({ event, error: describeErrorForLog({ err: error }), routineId }); } catch { /* Diagnostics cannot undo a committed mutation. */ }
+    try { log?.({ event, error: logOriginalErrors ? error : describeErrorForLog({ err: error }), routineId }); } catch { /* Diagnostics cannot undo a committed mutation. */ }
   }
 
   return (kind: Command, routineId: string, enabled: boolean) => {
@@ -198,7 +207,7 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       return committed('create', await store.create(input, {
         ...legacyFields as Pick<RoutineCreateInput, 'skillId' | 'agentId' | 'model' | 'context' | 'enabled'>,
         creatorId: actor.principalId,
-        ...(options.agent && input.job ? { createdByKind: 'agent' as const } : {}),
+        ...(options.createdByKind === 'agent' || (options.agent && input.job) ? { createdByKind: 'agent' as const } : {}),
         ...(required.tenant === undefined ? {} : { tenant: required.tenant }),
       }));
     },
@@ -276,8 +285,14 @@ export function createRoutineCommands(required: RoutineCommandsRequired, options
       // Only known routines can launch from this surface.
       const routine = await scopedRoutine(id);
       if (!routine) return missing;
-      const { runId, projectId, conversationId, agentRunId } = await service.runNow({ routineId: id });
-      return { ok: true as const, run: routine.job ? { runId } : { projectId, conversationId, agentRunId } };
+      try {
+        const { runId, projectId, conversationId, agentRunId } = await service.runNow({ routineId: id });
+        return { ok: true as const, run: routine.job ? { runId } : { projectId, conversationId, agentRunId } };
+      } catch (error) {
+        const { paused } = required.refusals;
+        if (paused && error instanceof RoutinePausedError) return { ...paused, status: 503, ok: false as const };
+        throw error;
+      }
     },
     async listRuns({ actor, id }: ActorAndId, options: { cursor?: string | null; limit?: number } = {}) {
       const denial = await gate(actor);
