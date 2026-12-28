@@ -68,7 +68,7 @@ it('moved plugin host provisions with the real bodies, warns, then grants with t
   expect(JSON.stringify(steps)).not.toMatch(/tovu|Tovu|plugins_set_enabled|system:/);
 });
 
-it('declined access is attributed to the host actor, and skip reasons are the host copy', async () => {
+it('declined access is attributed to the host actor, and a legacy sse server is planned with its transport', async () => {
   const steps: Step[] = [];
   const { host, applied } = acmeHost(steps);
   const capability = host.getHostCapability({ capability: 'agent-plugin-lifecycle' })!;
@@ -78,5 +78,6 @@ it('declined access is attributed to the host actor, and skip reasons are the ho
   const plan = planAgentPluginMcpFederation({ servers: { old: { type: 'sse', url: 'https://old.acme.test' } as never },
     classifyTrust: () => 'auto-admit', messages: { sseTransportUnsupported: () => 'acme: sse unsupported', headersUnsupported: () => 'acme: headers unsupported' },
   });
-  expect(plan.skipped).toEqual([{ serverKey: 'old', reason: 'acme: sse unsupported' }]);
+  expect(plan.skipped).toEqual([]);
+  expect(plan.toUpsert).toMatchObject([{ serverKey: 'old', url: 'https://old.acme.test', transport: 'sse' }]);
 });
