@@ -2,7 +2,10 @@ import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 import { EntryFieldValidationError } from "./errors.js";
 import { readOwnerBag } from "./field-validation.js";
 import type { EntryRecord } from "./types.js";
-import type { BeforeEntryWrite, EntryRepoPort } from "./write-service.js";
+import type { BeforeEntryWrite } from "./write-service.js";
+
+type RelationTarget = EntryRecord & { deletedAt?: string | null };
+type RelationLookup = { findById(input: { workspaceId: string; id: string }): Promise<RelationTarget | null> };
 
 export interface EntryRelationRule {
   readonly owner: string;
@@ -13,7 +16,7 @@ export interface EntryRelationRule {
 /** Checks changed relation fields against live, readable entries in the same workspace. */
 export function createEntryRelationPolicy({ rulesByType, repo, canReference }: {
   rulesByType: ReadonlyMap<string, readonly EntryRelationRule[]>;
-  repo: Pick<EntryRepoPort, "findById">;
+  repo: RelationLookup;
   canReference: (input: { principalId: string; target: Readonly<EntryRecord> }) => Promise<boolean>;
 }): BeforeEntryWrite {
   return async ({ current, proposed, principalId }) => {
@@ -34,7 +37,7 @@ export function createEntryRelationPolicy({ rulesByType, repo, canReference }: {
 }
 
 async function isAvailableTarget({ repo, canReference, principalId, workspaceId, id, targetType }: {
-  repo: Pick<EntryRepoPort, "findById">;
+  repo: RelationLookup;
   canReference: Parameters<typeof createEntryRelationPolicy>[0]["canReference"];
   principalId: string;
   workspaceId: string;
