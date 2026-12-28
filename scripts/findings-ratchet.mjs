@@ -1,7 +1,9 @@
 /**
  * Fails a scan only on findings its committed baseline does not already hold.
  *
- *   node scripts/findings-ratchet.mjs <audit|knip|depcruise|sonar|gitleaks> <report.json> [--update]
+ *   node scripts/findings-ratchet.mjs <audit|knip|depcruise|sonar|gitleaks> <report.json> [--update|--report-only]
+ *
+ * `--report-only` lists new findings without failing; a report that cannot be read still fails.
  *
  * Keys carry no line numbers, so unrelated edits do not turn an old finding into a new one. Output
  * never includes a secret or a source line.
@@ -84,6 +86,10 @@ export function main([tool, reportPath, flag]) {
   const { added, resolved } = compare({ current, baseline: JSON.parse(readFileSync(baselinePath, 'utf8')) });
   console.log(`${tool}: ${current.size} distinct findings, ${added.length} new, ${resolved.length} below baseline`);
   for (const { key, extra, where } of added) console.error(`NEW (${extra}) ${key}${where ? ` [${where}]` : ''}`);
+  if (added.length && flag === '--report-only') {
+    console.log(`::warning::${tool}: ${added.length} new finding(s), reported here and failed by the Nightly run`);
+    return 0;
+  }
   if (added.length) {
     console.error(`Fix them, or accept them with: node scripts/findings-ratchet.mjs ${tool} <report.json> --update`);
   }

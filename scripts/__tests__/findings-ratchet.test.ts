@@ -1,5 +1,8 @@
-import { expect, it } from 'vitest';
-import { compare, findings } from '../findings-ratchet.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it, vi } from 'vitest';
+import { compare, findings, main } from '../findings-ratchet.mjs';
 
 const leak = (Secret: string, Commit: string) => ({ RuleID: 'r', File: 'f', Secret, Commit, StartLine: 1 });
 
@@ -14,6 +17,25 @@ it('identifies a secret by value without keeping it, and ignores which commit re
   const current = findings({ tool: 'gitleaks', report: [leak('one', 'c1'), leak('one', 'c2'), leak('two', 'c3')] });
   expect(current.size).toBe(2);
   expect([...current.keys()].join()).not.toMatch(/one|two/);
+});
+
+it('reports a new finding without failing on request, but never an unfinished scan', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'findings-ratchet-'));
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const report = join(directory, 'audit.json');
+    writeFileSync(report, JSON.stringify({ advisories: { 1: { github_advisory_id: 'GHSA-fixture', module_name: 'pkg' } } }));
+    expect(main(['audit', report])).toBe(1);
+    expect(main(['audit', report, '--report-only'])).toBe(0);
+    expect(error).toHaveBeenCalledWith('NEW (1) GHSA-fixture pkg');
+    writeFileSync(report, JSON.stringify({ error: 'network' }));
+    expect(() => main(['audit', report, '--report-only'])).toThrow('did not complete');
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 it('rejects a report that shows no completed scan', () => {

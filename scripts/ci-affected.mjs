@@ -12,7 +12,15 @@ const workspaceWide = [
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest[^/]*\.config\.[cm]?[jt]s|tsconfig[^/]*\.json)$/,
   /^\.github\/(workflows\/(ci|workspace-build)\.yml|actions\/(restore-build|save-build|restore-or-build)\/)/,
   /^scripts\/ci-affected\.mjs$/,
+  // Helpers that package suites import.
+  /^scripts\/(lib\/(exports-map|npm-pack-json)\.|testing\/)/,
 ];
+
+/** Suites that read the source of packages they do not depend on. */
+const sourceReaders = {
+  'packages/http-kit': ['agent-runtime', 'chat', 'cms', 'core', 'daemon', 'db', 'mcp', 'plugins', 'server', 'ui']
+    .map(name => `packages/${name}`),
+};
 
 /** Suites slow enough to get a runner of their own; the rest share runners in small groups. */
 const solo = new Set(['packages/admin', 'packages/chat', 'packages/cms', 'packages/core', 'packages/daemon', 'packages/ui']);
@@ -58,17 +66,29 @@ export function select({ packages, files }) {
       grew = true;
     }
   }
+  // Added last: reading a source tree does not make the reader's own dependents affected.
+  for (const [reader, read] of Object.entries(sourceReaders)) {
+    if (names.has(reader) && read.some(dir => changed.has(dir))) affected.add(reader);
+  }
   return { affected: [...affected].sort(), changed: [...changed].sort() };
+}
+
+/** True when a failing coverage run fails the job and runs exactly what `test` runs. */
+function coverageRunsTests({ dir, manifest }, belowThreshold) {
+  const { test, 'test:coverage': coverage } = manifest.scripts ?? {};
+  return coverage === `${test} --coverage` && !belowThreshold.has(dir);
 }
 
 /**
  * Always returns at least one entry: an empty matrix would show as a skipped job, which the merge
  * candidate check treats as a failure.
  */
-export function matrix({ packages, files }) {
+export function matrix({ packages, files, belowThreshold = new Set() }) {
   const { affected, changed } = select({ packages, files });
   const testable = new Set(packages.filter(({ manifest }) => manifest.scripts?.test).map(({ dir }) => dir));
   const selected = affected.filter(dir => testable.has(dir));
+  const covered = new Set(packages.filter(entry => changed.includes(entry.dir) && coverageRunsTests(entry, belowThreshold))
+    .map(({ dir }) => dir));
   const groups = selected.filter(dir => solo.has(dir)).map(dir => [dir]);
   const shared = selected.filter(dir => !solo.has(dir));
   for (let start = 0; start < shared.length; start += groupSize) groups.push(shared.slice(start, start + groupSize));
@@ -77,6 +97,7 @@ export function matrix({ packages, files }) {
     include: groups.map((dirs, index) => ({
       id: `${index + 1}-of-${groups.length}`,
       packages: dirs,
+      tests: dirs.filter(dir => !covered.has(dir)),
       changed: dirs.filter(dir => changed.includes(dir)),
     })),
   };
@@ -91,5 +112,6 @@ function changedFiles({ root, base }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const files = changedFiles({ root, base: process.env.BASE_SHA });
-  process.stdout.write(`matrix=${JSON.stringify(matrix({ packages: workspacePackages({ root }), files }))}\n`);
+  const belowThreshold = new Set(JSON.parse(readFileSync(join(root, 'scripts/coverage-below-threshold.json'), 'utf8')).packages);
+  process.stdout.write(`matrix=${JSON.stringify(matrix({ packages: workspacePackages({ root }), files, belowThreshold }))}\n`);
 }

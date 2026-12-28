@@ -345,12 +345,11 @@ jobs:
           pnpm --filter @jini-ai/cms exec vitest run src/media/__tests__/sanitize-svg.test.ts || failed=1
           exit "$failed"
 
-  # Heavy: a full `pnpm -r build` plus tarball installs. Runs on main pushes and manual
-  # dispatch only (CI waste rule 3, 2026-12-19); a packaging break shows on main before the
-  # release candidate, which gates every publish.
+  # Tarball installs of every published package. Ready pull requests run it too, at the next
+  # release's version: a range can be satisfiable today and unsatisfiable once the version moves.
   packed-install:
     needs: build
-    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -369,6 +368,10 @@ jobs:
         uses: ./.github/actions/restore-or-build
         with:
           checksum: ${{ needs.build.outputs.checksum }}
+      # Never committed. A pull request that already carries an unpublished version keeps it.
+      - name: Move to the next release version for the trial install
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'pull_request' }}
+        run: node --import tsx scripts/release-prep.ts --trial
       - name: Verify packed plugin packages
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm guard:plugins:packed
@@ -613,10 +616,11 @@ jobs:
         with:
           checksum: ${{ needs.build.outputs.checksum }}
 
+      # `matrix.tests` leaves out changed packages whose coverage step below runs the same suite.
       - name: Package tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
-          PACKAGES: ${{ toJSON(matrix.packages) }}
+          PACKAGES: ${{ toJSON(matrix.tests) }}
           # Only a verified restore may supply the boot fixture's build.
           WORKSPACE_BUILD_SHA: ${{ needs.build.outputs.checksum != '' && steps.build.outcome == 'success' && github.sha || '' }}
         shell: bash
@@ -635,6 +639,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           CHANGED: ${{ toJSON(matrix.changed) }}
+          WORKSPACE_BUILD_SHA: ${{ needs.build.outputs.checksum != '' && steps.build.outcome == 'success' && github.sha || '' }}
         shell: bash
         run: |
           failed=0

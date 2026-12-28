@@ -71,9 +71,12 @@ jobs:
       # exits non-zero on old findings, so the comparison decides; it also fails an unreadable report.
       - name: Dependency audit (new advisories)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # A new public advisory needs no code change, so it fails Nightly and only reports on a release.
+        env:
+          MODE: ${{ github.workflow != 'Nightly' && '--report-only' || '' }}
         run: |
           pnpm --silent audit --json > "$RUNNER_TEMP/audit.json" || true
-          node scripts/findings-ratchet.mjs audit "$RUNNER_TEMP/audit.json"
+          node scripts/findings-ratchet.mjs audit "$RUNNER_TEMP/audit.json" $MODE
 
       - name: Prepare the standalone plugin catalog
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
