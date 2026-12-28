@@ -215,6 +215,21 @@ Use `ToolRow` and `IconButton` from `@jini-ai/office/editor-toolbar` and import
 `separator: true` between groups. Put actions that must stay visible in `trailing`.
 Mark popup content with `data-toolbar-popup` so it keeps its own keyboard behavior.
 
+A tool that moves into or out of "More tools" is remounted, which would close a
+dialog drawn inside its `node` and lose what was typed. Give the item's `dialog`
+(a `ReactNode`) instead and keep its open state above `ToolRow`. The row draws it
+beside the toolbar, where it stays while the tool moves. Use a modal `<dialog>`
+or fixed positioning, and keep the item in `items` while the dialog is open.
+
+```tsx
+const [open, setOpen] = useState(false);
+const note = {
+  key: 'note',
+  node: <IconButton label="Add note" onClick={() => setOpen(true)}>…</IconButton>,
+  dialog: open && <NoteDialog onClose={() => setOpen(false)} />,
+};
+```
+
 Tab enters the tool row once. Use Left, Right, Home and End to move between
 tools. For a native text input or select, hold Alt with those keys to move
 between tools while preserving the control's editing keys.

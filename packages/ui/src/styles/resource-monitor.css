@@ -47,3 +47,7 @@
 :where(.jini-resource-monitor__table) {
   overflow-x: auto;
 }
+
+:where(.jini-resource-monitor__total, .jini-resource-monitor__notes) {
+  margin-block-start: var(--jini-space-3);
+}
