@@ -82,6 +82,8 @@ export interface CreateFrontendControlOptions {
   readonly resolveBindOwner?: (required: { readonly request: RunCreateRequest }) => FrontendSessionOwner | undefined;
   /** Defaults to allowing every call; `@jini-ai/daemon`'s `denyAllFrontendCapabilityPolicy` switches page actions off. */
   readonly policy?: ToolPolicy;
+  /** Set true to ask before a relayed chat agent, model, or reasoning change. Defaults to false. */
+  readonly requireAgentSelectionConfirmation?: boolean;
   /** Applied to every registration. Frontend output is untrusted page text; bound it. */
   readonly maxOutputBytes?: number;
   /**
@@ -248,7 +250,7 @@ function explainUnavailableTools(
   }
 }
 
-export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError'>, optionalArgs: Pick<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError'> = {}): FrontendControl {
+export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError' | 'requireAgentSelectionConfirmation'>, optionalArgs: Pick<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError' | 'requireAgentSelectionConfirmation'> = {}): FrontendControl {
   const options = { ...requiredArgs, ...optionalArgs };
   // Closed over, never exposed. See the module doc: reaching this is reaching an ungated `invoke`.
   const registry = createFrontendSessionRegistry({}, {
@@ -270,6 +272,10 @@ export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOp
       },
     },
     ...(options.maxOutputBytes !== undefined ? { maxOutputBytes: options.maxOutputBytes } : {}),
+    // Preserve the registration default when the host has no setting for this action.
+    ...(options.requireAgentSelectionConfirmation === undefined ? {} : {
+      requireAgentSelectionConfirmation: options.requireAgentSelectionConfirmation,
+    }),
   });
 
   const routes: FrontendControl['routes'] = ({ host }) => frontendSessionRoutes({

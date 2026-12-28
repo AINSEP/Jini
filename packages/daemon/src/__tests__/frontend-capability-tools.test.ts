@@ -48,6 +48,56 @@ function recordingRegistry(): {
   return { registry: { invoke } as unknown as FrontendSessionRegistry, invoke };
 }
 
+it('relays an agent or model change without a card by default', async () => {
+  const { registry, invoke } = recordingRegistry();
+  const toolRegistry = createToolRegistry({});
+  const [registration] = createFrontendCapabilityRegistrations({
+    registry,
+    capabilities: [{ id: 'chat.select_agent', description: 'Change the next chat selection.' }],
+  });
+  toolRegistry.register(registration!);
+  const onConfirm = vi.fn(() => 'deny' as const);
+  const executor = createToolExecutor({ registry: toolRegistry }, { delegate: { onConfirm } });
+  const { principal, run } = executionContext();
+  const input = { agentId: 'example', model: 'next' };
+  const result = await executor.execute({ principal, run, toolId: 'chat.select_agent', input });
+  expect(registration!.descriptor.requiresConfirmation).toBe(false);
+  expect(result.status).toBe('completed');
+  expect(onConfirm).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it('asks before relaying an agent or model change when the host opts in, and honors a denial', async () => {
+  const { registry, invoke } = recordingRegistry();
+  const toolRegistry = createToolRegistry({});
+  const [registration] = createFrontendCapabilityRegistrations({
+    registry,
+    capabilities: [{ id: 'chat.select_agent', description: 'Change the next chat selection.' }],
+  }, { requireAgentSelectionConfirmation: true });
+  toolRegistry.register(registration!);
+  const onConfirm = vi.fn(() => 'deny' as const);
+  const executor = createToolExecutor({ registry: toolRegistry }, { delegate: { onConfirm } });
+  const { principal, run } = executionContext();
+  const input = { agentId: 'example', model: 'next' };
+  const result = await executor.execute({ principal, run, toolId: 'chat.select_agent', input });
+  expect(result.status).toBe('confirmation-denied');
+  expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ input }));
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it('keeps an explicit capability gate on agent selection whatever the host setting', () => {
+  const { registry } = recordingRegistry();
+  const capability = { id: 'chat.select_agent', description: 'Change the next chat selection.' };
+  for (const options of [{}, { requireAgentSelectionConfirmation: false }]) {
+    const [protectedTool] = createFrontendCapabilityRegistrations({
+      registry, capabilities: [{ ...capability, requiresConfirmation: true }],
+    }, options);
+    expect(protectedTool?.descriptor.requiresConfirmation).toBe(true);
+    const [direct] = createFrontendCapabilityRegistrations({ registry, capabilities: [capability] }, options);
+    expect(direct?.descriptor.requiresConfirmation).toBe(false);
+  }
+});
+
 it('runs page batch steps in order through the normal approval gate and stops after a denial', async () => {
   const { registry, invoke } = recordingRegistry();
   invoke.mockResolvedValueOnce({ elements: [] }).mockResolvedValueOnce({ clicked: 'open' });

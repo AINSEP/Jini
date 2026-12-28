@@ -181,6 +181,9 @@ export interface AiTraceSink {
    * message whatever `capture` says, which governs prompts, replies and results. */
   readonly keepsErrorText?: boolean;
   record(event: AiTraceEvent): void;
+  /** Close an already-open trace after the daemon recovered its terminal run. The historic trace
+   * owns its counters; the supplied totals are not measurements of that previous process. */
+  finishInterrupted?(event: AiTraceRunFinished): void;
   /** Fired once when the recorder opens a turn, before its completed model_turn event. */
   turnStarted?(input: { readonly traceId: string; readonly turnId: string }): void;
   /** Fired when a tool is asked for, before its result, with `endedAt: null`. The `tool_call` passed

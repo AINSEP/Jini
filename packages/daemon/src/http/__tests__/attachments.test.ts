@@ -853,6 +853,23 @@ describe('createDiskAttachmentStore', () => {
     })).rejects.toThrow('not canonical');
   });
 
+  it('records an attachment acceptance only after the run successfully claims the file', async () => {
+    const recordFinished = vi.fn();
+    const { store } = await diskStore({ observability: { recordFinished } });
+    const { attachment, filePath } = await stage(store, 'batch-trace', 'private-name.txt', 'private contents');
+    await expect(store.claim({ attachments: [{ ...attachment, path: 'unissued-reference' }], runId: 'run-refused' })).rejects.toThrow();
+    expect(recordFinished).not.toHaveBeenCalled();
+
+    await expect(store.claim({ attachments: [attachment], runId: 'run-accepted' })).resolves.toMatchObject({
+      attachments: [{ path: filePath }],
+    });
+    expect(recordFinished.mock.calls).toEqual([[expect.objectContaining({
+      kind: 'attachment', name: 'attachment.accepted', traceId: 'run-accepted',
+      outcome: 'accepted', attributes: { 'attachment.count': 1 },
+    })]]);
+    expect(JSON.stringify(recordFinished.mock.calls)).not.toContain('private');
+  });
+
   it('rejects a file retargeted to a symlink after registration', async () => {
     const { root, store } = await diskStore();
     const { attachment, filePath } = await stage(store, 'batch-0002', 'upload.txt', 'inside');

@@ -1,5 +1,5 @@
 import { recordedToolIncident, ReportedToolError } from './core/tool-incident.js';
-import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError } from '@jini-ai/core';
+import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError, type ApprovalCardReceipt } from '@jini-ai/core';
 import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutorExecute, AdmittedCall } from './tool-executor-types.js';
 import { NestedToolPermissionRefusal, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { createExecutionTerminal, createExecutionSettleOutput, createExecutionFailureResult } from './tool-executor-output.js';
@@ -152,6 +152,38 @@ export function createExecutionNestedInvoker(
   return nestedInvoker;
 }
 
+/** Only a registered durable writer can attach proof, and model output cannot set the flag. */
+function durableChangeReporter(descriptor: ToolDescriptor) {
+  let committed = false;
+  const writes = descriptor.sideEffects === 'mutates-durable-state' || descriptor.sideEffects === 'deletes-durable-state';
+  return {
+    context: writes ? { noteDurableChange: () => { committed = true; } } : {},
+    attach: (result: ToolExecutionResult): ToolExecutionResult => committed ? { ...result, workSaved: true } : result,
+  };
+}
+
+const CARD_CLOSED_NOTE = 'This approval card is closed. Do not ask the person to press a button on it.';
+
+/** Adds the answered card to what the model reads: a field on an object result, a text block on a
+ * content result, a line on a text result. Other shapes and unfinished calls stay as they are. */
+function approvalCardReporter() {
+  let receipt: ApprovalCardReceipt | undefined;
+  return {
+    context: { noteApprovalCard: (next: ApprovalCardReceipt) => { receipt = next; } },
+    attach: (result: ToolExecutionResult): ToolExecutionResult => receipt === undefined || result.status !== 'completed'
+      ? result : { ...result, output: withApprovalCard({ output: result.output, approvalCard: { ...receipt, note: CARD_CLOSED_NOTE } }) },
+  };
+}
+
+function withApprovalCard({ output, approvalCard }: { output: unknown; approvalCard: ApprovalCardReceipt & { note: string } }): unknown {
+  const text = JSON.stringify({ approvalCard });
+  if (typeof output === 'string') return `${output}\n${text}`;
+  if (output === null || typeof output !== 'object' || Array.isArray(output)) return output;
+  const content = (output as { content?: unknown }).content;
+  const isEnvelope = Array.isArray(content) && content.every(block => typeof (block as { type?: unknown } | null)?.type === 'string');
+  return isEnvelope ? { ...output, content: [...content, { type: 'text', text }] } : { ...output, approvalCard };
+}
+
 export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult }: { wantsGuidance: ReturnType<typeof createExecutionWantsGuidance>; prepareGuidanceSafely: ReturnType<typeof createExecutionPrepareGuidanceSafely>; terminal: ReturnType<typeof createExecutionTerminal>; approvalRefusal: ReturnType<typeof createExecutionApprovalRefusal>; approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; nestedInvoker: ReturnType<typeof createExecutionNestedInvoker>; settleOutput: ReturnType<typeof createExecutionSettleOutput>; failureResult: ReturnType<typeof createExecutionFailureResult> }) {
   /**
    * Prepares guidance, arms the timeout and runs the handler. Runs synchronously up to the handler
@@ -186,13 +218,15 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     let settled = false;
     let abandon!: () => void;
     const abandoned = new Promise<void>(resolve => { abandon = () => resolve(); });
+    const change = durableChangeReporter(descriptor);
+    const card = approvalCardReporter();
     appendEvent(executionId, 'started');
     try {
       // `emitSurface` is spread in only when the transport supplied one, so a handler can test
       // `options.emitSurface` and get a truthful answer about whether a surface it emits would actually
       // reach anybody. An always-present no-op would read as "yes" and let a handler park forever.
       const work = handler({
-        executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }), ...(operationId === undefined ? {} : { operationId }),
+        ...change.context, ...card.context, executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }), ...(operationId === undefined ? {} : { operationId }),
         principal,
         run,
         input,
@@ -213,10 +247,10 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       });
       const rawOutput = await Promise.race([work, abandoned]);
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
-      return settleOutput({ executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes });
+      return change.attach(card.attach(settleOutput({ executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes })));
     } catch (err) {
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
-      return failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance });
+      return change.attach(failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance }));
     } finally {
       settled = true;
       timeout.stop();

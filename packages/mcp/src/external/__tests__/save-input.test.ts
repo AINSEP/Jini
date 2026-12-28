@@ -1,7 +1,7 @@
 import { ToolInputError } from '@jini-ai/core';
 import { expect, test, vi } from 'vitest';
 import { createExternalMcpAgentToolCatalog } from '../agent-tools.js';
-import { buildModelSaveInput, buildSaveExternalMcpServerInputFromFormParams } from '../save-input.js';
+import { buildModelSaveInput, buildSaveExternalMcpServerInputFromFormParams, fillSavedToolLists } from '../save-input.js';
 
 test('normalizes the lookup id and screens every accepted model string before prefilling', () => {
   const assertCredentialFreeField = vi.fn();
@@ -85,4 +85,14 @@ test('an empty secret field retains stored credentials while an empty scope fiel
 test.each([{ id: undefined }, { transport: 17 }])('rejects a form without a bound destination: %j', invalid => {
   expect(() => buildSaveExternalMcpServerInputFromFormParams({ ...destination, params: { ...bound, ...invalid } }))
     .toThrow(new Error("external_mcp_save: the submitted form is missing 'id' or 'transport'."));
+});
+
+test.each([
+  { proposed: 'read, search', saved: ['*'], expected: 'read, search' },
+  { proposed: '*', saved: ['*'], expected: '*' },
+  { proposed: '', saved: ['*'], expected: '' },
+  { proposed: 'read, search', saved: ['read'], expected: 'read' },
+])('a save proposing allowed "$proposed" carries the saved write grant $saved as "$expected"', ({ proposed, saved, expected }) => {
+  expect(fillSavedToolLists({ input: { id: 'docs', transport: 'streamable_http', allowedToolNames: proposed }, existing: undefined,
+    grants: { allowedToolNames: ['*'], writeAllowedToolNames: saved } }).writeAllowedToolNames).toBe(expected);
 });

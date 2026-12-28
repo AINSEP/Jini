@@ -36,11 +36,11 @@ import type { ToolApprovalDecision } from '@jini-ai/core';
 import type { FrontendSessionHandle, FrontendSessionRegistry, FrontendSessionOwner } from '../frontend-session-registry.js';
 import { FrontendSessionCapacityError } from '../frontend-session-registry.js';
 import { ClientFacingError, defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
-import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
+import { FRONTEND_SESSION_HEADERS, type FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
-const BIND_TOKEN_HEADER = 'x-frontend-bind-token';
+export { FRONTEND_SESSION_HEADERS };
 
 export const FRONTEND_SESSION_STREAM_ROUTE_PATH = '/api/frontend-sessions/stream';
 export const FRONTEND_SESSION_RESPONSE_ROUTE_PATH = '/api/frontend-sessions/:sessionId/responses';
@@ -260,7 +260,7 @@ function parseFrontendSessionBegin(input: RouteInputContext): Result<FrontendSes
 
 /** A throwing owner hook authenticates nobody; the owner gate in front has already reported it. */
 async function authenticateBegin({ request, locals, deps }: { readonly request: Request; readonly locals: Record<string, unknown>; readonly deps: FrontendSessionBeginDeps }): Promise<FrontendSessionBeginAuth> {
-  const bindToken = request.headers.get(BIND_TOKEN_HEADER) ?? '';
+  const bindToken = request.headers.get(FRONTEND_SESSION_HEADERS.bindToken) ?? '';
   try {
     return { owner: await deps.resolveOwner({ request, locals }), bindToken };
   } catch {
@@ -321,7 +321,7 @@ function attachFrontendSession({ input, deps, capabilities, owner, deliver, canc
   const sessionId = (deps.newSessionId ?? randomUUID)();
   const capacityKeys = deps.resolveCapacityKeys?.({ ...input, ...(owner ? { owner } : {}) });
   // Resume proof stays in a header and is considered only after authenticating the surface.
-  const resumeBindToken = owner ? input.request.headers.get(BIND_TOKEN_HEADER) : null;
+  const resumeBindToken = owner ? input.request.headers.get(FRONTEND_SESSION_HEADERS.bindToken) : null;
   return deps.registry.attach({ descriptor: { sessionId, capabilities, ...(owner ? { owner } : {}), ...(capacityKeys ? { capacityKeys } : {}) },
     deliver, cancel, close, ...(resumeBindToken && resumeBindToken.length <= 256 ? { resumeBindToken } : {}) });
 }
@@ -446,7 +446,7 @@ function sessionOwnerGate({ deps, host, resolveOwner }: { readonly deps: Fronten
       const owner = await resolveOwner({ request, locals });
       // No owner is just an unauthenticated request: not reported, so anyone's probes cannot flood the host's sink.
       if (!owner) return plainStatus({ status: 403, text: 'Forbidden' });
-      const checked: CheckedFrontendBinding = { workspaceId: owner.workspaceId, principalId: owner.principalId, tabId: owner.tabId, bindToken: request.headers.get(BIND_TOKEN_HEADER) ?? '' };
+      const checked: CheckedFrontendBinding = { workspaceId: owner.workspaceId, principalId: owner.principalId, tabId: owner.tabId, bindToken: request.headers.get(FRONTEND_SESSION_HEADERS.bindToken) ?? '' };
       const refusal = ownerRefusal({ deps, sessionId: String(params['sessionId']), checked });
       if (refusal) {
         host.reportInternalError({ report: { source: 'frontend-session-owner', error: new Error(`frontend session request refused: ${refusal}`) }, logSource: 'frontend-sessions:owner', message: 'Forbidden' });
@@ -479,7 +479,7 @@ interface FrontendResponseCapture {
 
 /** The bounded invocation id carried by the existing header, when there is one. */
 function headerInvocationId(request: Request): string | undefined {
-  const header = request.headers.get('x-frontend-invocation-id') ?? undefined;
+  const header = request.headers.get(FRONTEND_SESSION_HEADERS.invocationId) ?? undefined;
   return boundedId(header) ? header : undefined;
 }
 
@@ -490,7 +490,7 @@ function headerInvocationId(request: Request): string | undefined {
  * the request.
  */
 function captureResponseAnswer({ request, raw }: { readonly request: Request; readonly raw: RouteInputContext }): FrontendResponseCapture {
-  const header = request.headers.get('x-frontend-invocation-id');
+  const header = request.headers.get(FRONTEND_SESSION_HEADERS.invocationId);
   const bodyRecord = { value: raw.body };
   const bodyId = isNonArrayRecord(bodyRecord) ? bodyRecord.value['invocationId'] : undefined;
   if (header && boundedId(bodyId) && bodyId !== header) {
