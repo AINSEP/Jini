@@ -351,7 +351,7 @@ function startCall(
 }
 
 function wireBody({ executionId, principal, run, toolId, input, operationId, context, validateCommandInput, assistantApproval }: ToolExecutionWireRequest): string {
-  return JSON.stringify({ executionId, principal, run: { id: run.id }, toolId, input, operationId, validateCommandInput, assistantApproval, ...(context === undefined ? {} : { context }) });
+  return JSON.stringify({ executionId, principal, run: { id: run.id, ...(run.unattended && { unattended: true }) }, toolId, input, operationId, validateCommandInput, assistantApproval, ...(context === undefined ? {} : { context }) });
 }
 
 /**

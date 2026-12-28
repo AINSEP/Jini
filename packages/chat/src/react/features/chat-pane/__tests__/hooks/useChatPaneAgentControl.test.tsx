@@ -66,7 +66,6 @@ function removeModelContext(): void {
 function renderControlledPane(
   options: {
     enabled?: boolean;
-    /** Defaults to true here; the not-by-default behavior is asserted separately. */
     webmcp?: boolean;
     workingDirectory?: string | null;
     /** Host filesystem bridge — required for the pane to ever mark a directory invalid. */
@@ -99,9 +98,7 @@ function renderControlledPane(
     });
     useChatPaneAgentControl({ pane: pane }, {
       enabled: options.enabled ?? true,
-      // These cases are about what the WebMCP surface does once a host has accepted it, so they
-      // opt in. That it is *not* on by default has its own case at the bottom of this file.
-      webmcp: options.webmcp ?? true,
+      ...(options.webmcp === undefined ? {} : { webmcp: options.webmcp }),
       ...(options.reporter ? { reporter: options.reporter } : {}),
       ...(options.bridgeAccess === undefined ? {} : { bridgeAccess: options.bridgeAccess }),
     });
@@ -139,7 +136,7 @@ describe('useChatPaneAgentControl — registration lifecycle', () => {
     expect(unregisterTool.mock.calls).toEqual(CHAT_CAPABILITIES.map(tool => [tool.id]));
   });
 
-  it('registers and revokes WebMCP tools when the host changes its opt-in', () => {
+  it('registers and revokes WebMCP tools when the host changes its WebMCP setting', () => {
     const context = installModelContext();
     const transport = createFakeChatTransport();
     const view = renderAgentControl(({ webmcp }) => {
@@ -495,7 +492,7 @@ describe('useChatPaneAgentControl — host surface detection', () => {
     expect(() => renderControlledPane()).not.toThrow();
   });
 
-  it('defaults to disabled when `enabled` is omitted', () => {
+  it('registers in-page tools with no agent-control options', () => {
     const context = installModelContext();
     const transport = createFakeChatTransport();
     renderAgentControl(() => {
@@ -503,14 +500,10 @@ describe('useChatPaneAgentControl — host surface detection', () => {
       useChatPaneAgentControl({ pane: pane }, {});
       return pane;
     });
-    // Agent control is opt-in in the library even when a host means to enable it.
-    expect(context.registerCalls).toBe(0);
+    expect(context.registerCalls).toBe(CHAT_CAPABILITIES.length);
   });
 
-  it('does not register with WebMCP unless the host opted in, even with agent control enabled', () => {
-    // A WebMCP caller has no run and no principal, so it never passes ToolExecutor. Anything that
-    // can reach `document.modelContext` — a browser extension, another script on the page — would
-    // otherwise drive the pane ungated the moment a host enabled the daemon-relayed channel.
+  it('registers the full WebMCP catalog by default when agent control is enabled', () => {
     const context = installModelContext();
     const transport = createFakeChatTransport();
     renderAgentControl(() => {
@@ -518,10 +511,10 @@ describe('useChatPaneAgentControl — host surface detection', () => {
       useChatPaneAgentControl({ pane: pane }, { enabled: true });
       return pane;
     });
-    expect(context.registerCalls).toBe(0);
+    expect([...context.tools.keys()]).toEqual(CHAT_CAPABILITIES.map(tool => tool.id));
   });
 
-  it('registers with WebMCP once the host accepts the tradeoff', () => {
+  it('registers with WebMCP when explicitly enabled', () => {
     const context = installModelContext();
     const transport = createFakeChatTransport();
     renderAgentControl(() => {

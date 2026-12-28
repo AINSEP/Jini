@@ -107,7 +107,7 @@ function nonEmptyString(value: unknown): value is string {
 
 function hasExecutionIdentity(
   record: { value: Record<string, unknown> },
-): record is { value: Record<string, unknown> & { toolId: string; run: { id: string } } } {
+): record is { value: Record<string, unknown> & { toolId: string; run: { id: string; unattended?: unknown } } } {
   const { value: body } = record;
   return nonEmptyString(body.executionId) && nonEmptyString(body.toolId) && hasStringId(body.principal) && hasStringId(body.run);
 }
@@ -122,7 +122,8 @@ function parseExecutionRequest(body: unknown): Omit<ToolExecutionWireRequest, 'e
   if (rawOperationId !== undefined && operationId === null) return null;
   return {
     principal: bodyRecord.value.principal as unknown as Principal,
-    run: { id: run.id },
+    // The authenticated peer may narrow its run to actions that do not ask for a card.
+    run: { id: run.id, ...(run.unattended === true ? { unattended: true } : {}) },
     toolId: bodyRecord.value.toolId,
     input: bodyRecord.value.input,
     assistantApproval: readAssistantApprovalCopy({ value: bodyRecord.value.assistantApproval }),

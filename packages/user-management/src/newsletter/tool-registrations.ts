@@ -6,7 +6,7 @@ import { toolMetadata } from '@jini-ai/core/tool-metadata/newsletter';
 /**
  * @file Newsletter's half of ADR-049 Decision 4 (ADR-PIPE-011/SPEC-011): maps `agent-tools.ts`'s
  * catalog entries onto existing campaign/list/subscription services as ToolRegistrations.
- * Delivery operations are contributed separately from delivery/tool-registrations.ts; bulk import is absent.
+ * Delivery operations are contributed separately from delivery/tool-registrations.ts.
  *
  * Authorization shape: `@jini-ai/user-management/newsletter/http-error-responses`'s consumers (the admin route specs in Jini's
  * `@jini-ai/cms/admin-http/routes/newsletter/*`) record that "none of Newsletter's domain functions call authorize() ...
@@ -36,7 +36,7 @@ import type { MembersConsentCapability, NewsletterAudienceSnapshotRepoPort, News
 import { type SendPipelineDeps } from "@jini-ai/user-management/newsletter/send-pipeline";
 
 import { createNewsletterListCampaignsHandler, createNewsletterGetCampaignHandler, createNewsletterListListsHandler, createNewsletterListSubscriptionsHandler, createNewsletterListSendLogHandler } from "./tool-registrations.read.js";
-import { createNewsletterCreateCampaignHandler, createNewsletterUpdateCampaignHandler, createNewsletterCancelCampaignHandler, createNewsletterPauseCampaignHandler, createNewsletterCreateListHandler, createNewsletterArchiveListHandler, createNewsletterCreateSubscriptionHandler, createNewsletterRemoveSubscriptionHandler, createNewsletterResendConfirmationHandler } from "./tool-registrations.write.js";
+import { createNewsletterCreateCampaignHandler, createNewsletterUpdateCampaignHandler, createNewsletterCancelCampaignHandler, createNewsletterPauseCampaignHandler, createNewsletterCreateListHandler, createNewsletterArchiveListHandler, createNewsletterCreateSubscriptionHandler, createNewsletterImportSubscriptionsHandler, createNewsletterRemoveSubscriptionHandler, createNewsletterResendConfirmationHandler } from "./tool-registrations.write.js";
 
 const MUTATES_DURABLE_STATE = "mutates-durable-state" as const;
 
@@ -113,6 +113,8 @@ export const newsletterDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = n
   ["newsletter_archive_list", MUTATES_DURABLE_STATE],
   // -> saveSubscription (subscriptions.ts): subscription row write + mints/sends one confirmation email.
   ["newsletter_create_subscription", MUTATES_DURABLE_STATE],
+  // -> importSubscriptions uses the same write and confirmation email path for every row.
+  ["newsletter_import_subscriptions", MUTATES_DURABLE_STATE],
   // -> unsubscribeSubscription (subscriptions.ts): status flip + conditional consent revoke.
   ["newsletter_remove_subscription", MUTATES_DURABLE_STATE],
   // -> issueConfirmationToken (confirmation.ts): invalidates prior tokens, writes a new token row, sends mail.
@@ -172,21 +174,25 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, _surfaces
     newsletter_create_list: createNewsletterCreateListHandler(deps),
     newsletter_archive_list: createNewsletterArchiveListHandler(deps),
     newsletter_create_subscription: createNewsletterCreateSubscriptionHandler(deps),
+    newsletter_import_subscriptions: createNewsletterImportSubscriptionsHandler(deps),
     newsletter_remove_subscription: createNewsletterRemoveSubscriptionHandler(deps),
     newsletter_resend_confirmation: createNewsletterResendConfirmationHandler(deps),
 
   };
 
   // No `unwiredToolIds`: Newsletter wires its ENTIRE catalog, same tripwire discipline as Forms.
-  return buildDomainRegistrations({ metadata: toolMetadata,
+  const registrations = buildDomainRegistrations({ metadata: toolMetadata,
     domain: "newsletter",
     catalogModule: "newsletter/agent-tools.ts",
     catalog: CATALOG_BY_ID,
-    // The whole map at once, so none of the 14 can be the one that forgot — see
+    // The whole map at once, so every handler uses the same boundary — see
     // `withModelFacingErrors`' own doc for why a per-call-site reshape is the defect this avoids.
     handlers: withModelFacingErrors({ handlers, rules: NEWSLETTER_MODEL_FACING_ERRORS }),
     derivedRisk: newsletterDerivedRisk,
   });
+  return registrations.map(registration => registration.descriptor.id === "newsletter_import_subscriptions"
+    ? { ...registration, descriptor: { ...registration.descriptor, requiresConfirmation: true } }
+    : registration);
 }
 
 /**

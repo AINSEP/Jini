@@ -4,7 +4,7 @@ import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import ExcelJS from 'exceljs';
 import { expect, it } from 'vitest';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
-import { captureWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
+import { captureWorkbook, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
 
 const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
 const codec = createNodeSheetCodec(processor);
@@ -200,4 +200,19 @@ it('checks charts and their data rows on XLSX open, import, and copy save', asyn
   await expect(codec.importWorkbook!({ bytes, name: 'Chart', limits: { chartRows: 2 } })).rejects.toThrow(/rows per chart/u);
   await expect(codec.save({ format, bytes, edits: [], limits: { charts: 0 } })).rejects.toThrow(/charts per workbook/u);
   await expect(codec.open({ format, bytes, limits: { charts: 1, chartRows: 3 } })).resolves.toHaveLength(1);
+});
+
+it.each([false, true])('keeps very hidden tabs in the grid and XLSX export with a template: %s', async withTemplate => {
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet('Data', { state: 'veryHidden' }).getCell('A1').value = 42;
+  book.addWorksheet('Ordinary hidden', { state: 'hidden' });
+  book.addWorksheet('Visible');
+  const original = new Uint8Array(await book.xlsx.writeBuffer());
+  const converted = await load(original);
+  const restored = restoreWorkbook(converted, 'Workbook');
+  expect(restored.sheetOrder?.map(id => restored.sheets?.[id]?.hidden)).toEqual([2, 1, undefined]);
+  const sheet = await save(JSON.stringify(restored), withTemplate ? original : undefined);
+  expect(sheet.state).toBe('veryHidden');
+  expect(sheet.workbook.getWorksheet('Ordinary hidden')?.state).toBe('hidden');
+  expect(sheet.workbook.getWorksheet('Visible')?.state).toBe('visible');
 });

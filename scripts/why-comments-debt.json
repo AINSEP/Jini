@@ -3756,6 +3756,102 @@
     {
       "id": "c9c454e6716d",
       "reason": "The test still verifies that refresh preserves draft grants and now checks that updated destructive annotations remain editable. The old expected lock was removed by the tool access policy."
+    },
+    {
+      "id": "637012ad7ebf",
+      "reason": "The component regression now verifies the default and the explicit browser off switch."
+    },
+    {
+      "id": "4ebf1013e5df",
+      "reason": "The test helper now preserves omission to exercise the product default."
+    },
+    {
+      "id": "3dd57c536498",
+      "reason": "The browser path now defaults on when agent control is enabled, so the test helper no longer forces opt-in."
+    },
+    {
+      "id": "868a35e28f45",
+      "reason": "The no-opt-in assertion was superseded by explicit off coverage. The separate browser execution context is documented at the hook."
+    },
+    {
+      "id": "cd46fac1257f",
+      "reason": "The hook documentation now describes default browser registration and retains the separate authorization contexts."
+    },
+    {
+      "id": "afa4172bc829",
+      "reason": "The setting now defaults on for enabled panes. The replacement documents the host switch and the browser caller's context."
+    },
+    {
+      "id": "0de5a9209d19",
+      "reason": "The paid vendor side effect now determines the risk class. The replacement retains where the charge occurs."
+    },
+    {
+      "id": "5b17602f35b3",
+      "reason": "An unattended turn now keeps its mediated connections and can use a dedicated launch to refuse individual calls."
+    },
+    {
+      "id": "43b1e71965e9",
+      "reason": "Unattended runs now retain connections on mediated adapters, with per-call decisions."
+    },
+    {
+      "id": "1425f4994679",
+      "reason": "The isolation fallback is now documented at the only path that uses it."
+    },
+    {
+      "id": "3821216a937d",
+      "reason": "The replacement explains why the run needs its own turn with a distinct approval policy."
+    },
+    {
+      "id": "5ed8f4266e73",
+      "reason": "The rewritten policy preserves native host settings and isolates only adapters that cannot hold calls."
+    },
+    {
+      "id": "668842940158",
+      "reason": "An unclassified remote call now requires local approval. Its remote read hint still grants no authority."
+    },
+    {
+      "id": "55592ff4897b",
+      "reason": "The tool uses the shared user setting when bound, and otherwise retains the deny policy."
+    },
+    {
+      "id": "86833fcd7b1f",
+      "reason": "The availability policy now defaults to enabled and the assistant tool asks before dispatching a billable request."
+    },
+    {
+      "id": "19f9a1824418",
+      "reason": "The install result now reports the installer-owned activation state."
+    },
+    {
+      "id": "b319bf40526f",
+      "reason": "A package install can now activate the verified package through the runtime loader."
+    },
+    {
+      "id": "aee4d136df6e",
+      "reason": "The bulk import path now uses a human approval card before its per-row confirmation email workflow."
+    },
+    {
+      "id": "a03109cb85de",
+      "reason": "The subscriptions section now includes a bulk operation."
+    },
+    {
+      "id": "860505ff9be6",
+      "reason": "The replacement describes the shared error boundary without a catalog count that changes when tools are added."
+    },
+    {
+      "id": "7074ce9c7050",
+      "reason": "The browser surface now defaults on for a plain pane. The test asserts that default directly."
+    },
+    {
+      "id": "df4dbe03888c",
+      "reason": "The two transports have independent defaults. The replacement documents the bridge opt-in and explicit global off switch."
+    },
+    {
+      "id": "bb54c1317c26",
+      "reason": "Browser registration no longer needs opt-in. Host attachment of the relay remains explicit."
+    },
+    {
+      "id": "2c491ef39a9a",
+      "reason": "A bare terminal registration still denies access. The replacement documents that hosts can now bind the shared user preference as well as supply a policy."
     }
   ]
 }

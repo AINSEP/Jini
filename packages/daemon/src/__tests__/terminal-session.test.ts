@@ -6,6 +6,7 @@ import type {
   PtySpawnOptions,
   TerminalSseSink,
 } from '@jini-ai/core/contracts/runtime';
+import { AGENT_BEHAVIOR_NAMESPACE, InMemorySettingsRepo } from '@jini-ai/core/settings';
 import { createTerminalService } from '@jini-ai/platform';
 import { createToolExecutor } from '../tool-executor.js';
 import { type ToolExecutor } from '../tool-executor-types.js';
@@ -497,6 +498,37 @@ describe('createTerminalToolRegistrations', () => {
     const result = await executor.execute({ principal: alice, run: { id: 'r1' }, toolId: TERMINAL_CREATE_TOOL_ID, input: { cwd: '/work' } });
     expect(result.status).toBe('denied');
     expect(manager.create).not.toHaveBeenCalled();
+  });
+
+  it('applies the user preference to terminal discovery and execution, including revocation', async () => {
+    const manager = makeManagerStub();
+    const registry = createToolRegistry({});
+    const workspaceId = 'workspace';
+    const settingId = 'terminal-allowed';
+    const timestamp = '2026-01-01T00:00:00Z';
+    const repo = new InMemorySettingsRepo({ definitions: [{
+      settingId, version: 1, workspaceId: null, namespace: AGENT_BEHAVIOR_NAMESPACE, key: 'allowTerminalTool',
+      ownerKind: 'core', ownerId: null, schema: { type: 'boolean' }, defaultValue: false, scopes: 4,
+      secret: false, status: 'active', aliasOfNamespace: null, aliasOfKey: null, coercionTag: null,
+      createdAt: timestamp, updatedAt: timestamp,
+    }] });
+    registry.register(createTerminalToolRegistrations({ manager }, { settings: { repo, workspaceId } }).create);
+    const executor = createToolExecutor({ registry });
+    const invoke = () => executor.execute({ principal: alice, run: { id: 'run' }, toolId: TERMINAL_CREATE_TOOL_ID, input: { cwd: 'workspace' } });
+    const set = (valueJson: boolean) => repo.saveUserValue({
+      settingId, scope: 'user', workspaceId, principalId: alice.id, valueJson, state: 'set', defVersion: 1,
+      seq: valueJson ? 1 : 2, updatedBy: alice.id, updatedAt: timestamp, originPluginId: null,
+    });
+
+    await expect(registry.listForModel!({ principal: alice })).resolves.toEqual([]);
+    await expect(invoke()).resolves.toMatchObject({ status: 'denied' });
+    await set(true);
+    await expect(registry.listForModel!({ principal: alice })).resolves.toEqual([expect.objectContaining({ id: TERMINAL_CREATE_TOOL_ID })]);
+    await expect(registry.listForModel!({ principal: { id: 'another-user' } })).resolves.toEqual([]);
+    await expect(invoke()).resolves.toMatchObject({ status: 'completed' });
+    await set(false);
+    await expect(invoke()).resolves.toMatchObject({ status: 'denied' });
+    expect(manager.create).toHaveBeenCalledTimes(1);
   });
 
   it('end to end: an allow policy lets creation reach manager.create through a real ToolExecutor', async () => {

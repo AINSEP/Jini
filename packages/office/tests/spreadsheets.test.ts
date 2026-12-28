@@ -328,6 +328,15 @@ it.each([
   expect(readRange(next, 'Report', 'A1').values).toEqual([[{ value: null, formula: `=${external}+Budget!${local}` }]]);
 });
 
+it('renames local references while preserving external workbook qualifiers and formula strings', async () => {
+  const external = "[Book.xlsx]Budget!E5+'[Other Book.xlsx]Budget'!E5+[Book.xlsx]Start:Budget!E5";
+  const literal = '"Budget!E5"';
+  const content = formulaAcrossTabs(`=SUM(${external}+Budget!E5+'BUDGET'!E5,${literal})`);
+  const next = await patchWorkbook(content, { op: 'sheet.manage_sheet', action: 'rename', sheet: 'Budget', name: "Next year's budget" });
+  expect(readRange(next, 'Report', 'A1').values).toEqual([[{
+    value: null, formula: `=SUM(${external}+'Next year''s budget'!E5+'Next year''s budget'!E5,${literal})`,
+  }]]);
+});
 it('shrinks a range with the same sheet qualifier on both endpoints', async () => {
   const content = formulaAcrossTabs('=SUM(Budget!A1:Budget!A5)');
   const next = await patchWorkbook(content, { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:1' });
@@ -351,6 +360,33 @@ it('patches a copy by default and edits caller-owned content with inPlace', asyn
   expect(await patchWorkbook(content, edit, { inPlace: true })).toBe(content);
   expect(content.workbook.worksheets[0]).toBe(originalTab);
   expect(content).toEqual(copy);
+});
+
+it('appends a large batch directly to the caller-owned sparse cell array', async () => {
+  const content = ownedWorkbook();
+  const [tab] = content.workbook.worksheets;
+  const cells = tab!.cells;
+  const first = cells[0];
+  const count = 150_000;
+  const values = Array.from({ length: count }, (_, index) => [index]);
+  const next = await patchWorkbook(content, { op: 'sheet.add_rows', values: [...values, [{ formula: '=A1+1' }, null]] },
+    { inPlace: true });
+  expect(next).toBe(content);
+  expect(tab!.cells).toBe(cells);
+  expect(cells[0]).toBe(first);
+  expect(cells).toHaveLength(count + 2);
+  expect(cells.at(-2)).toEqual({ row: count, column: 0, value: count - 1 });
+  expect(cells.at(-1)).toEqual({ row: count + 1, column: 0, value: null, formula: '=A1+1' });
+  expect(tab).toMatchObject({ rows: count + 2, columns: 2 });
+});
+
+it('validates the entire append destination before growing it in place', async () => {
+  const content = ownedWorkbook();
+  content.workbook.worksheets[0]!.rows = 1_048_575;
+  const original = structuredClone(content);
+  await expect(patchWorkbook(content, { op: 'sheet.add_rows', values: [[1], [2]] }, { inPlace: true }))
+    .rejects.toMatchObject({ code: 'invalid-range' });
+  expect(content).toEqual(original);
 });
 
 it('validates every sheet edit before writing to caller-owned content', async () => {

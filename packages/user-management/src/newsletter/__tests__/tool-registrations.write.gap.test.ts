@@ -24,6 +24,24 @@ function wired(options: Parameters<typeof newsletterHarness>[0] = {}) {
   return { ...h, send, setDriver: (value: string) => { driver = value; } };
 }
 
+it("gates subscription imports and preserves the subscription service's partial results", async () => {
+  const { deps, send, authorize } = wired({ lists: [listRow("list-1")] });
+  const id = "newsletter_import_subscriptions";
+  const input = { listId: "list-1", subscriberIds: ["person-one", "unknown"] };
+  const registration = toolOf({ registrations: buildNewsletterRegistrations(deps), id });
+  expect(registration.descriptor.requiresConfirmation).toBe(true);
+  const result = await call({ deps, id, input });
+  expect(result).toMatchObject({
+    created: [{ subscriberId: "person-one", source: "import", status: "pending" }],
+    failed: [{ index: 1, code: "NEWSLETTER_SUBSCRIBER_NOT_FOUND" }],
+  });
+  expect(send).toHaveBeenCalledOnce();
+  expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ permission: "admin.newsletter.subscriber.manage" }));
+  await expect(call({ deps, id, input: { ...input, subscriberIds: ["person-one", "person-one"] } }))
+    .rejects.toThrow("Subscriber IDs must be distinct");
+  expect(send).toHaveBeenCalledOnce();
+});
+
 it("newsletter_create_campaign writes an agent-created draft with a null preheader unless one is given", async () => {
   const { deps, authorize } = wired({ lists: [listRow("list-1")] });
   const out = await call({ deps, id: "newsletter_create_campaign", input: { subject: "Hello", fromName: "Team", fromEmail: "team@example.test", replyTo: "r@example.test", listId: "list-1", preheader: 7 } }) as { campaign: { id: string; status: string; preheader: string | null; subject: string } };

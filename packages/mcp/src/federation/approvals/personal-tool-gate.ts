@@ -4,7 +4,7 @@
  * approval ports federated tools use.
  */
 import { classifyToolCallApproval, type PersonalToolApprovalPort, type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision } from "@jini-ai/core";
-import type { ReadApprovalCards } from "@jini-ai/core/settings";
+import type { ApprovalCardsSettings, ReadApprovalCards } from "@jini-ai/core/settings";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
 import type { PersonalToolRisk } from "../personal-tool-risk.js";
 import { writeShapedInputNames } from "../trust.js";
@@ -64,16 +64,16 @@ function browserPolicy(call: PersonalToolCall) {
   };
 }
 
-async function approvalRisk(call: PersonalToolCall, context: PersonalToolContext, readApprovalCards: ReadApprovalCards | undefined) {
+function approvalRisk(call: PersonalToolCall, settings?: ApprovalCardsSettings) {
   const { browser, evidence, annotations } = browserPolicy(call);
   const risk = classifyToolCallApproval({
     toolName: call.toolName, args: call.input, annotations,
-    settings: await readApprovalCards?.({ principalId: context.principalId }),
+    settings,
     effect: evidence?.readOnly ? "read" : undefined,
     browser: browser ? { actionHints: evidence?.actionHints } : undefined,
     priorUnknownApproval: browser ? undefined : "executor-depth",
   });
-  return { risk, fresh: requiresFreshApproval(browser, risk) };
+  return { risk, fresh: requiresFreshApproval(browser, risk), missingBrowserEvidence: browser && evidence === undefined };
 }
 
 /**
@@ -88,8 +88,17 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
   const { approvals: _omitted, ...withoutMemory } = options;
   const everyTime = createFederatedCallConfirmer(required, withoutMemory);
   return {
+    async approveUnattended(call) {
+      const { risk, missingBrowserEvidence } = approvalRisk(call);
+      // Without target evidence, a legacy browser adapter cannot classify the proposed action.
+      if (missingBrowserEvidence || risk.confirmation !== "none") {
+        return { approved: false, reason: "Nobody is watching this run. Use this tool from a chat where someone can approve the action." };
+      }
+      return { approved: true };
+    },
     async approve(call, context) {
-      const { risk, fresh } = await approvalRisk(call, context, required.readApprovalCards);
+      const settings = await required.readApprovalCards?.({ principalId: context.principalId });
+      const { risk, fresh } = approvalRisk(call, settings);
       // A schedule's approval is only consulted when a card would otherwise show.
       if (risk.confirmation === "none" || (!fresh && context.preapproved?.())) return { approved: true };
       // Only the adapter knows which site and turn the person approved.

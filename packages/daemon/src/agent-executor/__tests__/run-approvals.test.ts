@@ -39,15 +39,31 @@ describe('per-run approvals', () => {
     expect(scoped.options.nativeDeleteApproval).toBe(deletes);
   });
 
-  it('drops both cards and the personal servers for an unattended run that can', () => {
+  it('keeps the safe isolation fallback for an adapter without call hooks', async () => {
     const scope = scopeFor({ cliIsolation: { strictMcp: true } });
     const input = runInput('unattended');
     const scoped = scopeForRunApprovals({ scope, input, def });
     applyUnattendedPolicy({ scope: scoped, input, def });
-    expect(scoped.options.personalToolApproval).toBeUndefined();
-    expect(scoped.options.nativeDeleteApproval).toBeUndefined();
+    await expect(scoped.options.nativeDeleteApproval!.requestApproval({} as never, {} as never))
+      .resolves.toMatchObject({ approved: false, reason: expect.stringContaining('Nobody is watching') });
+    expect(deletes.requestApproval).not.toHaveBeenCalled();
     expect(input).toMatchObject({ liveChat: false, chromeIntegration: false, nativeCapabilities: { userMcp: false } });
     expect(scope.options.personalToolApproval).toBe(port);
+  });
+
+  it('retains browser access and personal servers when the adapter can hold calls', async () => {
+    const host = scopeFor({ liveChatWire: { personalToolApproval: 'supported', nativeDeleteApproval: 'supported' }, cliIsolation: { strictMcp: true } });
+    const classify = vi.fn(async () => ({ approved: true as const }));
+    const scope = { ...host, options: { ...host.options, personalToolApproval: { ...port, approveUnattended: classify } } };
+    const input = runInput('unattended');
+    const scoped = scopeForRunApprovals({ scope, input, def });
+    applyUnattendedPolicy({ scope: scoped, input, def });
+    expect(input).toMatchObject({ chromeIntegration: true, liveChat: false });
+    expect(input.nativeCapabilities).toBeUndefined();
+    const call = { toolName: 'read_notes' } as never;
+    await expect(scoped.options.personalToolApproval!.approve(call, {} as never)).resolves.toEqual({ approved: true });
+    expect(classify).toHaveBeenCalledExactlyOnceWith(call);
+    expect(port.approve).not.toHaveBeenCalled();
   });
 
   it('refuses personal calls in an unattended run whose CLI keeps its servers', async () => {

@@ -23,6 +23,24 @@ it('puts a card before a personal send and none before a read', async () => {
   expect(contextFor).toHaveBeenCalledWith({ runId: 'run-1', signal });
 });
 
+it('allows ordinary unattended calls and refuses actions that would need a card', async () => {
+  const { ask, contextFor, personalToolApproval } = setup(true);
+  const call = { callId: '1', serverName: 'tools', input: {} };
+  const check = personalToolApproval.approveUnattended!;
+  await expect(check({ ...call, toolName: 'list_items' })).resolves.toEqual({ approved: true });
+  await expect(check({ ...call, toolName: 'update_title' })).resolves.toEqual({ approved: true });
+  for (const toolName of ['delete_item', 'publish_item', 'transfer_money']) {
+    await expect(check({ ...call, toolName })).resolves.toMatchObject({ approved: false });
+  }
+  await expect(check({ ...call, toolName: 'click', browserOrigin: null })).resolves.toMatchObject({ approved: false });
+  await expect(check({ ...call, toolName: 'click', browserOrigin: null,
+    browserAction: { readOnly: false, actionHints: ['Open details'] } })).resolves.toEqual({ approved: true });
+  await expect(check({ ...call, toolName: 'click', browserOrigin: null,
+    browserAction: { readOnly: false, actionHints: ['Delete item'] } })).resolves.toMatchObject({ approved: false });
+  expect(ask).not.toHaveBeenCalled();
+  expect(contextFor).not.toHaveBeenCalled();
+});
+
 it('shows each path on the delete card and keeps the refusal text', async () => {
   const { ask, nativeDeleteApproval } = setup(false);
   const decision = await nativeDeleteApproval.requestApproval({ mode: 'targets', targets: [{

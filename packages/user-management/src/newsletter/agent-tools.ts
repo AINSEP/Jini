@@ -3,14 +3,13 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
  * @file Newsletter composition, list and subscription catalog.
  * Delivery tools live in delivery/tool-registrations.ts. Mass sends, scheduling and resume require
  * browser-only approval; opt-in resends and owner test sends run directly.
- * Bulk subscription import remains unavailable to the assistant.
  */
 import { PREHEADER_MAX, SUBJECT_MAX, SUBJECT_MIN } from "./campaign-write-service.js";
 
+import { IMPORT_BATCH_MAX } from "./subscriptions.js";
+
 const MUTATES_DURABLE_STATE = "mutates-durable-state" as const;
-/** Bulk import stays absent: 1-500 imported contacts can each trigger a real confirmation email,
- * so one call creates third-party mail at scale. Single-contact adds send double-opt-in links,
- * never campaign content or an assertion of consent. Pause/unsubscribe only narrow delivery.
+/** Subscription tools send double-opt-in links. Pause and unsubscribe narrow delivery.
  * Shared editorial bounds come from the validators so published schemas cannot drift from them.
  * The catalog declares permissions but performs no authorization; registration handlers must
  * check them explicitly because Newsletter domain services do not authorize themselves. */
@@ -309,7 +308,7 @@ Keywords: archive mailing list, retire list, disable subscriber list. Examples: 
     },
   },
 
-  // --- Write tools: individual subscriptions (never bulk import — see file header) ---
+  // --- Write tools: subscriptions ---
   {
     name: "newsletter_create_subscription",
     inputExample: { listId: EXAMPLE_LIST_ID, subscriberId: "example-member" },
@@ -332,6 +331,27 @@ Keywords: add subscriber, subscribe member, opt-in signup. Examples: "Add this m
         listId: LIST_ID_SCHEMA,
         subscriberId: { type: "string", minLength: 1, description: "An existing Members subscriber's id." },
         source: { type: "string", enum: ["admin", "import", "api"], description: "Provenance tag for audit/consent purposes. Defaults to 'admin'." },
+      },
+    },
+  },
+  {
+    name: "newsletter_import_subscriptions",
+    inputExample: { listId: EXAMPLE_LIST_ID, subscriberIds: ["member-one", "member-two"] },
+    purpose: "Add existing members to a newsletter list and send opt-in confirmation emails after approval.",
+    description: `Import existing members into an active newsletter list after the user approves the batch.
+Use when: Adding several existing members to one list with double opt-in.
+Don't use when: You need to add one member or send a newsletter campaign.
+Arguments: listId and a batch of distinct subscriberIds from the member directory, within the limits in the input schema.
+Returns: created subscriptions, failed rows by index, and any confirmation messages the mail provider refused.
+Side effects: Saves subscriptions using the individual subscription workflow and sends opt-in email. No marketing email is sent and new subscriptions remain pending until the recipient confirms.
+Fails when: The caller lacks subscriber management permission, the input is invalid, or the user has not approved the import.`,
+    sideEffects: MUTATES_DURABLE_STATE,
+    authorization: { permission: "admin.newsletter.subscriber.manage" },
+    inputSchema: {
+      type: "object", additionalProperties: false, required: ["listId", "subscriberIds"],
+      properties: {
+        listId: LIST_ID_SCHEMA,
+        subscriberIds: { type: "array", minItems: 1, maxItems: IMPORT_BATCH_MAX, uniqueItems: true, items: { type: "string", minLength: 1 } },
       },
     },
   },

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDocCommands, patchDocument } from '../src/docs.js';
-import { readFormatting } from '../src/docs/patches.js';
+import { createDocCommands, patchDocument, readFormatting } from '../src/docs.js';
 import type { DocumentPatch } from '../src/docs/types.js';
 
 const picture = '<img src="data:image/png;base64,aGk=" alt="Chart">';
@@ -53,13 +52,57 @@ describe('formatting across a section replacement', () => {
     expect(run(`<h1>A</h1><p>${picture}</p>`, replace(`Text ${picture}`)).html.match(/<img/gu)).toHaveLength(1);
   });
 
-  it('lists everything dropped when asked not to keep it', () => {
+  it('retains tables and lists dropped formatting even when keepFormatting is false', () => {
     const { html, lost } = run(styled + '<table><tbody><tr><td>x</td></tr></tbody></table><p><sup data-footnote="n">†</sup></p>',
       replace('Plain', { keepFormatting: false }));
-    expect(html).toBe('<h1>Plan</h1><p>Plain</p>');
+    expect(html).toBe('<h1>Plan</h1><p>Plain</p>\n<table><tbody><tr><td>x</td></tr></tbody></table>');
     expect(lost).toEqual(expect.arrayContaining(['align center on "Old intro"', 'color #ff0000 on "Old intro"',
       'font Arial on "Old intro"', 'size 14pt on "Old intro"', 'highlight #ffff00 on "deadline"', 'underline on "budget"',
-      'picture "Chart"', '1 table', '1 footnote']));
+      'picture "Chart"', '1 footnote']));
+    expect(lost).not.toContain('1 table');
+  });
+
+  it('keeps omitted tables alongside a supplied copy and leaves the next section alone', () => {
+    const first = '<table><tbody><tr><td>First</td></tr></tbody></table>';
+    const second = '<table><tbody><tr><td colspan="2"><strong>Second</strong></td></tr></tbody></table>';
+    const outside = '<table><tbody><tr><td>Outside</td></tr></tbody></table>';
+    const { html, lost } = run(`<h1>A</h1>${first}<p>old</p><section>${second}</section><h1>B</h1>${outside}`,
+      replace(`New text\n\n${first}`));
+    expect(html.match(/<table>/gu)).toHaveLength(3);
+    expect(html).toContain(first);
+    expect(html).toContain(`${second}<h1>B</h1>${outside}`);
+    expect(lost).toEqual([]);
+  });
+
+  it.each(['Draft', 'Approved'])('keeps a single Markdown table with status %s', status => {
+    const original = '<table><tbody><tr><th><p>Item</p></th><th><p>Status</p></th></tr>'
+      + '<tr><td><p>Report</p></td><td><p>Draft</p></td></tr></tbody></table>';
+    const { html, lost } = run(`<h1>Plan</h1>${original}`,
+      replace(`Updated plan\n\n| Item | Status |\n| --- | --- |\n| Report | ${status} |`));
+    expect(html.match(/<table>/gu)).toHaveLength(1);
+    expect(html).toContain(`<td>${status}</td>`);
+    expect(html).not.toContain(original);
+    expect(lost).toEqual([]);
+  });
+
+  it('treats a fully rewritten Markdown table as a replacement', () => {
+    const { html } = run('<h1>Plan</h1><table><tr><th>Item</th></tr><tr><td>Report</td></tr></table>',
+      replace('| Decision |\n| --- |\n| Approved |'));
+    expect(html.match(/<table>/gu)).toHaveLength(1);
+    expect(html).toContain('<th>Decision</th>');
+    expect(html).toContain('<td>Approved</td>');
+    expect(html).not.toContain('Report');
+  });
+
+  it('restores an omitted table before a table whose body was edited', () => {
+    const omitted = '<table><tbody><tr><th>Owner</th></tr><tr><td>Team</td></tr></tbody></table>';
+    const edited = '<table><tbody><tr><th>Status</th></tr><tr><td>Draft</td></tr></tbody></table>';
+    const { html } = run(`<h1>Plan</h1>${omitted}${edited}`,
+      replace('| Status |\n| --- |\n| Approved |'));
+    expect(html.match(/<table>/gu)).toHaveLength(2);
+    expect(html).toContain(omitted);
+    expect(html).toContain('<td>Approved</td>');
+    expect(html).not.toContain('Draft');
   });
 
   it('keeps a heading style when the replacement renames it', () => {

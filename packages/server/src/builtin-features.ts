@@ -179,6 +179,27 @@ function describeLocalToolCatalogEntry({ context, db, id }: {
   return registeredDescriptor === undefined ? entry : { ...entry, registeredDescriptor };
 }
 
+function localToolCatalog({ context, db, principal }: {
+  context: FeatureBuildContext; db: ReturnType<typeof requireSqlite>['connection']; principal: Principal;
+}): Parameters<typeof toolCatalogRoutes>[0]['deps'] {
+  return {
+    async catalogFor() {
+      const { registry } = context.kernel;
+      const descriptors = registry.list({});
+      const visible = await (registry.listForModel?.({ principal }) ?? descriptors);
+      const ids = new Set(visible.map(tool => tool.id));
+      return {
+        search({ query }, { limit } = {}) {
+          // Hidden entries must not consume the caller's requested number of search results.
+          const fetchLimit = limit === undefined ? undefined : limit + descriptors.length - ids.size;
+          return searchToolCatalog({ db, query }, { limit: fetchLimit }).filter(hit => ids.has(hit.id)).slice(0, limit);
+        },
+        describe: ({ id }) => ids.has(id) ? describeLocalToolCatalogEntry({ context, db, id }) : null,
+      };
+    },
+  };
+}
+
 async function healthDependencies(health: BuiltInFeatureOptions['health']): Promise<Record<string, boolean>> {
   const checks = { aiRuntime: health?.aiRuntime, recorder: health?.recorder };
   // Keep absent dependencies out of the report for hosts that do not run them.
@@ -407,13 +428,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           http: ({ app, services }) =>
             // The local daemon serves one principal, so it declares its catalog unscoped; the routes
             // refuse a host that neither scopes the catalog nor says this.
-            mountBuiltinRoutes({ app, context: services.context, routes: toolCatalogRoutes({ deps: {
-                unscoped: true,
-                catalog: {
-                  search: ({ query }, optionalArgs) => searchToolCatalog({ db: sqlite.connection, query }, optionalArgs),
-                  describe: ({ id }: { id: string }) => describeLocalToolCatalogEntry({ context: services.context, db: sqlite.connection, id }),
-                },
-              }, host: services.context.routeHost }) }),
+            mountBuiltinRoutes({ app, context: services.context, routes: toolCatalogRoutes({ deps: localToolCatalog({
+              context: services.context, db: sqlite.connection, principal: options.terminal?.principal ?? LOCAL_DAEMON_PRINCIPAL,
+            }), host: services.context.routeHost }) }),
         }),
         // Runs once EVERY active feature's tools are registered — the one ordering a Pack cannot
         // express itself. Seeding from inside this pack's own `tools` would snapshot a registry

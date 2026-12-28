@@ -51,7 +51,7 @@ const absoluteRange = (range: FeatureRange, unitId: string, sheetId: string) => 
 
 type InsertPatch = Patch<'sheet.insert_rows' | 'sheet.insert_columns'>;
 
-function insertSpan(patch: InsertPatch, sheet: string) {
+export function insertSpan(patch: InsertPatch, sheet: string) {
   const count = patch.count ?? 1;
   if (count < 1 || count > insertLimit) invalid(`Insert between 1 and ${insertLimit} rows or columns at a time.`);
   const axis = patch.op === 'sheet.insert_rows' ? 'row' as const : 'column' as const;
