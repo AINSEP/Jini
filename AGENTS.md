@@ -180,7 +180,7 @@ cd packages/<pkg> && pnpm exec tsrs -p tsconfig.json --noEmit   # tsrs: Rust typ
 
 ### NEVER run the regular TypeScript compiler on the Mac (owner rule, 2026-12-14)
 
-This repo uses **tsrs**, not `tsc`, for type checks and builds, in CI and on a developer's machine. The exceptions are the `build` scripts of `admin`, `user-management`, `chat` and `observability`: tsrs would change their published declarations. Locally, run no `tsc` in any form (`npx tsc`, `pnpm exec tsc`, `vue-tsc`), no `pnpm typecheck` / `pnpm -r typecheck`, no `pnpm -r build`, and no package `build` script. For type and lint checks, use **tsrs** and **oxlint**, scoped to one package. Whole-repo type checks, builds and package test suites run in **cloud CI**: push and read the result. A subagent's local `tsc` drove the owner's Mac to a load average of 86 on 8 cores. A user-level hook blocks these commands. Don't route around it, and put this rule in every subagent or Codex dispatch prompt.
+This repo uses **tsrs**, not `tsc`, for type checks and builds, in CI and on a developer's machine. Locally, run no `tsc` in any form (`npx tsc`, `pnpm exec tsc`, `vue-tsc`), no `pnpm typecheck` / `pnpm -r typecheck`, no `pnpm -r build`, and no package `build` script. For type and lint checks, use **tsrs** and **oxlint**, scoped to one package. Whole-repo type checks, builds and package test suites run in **cloud CI**: push and read the result. A subagent's local `tsc` drove the owner's Mac to a load average of 86 on 8 cores. A user-level hook blocks these commands. Don't route around it, and put this rule in every subagent or Codex dispatch prompt.
 
 ## CI runs every check (hard rule)
 
