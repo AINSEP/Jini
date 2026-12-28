@@ -175,12 +175,29 @@ function ownerFields(fields: readonly PdfSigningField[], saved: PdfSignatureAppe
   return ({ signer }: Pick<PdfSigningField, 'signer'>) => signer ? isOwner(signer) : !hasOtherSigner;
 }
 
-/** Who may date a box by hand. Without a saved signature, a draft that names one signer is that signer's. */
-function explicitOwnerFields(fields: readonly PdfSigningField[], draftSigner: string | null | undefined, saved: PdfSignatureAppearance | null): Owned {
+/** Whose boxes finishing may date unasked. Without a saved signature, a draft that names one signer is that signer's. */
+function finishingOwnerFields(fields: readonly PdfSigningField[], draftSigner: string | null | undefined, saved: PdfSignatureAppearance | null): Datable {
   const names = [draftSigner, ...fields.map(({ signer }) => signer)].filter((name): name is string => Boolean(name));
   const only = names[0];
   if (saved || !only || !names.every((name) => sameSigner(name, only))) return ownerFields(fields, saved);
   return ({ signer }) => !signer || sameSigner(signer, only);
+}
+
+function mentions(text: string, name: string) {
+  const escaped = name.normalize('NFC').trim().replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu').test(text.normalize('NFC'));
+}
+
+/** Who may take a date given by hand: every box except one assigned or labelled to a different signer.
+ * The owner is the saved signature's name, else the draft's selected signer, else its only named signer. */
+function handDatedFields(fields: readonly PdfSigningField[], draftSigner: string | null | undefined, saved: PdfSignatureAppearance | null): Datable {
+  const names = [draftSigner, ...fields.map(({ signer }) => signer)].filter((name): name is string => Boolean(name));
+  const lone = names.every((name) => sameSigner(name, names[0]!)) ? names[0] : undefined;
+  const owner = saved?.name ?? (draftSigner || lone);
+  const isOwner = (name: string) => Boolean(owner && sameSigner(name, owner));
+  const others = names.filter((name) => !isOwner(name));
+  return ({ signer, label, caption }) => signer ? isOwner(signer)
+    : !others.some((name) => [label, caption].some((text) => text && mentions(text, name)));
 }
 
 export function eligibleSavedMarks(fields: PdfSigningField[], saved: PdfSignatureAppearance | null) {
@@ -219,19 +236,19 @@ function mayBeSigningDate(...names: (string | undefined)[]) {
   return !named.length || named.some((name) => dateSignedLabel.test(name) || (/\bsign/iu.test(name) && /\bdated?\b/iu.test(name)));
 }
 
-type Owned = ReturnType<typeof ownerFields>;
+type Datable = (field: PdfSigningField) => boolean;
 type DateDraft = Pick<PdfSigningDraft, 'fields' | 'signer'>;
 
 export function ownSigningDates({ fields, signer }: DateDraft, saved: PdfSignatureAppearance | null, finishing = true) {
   // Finishing can identify a lone signer from the draft even when no reusable mark is saved.
-  const owned = finishing ? explicitOwnerFields(fields, signer, saved) : ownerFields(fields, saved);
+  const owned = finishing ? finishingOwnerFields(fields, signer, saved) : ownerFields(fields, saved);
   return (field: PdfSigningField) => field.kind === 'date' && !field.value
     && dateSignedLabel.test(field.label ?? field.caption ?? 'Date signed') && owned(field);
 }
 
 type Placement = NonNullable<SigningBatch['placements']>[number];
 /** `automatic` decides what may be dated unasked; `explicit` what may take a given date. */
-type Ownership = { automatic: ReturnType<typeof ownSigningDates>; explicit: Owned };
+type Ownership = { automatic: ReturnType<typeof ownSigningDates>; explicit: Datable };
 
 /** The value a newly placed field starts with. A batch never dates another signer's box for them:
  * any box that may be a signing date is left to its signer. */
@@ -280,7 +297,7 @@ function claimedSigningDate(fields: PdfSigningField[], { dateFieldId, finish, va
 }
 
 function planValues({ fields, values, owned, at, locale }: {
-  fields: PdfSigningField[]; values: SigningBatch['values']; owned: Owned; at: string; locale?: string | undefined;
+  fields: PdfSigningField[]; values: SigningBatch['values']; owned: Datable; at: string; locale?: string | undefined;
 }): SigningFieldUpdates {
   const updates: SigningFieldUpdates = new Map();
   for (const { fieldId, value } of values ?? []) {
@@ -327,7 +344,7 @@ export function planSigningBatch(current: PdfSigningDraft, saved: PdfSignatureAp
   const draft = { ...current, revision: current.revision + 1, appearances: { ...current.appearances } };
   const ownership = (fields: PdfSigningField[]): Ownership =>
     ({ automatic: ownSigningDates({ fields, signer: current.signer ?? null }, saved, Boolean(batch.finish)),
-      explicit: explicitOwnerFields(fields, current.signer, saved) });
+      explicit: handDatedFields(fields, current.signer, saved) });
   checkFieldCapacity(current, batch.placements?.length ?? 0, maxFields);
   draft.fields = [...current.fields, ...placedFields({ current, batch, ownership, at, locale })];
   const owned = ownership(draft.fields);

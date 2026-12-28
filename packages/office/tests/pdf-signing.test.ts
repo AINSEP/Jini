@@ -310,12 +310,13 @@ test('the owner can finalize with one explicitly claimed signing date in a multi
     signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
     const value = '2026-12-22';
     const input = { id, revision: 1, fieldId: mark!.id, values: [{ fieldId: own!.id, value }] };
-    await expect(run('pdf.fill_and_sign', input)).rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('Only the owner') });
+    review.mockResolvedValueOnce(false);
+    await expect(run('pdf.fill_and_sign', input)).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
     await expect(run('pdf.fill_and_sign', { ...input, dateFieldId: other!.id, values: [{ fieldId: other!.id, value }] }))
       .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('unassigned signing date') });
     await expect(run('pdf.fill_and_sign', { ...input, dateFieldId: own!.id, values: [] }))
       .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('Supply a value') });
-    expect(review).not.toHaveBeenCalled();
+    expect(review).toHaveBeenCalledOnce();
     review.mockResolvedValueOnce(false);
     const claimed = { ...input, dateFieldId: own!.id };
     await expect(run('pdf.fill_and_sign', claimed)).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
@@ -609,4 +610,29 @@ test('a paged blank search can also extract OCR words from the selected page', a
       { page: 1, text: 'Date signed', source: 'ocr', bounds: { x: 0.125, y: 0.25, width: 0.25, height: 0.25 }, confidence: 0.875 },
     ] });
   } finally { db.close(); }
+});
+
+test('without a saved signature the owner’s own and unassigned date boxes can still be filled', () => {
+  const at = '2026-12-22T12:00:00.000Z';
+  const date = { ...position, kind: 'date' } as const;
+  const fields = [{ ...date, id: 'own', label: 'Date signed' }, { ...date, id: 'other', signer: 'Alex Tenant', label: 'Date signed' },
+    { ...date, id: 'open', signer: '' }, { ...date, id: 'named', signer: '', label: 'Alex Tenant signature date' }];
+  const draft = { revision: 1, signer: 'Sam Rivera', fields, appearances: {} };
+  const fill = (fieldId: string) => planSigningBatch(draft, null, { values: [{ fieldId, value: '2026-12-22' }] }, at);
+  for (const fieldId of ['own', 'open']) expect(fill(fieldId).updates.get(fieldId)?.after.value).toMatchObject({ kind: 'text' });
+  for (const fieldId of ['other', 'named']) expect(() => fill(fieldId)).toThrow('Only the owner');
+  const placed = planSigningBatch(draft, null, { placements: [{ ...date, initialValue: '2026-12-22' }, { ...date, signer: '', initialValue: '2026-12-22' }] }, at);
+  expect(placed.created.size).toBe(2);
+  // Nothing on a draft with several signers is newly dated unasked.
+  expect(planSigningBatch(draft, null, { finish: true }, at).updates.size).toBe(0);
+});
+
+test('an unassigned date box is fillable beside another signer, with or without a saved signature', () => {
+  const at = '2026-12-22T12:00:00.000Z';
+  const date = { ...position, kind: 'date', signer: '' } as const;
+  const draft = { revision: 1, signer: null, fields: [{ ...date, id: 'open' }, { ...date, id: 'other', signer: 'Alex Tenant' }], appearances: {} };
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  for (const appearance of [saved, null]) {
+    expect(planSigningBatch(draft, appearance, { values: [{ fieldId: 'open', value: '2026-12-22' }] }, at).updates.size).toBe(1);
+  }
 });
