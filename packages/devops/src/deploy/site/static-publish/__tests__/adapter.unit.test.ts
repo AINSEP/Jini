@@ -119,6 +119,18 @@ test('a refused export never publishes and its explanation cannot disclose a cre
   expect(f.publish).not.toHaveBeenCalled();
 });
 
+const brokenRoutes = { code: 'STATIC_HOST_BROKEN_ROUTES', message: 'These pages need a server.', paths: ['/account'] };
+
+test.each([['ready', true], ['protected', 'partial']] as const)('keeps export warnings on a %s publish without blocking it', async (status, ok) => {
+  const f = publishFixture();
+  f.publish.mockResolvedValue({ targetId: 'host', url: f.url, status });
+  const exportSiteBound: StaticPublishInput['exportSiteBound'] = async options => ({ ...await f.exportSiteBound(options), warnings: [brokenRoutes] });
+  const result = await publishStaticSite(f.deps, { ...f.input, exportSiteBound });
+  expect(result).toMatchObject({ ok, warnings: [brokenRoutes] });
+  expect(result).not.toHaveProperty('consentWarning');
+  expect(f.publish).toHaveBeenCalledOnce();
+});
+
 test('prepares the external forms destination, publishes rewritten pages, and saves its key only after delivery', async () => {
   const f = publishFixture();
   const submitUrl = 'https://forms.example.test/receive';
