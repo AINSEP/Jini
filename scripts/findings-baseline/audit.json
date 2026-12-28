@@ -1,0 +1,8 @@
+{
+ "GHSA-3g3m-2fjr-6pw4 glob": 1,
+ "GHSA-82fw-gwwq-j7x9 @vitest/mocker": 1,
+ "GHSA-82fw-gwwq-j7x9 vitest": 1,
+ "GHSA-c859-jr93-m5j4 minimatch": 1,
+ "GHSA-g3hv-75wg-m249 minimatch": 1,
+ "GHSA-qxg6-89mg-rqv8 @vitest/mocker": 1
+}

@@ -1,5 +1,5 @@
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
-import { isMap, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml';
+import { isAlias, isMap, isScalar, isSeq, parseDocument, visit, type Document, type YAMLMap } from 'yaml';
 import { commandFindings, isRelease, isSetup, type Manifest } from './commands.js';
 import { condition, hasScenario, type Failure, type PriorStep } from './conditions.js';
 
@@ -87,11 +87,41 @@ function stepScope(step: Step, index: number, node: unknown, scope: Scope): Scop
   return { ...scope, step: step.name ?? step.id ?? step.uses ?? `#${index + 1}`, source: isMap(node) ? node : undefined };
 }
 
-function inspectSteps(job: Job, defaults: Defaults | undefined, scope: Scope, manifests: Manifest[]): WorkflowFinding[] {
+/** The node an alias points at; any other node unchanged. */
+function resolved(node: unknown, document: Document): unknown {
+  return isAlias(node) ? node.resolve(document) : node;
+}
+
+/** A key's node as `toJS` reads it: aliases followed, and a `<<` merge searched when the key is not
+ * written on the map itself. @complexity O(pairs across the merged maps). */
+function field(map: YAMLMap | undefined, name: string, document: Document): unknown {
+  if (!map) return undefined;
+  if (map.has(name)) return resolved(map.get(name, true), document);
+  const merged = map.items.filter(({ key }) => isScalar(key) && typeof key.value === 'symbol')
+    .flatMap(({ value }) => {
+      const source = resolved(value, document);
+      return isSeq(source) ? source.items.map(item => resolved(item, document)) : [source];
+    });
+  for (const source of merged) {
+    const found = isMap(source) ? field(source, name, document) : undefined;
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function isStepList(steps: unknown): boolean {
+  return Array.isArray(steps) && steps.every(step => typeof step === 'object' && step !== null && !Array.isArray(step));
+}
+
+function inspectSteps(job: Job, defaults: Defaults | undefined, scope: Scope, manifests: Manifest[], document: Document): WorkflowFinding[] {
+  if (job.steps != null && !isStepList(job.steps)) {
+    return report({ ...scope, step: 'steps' }, 'workflow-yaml', 'Could not read steps: expected a list of step mappings');
+  }
   const previous: PreviousStep[] = [];
-  const nodes = scope.source?.get('steps', true) as YAMLSeq | undefined;
+  const nodes = field(scope.source, 'steps', document);
   return (job.steps ?? []).flatMap((step, index) => {
-    const location = stepScope(step, index, nodes?.items[index], scope);
+    const node = isSeq(nodes) ? resolved(nodes.items[index], document) : undefined;
+    const location = stepScope(step, index, node, scope);
     const directory = stepDirectory(step, job, defaults);
     const kind = stepKind(step, directory, manifests);
     const findings = stepFailures(step, kind, previous, job, location);
@@ -121,8 +151,22 @@ function reusableReleaseFindings(job: Job, scope: Scope): WorkflowFinding[] {
   return failure ? report({ ...scope, step: 'uses' }, 'release-after-failure', `can run after job ${failure} fails; require success`) : [];
 }
 
-function inspectJob(job: Job, defaults: Defaults | undefined, scope: Scope, manifests: Manifest[]): WorkflowFinding[] {
-  return [...matrixFindings(job, scope), ...inspectSteps(job, defaults, scope, manifests), ...reusableReleaseFindings(job, scope)];
+function inspectJob(job: Job, defaults: Defaults | undefined, scope: Scope, manifests: Manifest[], document: Document): WorkflowFinding[] {
+  return [...matrixFindings(job, scope), ...inspectSteps(job, defaults, scope, manifests, document), ...reusableReleaseFindings(job, scope)];
+}
+
+/** Aliases with no anchor, each with the job it sits in. `toJS` would throw without naming one. */
+function unresolvedAliases(document: Document): string[] {
+  const jobs: string[] = [];
+  visit(document, {
+    Alias(_key, alias, path) {
+      if (alias.resolve(document)) return;
+      const at = path.findIndex(node => 'key' in node && String(node.key) === 'jobs');
+      const job = path.slice(at + 1).find(node => 'key' in node) as { key: unknown } | undefined;
+      jobs.push(at >= 0 && job ? String(job.key) : 'workflow');
+    },
+  });
+  return [...new Set(jobs)];
 }
 
 export function inspectWorkflow(file: string, input: string, manifests: Manifest[] = []): WorkflowFinding[] {
@@ -134,11 +178,14 @@ export function inspectWorkflow(file: string, input: string, manifests: Manifest
     const location = position ? ` at line ${position.line}, column ${position.col}` : '';
     return report(base, 'workflow-yaml', `Invalid workflow YAML (${code})${location}`);
   });
+  const unresolved = unresolvedAliases(document);
+  if (unresolved.length) return unresolved.flatMap(job => report({ ...base, job }, 'workflow-yaml', 'Could not resolve a YAML alias: no anchor comes before it'));
   try {
     const workflow = document.toJS() as Workflow | null;
     return Object.entries(workflow?.jobs ?? {}).flatMap(([job, value]) => {
-      const source = document.getIn(['jobs', job], true);
-      return inspectJob(value, workflow?.defaults, { file, job, step: 'job', source: isMap(source) ? source : undefined }, manifests);
+      const jobs = field(document.contents as YAMLMap, 'jobs', document);
+      const source = field(isMap(jobs) ? jobs : undefined, job, document);
+      return inspectJob(value, workflow?.defaults, { file, job, step: 'job', source: isMap(source) ? source : undefined }, manifests, document);
     });
   } catch (error) {
     return report(base, 'workflow-yaml', `Could not inspect workflow: ${describeErrorForLog({ err: error })}`);

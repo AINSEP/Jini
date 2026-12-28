@@ -4,8 +4,13 @@
  *
  * Run on a cloud runner after `pnpm install`: the rebuild compiles the workspace.
  *
+ * `--trial` is for a pull request's trial install, in a throwaway checkout: it bumps only the versions
+ * to the next patch and rebuilds, so ranges that only break on a release break there. A checkout
+ * already carrying an unpublished version is left as it is.
+ *
  * Usage:
  *   node --import tsx scripts/release-prep.ts <new version> [--dry-run]
+ *   node --import tsx scripts/release-prep.ts --trial
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,7 +24,7 @@ import { isMainModule } from './lib/is-main-module.js';
 import { discoverJiniPackages } from './lib/pack-jini-packages.js';
 import {
   assertNextVersion, bumpLockfile, bumpManifest, bumpPluginVersion, changedPluginIds, driftedPluginIds, entriesByPackage,
-  foldChangelog, parseChangeset, parseManifest, planPluginBumps, selectLockstep, splitChangesets, verifyRelease,
+  foldChangelog, parseChangeset, parseManifest, planPluginBumps, selectLockstep, splitChangesets, trialVersion, verifyRelease,
   type CatalogRecord, type Changeset, type Manifest, type PluginState,
 } from './lib/release-prep-plan.js';
 
@@ -224,10 +229,34 @@ function verify(plan: Plan): void {
   console.log(`Release ${plan.next} verified. Review the diff, then commit.`);
 }
 
+function isPublished(specifier: string): boolean {
+  try {
+    return execFileSync('npm', ['view', specifier, 'version', '--json'], { cwd: repoRoot, encoding: 'utf8', stdio: 'pipe' }).trim() !== '';
+  } catch (error) {
+    if (/\bE404\b/.test(String((error as { stderr?: unknown }).stderr))) return false;
+    throw error;
+  }
+}
+
+function bumpForTrial(): void {
+  const current = readJson<{ version: string }>(VERSION_SOURCE).version;
+  const next = trialVersion({ current, published: isPublished(`@jini-ai/core@${current}`) });
+  if (next === undefined) {
+    console.log(`${current} is not on npm yet; trying the install at that version.`);
+    return;
+  }
+  const { lockstep: members } = selectLockstep({ manifests: workspaceManifests(), current });
+  const lockstep = new Set(members.map(item => parseManifest(item).name!));
+  applyEdits(bumpEdits(members, { current, next, lockstep }));
+  console.log(`Trying the install as release ${next} (${members.length} packages).`);
+  rebuild();
+}
+
 export function main(argv: readonly string[] = process.argv.slice(2)): void {
+  if (argv.length === 1 && argv[0] === '--trial') return bumpForTrial();
   const dryRun = argv.includes('--dry-run');
   const [next, ...extra] = argv.filter(arg => arg !== '--dry-run');
-  if (!next || extra.length || next.startsWith('-')) throw new Error('Usage: release-prep <new version> [--dry-run]');
+  if (!next || extra.length || next.startsWith('-')) throw new Error('Usage: release-prep <new version> [--dry-run] | --trial');
   if (!dryRun && git('status', '--porcelain').trim()) {
     throw new Error('The working tree has uncommitted or untracked files. Commit or stash them first, or use --dry-run.');
   }

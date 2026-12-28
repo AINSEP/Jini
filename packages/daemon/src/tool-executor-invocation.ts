@@ -189,8 +189,35 @@ async function dispatchSpendingCommand(args: Parameters<typeof dispatchAuthorize
   return result;
 }
 
+/** For a `spendApprovalConfirms` tool the payment card comes first. If a person answered it, that was
+ * the question for this call; if a cap paid without asking, the ordinary confirmation still applies. */
+async function dispatchPaymentFirst(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
+  let asked = false;
+  const confirmGate: typeof args.confirmGate = request => { asked = true; return args.confirmGate(request); };
+  const authorized = await authorizeScheduledSpend({ ...args, confirmGate });
+  if ('failure' in authorized) {
+    args.cleanupCancellation();
+    return authorized.failure;
+  }
+  let { call } = authorized;
+  if (asked) {
+    const { requiresConfirmation: _answered, ...descriptor } = call.descriptor;
+    call = { ...call, descriptor, spend: { ...call.spend!, approvedByPerson: true } };
+  }
+  let started = false;
+  const runHandler: typeof args.runHandler = (admitted, handlerOptions) => {
+    started = true;
+    return args.runHandler(admitted, handlerOptions);
+  };
+  const result = await dispatchAuthorized({ ...args, call, runHandler }, options);
+  // A refused, expired or cancelled confirmation never reached the handler, so nothing was charged.
+  if (!started) await call.spend?.release();
+  return result;
+}
+
 function dispatchSpending(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
   if (args.commandInvocation?.handles(args.call.toolId)) return dispatchSpendingCommand(args, options);
+  if (args.call.descriptor.spendApprovalConfirms) return dispatchPaymentFirst(args, options);
   // Ordinary confirmation decides whether the tool can run before reserving any payment.
   const runHandler: typeof args.runHandler = async (call, handlerOptions) => {
     const authorized = await authorizeScheduledSpend({ ...args, call });

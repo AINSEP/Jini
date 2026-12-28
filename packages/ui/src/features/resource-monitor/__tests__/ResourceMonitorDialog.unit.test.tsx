@@ -45,3 +45,41 @@ it('offers Close and describes an empty snapshot', async () => {
   await user.click(within(dialog).getByRole('button', { name: 'Close' }));
   expect(close).toHaveBeenCalledOnce();
 });
+
+it('draws only the header and the table or empty message when no slot is passed', () => {
+  const { rerender } = render(<ResourceMonitorDialog {...props} open onClose={() => {}} />);
+  const dialog = screen.getByRole('dialog');
+  expect([...dialog.children].map(child => child.className)).toEqual(['jini-resource-monitor__header', 'jini-resource-monitor__table']);
+  rerender(<ResourceMonitorDialog {...props} groups={[]} open onClose={() => {}} total={false} notes={null} />);
+  expect([...dialog.children].map(child => child.tagName)).toEqual(['HEADER', 'P']);
+});
+
+it.each([['with groups', props.groups], ['without groups', []]] as const)('shows the host total and notes %s', (_name, groups) => {
+  render(<ResourceMonitorDialog {...props} groups={groups} open onClose={() => {}} total={0} notes={<p>CPU is per core.</p>} />);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.querySelector('.jini-resource-monitor__total')).toHaveTextContent(/^0$/);
+  expect(dialog.querySelector('.jini-resource-monitor__notes')).toContainElement(within(dialog).getByText('CPU is per core.'));
+});
+
+it('names the dialog with the host title and carries its data attributes', () => {
+  render(<ResourceMonitorDialog {...props} open onClose={() => {}} title="Site usage" dataAttributes={{ 'data-surface': 'usage' }} />);
+  const dialog = screen.getByRole('dialog', { name: 'Site usage' });
+  expect(within(dialog).getByRole('heading', { name: 'Site usage' })).toBeInTheDocument();
+  expect(dialog).toHaveAttribute('data-surface', 'usage');
+  expect(dialog).toHaveClass('jini-resource-monitor');
+});
+
+it('keeps the built-in title and adds no data attributes by default', () => {
+  render(<ResourceMonitorDialog {...props} open onClose={() => {}} />);
+  const dialog = screen.getByRole('dialog', { name: 'Process monitor' });
+  expect(dialog.getAttributeNames().sort()).toEqual(['aria-labelledby', 'aria-modal', 'class', 'open']);
+});
+
+it('keeps its own attributes over ones smuggled in through a widened object', () => {
+  const widened = { 'data-surface': 'usage', className: 'host', 'aria-modal': 'false' };
+  render(<ResourceMonitorDialog {...props} open onClose={() => {}} dataAttributes={widened} />);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveClass('jini-resource-monitor');
+  expect(dialog).not.toHaveClass('host');
+  expect(dialog).toHaveAttribute('aria-modal', 'true');
+});

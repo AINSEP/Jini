@@ -7,6 +7,13 @@ Mount `ResourceMonitorDialog` to show the table in a labelled modal. Pass
 `open` and `onClose` alongside the table props, and import
 `@jini-ai/ui/resource-monitor.css` for both dialog and table styles.
 
+`total` and `notes` (both `ReactNode`, optional) show the host's own content below the table, also
+when there are no groups. They are wrapped in `jini-resource-monitor__total` and
+`jini-resource-monitor__notes`.
+
+`title` (string, optional) replaces the built-in heading and accessible name. `dataAttributes`
+(`data-*` keys only) goes on the `<dialog>` element.
+
 ## Wiring
 
 - **Needs injected:**
