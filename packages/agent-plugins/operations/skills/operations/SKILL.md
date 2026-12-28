@@ -19,4 +19,6 @@ Prove recovery through restore or rollback exercises and make telemetry useful t
 ## Host skills
 
 - `jini-observability-boundaries` — Wire observability and error boundaries in Jini hosts. Use when choosing telemetry adapters, reporting unexpected failures, adding an error ID, or checking that instrumentation excludes user content.
+- `staff-backend-changes` — Plan and verify staff-assisted schema, configuration, and workflow changes through reviewed, host-owned operations.
+- `staff-operations` — Define or review a staff operations console, its permission tiers, and the dry-run and approval boundaries for assistant-assisted operations.
 <!-- /ads:host-skills -->
