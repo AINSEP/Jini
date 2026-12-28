@@ -1,4 +1,6 @@
 /** Approval policy for one tool call. Authorization is checked independently. */
+import { TRASH_BIN_NAMES } from "./trash-bin-names.js";
+
 export const APPROVAL_CARD_SWITCHES = [
   { key: "deletion", label: "Delete", defaultValue: true },
   { key: "spending", label: "Pay, buy or move money", defaultValue: true },
@@ -95,6 +97,9 @@ const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
 const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
 const DELETE = words("delete purge drop destroy truncate remove revoke erase wipe cancel");
+const BIN_NAMES: ReadonlySet<string> = new Set(TRASH_BIN_NAMES);
+const BIN_QUALIFIERS = words("the recycle");
+const BIN_REVERSALS = words("undo restore recover");
 
 function nameParts(name: string): string[] {
   return name
@@ -161,6 +166,17 @@ function paidMediaAt(parts: readonly string[], index: number): boolean {
   return generatesMediaAt(parts, index) || makesMediaAt(parts, index) || convertsMediaAt(parts, index);
 }
 
+/** "Move to Trash" is how many screens word their delete button. Restoring or opening the bin is not. */
+function binsAt(parts: readonly string[], index: number): boolean {
+  if (parts[index] !== "move" || BIN_REVERSALS.has(parts[index - 1]!)) return false;
+  return parts.some((part, to) => {
+    if (to <= index || part !== "to") return false;
+    let destination = to + 1;
+    while (BIN_QUALIFIERS.has(parts[destination]!)) destination += 1;
+    return BIN_NAMES.has(parts[destination]!);
+  });
+}
+
 function postsAt(parts: readonly string[], index: number): boolean {
   const part = parts[index];
   if (part === "publish") return true;
@@ -188,6 +204,8 @@ function legacyNameDecision(parts: readonly string[], args: unknown, destructive
 function storageDecision(name: string, parts: readonly string[], args: unknown, destructive: boolean): Decision | undefined {
   // Keep the existing statement-level deletion decision for SQL and reversible removals.
   if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, destructive) ? removal : direct;
+  // Asked for by name, moving to the bin is a delete even though `trash_*` tools stay direct.
+  if (hasAction(parts, binsAt)) return removal;
   if (REVERSIBLE_REMOVAL_ACTION.test(name)) return direct;
   if (hasAction(parts, (parts, index) => DELETE.has(parts[index]!)) || destructive) return removal;
   return undefined;

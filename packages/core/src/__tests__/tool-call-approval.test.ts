@@ -124,6 +124,35 @@ test.each([
   expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "none", spends: false });
 });
 
+test.each([
+  "Move to Bin", "Move to Trash", "Move to the Trash", "Move to Recycle Bin", "Move 3 items to Trash",
+  "Move “Report” to Bin", "move-to-trash",
+])("a browser target of %s is a deletion, like Delete", hint => {
+  const call = { toolName: "computer", args: { action: "click" }, browser: { actionHints: [hint] } };
+  expect(classifyToolCallApproval(call)).toMatchObject({ confirmation: "confirm-destructive", reason: "deletion" });
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, deletion: false } }).confirmation).toBe("none");
+});
+
+test.each([
+  { toolName: "move_to_trash", args: {} },
+  { toolName: "moveToBin", args: {} },
+  { toolName: "move_post_to_trash", args: {} },
+  { toolName: "execute_tool", args: { action: "move_to_trash" } },
+])("$toolName $args is a deletion by name as well", call => {
+  expect(classifyToolCallApproval(call)).toMatchObject({ confirmation: "confirm-destructive", reason: "deletion" });
+});
+
+test.each([
+  "Restore from Trash", "Restore from Bin", "Open Trash", "View Bin", "Trash", "Show items moved to Trash",
+  "Move from Trash to Inbox", "Undo move to Trash", "Move to folder",
+])("a browser target of %s is not a deletion", hint => {
+  expect(classifyToolCallApproval({ toolName: "computer", args: { action: "click" }, browser: { actionHints: [hint] } }).confirmation).toBe("none");
+});
+
+test.each(["restore_from_trash", "list_trash", "open_trash", "view_bin", "trash_record"])("%s still runs without a card", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} }).confirmation).toBe("none");
+});
+
 test("cancelling a media job is a deletion, not a purchase", () => {
   expect(classifyToolCallApproval({ toolName: "cancel_text_to_video", args: {} })).toMatchObject({ reason: "deletion", spends: false });
 });

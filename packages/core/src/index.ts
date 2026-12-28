@@ -111,6 +111,7 @@ export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition,
 export { checkToolDescription, defineTool } from './tool-description.js';
 export { arg } from './tool-arguments.js';
 export { classifyToolCallApproval } from './tool-call-approval.js';
+export { TRASH_BIN_NAMES } from './trash-bin-names.js';
 
 export * from "./registration-kit.js";
 export {
