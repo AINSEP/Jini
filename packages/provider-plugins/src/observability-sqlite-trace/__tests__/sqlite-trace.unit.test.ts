@@ -90,7 +90,7 @@ describe('sqlite trace store', () => {
   it('redacts secrets before storing text', async () => {
     const secret = 'sk-test-abcdefghijklmnopqrstuvwxyz';
     const fake = recordingDatabase({});
-    const store = createSqliteTraceStore({ open: openOf(fake), path: 'trace.sqlite', tags });
+    const store = createSqliteTraceStore({ open: openOf(fake), path: 'trace.sqlite', tags, capture: 'full' });
     store.recordAiTrace({ event: runStarted({ input: { chars: secret.length, text: `key ${secret}` } }) });
     await store.flush({});
     const written = JSON.stringify(fake.writes());

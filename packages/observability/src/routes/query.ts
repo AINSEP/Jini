@@ -62,6 +62,8 @@ const PARSERS = {
   model: single,
   outcome: choice(['succeeded', 'failed', 'cancelled']),
   kind: single,
+  recordId: single,
+  latest: required => choice(['true', 'false'])(required) === 'true',
   name: single,
   nameContains: single,
   traceId: single,

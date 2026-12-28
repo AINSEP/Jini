@@ -1,5 +1,5 @@
 /** One record from the test's request trace or a descendant AI trace. */
-export type TestEvidenceKind = 'span' | 'run' | 'turn' | 'tool' | 'error' | 'job' | 'retry' | 'run_timing' | 'resource' | 'crash';
+export type TestEvidenceKind = 'span' | 'run' | 'turn' | 'tool' | 'error' | 'job' | 'retry' | 'run_timing' | 'resource' | 'crash' | 'record';
 
 export interface TestEvidenceRecord {
   readonly kind: TestEvidenceKind;

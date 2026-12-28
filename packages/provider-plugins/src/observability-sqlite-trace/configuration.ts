@@ -1,3 +1,4 @@
+import { DEFAULT_TRACE_RETENTION } from '@jini-ai/core/contracts/observability';
 import { queryThreshold } from './query-threshold.js';
 import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
 import type { AiContentCapture } from '@jini-ai/core/contracts/ai-trace';
@@ -34,7 +35,7 @@ function textOf({ value, name }: { value: unknown; name: string }, { fallback }:
 }
 
 function captureOf({ value }: { value: unknown }): AiContentCapture {
-  const capture = value === undefined ? 'full' : value;
+  const capture = value === undefined ? 'metadata' : value;
   if (capture === 'off' || capture === 'metadata' || capture === 'full') return capture;
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }
@@ -74,10 +75,7 @@ function positiveSetting(value: unknown, name: string, fallback: number): number
   return number;
 }
 
-export const defaultTraceRetention = {
-  maxAgeMs: 7 * 24 * 60 * 60 * 1_000,
-  maxBytes: 50 * 1024 * 1024,
-} satisfies TraceRetention;
+export const defaultTraceRetention = DEFAULT_TRACE_RETENTION;
 
 function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetention | undefined {
   const { maxAgeMs, maxBytes } = settings;

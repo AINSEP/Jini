@@ -14,3 +14,5 @@ export type * from './routes.js';
 export type * from './slots.js';
 export type * from './page.js';
 export type * from './runaway.js';
+
+export * from './record-kinds.js';

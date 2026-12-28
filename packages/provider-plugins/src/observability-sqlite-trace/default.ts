@@ -1,3 +1,6 @@
+import { createDeclaredRecordReader } from './record-reads.js';
+import { prepareRecordKinds } from './record-writer.js';
+import type { RecordInput, RecordKind } from '@jini-ai/core/contracts/observability-module';
 import type { ObservabilityBaselineWriter, VersionBaselineRequest } from '@jini-ai/core/contracts/observability-module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -50,6 +53,8 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   scenario?: string;
   commit?: string;
   capture?: 'full' | 'metadata';
+  recordKinds?: readonly RecordKind[];
+  recordingSettings?: () => { maxAgeMs: number; maxBytes: number; captureUntil: number };
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
   recordDbQueries?: 'all' | 'failed' | number;
@@ -195,8 +200,46 @@ function localTraceTimings({ settings, options, driver, store }: {
   };
   return {
     ...createTraceObservabilityReader(source),
+    ...(store.records ? createDeclaredRecordReader(source, store.records.drops) : {}),
     saveVersionBaseline: (request: VersionBaselineRequest) => store.saveVersionBaseline(source, request),
   };
+}
+
+function composeLocalTrace(
+  store: ReturnType<typeof createSqliteTraceStore>, settings: SqliteTraceSettings,
+  options: DefaultSqliteTraceOptions, driver: TraceDriver,
+) {
+  return {
+    errorText: store.errorText,
+    // For a crash handler; see `FatalCrashReporter`.
+    ...fatalOf(store),
+    timings: localTraceTimings({ settings, options, driver, store }),
+    ...productPort(store, options.localProductAnalytics),
+    signals: store.signals,
+    ...(store.records ? { record: store.records.record } : {}),
+    droppedWrites: () => store.droppedWrites({}),
+    storedLosses: () => store.storedLosses({}),
+    open: store.open,
+    opened: store.opened,
+    observability: createSqliteTraceObservabilityPort({ store }, {
+      recordDbQueries: settings.recordDbQueries, repeatedQueryThreshold: settings.repeatedQueryThreshold,
+      recordOutboundFailureText: options.recordOutboundFailureText === true,
+    }),
+    aiTraceSink: createSqliteAiTraceSink({ store }),
+    recordAiFailure: store.recordAiFailure,
+    clear: (request: TraceClearRequest) => store.clear(request),
+    close: () => store.close({}),
+  };
+}
+
+function configuredTrace(appName: string, dataDir: string, options: DefaultSqliteTraceOptions) {
+  const { path, retention, scenario, commit, capture, recordDbQueries, errorText } = options;
+  return readSqliteTraceConfiguration({ settings: {
+    path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
+    app: appName, scenario, commit, capture, recordDbQueries, errorText,
+    repeatedQueryThreshold: options.repeatedQueryThreshold,
+    ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
+  } });
 }
 
 function openLocalTrace(
@@ -204,7 +247,7 @@ function openLocalTrace(
   options: DefaultSqliteTraceOptions,
   launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot' | 'role'>,
 ) {
-  const { path, retention, scenario, commit, onFailure, capture, recordDbQueries, errorText } = options;
+  const { retention, onFailure } = options;
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
     void new Promise(resolve => resolve(onFailure?.({ error }))).catch(() => {});
@@ -217,20 +260,18 @@ function openLocalTrace(
     try { createConsoleLogger({ prefix: '' }).warn({ message: `OBSERVABILITY_SQLITE_UNAVAILABLE: ${detail}` }); }
     catch { /* Logging must never fail application startup. */ }
   };
+  const recordKinds = prepareRecordKinds(options.recordKinds ?? []);
   const driver = loadDriver(options, { warn, report });
   if (driver === undefined) return;
   try {
     // Validate overrides before retention can delete rows in an existing trace file.
-    const settings = readSqliteTraceConfiguration({ settings: {
-      path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      app: appName, scenario, commit, capture, recordDbQueries, errorText,
-      repeatedQueryThreshold: options.repeatedQueryThreshold,
-      ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
-    } });
+    const settings = configuredTrace(appName, dataDir, options);
     const store = createSqliteTraceStore({
       path: settings.path,
       capture: settings.capture,
       recordAiCost: options.recordAiCost,
+      recordingSettings: options.recordingSettings,
+      recordKinds,
       ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
@@ -248,26 +289,7 @@ function openLocalTrace(
       warn(message);
       report(error);
     }, ...(launch === undefined ? {} : { launch }), onCrashImported: options.onCrashImported });
-    return {
-      errorText: store.errorText,
-      // For a crash handler; see `FatalCrashReporter`.
-      ...fatalOf(store),
-      timings: localTraceTimings({ settings, options, driver, store }),
-      ...productPort(store, options.localProductAnalytics),
-      signals: store.signals,
-      droppedWrites: () => store.droppedWrites({}),
-      storedLosses: () => store.storedLosses({}),
-      open: store.open,
-      opened: store.opened,
-      observability: createSqliteTraceObservabilityPort({ store }, {
-        recordDbQueries: settings.recordDbQueries, repeatedQueryThreshold: settings.repeatedQueryThreshold,
-        recordOutboundFailureText: options.recordOutboundFailureText === true,
-      }),
-      aiTraceSink: createSqliteAiTraceSink({ store }),
-      recordAiFailure: store.recordAiFailure,
-      clear: (request: TraceClearRequest) => store.clear(request),
-      close: () => store.close({}),
-    };
+    return composeLocalTrace(store, settings, options, driver);
   } catch (error) {
     // Storage configuration can fail before the lazy database open; its text names the bad setting.
     const detail = error instanceof Error ? error.message : 'Unable to configure trace storage.';
@@ -287,6 +309,7 @@ export type AppTraceOptions = Omit<TraceSettingsOptions, 'retention'> & HostDriv
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
 export interface AppTrace extends ObservabilityAdapter {
   aiTraceSink: AiTraceSink;
+  record?: (kind: string, input: RecordInput) => Promise<void>;
   productAnalytics?: ProductAnalyticsPort | undefined;
   /** Empties the trace file, or what is from before a time, and returns the space. The current launch
    * stays recorded. A trace that is off removes nothing; a file that cannot be written rejects. */
@@ -302,7 +325,7 @@ export interface AppTrace extends ObservabilityAdapter {
 }
 
 /** A trace that is off holds nothing. */
-function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparison' | 'readTestRun'>> {
+function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparison' | 'readTestRun' | 'readRecordKinds' | 'readRecords'>> {
   const none = async () => ({ rows: [], truncated: false, recording: false });
   return {
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,
@@ -331,6 +354,7 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
   return {
     port: trace.observability,
     aiTraceSink: trace.aiTraceSink,
+    ...(trace.record === undefined ? {} : { record: trace.record }),
     clear: (request = {}) => trace.clear(request),
     timings: trace.timings,
     productAnalytics: trace.productAnalytics,
@@ -341,8 +365,7 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
   };
 }
 
-/** A host's own trace file keeps more history than `openDefaultLocalTrace`, so builds can be compared. */
-const APP_TRACE_RETENTION = { maxAgeMs: 60 * 24 * 60 * 60 * 1_000, maxBytes: 250 * 1_048_576 };
+const APP_TRACE_RETENTION = defaultTraceRetention;
 
 /** Field by field, so an explicit `undefined` or a single given limit keeps the other default. */
 function appTraceRetention(retention: AppTraceOptions['retention']) {
@@ -354,8 +377,7 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
 
 /**
  * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
- * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
- * capture. Rows are kept for 60 days and up to 250 MiB, oldest dropped first. Database queries of
+ * development, off otherwise unless `enabled` is true. Capture defaults to `metadata` in either mode. Rows are kept for 30 days and up to 250 MiB, oldest dropped first. Database queries of
  * 50 ms or less are only counted on their request span. Each process
  * start is recorded as a launch, and disposing records its clean stop. It never throws: an unusable
  * file or driver warns once and the app carries on.
@@ -368,7 +390,7 @@ export function openAppTrace(
   return appTraceOf(openLocalTrace(required, {
     ...options,
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
-    capture: options.capture ?? (required.development ? 'full' : 'metadata'),
+    capture: options.capture ?? 'metadata',
     recordDbQueries: options.recordDbQueries ?? SLOW_WORK_MS,
     retention: appTraceRetention(options.retention),
   }, { appVersion, windowsRoot, role }));

@@ -8,6 +8,7 @@ import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
 import { RowRequestContext, useRowRequest } from './open-row.js';
 import { moduleTabs } from './panels.js';
+import { useDeclaredKinds } from './record-panel.js';
 import { ReportingContext, type Reporting } from './report-actions.js';
 import { TabRow } from './tabs.js';
 import { ReadAllAgain } from './use-read.js';
@@ -80,11 +81,12 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
   const { data, locale } = props;
   const slots = pageSlots(props.slots);
   const { translate } = slots;
+  const time = useScopeHook(props);
   const tabs = resolveTabs(moduleTabs({
     data, translate, settings: props.exportSettings !== undefined, warningLimits: props.warningSettings !== undefined,
+    records: useDeclaredKinds({ data, asked: time.scope }),
   }), props);
   const [address, openTab] = useAddressHook(props);
-  const time = useScopeHook(props);
   const ids = useId();
   const rowRequest = useRowRequestHook();
   const { tab, panel } = openTarget(tabs, address);

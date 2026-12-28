@@ -369,3 +369,5 @@ export {
 } from './timings.js';
 export type { OpenTraceReadConnection, TraceReadConnection, TraceTimingSource } from './timings.js';
 export type { ProcessProbe, ProcessState } from './launch-status.js';
+
+export { createDeclaredRecordReader } from './record-reads.js';

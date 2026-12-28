@@ -1,7 +1,5 @@
 /** @file HTTP handlers over a reader, for any server.
- *
- * @agent-note The handlers check no sign-in. `host.mount` must run the app's check for
- * `route.access` before `route.handler`; see `ObservabilityRouteHost`. */
+ */
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { OriginContext } from '@jini-ai/core/contracts/server';
 import type {
@@ -19,6 +17,7 @@ export type { ObservabilityRouteFailure } from './respond.js';
 
 export interface ObservabilityRoutesDependencies {
   readonly host: ObservabilityRouteHost;
+  readonly authorize: import('./respond.js').RouteAuthorizer;
   readonly reader: ObservabilityReader & Partial<ObservabilityBaselineWriter>;
 }
 
@@ -77,7 +76,9 @@ function lossesRoute(losses: NonNullable<ObservabilityRoutesOptions['losses']>):
 /** Mounts a read route per read the reader has, plus clear, export status, losses and browser
  * measurements when given. */
 export function mountObservabilityRoutes(required: ObservabilityRoutesDependencies, options: ObservabilityRoutesOptions = {}): void {
-  const { host, reader } = required;
+  const { host, reader, authorize } = required;
+  // Refuse before mounting anything when an untyped host omitted its access check.
+  if (typeof authorize !== 'function') throw new TypeError('Observability routes require host authorization.');
   const { clear, exportStatus, losses, ingest, onError, origin } = options;
   const definitions = [
     ...readRoutes(reader),
@@ -87,5 +88,5 @@ export function mountObservabilityRoutes(required: ObservabilityRoutesDependenci
     ...(losses === undefined ? [] : [lossesRoute(losses)]),
     ...(ingest === undefined ? [] : [browserIngestRoute(ingest)]),
   ];
-  for (const definition of definitions) host.mount(toRoute(definition, { onError, origin }));
+  for (const definition of definitions) host.mount(toRoute(definition, { onError, origin, authorize }));
 }

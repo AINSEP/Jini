@@ -3,6 +3,7 @@
 import type { FailureReason } from '@jini-ai/core/contracts/observability';
 import type { ErrorGroupRow, ErrorOccurrenceRow } from '@jini-ai/core/contracts/observability-module';
 import { redactErrorText } from '@jini-ai/core/redaction';
+import { discloseEvidence } from '../content-policy.js';
 import { place, titleOf } from './columns.js';
 import type { FailingName } from './failure-why.js';
 
@@ -19,7 +20,7 @@ export interface Report {
   readonly body: string;
 }
 
-const masked = (text: string) => redactErrorText({ text });
+const masked = (text: string) => discloseEvidence('diagnostic', () => redactErrorText({ text })) ?? '';
 const maskedVersion = (version: string | undefined) => version === undefined ? undefined : masked(version);
 const at = (time: number) => new Date(time).toISOString();
 

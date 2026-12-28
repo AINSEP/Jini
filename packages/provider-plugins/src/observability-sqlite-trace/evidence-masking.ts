@@ -29,11 +29,11 @@ export type EvidenceRule = readonly string[] | null | undefined;
 export function blankEvidence(column: string): string | null {
   if (column === 'tags' || column === 'locations') return '[]';
   if (column === 'attributes') return '{}';
-  if (TOOL_LINKS.has(column) || column === 'test_run_name') return null;
+  if (TOOL_LINKS.has(column) || column === 'test_run_name' || column === 'latest_id') return null;
   return '';
 }
 
-function maskJson(input: string, secrets: readonly string[]): string {
+export function maskJson(input: string, secrets: readonly string[]): string {
   try {
     // Mask fields before re-encoding so a quote or control character cannot escape the mask.
     return JSON.stringify(redactValue({ value: JSON.parse(input) }, { exactSecrets: secrets, policy: 'exact-only' }));

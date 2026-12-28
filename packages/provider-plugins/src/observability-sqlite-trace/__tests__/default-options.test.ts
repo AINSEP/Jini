@@ -54,29 +54,29 @@ it('masks configured secrets in the warning and preserves the original failure f
 
 it('passes the capture policy to the store', () => {
   expect(open({ capture: 'metadata' })[0].capture).toBe('metadata');
-  expect(open({})[0].capture).toBe('full');
+  expect(open({})[0].capture).toBe('metadata');
 });
 
-it('opens an app trace in development or by opt-in, keeping only metadata outside development', () => {
+it('opens an app trace in development or by opt-in, keeping only metadata in both modes', () => {
   const app = (development: boolean, options: Parameters<typeof openAppTrace>[1] = {}) => {
     vi.mocked(createSqliteTraceStore).mockClear();
     const trace = openAppTrace({ appName: 'test', dataDir: '.', development }, options);
     return { off: isNoopObservabilityPort(trace.port), capture: vi.mocked(createSqliteTraceStore).mock.calls[0]?.[0].capture };
   };
-  expect(app(true)).toEqual({ off: false, capture: 'full' });
+  expect(app(true)).toEqual({ off: false, capture: 'metadata' });
   expect(app(false)).toEqual({ off: true, capture: undefined });
   expect(app(false, { enabled: true })).toEqual({ off: false, capture: 'metadata' });
 });
 
-it('keeps 60 days and 250 MiB for an app trace and leaves the local-trace defaults alone', () => {
+it('uses the same 30-day, 250 MiB defaults for both local trace entry points', () => {
   const app = (options: Parameters<typeof openAppTrace>[1] = {}) => {
     vi.mocked(createSqliteTraceStore).mockClear();
     openAppTrace({ appName: 'test', dataDir: '.', development: true }, options);
     return vi.mocked(createSqliteTraceStore).mock.calls[0]![0].retention;
   };
-  expect(app()).toEqual({ maxAgeMs: 5_184_000_000, maxBytes: 262_144_000 });
-  expect(app({ retention: { maxBytes: 1_048_576 } })).toEqual({ maxAgeMs: 5_184_000_000, maxBytes: 1_048_576 });
-  expect(open({})[0].retention).toEqual({ maxAgeMs: 604_800_000, maxBytes: 52_428_800 });
+  expect(app()).toEqual({ maxAgeMs: 2_592_000_000, maxBytes: 262_144_000 });
+  expect(app({ retention: { maxBytes: 1_048_576 } })).toEqual({ maxAgeMs: 2_592_000_000, maxBytes: 1_048_576 });
+  expect(open({})[0].retention).toEqual({ maxAgeMs: 2_592_000_000, maxBytes: 262_144_000 });
 });
 
 it('records a launch only when given the app version', () => {

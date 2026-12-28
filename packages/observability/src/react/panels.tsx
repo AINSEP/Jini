@@ -1,3 +1,4 @@
+import { DeclaredRecordsPanel } from './record-panel.js';
 /** @file The module's tabs, and the AI and errors panels. Each panel has the shape a host's panel
  * has, and shows only what the reader returns. */
 import { useState, type ReactNode } from 'react';
@@ -76,13 +77,15 @@ interface ModuleTab {
 }
 
 /** The module's tabs, holding only the panels whose read the host has. */
-export function moduleTabs({ data, translate, settings = false, warningLimits = false }: {
+export function moduleTabs({ data, translate, settings = false, warningLimits = false, records = false }: {
   data: ObservabilityPageData;
   translate: (key: string) => string;
   /** The host offers export settings. */
   settings?: boolean;
   /** The host offers warning settings. */
   warningLimits?: boolean;
+  /** The app declares at least one record kind. */
+  records?: boolean;
 }): readonly PageTab<ReactNode>[] {
   const panel = (id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel']): ModulePanel =>
     ({ id, title: translate(title), read, Panel });
@@ -138,6 +141,8 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
     { id: 'product-usage', label: translate('Product usage'), description: 'See recorded product event counts.', panels: [
       panel('events', 'Events', 'readProductUsage', ProductUsage),
     ] },
+    { id: 'records', label: translate('Records'), description: 'Browse declared records.', needs: ['readRecords'], panels:
+      records ? [panel('records', 'Records', 'readRecordKinds', DeclaredRecordsPanel)] : [] },
     { id: 'export', label: translate('Export'), description: 'Review how recorded data is sent to other services.', panels: [
       ...(settings ? [{ id: 'settings', title: translate('Settings'), Panel: ExportSettingsPanel }] : []),
       panel('status', 'Status', 'readExportStatus', ExportStatus),

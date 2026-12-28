@@ -10,6 +10,8 @@ import { noteExpired, prepareExpiredTrim, trimExpired } from './expired-errors.j
 import { SAME_TAGS, scopeValues, type TraceScope } from './scope.js';
 import { SIGNAL_TIMES, tableNames } from './signal-tables.js';
 
+import { extraTraceTables, trimExtraTable, type ExtraTraceTable } from './trace-table-catalog.js';
+
 const BATCH_SIZE = 100;
 const MAX_BATCHES = 8;
 /** The most rows one pass can remove. Only a file holding more rows than this skips the slow ramp. */
@@ -43,6 +45,11 @@ const STANDALONE = `NOT EXISTS (SELECT 1 FROM runs owner WHERE owner.app = local
     AND NOT EXISTS (SELECT 1 FROM spans active WHERE active.app = local.app AND active.scenario = local.scenario
       AND active."commit" = local."commit" AND active.trace_id = local.trace_id AND active.ended_at IS NULL)`;
 
+// The newest incidents keep a bounded reserve even when the fixed overhead exceeds the budget.
+const RESERVED_ERRORS = `(${STANDALONE}) AND local.rowid NOT IN (
+  SELECT rowid FROM errors ORDER BY occurred_at DESC, rowid DESC LIMIT 32
+)`;
+
 interface Batch {
   db: SqliteTraceDatabase;
   /** The one tag tuple this pass may remove rows of; empty when it trims every tuple in the file. */
@@ -52,8 +59,10 @@ interface Batch {
   children: readonly string[];
   /** The signal tables the file holds. No run owns their rows, so removing a run leaves them. */
   signals: readonly string[];
+  extra: readonly ExtraTraceTable[];
   closedChildren: string;
   includeStandalone: boolean;
+  reserveErrors?: boolean;
   pressureBatchSize: number;
   /** The file has `trace_counters`; one pruned before any migration does not. */
   counted: boolean;
@@ -68,15 +77,17 @@ interface Candidate {
   readonly at: number;
 }
 
-function source({ closedChildren }: Batch, table: string) {
+function source({ closedChildren, extra, reserveErrors }: Batch, table: string) {
   if (table === 'runs') {
     return { time: SOURCE_TIMES.runs, rowid: 'rowid', key: 'trace_id', from: 'runs', eligible: closedChildren };
   }
-  const signalTime = SIGNAL_TIMES[table];
+  const eligible = reserveErrors && table === 'errors' ? RESERVED_ERRORS : STANDALONE;
+  const registered = extra.find(entry => entry.table === table);
+  const signalTime = registered ? `"${registered.time}"` : SIGNAL_TIMES[table];
   return {
     time: signalTime ?? SOURCE_TIMES[table], rowid: 'local.rowid', key: 'local.rowid', from: `${table} local`,
     // A signal row stands alone: several of these tables name no trace.
-    eligible: signalTime === undefined ? STANDALONE : '1',
+    eligible: signalTime === undefined ? eligible : '1',
   };
 }
 
@@ -204,7 +215,7 @@ async function retentionCandidates(input: Batch): Promise<Candidate[]> {
 function includeCurrentErrors(input: Batch, rows: Candidate[]): Candidate[] | Promise<Candidate[]> {
   // A bounded scan may have more ordinary records farther along its cursor.
   if (!input.includeStandalone || !input.pressure || rows.length > 0 || input.scan.more) return rows;
-  return oldestOf(input, 'errors', scanEnd(input));
+  return oldestOf({ ...input, reserveErrors: input.extra.length > 0 }, 'errors', scanEnd(input));
 }
 
 // An expired batch never consumes younger rows until the host measures its effect.
@@ -365,10 +376,12 @@ async function prunedTables(db: SqliteTraceDatabase) {
   // Without these under the size limit, trace rows would be removed to make room for them.
   const present = await tableNames(db);
   // Group facts stay with their error even if a different table is over its budget.
-  const signals = Object.keys(SIGNAL_TIMES).filter(name => name !== 'error_facts' && present.has(name));
+  const extra = await extraTraceTables(db, present);
+  const signals = [...Object.keys(SIGNAL_TIMES).filter(name => name !== 'error_facts' && present.has(name)),
+    ...extra.map(entry => entry.table)];
   const hasAbandoned = await hasColumn(db, 'tool_calls', 'abandoned');
   const closedChildren = [noOpenChild('turns'), openTools(hasAbandoned), noOpenChild('spans')].join(' AND ');
-  return { children, signals, closedChildren, counted: await hasColumn(db, 'trace_counters', 'name') };
+  return { children, signals, extra, closedChildren, counted: await hasColumn(db, 'trace_counters', 'name') };
 }
 
 interface Pass extends Omit<Batch, 'pressure' | 'pressureBatchSize'> {
@@ -403,7 +416,7 @@ async function pruneBatch(pass: Pass, progress: Progress): Promise<boolean> {
   const { selected, pressure } = await planBatch(batch);
   if (!selected.length && !batch.counted) return !batch.scan.more;
   const expiredIndex = batch.counted && await prepareExpiredTrim(pass.db, BATCH_SIZE);
-  const deleted = await pass.db.transaction({ work: () => deleteSelected({ ...batch, pressure }, selected, expiredIndex) });
+  const deleted = await pass.db.transaction({ work: () => deleteSelected({ ...batch, pressure, reserveErrors: pressure && batch.extra.length > 0 }, selected, expiredIndex) });
   if (selected.length === 0) return !deleted.pending && !batch.scan.more;
   const removed = deleted.removed + deleted.childrenRemoved;
   progress.removed += removed;
@@ -430,6 +443,17 @@ async function prunePass(pass: Pass) {
   return { removed: progress.removed, removedRoots: progress.removedRoots, overBudget: progress.bytes > maxBytes, pending };
 }
 
+async function trimCatalog(db: SqliteTraceDatabase, tables: readonly ExtraTraceTable[], maxBytes: number,
+  keepGoing: () => boolean): Promise<number> {
+  let removed = 0;
+  for (const entry of tables) {
+    removed += await trimExtraTable(db, entry, maxBytes);
+    // Continue on the next scheduled pass instead of holding the writer across many deletions.
+    if (removed > 0 && !keepGoing()) break;
+  }
+  return removed;
+}
+
 type PruneOptions = TraceScope & {
   nowMs: number; maxAgeMs: number; maxBytes: number; usedBytes: () => Promise<number>; includeStandalone?: boolean;
   keepGoing?: () => boolean;
@@ -447,7 +471,11 @@ export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }):
   checkedNumber(maxBytes, 1);
   // Measured before any query, so a bad measurement fails before the file is read.
   const bytes = checkedNumber(await usedBytes(), 0);
-  return prunePass({ db, scope, cutoff, maxBytes, bytes, usedBytes, includeStandalone, keepGoing, scan: resumeScan(db, scope), ...await prunedTables(db) });
+  const sources = await prunedTables(db);
+  const removed = options.everyTag ? await trimCatalog(db, sources.extra, maxBytes, keepGoing) : 0;
+  // Finish bounded work on over-budget extension tables before using built-in rows for that space.
+  if (removed > 0) return { removed, removedRoots: removed, overBudget: (await usedBytes()) > maxBytes, pending: true };
+  return prunePass({ db, scope, cutoff, maxBytes, bytes, usedBytes, includeStandalone, keepGoing, scan: resumeScan(db, scope), ...sources });
 }
 
 /**

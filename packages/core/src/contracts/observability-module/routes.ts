@@ -12,11 +12,7 @@ export interface ObservabilityRoute extends ServerRoute {
   readonly access: ObservabilityRouteAccess;
 }
 
-/** Implemented by the host.
- *
- * @agent-note The module's handlers do no sign-in check of their own. An implementation must run the
- * host's check for `route.access` before `route.handler`, and refuse an access value it does not
- * know. Mounting a handler without one publishes the app's recorded data. */
+/** Implemented by the host. The route mounter checks authorization before running a handler. */
 export interface ObservabilityRouteHost {
   mount(route: ObservabilityRoute): void;
 }

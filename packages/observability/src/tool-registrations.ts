@@ -1,3 +1,4 @@
+import { discloseEvidence, untrustedEvidence } from './content-policy.js';
 import { adaptLegacyAuthorize, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireToolPermission, ToolInputError, ToolPermissionDeniedError as ForbiddenError, type AgentToolSideEffect, type AgentToolDefinition, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { FailureRecordingSettings, TraceClearRequest, TraceClearResult } from "@jini-ai/core/contracts/observability";
@@ -95,7 +96,8 @@ function timingHandler({ deps, name }: { deps: ObservabilityToolDeps; name: stri
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
       principalId: ctx.principal.id, permission: "system.read" }, { entityType: "observability" });
     ctx.signal.throwIfAborted();
-    return runTimingTool({ name, input: ctx.input, reader: deps.traceTimings });
+    const result = await runTimingTool({ name, input: ctx.input, reader: deps.traceTimings });
+    return discloseEvidence('diagnostic', () => untrustedEvidence(result));
   };
 }
 
@@ -108,7 +110,8 @@ function readHandlers({ deps }: { deps: ObservabilityToolDeps }): Record<string,
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId,
       principalId: ctx.principal.id, permission: "system.read" }, { entityType: "observability" });
     ctx.signal.throwIfAborted();
-    return run(ctx.input);
+    const result = await run(ctx.input);
+    return discloseEvidence('diagnostic', () => untrustedEvidence(result));
   }]));
 }
 

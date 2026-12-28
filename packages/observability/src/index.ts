@@ -29,3 +29,5 @@ export { safeErrorSummary, type SafeErrorSummary, type SafeErrorSummaryOptions }
 
 export * from './browser.js';
 export { assertObservabilityTestRun, createObservabilityTestRun, type TestEvidenceExpectation } from './test-run.js';
+
+export { defineRecordKind, type RecordField, type RecordKind, type RecordInput } from '@jini-ai/core/contracts/observability-module';
