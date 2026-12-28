@@ -261,7 +261,7 @@ function ExternalMcpSettingsPanelBody(props: ExternalMcpPanelView, _optional = {
 function ExternalMcpPanelHead(props: ExternalMcpPanelView, _optional = {}) {
   const { kit, deps, list, t, tDrift, showTitle, formOpen, toggleForm, cancelForm, addFormFieldSpecs, addForm, banner, admissions, setConfirmRemoveId } = props;
   return <>
-      <ExternalMcpSettingsHeader kit={kit} showTitle={showTitle} t={t} tDrift={tDrift} toggleForm={toggleForm} formOpen={formOpen} banner={banner} />
+      <ExternalMcpSettingsHeader kit={kit} showTitle={showTitle} t={t} tDrift={tDrift} toggleForm={toggleForm} formOpen={formOpen} banner={banner} onRetry={() => void list.reload()} />
 
       <ExternalMcpAddFormSection
         kit={kit} deps={deps}

@@ -108,12 +108,27 @@ function remember({ executed, invocationId }: { executed: Set<string>; invocatio
   }
 }
 
+/**
+ * Settles with `work`, or as soon as the invocation is cancelled. A driver or executor step that
+ * never settles would otherwise keep the page queue forever, and every later page action would time
+ * out with the page open. The cancelled work's result is already discarded, and the page driver
+ * refuses any further effect once the signal is aborted.
+ */
+function untilCancelled({ work, signal }: { work: Promise<void>; signal: AbortSignal }): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const release = () => resolve();
+    if (signal.aborted) release();
+    else signal.addEventListener('abort', release, { once: true });
+    void work.then(resolve, reject).finally(() => signal.removeEventListener('abort', release));
+  });
+}
+
 /** Registers one abortable serve; page work queues behind earlier page work, the rest runs now. */
 function schedule({ action, deps, serve }: { action: ChatPaneAgentToolAction; deps: InvocationDeps; serve: (controller: AbortController) => Promise<void> }): void {
   const controller = new AbortController();
   deps.pending.set(action.invocationId, controller);
   if (isPageInvocation({ capabilityId: action.capabilityId, options: deps.options })) {
-    deps.enqueuePage(() => serve(controller));
+    deps.enqueuePage(() => untilCancelled({ work: serve(controller), signal: controller.signal }));
   } else void serve(controller);
 }
 

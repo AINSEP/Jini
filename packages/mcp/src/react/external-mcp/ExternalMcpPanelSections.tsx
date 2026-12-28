@@ -99,11 +99,13 @@ export function ExternalMcpRemoveConfirmSection(props: {
 }
 
 
-export function ExternalMcpSettingsHeader({ kit, showTitle, t, tDrift, toggleForm, formOpen, banner }: {
+export function ExternalMcpSettingsHeader({ kit, showTitle, t, tDrift, toggleForm, formOpen, banner, onRetry }: {
   kit: ExternalMcpSettingsPanelProps["kit"];
   showTitle: boolean; t: Translate; tDrift: Translate;
   toggleForm: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useExternalMcpAddFormHook"]>['toggleForm']; formOpen: boolean;
   banner: SourceConfigList['error'];
+  /** Reads the list again; shown under the failure notice. */
+  onRetry?: () => void;
 }, _optional = {}) {
   const { Icon } = kit;
   const trigger = useRef<HTMLButtonElement>(null);
@@ -142,6 +144,9 @@ export function ExternalMcpSettingsHeader({ kit, showTitle, t, tDrift, toggleFor
       {banner ? (
         <div className="external-mcp-banner" role="alert">
           {t(banner)}
+          {onRetry ? (
+            <button type="button" className="external-mcp-retry-button" onClick={onRetry}>{t("Try again")}</button>
+          ) : null}
         </div>
       ) : null}
   </>;

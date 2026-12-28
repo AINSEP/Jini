@@ -90,7 +90,7 @@ const components: SkillsScreenComponents<FilePreview> = {
 };
 const failureHost: SkillFailureHost = { ApiError: Error, describeApiError: ({ fallback }) => fallback, redactionOptions: {} };
 
-function skillsHarness(initial: "loading" | "empty" | "installed", overrides: Partial<Pick<SkillsScreenController, "failure" | "addBusy">> = {}) {
+function skillsHarness(initial: "loading" | "empty" | "installed", overrides: Partial<Pick<SkillsScreenController, "failure" | "addBusy" | "empty" | "rows" | "reload">> = {}) {
   const confirmInstall = vi.fn();
   const proposeGithub = vi.fn();
   const upload = vi.fn();
@@ -345,4 +345,14 @@ it("shows the page failure while disabling both upload routes during an active i
   await user.click(folder);
   expect(h.chooseFiles).not.toHaveBeenCalled();
   expect(h.chooseFolder).not.toHaveBeenCalled();
+});
+
+it("offers to read the list again when loading it failed", async () => {
+  const user = userEvent.setup();
+  const failure = skillFailure({ ...failureHost, error: new Error("offline"), message: "Could not load skills.", t: key => key });
+  const reload = vi.fn();
+  const h = skillsHarness("empty", { failure, empty: false, rows: [], reload });
+  renderWithAdminKit(h.ui);
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(reload).toHaveBeenCalledTimes(1);
 });
