@@ -14,7 +14,7 @@ export type AppearanceCopy = {
 
 type ThemeFileCopy = {
   editCss: string; duplicateTheme: string; saveCopy: string; exportCss: string; downloadTemplate: string;
-  copyName: string; cssLabel: string; copyOf: (name: string) => string;
+  copyName: string; cssLabel: string; copyOf: (name: string) => string; uploadFiles: string;
 };
 
 export type TokenControlsCopy = {
@@ -36,7 +36,7 @@ export const defaultAppearanceCopy: ResolvedAppearanceCopy = {
   rememberThemeOverrides: 'Remember overrides for each theme', resetThemeOverrides: 'Reset this theme’s overrides',
   tokenOverrides: 'Theme token overrides', tokenMode: 'Override mode', tokenName: 'Token name', tokenValue: 'CSS value',
   saveToken: 'Save token', resetToken: 'Reset token', resetTokens: 'Reset all token overrides',
-  addTheme: 'Add a theme', uploadFolder: 'Upload folder', uploadZip: 'Upload zip', remove: 'Remove',
+  addTheme: 'Add a theme', uploadFiles: 'Upload files', uploadFolder: 'Upload folder', uploadZip: 'Upload zip', remove: 'Remove',
   removeTheme: name => `Remove ${name}`,
   editCss: 'Edit theme.css', duplicateTheme: 'Duplicate theme', saveCopy: 'Save theme copy',
   exportCss: 'Download theme.css', downloadTemplate: 'Download theme template',
