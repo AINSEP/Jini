@@ -1,0 +1,4 @@
+{
+  "./catalog": {"types":"./catalog.d.ts","default":"./catalog.json"},
+  "./package.json": "./package.json"
+}

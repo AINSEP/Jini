@@ -1,0 +1,20 @@
+{
+  ".": {"types":"./dist/base/index.d.ts","import":"./dist/base/index.js","default":"./dist/base/index.js"},
+  "./captions": {"types":"./dist/captions/index.d.ts","import":"./dist/captions/index.js","default":"./dist/captions/index.js"},
+  "./csv-dialect": {"types":"./dist/base/csv-dialect.d.ts","import":"./dist/base/csv-dialect.js","default":"./dist/base/csv-dialect.js"},
+  "./isolated": {"types":"./dist/isolated/index.d.ts","node":"./dist/isolated/index.js"},
+  "./metadata/image": {"types":"./dist/metadata/image.d.ts","node":"./dist/metadata/image.js"},
+  "./metadata/pdf": {"types":"./dist/metadata/pdf.d.ts","node":"./dist/metadata/pdf.js"},
+  "./read/docx": {"types":"./dist/read/docx.d.ts","import":"./dist/read/docx.js","default":"./dist/read/docx.js"},
+  "./read/pdf": {"types":"./dist/read/pdf.d.ts","import":"./dist/read/pdf.js","default":"./dist/read/pdf.js"},
+  "./read/pdf-raster": {"types":"./dist/read/pdf-raster.d.ts","node":"./dist/read/pdf-raster.js"},
+  "./read/pdf/browser": {"types":"./dist/read/pdf-viewer.d.ts","import":"./dist/read/pdf-viewer.js","default":"./dist/read/pdf-viewer.js"},
+  "./read/pptx": {"types":"./dist/read/pptx.d.ts","import":"./dist/read/pptx.js","default":"./dist/read/pptx.js"},
+  "./read/xlsx": {"types":"./dist/read/xlsx.d.ts","import":"./dist/read/xlsx.js","default":"./dist/read/xlsx.js"},
+  "./write/docx": {"types":"./dist/write/docx.d.ts","import":"./dist/write/docx.js","default":"./dist/write/docx.js"},
+  "./write/pdf": {"types":"./dist/write/pdf.d.ts","import":"./dist/write/pdf.js","default":"./dist/write/pdf.js"},
+  "./write/pdf/browser": {"types":"./dist/write/pdf-browser.d.ts","import":"./dist/write/pdf-browser.js","default":"./dist/write/pdf-browser.js"},
+  "./write/pdf/html": {"types":"./dist/write/pdf-html.d.ts","node":"./dist/write/pdf-html.js"},
+  "./write/pptx": {"types":"./dist/write/pptx.d.ts","import":"./dist/write/pptx.js","default":"./dist/write/pptx.js"},
+  "./write/xlsx": {"types":"./dist/write/xlsx.d.ts","import":"./dist/write/xlsx.js","default":"./dist/write/xlsx.js"}
+}

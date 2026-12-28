@@ -1,0 +1,9 @@
+{
+  "./notifications": {"types":"./dist/notifications/index.d.ts","react-native":"./dist/notifications/index.js"},
+  "./notifications/core": {"types":"./dist/notifications/core/index.d.ts","import":"./dist/notifications/core/index.js","default":"./dist/notifications/core/index.js"},
+  "./notifications/testing": {"types":"./dist/notifications/testing/index.d.ts","import":"./dist/notifications/testing/index.js","default":"./dist/notifications/testing/index.js"},
+  "./settings/core": {"types":"./dist/settings/core/index.d.ts","import":"./dist/settings/core/index.js","default":"./dist/settings/core/index.js"},
+  "./settings/testing": {"types":"./dist/settings/testing/index.d.ts","import":"./dist/settings/testing/index.js","default":"./dist/settings/testing/index.js"},
+  "./sync/core": {"types":"./dist/sync/core/index.d.ts","import":"./dist/sync/core/index.js","default":"./dist/sync/core/index.js"},
+  "./sync/testing": {"types":"./dist/sync/testing/index.d.ts","import":"./dist/sync/testing/index.js","default":"./dist/sync/testing/index.js"}
+}

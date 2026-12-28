@@ -1,0 +1,5 @@
+{
+  ".": {"types":"./dist/index.d.ts","import":"./dist/index.js","default":"./dist/index.js"},
+  "./a2ui": {"types":"./dist/a2ui/index.d.ts","import":"./dist/a2ui/index.js","default":"./dist/a2ui/index.js"},
+  "./mcp-ui": {"types":"./dist/mcp-ui.d.ts","import":"./dist/mcp-ui.js","default":"./dist/mcp-ui.js"}
+}

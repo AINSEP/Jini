@@ -1,0 +1,7 @@
+{
+  "./browser-worker": {"import":{"types":"./dist/browser-worker/index.d.ts","default":"./dist/browser-worker/index.js"},"require":{"types":"./dist/cjs/browser-worker/index.d.ts","default":"./dist/cjs/browser-worker/index.js"}},
+  "./core": {"import":{"types":"./dist/core/index.d.ts","default":"./dist/core/index.js"},"require":{"types":"./dist/cjs/core/index.d.ts","default":"./dist/cjs/core/index.js"}},
+  "./e2b": {"import":{"types":"./dist/e2b/index.d.ts","default":"./dist/e2b/index.js"},"require":{"types":"./dist/cjs/e2b/index.d.ts","default":"./dist/cjs/e2b/index.js"}},
+  "./node-worker": {"import":{"types":"./dist/node-worker.d.ts","default":"./dist/node-worker.js"},"require":{"types":"./dist/cjs/node-worker.d.ts","default":"./dist/cjs/node-worker.js"}},
+  "./node-worker/per-call-runner": {"import":{"types":"./dist/node-worker/per-call-runner.d.ts","default":"./dist/node-worker/per-call-runner.js"},"require":{"types":"./dist/cjs/node-worker/per-call-runner.d.ts","default":"./dist/cjs/node-worker/per-call-runner.js"}}
+}

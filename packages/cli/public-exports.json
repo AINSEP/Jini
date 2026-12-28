@@ -1,0 +1,4 @@
+{
+  ".": {"types":"./dist/index.d.ts","import":"./dist/index.js","default":"./dist/index.js"},
+  "./introspection": {"types":"./dist/introspection.d.ts","import":"./dist/introspection.js","default":"./dist/introspection.js"}
+}
