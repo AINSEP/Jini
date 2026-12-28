@@ -13,4 +13,4 @@ export const commentsModule = defineAdminModule({
       agentReachable: true, nav: { group: 'people', icon: 'message-circle' }, tabs: {},
     },
   },
-});
+} as const);

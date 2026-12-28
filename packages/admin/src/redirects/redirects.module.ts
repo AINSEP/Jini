@@ -9,4 +9,4 @@ export const redirectsModule = defineAdminModule({
   messages: redirectsMessagesEn,
   pages: { list: { path: '/redirects', label: 'Redirects', permissions: ['admin.redirects.manage'],
     agentReachable: true, nav: { group: 'marketing', icon: 'arrow-right' }, tabs: {} } },
-});
+} as const);

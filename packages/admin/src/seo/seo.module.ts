@@ -10,4 +10,4 @@ export const seoModule = defineAdminModule({
     nav: { group: 'content', icon: 'search' },
     tabs: { defaults: { label: 'Site defaults', agentReachable: true }, sitemap: { label: 'Sitemap', agentReachable: true }, entries: { label: 'Pages & posts', agentReachable: true } },
   } },
-});
+} as const);
