@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { Translate } from "@jini-ai/core/text";
+import { extractPostPlainText } from "../../../../posts/search.js";
 
 export interface PostDocumentSnapshot {
   title: string;
@@ -14,11 +15,12 @@ export interface PostDocumentHistoryProps {
     recordedAt: string;
     document: PostDocumentSnapshot;
   }[];
+  confirmRestore?: () => boolean;
   onRestore?: (input: { revisionId: string; expectedVersion: number }) => Promise<void>;
   t: Translate;
 }
 
-export function PostDocumentHistory({ current, revisions, onRestore, t }: PostDocumentHistoryProps) {
+export function PostDocumentHistory({ current, revisions, onRestore, confirmRestore, t }: PostDocumentHistoryProps) {
   const selectId = useId();
   const [selectedId, setSelectedId] = useState("");
   const [saving, setSaving] = useState(false);
@@ -28,6 +30,8 @@ export function PostDocumentHistory({ current, revisions, onRestore, t }: PostDo
   async function restore() {
     // History can refresh while the selector is open, so only submit a visible revision.
     if (!selected || !onRestore || saving) return;
+    // Restoring the saved document must honor the editor’s unsaved work guard.
+    if (confirmRestore?.() === false) return;
     setSaving(true);
     setError(false);
     try {
@@ -55,8 +59,8 @@ export function PostDocumentHistory({ current, revisions, onRestore, t }: PostDo
       </select>
       {selected && (
         <div>
-          <DocumentSnapshot label={t("Selected revision")} document={selected.document} />
-          <DocumentSnapshot label={t("Saved document")} document={current} />
+          <DocumentSnapshot label={t("Selected revision")} document={selected.document} t={t} />
+          <DocumentSnapshot label={t("Saved document")} document={current} t={t} />
           {onRestore && (
             <button type="button" disabled={saving} onClick={() => void restore()}>
               {t("Restore title and document")}
@@ -69,12 +73,17 @@ export function PostDocumentHistory({ current, revisions, onRestore, t }: PostDo
   );
 }
 
-function DocumentSnapshot({ label, document }: { label: string; document: PostDocumentSnapshot }) {
+function DocumentSnapshot({ label, document, t }: { label: string; document: PostDocumentSnapshot; t: Translate }) {
+  const text = extractPostPlainText({ bodyJson: document.bodyJson });
   return (
     <section aria-label={label}>
       <h3>{label}</h3>
       <p>{document.title}</p>
-      <pre>{JSON.stringify(document.bodyJson, null, 2)}</pre>
+      <p>{text || t("No text in this document.")}</p>
+      <details>
+        <summary>{t("Document structure")}</summary>
+        <pre>{JSON.stringify(document.bodyJson, null, 2)}</pre>
+      </details>
     </section>
   );
 }
