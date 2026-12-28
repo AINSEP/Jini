@@ -2004,8 +2004,10 @@
       "skills/react/SKILL.md": "sha256-18649e555862bf9fa0dafcfe0e3bd2eba90570b81b96dd45d71b81c5c1f12a31",
       "skills/role-web-design/SKILL.md": "sha256-f50e8ecf95c56421f72ea51aef12660e552a4f36302813fdc311e3aa2c30a59e",
       "skills/seo-geo/.claude-plugin/plugin.json": "sha256-ea32b12d6775f115c9abbfbf18747439fe5aa49a7ad5bb1fe958291b37880d64",
-      "skills/seo-geo/SKILL.md": "sha256-acd971f97968ca28986481c442797c0fe6d40f0710510cb9d8ed977edeab9e23",
+      "skills/seo-geo/SKILL.md": "sha256-341504d3fb9491b1e1e144fd6eb72113ff7c3030b49efd3071e6617d17a74e8a",
       "skills/seo-geo/examples/opc-skills-case-study.md": "sha256-ed3139fb6e57b4a8f9699532ea95534376a1095c9b2d57605402853082b9336e",
+      "skills/seo-geo/references/answer-content-model.md": "sha256-1d06e2cf84915b4c1a4911abd941ee631f1d0d3c824a977eddde26027f929579",
+      "skills/seo-geo/references/answer-content-model.schema.json": "sha256-eabba5e867b476248f48da4766ca2f9795fbc74a48627c39e2acd36659ee2910",
       "skills/seo-geo/references/geo-research.md": "sha256-76f781cd26f929b87d943775db223523a444ef4c66e8ee143c4d9ccdb8850457",
       "skills/seo-geo/references/google-docs-summary.md": "sha256-214544d0b4891c1f3613727b73da23be2361d83214190b7455a058dd0c784638",
       "skills/seo-geo/references/platform-algorithms.md": "sha256-ad2f55b54e74be411f207f2662626beea0f8770c9e92fd3f1c5d14fee3faacb6",
@@ -2107,7 +2109,7 @@
       "skills/vercel-react-best-practices/rules/server-serialization.md": "sha256-f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f",
       "skills/web-performance/SKILL.md": "sha256-dbf7cc16ac2bfb1c47a56843543709b2e9e73a77a222c1c950f6f9d25779098d",
       "skills/web-performance/references/web-performance-targets.md": "sha256-5fe5bce162ab3c03e1f216d4cbc4e66bc4f2fa70a2d2ae9de24ae99a3ab99a35",
-      "sources.json": "sha256-15e2f9ad19ea80666085b1cac7e517f807e277c2bf7eac9acddb90a78877a1fb"
+      "sources.json": "sha256-383c7203418d8b05b4bdca97ab6ffef906fbeff663ed6ec189c25e611b477a4d"
     }
   },
   {
