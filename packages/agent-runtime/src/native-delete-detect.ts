@@ -62,7 +62,10 @@ function scriptDeletes(text: string, outer: Scan): boolean {
   let found = false;
   try {
     visit(parse(text), scan, () => { found = true; });
-  } catch {
+  } catch (error) {
+    // Very deep nesting can overflow the parser or the walk. Judge such text by its words
+    // instead of failing the approval request.
+    if (!(error instanceof Error)) throw error;
     scan.unreadable = true;
   }
   if (scan.unreadable) outer.unreadable = true;
@@ -164,7 +167,7 @@ function takesNextWord(option: string, { letters = '', long = [] }: Wrapper) {
   if (option.startsWith('--')) return long.includes(option);
   if (!/^-[A-Za-z0-9]+$/.test(option)) return false;
   // In a cluster such as `-Eu`, only a value letter in last position takes the next word.
-  return [...option.slice(1)].findIndex(letter => letters.includes(letter)) === option.length - 2;
+  return option.slice(1).split('').findIndex(letter => letters.includes(letter)) === option.length - 2;
 }
 
 /** How many words an option or assignment occupies; 0 for an operand. */
@@ -265,13 +268,13 @@ function flockDeletes(call: Call) {
   return commandString(call, /^(?:-c|--command)$/) || wrapped({ letters: 'wE', operands: 1 }, call);
 }
 
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/;
+
+/** PowerShell refuses an encoded command that is not base64, so such a value runs nothing. */
 function decodedPowerShell(value: string) {
-  try {
-    const bytes = Uint8Array.from(atob(value), char => char.charCodeAt(0));
-    return new TextDecoder('utf-16le').decode(bytes);
-  } catch {
-    return '';
-  }
+  if (!BASE64.test(value)) return '';
+  const bytes = Uint8Array.from(atob(value), char => char.charCodeAt(0));
+  return new TextDecoder('utf-16le').decode(bytes);
 }
 
 function powerShellDeletes({ args, stdin, scan }: Call) {
