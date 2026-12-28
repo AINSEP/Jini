@@ -2,16 +2,16 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { act, renderHook, waitFor } from "../../__tests__/fetch-query-support.js";
-import { useCommentQueue } from "../../comments/react/hooks/use-comment-queue.hooks.js";
-import { useFormSubmissions } from "../../forms/react/hooks/use-form-submissions.hooks.js";
-import { useFormsList } from "../../forms/react/hooks/use-forms-list.hooks.js";
-import { useRedirects } from "../../redirects/react/hooks/use-redirects.hooks.js";
-import { useCollectionEntries } from "../../screens/collections/hooks/use-collection-entries.hooks.js";
-import { useCollections } from "../../screens/collections/hooks/use-collections.hooks.js";
-import { useEmailTemplates } from "../../screens/email/hooks/use-email-templates.hooks.js";
-import { useMenus } from "../../screens/menus/hooks/use-menus.hooks.js";
-import { publishContentRefresh, resetContentRefreshBus } from "../lib/content-refresh-bus.js";
+import { act, renderHook, waitFor } from "./fetch-query-support.js";
+import { useCommentQueue } from "../comments/react/hooks/use-comment-queue.hooks.js";
+import { useFormSubmissions } from "../forms/react/hooks/use-form-submissions.hooks.js";
+import { useFormsList } from "../forms/react/hooks/use-forms-list.hooks.js";
+import { useRedirects } from "../redirects/react/hooks/use-redirects.hooks.js";
+import { useCollectionEntries } from "../screens/collections/hooks/use-collection-entries.hooks.js";
+import { useCollections } from "../screens/collections/hooks/use-collections.hooks.js";
+import { useEmailTemplates } from "../screens/email/hooks/use-email-templates.hooks.js";
+import { useMenus } from "../screens/menus/hooks/use-menus.hooks.js";
+import { publishContentRefresh, resetContentRefreshBus } from "../shell/lib/content-refresh-bus.js";
 
 /**
  * @file A list must re-read after a change made elsewhere even when the host wires no events port:
