@@ -57,7 +57,7 @@ export function CanvasNodeSettings({ usePropsEditHook = usePropsEdit, ...props }
     saveDetails();
     close();
   };
-  return <form ref={form} onSubmit={submit} noValidate>
+  return <form ref={form} className="jini-canvas-settings" onSubmit={submit} noValidate>
     <label>{t('Component label')} <input name="label" value={label ?? node.label ?? ''}
       onChange={event => setLabel(event.currentTarget.value)} /></label>
     {described ? <SchemaForm schema={described.schema} hidden={described.hidden} value={value} onChange={change}

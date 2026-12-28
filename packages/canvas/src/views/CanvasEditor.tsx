@@ -61,7 +61,7 @@ function EditorBody(props: EditorProps): ReactNode {
     const id = applyPaletteItem({ item, selected: node.id, document, ports, apply });
     if (id) select(id);
   };
-  return <section aria-label={t('Page editor')}>
+  return <section className="jini-canvas-editor" aria-label={t('Page editor')}>
     <fieldset disabled={saving}>
       <label>{t('Page title')} <input value={document.title} onChange={event =>
         apply({ kind: 'title', title: event.currentTarget.value })} /></label>

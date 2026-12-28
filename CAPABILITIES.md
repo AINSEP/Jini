@@ -975,6 +975,7 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/views` | Edit a component's props as fields drawn from its catalog schema, bind properties to page data, and follow draft changes. | `CanvasNodeSettings`, `CanvasDataOptions`, `CanvasSchemaFor` |
 | `@jini-ai/canvas/views` | Move, re-parent or remove a page component from a host's own dialog with the controls the page editor uses. | `CanvasNodeControls`, `CanvasParentControl` |
 | `@jini-ai/canvas/views` | Let a person change a data binding's refresh, selector and arguments, saved by the host when settings are applied. | `CanvasBindingDetailsPort`, `SchemaBindingDetails` |
+| `@jini-ai/canvas/views/style.css` | Style the page editor and component settings without touching the preview's own styles. | |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
 | `@jini-ai/canvas/views/core` | Read a catalog component's Zod 3 or Zod 4 props as JSON Schema and check props with the catalog's own parse. | `canvasPropsSchema`, `canvasPropsProblems` |
 | `@jini-ai/canvas/settings-form` | Let a person edit settings described by a JSON Schema without writing JSON: lists (nested too), free-form maps, text-or-number values, empty values, host-supplied sub-schemas and rules, and a data picker behind a binding port. | `SchemaForm`, `schemaProblems`, `hasUnparsedInput`, `SchemaBindingPort` |
