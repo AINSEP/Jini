@@ -220,7 +220,8 @@ oversight in any one package.
 
 ## Migrating to fewer public subpaths
 
-The baseline contains 3,409 declared export-map keys across 49 publishable workspace packages.
+The baseline contains 3,410 declared export-map keys across 50 publishable workspace packages
+with export maps. Use the workspace package list to include nested packages when recounting.
 CMS has 874 keys and admin has 826, together accounting for about half the total. These counts
 include each wildcard once and count a conditional entry once regardless of its conditions.
 Record expanded specifier counts separately when assessing wildcard entries.
