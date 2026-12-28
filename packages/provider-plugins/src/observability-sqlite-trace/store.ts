@@ -158,10 +158,11 @@ async function noticeEnds(db: SqliteTraceDatabase, { tags, report, imported }: {
   }
 }
 
-async function openDatabase({ options, report, launch, imported, countLost, kinds }: {
+async function openDatabase({ options, report, launch, imported, countLost, kinds, refused }: {
   options: DatabaseOptions; report: FailureReporter; launch: LaunchRecorder | undefined; imported: CrashImported | undefined;
   countLost: () => void;
   kinds: readonly RecordKind[];
+  refused: Set<string>;
 }): Promise<SqliteTraceDatabase> {
   const db = await connectDatabase(options);
   try {
@@ -173,7 +174,11 @@ async function openDatabase({ options, report, launch, imported, countLost, kind
       await migrate({ db, retentionAge: options.retention?.maxAgeMs });
       if (kinds.length > 0) {
         const maxBytes = recordBudget(options);
-        await installRecords(db, kinds, maxBytes);
+        // A kind whose stored meaning differs stops alone; recording and the other kinds carry on.
+        for (const [name, error] of await installRecords(db, kinds, maxBytes)) {
+          refused.add(name);
+          report({ error });
+        }
         await applyRecordBudget(db, maxBytes, setImmediate);
       }
       if (launch !== undefined) await attachLaunch(db, launch, report);
@@ -185,8 +190,6 @@ async function openDatabase({ options, report, launch, imported, countLost, kind
     return db;
   } catch (error) {
     await closeDatabase({ db, report });
-    // The declaration error names the exact incompatible field for startup callers.
-    if (error instanceof TypeError && error.message.startsWith('Record kind ')) throw error;
     throw new SqliteTraceFailure('migration', error, true);
   }
 }
@@ -465,9 +468,10 @@ function activeCapture(required: Pick<DatabaseOptions, 'recordingSettings'> & { 
 }
 
 function localWriteQueue(required: DatabaseOptions & { tags: SqliteTraceTags }, {
-  optional, report, shutdown, launch, kinds,
+  optional, report, shutdown, launch, kinds, refused,
 }: {
   optional: StoreExtras; report: FailureReporter; shutdown: () => void; launch: LaunchRecorder | undefined; kinds: readonly RecordKind[];
+  refused: Set<string>;
 }) {
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
     tags: required.tags, retention: required.recordingSettings ?? (() => required.retention!),
@@ -479,7 +483,7 @@ function localWriteQueue(required: DatabaseOptions & { tags: SqliteTraceTags }, 
   });
   const queue = createWriteQueue({
     connect: (): Promise<SqliteTraceDatabase> => schedule(required.open, () => openDatabase({
-      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost, kinds,
+      options: required, report, launch, imported: optional.onCrashImported, countLost: queue.countLost, kinds, refused,
     })),
     serialize: work => schedule(required.open, work),
     afterCommit: db => maintenance?.start(db),
@@ -529,7 +533,8 @@ export function createSqliteTraceStore(required: StoreOptions, optional: StoreEx
   const { report, shutdown } = createFailureDiagnostics(optional.onFailure, optional.failureObservability);
   const ids = createTraceIdentifiers(settings);
   const evidence = createEvidenceMasking(settings.tags);
-  const { queue, maintenance } = localWriteQueue(required, { optional, report, shutdown, launch, kinds });
+  const refused = new Set<string>();
+  const { queue, maintenance } = localWriteQueue(required, { optional, report, shutdown, launch, kinds, refused });
   const admit = admitIdentifiers(report, queue.countLost);
   const recordSample = sampleRecorder({ queue, settings, evidence });
   const sampler = openSampler(optional.resourceSampling, {
@@ -546,7 +551,7 @@ export function createSqliteTraceStore(required: StoreOptions, optional: StoreEx
     crash: { ...settings, appRoot: required.appRoot, launch: crashLaunch(optional.launch) },
   });
   const records = kinds.length ? recordWriter({ queue, evidence, tags: settings.tags, secrets: settings.secrets, launchId,
-    version, kinds, maxBytes: () => recordBudget(required) }) : undefined;
+    version, kinds, refused, maxBytes: () => recordBudget(required) }) : undefined;
   const local: LocalTraceStore = {
     ...(records === undefined ? {} : { records }),
     ...(fatal === undefined ? {} : { fatal }),

@@ -872,6 +872,9 @@ and reads. The setting does not change remote export.
 Declare each kind with `defineRecordKind` and pass the declarations as `store.recordKinds` to
 `setupObservability` with `openDefaultLocalTrace`. The returned `record(kind, input)` is asynchronous.
 The Records tab and read-only assistant tools use the declaration stored in the trace file.
+The file keeps every field and choice any build has declared, so an app can be rolled back to a
+build that declares fewer. A changed field type, number unit or `latestBy` stops that one kind from
+being saved; `onFailure` is told, and recording and the other kinds carry on.
 The per-kind limit is 20% of the file budget, and the shared limit is 40%. Charges include the
 serialized envelope, fields, and index overhead. Short text is displayed as untrusted evidence.
 

@@ -17,7 +17,11 @@ type Options = {
   version: string | null;
   kinds: readonly RecordKind[];
   maxBytes: () => number;
+  /** Kinds the open file cannot take from this build. Empty until the file has been opened. */
+  refused: ReadonlySet<string>;
 };
+
+const CONFLICT = 'conflicting declaration';
 
 class InvalidRecord extends TypeError {
   constructor(readonly reason: string) { super(`Declared record dropped: ${reason}.`); }
@@ -103,7 +107,10 @@ export function prepareRecordKinds(declarations: readonly RecordKind[]): RecordK
   return kinds;
 }
 
-function saveRecord(options: Options, kind: RecordKind, input: RecordInput): void {
+function saveRecord(
+  options: Options, kind: RecordKind, input: RecordInput, dropLater: (reason: string) => void,
+): void {
+  if (options.refused.has(kind.name)) throw new InvalidRecord(CONFLICT);
   const mask = (text: string) => redactSecrets({ input: text }, { exactSecrets: options.secrets });
   const { traceId, runId, testRunId, outcome, at, duration } = envelope(input, mask);
   const fields = readFields(kind, input, mask);
@@ -114,6 +121,8 @@ function saveRecord(options: Options, kind: RecordKind, input: RecordInput): voi
   const bytes = sizeOf(args, JSON.stringify(fields));
   if (bytes > recordLimits(options.maxBytes()).kind) throw new InvalidRecord('over size limit');
   const queued = options.queue.writeRecord(async (db, cache) => {
+    // Opening the file is what finds a conflict, so a record admitted before that is checked here.
+    if (options.refused.has(kind.name)) return dropLater(CONFLICT);
     const rule = await options.evidence.rule(db, cache, traceId);
     const safeFields = rule === null ? {} : Object.fromEntries(Object.entries(fields).map(([name, value]) =>
       [name, typeof value === 'string' ? redactSecrets({ input: value }, { exactSecrets: rule ?? [], policy: 'exact-only' }) : value]));
@@ -142,7 +151,7 @@ export function recordWriter(options: Options) {
       const kind = byName.get(name);
       try {
         if (kind === undefined) throw new InvalidRecord('unknown kind');
-        saveRecord(options, kind, input);
+        saveRecord(options, kind, input, reason => countDrop(drops, kind.name, reason));
       } catch (error) {
         // Count unknown names together so arbitrary strings never reach the screen or grow a map.
         countDrop(drops, kind?.name ?? '', error instanceof InvalidRecord ? error.reason : 'invalid record');

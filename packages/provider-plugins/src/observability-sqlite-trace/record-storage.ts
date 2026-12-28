@@ -1,4 +1,4 @@
-import type { RecordKind } from '@jini-ai/core/contracts/observability-module';
+import type { RecordField, RecordKind } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceDatabase } from './contract.js';
 import { registerTraceTable } from './trace-table-catalog.js';
 
@@ -28,35 +28,45 @@ const INDEXES = [
   `CREATE INDEX IF NOT EXISTS records_test ON ${RECORDS} (test_run_id, at)`,
 ];
 
-async function definition(db: SqliteTraceDatabase, kind: RecordKind): Promise<void> {
+/** What would make a value already in the file mean something else under `next`, if anything does. */
+function changedMeaning(prior: RecordKind, next: RecordKind): string | undefined {
+  if (prior.latestBy !== next.latestBy) return 'latestBy';
+  for (const [name, old] of Object.entries(prior.fields)) {
+    const field = Object.hasOwn(next.fields, name) ? next.fields[name]! : old;
+    // Reinterpreting a stored value would require rewriting history.
+    if (field.type !== old.type) return `the type of field ${name}`;
+    if (old.type === 'number' && field.type === 'number' && old.unit !== field.unit) return `the unit of field ${name}`;
+  }
+  return undefined;
+}
+
+/**
+ * A build that declares fewer fields or choices than the file holds is usually one an app was rolled
+ * back to, so the file keeps what either side declares and still describes every row in it.
+ */
+function withPriorDeclaration(prior: RecordKind, next: RecordKind): RecordKind {
+  const fields: Record<string, RecordField> = { ...next.fields };
+  for (const [name, old] of Object.entries(prior.fields)) {
+    const field = Object.hasOwn(fields, name) ? fields[name]! : old;
+    fields[name] = old.type === 'oneOf' && field.type === 'oneOf'
+      ? { ...field, values: [...new Set([...field.values, ...old.values])] } : field;
+  }
+  return { ...next, fields };
+}
+
+/** Saves what the file now declares for one kind, or says why this build cannot write that kind. */
+async function definition(db: SqliteTraceDatabase, kind: RecordKind): Promise<TypeError | undefined> {
   const [row] = await db.query({ sql: `SELECT declaration FROM ${KINDS} WHERE name = ?`, params: [kind.name] });
-  // Declarations are add-only. The previous declaration describes every row already in the file.
-  if (row) requireAdditions(JSON.parse(String(row.declaration)) as RecordKind, kind);
+  const prior = row ? JSON.parse(String(row.declaration)) as RecordKind : undefined;
+  const changed = prior && changedMeaning(prior, kind);
+  // The stored declaration stays as it is, so the rows already written keep their meaning.
+  if (changed) return new TypeError(`Record kind ${kind.name} changed ${changed}. Its records are not saved.`);
   await db.run({
     sql: `INSERT INTO ${KINDS} (name, declaration) VALUES (?, ?)
       ON CONFLICT(name) DO UPDATE SET declaration = excluded.declaration`,
-    params: [kind.name, JSON.stringify(kind)],
+    params: [kind.name, JSON.stringify(prior ? withPriorDeclaration(prior, kind) : kind)],
   });
-}
-
-function requireAdditions(prior: RecordKind, next: RecordKind): void {
-  for (const [name, old] of Object.entries(prior.fields)) {
-    const field = Object.hasOwn(next.fields, name) ? next.fields[name] : undefined;
-    const label = `Record kind ${prior.name}`;
-    // Reinterpreting a stored value would require rewriting history.
-    if (!field || field.type !== old.type) throw new TypeError(`${label} changed type or removed field ${name}.`);
-    requireFieldMetadata(old, field, label, name);
-  }
-  if (prior.latestBy !== next.latestBy) throw new TypeError(`Record kind ${prior.name} changed latestBy.`);
-}
-
-function requireFieldMetadata(old: RecordKind['fields'][string], field: RecordKind['fields'][string], label: string, name: string) {
-  if (old.type === 'number' && field.type === 'number' && old.unit !== field.unit) {
-    throw new TypeError(`${label} changed unit of field ${name}.`);
-  }
-  if (old.type === 'oneOf' && field.type === 'oneOf' && old.values.some(value => !field.values.includes(value))) {
-    throw new TypeError(`${label} removed a choice from field ${name}.`);
-  }
+  return undefined;
 }
 
 async function sizeTriggers(db: SqliteTraceDatabase): Promise<void> {
@@ -70,17 +80,25 @@ async function sizeTriggers(db: SqliteTraceDatabase): Promise<void> {
   }
 }
 
-export async function installRecords(db: SqliteTraceDatabase, kinds: readonly RecordKind[], maxBytes: number): Promise<void> {
-  if (kinds.length === 0) return;
+/** Returns the kinds this build cannot write to this file. Every other kind is ready. */
+export async function installRecords(
+  db: SqliteTraceDatabase, kinds: readonly RecordKind[], maxBytes: number,
+): Promise<ReadonlyMap<string, TypeError>> {
+  const refused = new Map<string, TypeError>();
+  if (kinds.length === 0) return refused;
   await db.transaction({ work: async () => {
     await db.exec({ sql: CREATE_KINDS });
     await db.exec({ sql: CREATE_RECORDS });
     for (const sql of INDEXES) await db.exec({ sql });
     await sizeTriggers(db);
-    for (const kind of kinds) await definition(db, kind);
+    for (const kind of kinds) {
+      const conflict = await definition(db, kind);
+      if (conflict) refused.set(kind.name, conflict);
+    }
     await registerTraceTable(db, { table: RECORDS, time: 'at', text: { fields: 'json', latest_id: 'text' },
       maxBytes: recordLimits(maxBytes).shared, maxPercent: SHARED_PERCENT });
   } });
+  return refused;
 }
 
 const SLICE = 100;

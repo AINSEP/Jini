@@ -30,7 +30,10 @@ const parcel = defineRecordKind({
   failedWhen: { field: 'result', equals: 'rejected' },
 });
 
-function host(dataDir: string, routes: Map<string, ObservabilityRoute>, kinds: readonly RecordKind[] = [parcel]) {
+function host(
+  dataDir: string, routes: Map<string, ObservabilityRoute>, kinds: readonly RecordKind[] = [parcel],
+  onFailure?: (failure: { error: Error }) => void,
+) {
   return setupObservability({
     appName: 'fixture', dataDir,
     host: { mount: route => { routes.set(route.path, route); } },
@@ -39,7 +42,7 @@ function host(dataDir: string, routes: Map<string, ObservabilityRoute>, kinds: r
       ...options, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
     }),
   }, { sampling: false, freezes: false, warnings: false,
-    store: { appVersion: '1', recordKinds: kinds, exactSecrets: [SECRET] },
+    store: { appVersion: '1', recordKinds: kinds, exactSecrets: [SECRET], ...(onFailure && { onFailure }) },
   });
 }
 
@@ -210,6 +213,71 @@ it('applies a size limit lowered while running without one write deleting the wh
     }
   } finally {
     vi.useRealTimers();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+/** What a later build of the same app declares: one more field and one more choice. */
+const grown = defineRecordKind({
+  ...parcel,
+  fields: { ...parcel.fields, depot: { type: 'label' }, result: { type: 'oneOf', values: ['accepted', 'rejected', 'held'] } },
+});
+
+it('keeps recording after a rollback to a build that declares fewer fields and choices', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'declared-records-rollback-'));
+  try {
+    const later = await host(folder, new Map(), [grown]);
+    try {
+      await later.record!(grown.name, { at: Date.now() - 2, fields: { parcel: 'parcel-1', result: 'held', depot: 'north' } });
+    } finally {
+      await later.close();
+    }
+    const failures: string[] = [];
+    const earlier = await host(folder, new Map(), [parcel], ({ error }) => { failures.push(error.message); });
+    try {
+      await earlier.record!(parcel.name, { fields: { parcel: 'parcel-2', result: 'accepted' } });
+      expect((await earlier.reader.readRecords!({ kind: parcel.name, since: 0 })).rows.map(row => row.fields)).toEqual([
+        { parcel: 'parcel-2', result: 'accepted' }, { parcel: 'parcel-1', result: 'held', depot: 'north' },
+      ]);
+      expect((await earlier.reader.readRecordKinds!()).kinds.map(kind => kind.declaration)).toEqual([grown]);
+      expect(failures).toEqual([]);
+    } finally {
+      await earlier.close();
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+it('stops only the kind whose stored meaning changed, and reports it', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'declared-records-conflict-'));
+  const seal = defineRecordKind({ name: 'sealCheck', title: 'Seal checks', fields: { intact: { type: 'boolean' } } });
+  const grams = defineRecordKind({ ...parcel, fields: { ...parcel.fields, weight: { type: 'number', unit: 'g' } } });
+  try {
+    const first = await host(folder, new Map());
+    try {
+      await first.record!(parcel.name, { fields: { parcel: 'parcel-1', result: 'accepted', weight: 1 } });
+    } finally {
+      await first.close();
+    }
+    const failures: string[] = [];
+    const changed = await host(folder, new Map(), [grams, seal], ({ error }) => { failures.push(error.message); });
+    try {
+      await expect(changed.record!(grams.name, { fields: { parcel: 'parcel-2', result: 'accepted', weight: 900 } }))
+        .rejects.toThrow('conflicting declaration');
+      await changed.record!(seal.name, { fields: { intact: true } });
+      expect((await changed.reader.readRecords!({ kind: seal.name, since: 0 })).rows).toHaveLength(1);
+      // The earlier row and the unit it was measured in are untouched.
+      expect((await changed.reader.readRecords!({ kind: parcel.name, since: 0 })).rows.map(row => row.fields))
+        .toEqual([{ parcel: 'parcel-1', result: 'accepted', weight: 1 }]);
+      expect((await changed.reader.readRecordKinds!()).kinds).toEqual([
+        { declaration: parcel, dropped: { 'conflicting declaration': 1 } }, { declaration: seal, dropped: {} },
+      ]);
+      expect(failures).toEqual(['Record kind parcelCheck changed the unit of field weight. Its records are not saved.']);
+    } finally {
+      await changed.close();
+    }
+  } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 });
