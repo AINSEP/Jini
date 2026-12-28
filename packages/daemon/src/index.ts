@@ -147,6 +147,7 @@ export * from './routines/occurrences.js';
 export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/handlers.js';
+export * from './routines/feed-watch.js';
 export * from './routines/spending.js';
 export { createRoutineActionGate, type RoutineToolContentPolicies } from './routines/action-gate.js';
 export * from './routines/routine-errors.js';
