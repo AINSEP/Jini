@@ -81,8 +81,7 @@
 .jini-office-slide-menubar .jini-office-slide-toolbar-title :is(a, button) { flex: none; min-width: 30px; min-height: 30px; }
 .jini-office-slide-menus { flex: 1; min-width: 0; }
 .jini-office-slide-menus .jini-office-chrome-menu-row { padding: 0; background: transparent; }
-.jini-office-slide-actions.jini-office-slide-tools { flex-wrap: nowrap; gap: 2px; }
-.jini-office-slide-tools > .jini-office-chrome-toolbar { flex: 1 1 0; height: auto; padding: 0; border: 0; }
+.jini-office-slide-actions.jini-office-slide-tools { flex-wrap: nowrap; gap: 0; }
 .jini-office-slide-tools :is(.jini-office-slide-theme) { white-space: nowrap; font-size: 13px; padding-inline-end: 2px; }
 .jini-office-slides-editor .jini-office-slide-tools .jini-office-slide-theme select {
   height: 32px; padding: 0 4px; border: 0; border-radius: var(--jini-office-slides-r-sm, var(--jini-radius-sm, .375rem)); background: transparent; font: inherit; cursor: pointer;
