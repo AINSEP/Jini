@@ -40,7 +40,10 @@
 .jini-obs-bar-row {
   display: flex;
   border-block-end: 1px solid var(--jini-observability-border);
+  /* The same room below the divider, whatever follows it: the second row, or the content. */
+  margin-block-end: 1rem;
 }
+.jini-obs-bar-row + .jini-obs-panel > :first-child { margin-block-start: 0; padding-block-start: 0; }
 .jini-obs-bar-row > .jini-obs-tabs { flex: 1 1 auto; }
 .jini-obs-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-inline-start: auto; }
 /* Fields are the page's own background with a border, so that none looks disabled. A host's
@@ -69,16 +72,10 @@
 .jini-obs .jini-obs-button[aria-disabled='true'],
 .jini-obs .jini-obs-button:disabled { opacity: 0.6; cursor: default; }
 
-.jini-obs-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-/* One line at any width, also under a host theme that wraps tab lists: it scrolls instead. */
-.jini-obs .jini-obs-tabs { flex-wrap: nowrap; overflow-x: auto; }
-.jini-obs .jini-obs-tabs > button { flex: none; white-space: nowrap; }
-/* Fades the edge, to show there are more tabs than fit. */
-.jini-obs-bar-row > .jini-obs-tabs {
-  padding-inline-end: 1.5rem;
-  -webkit-mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
-  mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
-}
+.jini-obs-tabs { display: flex; min-width: 0; }
+/* Tabs that do not fit take more lines, so that none is cut off. A host's theme for every tab list
+ * is outranked: one line would cut them off again. */
+.jini-obs .jini-obs-tabs { flex-wrap: wrap; overflow: visible; }
 .jini-obs-tabs > button {
   flex: none;
   padding: 0.625rem 0.75rem;
@@ -93,8 +90,7 @@
  * own and curl the underline up at its ends. The weight is held so that no text moves. */
 .jini-obs .jini-obs-bar-row > .jini-obs-tabs {
   margin: 0;
-  padding-block: 0;
-  padding-inline: 0 1.5rem;
+  padding: 0;
   gap: 0;
   border: 0;
   border-radius: 0;
@@ -111,18 +107,19 @@
   font-weight: inherit;
 }
 .jini-obs .jini-obs-bar-row > .jini-obs-tabs > button[aria-selected='true'] { border-block-end-color: var(--jini-observability-accent); }
-/* The second row is one box only as wide as its segments, lined up with the content below it, and it
- * scrolls inside itself when they do not fit. The text colour is mixed in so that the chosen segment
+/* The second row is one box only as wide as its segments, lined up with the content below it, and its
+ * segments wrap inside it when they do not fit. The text colour is mixed in so that the chosen segment
  * stands out in light and dark themes alike. */
 .jini-obs .jini-obs-tabs.jini-obs-tabs--second {
   box-sizing: border-box;
   inline-size: fit-content;
   max-inline-size: calc(100% - 1.5rem);
-  margin: 0.5rem 0.75rem;
+  margin: 0 0.75rem 0.5rem;
   gap: 0.25rem;
   padding: 0.25rem;
   border: 1px solid var(--jini-observability-border);
-  border-radius: calc(var(--jini-observability-radius) + 0.25rem);
+  /* Capped, so that a pill-shaped theme does not curl a box of two lines into its segments. */
+  border-radius: min(calc(var(--jini-observability-radius) + 0.25rem), 1.25rem);
   background: var(--jini-observability-back);
   box-shadow: none;
 }
@@ -159,7 +156,7 @@
 .jini-obs-table .jini-obs-num { text-align: end; white-space: nowrap; }
 .jini-obs-unit { font-weight: 400; }
 /* A host theme may keep button text on one line, which would stop a heading from wrapping. */
-.jini-obs .jini-obs-table .jini-obs-sort { padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: inherit; white-space: inherit; min-block-size: 24px; }
+.jini-obs .jini-obs-table .jini-obs-sort { padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font-weight: inherit; text-align: inherit; white-space: inherit; min-block-size: 24px; }
 .jini-obs-arrow { display: inline-block; min-inline-size: 1em; }
 .jini-obs-table .jini-obs-problem { color: var(--jini-danger, var(--jini-text, inherit)); font-weight: 600; }
 .jini-obs-table .jini-obs-warning { color: var(--jini-warning, var(--jini-text, inherit)); font-weight: 600; }
@@ -184,14 +181,14 @@
 /* No width of its own, so that a long name neither widens the table nor makes `use-fit` put columns
  * away: it is cut to the room the column has. */
 .jini-obs .jini-obs-name > .jini-obs-one-line { display: block; flex: 1 1 0; inline-size: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 0; }
-.jini-obs .jini-obs-more { display: none; flex: none; inline-size: 2rem; block-size: 2rem; border: 0; background: none; color: var(--jini-observability-muted); }
+.jini-obs .jini-obs-more { display: none; flex: none; inline-size: 2rem; block-size: 2rem; padding: 0; border: 0; background: none; box-shadow: none; color: var(--jini-observability-muted); }
 
 .jini-obs-status,
 .jini-obs-note { margin: 0.5rem 0.75rem; color: var(--jini-observability-muted); font-size: 0.8125rem; }
 /* A status is a line of text, not a chip that looks pressable. */
 .jini-obs .jini-obs-status { padding: 0; border: 0; background: none; box-shadow: none; }
 /* Away from Refresh, so that what cannot be undone is not pressed by mistake. */
-.jini-obs-actions { display: flex; flex-direction: column; align-items: flex-end; margin-block-start: 1.5rem; }
+.jini-obs-actions { display: flex; flex-direction: column; align-items: flex-end; margin-block-start: 1.5rem; padding: 0 0.75rem 0.5rem; }
 .jini-obs-empty { margin: 0; padding: 2rem 0.75rem; color: var(--jini-observability-muted); }
 .jini-obs-failure { margin-block: 1rem; padding: 0.75rem 1rem; border-inline-start: 3px solid var(--jini-danger, currentColor); }
 .jini-obs-failure p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
