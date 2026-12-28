@@ -119,8 +119,9 @@ function helmDeletes({ args }: ServiceCall) {
 const SQL_NOISE = /'(?:''|\\[\s\S]|[^'\\])*'|"(?:""|\\[\s\S]|[^"\\])*"|`[^`]*`|--[^\n]*|\/\*[\s\S]*?\*\/|(?<=^|\s)#[^\n]*/g;
 
 const SQL_DELETES = [
-  // DROP and TRUNCATE only where a statement begins: `TRUNCATE(x, 2)` and `ON COMMIT DROP` delete nothing.
-  /(?:^|;|\$\$|\b(?:BEGIN|THEN|ELSE)\b)\s*(?:DROP|TRUNCATE)\b(?!\s*\()/i,
+  // DROP and TRUNCATE only where a statement begins and names something: `TRUNCATE(x, 2)`, `ON COMMIT DROP`
+  // and a user or file called `drop` delete nothing.
+  /(?:^|;|\$\$|\b(?:BEGIN|THEN|ELSE)\b)\s*(?:DROP|TRUNCATE)\s+[^\s(]/i,
   /\bDELETE\s+(?:[\w.*]+(?:\s*,\s*[\w.*]+)*\s+)??FROM\b/i,
   // Dropping a default or a NOT NULL rule keeps every row and column.
   /\bALTER\s+TABLE\b[^;]*\bDROP\b(?!\s+(?:DEFAULT|NOT\s+NULL|IDENTITY|EXPRESSION)\b)/i,
@@ -142,7 +143,7 @@ function sqlClientDeletes({ args, stdin }: ServiceCall) {
 const REDIS_DELETES = /^(?:flushall|flushdb|del|unlink)$/i;
 
 function redisDeletes({ args, stdin }: ServiceCall) {
-  const [command] = operands(args, ['-h', '-p', '-a', '-n', '-u', '-s', '-r', '-i', '--user', '--pass']);
+  const [command] = operands(args, ['-h', '-p', '-a', '-n', '-u', '-s', '-r', '-i', '--user', '--pass', '--pattern', '--count']);
   if (command !== undefined) return REDIS_DELETES.test(command);
   return stdin.some(text => text.split('\n').some(line => REDIS_DELETES.test(line.trim().split(/\s+/)[0]!)));
 }
