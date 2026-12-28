@@ -664,3 +664,26 @@ test('find text reaches every blank across pages', async () => {
     expect(filled.output).toMatchObject({ fields: [{ page: 7, completed: true }, { page: 12, completed: true }] });
   } finally { db.close(); }
 });
+
+test('repeating Finish with the same revision returns the signed draft', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
+    const added = await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'signature' }] } });
+    await signing.update({ id, revision: 1, change: { action: 'apply', fieldId: added.fields[0]!.id } });
+    const signed = await signing.finish({ id, revision: 2 }, 'user');
+    await expect(signing.finish({ id, revision: 2 }, 'user')).resolves.toEqual(signed);
+    for (const caller of [{ actor: 'user' }, { actor: 'agent' }] as const) {
+      expect((await run('pdf.finish_signing', { id, revision: 2 }, caller)).output).toMatchObject({ revision: 3, signedCopy: signed.signedCopy });
+    }
+    expect(review).toHaveBeenLastCalledWith(expect.objectContaining({ detail: expect.stringContaining('already saved') }));
+    for (const revision of [1, 4]) {
+      await expect(signing.finish({ id, revision }, 'user')).rejects.toThrow('The signing draft changed');
+      await expect(run('pdf.finish_signing', { id, revision })).rejects.toThrow('The signing draft changed');
+    }
+    expect(db.prepare('SELECT * FROM pdf_signing_audit').all()).toHaveLength(1);
+    // A new draft ends the repeat: the old revision no longer names what is on screen.
+    signing.newDraft({ id, revision: 3 });
+    await expect(signing.finish({ id, revision: 2 }, 'user')).rejects.toThrow('The signing draft changed');
+  } finally { db.close(); }
+});

@@ -93,6 +93,11 @@ export function signingLayout(api: PdfApi, read: ReadPdf, blanks: ReturnType<typ
   };
 }
 
+/** True when the draft is the signed result of finishing this revision. */
+export function isSignedFrom({ revision, signedCopy }: PdfSigningDraft, finished: number) {
+  return Boolean(signedCopy) && revision === finished + 1;
+}
+
 /** Signing progress for the PDFs list. Never includes signature appearances or values. */
 export function signingSummary({ fields, signedCopy }: PdfSigningDraft) {
   const pending = signedCopy ? 0 : fields.filter(({ value }) => !value).length;
