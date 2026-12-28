@@ -6,6 +6,7 @@ import {
   EntryFieldValidationError,
   EntryNotFoundError,
   EntrySlugConflictError,
+  EntrySlugRequiredError,
   entryVersionConflictError,
   ForbiddenError,
   VersionConflictError,
@@ -238,6 +239,8 @@ export async function createEntry(required: CreateEntryRequired): Promise<Result
   // The same rule holds in `updateEntry` and `importEntry` below.
   const fieldError = fieldValidationError({ type: contentType.key, owner: contentType.owner, fields: contentType.fields, fieldsJson: input.fieldsJson });
   if (fieldError) return { ok: false, error: fieldError };
+
+  if (input.slug.trim() === "") return { ok: false, error: new EntrySlugRequiredError({ message: "an entry slug must not be empty" }) };
 
   const existing = await deps.entryRepo.findBySlug({ workspaceId: input.workspaceId, type: input.type, slug: input.slug });
   if (existing) {

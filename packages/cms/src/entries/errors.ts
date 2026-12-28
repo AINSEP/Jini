@@ -47,6 +47,14 @@ export class ContentTypeNotActiveError extends Error {
   }
 }
 
+/** A create named no slug. */
+export class EntrySlugRequiredError extends Error {
+  constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
+    super(requiredArgs.message);
+    this.name = "EntrySlugRequiredError";
+  }
+}
+
 /** — a second entry submitted with an identical `(workspaceId, type, slug)`. See docs/decisions/DR-002-content-lifecycle-and-cleanup.md. */
 export class EntrySlugConflictError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {

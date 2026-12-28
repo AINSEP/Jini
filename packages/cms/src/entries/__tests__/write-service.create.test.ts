@@ -5,6 +5,7 @@ import {
   ContentTypeNotActiveError,
   EntryFieldValidationError,
   EntrySlugConflictError,
+  EntrySlugRequiredError,
   ForbiddenError,
 } from "../errors.js";
 import type { EntryRevisionInput } from "../write-service.js";
@@ -236,4 +237,18 @@ test("a non-delegated create writes null delegation columns on its revision, not
   assert.ok(revision, "a revision row must have been appended");
   assert.strictEqual(revision.delegatedByWorkspaceId, null, "the common non-delegated case must still bind null");
   assert.strictEqual(revision.delegatedById, null);
+});
+
+test("an empty slug is rejected before anything is written", async () => {
+  const entryRepo = fakeEntryRepo();
+  const contentTypeRepo = fakeContentTypeRepo(activeContentType());
+
+  const result = await createEntry({
+    deps: { entryRepo, contentTypeRepo, clock, ids, authorize: alwaysAllow, outbox },
+    input: { workspaceId: "ws-1", actorId: "user-1", actor: { id: "user-1", kind: "user" }, type: "recipe", slug: "  ", title: "No slug", fieldsJson: { ext: { site: {} } } },
+  });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.ok(result.error instanceof EntrySlugRequiredError);
+  assert.equal(entryRepo.rows.length, 0);
 });

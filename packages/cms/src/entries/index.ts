@@ -43,6 +43,7 @@ export {
   ContentTypeNotFoundError,
   ContentTypeNotActiveError,
   EntrySlugConflictError,
+  EntrySlugRequiredError,
   VersionConflictError,
   EntryFieldValidationError,
   entryVersionConflictError,
