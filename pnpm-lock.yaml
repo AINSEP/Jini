@@ -2493,6 +2493,9 @@ importers:
       '@jini-ai/provider-plugins':
         specifier: workspace:^
         version: link:../provider-plugins
+      '@jini-ai/ui':
+        specifier: workspace:^
+        version: link:../ui
       '@types/better-sqlite3':
         specifier: ^7.6.11
         version: 7.6.13
